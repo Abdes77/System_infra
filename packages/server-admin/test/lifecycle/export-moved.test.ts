@@ -43,6 +43,9 @@ let b = '';
 let tableA = '';
 let tableB = '';
 const typeId = newId();
+const textField = newId();
+const moneyField = newId();
+const columnOf = (fieldId: string) => `f_${fieldId.replaceAll('-', '')}`;
 const rows = { a: newId(), b: newId(), bInA: newId() };
 
 /** The tenant rows of `moved`, with only this file's generated tables in the list of tables. */
@@ -106,8 +109,8 @@ beforeAll(async () => {
     v: 1,
     typeId,
     columns: [
-      { fieldId: newId(), kind: 'text', text: true, indexed: true },
-      { fieldId: newId(), kind: 'money', text: false, indexed: false },
+      { fieldId: textField, kind: 'text', text: true, indexed: true },
+      { fieldId: moneyField, kind: 'money', text: false, indexed: false },
     ],
   };
   tableA = await seedPlanned(a, plan);
@@ -121,7 +124,14 @@ beforeAll(async () => {
   expect(phase.failed).toEqual([]);
   const insert = (table: string) =>
     `insert into tenant."${table}" (tenant_id, id, type_id) values ($1, $2, $3)`;
-  await asMovedTenant(a, (c) => c.query(insert(tableA), [a, rows.a, typeId]));
+  await asMovedTenant(a, (c) =>
+    c.query(
+      `insert into tenant."${tableA}" (tenant_id, id, type_id, "${columnOf(textField)}",
+         "${columnOf(moneyField)}", "${columnOf(moneyField)}_currency", extra)
+       values ($1, $2, $3, 'Ada', 1250, 'EUR', '{"note":"kept"}')`,
+      [a, rows.a, typeId],
+    ),
+  );
   await asMovedTenant(b, async (c) => {
     await c.query(insert(tableB), [b, rows.b, typeId]);
     await c.query(insert(tableA), [b, rows.bInA, typeId]);
@@ -154,8 +164,14 @@ describe('the export of a tenant with a moved record type (target moved)', () =>
       `tenant/${tableA}/00001.jsonl`,
     ]);
     expect(lines(archive.entries.get(`tenant/${tableA}/00001.jsonl`))).toEqual([
-      expect.objectContaining({ tenant_id: a, id: rows.a, type_id: typeId }),
+      expect.objectContaining({
+        ...{ tenant_id: a, id: rows.a, type_id: typeId, extra: { note: 'kept' } },
+        [columnOf(textField)]: 'Ada',
+        [`${columnOf(moneyField)}_currency`]: 'EUR',
+      }),
     ]);
+    const [moved] = lines(archive.entries.get(`tenant/${tableA}/00001.jsonl`));
+    expect(Number(moved?.[columnOf(moneyField)])).toBe(1250);
     // The table of B is a table of the same database: listed, and empty for this tenant.
     expect(archive.manifest.counts[`tenant.${tableB}`]).toBe(0);
     expect(archive.names.filter((n) => n.startsWith(`tenant/${tableB}/`))).toEqual([]);

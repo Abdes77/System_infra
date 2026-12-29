@@ -126,11 +126,23 @@ export interface PublishCheckInput {
    */
   neverHeld(ids: readonly string[]): Promise<string[]>;
   /**
+   * For each id of `ids` that a version of the tenant had live as a field: the stack of the newest
+   * such version for every record type the field ever belonged to, newest first. Another object
+   * under the id counts for nothing; an id that never was a field has no entry. Each says which
+   * version came after it, so a caller can ask what was true when it ended. Read in the write's
+   * transaction with one pass over what the versions store under these ids.
+   */
+  lastFields(ids: readonly string[]): Promise<Map<string, PastStack[]>>;
+  /**
    * The object each of `ids` last was in the versions of the tenant, as `lastHeld` of
    * `DraftOpsTarget` gives it: read in the write's transaction, under its lock, and only when the
    * check asks.
    */
   lastHeld(ids: readonly string[]): Promise<Map<string, LiveObject>>;
+}
+/** The stack of a version and the number of the version after it; null for the newest one. */
+export interface PastStack extends ConfigStack {
+  endedBy: number | null;
 }
 /** The write's transaction as a publish check sees it: queries of the tenant of the write. */
 export type PublishCheckTx = SqlRunner & { readonly tenantId: string };

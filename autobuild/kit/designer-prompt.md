@@ -76,4 +76,13 @@ Notes from the chain session:
    `docs/REQUIREMENTS.md` section 23; each screen is a step of the track that builds its feature.
    The shared shell is changed by track TUI01 only: list what the part needs from it.
 
+10. Blocks first (owner, 25 December 2026, order 935 of the board; `docs/REQUIREMENTS.md` section
+    4.2). The "Screens" section says for each screen what it is made of: the configured page, the
+    existing blocks and their settings; a setting added to an existing block; or a new block,
+    which is then general (named for what it does, never for the module, with settings, offered
+    in the builder). The module's settings are settings of the registry, shown by the block that
+    draws their form; its own data and operations are registered as views and operations
+    (`docs/design/part-60.md`, section 10). A hand-coded page is listed with its reason. A design
+    with a block that has no settings, or a settings page of its own, is sent back by its review.
+
 Return the summary the brief asks for (at most 15 lines).

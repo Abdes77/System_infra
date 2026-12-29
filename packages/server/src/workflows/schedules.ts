@@ -21,6 +21,12 @@ import { canonicalJson, nextRunAt, type Trigger } from '@erp/workflow';
 import type { RuntimeReader } from '../middleware/tenant-state.ts';
 import { isStartable, type SkipReason, startRun } from './runs.ts';
 
+/**
+ * An outbox row with this many attempts failed for good (`failEvent` of `@erp/db`): it stays open,
+ * and nothing will ever run it, so it counts as gone (review G, G1; as `import-schedules/arm.ts`).
+ */
+export const FAILED_ATTEMPTS = 10;
+
 /** The job that arms the schedules after every `config.published`. */
 export const WORKFLOWS_ARM_JOB = 'workflows.arm';
 /** The job of one firing; payload `{ workflowId, at }` (`at` an ISO time). */
@@ -107,7 +113,8 @@ export async function armSchedules(
     `select s.workflow_id::text as workflow_id, s.rev, s.spec, s.outbox_id::text as outbox_id,
             exists (select 1 from ${OUTBOX_SOURCE} o
                      where o.tenant_id = s.tenant_id and o.id = s.outbox_id
-                       and o.processed_at is null) as job_pending
+                       and o.processed_at is null
+                       and o.attempts < ${FAILED_ATTEMPTS}) as job_pending
        from tenant.workflow_schedules s where s.tenant_id = $1::uuid
       order by s.workflow_id for update of s`,
     [tx.tenantId],
@@ -145,6 +152,22 @@ export async function armSchedules(
     result.armed.push(w.workflowId);
   }
   return result;
+}
+
+/** Whether a schedule row of the tenant has no job that will fire it: gone, done or failed for good. */
+export async function hasLostSchedule(db: TenantDb): Promise<boolean> {
+  const rows = await db.read((tx) =>
+    tx.query(
+      `select 1 from tenant.workflow_schedules s
+        where s.tenant_id = $1::uuid
+          and not exists (select 1 from ${OUTBOX_SOURCE} o
+                           where o.tenant_id = s.tenant_id and o.id = s.outbox_id
+                             and o.processed_at is null and o.attempts < ${FAILED_ATTEMPTS})
+        limit 1`,
+      [tx.tenantId],
+    ),
+  );
+  return rows.length > 0;
 }
 
 /** Whether the row of `workflowId` still waits for the firing `at` (a read before a commit). */

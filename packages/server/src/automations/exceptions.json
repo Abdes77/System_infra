@@ -46,6 +46,10 @@
       "reason": "the mapping of a file to import: a person confirms the plan before it is imported"
     },
     {
+      "file": "packages/server/src/intake/documents/extract.ts",
+      "reason": "the rows of a document to import: nothing calls it yet, and an import runs only on a plan a person confirms"
+    },
+    {
       "file": "packages/server-admin/src/playbooks/generate.ts",
       "reason": "the staff's research: a person reads, edits and publishes every draft"
     }
@@ -83,7 +87,11 @@
         "totals.check",
         "totals.plan",
         "totals.sync",
-        "webhooks.cleanup"
+        "webhooks.cleanup",
+        "formula.reconcile",
+        "intake.sweep",
+        "voice.recordings.sweep",
+        "payments.daily"
       ]
     }
   ]

@@ -6,6 +6,7 @@
 // concurrent calls; a unique refusal that still comes (another writer that does not take the lock)
 // becomes a `CONFLICT`, never a 500. An unknown, malformed or other tenant's id is the same
 // `NOT_FOUND`. Server only; the procedures of `money.entities.*` call these (T14ES05).
+import { limitOr } from '@erp/config';
 import {
   type Actor,
   commitChange,
@@ -231,7 +232,7 @@ function refuse(issues: ValidationIssue[]): void {
 }
 
 const limitOf = (ctx: MoneyCallContext): number =>
-  ctx.limits[MONEY_ENTITIES_LIMIT_KEY] ?? MONEY_ENTITIES_LIMIT_DEFAULT;
+  limitOr(ctx.limits[MONEY_ENTITIES_LIMIT_KEY], MONEY_ENTITIES_LIMIT_DEFAULT);
 
 /** True when `error` is the unique refusal (SQLSTATE 23505) of `constraint`. */
 function isUniqueViolation(error: unknown, constraint: string): boolean {

@@ -1,7 +1,7 @@
 // @vitest-environment node
 // Q41.1025: the manager operations, beyond what the fixtures show.
 import { describe, expect, it } from 'vitest';
-import { WIRE_NOTES, wire } from '../src/index.ts';
+import { LINKEDIN_NOTES, linkedinAds, WIRE_NOTES, wire } from '../src/index.ts';
 import {
   closeAccount,
   createAccount,
@@ -229,6 +229,153 @@ describe('identityState', () => {
     for (const identityId of ['', OURS, '02x']) {
       expect(() => identityState.build(ctx, { identityId })).toThrow(TypeError);
     }
+  });
+});
+
+describe('identityState: whose right it is', () => {
+  const OURS = 'urn:li:person:aBcD_12';
+  const THEIRS = 'urn:li:person:zZyY-99';
+  const row = (roleAssignee: unknown, state: string, page = '2414183') => ({
+    role: 'DIRECT_SPONSORED_CONTENT_POSTER',
+    organization: `urn:li:organization:${page}`,
+    ...(roleAssignee === undefined ? {} : { roleAssignee }),
+    state,
+  });
+  const parse = (elements: unknown[], count = 500, accountId = 'aBcD_12') =>
+    identityState.parse(
+      { ...ctx, accountId },
+      PAGE,
+      answer(200, { elements, paging: { start: 0, count, links: [] } }),
+    );
+  const is = (state: string) => ({ ok: true, value: { state } });
+
+  it('gives no right for the row of another member', () => {
+    for (const state of ['APPROVED', 'REQUESTED']) {
+      expect(parse([row(THEIRS, state)])).toEqual(is('none'));
+    }
+    // Also an id that only begins or ends as ours, or has other letters.
+    for (const other of ['aBcD_1', 'aBcD_123', 'xaBcD_12', 'abcd_12', 'ABCD_12']) {
+      expect(parse([row(`urn:li:person:${other}`, 'APPROVED')])).toEqual(is('none'));
+    }
+  });
+
+  it.each<[string, string, string]>([
+    ['REQUESTED', 'APPROVED', 'pending'],
+    ['APPROVED', 'REJECTED', 'granted'],
+    ['REVOKED', 'APPROVED', 'none'],
+    ['REJECTED', 'REQUESTED', 'none'],
+  ])('counts our state %s beside another with %s', (mine, theirs, wanted) => {
+    expect(parse([row(OURS, mine), row(THEIRS, theirs)])).toEqual(is(wanted));
+    expect(parse([row(THEIRS, theirs), row(OURS, mine)])).toEqual(is(wanted));
+  });
+
+  it.each<[string, unknown]>([
+    ['is missing', undefined],
+    ['is null', null],
+    ['is a number', 12],
+    ['is a list of us', [OURS]],
+    ['is empty', ''],
+    ['is our bare id', 'aBcD_12'],
+    ['is our URN, encoded', encodeURIComponent(OURS)],
+    ['is our URN with one letter encoded', 'urn:li:person:%61BcD_12'],
+    ['has a line break at its end', `${OURS}\n`],
+    ['has a blank before it', ` ${OURS}`],
+    ['has another case', OURS.toUpperCase()],
+    ['is an organization', 'urn:li:organization:2414183'],
+    ['is a member', 'urn:li:member:12'],
+    ['is a person with nothing', 'urn:li:person:'],
+    ['is too long', `urn:li:person:${'a'.repeat(65)}`],
+  ])('is unreadable when roleAssignee %s, whatever the page', (_, roleAssignee) => {
+    for (const page of ['2414183', '9']) {
+      const rows = [row(OURS, 'APPROVED'), row(roleAssignee, 'APPROVED', page)];
+      expect(parse(rows)).toMatchObject(unknown());
+      expect(parse(rows.reverse())).toMatchObject(unknown());
+    }
+  });
+
+  it('judges the row of a brand page too, and no row of another role', () => {
+    const brand = { ...row(undefined, 'APPROVED'), organization: 'urn:li:organizationBrand:1' };
+    expect(parse([brand])).toMatchObject(unknown());
+    expect(parse([{ ...row(undefined, 'APPROVED'), role: 'ANALYST' }])).toEqual(is('none'));
+  });
+
+  it('is unreadable when the member asked for is none', () => {
+    for (const accountId of ['', 'urn:li:person:aBcD_12', 'a,b']) {
+      expect(parse([row(OURS, 'APPROVED')], 500, accountId)).toMatchObject(unknown());
+    }
+  });
+
+  it('asks "truncated" of our rows only', () => {
+    // Another member's row for the page, with more behind it: ours may be among the rest.
+    expect(parse([row(THEIRS, 'APPROVED')], 1)).toMatchObject(unknown('truncated'));
+    expect(parse([row(THEIRS, 'APPROVED')])).toEqual(is('none'));
+    expect(parse([row(THEIRS, 'APPROVED'), row(OURS, 'REJECTED')], 2)).toEqual(is('none'));
+  });
+
+  it('has a note that says the rule, and confirms nothing', () => {
+    expect(WIRE_NOTES['manager.identityState']?.confirmed).toBe(false);
+    expect(WIRE_NOTES['manager.identityState']?.note).toContain('Only the rows of the member');
+  });
+});
+
+describe('pageNames', () => {
+  const { pageNames } = linkedinAds;
+  const build = (ids: unknown) => pageNames.build(ctx, { ids: ids as string[] });
+  const many = (n: number) => Array.from({ length: n }, (_, i) => `${i + 1}`);
+  const read = (results: unknown, ids = ['1', '2']) =>
+    pageNames.parse(ctx, { ids }, answer(200, { results }));
+  const names = (...items: [string, string][]) => ({
+    ok: true,
+    value: items.map(([id, name]) => ({ id, name })),
+  });
+
+  it('asks for 1 and for 50 ids, bare and in the order given', () => {
+    expect(build(['7']).url.endsWith('/organizationsLookup?ids=List(7)')).toBe(true);
+    expect(build(many(50)).url.endsWith(`?ids=List(${many(50).join(',')})`)).toBe(true);
+  });
+
+  it.each<[string, unknown]>([
+    ['no id', []],
+    ['51 ids', many(51)],
+    ['an id twice', ['1', '2', '1']],
+    ['a URN', ['urn:li:organization:1']],
+    ['two ids in one text', ['1,2']],
+    ['a hole', new Array(2)],
+    ['no list', '12'],
+    ['nothing', undefined],
+  ])('refuses %s', (_, ids) => {
+    expect(() => build(ids)).toThrow(TypeError);
+  });
+
+  it('gives only what the answer has, in the order asked', () => {
+    const results = { 2: { id: 2, localizedName: 'B' }, 1: { id: 1, localizedName: 'A' } };
+    expect(read(results, ['2', '1'])).toStrictEqual(names(['2', 'B'], ['1', 'A']));
+    expect(read({ 2: { localizedName: 'B' } })).toStrictEqual(names(['2', 'B']));
+    expect(read({})).toStrictEqual(names());
+  });
+
+  it.each([undefined, null, '', '  ', 7, ['A'], { en_US: 'A' }])(
+    'leaves out a page whose name is %j',
+    (localizedName) => {
+      const results = { 1: { id: 1, localizedName }, 2: { id: 2, localizedName: 'B' } };
+      expect(read(results)).toStrictEqual(names(['2', 'B']));
+    },
+  );
+
+  it.each<[string, unknown]>([
+    ['a page not asked for', { 3: { id: 3, localizedName: 'C' } }],
+    ['a URN as the key', { 'urn:li:organization:1': { localizedName: 'A' } }],
+    ['the name of another page under our id', { 1: { id: 3, localizedName: 'C' } }],
+    ['the other page under our id', { 1: { id: 2, localizedName: 'B' } }],
+    ['no results', undefined],
+    ['results that are a list', [{ id: 1, localizedName: 'A' }]],
+  ])('is unreadable with %s', (_, results) => {
+    expect(read(results)).toMatchObject(unknown());
+  });
+
+  it('names no account, and has a note that confirms nothing', () => {
+    expect(wire.accountOf(build(['510000001']))).toBeNull();
+    expect(LINKEDIN_NOTES.pageNames?.confirmed).toBe(false);
   });
 });
 

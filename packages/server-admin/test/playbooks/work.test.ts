@@ -517,6 +517,7 @@ describe('the runner', () => {
       'experiments',
       'health',
       'isolation',
+      'revenue',
       'rules',
       'sweep',
     ]);

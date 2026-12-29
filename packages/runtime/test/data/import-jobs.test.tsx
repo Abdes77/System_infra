@@ -396,6 +396,21 @@ describe('failed reads', () => {
     expect(count()).toBe(1);
   });
 
+  it('NOT_FOUND while it cannot be read who is signed in says unreachable, and reading goes on', async () => {
+    const fake = importApi();
+    const { client } = await mount(fake.api);
+    const count = rereads(client);
+    fake.status.mockResolvedValueOnce(progress({ done: 412 }));
+    await startImport();
+    fake.status.mockRejectedValueOnce(new FakeApiError('NOT_FOUND'));
+    fake.me.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await tick(2_000);
+    expect(jobs().current('task')).toMatchObject({ status: 'running', unreachable: true });
+    expect(count()).toBe(0);
+    await tick(2_000);
+    expect(jobs().current('task')).not.toHaveProperty('unreachable');
+  });
+
   it('RATE_LIMITED waits what the server names, also when the tab is shown or the import cancelled', async () => {
     const fake = importApi();
     await mount(fake.api);
@@ -1053,6 +1068,31 @@ describe('the next user of the same page', () => {
     await show('visible');
     await tick(130_000);
     expect(fake.status).toHaveBeenCalledTimes(reads);
+  });
+
+  it('NOT_FOUND because the second signed in elsewhere is no end of the import, in no render', async () => {
+    const fake = importApi();
+    const { client } = await mount(fake.api);
+    await startImport();
+    const count = rereads(client);
+    const asked: string[] = [];
+    fake.me.mockImplementation(async () => {
+      asked.push('me');
+      return csvMe({ user: 'u2' });
+    });
+    fake.status.mockImplementation(async () => {
+      asked.push('status');
+      throw new FakeApiError('NOT_FOUND');
+    });
+    shown = [];
+    await tick(2_000);
+    await tick(10_000);
+    // Who is signed in was asked right after the refusal, and the import never again.
+    expect(asked.slice(0, 2)).toEqual(['status', 'me']);
+    expect(asked.filter((name) => name === 'status')).toHaveLength(1);
+    expect(shown.filter((job) => job?.status === 'failed')).toEqual([]);
+    expect(count()).toBe(0);
+    expect(kept(client)).toHaveLength(0);
   });
 
   it('an import that ends late refreshes nothing', async () => {

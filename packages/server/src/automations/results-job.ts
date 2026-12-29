@@ -285,6 +285,9 @@ export function registerAutomationsResultsJob(): void {
     name: AUTOMATIONS_RESULTS_JOB,
     queue: 'bulk',
     feature: 'automations.trials',
+    // The schedule finds the same work again once the account is open, so no event waits open in the
+    // outbox for one that is shut (../jobs/accounts.ts, review R5).
+    account: 'drops',
     handler: (ctx) => automationsResultsRun(ctx),
   });
   defineSchedule({ name: AUTOMATIONS_RESULTS_JOB, job, everySeconds: 86_400 });

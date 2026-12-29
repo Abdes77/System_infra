@@ -6,7 +6,9 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { migrate } from '../../src/migrate.ts';
-import { holdTableLock, scratch } from './support.ts';
+import { dbEnv, holdTableLock, ownDatabase, scratch } from './support.ts';
+
+ownDatabase();
 
 const FOLDER = new URL('../../migrations/platform/', import.meta.url);
 const TABLE = 'intake_profile_offers';
@@ -25,7 +27,7 @@ afterEach(() => s.cleanup());
 
 const run = (more: object = {}) =>
   migrate({
-    target: 'test',
+    env: dbEnv(),
     migrationsDir: s.dir,
     schema: s.meta,
     log: () => {},

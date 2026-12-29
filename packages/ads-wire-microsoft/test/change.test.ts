@@ -50,6 +50,17 @@ describe('setStatus', () => {
     expect(accountOf(request)).toBe(BASE_CONTEXT.accountId);
   });
 
+  it.each(STATES)('%s: a parentId given for a campaign changes nothing', (status) => {
+    const campaign = { kind: 'campaign', id: '9000000301', status } as const;
+    const request = setStatus.build(BASE_CONTEXT, { ...campaign, parentId: null });
+    // An account of somebody else, and what is no id at all.
+    for (const parentId of ['9000000999', BASE_CONTEXT.accountId, 'x']) {
+      expect(setStatus.build(BASE_CONTEXT, { ...campaign, parentId })).toEqual(request);
+    }
+    expect(bodyOf(request).AccountId).toBe(BASE_CONTEXT.accountId);
+    expect(accountOf(request)).toBe(BASE_CONTEXT.accountId);
+  });
+
   it('refuses a status and a kind it does not know', () => {
     const input = { kind: 'campaign', id: '1', parentId: null, status: 'paused' } as const;
     for (const [field, wrong] of [

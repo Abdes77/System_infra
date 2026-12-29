@@ -11,7 +11,9 @@
 // an API-only hosting project with its own rules: its buildCommand is the function build alone
 // (no `pnpm build`: no Vite app yet), it has no cron at all (neither a `crons` key nor a
 // `server/crons.json`), and every answer carries `X-Robots-Tag: noindex, nofollow` and
-// `Referrer-Policy: no-referrer`. Fixtures pass a folder as the first argument.
+// `Referrer-Policy: no-referrer`. The client alone may ask for the microphone and play a sound made
+// in the page (Q46.78); the camera is closed everywhere. Fixtures pass a folder as the first
+// argument.
 import { existsSync } from 'node:fs';
 import { CRONS_FILE, HOSTED_ENTRY, outputConfig } from '../build/functions.mjs';
 import { finish, read, repoRoot } from './lib.mjs';
@@ -24,6 +26,37 @@ const header = (config, source, name) =>
     .filter((h) => h.source === source)
     .flatMap((h) => h.headers ?? [])
     .find((h) => String(h.key).toLowerCase() === name.toLowerCase())?.value;
+
+/** The parts of the policy header `name`; a problem when it is not sent by exactly one rule. */
+function policy(file, config, name, separator) {
+  const sent = (Array.isArray(config.headers) ? config.headers : []).flatMap((h) =>
+    (h.headers ?? [])
+      .filter((x) => String(x.key).toLowerCase() === name.toLowerCase())
+      .map((x) => ({ source: h.source, value: String(x.value) })),
+  );
+  // A second rule for the same header would win on the paths it names.
+  if (sent.length !== 1 || sent[0].source !== '/(.*)')
+    errors.push(`${file}: ${name} must be sent by one rule, the one for /(.*)`);
+  return sent.flatMap((h) => h.value.split(separator)).map((part) => part.trim());
+}
+
+/** Who may use the camera and the microphone, and what a page may play. */
+function checkDevices(app, file, config) {
+  const permissions = policy(file, config, 'Permissions-Policy', ',');
+  const allowed = { camera: '()', microphone: app === 'client' ? '(self)' : '()' };
+  for (const [device, who] of Object.entries(allowed)) {
+    const found = permissions.filter((p) => p.split(/[\s=]/, 1)[0].toLowerCase() === device);
+    if (found.join() !== `${device}=${who}`)
+      errors.push(`${file}: /(.*) does not send ${device}=${who} in Permissions-Policy`);
+  }
+  const media = policy(file, config, 'Content-Security-Policy', ';')
+    .filter((p) => /^media-src(\s|$)/i.test(p))
+    .join();
+  if (app === 'client' && media !== "media-src 'self' blob:")
+    errors.push(`${file}: /(.*) does not send media-src 'self' blob: in Content-Security-Policy`);
+  if (app !== 'client' && media !== '')
+    errors.push(`${file}: /(.*) must have no media-src in Content-Security-Policy`);
+}
 
 for (const app of ['client', 'admin', 'portal']) {
   const portal = app === 'portal';
@@ -86,6 +119,7 @@ for (const app of ['client', 'admin', 'portal']) {
     if (headers.some((h) => /sw\.js/.test(h.source)))
       errors.push(`${file}: the portal has no service worker, so no sw.js header rule`);
   }
+  checkDevices(app, file, config);
   if (!/immutable/.test(value(/^\/assets\//)))
     errors.push(`${file}: hashed assets are not immutable`);
   if (config.crons !== undefined)

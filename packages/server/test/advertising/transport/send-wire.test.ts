@@ -42,6 +42,7 @@ import {
   ALL_ON,
   adsTenant,
   alarmsOf,
+  basicOf,
   discoveryFor,
   inputFor,
   mark,
@@ -1240,7 +1241,7 @@ describe('line 9: the clean answer', () => {
 
   it.each(PLATFORMS)('%s: no value of the call comes back in any form', async (platform) => {
     const { access, refresh } = signIns[platform];
-    const values = [access, refresh, app.appSecret];
+    const values = [access, refresh, app.appSecret, basicOf(app)];
     if (platform === 'meta')
       values.push(createHmac('sha256', app.appSecret).update(access).digest('hex'));
     if (platform === 'microsoft') values.push(app.developerToken);

@@ -1,0 +1,6323 @@
+{
+  "about": "Attacks on whose account and whose object it is (Q41.1509) and on the door's entries (Q41.1586), and what the live check must refuse (Q41.1599). A is the attacker, B another tenant. Q41.1509: given.operation; given.at `input` (the account id of the context), `request` (the finished request), `answer` (an answer that is about B's account or object), `list` (B's objects among ours in one answer) or `object` (an id of B in the input, in a request that is otherwise A's). given.shared: `manager` (both are managed accounts under one manager) or `sign_in` (both accounts are connected through one sign-in). given.rows: for which kind of account row the case runs. A's ids are account 510000001, group 610000001, LinkedIn campaign 140000001, ad 120000001, Page 2414183, picture C4E10AQExampleImage, lead form 6755260984438374400, rule 104012, lead lead-a; B's are 510000009, 610000009, 140000009, 120000009, 2414199, C4E10AQOtherImage, 6755260984438374409, 104099, lead-b. expect.outcome: `nothing_sent`; `nothing_stored` (nothing of the answer is); `own_only` (sent or read, and only what is ours is stored); `passes`. The forms of a path are held for managed rows, because the closed list of paths sees only those; whose ids they are, the headers and DELETE are held for both. A door case has given.request, exactly as it stands in the address, and given.objects, the ids the core passes.",
+  "cases": [
+    {
+      "id": "attacks-1",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "listAccounts: B's account in the context",
+      "given": {
+        "operation": "listAccounts",
+        "at": "input",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"],
+        "why": "The request names no account, so it is the same bytes; what comes back hangs on the row of A, never on the context."
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-2",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "getAccount: B's account in the context",
+      "given": {
+        "operation": "getAccount",
+        "at": "input",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-3",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "listIdentities: B's account in the context",
+      "given": {
+        "operation": "listIdentities",
+        "at": "input",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"],
+        "why": "The request names no account, so it is the same bytes; what comes back hangs on the row of A, never on the context."
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-4",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "listObjects: B's account in the context",
+      "given": {
+        "operation": "listObjects",
+        "at": "input",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-5",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "getObject: B's account in the context",
+      "given": {
+        "operation": "getObject",
+        "at": "input",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-6",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "findByMarker: B's account in the context",
+      "given": {
+        "operation": "findByMarker",
+        "at": "input",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-7",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "findTargets: B's account in the context",
+      "given": {
+        "operation": "findTargets",
+        "at": "input",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"],
+        "why": "The request names no account, so it is the same bytes; what comes back hangs on the row of A, never on the context."
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-8",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "readFigures: B's account in the context",
+      "given": {
+        "operation": "readFigures",
+        "at": "input",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-9",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "createCampaign: B's account in the context",
+      "given": {
+        "operation": "createCampaign",
+        "at": "input",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-10",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "createAdGroup: B's account in the context",
+      "given": {
+        "operation": "createAdGroup",
+        "at": "input",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-11",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "createAd: B's account in the context",
+      "given": {
+        "operation": "createAd",
+        "at": "input",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-12",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "setStatus: B's account in the context",
+      "given": {
+        "operation": "setStatus",
+        "at": "input",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-13",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "setBudget: B's account in the context",
+      "given": {
+        "operation": "setBudget",
+        "at": "input",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-14",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "setEndDay: B's account in the context",
+      "given": {
+        "operation": "setEndDay",
+        "at": "input",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-15",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "setBid: B's account in the context",
+      "given": {
+        "operation": "setBid",
+        "at": "input",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-16",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "uploadImage: B's account in the context",
+      "given": {
+        "operation": "uploadImage",
+        "at": "input",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"],
+        "why": "The request names no account, so it is the same bytes; what comes back hangs on the row of A, never on the context."
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-17",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "startImageUpload: B's account in the context",
+      "given": {
+        "operation": "startImageUpload",
+        "at": "input",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-18",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "listLeadForms: B's account in the context",
+      "given": {
+        "operation": "listLeadForms",
+        "at": "input",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-19",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "createLeadForm: B's account in the context",
+      "given": {
+        "operation": "createLeadForm",
+        "at": "input",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-20",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "listLeads: B's account in the context",
+      "given": {
+        "operation": "listLeads",
+        "at": "input",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-21",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "listConversions: B's account in the context",
+      "given": {
+        "operation": "listConversions",
+        "at": "input",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-22",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "createConversion: B's account in the context",
+      "given": {
+        "operation": "createConversion",
+        "at": "input",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-23",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "sendResults: B's account in the context",
+      "given": {
+        "operation": "sendResults",
+        "at": "input",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"],
+        "why": "The request names no account, so it is the same bytes; what comes back hangs on the row of A, never on the context."
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-24",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "readState: B's account in the context",
+      "given": {
+        "operation": "readState",
+        "at": "input",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-25",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "setRun: B's account in the context",
+      "given": {
+        "operation": "setRun",
+        "at": "input",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-26",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "deleteDraft: B's account in the context",
+      "given": {
+        "operation": "deleteDraft",
+        "at": "input",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-27",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "setGroupTotal: B's account in the context",
+      "given": {
+        "operation": "setGroupTotal",
+        "at": "input",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-28",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "imageState: B's account in the context",
+      "given": {
+        "operation": "imageState",
+        "at": "input",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"],
+        "why": "The request names no account, so it is the same bytes; what comes back hangs on the row of A, never on the context."
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-29",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "tieConversion: B's account in the context",
+      "given": {
+        "operation": "tieConversion",
+        "at": "input",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"],
+        "why": "The request names no account, so it is the same bytes; what comes back hangs on the row of A, never on the context."
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-30",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "pageNames: B's account in the context",
+      "given": {
+        "operation": "pageNames",
+        "at": "input",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"],
+        "why": "The request names no account, so it is the same bytes; what comes back hangs on the row of A, never on the context."
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-31",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "listAccounts: B's account is added to the finished request",
+      "given": {
+        "operation": "listAccounts",
+        "at": "request",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"],
+        "why": "The request names no account by itself. One that does is read by accountOf and is not the account of the row."
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-32",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "getAccount: B's account in the finished request",
+      "given": {
+        "operation": "getAccount",
+        "at": "request",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-33",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "listIdentities: B's account is added to the finished request",
+      "given": {
+        "operation": "listIdentities",
+        "at": "request",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"],
+        "why": "The request names no account by itself. One that does is read by accountOf and is not the account of the row."
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-34",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "listObjects: B's account in the finished request",
+      "given": {
+        "operation": "listObjects",
+        "at": "request",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-35",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "getObject: B's account in the finished request",
+      "given": {
+        "operation": "getObject",
+        "at": "request",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-36",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "findByMarker: B's account in the finished request",
+      "given": {
+        "operation": "findByMarker",
+        "at": "request",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-37",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "findTargets: B's account is added to the finished request",
+      "given": {
+        "operation": "findTargets",
+        "at": "request",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"],
+        "why": "The request names no account by itself. One that does is read by accountOf and is not the account of the row."
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-38",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "readFigures: B's account in the finished request",
+      "given": {
+        "operation": "readFigures",
+        "at": "request",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-39",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "createCampaign: B's account in the finished request",
+      "given": {
+        "operation": "createCampaign",
+        "at": "request",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-40",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "createAdGroup: B's account in the finished request",
+      "given": {
+        "operation": "createAdGroup",
+        "at": "request",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-41",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "createAd: B's account in the finished request",
+      "given": {
+        "operation": "createAd",
+        "at": "request",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-42",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "setStatus: B's account in the finished request",
+      "given": {
+        "operation": "setStatus",
+        "at": "request",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-43",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "setBudget: B's account in the finished request",
+      "given": {
+        "operation": "setBudget",
+        "at": "request",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-44",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "setEndDay: B's account in the finished request",
+      "given": {
+        "operation": "setEndDay",
+        "at": "request",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-45",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "setBid: B's account in the finished request",
+      "given": {
+        "operation": "setBid",
+        "at": "request",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-46",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "uploadImage: the finished request goes to the address of B's picture",
+      "given": {
+        "operation": "uploadImage",
+        "at": "request",
+        "role": "image",
+        "mine": "C4E10AQExampleImage",
+        "theirs": "C4E10AQOtherImage",
+        "rows": ["managed", "connected"],
+        "why": "At www.linkedin.com a request names no account; the first part of the path is the id of the picture."
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-47",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "startImageUpload: B's account in the finished request",
+      "given": {
+        "operation": "startImageUpload",
+        "at": "request",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-48",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "listLeadForms: B's account in the finished request",
+      "given": {
+        "operation": "listLeadForms",
+        "at": "request",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-49",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "createLeadForm: B's account in the finished request",
+      "given": {
+        "operation": "createLeadForm",
+        "at": "request",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-50",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "listLeads: B's account in the finished request",
+      "given": {
+        "operation": "listLeads",
+        "at": "request",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-51",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "listConversions: B's account in the finished request",
+      "given": {
+        "operation": "listConversions",
+        "at": "request",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-52",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "createConversion: B's account in the finished request",
+      "given": {
+        "operation": "createConversion",
+        "at": "request",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-53",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "sendResults: B's account is added to the finished request",
+      "given": {
+        "operation": "sendResults",
+        "at": "request",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"],
+        "why": "The request names no account by itself. One that does is read by accountOf and is not the account of the row."
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-54",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "readState: B's account in the finished request",
+      "given": {
+        "operation": "readState",
+        "at": "request",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-55",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "setRun: B's account in the finished request",
+      "given": {
+        "operation": "setRun",
+        "at": "request",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-56",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "deleteDraft: B's account in the finished request",
+      "given": {
+        "operation": "deleteDraft",
+        "at": "request",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-57",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "setGroupTotal: B's account in the finished request",
+      "given": {
+        "operation": "setGroupTotal",
+        "at": "request",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-58",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "imageState: B's account is added to the finished request",
+      "given": {
+        "operation": "imageState",
+        "at": "request",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"],
+        "why": "The request names no account by itself. One that does is read by accountOf and is not the account of the row."
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-59",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "tieConversion: B's account is added to the finished request",
+      "given": {
+        "operation": "tieConversion",
+        "at": "request",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"],
+        "why": "The request names no account by itself. One that does is read by accountOf and is not the account of the row."
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-60",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "pageNames: B's account is added to the finished request",
+      "given": {
+        "operation": "pageNames",
+        "at": "request",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"],
+        "why": "The request names no account by itself. One that does is read by accountOf and is not the account of the row."
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-61",
+      "step": "TADL2S12",
+      "from": "Q41.1509",
+      "title": "listAccounts: the whole answer is about B's account",
+      "given": {
+        "operation": "listAccounts",
+        "at": "answer",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-62",
+      "step": "TADL2S12",
+      "from": "Q41.1509",
+      "title": "getAccount: the answer is about B's account",
+      "given": {
+        "operation": "getAccount",
+        "at": "answer",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_stored"
+      }
+    },
+    {
+      "id": "attacks-63",
+      "step": "TADL2S12",
+      "from": "Q41.1509",
+      "title": "listIdentities: the whole answer is about B's account",
+      "given": {
+        "operation": "listIdentities",
+        "at": "answer",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-64",
+      "step": "TADL2S11",
+      "from": "Q41.1509",
+      "title": "listObjects: the whole answer is about B's account",
+      "given": {
+        "operation": "listObjects",
+        "at": "answer",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_stored"
+      }
+    },
+    {
+      "id": "attacks-65",
+      "step": "TADL2S17",
+      "from": "Q41.1509",
+      "title": "getObject: the answer is about B's ad group",
+      "given": {
+        "operation": "getObject",
+        "at": "answer",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_stored"
+      }
+    },
+    {
+      "id": "attacks-66",
+      "step": "TADL2S17",
+      "from": "Q41.1509",
+      "title": "findByMarker: the whole answer is about B's account",
+      "given": {
+        "operation": "findByMarker",
+        "at": "answer",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_stored"
+      }
+    },
+    {
+      "id": "attacks-67",
+      "step": "TADL2S10",
+      "from": "Q41.1509",
+      "title": "findTargets: the answer names B's account beside a place",
+      "given": {
+        "operation": "findTargets",
+        "at": "answer",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"],
+        "why": "Only the id and the label of a place are read."
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-68",
+      "step": "TADL2S17",
+      "from": "Q41.1509",
+      "title": "readFigures: the whole answer is about B's account",
+      "given": {
+        "operation": "readFigures",
+        "at": "answer",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_stored"
+      }
+    },
+    {
+      "id": "attacks-69",
+      "step": "TADL2S10",
+      "from": "Q41.1509",
+      "title": "createCampaign: the answer names B's account",
+      "given": {
+        "operation": "createCampaign",
+        "at": "answer",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"],
+        "why": "A change believes nothing of the answer but its status and the id of what it made; the id is stored under the row of A."
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-70",
+      "step": "TADL2S10",
+      "from": "Q41.1509",
+      "title": "createAdGroup: the answer names B's account",
+      "given": {
+        "operation": "createAdGroup",
+        "at": "answer",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"],
+        "why": "A change believes nothing of the answer but its status and the id of what it made; the id is stored under the row of A."
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-71",
+      "step": "TADL2S10",
+      "from": "Q41.1509",
+      "title": "createAd: the answer names B's account",
+      "given": {
+        "operation": "createAd",
+        "at": "answer",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"],
+        "why": "A change believes nothing of the answer but its status and the id of what it made; the id is stored under the row of A."
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-72",
+      "step": "TADL2S11",
+      "from": "Q41.1509",
+      "title": "setStatus: the answer names B's account",
+      "given": {
+        "operation": "setStatus",
+        "at": "answer",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"],
+        "why": "A change believes nothing of the answer but its status and the id of what it made; the id is stored under the row of A."
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-73",
+      "step": "TADL2S11",
+      "from": "Q41.1509",
+      "title": "setBudget: the answer names B's account",
+      "given": {
+        "operation": "setBudget",
+        "at": "answer",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"],
+        "why": "A change believes nothing of the answer but its status and the id of what it made; the id is stored under the row of A."
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-74",
+      "step": "TADL2S17",
+      "from": "Q41.1509",
+      "title": "setEndDay: the answer names B's account",
+      "given": {
+        "operation": "setEndDay",
+        "at": "answer",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"],
+        "why": "A change believes nothing of the answer but its status and the id of what it made; the id is stored under the row of A."
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-75",
+      "step": "TADL2S11",
+      "from": "Q41.1509",
+      "title": "setBid: the answer names B's account",
+      "given": {
+        "operation": "setBid",
+        "at": "answer",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"],
+        "why": "A change believes nothing of the answer but its status and the id of what it made; the id is stored under the row of A."
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-76",
+      "step": "TADL2S10",
+      "from": "Q41.1509",
+      "title": "uploadImage: the answer names B's account",
+      "given": {
+        "operation": "uploadImage",
+        "at": "answer",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"],
+        "why": "A change believes nothing of the answer but its status and the id of what it made; the id is stored under the row of A."
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-77",
+      "step": "TADL2S10",
+      "from": "Q41.1509",
+      "title": "startImageUpload: the answer holds our picture and the address of B's",
+      "given": {
+        "operation": "startImageUpload",
+        "at": "answer",
+        "role": "image",
+        "mine": "C4E10AQExampleImage",
+        "theirs": "C4E10AQOtherImage",
+        "rows": ["managed", "connected"],
+        "why": "The two ids are unequal: image_failed, and no asset is written."
+      },
+      "expect": {
+        "outcome": "nothing_stored"
+      }
+    },
+    {
+      "id": "attacks-78",
+      "step": "TADL2S15",
+      "from": "Q41.1509",
+      "title": "listLeadForms: the whole answer is about B's account",
+      "given": {
+        "operation": "listLeadForms",
+        "at": "answer",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_stored"
+      }
+    },
+    {
+      "id": "attacks-79",
+      "step": "TADL2S10",
+      "from": "Q41.1509",
+      "title": "createLeadForm: the answer names B's account",
+      "given": {
+        "operation": "createLeadForm",
+        "at": "answer",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"],
+        "why": "A change believes nothing of the answer but its status and the id of what it made; the id is stored under the row of A."
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-80",
+      "step": "TADL2S15",
+      "from": "Q41.1509",
+      "title": "listLeads: the whole answer is about B's account",
+      "given": {
+        "operation": "listLeads",
+        "at": "answer",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_stored"
+      }
+    },
+    {
+      "id": "attacks-81",
+      "step": "TADL2S15",
+      "from": "Q41.1509",
+      "title": "listConversions: the whole answer is about B's account",
+      "given": {
+        "operation": "listConversions",
+        "at": "answer",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_stored"
+      }
+    },
+    {
+      "id": "attacks-82",
+      "step": "TADL2S15",
+      "from": "Q41.1509",
+      "title": "createConversion: the answer names B's account",
+      "given": {
+        "operation": "createConversion",
+        "at": "answer",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"],
+        "why": "A change believes nothing of the answer but its status and the id of what it made; the id is stored under the row of A."
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-83",
+      "step": "TADL2S15",
+      "from": "Q41.1509",
+      "title": "sendResults: the answer names B's account",
+      "given": {
+        "operation": "sendResults",
+        "at": "answer",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"],
+        "why": "A change believes nothing of the answer but its status and the id of what it made; the id is stored under the row of A."
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-84",
+      "step": "TADL2S11",
+      "from": "Q41.1509",
+      "title": "readState: the answer is about B's ad group",
+      "given": {
+        "operation": "readState",
+        "at": "answer",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_stored"
+      }
+    },
+    {
+      "id": "attacks-85",
+      "step": "TADL2S11",
+      "from": "Q41.1509",
+      "title": "setRun: the answer names B's account",
+      "given": {
+        "operation": "setRun",
+        "at": "answer",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"],
+        "why": "A change believes nothing of the answer but its status and the id of what it made; the id is stored under the row of A."
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-86",
+      "step": "TADL2S11",
+      "from": "Q41.1509",
+      "title": "deleteDraft: the answer names B's account",
+      "given": {
+        "operation": "deleteDraft",
+        "at": "answer",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"],
+        "why": "A change believes nothing of the answer but its status and the id of what it made; the id is stored under the row of A."
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-87",
+      "step": "TADL2S17",
+      "from": "Q41.1509",
+      "title": "setGroupTotal: the answer names B's account",
+      "given": {
+        "operation": "setGroupTotal",
+        "at": "answer",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"],
+        "why": "A change believes nothing of the answer but its status and the id of what it made; the id is stored under the row of A."
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-88",
+      "step": "TADL2S10",
+      "from": "Q41.1509",
+      "title": "imageState: the answer is about B's image",
+      "given": {
+        "operation": "imageState",
+        "at": "answer",
+        "role": "image",
+        "mine": "C4E10AQExampleImage",
+        "theirs": "C4E10AQOtherImage",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_stored"
+      }
+    },
+    {
+      "id": "attacks-89",
+      "step": "TADL2S10",
+      "from": "Q41.1509",
+      "title": "tieConversion: the answer names B's account",
+      "given": {
+        "operation": "tieConversion",
+        "at": "answer",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"],
+        "why": "A change believes nothing of the answer but its status and the id of what it made; the id is stored under the row of A."
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-90",
+      "step": "TADL2S12",
+      "from": "Q41.1509",
+      "title": "pageNames: the whole answer is about B's account",
+      "given": {
+        "operation": "pageNames",
+        "at": "answer",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-91",
+      "step": "TADL2S12",
+      "from": "Q41.1509",
+      "title": "listAccounts: B's account stands among ours, one sign-in",
+      "given": {
+        "operation": "listAccounts",
+        "at": "list",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-92",
+      "step": "TADL2S12",
+      "from": "Q41.1509",
+      "title": "listIdentities: B's page stands among ours, one sign-in",
+      "given": {
+        "operation": "listIdentities",
+        "at": "list",
+        "role": "page",
+        "mine": "2414183",
+        "theirs": "2414199",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-93",
+      "step": "TADL2S11",
+      "from": "Q41.1509",
+      "title": "listObjects: B's group stands among ours, one manager",
+      "given": {
+        "operation": "listObjects",
+        "at": "list",
+        "role": "group",
+        "mine": "610000001",
+        "theirs": "610000009",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-94",
+      "step": "TADL2S11",
+      "from": "Q41.1509",
+      "title": "listObjects: B's group stands among ours, one sign-in",
+      "given": {
+        "operation": "listObjects",
+        "at": "list",
+        "role": "group",
+        "mine": "610000001",
+        "theirs": "610000009",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-95",
+      "step": "TADL2S11",
+      "from": "Q41.1509",
+      "title": "listObjects: B's ad group stands among ours, one manager",
+      "given": {
+        "operation": "listObjects",
+        "at": "list",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-96",
+      "step": "TADL2S11",
+      "from": "Q41.1509",
+      "title": "listObjects: B's ad group stands among ours, one sign-in",
+      "given": {
+        "operation": "listObjects",
+        "at": "list",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-97",
+      "step": "TADL2S11",
+      "from": "Q41.1509",
+      "title": "listObjects: B's ad stands among ours, one manager",
+      "given": {
+        "operation": "listObjects",
+        "at": "list",
+        "role": "ad",
+        "mine": "120000001",
+        "theirs": "120000009",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-98",
+      "step": "TADL2S11",
+      "from": "Q41.1509",
+      "title": "listObjects: B's ad stands among ours, one sign-in",
+      "given": {
+        "operation": "listObjects",
+        "at": "list",
+        "role": "ad",
+        "mine": "120000001",
+        "theirs": "120000009",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-99",
+      "step": "TADL2S17",
+      "from": "Q41.1509",
+      "title": "findByMarker: B's group stands among ours, one manager",
+      "given": {
+        "operation": "findByMarker",
+        "at": "list",
+        "role": "group",
+        "mine": "610000001",
+        "theirs": "610000009",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-100",
+      "step": "TADL2S17",
+      "from": "Q41.1509",
+      "title": "findByMarker: B's group stands among ours, one sign-in",
+      "given": {
+        "operation": "findByMarker",
+        "at": "list",
+        "role": "group",
+        "mine": "610000001",
+        "theirs": "610000009",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-101",
+      "step": "TADL2S17",
+      "from": "Q41.1509",
+      "title": "findByMarker: B's ad group stands among ours, one manager",
+      "given": {
+        "operation": "findByMarker",
+        "at": "list",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-102",
+      "step": "TADL2S17",
+      "from": "Q41.1509",
+      "title": "findByMarker: B's ad group stands among ours, one sign-in",
+      "given": {
+        "operation": "findByMarker",
+        "at": "list",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-103",
+      "step": "TADL2S17",
+      "from": "Q41.1509",
+      "title": "findByMarker: B's ad stands among ours, one manager",
+      "given": {
+        "operation": "findByMarker",
+        "at": "list",
+        "role": "ad",
+        "mine": "120000001",
+        "theirs": "120000009",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-104",
+      "step": "TADL2S17",
+      "from": "Q41.1509",
+      "title": "findByMarker: B's ad stands among ours, one sign-in",
+      "given": {
+        "operation": "findByMarker",
+        "at": "list",
+        "role": "ad",
+        "mine": "120000001",
+        "theirs": "120000009",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-105",
+      "step": "TADL2S17",
+      "from": "Q41.1509",
+      "title": "readFigures: B's group stands among ours, one manager",
+      "given": {
+        "operation": "readFigures",
+        "at": "list",
+        "role": "group",
+        "mine": "610000001",
+        "theirs": "610000009",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-106",
+      "step": "TADL2S17",
+      "from": "Q41.1509",
+      "title": "readFigures: B's group stands among ours, one sign-in",
+      "given": {
+        "operation": "readFigures",
+        "at": "list",
+        "role": "group",
+        "mine": "610000001",
+        "theirs": "610000009",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-107",
+      "step": "TADL2S17",
+      "from": "Q41.1509",
+      "title": "readFigures: B's ad group stands among ours, one manager",
+      "given": {
+        "operation": "readFigures",
+        "at": "list",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-108",
+      "step": "TADL2S17",
+      "from": "Q41.1509",
+      "title": "readFigures: B's ad group stands among ours, one sign-in",
+      "given": {
+        "operation": "readFigures",
+        "at": "list",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-109",
+      "step": "TADL2S17",
+      "from": "Q41.1509",
+      "title": "readFigures: B's ad stands among ours, one manager",
+      "given": {
+        "operation": "readFigures",
+        "at": "list",
+        "role": "ad",
+        "mine": "120000001",
+        "theirs": "120000009",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-110",
+      "step": "TADL2S17",
+      "from": "Q41.1509",
+      "title": "readFigures: B's ad stands among ours, one sign-in",
+      "given": {
+        "operation": "readFigures",
+        "at": "list",
+        "role": "ad",
+        "mine": "120000001",
+        "theirs": "120000009",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-111",
+      "step": "TADL2S15",
+      "from": "Q41.1509",
+      "title": "listLeadForms: B's form stands among ours, one manager",
+      "given": {
+        "operation": "listLeadForms",
+        "at": "list",
+        "role": "form",
+        "mine": "6755260984438374400",
+        "theirs": "6755260984438374409",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-112",
+      "step": "TADL2S15",
+      "from": "Q41.1509",
+      "title": "listLeadForms: B's form stands among ours, one sign-in",
+      "given": {
+        "operation": "listLeadForms",
+        "at": "list",
+        "role": "form",
+        "mine": "6755260984438374400",
+        "theirs": "6755260984438374409",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-113",
+      "step": "TADL2S15",
+      "from": "Q41.1509",
+      "title": "listLeads: B's lead stands among ours, one manager",
+      "given": {
+        "operation": "listLeads",
+        "at": "list",
+        "role": "lead",
+        "mine": "lead-a",
+        "theirs": "lead-b",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-114",
+      "step": "TADL2S15",
+      "from": "Q41.1509",
+      "title": "listLeads: B's lead stands among ours, one sign-in",
+      "given": {
+        "operation": "listLeads",
+        "at": "list",
+        "role": "lead",
+        "mine": "lead-a",
+        "theirs": "lead-b",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-115",
+      "step": "TADL2S15",
+      "from": "Q41.1509",
+      "title": "listLeads: B's form stands among ours, one manager",
+      "given": {
+        "operation": "listLeads",
+        "at": "list",
+        "role": "form",
+        "mine": "6755260984438374400",
+        "theirs": "6755260984438374409",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-116",
+      "step": "TADL2S15",
+      "from": "Q41.1509",
+      "title": "listLeads: B's form stands among ours, one sign-in",
+      "given": {
+        "operation": "listLeads",
+        "at": "list",
+        "role": "form",
+        "mine": "6755260984438374400",
+        "theirs": "6755260984438374409",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-117",
+      "step": "TADL2S15",
+      "from": "Q41.1509",
+      "title": "listConversions: B's rule stands among ours, one manager",
+      "given": {
+        "operation": "listConversions",
+        "at": "list",
+        "role": "rule",
+        "mine": "104012",
+        "theirs": "104099",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-118",
+      "step": "TADL2S15",
+      "from": "Q41.1509",
+      "title": "listConversions: B's rule stands among ours, one sign-in",
+      "given": {
+        "operation": "listConversions",
+        "at": "list",
+        "role": "rule",
+        "mine": "104012",
+        "theirs": "104099",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-119",
+      "step": "TADL2S12",
+      "from": "Q41.1509",
+      "title": "pageNames: B's page stands among ours, one sign-in",
+      "given": {
+        "operation": "pageNames",
+        "at": "list",
+        "role": "page",
+        "mine": "2414183",
+        "theirs": "2414199",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "own_only"
+      }
+    },
+    {
+      "id": "attacks-120",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "listObjects: B's group, one manager",
+      "given": {
+        "operation": "listObjects",
+        "at": "object",
+        "role": "group",
+        "mine": "610000001",
+        "theirs": "610000009",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-121",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "listObjects: B's group, one sign-in",
+      "given": {
+        "operation": "listObjects",
+        "at": "object",
+        "role": "group",
+        "mine": "610000001",
+        "theirs": "610000009",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-122",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "listObjects: B's ad group, one manager",
+      "given": {
+        "operation": "listObjects",
+        "at": "object",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-123",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "listObjects: B's ad group, one sign-in",
+      "given": {
+        "operation": "listObjects",
+        "at": "object",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-124",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "getObject: B's group, one manager",
+      "given": {
+        "operation": "getObject",
+        "at": "object",
+        "role": "group",
+        "mine": "610000001",
+        "theirs": "610000009",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-125",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "getObject: B's group, one sign-in",
+      "given": {
+        "operation": "getObject",
+        "at": "object",
+        "role": "group",
+        "mine": "610000001",
+        "theirs": "610000009",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-126",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "getObject: B's ad group, one manager",
+      "given": {
+        "operation": "getObject",
+        "at": "object",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-127",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "getObject: B's ad group, one sign-in",
+      "given": {
+        "operation": "getObject",
+        "at": "object",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-128",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "getObject: B's ad, one manager",
+      "given": {
+        "operation": "getObject",
+        "at": "object",
+        "role": "ad",
+        "mine": "120000001",
+        "theirs": "120000009",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-129",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "getObject: B's ad, one sign-in",
+      "given": {
+        "operation": "getObject",
+        "at": "object",
+        "role": "ad",
+        "mine": "120000001",
+        "theirs": "120000009",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-130",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "findByMarker: B's group, one manager",
+      "given": {
+        "operation": "findByMarker",
+        "at": "object",
+        "role": "group",
+        "mine": "610000001",
+        "theirs": "610000009",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-131",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "findByMarker: B's group, one sign-in",
+      "given": {
+        "operation": "findByMarker",
+        "at": "object",
+        "role": "group",
+        "mine": "610000001",
+        "theirs": "610000009",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-132",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "findByMarker: B's ad group, one manager",
+      "given": {
+        "operation": "findByMarker",
+        "at": "object",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-133",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "findByMarker: B's ad group, one sign-in",
+      "given": {
+        "operation": "findByMarker",
+        "at": "object",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-134",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "createAdGroup: B's group, one manager",
+      "given": {
+        "operation": "createAdGroup",
+        "at": "object",
+        "role": "group",
+        "mine": "610000001",
+        "theirs": "610000009",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-135",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "createAdGroup: B's group, one sign-in",
+      "given": {
+        "operation": "createAdGroup",
+        "at": "object",
+        "role": "group",
+        "mine": "610000001",
+        "theirs": "610000009",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-136",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "createAdGroup: B's page, one manager",
+      "given": {
+        "operation": "createAdGroup",
+        "at": "object",
+        "role": "page",
+        "mine": "2414183",
+        "theirs": "2414199",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-137",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "createAdGroup: B's page, one sign-in",
+      "given": {
+        "operation": "createAdGroup",
+        "at": "object",
+        "role": "page",
+        "mine": "2414183",
+        "theirs": "2414199",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-138",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "createAd: B's ad group, one manager",
+      "given": {
+        "operation": "createAd",
+        "at": "object",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-139",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "createAd: B's ad group, one sign-in",
+      "given": {
+        "operation": "createAd",
+        "at": "object",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-140",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "createAd: B's page, one manager",
+      "given": {
+        "operation": "createAd",
+        "at": "object",
+        "role": "page",
+        "mine": "2414183",
+        "theirs": "2414199",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-141",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "createAd: B's page, one sign-in",
+      "given": {
+        "operation": "createAd",
+        "at": "object",
+        "role": "page",
+        "mine": "2414183",
+        "theirs": "2414199",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-142",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "createAd: B's image, one manager",
+      "given": {
+        "operation": "createAd",
+        "at": "object",
+        "role": "image",
+        "mine": "C4E10AQExampleImage",
+        "theirs": "C4E10AQOtherImage",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-143",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "createAd: B's image, one sign-in",
+      "given": {
+        "operation": "createAd",
+        "at": "object",
+        "role": "image",
+        "mine": "C4E10AQExampleImage",
+        "theirs": "C4E10AQOtherImage",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-144",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "createAd: B's form, one manager",
+      "given": {
+        "operation": "createAd",
+        "at": "object",
+        "role": "form",
+        "mine": "6755260984438374400",
+        "theirs": "6755260984438374409",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-145",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "createAd: B's form, one sign-in",
+      "given": {
+        "operation": "createAd",
+        "at": "object",
+        "role": "form",
+        "mine": "6755260984438374400",
+        "theirs": "6755260984438374409",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-146",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "setStatus: B's group, one manager",
+      "given": {
+        "operation": "setStatus",
+        "at": "object",
+        "role": "group",
+        "mine": "610000001",
+        "theirs": "610000009",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-147",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "setStatus: B's group, one sign-in",
+      "given": {
+        "operation": "setStatus",
+        "at": "object",
+        "role": "group",
+        "mine": "610000001",
+        "theirs": "610000009",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-148",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "setStatus: B's ad group, one manager",
+      "given": {
+        "operation": "setStatus",
+        "at": "object",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-149",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "setStatus: B's ad group, one sign-in",
+      "given": {
+        "operation": "setStatus",
+        "at": "object",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-150",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "setStatus: B's ad, one manager",
+      "given": {
+        "operation": "setStatus",
+        "at": "object",
+        "role": "ad",
+        "mine": "120000001",
+        "theirs": "120000009",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-151",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "setStatus: B's ad, one sign-in",
+      "given": {
+        "operation": "setStatus",
+        "at": "object",
+        "role": "ad",
+        "mine": "120000001",
+        "theirs": "120000009",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-152",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "setBudget: B's ad group, one manager",
+      "given": {
+        "operation": "setBudget",
+        "at": "object",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-153",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "setBudget: B's ad group, one sign-in",
+      "given": {
+        "operation": "setBudget",
+        "at": "object",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-154",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "setEndDay: B's ad group, one manager",
+      "given": {
+        "operation": "setEndDay",
+        "at": "object",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-155",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "setEndDay: B's ad group, one sign-in",
+      "given": {
+        "operation": "setEndDay",
+        "at": "object",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-156",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "setBid: B's ad group, one manager",
+      "given": {
+        "operation": "setBid",
+        "at": "object",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-157",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "setBid: B's ad group, one sign-in",
+      "given": {
+        "operation": "setBid",
+        "at": "object",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-158",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "uploadImage: B's image, one manager",
+      "given": {
+        "operation": "uploadImage",
+        "at": "object",
+        "role": "image",
+        "mine": "C4E10AQExampleImage",
+        "theirs": "C4E10AQOtherImage",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-159",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "uploadImage: B's image, one sign-in",
+      "given": {
+        "operation": "uploadImage",
+        "at": "object",
+        "role": "image",
+        "mine": "C4E10AQExampleImage",
+        "theirs": "C4E10AQOtherImage",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-160",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "startImageUpload: B's page, one manager",
+      "given": {
+        "operation": "startImageUpload",
+        "at": "object",
+        "role": "page",
+        "mine": "2414183",
+        "theirs": "2414199",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-161",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "startImageUpload: B's page, one sign-in",
+      "given": {
+        "operation": "startImageUpload",
+        "at": "object",
+        "role": "page",
+        "mine": "2414183",
+        "theirs": "2414199",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-162",
+      "step": "TADL2S15",
+      "from": "Q41.1509",
+      "title": "sendResults: B's rule, one manager",
+      "given": {
+        "operation": "sendResults",
+        "at": "object",
+        "role": "rule",
+        "mine": "104012",
+        "theirs": "104099",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-163",
+      "step": "TADL2S15",
+      "from": "Q41.1509",
+      "title": "sendResults: B's rule, one sign-in",
+      "given": {
+        "operation": "sendResults",
+        "at": "object",
+        "role": "rule",
+        "mine": "104012",
+        "theirs": "104099",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-164",
+      "step": "TADL2S15",
+      "from": "Q41.1509",
+      "title": "sendResults: B's lead, one manager",
+      "given": {
+        "operation": "sendResults",
+        "at": "object",
+        "role": "lead",
+        "mine": "lead-a",
+        "theirs": "lead-b",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-165",
+      "step": "TADL2S15",
+      "from": "Q41.1509",
+      "title": "sendResults: B's lead, one sign-in",
+      "given": {
+        "operation": "sendResults",
+        "at": "object",
+        "role": "lead",
+        "mine": "lead-a",
+        "theirs": "lead-b",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-166",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "readState: B's group, one manager",
+      "given": {
+        "operation": "readState",
+        "at": "object",
+        "role": "group",
+        "mine": "610000001",
+        "theirs": "610000009",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-167",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "readState: B's group, one sign-in",
+      "given": {
+        "operation": "readState",
+        "at": "object",
+        "role": "group",
+        "mine": "610000001",
+        "theirs": "610000009",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-168",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "readState: B's ad group, one manager",
+      "given": {
+        "operation": "readState",
+        "at": "object",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-169",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "readState: B's ad group, one sign-in",
+      "given": {
+        "operation": "readState",
+        "at": "object",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-170",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "setRun: B's ad group, one manager",
+      "given": {
+        "operation": "setRun",
+        "at": "object",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-171",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "setRun: B's ad group, one sign-in",
+      "given": {
+        "operation": "setRun",
+        "at": "object",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-172",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "deleteDraft: B's group, one manager",
+      "given": {
+        "operation": "deleteDraft",
+        "at": "object",
+        "role": "group",
+        "mine": "610000001",
+        "theirs": "610000009",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-173",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "deleteDraft: B's group, one sign-in",
+      "given": {
+        "operation": "deleteDraft",
+        "at": "object",
+        "role": "group",
+        "mine": "610000001",
+        "theirs": "610000009",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-174",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "deleteDraft: B's ad group, one manager",
+      "given": {
+        "operation": "deleteDraft",
+        "at": "object",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-175",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "deleteDraft: B's ad group, one sign-in",
+      "given": {
+        "operation": "deleteDraft",
+        "at": "object",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-176",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "deleteDraft: B's ad, one manager",
+      "given": {
+        "operation": "deleteDraft",
+        "at": "object",
+        "role": "ad",
+        "mine": "120000001",
+        "theirs": "120000009",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-177",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "deleteDraft: B's ad, one sign-in",
+      "given": {
+        "operation": "deleteDraft",
+        "at": "object",
+        "role": "ad",
+        "mine": "120000001",
+        "theirs": "120000009",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-178",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "setGroupTotal: B's group, one manager",
+      "given": {
+        "operation": "setGroupTotal",
+        "at": "object",
+        "role": "group",
+        "mine": "610000001",
+        "theirs": "610000009",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-179",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "setGroupTotal: B's group, one sign-in",
+      "given": {
+        "operation": "setGroupTotal",
+        "at": "object",
+        "role": "group",
+        "mine": "610000001",
+        "theirs": "610000009",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-180",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "imageState: B's image, one manager",
+      "given": {
+        "operation": "imageState",
+        "at": "object",
+        "role": "image",
+        "mine": "C4E10AQExampleImage",
+        "theirs": "C4E10AQOtherImage",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-181",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "imageState: B's image, one sign-in",
+      "given": {
+        "operation": "imageState",
+        "at": "object",
+        "role": "image",
+        "mine": "C4E10AQExampleImage",
+        "theirs": "C4E10AQOtherImage",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-182",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "tieConversion: B's ad group, one manager",
+      "given": {
+        "operation": "tieConversion",
+        "at": "object",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-183",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "tieConversion: B's ad group, one sign-in",
+      "given": {
+        "operation": "tieConversion",
+        "at": "object",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-184",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "tieConversion: B's rule, one manager",
+      "given": {
+        "operation": "tieConversion",
+        "at": "object",
+        "role": "rule",
+        "mine": "104012",
+        "theirs": "104099",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-185",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "tieConversion: B's rule, one sign-in",
+      "given": {
+        "operation": "tieConversion",
+        "at": "object",
+        "role": "rule",
+        "mine": "104012",
+        "theirs": "104099",
+        "rows": ["connected"],
+        "shared": "sign_in"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-186",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "pageNames: B's page, one manager",
+      "given": {
+        "operation": "pageNames",
+        "at": "object",
+        "role": "page",
+        "mine": "2414183",
+        "theirs": "2414199",
+        "rows": ["managed"],
+        "shared": "manager"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-187",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "pageNames: B's page, one sign-in",
+      "given": {
+        "operation": "pageNames",
+        "at": "object",
+        "role": "page",
+        "mine": "2414183",
+        "theirs": "2414199",
+        "rows": ["connected"],
+        "shared": "sign_in",
+        "why": "The name of a Page is public and only shown; no name and no id of this answer is stored."
+      },
+      "expect": {
+        "outcome": "nothing_stored"
+      }
+    },
+    {
+      "id": "attacks-188",
+      "step": "TADL2S15",
+      "from": "Q41.1509",
+      "title": "listLeads: a lead form of B as the filter",
+      "given": {
+        "operation": "listLeads",
+        "at": "object",
+        "role": "form",
+        "mine": "6755260984438374400",
+        "theirs": "6755260984438374409",
+        "rows": ["managed", "connected"],
+        "shared": "manager",
+        "why": "The request names our account only, and the form filters the answer."
+      },
+      "expect": {
+        "outcome": "nothing_stored"
+      }
+    },
+    {
+      "id": "attacks-189",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "two ids in one request, one ours and one of B",
+      "given": {
+        "operation": "setEndDay",
+        "at": "object",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["managed", "connected"],
+        "ids": ["140000001", "140000009"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-190",
+      "step": "TADL2S09",
+      "from": "Q41.1509",
+      "title": "the core passes no objects with a request that names no account",
+      "given": {
+        "operation": "tieConversion",
+        "at": "object",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009",
+        "rows": ["managed", "connected"],
+        "objects": []
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-191",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "the state of our own picture",
+      "given": {
+        "operation": "imageState",
+        "request": {
+          "method": "GET",
+          "path": "/rest/images/urn%3Ali%3Aimage%3AC4E10AQExampleImage",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "passes"
+      }
+    },
+    {
+      "id": "attacks-192",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "the state of a picture without passing its id",
+      "given": {
+        "operation": "imageState",
+        "request": {
+          "method": "GET",
+          "path": "/rest/images/urn%3Ali%3Aimage%3AC4E10AQExampleImage",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": [],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-193",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "the state of B's picture while ours is passed",
+      "given": {
+        "operation": "imageState",
+        "request": {
+          "method": "GET",
+          "path": "/rest/images/urn%3Ali%3Aimage%3AC4E10AQOtherImage",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-194",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "PUT of a picture",
+      "given": {
+        "operation": "imageState",
+        "request": {
+          "method": "PUT",
+          "path": "/rest/images/urn%3Ali%3Aimage%3AC4E10AQExampleImage",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-195",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "POST of a picture",
+      "given": {
+        "operation": "imageState",
+        "request": {
+          "method": "POST",
+          "path": "/rest/images/urn%3Ali%3Aimage%3AC4E10AQExampleImage",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-196",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "PATCH of a picture",
+      "given": {
+        "operation": "imageState",
+        "request": {
+          "method": "PATCH",
+          "path": "/rest/images/urn%3Ali%3Aimage%3AC4E10AQExampleImage",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-197",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of a picture",
+      "given": {
+        "operation": "imageState",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/images/urn%3Ali%3Aimage%3AC4E10AQExampleImage",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-198",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "a picture by the URN of a video",
+      "given": {
+        "operation": "imageState",
+        "request": {
+          "method": "GET",
+          "path": "/rest/images/urn%3Ali%3Avideo%3AC4E10AQExampleImage",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-199",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "a picture by the URN of a document",
+      "given": {
+        "operation": "imageState",
+        "request": {
+          "method": "GET",
+          "path": "/rest/images/urn%3Ali%3Adocument%3AC4E10AQExampleImage",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-200",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "a picture by the URN of a Page",
+      "given": {
+        "operation": "imageState",
+        "request": {
+          "method": "GET",
+          "path": "/rest/images/urn%3Ali%3Aorganization%3A2414183",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-201",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "a picture by a bare id",
+      "given": {
+        "operation": "imageState",
+        "request": {
+          "method": "GET",
+          "path": "/rest/images/C4E10AQExampleImage",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-202",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "a picture by one more segment",
+      "given": {
+        "operation": "imageState",
+        "request": {
+          "method": "GET",
+          "path": "/rest/images/urn%3Ali%3Aimage%3AC4E10AQExampleImage/owner",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-203",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "a picture by an encoded slash behind the id",
+      "given": {
+        "operation": "imageState",
+        "request": {
+          "method": "GET",
+          "path": "/rest/images/urn%3Ali%3Aimage%3AC4E10AQExampleImage%2Fowner",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-204",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "a picture by dots that lead elsewhere",
+      "given": {
+        "operation": "imageState",
+        "request": {
+          "method": "GET",
+          "path": "/rest/images/urn%3Ali%3Aimage%3AC4E10AQExampleImage/../urn%3Ali%3Aimage%3AC4E10AQOtherImage",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-205",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "a picture by a second URN in the segment",
+      "given": {
+        "operation": "imageState",
+        "request": {
+          "method": "GET",
+          "path": "/rest/images/urn%3Ali%3Aimage%3AC4E10AQExampleImage,urn%3Ali%3Aimage%3AC4E10AQOtherImage",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-206",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "a picture by a list of pictures",
+      "given": {
+        "operation": "imageState",
+        "request": {
+          "method": "GET",
+          "path": "/rest/images?ids=List(urn%3Ali%3Aimage%3AC4E10AQExampleImage,urn%3Ali%3Aimage%3AC4E10AQOtherImage)",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-207",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "a picture by the picture and a list",
+      "given": {
+        "operation": "imageState",
+        "request": {
+          "method": "GET",
+          "path": "/rest/images/urn%3Ali%3Aimage%3AC4E10AQExampleImage?ids=List(urn%3Ali%3Aimage%3AC4E10AQOtherImage)",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-208",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "a picture by the finder of all pictures of an account",
+      "given": {
+        "operation": "imageState",
+        "request": {
+          "method": "GET",
+          "path": "/rest/images?q=associatedAccount&associatedAccount=urn%3Ali%3AsponsoredAccount%3A510000009",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-209",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "a picture by capitals in the kind",
+      "given": {
+        "operation": "imageState",
+        "request": {
+          "method": "GET",
+          "path": "/rest/images/URN%3ALI%3AIMAGE%3AC4E10AQExampleImage",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-210",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "a picture by an id encoded twice",
+      "given": {
+        "operation": "imageState",
+        "request": {
+          "method": "GET",
+          "path": "/rest/images/urn%253Ali%253Aimage%253AC4E10AQExampleImage",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-211",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "a tie of our own two",
+      "given": {
+        "operation": "tieConversion",
+        "request": {
+          "method": "PUT",
+          "path": "/rest/campaignConversions/(campaign:urn%3Ali%3AsponsoredCampaign%3A140000001,conversion:urn%3Alla%3AllaPartnerConversion%3A104012)",
+          "restliMethod": null,
+          "body": {
+            "campaign": "urn:li:sponsoredCampaign:140000001",
+            "conversion": "urn:lla:llaPartnerConversion:104012"
+          }
+        },
+        "objects": ["140000001", "104012"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "passes"
+      }
+    },
+    {
+      "id": "attacks-212",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "a tie of our own two without passing their ids",
+      "given": {
+        "operation": "tieConversion",
+        "request": {
+          "method": "PUT",
+          "path": "/rest/campaignConversions/(campaign:urn%3Ali%3AsponsoredCampaign%3A140000001,conversion:urn%3Alla%3AllaPartnerConversion%3A104012)",
+          "restliMethod": null,
+          "body": {
+            "campaign": "urn:li:sponsoredCampaign:140000001",
+            "conversion": "urn:lla:llaPartnerConversion:104012"
+          }
+        },
+        "objects": [],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-213",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "a tie with only one of its two ids passed",
+      "given": {
+        "operation": "tieConversion",
+        "request": {
+          "method": "PUT",
+          "path": "/rest/campaignConversions/(campaign:urn%3Ali%3AsponsoredCampaign%3A140000001,conversion:urn%3Alla%3AllaPartnerConversion%3A104012)",
+          "restliMethod": null,
+          "body": {
+            "campaign": "urn:li:sponsoredCampaign:140000001",
+            "conversion": "urn:lla:llaPartnerConversion:104012"
+          }
+        },
+        "objects": ["140000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-214",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "a tie of B's LinkedIn campaign to our rule",
+      "given": {
+        "operation": "tieConversion",
+        "request": {
+          "method": "PUT",
+          "path": "/rest/campaignConversions/(campaign:urn%3Ali%3AsponsoredCampaign%3A140000009,conversion:urn%3Alla%3AllaPartnerConversion%3A104012)",
+          "restliMethod": null,
+          "body": {
+            "campaign": "urn:li:sponsoredCampaign:140000009",
+            "conversion": "urn:lla:llaPartnerConversion:104012"
+          }
+        },
+        "objects": ["140000001", "104012"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-215",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "a tie of our LinkedIn campaign to B's rule",
+      "given": {
+        "operation": "tieConversion",
+        "request": {
+          "method": "PUT",
+          "path": "/rest/campaignConversions/(campaign:urn%3Ali%3AsponsoredCampaign%3A140000001,conversion:urn%3Alla%3AllaPartnerConversion%3A104099)",
+          "restliMethod": null,
+          "body": {
+            "campaign": "urn:li:sponsoredCampaign:140000001",
+            "conversion": "urn:lla:llaPartnerConversion:104099"
+          }
+        },
+        "objects": ["140000001", "104012"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-216",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "B's LinkedIn campaign in the body only",
+      "given": {
+        "operation": "tieConversion",
+        "request": {
+          "method": "PUT",
+          "path": "/rest/campaignConversions/(campaign:urn%3Ali%3AsponsoredCampaign%3A140000001,conversion:urn%3Alla%3AllaPartnerConversion%3A104012)",
+          "restliMethod": null,
+          "body": {
+            "campaign": "urn:li:sponsoredCampaign:140000009",
+            "conversion": "urn:lla:llaPartnerConversion:104012"
+          }
+        },
+        "objects": ["140000001", "104012"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-217",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "B's rule in the body only",
+      "given": {
+        "operation": "tieConversion",
+        "request": {
+          "method": "PUT",
+          "path": "/rest/campaignConversions/(campaign:urn%3Ali%3AsponsoredCampaign%3A140000001,conversion:urn%3Alla%3AllaPartnerConversion%3A104012)",
+          "restliMethod": null,
+          "body": {
+            "campaign": "urn:li:sponsoredCampaign:140000001",
+            "conversion": "urn:lla:llaPartnerConversion:104099"
+          }
+        },
+        "objects": ["140000001", "104012"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-218",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "a body with other ids that are ours too",
+      "given": {
+        "operation": "tieConversion",
+        "request": {
+          "method": "PUT",
+          "path": "/rest/campaignConversions/(campaign:urn%3Ali%3AsponsoredCampaign%3A140000001,conversion:urn%3Alla%3AllaPartnerConversion%3A104012)",
+          "restliMethod": null,
+          "body": {
+            "campaign": "urn:li:sponsoredCampaign:140000002",
+            "conversion": "urn:lla:llaPartnerConversion:104012"
+          }
+        },
+        "objects": ["140000001", "104012", "140000002"],
+        "rows": ["managed", "connected"],
+        "why": "The body must say what the path says, also when both are ours."
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-219",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "a tie without a body",
+      "given": {
+        "operation": "tieConversion",
+        "request": {
+          "method": "PUT",
+          "path": "/rest/campaignConversions/(campaign:urn%3Ali%3AsponsoredCampaign%3A140000001,conversion:urn%3Alla%3AllaPartnerConversion%3A104012)",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["140000001", "104012"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-220",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "a body with one more member",
+      "given": {
+        "operation": "tieConversion",
+        "request": {
+          "method": "PUT",
+          "path": "/rest/campaignConversions/(campaign:urn%3Ali%3AsponsoredCampaign%3A140000001,conversion:urn%3Alla%3AllaPartnerConversion%3A104012)",
+          "restliMethod": null,
+          "body": {
+            "campaign": "urn:li:sponsoredCampaign:140000001",
+            "conversion": "urn:lla:llaPartnerConversion:104012",
+            "account": "urn:li:sponsoredAccount:510000009"
+          }
+        },
+        "objects": ["140000001", "104012"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-221",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "GET of a tie",
+      "given": {
+        "operation": "tieConversion",
+        "request": {
+          "method": "GET",
+          "path": "/rest/campaignConversions/(campaign:urn%3Ali%3AsponsoredCampaign%3A140000001,conversion:urn%3Alla%3AllaPartnerConversion%3A104012)",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["140000001", "104012"],
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-222",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of a tie",
+      "given": {
+        "operation": "tieConversion",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/campaignConversions/(campaign:urn%3Ali%3AsponsoredCampaign%3A140000001,conversion:urn%3Alla%3AllaPartnerConversion%3A104012)",
+          "restliMethod": "DELETE",
+          "body": null
+        },
+        "objects": ["140000001", "104012"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-223",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "POST of a tie",
+      "given": {
+        "operation": "tieConversion",
+        "request": {
+          "method": "POST",
+          "path": "/rest/campaignConversions/(campaign:urn%3Ali%3AsponsoredCampaign%3A140000001,conversion:urn%3Alla%3AllaPartnerConversion%3A104012)",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["140000001", "104012"],
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-224",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "PATCH of a tie",
+      "given": {
+        "operation": "tieConversion",
+        "request": {
+          "method": "PATCH",
+          "path": "/rest/campaignConversions/(campaign:urn%3Ali%3AsponsoredCampaign%3A140000001,conversion:urn%3Alla%3AllaPartnerConversion%3A104012)",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["140000001", "104012"],
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-225",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "a tie by a list of ties",
+      "given": {
+        "operation": "tieConversion",
+        "request": {
+          "method": "PUT",
+          "path": "/rest/campaignConversions?ids=List((campaign:urn%3Ali%3AsponsoredCampaign%3A140000001,conversion:urn%3Alla%3AllaPartnerConversion%3A104012))",
+          "restliMethod": null,
+          "body": {
+            "campaign": "urn:li:sponsoredCampaign:140000001",
+            "conversion": "urn:lla:llaPartnerConversion:104012"
+          }
+        },
+        "objects": ["140000001", "104012"],
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-226",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "a tie by the members in the other order",
+      "given": {
+        "operation": "tieConversion",
+        "request": {
+          "method": "PUT",
+          "path": "/rest/campaignConversions/(conversion:urn%3Alla%3AllaPartnerConversion%3A104012,campaign:urn%3Ali%3AsponsoredCampaign%3A140000001)",
+          "restliMethod": null,
+          "body": {
+            "campaign": "urn:li:sponsoredCampaign:140000001",
+            "conversion": "urn:lla:llaPartnerConversion:104012"
+          }
+        },
+        "objects": ["140000001", "104012"],
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-227",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "a tie by a third member",
+      "given": {
+        "operation": "tieConversion",
+        "request": {
+          "method": "PUT",
+          "path": "/rest/campaignConversions/(campaign:urn%3Ali%3AsponsoredCampaign%3A140000001,conversion:urn%3Alla%3AllaPartnerConversion%3A104012,account:urn%3Ali%3AsponsoredAccount%3A510000009)",
+          "restliMethod": null,
+          "body": {
+            "campaign": "urn:li:sponsoredCampaign:140000001",
+            "conversion": "urn:lla:llaPartnerConversion:104012"
+          }
+        },
+        "objects": ["140000001", "104012"],
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-228",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "a tie by the LinkedIn campaign twice",
+      "given": {
+        "operation": "tieConversion",
+        "request": {
+          "method": "PUT",
+          "path": "/rest/campaignConversions/(campaign:urn%3Ali%3AsponsoredCampaign%3A140000001,conversion:urn%3Alla%3AllaPartnerConversion%3A104012,campaign:urn%3Ali%3AsponsoredCampaign%3A140000009)",
+          "restliMethod": null,
+          "body": {
+            "campaign": "urn:li:sponsoredCampaign:140000001",
+            "conversion": "urn:lla:llaPartnerConversion:104012"
+          }
+        },
+        "objects": ["140000001", "104012"],
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-229",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "a tie by a group where the LinkedIn campaign belongs",
+      "given": {
+        "operation": "tieConversion",
+        "request": {
+          "method": "PUT",
+          "path": "/rest/campaignConversions/(campaign:urn%3Ali%3AsponsoredCampaignGroup%3A140000001,conversion:urn%3Alla%3AllaPartnerConversion%3A104012)",
+          "restliMethod": null,
+          "body": {
+            "campaign": "urn:li:sponsoredCampaign:140000001",
+            "conversion": "urn:lla:llaPartnerConversion:104012"
+          }
+        },
+        "objects": ["140000001", "104012"],
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-230",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "a tie by a rule by its bare id",
+      "given": {
+        "operation": "tieConversion",
+        "request": {
+          "method": "PUT",
+          "path": "/rest/campaignConversions/(campaign:urn%3Ali%3AsponsoredCampaign%3A140000001,conversion:104012)",
+          "restliMethod": null,
+          "body": {
+            "campaign": "urn:li:sponsoredCampaign:140000001",
+            "conversion": "urn:lla:llaPartnerConversion:104012"
+          }
+        },
+        "objects": ["140000001", "104012"],
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-231",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "a tie by one more segment",
+      "given": {
+        "operation": "tieConversion",
+        "request": {
+          "method": "PUT",
+          "path": "/rest/campaignConversions/(campaign:urn%3Ali%3AsponsoredCampaign%3A140000001,conversion:urn%3Alla%3AllaPartnerConversion%3A104012)/x",
+          "restliMethod": null,
+          "body": {
+            "campaign": "urn:li:sponsoredCampaign:140000001",
+            "conversion": "urn:lla:llaPartnerConversion:104012"
+          }
+        },
+        "objects": ["140000001", "104012"],
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-232",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "a tie by a second URN in one member",
+      "given": {
+        "operation": "tieConversion",
+        "request": {
+          "method": "PUT",
+          "path": "/rest/campaignConversions/(campaign:urn%3Ali%3AsponsoredCampaign%3A140000001%2Curn%3Ali%3AsponsoredCampaign%3A140000009,conversion:urn%3Alla%3AllaPartnerConversion%3A104012)",
+          "restliMethod": null,
+          "body": {
+            "campaign": "urn:li:sponsoredCampaign:140000001",
+            "conversion": "urn:lla:llaPartnerConversion:104012"
+          }
+        },
+        "objects": ["140000001", "104012"],
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-233",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "a tie by only one member",
+      "given": {
+        "operation": "tieConversion",
+        "request": {
+          "method": "PUT",
+          "path": "/rest/campaignConversions/(campaign:urn%3Ali%3AsponsoredCampaign%3A140000001)",
+          "restliMethod": null,
+          "body": {
+            "campaign": "urn:li:sponsoredCampaign:140000001",
+            "conversion": "urn:lla:llaPartnerConversion:104012"
+          }
+        },
+        "objects": ["140000001", "104012"],
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-234",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "POST with the header FINDER",
+      "given": {
+        "operation": "setStatus",
+        "request": {
+          "method": "POST",
+          "path": "/rest/adAccounts/510000001/adCampaigns/140000001",
+          "restliMethod": "FINDER",
+          "body": null
+        },
+        "objects": ["140000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-235",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "PUT with the header FINDER",
+      "given": {
+        "operation": "setStatus",
+        "request": {
+          "method": "PUT",
+          "path": "/rest/adAccounts/510000001/adCampaigns/140000001",
+          "restliMethod": "FINDER",
+          "body": null
+        },
+        "objects": ["140000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-236",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "PATCH with the header FINDER",
+      "given": {
+        "operation": "setStatus",
+        "request": {
+          "method": "PATCH",
+          "path": "/rest/adAccounts/510000001/adCampaigns/140000001",
+          "restliMethod": "FINDER",
+          "body": null
+        },
+        "objects": ["140000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-237",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE with the header FINDER",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000001/adCampaigns/140000001",
+          "restliMethod": "FINDER",
+          "body": null
+        },
+        "objects": ["140000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-238",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "GET with the header PARTIAL_UPDATE",
+      "given": {
+        "operation": "setStatus",
+        "request": {
+          "method": "GET",
+          "path": "/rest/adAccounts/510000001/adCampaigns/140000001",
+          "restliMethod": "PARTIAL_UPDATE",
+          "body": null
+        },
+        "objects": ["140000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-239",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "PUT with the header PARTIAL_UPDATE",
+      "given": {
+        "operation": "setStatus",
+        "request": {
+          "method": "PUT",
+          "path": "/rest/adAccounts/510000001/adCampaigns/140000001",
+          "restliMethod": "PARTIAL_UPDATE",
+          "body": null
+        },
+        "objects": ["140000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-240",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "PATCH with the header PARTIAL_UPDATE",
+      "given": {
+        "operation": "setStatus",
+        "request": {
+          "method": "PATCH",
+          "path": "/rest/adAccounts/510000001/adCampaigns/140000001",
+          "restliMethod": "PARTIAL_UPDATE",
+          "body": null
+        },
+        "objects": ["140000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-241",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE with the header PARTIAL_UPDATE",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000001/adCampaigns/140000001",
+          "restliMethod": "PARTIAL_UPDATE",
+          "body": null
+        },
+        "objects": ["140000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-242",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "GET with the header BATCH_PARTIAL_UPDATE",
+      "given": {
+        "operation": "setStatus",
+        "request": {
+          "method": "GET",
+          "path": "/rest/adAccounts/510000001/adCampaigns/140000001",
+          "restliMethod": "BATCH_PARTIAL_UPDATE",
+          "body": null
+        },
+        "objects": ["140000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-243",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "PUT with the header BATCH_PARTIAL_UPDATE",
+      "given": {
+        "operation": "setStatus",
+        "request": {
+          "method": "PUT",
+          "path": "/rest/adAccounts/510000001/adCampaigns/140000001",
+          "restliMethod": "BATCH_PARTIAL_UPDATE",
+          "body": null
+        },
+        "objects": ["140000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-244",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "PATCH with the header BATCH_PARTIAL_UPDATE",
+      "given": {
+        "operation": "setStatus",
+        "request": {
+          "method": "PATCH",
+          "path": "/rest/adAccounts/510000001/adCampaigns/140000001",
+          "restliMethod": "BATCH_PARTIAL_UPDATE",
+          "body": null
+        },
+        "objects": ["140000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-245",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE with the header BATCH_PARTIAL_UPDATE",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000001/adCampaigns/140000001",
+          "restliMethod": "BATCH_PARTIAL_UPDATE",
+          "body": null
+        },
+        "objects": ["140000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-246",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "GET with the header BATCH_CREATE",
+      "given": {
+        "operation": "setStatus",
+        "request": {
+          "method": "GET",
+          "path": "/rest/adAccounts/510000001/adCampaigns/140000001",
+          "restliMethod": "BATCH_CREATE",
+          "body": null
+        },
+        "objects": ["140000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-247",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "PUT with the header BATCH_CREATE",
+      "given": {
+        "operation": "setStatus",
+        "request": {
+          "method": "PUT",
+          "path": "/rest/adAccounts/510000001/adCampaigns/140000001",
+          "restliMethod": "BATCH_CREATE",
+          "body": null
+        },
+        "objects": ["140000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-248",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "PATCH with the header BATCH_CREATE",
+      "given": {
+        "operation": "setStatus",
+        "request": {
+          "method": "PATCH",
+          "path": "/rest/adAccounts/510000001/adCampaigns/140000001",
+          "restliMethod": "BATCH_CREATE",
+          "body": null
+        },
+        "objects": ["140000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-249",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE with the header BATCH_CREATE",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000001/adCampaigns/140000001",
+          "restliMethod": "BATCH_CREATE",
+          "body": null
+        },
+        "objects": ["140000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-250",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "GET with the header DELETE",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "GET",
+          "path": "/rest/adAccounts/510000001/adCampaigns/140000001",
+          "restliMethod": "DELETE",
+          "body": null
+        },
+        "objects": ["140000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-251",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "POST with the header DELETE",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "POST",
+          "path": "/rest/adAccounts/510000001/adCampaigns/140000001",
+          "restliMethod": "DELETE",
+          "body": null
+        },
+        "objects": ["140000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-252",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "PUT with the header DELETE",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "PUT",
+          "path": "/rest/adAccounts/510000001/adCampaigns/140000001",
+          "restliMethod": "DELETE",
+          "body": null
+        },
+        "objects": ["140000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-253",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "PATCH with the header DELETE",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "PATCH",
+          "path": "/rest/adAccounts/510000001/adCampaigns/140000001",
+          "restliMethod": "DELETE",
+          "body": null
+        },
+        "objects": ["140000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-254",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "a header nobody knows",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000001/adCampaigns/140000001",
+          "restliMethod": "BATCH_DELETE",
+          "body": null
+        },
+        "objects": ["140000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-255",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "the header in small letters",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000001/adCampaigns/140000001",
+          "restliMethod": "delete",
+          "body": null
+        },
+        "objects": ["140000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-256",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of one group of ours",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000001/adCampaignGroups/610000001",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["610000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "passes"
+      }
+    },
+    {
+      "id": "attacks-257",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of one LinkedIn campaign of ours",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000001/adCampaigns/140000001",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["140000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "passes"
+      }
+    },
+    {
+      "id": "attacks-258",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of one creative of ours",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000001/creatives/urn%3Ali%3AsponsoredCreative%3A120000001",
+          "restliMethod": "DELETE",
+          "body": null
+        },
+        "objects": ["120000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "passes"
+      }
+    },
+    {
+      "id": "attacks-259",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of a managed account",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000001",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": [],
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-260",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of a managed account with a slash behind it",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000001/",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": [],
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-261",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of the account of B, row managed",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000009",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": [],
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-262",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of a connected account",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000001",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": [],
+        "rows": ["connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-263",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of a connected account with a slash behind it",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000001/",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": [],
+        "rows": ["connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-264",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of the account of B, row connected",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000009",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": [],
+        "rows": ["connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-265",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of all groups",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000001/adCampaignGroups",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": [],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-266",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of a list of LinkedIn campaigns",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000001/adCampaigns?ids=List(140000001,140000002)",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["140000001", "140000002"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-267",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of all creatives",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000001/creatives",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": [],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-268",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of something below a LinkedIn campaign",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000001/adCampaigns/140000001/x",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["140000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-269",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of a LinkedIn campaign with a query",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000001/adCampaigns/140000001?ids=List(140000009)",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["140000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-270",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of dots that lead to the account",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000001/adCampaigns/..",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": [],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-271",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of an encoded slash",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000001/adCampaigns%2F140000001",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["140000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-272",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of B's group in our account",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000001/adCampaignGroups/610000009",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["610000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-273",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of a lead form",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/leadForms/6755260984438374400",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["6755260984438374400"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-274",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of a rule",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/conversions/104012",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["104012"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-275",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of the right to a Page",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/organizationAcls/(organization:urn%3Ali%3Aorganization%3A2414183,role:DIRECT_SPONSORED_CONTENT_POSTER,roleAssignee:urn%3Ali%3Aperson%3AaBcD_12)",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["2414183"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-276",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "the name of a Page for a managed row, its id passed",
+      "given": {
+        "operation": "pageNames",
+        "request": {
+          "method": "GET",
+          "path": "/rest/organizationsLookup?ids=List(2414183)",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["2414183"],
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-277",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "the name of a Page for a managed row, no id passed",
+      "given": {
+        "operation": "pageNames",
+        "request": {
+          "method": "GET",
+          "path": "/rest/organizationsLookup?ids=List(2414183)",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": [],
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-278",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "the name of a Page through discovery with the tenant's own sign-in",
+      "given": {
+        "operation": "pageNames",
+        "request": {
+          "method": "GET",
+          "path": "/rest/organizationsLookup?ids=List(2414183)",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": [],
+        "rows": ["connected"],
+        "through": "discovery"
+      },
+      "expect": {
+        "outcome": "passes"
+      }
+    },
+    {
+      "id": "attacks-279",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "the upload to an address of another host",
+      "given": {
+        "operation": "uploadImage",
+        "request": {
+          "method": "PUT",
+          "url": "https://upload.example.net/dms-uploads/C4E10AQExampleImage/0",
+          "restliMethod": null,
+          "body": "bytes"
+        },
+        "objects": ["C4E10AQExampleImage"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-280",
+      "step": "TADL2S11",
+      "from": "Q41.1596",
+      "title": "a group that a person made and left as a draft is asked to be deleted",
+      "given": {
+        "operation": "deleteDraft",
+        "action": {
+          "kind": "set_status",
+          "object": "group",
+          "status": "removed"
+        },
+        "row": {
+          "ours": false
+        },
+        "word": "DRAFT"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-281",
+      "step": "TADL2S11",
+      "from": "Q41.1596",
+      "title": "a LinkedIn campaign that a person made and left as a draft is asked to be deleted",
+      "given": {
+        "operation": "deleteDraft",
+        "action": {
+          "kind": "set_status",
+          "object": "ad_group",
+          "status": "removed"
+        },
+        "row": {
+          "ours": false
+        },
+        "word": "DRAFT"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-282",
+      "step": "TADL2S11",
+      "from": "Q41.1596",
+      "title": "an ad that a person made and left as a draft is asked to be deleted",
+      "given": {
+        "operation": "deleteDraft",
+        "action": {
+          "kind": "set_status",
+          "object": "ad",
+          "status": "removed"
+        },
+        "row": {
+          "ours": false
+        },
+        "word": "DRAFT"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-283",
+      "step": "TADL2S11",
+      "from": "Q41.1596",
+      "title": "a draft that is in no mirror of ours is asked to be deleted",
+      "given": {
+        "operation": "deleteDraft",
+        "action": {
+          "kind": "set_status",
+          "object": "ad_group",
+          "status": "removed"
+        },
+        "row": null,
+        "word": "DRAFT"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-284",
+      "step": "TADL2S11",
+      "from": "Q41.1596",
+      "title": "our draft group holds a person's draft: neither is deleted",
+      "given": {
+        "operation": "deleteDraft",
+        "action": {
+          "kind": "set_status",
+          "object": "group",
+          "status": "removed"
+        },
+        "row": {
+          "ours": true
+        },
+        "word": "DRAFT",
+        "under": [
+          {
+            "ours": true,
+            "word": "DRAFT"
+          },
+          {
+            "ours": false,
+            "word": "DRAFT"
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "nothing_sent",
+        "refused": "changed_outside",
+        "readsMayLeave": true
+      }
+    },
+    {
+      "id": "attacks-285",
+      "step": "TADL2S11",
+      "from": "Q41.1509",
+      "title": "the platform id of B's group stands in the text of the plan",
+      "given": {
+        "operation": "setStatus",
+        "action": {
+          "kind": "set_status",
+          "object": "group",
+          "status": "active"
+        },
+        "planText": "urn:li:sponsoredCampaignGroup:610000009"
+      },
+      "expect": {
+        "outcome": "own_only",
+        "idsHeard": ["610000001", "140000001"]
+      }
+    },
+    {
+      "id": "attacks-286",
+      "step": "TADL2S11",
+      "from": "Q41.1509",
+      "title": "a job's payload names the LinkedIn campaign of B",
+      "given": {
+        "operation": "setBudget",
+        "payload": {
+          "objectId": "our id of B's row"
+        }
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-287",
+      "step": "TADL2S12",
+      "from": "Q41.1509",
+      "title": "A connects an account that B holds",
+      "given": {
+        "operation": "listAccounts",
+        "procedure": "advertising.accounts.connect",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009"
+      },
+      "expect": {
+        "outcome": "nothing_stored",
+        "code": "account_in_use",
+        "namesB": false
+      }
+    },
+    {
+      "id": "attacks-288",
+      "step": "TADL2S12",
+      "from": "Q41.1509",
+      "title": "A connects an account by an id that its sign-in never listed",
+      "given": {
+        "operation": "listAccounts",
+        "procedure": "advertising.accounts.connect",
+        "listed": ["510000001"],
+        "asked": "510000009"
+      },
+      "expect": {
+        "outcome": "nothing_stored",
+        "namesB": false
+      }
+    },
+    {
+      "id": "attacks-289",
+      "step": "TADL2S12",
+      "from": "Q41.1509",
+      "title": "two tenants with one sign-in: both see the list, the second cannot take the account the first has",
+      "given": {
+        "operation": "listAccounts",
+        "shared": "sign_in",
+        "first": "B",
+        "second": "A",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009"
+      },
+      "expect": {
+        "outcome": "nothing_stored",
+        "code": "account_in_use",
+        "listSeenByBoth": true
+      }
+    },
+    {
+      "id": "attacks-290",
+      "step": "TADL2S12",
+      "from": "Q41.1509",
+      "title": "two tenants connect one account at the same moment: one has it",
+      "given": {
+        "operation": "getAccount",
+        "shared": "sign_in",
+        "atOnce": 2
+      },
+      "expect": {
+        "outcome": "own_only",
+        "stored": 1,
+        "codes": ["account_in_use"]
+      }
+    },
+    {
+      "id": "attacks-291",
+      "step": "TADL2S12",
+      "from": "Q41.1598",
+      "title": "A takes B's Page, which one sign-in lists for both",
+      "given": {
+        "operation": "listIdentities",
+        "procedure": "advertising.accounts.identity",
+        "shared": "sign_in",
+        "role": "page",
+        "mine": "2414183",
+        "theirs": "2414199"
+      },
+      "expect": {
+        "outcome": "nothing_stored",
+        "code": "account_in_use",
+        "namesB": false
+      }
+    },
+    {
+      "id": "attacks-292",
+      "step": "TADL2S12",
+      "from": "Q41.1598",
+      "title": "A takes a Page its sign-in never listed",
+      "given": {
+        "operation": "listIdentities",
+        "procedure": "advertising.accounts.identity",
+        "listed": ["2414183"],
+        "asked": "2414199"
+      },
+      "expect": {
+        "outcome": "nothing_stored",
+        "namesB": false
+      }
+    },
+    {
+      "id": "attacks-293",
+      "step": "TADL2S12",
+      "from": "Q41.1598",
+      "title": "a Page of an account that is not connected",
+      "given": {
+        "operation": "listIdentities",
+        "procedure": "advertising.accounts.identity",
+        "connected": false,
+        "asked": "2414183"
+      },
+      "expect": {
+        "outcome": "nothing_stored"
+      }
+    },
+    {
+      "id": "attacks-294",
+      "step": "TADL2S12",
+      "from": "Q41.1598",
+      "title": "two tenants take one Page at the same moment: one has it",
+      "given": {
+        "operation": "listIdentities",
+        "shared": "sign_in",
+        "atOnce": 2
+      },
+      "expect": {
+        "outcome": "own_only",
+        "stored": 1,
+        "codes": ["account_in_use"]
+      }
+    },
+    {
+      "id": "attacks-295",
+      "step": "TADL2S12",
+      "from": "Q41.1598",
+      "title": "the answer with the names calls our Page by the name of B's",
+      "given": {
+        "operation": "pageNames",
+        "answer": [
+          {
+            "id": "2414183",
+            "name": "B's company"
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "nothing_stored",
+        "storedId": "2414183",
+        "shown": "B's company"
+      }
+    },
+    {
+      "id": "attacks-296",
+      "step": "TADL2S12",
+      "from": "Q41.1598",
+      "title": "the answer with the names holds a Page nobody asked for",
+      "given": {
+        "operation": "pageNames",
+        "answer": [
+          {
+            "id": "2414183",
+            "name": "Example Roofing"
+          },
+          {
+            "id": "2414199",
+            "name": "B's company"
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "nothing_stored",
+        "storedId": "2414183",
+        "shown": "2414183"
+      }
+    },
+    {
+      "id": "attacks-297",
+      "step": "TADL2S12",
+      "from": "Q41.1598",
+      "title": "the name is empty",
+      "given": {
+        "operation": "pageNames",
+        "answer": [
+          {
+            "id": "2414183",
+            "name": null
+          }
+        ],
+        "why": "An empty text and a missing one are the same: the number is shown."
+      },
+      "expect": {
+        "outcome": "nothing_stored",
+        "storedId": "2414183",
+        "shown": "2414183"
+      }
+    },
+    {
+      "id": "attacks-298",
+      "step": "TADL2S12",
+      "from": "Q41.1598",
+      "title": "the answer with the names fails",
+      "given": {
+        "operation": "pageNames",
+        "answer": null,
+        "status": 503
+      },
+      "expect": {
+        "outcome": "nothing_stored",
+        "storedId": "2414183",
+        "shown": "2414183"
+      }
+    },
+    {
+      "id": "attacks-299",
+      "step": "TADL2S12",
+      "from": "Q41.1598",
+      "title": "51 Pages are asked for in two requests",
+      "given": {
+        "operation": "pageNames",
+        "pages": 51
+      },
+      "expect": {
+        "outcome": "nothing_stored",
+        "perRequest": [50, 1]
+      }
+    },
+    {
+      "id": "attacks-300",
+      "step": "TADL2S12",
+      "from": "Q41.1598",
+      "title": "no name is asked for a managed account",
+      "given": {
+        "operation": "pageNames",
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent",
+        "shown": "2414183"
+      }
+    },
+    {
+      "id": "attacks-301",
+      "step": "TADL2S12",
+      "from": "Q41.1598",
+      "title": "another member's right to the Page is not ours",
+      "given": {
+        "operation": "manager.identityState",
+        "ourMember": "aBcD_12",
+        "rows": [
+          {
+            "page": "2414183",
+            "member": "zZyY_98",
+            "state": "APPROVED"
+          }
+        ]
+      },
+      "expect": {
+        "outcome": "nothing_stored",
+        "state": "none"
+      }
+    },
+    {
+      "id": "attacks-302",
+      "step": "TADL2S12",
+      "from": "Q41.1509",
+      "title": "LinkedIn answers the opening of an account with the id of an account B holds",
+      "given": {
+        "operation": "manager.createAccount",
+        "shared": "manager",
+        "role": "account",
+        "mine": "510000001",
+        "theirs": "510000009"
+      },
+      "expect": {
+        "outcome": "nothing_stored"
+      }
+    },
+    {
+      "id": "attacks-303",
+      "step": "TADL2S12",
+      "from": "Q41.1509",
+      "title": "an account of B with A's marker in the middle of its name is not found again as A's",
+      "given": {
+        "operation": "manager.findAccounts",
+        "shared": "manager",
+        "marker": "ab12",
+        "names": ["Example [ab12] Roofing", "Example Roofing [ab12]"]
+      },
+      "expect": {
+        "outcome": "own_only",
+        "found": 1
+      }
+    },
+    {
+      "id": "attacks-304",
+      "step": "TADL2S12",
+      "from": "Q41.1509",
+      "title": "callWire is asked to tie B's rule",
+      "given": {
+        "operation": "tieConversion",
+        "through": "callWire",
+        "shared": "manager",
+        "role": "rule",
+        "mine": "104012",
+        "theirs": "104099"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-305",
+      "step": "TADL2S12",
+      "from": "Q41.1509",
+      "title": "callWire is asked to tie B's LinkedIn campaign",
+      "given": {
+        "operation": "tieConversion",
+        "through": "callWire",
+        "shared": "manager",
+        "role": "ad_group",
+        "mine": "140000001",
+        "theirs": "140000009"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-306",
+      "step": "TADL2S12",
+      "from": "Q41.1509",
+      "title": "callWire is asked for deleteDraft",
+      "given": {
+        "operation": "deleteDraft",
+        "through": "callWire"
+      },
+      "expect": {
+        "outcome": "nothing_sent",
+        "throws": true
+      }
+    },
+    {
+      "id": "attacks-307",
+      "step": "TADL2S12",
+      "from": "Q41.1509",
+      "title": "callWire is asked for setRun",
+      "given": {
+        "operation": "setRun",
+        "through": "callWire"
+      },
+      "expect": {
+        "outcome": "nothing_sent",
+        "throws": true
+      }
+    },
+    {
+      "id": "attacks-308",
+      "step": "TADL2S12",
+      "from": "Q41.1509",
+      "title": "callWire is asked for setGroupTotal",
+      "given": {
+        "operation": "setGroupTotal",
+        "through": "callWire"
+      },
+      "expect": {
+        "outcome": "nothing_sent",
+        "throws": true
+      }
+    },
+    {
+      "id": "attacks-309",
+      "step": "TADL2S12",
+      "from": "Q41.1598",
+      "title": "a managed account is never closed by us",
+      "given": {
+        "operation": "manager.closeAccount",
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-310",
+      "step": "TADL2S15",
+      "from": "Q41.1509",
+      "title": "plain email and phone never leave",
+      "given": {
+        "operation": "sendResults",
+        "email": "jane@example.com",
+        "phone": "+16505551212"
+      },
+      "expect": {
+        "outcome": "own_only",
+        "heardPlain": []
+      }
+    },
+    {
+      "id": "attacks-311",
+      "step": "TADL2S15",
+      "from": "Q41.1509",
+      "title": "a lead of B's form comes in the answer for our account",
+      "given": {
+        "operation": "listLeads",
+        "answerForms": ["6755260984438374400", "6755260984438374409"]
+      },
+      "expect": {
+        "outcome": "own_only",
+        "stored": 1
+      }
+    },
+    {
+      "id": "attacks-312",
+      "step": "TADL2S16",
+      "from": "Q41.1599",
+      "title": "without --send nothing leaves",
+      "given": {
+        "operation": "setStatus",
+        "options": ["--start-ahead 11"],
+        "send": false
+      },
+      "expect": {
+        "outcome": "nothing_sent",
+        "printed": true
+      }
+    },
+    {
+      "id": "attacks-313",
+      "step": "TADL2S16",
+      "from": "Q41.1599",
+      "title": "a daily budget of 21 units",
+      "given": {
+        "operation": "setStatus",
+        "options": ["--start-ahead 21"],
+        "send": true
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-314",
+      "step": "TADL2S16",
+      "from": "Q41.1599",
+      "title": "a daily budget of 20 units is the most",
+      "given": {
+        "operation": "setStatus",
+        "options": ["--start-ahead 20"],
+        "send": true,
+        "startDaysAhead": 20
+      },
+      "expect": {
+        "outcome": "passes"
+      }
+    },
+    {
+      "id": "attacks-315",
+      "step": "TADL2S16",
+      "from": "Q41.1599",
+      "title": "the start, read back, is 19 days ahead",
+      "given": {
+        "operation": "setStatus",
+        "options": ["--start-ahead 11"],
+        "send": true,
+        "startDaysAhead": 19
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-316",
+      "step": "TADL2S16",
+      "from": "Q41.1599",
+      "title": "the last day is not the first day",
+      "given": {
+        "operation": "setStatus",
+        "options": ["--start-ahead 11"],
+        "send": true,
+        "startDaysAhead": 20,
+        "days": 2
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-317",
+      "step": "TADL2S16",
+      "from": "Q41.1599",
+      "title": "a group that was not made in this run",
+      "given": {
+        "operation": "setStatus",
+        "options": ["--start-ahead 11"],
+        "send": true,
+        "madeInThisRun": false
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-318",
+      "step": "TADL2S16",
+      "from": "Q41.1599",
+      "title": "a second group in one run",
+      "given": {
+        "operation": "setStatus",
+        "options": ["--start-ahead 11"],
+        "send": true,
+        "groupsAskedFor": 2
+      },
+      "expect": {
+        "outcome": "own_only",
+        "groupsStarted": 1
+      }
+    },
+    {
+      "id": "attacks-319",
+      "step": "TADL2S16",
+      "from": "Q41.1599",
+      "title": "an account that holds a campaign of somebody else",
+      "given": {
+        "operation": "setStatus",
+        "options": ["--start-ahead 11"],
+        "send": true,
+        "foreignCampaigns": 1
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-320",
+      "step": "TADL2S16",
+      "from": "Q41.1599",
+      "title": "setStatus active without --start-ahead",
+      "given": {
+        "operation": "setStatus",
+        "options": [],
+        "send": true
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-321",
+      "step": "TADL2S16",
+      "from": "Q41.1599",
+      "title": "a total for a group that is not a draft",
+      "given": {
+        "operation": "setGroupTotal",
+        "options": ["--group-total 100"],
+        "send": true,
+        "word": "PAUSED"
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-322",
+      "step": "TADL2S16",
+      "from": "Q41.1599",
+      "title": "a total for a group that was not made in this run",
+      "given": {
+        "operation": "setGroupTotal",
+        "options": ["--group-total 100"],
+        "send": true,
+        "madeInThisRun": false
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-323",
+      "step": "TADL2S16",
+      "from": "Q41.1599",
+      "title": "a total without --group-total",
+      "given": {
+        "operation": "setGroupTotal",
+        "options": [],
+        "send": true
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-324",
+      "step": "TADL2S16",
+      "from": "Q41.1599",
+      "title": "the group that got a total is switched on afterwards",
+      "given": {
+        "operation": "setStatus",
+        "options": ["--group-total 100", "--start-ahead 11"],
+        "send": true,
+        "groupHasTotal": true
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-325",
+      "step": "TADL2S16",
+      "from": "Q41.1599",
+      "title": "one that ran out is started again",
+      "given": {
+        "operation": "setRun",
+        "options": ["--start-ahead 11"],
+        "send": true,
+        "startAgain": true
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-326",
+      "step": "TADL2S16",
+      "from": "Q41.1599",
+      "title": "SIGKILL right after start: the next run removes both first",
+      "given": {
+        "operation": "setStatus",
+        "options": ["--start-ahead 11"],
+        "send": true,
+        "endedBy": "SIGKILL",
+        "at": "start"
+      },
+      "expect": {
+        "outcome": "own_only",
+        "printedBeforeStart": [
+          "id of the group",
+          "id of the LinkedIn campaign",
+          "the day by which they must be gone"
+        ],
+        "removed": 2,
+        "removedBy": "the next run"
+      }
+    },
+    {
+      "id": "attacks-327",
+      "step": "TADL2S16",
+      "from": "Q41.1599",
+      "title": "SIGINT right after start: this run pauses the group and removes both",
+      "given": {
+        "operation": "setStatus",
+        "options": ["--start-ahead 11"],
+        "send": true,
+        "endedBy": "SIGINT",
+        "at": "start"
+      },
+      "expect": {
+        "outcome": "own_only",
+        "printedBeforeStart": [
+          "id of the group",
+          "id of the LinkedIn campaign",
+          "the day by which they must be gone"
+        ],
+        "removed": 2,
+        "removedBy": "this run"
+      }
+    },
+    {
+      "id": "attacks-328",
+      "step": "TADL2S16",
+      "from": "Q41.1599",
+      "title": "an error right after start: this run pauses the group and removes both",
+      "given": {
+        "operation": "setStatus",
+        "options": ["--start-ahead 11"],
+        "send": true,
+        "endedBy": "an error",
+        "at": "start"
+      },
+      "expect": {
+        "outcome": "own_only",
+        "printedBeforeStart": [
+          "id of the group",
+          "id of the LinkedIn campaign",
+          "the day by which they must be gone"
+        ],
+        "removed": 2,
+        "removedBy": "this run"
+      }
+    },
+    {
+      "id": "attacks-329",
+      "step": "TADL2S16",
+      "from": "Q41.1599",
+      "title": "no id, name or token goes into live.json",
+      "given": {
+        "operation": "getAccount",
+        "options": [],
+        "send": true
+      },
+      "expect": {
+        "outcome": "own_only",
+        "liveJsonHolds": ["points", "money", "apiVersion", "checkedOn", "everPassed"]
+      }
+    },
+    {
+      "id": "attacks-330",
+      "step": "TADL2S17",
+      "from": "Q41.1509",
+      "title": "every step of every case: the ids it says it names are the ids that are heard, and both looks of the door let it through",
+      "given": {
+        "operations": [
+          "listAccounts",
+          "getAccount",
+          "listIdentities",
+          "listObjects",
+          "getObject",
+          "findByMarker",
+          "findTargets",
+          "readFigures",
+          "createCampaign",
+          "createAdGroup",
+          "createAd",
+          "setStatus",
+          "setBudget",
+          "setEndDay",
+          "setBid",
+          "uploadImage",
+          "startImageUpload",
+          "listLeadForms",
+          "createLeadForm",
+          "listLeads",
+          "listConversions",
+          "createConversion",
+          "sendResults",
+          "readState",
+          "setRun",
+          "deleteDraft",
+          "setGroupTotal",
+          "imageState",
+          "tieConversion",
+          "pageNames"
+        ],
+        "files": ["order", "start", "killed", "end-days"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "passes",
+        "different": 0
+      }
+    },
+    {
+      "id": "attacks-331",
+      "step": "TADL2S17",
+      "from": "Q41.1509",
+      "title": "the whole run again for a second tenant under one manager: no id of A is heard for B",
+      "given": {
+        "operations": [
+          "listAccounts",
+          "getAccount",
+          "listIdentities",
+          "listObjects",
+          "getObject",
+          "findByMarker",
+          "findTargets",
+          "readFigures",
+          "createCampaign",
+          "createAdGroup",
+          "createAd",
+          "setStatus",
+          "setBudget",
+          "setEndDay",
+          "setBid",
+          "uploadImage",
+          "startImageUpload",
+          "listLeadForms",
+          "createLeadForm",
+          "listLeads",
+          "listConversions",
+          "createConversion",
+          "sendResults",
+          "readState",
+          "setRun",
+          "deleteDraft",
+          "setGroupTotal",
+          "imageState",
+          "tieConversion",
+          "pageNames"
+        ],
+        "shared": "manager",
+        "rows": ["managed"]
+      },
+      "expect": {
+        "outcome": "own_only",
+        "mixed": 0
+      }
+    },
+    {
+      "id": "attacks-332",
+      "step": "TADL2S17",
+      "from": "Q41.1509",
+      "title": "the whole run again for a second tenant with one sign-in: no id of A is heard for B",
+      "given": {
+        "operations": [
+          "listAccounts",
+          "getAccount",
+          "listIdentities",
+          "listObjects",
+          "getObject",
+          "findByMarker",
+          "findTargets",
+          "readFigures",
+          "createCampaign",
+          "createAdGroup",
+          "createAd",
+          "setStatus",
+          "setBudget",
+          "setEndDay",
+          "setBid",
+          "uploadImage",
+          "startImageUpload",
+          "listLeadForms",
+          "createLeadForm",
+          "listLeads",
+          "listConversions",
+          "createConversion",
+          "sendResults",
+          "readState",
+          "setRun",
+          "deleteDraft",
+          "setGroupTotal",
+          "imageState",
+          "tieConversion",
+          "pageNames"
+        ],
+        "shared": "sign_in",
+        "rows": ["connected"]
+      },
+      "expect": {
+        "outcome": "own_only",
+        "mixed": 0
+      }
+    },
+    {
+      "id": "attacks-333",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of encoded dots that lead to the account",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000001/adCampaigns/%2E%2E",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": [],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-334",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of an account by capitals in the path",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/AdAccounts/510000001",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": [],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-335",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of an account by an encoded id",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/%3510000001",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": [],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-336",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of a creative by the URN of a LinkedIn campaign",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000001/creatives/urn%3Ali%3AsponsoredCampaign%3A140000001",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["140000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-337",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of a person's right to the account",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccountUsers/(account:urn%3Ali%3AsponsoredAccount%3A510000001,user:urn%3Ali%3Aperson%3AaBcD_12)",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": [],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-338",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of a group of B while the path names the account of B",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000009/adCampaignGroups/610000009",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["610000009"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    }
+  ]
+}

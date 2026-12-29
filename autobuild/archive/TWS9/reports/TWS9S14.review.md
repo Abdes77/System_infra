@@ -1,0 +1,37 @@
+# Review of TWS9S14
+
+## Found and changed
+
+1. **Low: one check in open.test.ts could still fail by chance.** The brief asks to look for the mistake of notices.test.ts in the other tests of tenant-payments. In "are counted before the token is looked at, by sender and tenant, never by address" the build took the tenant's id out of the keys before looking for `203.0`, `2001` and `db8`, but the sender's part of a key stayed: an HMAC in base64url, 43 letters, which is the same all day and holds `db8` on about one day in 1,300. The test would then fail for that whole day. Now each key's last part must have the shape of that MAC (`^[A-Za-z0-9_-]{43}$`, which no address written out has: no dot, no colon, another length), and the same pattern, unchanged, is looked for in everything before it. Nothing of an address passes that passed before. File: packages/server/test/tenant-payments/open.test.ts. No code of the product changed.
+
+No frozen contract file changed (none under `packages/*/test/contract/**` or `docs/contracts/**` is in the diff). No file was copied; `THIRD_PARTY.md` needs no row.
+
+## Checked, no change needed
+
+I read refunds.ts, facts.ts, apply.ts, look.ts, accept.ts, access.ts, notices.ts, the provider's `run` and `sdkError`, 4531, 4533, the contract and the procedure, with the brief's walk beside them.
+
+- **What decides that something is sent.** The first sender sends a row it has just inserted under the lock, with a new id. Everybody else (`resumeRefund`) looks, and sends only when the snapshot itself shows no refund with the row's id and amount, shows this payment, and the row is still `asked` when read again. The stored facts it uses (account, session, intent, the row's amount) are set once and never taken from a look that is a mismatch. I changed `resumeRefund` for a moment so that the merged row decides: "5: the look of the next try is dropped as the older one and shows it all the same" and "one that is at Stripe and failed there is not sent again" failed. The tests bite. Put back.
+- **A refusal after an unclear try.** The provider reports a refusal that follows a request without a clear answer as `unavailable`, so `send` never sets `failed` after a try that may have acted; the row stays `asked` and the job looks first.
+- **More than came in.** Two commands at once: the second counts the first one's `asked` row under the lock, and the trigger of 4533 does the same for any code. A refund by hand between the look and the sending: I ran it against the stand-in with its limit; ours is refused (`charge_already_refunded`), the row is `failed`, the next call's look stores the total, and the purpose hears it once. A failed row that comes alive is `done` in the change that stores Stripe's total with it, so it is never counted twice or not at all. An older look changes neither the total nor a row. A payment in another currency: the limit is `received_minor`, the event names `received_currency`, and `acceptPayment` refuses it.
+- **Accepting.** The command is claimed under the payment's lock before anything is judged; a refusal rolls the claim back. Two commands at once: the second finds it no longer `differs`. A refund that is `asked`, an open or lost dispute, money given back in Stripe with the event lost, no answer, no key, access taken away and a mismatch all refuse, and `paid` is not called. A row that begins to differ after it was read is compared before it is accepted.
+- **A purpose hears a sum once.** Only `applySnapshot` sets `refunded_minor`, under the lock, and calls `refunded` with the difference in the same transaction; 0 calls nobody; a handler that throws stores nothing.
+- **`asked` without a next try.** Every way out of the job writes a try (in the change of the look, or `postponeRefund`), settles the row, or ends in `leaveToAdmins`, which tells the admins. A job that fails for good is revived by the daily run after two hours, after 25 for an old one. The suite checks after every test that each `asked` row has a try.
+- **`lockExempt`.** Only `payments.refund` gets it; the set of lock-exempt features is unchanged (`core` was in it). The grant `customize`, the fresh sign-in and the refusal of a support session stay. The three account procedures are refused as before.
+- **Audit rows and events.** `settleRefused`, `leaveToAdmins` and `applySnapshot` write ids, states and codes. The amount is only in the member's own `payments.refund` and `payments.accept`.
+- **Locks.** Every lock on a payment is `for no key update` and comes first; no transaction is open during a call to Stripe.
+- **Tests.** The changed tests state the new rules named in the report; none asserts less than the rule. The walk runs 16 stops six ways at a stand-in without a limit. refund-child.ts kills the process with SIGKILL at seven places of the call and four of the job. The KPI check for a refund without a next try got stricter (an alarm no longer excuses it).
+- **Documents.** 13 decision lines at the end of the track's section; the row `payments` of section 10; the notice kind with its texts; the report has `Verify:`, `Tests changed:` and `UI deferred:` at the start of a line.
+
+## Left as it is
+
+- **Low: the first sender does not read its row again before it sends.** If it stands still between the reservation and the sending while another sender of the same command is refused and a third call takes the freed amount, it still sends; only Stripe's limit refuses it then (tried: it does, and the books are right). This is the window the build's report names under "What is left of line 15", a few milliseconds wide in both places. A second read would not close it.
+- **Low: two runs of the job for one refund while access is taken away.** If one run leaves the refund to the admins while the other is in the change of its look and that look is dropped as the older one, the second run's change is taken back with an error, which the last attempt sends to the operators. The row and the notice are right.
+- **Low, in the report's deviations already:** a list read before a refund by hand was made, which holds an older failed refund by hand of at least the stored total, can lower the total until the next look. Stripe's limit bounds what could be asked meanwhile.
+- **For TWS9S15:** the KPI counts an `asked` row without a next try as a wrong state also when its `error_code` is `account_closed`, where none is meant. No history of KWS20 closes an account today; one that does needs that exception.
+- **For TWS10:** `acceptPayment` claims its `commandId` under the action `payments.accept`. `sites.orders.accept` must not claim the same id for an action of its own, or one of the two gets `key_reused`.
+
+## Commands, after the change
+
+- `pnpm test packages/db/test/payments-tables.test.ts packages/server/test/tenant-payments packages/server/test/procedures/payments.test.ts packages/server/test/isolation/tables.test.ts packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/jobs.test.ts packages/server/test/billing-stage packages/server/test/notifications packages/api-contract tools/stripe-mock tools/kpi/test/payments.test.ts`: 50 files, 2,570 tests passed.
+- `bash autobuild/steps/tws9-par.sh` with typecheck, lint, check and `node tools/kpi/payments.mjs --only KWS20 --histories 150 --dry --gate`: all four ok.
+- The full `pnpm verify` was not run again, as the brief says for the reviewer; the build's run (exit 0 in 1518 s) was before this change of one test file.

@@ -154,11 +154,15 @@ describe('the part', () => {
       'rules',
       'experiments',
       'credits',
+      'automations',
+      'revenue',
       'health',
       'sweep',
     ]);
     expect(PLATFORM_TICK_STEPS.map(({ name }) => name)).toEqual([
       'closing',
+      'due-units',
+      'verdicts',
       'purge-units',
       'upkeep',
       'mend-index',
