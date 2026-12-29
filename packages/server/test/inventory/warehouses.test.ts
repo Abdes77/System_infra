@@ -405,7 +405,8 @@ describe('saveWarehouse', () => {
   it('refuses an entity that is unknown, malformed or of another tenant alike', async () => {
     const { t, ctx, unit } = await fresh();
     const other = await fresh();
-    for (const legalEntityId of [newId(), 'no-uuid', '', other.main]) {
+    // The marker of the empty row is an id a caller can send too: it must never be saved.
+    for (const legalEntityId of [newId(), 'no-uuid', '', other.main, WAREHOUSE_UNSET]) {
       const input = { orgUnitId: unit.id, legalEntityId, allowNegative: false };
       expect(await refusalOf(saveWarehouse(ctx, input))).toEqual(unknownEntity);
     }
