@@ -1,6 +1,6 @@
 #!/bin/bash
 # close.sh <worktree> <seconds> <proof dir> <Sxx>...: bring in, gate, file the review, gate; stops at the first deviation
-S=/tmp/claude-0/s/916307151214/scratchpad; W=$1; sec=$2; P=$3; shift 3; cd /home/user/System_infra
+S=/tmp/claude-0/s/853202466120/scratchpad; W=$1; sec=$2; P=$3; shift 3; cd /home/user/System_infra
 want(){ grep -q "\"action\": \"$1\"" $S/gate.out && grep -q "\"id\": \"TUI05$2\"" $S/gate.out; }
 pass(){ grep -q '"result": "pass"' $S/gate.out || { echo "STOP: gate of $1"; head -c 3000 $S/gate.out; exit 1; }; grep -E '"(progress|seconds|push|flaky_checks)"' $S/gate.out | head -4 | tr -d '\n'; echo; }
 for n in "$@"; do

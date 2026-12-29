@@ -3,7 +3,7 @@
 set -eu
 # WHICH="S01b, S20, ..." MAINC=<main commit> PASSED="84,209" come from the environment
 : "$WHICH" "$MAINC" "$PASSED"
-S=/tmp/claude-0/s/916307151214/scratchpad; n=$1; V=$S/$2; sec=$3; P=$4; R=/home/user/System_infra; id=TUI05$n
+S=/tmp/claude-0/s/853202466120/scratchpad; n=$1; V=$S/$2; sec=$3; P=$4; R=/home/user/System_infra; id=TUI05$n
 c=$(git -C $V log --format=%H --grep="^local only: $n$" -1); cd $R
 git -C $V diff --binary $c~1 $c -- . ':!docs/DECISIONS.md' ':!docs/KPI_LOG.md' ":!autobuild/reports/$id.review.md" > $S/bring.patch
 git apply $S/bring.patch

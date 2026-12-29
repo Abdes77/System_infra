@@ -18,7 +18,7 @@ Part 59 (formulas, rules, saved views, AI help in the builder). Branch `claude/f
 
 - 29 December, 12:45 UTC: CHAIN A goes on (branch claude/final-build-tui05-f-a, session_016VpDmotXeQhLi7VVwur6Sx; the pause is over). Main 5067f0a71 is merged first, in a worktree of the scratchpad, with the four steps of joined.bundle picked onto it; then a review of the merge, one full verify, the four gates, S28, the closing. A new container starts that merge again from this commit unless a later line here names a bundle.
 
-- 29 December: the merge of 5067f0a71 and the four steps on it are in autobuild/ahead/joined.bundle (HEAD; old bundle is replaced), built, NOT yet reviewed. Next: its review, full verify V16, gates.
+- 29 December: the merge of 5067f0a71 and the four steps on it are in autobuild/ahead/joined.bundle (HEAD; old bundle is replaced), reviewed; the merge itself is on this branch, the four steps are the bundle. Runs: full verify V16 (scripts/verify-and-close.sh V16 wt-m S19= S26= S27= S29=), then the gates by itself.
 
 ### Next step
 1. `git fetch`, `git log`, `node autobuild/ab.mjs status`. 34 of 35 done: V14 went through, go to 3. Still 30: go to 2. In between: go on with the first step not closed.
