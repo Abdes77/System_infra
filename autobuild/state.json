@@ -2,14 +2,14 @@
   "version": 1,
   "status": "running",
   "started_at": "2026-12-18T19:20:46Z",
-  "runner": "016RdqYkkaU3bgKjbv57uUch",
+  "runner": "016VpDmmZ5JSCZiuRmGyRnsB",
   "lean": true,
   "current": {
     "id": "TINB4S08i",
     "phase": "review",
     "attempt": 1,
     "base": "d8930436a599b143dbbc6beadd2d1d2e56ac61f5",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-25T19:44:31Z",
     "idle": 0,
     "review_try": 1,
@@ -212,7 +212,7 @@
     "TINB4S10",
     "TINB4S11"
   ],
-  "watchdog": "trig_01NecZCQ4wTPHNnKgy66r8H5",
+  "watchdog": null,
   "runner_started_at": "2026-12-18T19:20:50Z",
-  "taken_over_at": "2026-12-25T19:44:28Z"
+  "taken_over_at": "2026-12-29T12:22:36Z"
 }
