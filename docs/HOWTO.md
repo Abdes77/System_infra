@@ -877,6 +877,24 @@ feature). The run has no event; `ctx.idempotencyKey` is `<job>:<tenant id>:<sche
    you set it. Never set it for work that comes from outside or from the calendar (a mailbox, a
    token that runs out, a daily summary): leave it out, and the database wakes for the schedule.
 
+## Add another way to share
+
+For example by chat or by telephone ("Sharing a screen (track TAS5)" in `docs/ARCHITECTURE.md`).
+
+1. A new way to send is a new recipient channel behind the same row of `tenant.shared_screens`: no second table and no second store.
+2. A share is created only by `createShare` (`packages/server/src/share/store.ts`), with a screen that came from `checkScreen` for the sender. A test searches the imports and names the only files that use `createShare`, the job and the mail kind (case 13 of `packages/server/test/share/wired.test.ts`): change it, so the new way is seen.
+3. A link goes out as it is. A copy goes out only after `mayExport`, `mayExportTypes` and a comparison of `permissionsVersion`, and is made only by `makeScreenCopy`.
+4. For each recipient: claim it (`takeRecipient`), send with a key that never changes (`shareMailKey`), record under your own lease (`recordRecipient`). After an attempt nobody answered for, never say "not sent".
+5. A message may say who shares, the workspace, and the sender's title and note quoted under the sender's name. Make no link from typed text; leave a title or name with a web address out of the subject or headline (`holdsWebAddress`).
+6. Audit with counts and fingerprints only (`addressFacts`); no address, title, note or screen in an audit row, event or log line.
+7. Map each new recipient state to one of the four words of `publicState`: `waiting`, `sent`, `not_sent`, `unconfirmed`.
+8. An action of the assistant that sends or takes back is the class `always` (`packages/server/src/assistant/rules/screens.ts`).
+9. Extend the tests: the crash points (`packages/server/test/share/crash.test.ts`), the kill test `packages/server/test/share/kill.slow.test.ts` (KAS15) and the markers of `generated.test.ts`.
+
+To put the form beside a screen, use `<ShareScreen screen={screen} />` from `@erp/runtime`, beside `AnswerScreen` and never inside it, in its own `Suspense`; leave it out in a read-only workspace and in a support session. A second screen at the same place needs a `key`.
+
+A new block type of a screen also needs its row in `screenPage` (`packages/server/src/share/page.ts`), beside what "Let a block be used in a screen" asks for; without it the copy counts the part as missing.
+
 ## How to add a definer function
 
 1. Prefer no definer function: it runs with the owner's rights for whoever may call it. When

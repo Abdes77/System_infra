@@ -2003,3 +2003,16 @@ Nothing here was tried against monday.com. Keep the order.
 
 12.TIMPVD-6 (Claude, before the pinned API version ends) **The end of the pasted token.** From API version `2027-04` the vendor's API "accepts only OAuth 2.1 tokens", and no page says whether personal tokens still work then. Before the pinned version ends, the sign-in of TIMPVO must be there, or the vendor must be asked.
    - Confirm: the sign-in is built and in use, or the vendor's written answer is recorded in `docs/DECISIONS.md`.
+
+## Sharing a screen (track TAS5)
+
+No screen is missing. What is left are the live checks the build could not run. The feature `assistant.share` stays off for customers until they are done. The app cannot yet begin a share (TAS7 puts the form beside the assistant's screens): a first one is made by a signed-in member calling `screens.share`.
+
+TAS5-1 (Claude, once the hosted PDF service and the mail account exist) **A copy and a link to a real address.** On the test tenant switch on `assistant.screens`, `assistant.share` and `records.csv`, and share a screen of 12 blocks as a copy and as a link, each to an address outside the workspace. Use a workspace whose mail to outsiders is not held.
+   - Confirm: both mails arrive once, the PDF shows the figures of the app, each takes under a minute, and the e-mail log shows the kind `screen_share`.
+
+TAS5-2 (Claude, after TAS5-1) **A worker stopped during the send.** Repeat TAS5-1 with the worker stopped during the send and started again, for the link and for the copy.
+   - Confirm: one mail for each, and the row says `sent`, also for the copy (the provider answers 409 to the second PDF).
+
+TAS5-3 (Claude, before `assistant.share` is switched on for a customer) **A link on real telephones.** On the test tenant open the link of a real mail on an iPhone and on an Android telephone, signed out, as a colleague with fewer rights than the sender. Then take it back. Look also whether TAS7 has put the form beside the assistant's screens: without it nobody can begin a share in the app, and the feature stays in no plan.
+   - Confirm: the sign-in appears, then the screen without what the colleague may not see; after it is taken back it does not open; TAS7's form is there.
