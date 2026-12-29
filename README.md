@@ -1079,7 +1079,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TUI09: chain a, since 2026-12-29T12:10Z
 - TUI10: chain a, since 2026-12-29T12:10Z
 - TUI16: chain a, since 2026-12-29T12:10Z
-- TUI18: chain f, since 2026-12-25T09:25Z
+- TUI18: chain a, since 2026-12-29T12:11Z
 - TUI19: chain a, since 2026-12-29T12:10Z
 - TUP5: chain a, since 2026-12-29T12:11Z
 - TVSP2: chain a, since 2026-12-23T10:11Z

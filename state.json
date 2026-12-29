@@ -25,7 +25,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-29T12:11:33.308Z",
+   "beat": "2026-12-29T12:11:39.213Z",
    "slots": 25,
    "read": 995
   },
@@ -320,10 +320,10 @@
    "order": 80
   },
   "TUI18": {
-   "chain": "f",
-   "at": "2026-12-25T09:25:49.766Z",
-   "branch": "claude/final-build-tui18-f",
-   "from": "c"
+   "chain": "a",
+   "at": "2026-12-29T12:11:39.213Z",
+   "branch": "claude/final-build-tui18-f-a",
+   "from": "f"
   },
   "TSI1": {
    "chain": "e",
