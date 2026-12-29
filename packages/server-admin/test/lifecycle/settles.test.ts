@@ -1,5 +1,5 @@
 // A closed workspace settles its payments beside a deletion (step TWS9F1S01;
-// autobuild/specs/TWS9F1/SPEC.md): the platform's answer `tenant_settles` is the deletion's own
+// autobuild/archive/TWS9F1/SPEC.md): the platform's answer `tenant_settles` is the deletion's own
 // `removalBegun`, but for the moment in which its mark may still be taken back, and with the real deletion an event that passed the gate before its line neither
 // stops it nor leaves a row behind. The client app and the deletion each have their connections.
 import { platformApi } from '@erp/db';

@@ -1,4 +1,4 @@
-// The refunds a deletion waits for (track TWS9-F1, autobuild/specs/TWS9F1/SPEC.md Q45.915 to
+// The refunds a deletion waits for (track TWS9-F1, autobuild/archive/TWS9F1/SPEC.md Q45.915 to
 // Q45.919): while one was asked for and nobody knows what became of it, the rows that say so may not
 // go, for then nobody could ever find out. The deletion asks in `check`, and once more in the
 // transaction that ends the tenant's writes, where no refund can be asked for or settled any more.

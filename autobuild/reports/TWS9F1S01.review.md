@@ -4,7 +4,7 @@ Commit reviewed: `68ae0e23ac4647d2cedb0d114086dda8c66fbeb3`, compared with `orig
 
 This review was made without having seen the work being built. Nobody was asked anything. The judgement is from the code and from runs of it, not from its comments or documents. No product code was changed, nothing was committed or pushed.
 
-Rules judged against: Q45.913 to Q45.920 of `autobuild/specs/TWS9F1/SPEC.md` ("Why", "The job form", "Requirements", "Facts of the code") and `CLAUDE.md`.
+Rules judged against: Q45.913 to Q45.920 of `autobuild/archive/TWS9F1/SPEC.md` ("Why", "The job form", "Requirements", "Facts of the code") and `CLAUDE.md`.
 
 ## Verdict
 
@@ -90,3 +90,27 @@ All at the commit, single files, on the shared local database:
 - The real Stripe: every run used the stand-in. In particular whether Stripe's list shows a refund at once after it was made, on which every "look first" rests, and the code `account_invalid` after access was taken away.
 - Findings 3, 4 and 6 are from reading the code; I built no run for them.
 - The handlers of payment purposes in a closed workspace: none exists in production yet, so what they would write there, and whether they change posted documents at each closing, could not be judged.
+
+## Check of the repairs
+
+Commit checked: `2481fad94cb1399c296fb89cfd9d5aba40c4d876`, against the reviewed `68ae0e23ac` (`git show`, and `git diff 68ae0e23ac..2481fad94c -- packages apps` for product code outside the repairs). Made by the same reviewer, again without having seen the work.
+
+**Verdict: the repairs close what had to change first. It may be merged.** No repair opens a way to lose money, to give it back twice, to cancel in an open workspace or to keep a deletion waiting for ever. Two small remainders are named below; neither holds the merge.
+
+| Finding | Repair | Judgement |
+| --- | --- | --- |
+| 1 | `packages/server/test/jobs/accounts.test.ts:193-198` expects the four payment jobs. | Closed. The file is green (8 of 8). `pnpm verify` on the whole tree I still did not run. |
+| 2 (a) | The change that answers `settling` now takes the payment's lock, clears `account_closed` of the refund while it is `asked`, and queues its job (`cancel-refund.ts:147-170`). | Closed. The job takes the refund up and stores `done` (new case "the account was gone and answers again", green). It cannot send a second time: the cancel saw the refund at the provider with the same test (`isRefundOf`) that the job's own look uses before it sends, and the provider takes no refund off its list. If the account is gone again when the job runs, the code is set again and the refund holds the deletion as before. |
+| 2 (b) | `settling` is answered only when `tenant_settles` is true. Otherwise the provider having the refund counts as `provider_unasked` with `cannot_settle`; `withoutProvider: true` ends the refund as `cancelled_by_staff`, with `unasked: 'cannot_settle'` in the tenant's log; the page and the runbook say that the money went back. | Closed as to the wait: the deletion goes on 15 minutes later (new case, green). What stays: in that state the row and the kept log say `cancelled_by_staff` for a refund that was made; the log's detail and the staff reason say why. Nothing can be recorded there otherwise, so I accept it. Remainder R-a below. |
+| 5 | `docs/contracts/tenancy.md`, row `tenant_settles`: "whose cursor has a `filesRemoved` that is not null". | Closed. **The changed clause is right:** it is now what the function asks (`cursor->>'filesRemoved' is not null`); no other word of the row changed. The hash in `tools/contract-frozen.json` is the file's (`f486a38d…`), `node tools/checks/frozen.mjs` is green, and the clause and the reason stand in `docs/DECISIONS.md`. |
+| 6 | The cancel's change asks the status once more in its `authorize` (`cancel-refund.ts:181`, `procedures/payments.ts:100`), which runs first inside the change's transaction. | Closed in practice. The window was the look at the provider (up to 12 seconds); it is now the few milliseconds between that question and the commit. It is a second question, not a lock: remainder R-b. The new case "opened again while the provider is asked" is green and the refund stands. |
+| 7 | Said in `docs/ARCHITECTURE.md` ("What runs while the line is passed"). | The text now says what the code does. |
+| 3, 4 | Written as open into `autobuild/FINDINGS.md` (TWS9F1-R3, TWS9F1-R4). | Stated as they are; both low, both still open. |
+
+**Product code outside the repairs** in `packages` and `apps`: none. The diff holds only the repairs, their texts (`refunds.made`, `refunds.madeSeen` in both catalogs), the page's handling of `cannot_settle`, the comment of the contract procedure, one more export of `settling.ts` (`ACCOUNT_CLOSED`) and tests.
+
+**Remainders (low, may follow the merge):**
+- R-a. In the state of finding 2 (b) (an earlier deletion failed past its line, the owner opened the database again) every job of the tenant is skipped, also `payments.tell`. So a refund that is `asked` there is never sent, and when staff cancel it the admins get no mail, though the cancel queues one (`cancel-refund.ts:195-196`). The staff log and the tenant's kept log have the cancel and its reason. Wanted: say in the runbook that staff tell the customer themselves in that state, or let the mail go out from the staff process.
+- R-b. Between the second question and the commit of the cancel a reopening can still land; only the tenant's lock would exclude it. The money rules hold in that case too.
+
+**Run for this check** (single files, at the repair commit): `packages/server/test/jobs/accounts.test.ts` (green); `packages/server-admin/test/payments-cancel.test.ts` without the case of 100 rounds (16 green, with the three new cases); `apps/admin/test/open-refunds.test.tsx` (green); `packages/api-contract-admin/test/contract.test.ts` (green); `node tools/checks/frozen.mjs` (green); the hash of `docs/contracts/tenancy.md`. **Not run:** `pnpm verify`, whole suites, the case of 100 rounds, `tools/kpi` (changed in the same range, not product code and not asked).

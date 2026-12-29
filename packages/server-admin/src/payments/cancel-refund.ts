@@ -1,5 +1,5 @@
 // Staff end a refund of a closed tenant that nobody can settle any more, so that its deletion can go on
-// (track TWS9-F1, autobuild/specs/TWS9F1/SPEC.md Q45.917, Q45.919). A refund that is `asked` may have
+// (track TWS9-F1, autobuild/archive/TWS9F1/SPEC.md Q45.917, Q45.919). A refund that is `asked` may have
 // been sent: money may have left. So the provider is looked at first, in its own list and never in what
 // is stored here; what it has is stored as it stands there, and nothing is cancelled. Only what it does
 // not have is cancelled: `failed` with the code `cancelled_by_staff`, under the payment's lock, and only

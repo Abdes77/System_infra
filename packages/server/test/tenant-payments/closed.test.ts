@@ -1,5 +1,5 @@
 // A closed workspace settles its payments until its deletion began to remove rows (step TWS9F1S01;
-// autobuild/specs/TWS9F1/SPEC.md Q45.913, Q45.914, Q45.918, Q45.920): the refund that was asked for is
+// autobuild/archive/TWS9F1/SPEC.md Q45.913, Q45.914, Q45.918, Q45.920): the refund that was asked for is
 // sent, what happens at Stripe is stored once, and from the line of the deletion on nothing is
 // written, also by an event or a run that began before it (two connections: ours and the deletion's).
 import { spawn } from 'node:child_process';

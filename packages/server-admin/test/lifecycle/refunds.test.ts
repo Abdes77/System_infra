@@ -1,5 +1,5 @@
 // A deletion waits for the refunds of the tenant's own payments that nobody knows the end of (track
-// TWS9-F1, autobuild/specs/TWS9F1/SPEC.md Q45.915, Q45.916, Q45.919), automatic or of staff: in `check`,
+// TWS9-F1, autobuild/archive/TWS9F1/SPEC.md Q45.915, Q45.916, Q45.919), automatic or of staff: in `check`,
 // before anything is done, and once more in the transaction that ends the writes. And the rows of the
 // tables it keeps are those that stand at that moment. The writes come from connections of the client
 // app, the deletion has its own.

@@ -15714,7 +15714,7 @@ The corrections of the payment events after their required review (R14c), decide
 
 ## TWS9F1S01: a closed workspace settles its payments (25 December 2026)
 
-- The rules are Q45.913, Q45.914, Q45.918 and Q45.920 of `autobuild/specs/TWS9F1/SPEC.md`. This ends the lines of the TWS9 closed review above ("not `active`" and the answer 200 for every closed workspace) and the price they named.
+- The rules are Q45.913, Q45.914, Q45.918 and Q45.920 of `autobuild/archive/TWS9F1/SPEC.md`. This ends the lines of the TWS9 closed review above ("not `active`" and the answer 200 for every closed workspace) and the price they named.
 - "Began to remove rows" is the line of the deletion (`removalBegunSql`), which is newer than the specification and a little earlier than its words "purge or later": from the mark on the tenant's database takes no write, so a job or an event could store nothing there anyway.
 - Two platform functions instead of the one the specification counted: `tenant_settles` for one tenant, and `settling_tenants` for the schedules, which have to find the closed tenants of their database. `database_tenants` keeps its meaning (active tenants only), so nothing else begins to see closed ones.
 - `settles` is a value of the job's one field `account`, so a job that settles also goes on for an account that does not pay, as `records` does. A staff job cannot have it: staff work does not ask for the tenant's status in this way.
@@ -15727,7 +15727,7 @@ The corrections of the payment events after their required review (R14c), decide
 
 ## TWS9F1S02: a deletion waits for refunds, and staff can end one (25 December 2026)
 
-- The rules are Q45.915 to Q45.917 and Q45.919 of `autobuild/specs/TWS9F1/SPEC.md`. Chain F's rule "`lifecycle.auto_delete` to no account with rows in `tenant.payments`" ends with this step; 12.T11F-2 (documents that have to be kept) still holds.
+- The rules are Q45.915 to Q45.917 and Q45.919 of `autobuild/archive/TWS9F1/SPEC.md`. Chain F's rule "`lifecycle.auto_delete` to no account with rows in `tenant.payments`" ends with this step; 12.T11F-2 (documents that have to be kept) still holds.
 - The second look stands in the transaction that ends the tenant's writes, not before phase `objects`: only there nobody can ask for a refund any more. Deletions of staff go through the same transaction now.
 - `tenant_settles` (4534, not yet in `main`, so changed in place) no longer counts the mark alone as begun: the mark is taken back when a refund is found, and an event answered 200 meanwhile would have been lost.
 - A refund cancelled by staff holds the deletion for 15 more minutes, and its job looks for it once more without sending: a sender under way at the cancel may have died with the answer.

@@ -1,4 +1,4 @@
-// `payments.refunds.open` and `.cancel` (track TWS9-F1, autobuild/specs/TWS9F1/SPEC.md Q45.917,
+// `payments.refunds.open` and `.cancel` (track TWS9-F1, autobuild/archive/TWS9F1/SPEC.md Q45.917,
 // Q45.919): staff end a refund of a closed tenant that nobody can settle. What the provider has is
 // settled and not cancelled; money that leaves at the same moment is found; nobody else can do it.
 import { newId } from '@erp/db/id';
