@@ -1,6 +1,7 @@
 // The dialog with the picture of the camera. What the camera does is in `camera.ts`, when a code
-// counts is in `confirm.ts`; here are the sentences, the buttons and the order at a found code:
-// first the camera off, then the dialog closed, then the caller. A chosen picture ends the camera.
+// counts is in `confirm.ts` and `counting.ts`; here are the sentences, the buttons and the order at
+// a found code: first the camera off, then the dialog closed, then the caller. A chosen picture ends
+// the camera.
 import { useTranslation } from '@erp/i18n';
 import { XIcon } from 'lucide-react';
 import { type CSSProperties, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
@@ -16,7 +17,7 @@ import {
 } from '../ui/dialog';
 import { CodeField } from './CodeField.tsx';
 import { type Camera, type CameraView, createCamera } from './camera.ts';
-import { ABSENT_FRAMES, createConfirm } from './confirm.ts';
+import { createCounting } from './counting.ts';
 import { openDetector, WAYS } from './open-detector.ts';
 import { PictureButton } from './PictureButton.tsx';
 import { usePictureReading } from './picture-reading.ts';
@@ -155,6 +156,8 @@ function Scan({ open, label, formats, continuous, onSound, onCode, onClose }: Sc
     openedFor.current = contentOf(formats);
     return openDetector(formats, WAYS, { signal });
   });
+  /** Those of the reader too: it is opened anew in the step in which they change. */
+  const wanted = useEffectEvent(() => formats);
   const takeRead = useEffectEvent((code: FoundCode) => take(code.text, code.format));
   const sayRead = useEffectEvent(say);
   const clearSaid = useEffectEvent(clear);
@@ -163,16 +166,16 @@ function Scan({ open, label, formats, continuous, onSound, onCode, onClose }: Sc
   // A layout effect: its cleanup runs in the same step in which the dialog closes or goes away.
   useLayoutEffect(() => {
     if (!open || !video.current) return;
-    const confirm = createConfirm(ABSENT_FRAMES);
+    const counting = createCounting();
     const refusals = createRefusals();
     const mine = createCamera({
       video: video.current,
       openDetector: (signal) => openReader(signal),
-      onNothing: (at) => confirm([], at),
-      onBreak: () => confirm.forget(),
+      onNothing: (at) => counting.judge([], at, wanted()),
+      onBreak: () => counting.forget(),
       onCodes(codes, at) {
         const refusal = refusals.judge(codes, at);
-        const code = confirm(codes, at);
+        const code = counting.judge(codes, at, wanted());
         if (!code) {
           if (refusal) sayRead({ problem: refusal });
           return;

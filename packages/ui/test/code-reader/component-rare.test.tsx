@@ -425,6 +425,37 @@ describe('6: the caller draws again', () => {
     expect(codes()).toEqual([QR.text, QR.text]);
   });
 
+  it('a code whose format was not wanted for a while stayed in view: it does not count again', async () => {
+    const holds = (code: FoundCode[], frames_: number) =>
+      last().next.push(...Array.from({ length: frames_ }, () => code));
+    await openCamera({ formats: ['qr'], continuous: true });
+    holds([QR], 2);
+    await pass(300);
+    // A label with both: this reader does not look for the QR code, so it tells of none.
+    render(reader({ formats: ['ean_13'], continuous: true }));
+    holds([EAN], 30);
+    await pass(3_000);
+    expect(codes()).toEqual([QR.text, EAN.text]);
+    render(reader({ formats: ['qr'], continuous: true }));
+    holds([QR], 20);
+    await pass(3_000);
+    expect(codes()).toEqual([QR.text, EAN.text]);
+    // Another label, and then the first one again after a while without it.
+    holds([{ ...QR, text: 'SN-R' }], 1);
+    await pass(3_000);
+    holds([QR], 1);
+    await pass(300);
+    expect(codes()).toEqual([QR.text, EAN.text, 'SN-R', QR.text]);
+    // The bar code went away unseen for as long: it stands for one in view until it was looked for.
+    render(reader({ formats: ['ean_13'], continuous: true }));
+    holds([EAN], 3);
+    await pass(3_000);
+    expect(codes()).toHaveLength(4);
+    holds([EAN], 2);
+    await pass(300);
+    expect(codes().slice(4)).toEqual([EAN.text]);
+  });
+
   it('the 60 s go on, and a camera that is off opens no reader until it is on again', async () => {
     await openCamera({ formats: ['qr'] });
     await pass(59_000);
