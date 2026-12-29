@@ -2,14 +2,14 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T07:24:08Z",
-  "runner": "01Mqro99H7SBeK21dTdaVkFZ",
-  "lean": true,
+  "runner": "01Mqro96LKLFhCFeRvy1z3Lg",
+  "lean": false,
   "current": {
     "id": "T18LS07b",
     "phase": "review",
     "attempt": 1,
     "base": "7f534dded451feb3f8cda042cd2d4f9e0d18dcc6",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-24T09:13:07Z",
     "idle": 0,
     "review_try": 1,
@@ -211,7 +211,8 @@
     "T18LS25",
     "T18LS26"
   ],
-  "watchdog": "trig_01FSZpaTYVT8u2FtZeSdp4rj",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T07:24:11Z",
-  "reason": "parked by the chain session, order 317"
+  "reason": "parked by the chain session, order 317",
+  "taken_over_at": "2026-12-29T21:24:10Z"
 }
