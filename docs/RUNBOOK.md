@@ -4883,6 +4883,7 @@ and say "Figures as of".
 ## Switch an automation to the version of the code
 
 Use this when an automation does something wrong and a version other than the code's is in use, or you cannot tell.
+Where the list says "from the code" under "Version in use", it is as a rule the same text: the switch then repairs nothing, and the fault needs a deployment.
 
 **Where.** The admin app, `/automations`; you need the permission `automations.manage` (role `owner`). The switch is "Use the version of the code":
 - for every automation: on the card "All automations";
@@ -4890,6 +4891,7 @@ Use this when an automation does something wrong and a version other than the co
 - for one tenant: "For one tenant" (on the card, or in the row's menu), pick the tenant and the automation ("All automations" is every one of this tenant).
 
 It asks before it is turned on. In the drawers, save.
+(For one automation or one tenant a drawer opens: turn the switch, save, then answer the question.)
 
 **What it does.** Every run it covers uses the version built into the build that runs it, from the next run on; a run already under way finishes with its version.
 Stored versions and the version in use stay as they are, and nothing is recorded for these runs. It does not stop the automation. Switch it off to go back.

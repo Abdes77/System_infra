@@ -3936,6 +3936,7 @@ text; code adds them. A text names only its declared `{placeholders}`; a word wi
 `quietEnds` (at most two) and `failureCodes` (small letters and `_`). The unit id names one case, at most 120 characters, no personal data (`unitOfPage`: source id and a hash of the address).
 
 **4. Limits**: what code asks before an act. Code computes each `fact`; `value` is `{ fixed }` or `{ staff: true }`.
+A limit states what must hold (`op`: `is`, `in`, `below`, `at_most`), its `code` names the breach. What can change during a run (a stop word, a take-over) is **no** limit: your code checks it, ends quietly.
 - `never`: must not happen whatever the version says; a fixed value and a `why` (code computes the fact without the model's words). A refusal is a touch of the unit.
   `other_page`: a fact is written only to the page it was read from. To a customer: "the recipient is who wrote".
 - `output`: this answer holds something wrong (`fact_not_on_page`). The act is left out. It counts nothing by itself: your run reports the failure.
@@ -3946,10 +3947,11 @@ text; code adds them. A text names only its declared `{placeholders}`; a word wi
 **5. Figures**: at most four (`share` 0 to 1; `ratio` against the tenant's own mean; `grade`, no value before TSI3), `after` in hours. Exactly one has `names: 'winner'`;
 at least one has `early: true` (`after` at most 72, for tenants as units 720). A figure claims only what this version itself did or stored, and only where nothing else
 could have done it; else its value is `null`. Figure and reason names: small letters and `_`, else the totals leave them out.
+Each figure says what is `better`: `more` or `less`.
 
 **6. The server side**, `automation-run.ts`: `registerAutomation(def, { results })`, called where the jobs are registered and at the start of the handler.
 `results(db, units)` answers `{ unit, figure, value, raw? }` for every figure in `unit.due`; one left out is stored as "no value" for good.
-It runs only for tenants with `automations.trials`. Records only through the record store. For a `ratio`, take `mean = await meanBefore(db, unit.key, figure, unit.beganAt)` and
+It runs only for tenants with `automations.trials`. Records only through the record store. For a `ratio`, take `mean = await meanBefore(db, unit.key, figure, unit.beganAt)` (a mean of 0 is `null` too) and
 return `raw` and `value: raw / mean`; `value` is `null` when the mean is (under 5 units), `raw` is returned also then. The job cuts a ratio at 10.
 
 **7. The run.** Refusals that are not the version's (feature, allowance, setting) come first. Then, with no tenant transaction open:
@@ -3958,15 +3960,16 @@ return `raw` and `value: raw / mean`; `value` is `null` when the mean is (under 
 - `await v.mayAct({ name, facts })` before **each** act; it answers `{ ok }`, and a refused act is not done. A message is judged before it is queued.
 - Commit with `ctx.commit(noted(change, v, outcome))`: `noted` calls `v.noteRun` inside your own change. Once per run, so on one change only.
   `{ ok: true }`; `{ ok: false, code }` when the version failed but something is written (the code is not stored); `{ quiet: true }` when it is not its fault.
+  A quiet run counts only its touches. Add `tokens` when a model was asked. On number 0, the process's own base, nothing is recorded.
 - Throw `new VersionFailure(key, code)` only when the version failed and **nothing** was written; `code` is in `failureCodes`, never a value, else `error` is recorded.
   It is thrown on, so a job is tried again: catch it outside `withVersion` if a retry cannot help. A silent model, a database away or a cut-off run is no failure.
 - A run with no `noteRun`, no `VersionFailure` and no refusal that counts (`never`, `most`, a missing fact, an unknown act) leaves no row.
 - A stop or take-over that counts against a version is in `quietEnds`; call `noteQuiet(tx, key, unit, reason)` in the transaction that stores it, also between runs.
   It counts once per unit and reason, until the early figure's hours are over.
+  **Register the automation in that process first**: one that serves a person's request has not, and then `noteQuiet` throws and the stop itself is undone.
 
-**8. Wire it.** Add the definition to `packages/server/src/automations/definitions.ts`; the staff texts
-`admin.automations.names.<key, dots as _>.{name,purpose}` and `.parts.<the same>.<part>.{name,purpose}` to `packages/i18n/locales/en.json`, then `pnpm i18n:test-language`.
-In `packages/server/src/automations/exceptions.json`: a model-asking automation goes under `registered` (key, the files that ask, its schedules). One that asks no model
+**8. Wire it.** Add the definition to `packages/server/src/automations/definitions.ts`; the staff texts `admin.automations.names.<key, dots as _>.{name,purpose}` and `.parts.<the same>.<part>.{name,purpose}` to `packages/i18n/locales/en.json`, then `pnpm i18n:test-language`.
+In `packages/server/src/automations/exceptions.json`: a model-asking automation goes under `registered` (key, the files that ask, its schedules; `registerAutomation` is called in the folder of one of these files); its old lines go. One that asks no model
 cannot (the check wants a model file there): its schedule goes under `schedules`, with a reason that names the key.
 
 **9. Changing parts later.** A new base text needs nothing: the pointer follows the code. A part added, removed, renamed or checked more strictly raises `format`,
