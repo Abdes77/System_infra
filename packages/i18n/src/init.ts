@@ -25,6 +25,7 @@ export const NAMESPACES = [
   'offline',
   'assistantFiles',
   'money',
+  'invoicing',
   'inbox',
   'meetings',
   'datasources',

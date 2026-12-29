@@ -114,6 +114,7 @@ import {
 import { startFeed } from './feed.ts';
 import { createFormulasAccess, type FormulasApi } from './formulas.ts';
 import { createInboxAccess } from './inbox.ts';
+import { createInvoicingRuntime, type InvoicingApi, type TaxCodesApi } from './invoicing.ts';
 import {
   labelsKey,
   listKey,
@@ -229,6 +230,12 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
   money?: Pick<ContractRouterClient<TenantContract>['money'], 'context'> & {
     rates?: Pick<ContractRouterClient<TenantContract>['money']['rates'], 'table'>;
   };
+  /**
+   * Invoices (`invoicing.*`); with the feature `invoicing.core` the runtime offers `invoicing`, a
+   * client without it offers none. The tax codes (`finance.tax.codes.list`) also need `finance.tax`.
+   */
+  invoicing?: InvoicingApi;
+  finance?: { tax: { codes: TaxCodesApi } };
   /**
    * The rows of a data source (`dataSources.rows`); with the feature `datasources.core` the
    * runtime offers `dataSources`, a client without it offers none.
@@ -1585,6 +1592,26 @@ function MeGate({
         : undefined,
     [api, client, tenantId, userId, features, mayCustomize],
   );
+  // Invoices exist for a tenant with `invoicing.core` whose client has `invoicing.*` (the memo
+  // hangs on `api` for the reason above).
+  const hasInvoicing =
+    (features?.includes('invoicing.core') ?? false) && api.invoicing?.documents !== undefined;
+  const hasTaxCodes =
+    (features?.includes('finance.tax') ?? false) && api.finance?.tax?.codes !== undefined;
+  const invoicing = useMemo(
+    () =>
+      hasInvoicing && api.invoicing && tenantId
+        ? createInvoicingRuntime({
+            invoicing: api.invoicing,
+            taxCodes: hasTaxCodes ? api.finance?.tax.codes : undefined,
+            client,
+            cache,
+            tenantId,
+            retry: writeRetryOf(cache),
+          })
+        : undefined,
+    [hasInvoicing, hasTaxCodes, api, client, cache, tenantId],
+  );
   const runtime = useMemo<BlockRuntime | null>(
     () =>
       features
@@ -1599,6 +1626,7 @@ function MeGate({
             ...(formulasAccess ? { formulas: formulasAccess } : {}),
             ...(hasMoney ? { useMoney: useMoneyImpl } : {}),
             hasMoneyRates: features.includes(CURRENCIES_FEATURE),
+            ...(invoicing ? { invoicing } : {}),
             ...(dataSourcesAccess ? { dataSources: dataSourcesAccess } : {}),
             ...(inbox ? { inbox } : {}),
             ...(meetings ? { meetings } : {}),
@@ -1650,6 +1678,7 @@ function MeGate({
       formulasAccess,
       reporter,
       hasMoney,
+      invoicing,
       dataSourcesAccess,
       inbox,
       meetings,
