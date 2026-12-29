@@ -1,0 +1,1 @@
+apps/workspace/server/crons.json must not exist: the staff workspace has no cron

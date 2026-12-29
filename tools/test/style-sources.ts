@@ -1,12 +1,16 @@
 // Which classes of the packages an app draws with are missing from the stylesheet the app builds
 // (TUI01S05b). What the app draws with is found here in its imports, not in its `package.json`,
 // where the style build (`packages/ui/tailwind.ts`) finds it: the two have to agree. Used by
-// `apps/client/test/style-sources.test.ts` and the same file of `apps/admin`.
+// `apps/client/test/style-sources.test.ts` and the same file of `apps/admin` and `apps/workspace`.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { compileFor } from '../../packages/ui/tailwind';
 
 const packagesDir = join(import.meta.dirname, '..', '..', 'packages');
+const appsDir = join(packagesDir, '..', 'apps');
+/** The sources of `@erp/<name>`: of the package, else of the app of that name (`@erp/client`). */
+const srcOf = (name: string): string =>
+  join(existsSync(join(packagesDir, name)) ? packagesDir : appsDir, name, 'src');
 export const stylesPath = join(packagesDir, 'ui', 'src', 'styles.css');
 export const styles = readFileSync(stylesPath, 'utf8');
 
@@ -31,7 +35,7 @@ function imported(src: string, found = new Set<string>()): Set<string> {
     for (const [, name] of code.matchAll(IMPORT)) {
       if (!name || found.has(name)) continue;
       found.add(name);
-      imported(join(packagesDir, name, 'src'), found);
+      imported(srcOf(name), found);
     }
   }
   return found;
@@ -41,7 +45,7 @@ function imported(src: string, found = new Set<string>()): Set<string> {
 export function drawingPackages(src: string): string[] {
   return [...imported(src)]
     .filter((name) =>
-      codeFiles(join(packagesDir, name, 'src')).some(
+      codeFiles(srcOf(name)).some(
         (file) => file.endsWith('.tsx') && /\bclassName\b/.test(readFileSync(file, 'utf8')),
       ),
     )
@@ -56,7 +60,7 @@ function classesOf(css: string): Set<string> {
 
 /** The classes the sources of the package `name` use that the stylesheet `built` does not have. */
 export async function missingClasses(name: string, built: string): Promise<string[]> {
-  const own = classesOf(await compileFor(styles, stylesPath, [join(packagesDir, name, 'src')]));
+  const own = classesOf(await compileFor(styles, stylesPath, [srcOf(name)]));
   if (own.size === 0) throw new Error(`no class of @erp/${name} was found`);
   const has = classesOf(built);
   return [...own].filter((cls) => !has.has(cls)).sort();

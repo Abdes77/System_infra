@@ -9,6 +9,13 @@ import { compile } from 'tailwindcss';
 
 const uiDir = import.meta.dirname;
 const packagesDir = join(uiDir, '..');
+const appsDir = join(packagesDir, '..', 'apps');
+
+/** The folder of the workspace package `@erp/<name>`: of `packages`, else the app of that name. */
+function folderOf(name: string): string {
+  const dir = join(packagesDir, name);
+  return existsSync(dir) ? dir : join(appsDir, name);
+}
 
 /** The workspace packages the `package.json` in `dir` depends on at run time, as folders. */
 function workspaceDependencies(dir: string): string[] {
@@ -17,7 +24,7 @@ function workspaceDependencies(dir: string): string[] {
   };
   return Object.keys(dependencies)
     .filter((name) => name.startsWith('@erp/'))
-    .map((name) => join(packagesDir, name.slice('@erp/'.length)));
+    .map((name) => folderOf(name.slice('@erp/'.length)));
 }
 
 /** Every workspace package `dir` reaches through its dependencies, also through another package. */

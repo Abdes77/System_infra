@@ -7,6 +7,7 @@ const folders = [
   'apps/admin',
   'apps/portal',
   'apps/worker',
+  'apps/workspace',
   'packages/ads',
   'packages/ads-signals',
   'packages/ads-text',
@@ -271,6 +272,18 @@ const allowed = {
   'packages/workflow': [],
   // The client worker runs the product's jobs: it reaches the queue, the jobs and the server.
   'apps/worker': [T('db'), T('jobs'), T('server')],
+  // The staff workspace (TUI19): the client app and the workspace entry of the staff blocks, put
+  // together. Which files of the client, and that only its server entry reaches the server and the
+  // database package, say the rules `workspace-...` below.
+  'apps/workspace': [
+    T('blocks'),
+    T('blocks-staff', { subs: ['workspace'] }),
+    T('ui'),
+    T('i18n'),
+    T('server'),
+    T('db'),
+    ['apps/client', any],
+  ],
   'apps/client': [], // filled below
   'apps/admin': [], // filled below
   'apps/portal': [], // filled below
@@ -550,6 +563,36 @@ forbidden.push({
   severity: 'error',
   from: { path: '^apps/portal/' },
   to: { path: `^(${[...staff, 'packages/builder'].map(inFolder).join('|')})` },
+});
+
+// The staff workspace takes the client app by its entry `@erp/client/app` alone. Two files take what
+// no entry of the client exports, by its path: the Vite configuration the client's, for its catalogs
+// and constants, and the server entry the two routes of the client's.
+const clientFolder = `^${inFolder('apps/client')}`;
+for (const [part, from, allowedFile] of [
+  [
+    'app',
+    { path: '^apps/workspace/', pathNot: '^apps/workspace/(server/|vite\\.config\\.ts$)' },
+    `^${subpaths('apps/client', ['app'])}`,
+  ],
+  ['build', { path: '^apps/workspace/vite\\.config\\.ts$' }, '^apps/client/vite\\.config\\.ts$'],
+  ['server', { path: '^apps/workspace/server/' }, '^apps/client/server/index\\.ts$'],
+]) {
+  forbidden.push({
+    name: `workspace-client-${part}`,
+    comment:
+      'apps/workspace reaches apps/client by @erp/client/app; its vite.config.ts by the client one, its server/ by server/index.ts',
+    severity: 'error',
+    from,
+    to: { path: clientFolder, pathNot: allowedFile },
+  });
+}
+forbidden.push({
+  name: 'workspace-server-only-in-entry',
+  comment: 'apps/workspace imports @erp/server and @erp/db only from its server/ folder',
+  severity: 'error',
+  from: { path: '^apps/workspace/', pathNot: '^apps/workspace/server/' },
+  to: { path: `^(${['packages/server', 'packages/db'].map(inFolder).join('|')})` },
 });
 
 // Which version a unit gets is asked through the guard (design part 43, 7.3): only `arm.ts` draws
