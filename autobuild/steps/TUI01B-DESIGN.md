@@ -130,7 +130,7 @@ A tab on `/login`, `/login/password` or in a second factor does nothing when som
 ## 6. The browser suites
 
 - **`pnpm test:second-factor`** (`playwright.second-factor.config.ts`, `e2e/second-factor/`) is the suite of signing in: a stack of its own with `SIGNIN_METHODS`, a job of its own in GitHub's CI. New specs of S11 to S19 go there: `signin`, `arrival`, `password`,
-  `passkey`, `social`, `again`, `account`, `devices`, `policy`, `staff`, `notifications`, `harden` (`.spec.ts`), scans into its `a11y.spec.ts`. The folder keeps its name, because checks name it. Each test makes its own person (`people.ts`). Everything together at most 420 s.
+  `passkey`, `social`, `again`, `account`, `devices`, `policy`, `staff`, `notifications`, `harden` (`.spec.ts`), scans into its `a11y.spec.ts`. The folder keeps its name, because checks name it. Each test makes its own person (`people.ts`). Everything together at most 420 s. Since S14c the files run side by side: its report says what a new spec must keep to.
   At its start only globex has rules of its own. S11 gives acme the rules `email-code` and `password`, second factor optional, "Stay signed in" 30 days, and S13 the other methods, all before the web server starts.
 - **`pnpm test:e2e`** stays the release configuration without `SIGNIN_METHODS`. Its last two readings are 2,291.6 s and 2,136.9 s of 2,400, so plan with 108 s left, for all tracks. Part B may add 40 s: S10 at most 30, S20 at most 10, every other step none. A spec that needs a
   method of signing in belongs in the suite above. Write the seconds of each spec you changed, before and after, into the report.
@@ -147,7 +147,7 @@ A tab on `/login`, `/login/password` or in a second factor does nothing when som
   | Group | Steps | Full run after the review of |
   | --- | --- | --- |
   | 1 | S10, S11, S11b, S12 | S12 |
-  | 2 | S13, S14, S14b, S15 | S15 |
+  | 2 | S13, S14, S14b, S14c, S15 | S15 |
   | 3 | S17, S18, S19, S20 | S20 |
   | 4 | S21 | S21 (S22 uses this run while the code is the same) |
   | 5 | S22, S23 | S23 |

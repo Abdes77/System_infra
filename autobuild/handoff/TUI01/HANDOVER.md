@@ -3,7 +3,8 @@
 Branch `claude/final-build-tui01-f-a` (a copy of chain F's), session session_016VpDmnFsUEMx5GCniGwUhX, taken over with `ab.mjs takeover`. The pause of 25 December is over.
 - Main 5067f0a71 is merged (no conflict); typecheck, lint and check exit 0 on the joined code. First load 344.46 kB (`shell-now.json`).
 - The first-load budgets are planned anew (design file section 7, `tui01-checks.mjs`, SPEC.md, plan.json, S11's brief): points 1, 1b and 2 of "Next" below are done.
-- Next: the loop, from S11. `autobuild/state.json` says how far it is. The full verify of group 1 follows S12's review.
+- 29 December, 22:00 UTC: S11 to S14 are done; verify group 1 is proven (`TUI01S12-full.json`, 142,738 passed). New step S14c after S14b: the sign-in suite takes 344 s of 420 s, its files are to run side by side before S15 to S21 add to it.
+- Next: the loop, from S14b. `autobuild/state.json` says how far it is. The full verify of group 1 follows S12's review.
 
 ---
 
