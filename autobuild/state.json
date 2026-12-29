@@ -2,8 +2,8 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T23:10:10Z",
-  "runner": "01LiNex2ayxPVVA9yfkirmJY",
-  "lean": true,
+  "runner": "016VpDmpFH49ueTdCnm3v6Zt",
+  "lean": false,
   "current": {
     "id": "TSI1S13",
     "phase": "build",
@@ -161,8 +161,8 @@
     "TSI1S13",
     "TSI1S14"
   ],
-  "watchdog": "trig_01CWv2nDqLCDkWEQTEYgLF5L",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T23:10:13Z",
-  "taken_over_at": "2026-12-25T16:36:48Z",
+  "taken_over_at": "2026-12-29T16:11:15Z",
   "reason": "park of chain E until the reset, 31 December 21:10 UTC"
 }
