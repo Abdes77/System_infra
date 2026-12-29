@@ -91,3 +91,56 @@ The run on 72a6fb265 was stopped by hand after 12 minutes, because it had to be 
 
 **Local databases.** The first run was also red in finder-catalogues.test.ts and finder-import-role.test.ts: the role `erp_finder_import` was made after the migrations here. `select platform.finder_import_grants()` as erp_migrator gives it its rights. On a new machine `pnpm db:setup` comes first (TAB3-common.md, "Commands").
 
+
+# The fourth merge: 6e466b920, merged on 29 December 2026 as 3f97a95bc
+
+After TAB2's closing (TAB3-merge-TAB2.md, last section), so its base is e4b56738c. It brings chain F's bundle 2 and about 100 merges after it. 28 files in conflict. All other files merged by git; those both sides had changed were read through.
+
+## Resolved by hand
+
+- packages/db/src/platform-api.ts: ours has `apiOver(send, alone)` under `platformApi` and `platformApiIn`, main a time limit for single calls (`limitMs`: `door_count`, `door_count_all`, `door_use`, `database_touch`, the assistant's mode). `Send` takes the limit; `platformApi` runs such a call through main's `withinLimit`, `platformApiIn` refuses it with a TypeError, because the transaction, and its connection, are the caller's. Cases: main's door-marks.test.ts and the tests of packages/db/test; ours in platform-api-in.test.ts.
+- docs/contracts/tenancy.md, packages/db/test/contract/platform-api.test.ts (both frozen): the rows and names of both sides; `experiments_open()` once, with `return_wanted`. A merge line each in docs/DECISIONS.md. **Two merge lines of 24 December are change records now** (hashes 8e0b2ced and 06bbfb49): main names one parent of each in a merge line of its own, and a hash can be a parent once. Their texts did not change. They name `autobuild/reports/TAB3S14b.review.md` as their review, so `frozen.mjs --reviewed` is red until that report stands and names both paths; `pnpm check` is green.
+- packages/server-admin/src/fleet/alert-rules.ts, test/fleet/alert-rules.test.ts, test/lifecycle/alert-rules.test.ts: imports and rules of both. 21 rules (main's 14 and our seven), 31 with the ten of the data lifecycle; `ads_wrong_account` last.
+- packages/db/test/tenant-tables.test.ts: main's text and one table more: 73 `keep`, 68 in the second count.
+- packages/db/src/{contract,tenant-tables}.ts, src/schema/{platform,tenant}.ts, test/client-role.extras.json, test/write-path/exports.test.ts, packages/api-contract-admin/src/contract.ts, packages/server-admin/src/restore/outside.ts, test/export-delete/export-delete.test.ts, packages/server/test/isolation-inputs/platform-api.ts, test/isolation/{client-functions.test,world}.ts, .dependency-cruiser.cjs: lists that both sides had grown; both stay. Cases: the tests that hold them, and K1.
+- packages/server-admin/src/lifecycle/delete.ts: no conflict, but git had left the import of `storeRevenueBeforeDelete` twice (typecheck). Main's file with one change: `experiment_touches` in the loop, and its comment.
+- packages/server/src/experiments/tenant-tick.ts: a comment. Our order of the steps, and main's paragraph on the billing stages, which says what is true since the repair below.
+- packages/server/test/billing/revenue-webhook.test.ts: main's `passOn`, and the timer that TAB3S12 ends when the caller gives up. Case: the one itself.
+- docs/ARCHITECTURE.md (four rows of one table), docs/THREAT_MODEL.md (row CF-8, word by word), docs/DECISIONS.md, docs/KPI_LOG.md, autobuild/kpi.json, tools/contract-frozen.json: as in the merge before.
+- packages/server-admin/src/procedures/delete.ts, packages/records/test/rollup/store-answer.test.ts, tools/checks/layout.mjs: equal to main's.
+
+## Repaired beside the conflicts
+
+- **The hourly job's watch and an account that is not open** (22f932ed8, a commit of its own). Fault: since bundle 2 the job `experiments.tenant-tick` runs in every billing stage (`records`), and its step `watch` put winners into use, dropped versions and ended tests for a tenant that is `restricted` or `shut`. Main's own text in jobs/accounts.ts asks that such a step looks at the account itself; main has no other cure for it.
+  - packages/server/src/experiments/tenant-watch.ts: `tenantPolicyNow` also reads `tenant_runtime` and `billing_stage` (2 s, as the others) and answers `off` when `accountOpen` says no; a tenant nobody knows is not open. Both callers go through it: the step, and `watchTenantTest`, so `tickTenantTest` too. `lookAtTenantTest` then answers no revision of a list, so the step confirms nothing, and after 3 hours the guard gives the old version.
+  - packages/server/src/experiments/watch-input.ts: the `off` note takes a code, `account_not_open`, when no switch of staff caused it. The platform's home gives none; its notes are as they were. The rules (packages/experiment-rules) did not change.
+  - What goes on: a wanted return, first as always; the recheck against the list; figures, index rows, the deletion after 30 days.
+  - Known: staff may still `decide` in such a stage. The winner is in use then, unconfirmed after 3 hours, so tests give the old version until the account is open. For a tenant whose status is not active the runner skips the job altogether, and the platform's tick ends its tests, as before.
+  - Cases, tenant-watch.test.ts, "the account is not open" (8): `restricted` and `shut` each with a winner, a worse version and an undecided test (nothing moved, nothing confirmed, one note each; paid again: all three moves); the 14 days stand still and go on, the confirmation stays as it was; the 30 days of a waiting winner; a wanted return by the job, by `watchTenantTest` and by `tickTenantTest`; those two put nothing into use; staff's own switch is noted as theirs, a closed and an unknown tenant; the deletion after 30 days. faulty-db.ts: `billing_stage` is unreadable with the other reads of an act, so the cases "it fails" and "it hangs" cover it.
+- **Export columns** (in the merge commit): packages/server-admin/src/lifecycle/export-columns.ts names `experiment_applies` and `experiments.return_wanted`; `experiment_applies.staff_id` and `undone_staff_id` are written as the word for staff. Nothing is left out, so `EXPORT_RULE` stays 1. Case: export-secrets.test.ts, which compares the list with the catalog.
+- packages/server-admin/test/experiments/walk.test.ts, "a position is written without a wait for the disk …": it read that a connection waits for the disk by default. Main's test servers run with `synchronous_commit = off` for everything (tools/db/throwaway.mjs), so the connection of the case sets it on first. What it proves is the same: off inside the note's transaction, on again after it.
+- Migrations: main uses none of 4320 to 4329 and nothing in it makes a function of 4323 anew. 4380 is the next free number. No new migration was needed.
+- Briefs TAB3S13 to S16, TAB3-common.md (two sentences), TAB3-session.md (points 1, 2 and 8) and `notes` of plan.json: today's facts, nothing of what is required.
+
+## Results of 29 December 2026
+
+On ad1ea38f2 unless a line says otherwise; what changed after it is documents and readings. Machine: 4 processors, 15 GB. PostgreSQL here is main's throw-away server: `fsync`, `full_page_writes` and `synchronous_commit` off, so no reading below holds a wait for the disk.
+
+| Command | Exit | Counts and time |
+| --- | --- | --- |
+| `pnpm db:setup`, `pnpm db:migrate` for dev, test and split | 0 | 426 files for split |
+| `pnpm typecheck`, `pnpm lint`, `pnpm check`, side by side | 0, 0, 0 | again on the final tree; 54 frozen files |
+| `pnpm test packages/db packages/jobs packages/experiment-rules packages/experiments packages/api-contract-admin` | 0 | 256 files, 6,155 tests, 3 skipped |
+| `pnpm test packages/server/test/{experiments,jobs,export,isolation,billing}` | 0 | 142 files, 6,021 tests |
+| `pnpm test packages/server-admin/test/{experiments,fleet,lifecycle,tenant-access,export-delete,restore,revenue,trials,gate,overrides,playbooks}`, coverage.test.ts | 1 | 126 files, 2,390 tests, 1 red: the case of walk.test.ts repaired above; the file alone after the repair: exit 0, 19 tests |
+| `pnpm test tools/kpi tools/checks` | 0 | 72 files, 2,106 tests |
+| `pnpm test:split packages/server/test/experiments packages/db/test/experiment-policy-tables.test.ts` | 0 | 25 files, 890 tests |
+| `pnpm kpi:k1 --gate`, alone | 0 | 0 leaks, 4,588 cases, 156 of 156 tables, 349 of 349 procedures, 77 of 77 jobs |
+| `node tools/kpi/experiment-rules.mjs --only KTB6 --gate`, alone | 0 | 0 of 100,000 broken |
+| `node tools/kpi/experiments.mjs --only KTB7 --gate`, alone | 0 | 0 of 1,000 histories broken, 295 kills inside a call, 390 s |
+| `node tools/kpi/experiments.mjs --only KTB4 --part tick --gate`, alone | 0 | longest platform tick 1,870.13 ms (target 2,000), a tenant's tick p95 333.32 ms (target 1,000), one round 2.38 min (target 15) |
+| `node autobuild/steps/tab3-checks.mjs needs TAB3S13`, `… tab2-files TAB3S13`, `node autobuild/ab.mjs validate` | 0 | no repair in a file of TAB2 |
+
+**Near its limit.** The platform tick has 130 ms left of its 2,000; TAB2's closing read 1,748.97 and TAB3S09c 1,835.77 with the same sizes. The account rule is not in it: the platform's home does not ask it. In a tenant's tick, which does ask, the p95 is 333.32 ms (TAB3S09c: 321.51; TAB2's closing: 234.17).
+
+**Red and expected.** `node tools/checks/frozen.mjs --reviewed`: the review report of TAB3S14b does not stand yet (above). **Not run**: the whole `pnpm verify`, which the gate of TAB3S13 makes, and the browser suites. Nothing red is main's.

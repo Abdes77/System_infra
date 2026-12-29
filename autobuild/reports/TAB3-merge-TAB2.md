@@ -89,3 +89,20 @@ One reading at the full size, exit 1, 416.4 s, alone on the machine: the longest
 - The first pass of verdicts took 13 ticks (TAB2: 8; its brief allowed 10), at most 390 s between two looks at a test. In ticks 1 to 12 the watch looked at 11 to 20 tests each, so its first round over all 200 took about 12 ticks, 6 minutes: more than the 5 minutes of design 5.6, far less than the 60 of the confirmation.
 
 Left undone: the repair of the miss, which point 2 of TAB3-session.md asks for before S14a when the three steps cause it. In tick 29 they have a part in it (the full tick), in tick 54 the watch itself.
+
+# TAB2's closing (e4b56738c), merged on 29 December 2026 as d2a691ccc
+
+For TAB3S14b. 28 files in conflict, resolved as autobuild/handoff/TAB3/merge-plan.md planned, then read against both sides. Everything here was tested on the tree of the merge of `main` that followed (TAB3-merge-main.md, last section), not on this commit alone. TAB2's reports and steps lie in autobuild/archive/TAB2/ now.
+
+- packages/server-admin/src/lifecycle/delete.ts: TAB2's side (the tenant's row is locked first, the last reading runs in slices with the Stripe client it is handed); of ours the table `experiment_touches` in the loop after that lock. Cases: "deletes the refused acts of the tenant, with and without a test (TAB3S02a), and no other row" and TAB2's in export-delete.test.ts, before-delete.test.ts.
+- packages/server-admin/src/fleet/alert-rules.ts, src/fleet/locales/en.json, test/fleet/{alert-rules,text}.test.ts, test/lifecycle/alert-rules.test.ts: the rules of both; ours after `experiment_figures_missing`, `ads_wrong_account` last (ads-rules.test.ts reads the last one). Numbers here 15 and 20; the merge of `main` changed them again.
+- packages/db/src/schema/tenant.ts: `experimentTotals` once, where TAB2 has it; `experimentApplies` stays. Case: the comparison of schema and catalog in packages/db.
+- packages/db/test/tenant-tables.test.ts, packages/server-admin/src/audit.ts, .dependency-cruiser.cjs: both sides' lines.
+- packages/server-admin/test/experiments/baseline.test.ts: TAB2's `holdOldRows` and its 120 s, without `passGatesForTests`, which this track took away.
+- packages/server-admin/test/experiments/figures-permissions.test.ts, packages/server/test/isolation/{client-functions,experiment-figures}.test.ts: TAB2's side, the stricter one in each.
+- packages/server-admin/test/experiments/{figures-procedures,permissions}.test.ts: ours (18 procedures; the numbers of rows follow the list of reads).
+- packages/server-admin/test/tenant-access/logged.test.ts: ours, with TAB2's new check that fleet/alert-rules.ts imports exactly two files of the folder (`alerts.ts`, `figures.ts`), and `alerts` among those that open no tenant.
+- packages/server/test/isolation/world.ts: TAB2's planted rows (a unit and totals under the tenant's id) and our `experiment_touches`. Git had left a second entry `platform.experiment_totals` outside the conflict: taken out; the one that stays asks the same question. Case: K1.
+- packages/server/test/experiments/report-as-verdict.ts: ours; the path in its comment leads to the archive.
+- docs/ARCHITECTURE.md, RUNBOOK.md: TAB2's newer text, with our sentences on the order of the ticks and the seven alerts; docs/THREAT_MODEL.md, row CF-8: joined word by word; docs/DECISIONS.md, KPI_LOG.md: TAB2's text, then the sections and lines only this branch has; docs/HUMAN_TODO.md and docs/acceptance/experiments.json: TAB2's. autobuild/kpi.json: main's readings, and KTB7, KTB8 and KTB9, which only this branch has. tools/contract-frozen.json: `pnpm contract:record`.
+- autobuild/{plan.json,state.json,SPEC.md,PLAN_REVIEW.md} and every TAB3 file in steps/ and reports/: byte for byte as before, in both merges.

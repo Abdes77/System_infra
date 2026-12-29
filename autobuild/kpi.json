@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "4539 cases, 0 failed; tenant tables covered 155 of 155; tenant procedures covered 349 of 349; tenant jobs covered 77 of 77"
+    "detail": "4588 cases, 0 failed; tenant tables covered 156 of 156; tenant procedures covered 349 of 349; tenant jobs covered 77 of 77"
   },
   "K2": {
     "value": 100,
@@ -525,7 +525,7 @@
     "value": 0,
     "target": "0 of 100,000 histories break a rule; every event, why and do occurs; under 60 s",
     "pass": true,
-    "detail": "0 of 100,000 broken; event: start 201,719, draw 155,404, winner 292,030, worse 119,358, act 575,740, list_emptied 18,675, made_incomplete 27,820, new_currency 46,349, limits_saved 180,550, limits_late 75,030, reads_fail 94,632, switch 103,890, watcher_silent 53,721, version_dropped 55,259, mode 159,261, applied 38,610, touch 63,476, undo 17,633, time 591,457; why: no_test 38,884, off 26,296, returning 13,893, not_taking_part 112,476, paused 138,048, dropped 18,907, refused 24,361, drawn 176,924, none_allowed 25,951; do: stay 392,105, drop 20,446, wait_for_staff 48,693, apply 5,746, return 13,319, warn 1,422, end 89,789; as: applied 11,167, no_better 39,898, no_difference 16,835, undecided 11,327, broken 6,396, declined 4,166; 20.4 s"
+    "detail": "0 of 100,000 broken; event: start 201,719, draw 155,404, winner 292,030, worse 119,358, act 575,740, list_emptied 18,675, made_incomplete 27,820, new_currency 46,349, limits_saved 180,550, limits_late 75,030, reads_fail 94,632, switch 103,890, watcher_silent 53,721, version_dropped 55,259, mode 159,261, applied 38,610, touch 63,476, undo 17,633, time 591,457; why: no_test 38,830, off 26,267, returning 13,879, not_taking_part 112,304, paused 137,974, dropped 18,886, refused 24,962, drawn 176,509, none_allowed 26,129; do: stay 392,105, drop 20,446, wait_for_staff 48,693, apply 5,746, return 13,319, warn 1,422, end 89,789; as: applied 11,167, no_better 39,898, no_difference 16,835, undecided 11,327, broken 6,396, declined 4,166; 17.5 s"
   },
   "KTB2-results": {
     "value": 0,
@@ -534,10 +534,10 @@
     "detail": "0 counted twice, 0 lost, 0 otherwise wrong in 1,000 histories (0 broken); 262,110 results of 111,410 units compared, 26,579 of them never came and 39,786 came after they were asked for in vain; 68,576 slices ended, 59,796 of them had read a unit that a slice of the other process held at the same time, 31,154 moved fewer units than they had read, 844 were refused by the kind; 28,074 verdicts, 3,000 totals handed in; 374 kills, one inside a slice in 300 histories (90 while it read, 31 while it asked the kind, 179 while it wrote), 60 results stored by slices whose end nobody heard"
   },
   "KTB4-tick": {
-    "value": 1748.97,
+    "value": 1870.13,
     "target": "platform tick at most 2 s; tenant tick p95 at most 1 s; one hourly round of all tenants at most 15 min with two workers",
     "pass": true,
-    "detail": "tick, in ms: the longest of 60 platform ticks 30 s apart is tick 1 (closing 251, due-units 840, verdicts 481, purge-units 1, upkeep 91, mend-index 56); all of them p50 1408.37 ms, p95 1518.40 ms, the second longest 1577.64 ms; longest of each step in ms: closing 251, due-units 879, verdicts 941, purge-units 1, upkeep 91, mend-index 949; ticks their budget stopped: 47; 20,883 units settled and in the totals once, 0 left due; 6 passes of verdicts, the first over 14 ticks, the longest over 14, at most 420 s between two looks at the same test; one vacuum (analyze) of the units by the harness between the seed and the ticks (0.4 s), none between ticks; the units of one test are counted right after the seed by Index Only Scan on experiment_units_count_idx (340 pages, 0 heap fetches, 13.727 ms), after the vacuum by Index Only Scan on experiment_units_count_idx (340 pages, 0 heap fetches, 11.252 ms), after the ticks by Index Only Scan on experiment_units_count_idx (496 pages, 5,519 heap fetches, 15.493 ms); a tenant's tick p50 98.78 ms, p95 234.17 ms, longest 954.08 ms, 5,000 runs for 5,000 tenants, 100,000 units settled; the round 1.34 min with 2 workers; 5,000 tenants, 10,000 tenant tests, 200 open platform tests, 10,000,000 units (3.57 GB with indexes, written in 155 s); the kinds are stand-ins whose answers cost nothing: a real reading of revenue takes 73.64 ms for 500 persons on top"
+    "detail": "tick, in ms: the longest of 60 platform ticks 30 s apart is tick 1 (returns 4, closing 192, due-units 554, verdicts 630, recheck 67, watch 317, purge-units 1, upkeep 43, mend-index 35); all of them p50 1421.42 ms, p95 1706.81 ms, the second longest 1792.57 ms; longest of each step in ms: returns 4, closing 192, due-units 748, verdicts 846, recheck 227, watch 922, purge-units 2, upkeep 43, mend-index 60; ticks their budget stopped: 60; 20,841 units settled and in the totals once, 0 left due; 6 passes of verdicts, the first over 8 ticks, the longest over 8, at most 330 s between two looks at the same test; one vacuum (analyze) of the units by the harness between the seed and the ticks (0.6 s), then the end of its vacuum daemons and one checkpoint (0.1 s), none between ticks; the units of one test are counted right after the seed by Index Only Scan on experiment_units_count_idx (340 pages, 0 heap fetches, 13.285 ms), after the vacuum by Index Only Scan on experiment_units_count_idx (340 pages, 0 heap fetches, 12.742 ms), after the ticks by Index Only Scan on experiment_units_count_idx (487 pages, 5,512 heap fetches, 16.485 ms); the watch looked at every open test within its first 9 ticks, and never left one alone for longer than 9 ticks, by its cursor; a tenant's tick p50 199.19 ms, p95 333.32 ms, longest 729.40 ms, 5,000 runs for 5,000 tenants, 100,000 units settled; the round 2.38 min with 2 workers; 5,000 tenants, 10,000 tenant tests, 200 open platform tests, 10,000,000 units (4.83 GB with indexes, written in 143 s); the kinds are stand-ins whose answers cost nothing: a real reading of revenue takes 66.45 ms for 500 persons on top"
   },
   "KM1-T06D": {
     "value": {
@@ -667,7 +667,7 @@
     "value": 0,
     "target": "0 broken in 1,000 histories with the database, two ticks at once and stored figures, >= 200 of them with a process killed inside a call; 12 of 12 planted faults found",
     "pass": true,
-    "detail": "0 broken in 1,000 histories of 41,704 steps, decided by stored figures: totals handed in in 707, units the engine measured in 122, a given verdict in 71; 297 kills inside a call; 28,989 answers to who asked for a version and 6,172 moves judged, 674 of them made for the figures; a list that stops the old version: nothing given before the check 137 of the platform and 125 of tenants, after a return 952 of the platform and 868 of tenants, the watched winner stood in 47 of the platform and 53 of tenants; 0 answers waited in vain and gave what is in use"
+    "detail": "0 broken in 1,000 histories of 42,048 steps, decided by stored figures: totals handed in in 697, units the engine measured in 128, a given verdict in 71; 295 kills inside a call; 29,914 answers to who asked for a version and 6,263 moves judged, 718 of them made for the figures; a list that stops the old version: nothing given before the check 206 of the platform and 142 of tenants, after a return 852 of the platform and 936 of tenants, the watched winner stood in 55 of the platform and 62 of tenants; 0 answers waited in vain and gave what is in use"
   },
   "KTB8": {
     "value": 0.9786,
