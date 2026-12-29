@@ -48,6 +48,7 @@ import { uniqueProcedures } from './records-unique.ts';
 import { reports } from './reports.ts';
 import { schedule } from './schedule.ts';
 import { screens } from './screens.ts';
+import { sharedScreens } from './screens-shared.ts';
 import { searchProcedures } from './search.ts';
 import { settings } from './settings.ts';
 import { shell } from './shell.ts';
@@ -68,7 +69,7 @@ export const procedures = {
   ai,
   aiBuilder,
   apiKeys,
-  screens,
+  screens: { ...screens, ...sharedScreens },
   approvals,
   assistant,
   audit,

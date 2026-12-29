@@ -10,6 +10,7 @@ import type { Change, TenantReadTx, TestTenant } from '../src/contract.ts';
 import { commitChange, getTenantDb, reportingState } from '../src/index.ts';
 import { logReportingFallback } from '../src/reporting.ts';
 import {
+  closeConnections,
   createTestTenant,
   endReportingPools,
   newTenantId,
@@ -17,6 +18,15 @@ import {
   reportingStandInEnv,
   setReportingProbeForTests,
 } from '../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const NAME = 'erp_reporting_ts9as02';
 const MAIN_VAR = 'REPORTING_TENANT_DATABASE_URL';

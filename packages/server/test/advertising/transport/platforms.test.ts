@@ -2,7 +2,7 @@
 // Q41.405, Q41.406, Q41.418, step TADHS05): no database, no network.
 import { readFileSync } from 'node:fs';
 import { FEATURE_KEYS } from '@erp/config';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ADS_PLATFORMS,
   type BuiltAdsPlatform,
@@ -11,6 +11,11 @@ import {
 import type { AdsPlatform } from '../../../src/advertising/transport/wire-types.ts';
 import { getConnector } from '../../../src/connectors/index.ts';
 import { OAUTH_DIALECTS } from '../../../src/connectors/oauth/dialects.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 /** Written from the spec, not from the code under test. */
 const NEEDS: Readonly<Record<BuiltAdsPlatform, string[]>> = {

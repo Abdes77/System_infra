@@ -255,6 +255,11 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
   };
   /** The files of a message (`files.*`, feature `files.attachments`), read by the inbox. */
   files?: Pick<ContractRouterClient<TenantContract>['files'], 'info' | 'download'>;
+  /**
+   * Sharing a screen (`screens.share`); with the features `assistant.screens` and
+   * `assistant.share` the runtime offers `ShareScreen`, a client without it offers none.
+   */
+  screens?: Pick<ContractRouterClient<TenantContract>['screens'], 'share'>;
 };
 
 /** The feature key of the change feed. */

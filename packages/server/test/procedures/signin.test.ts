@@ -8,7 +8,7 @@
 // `signin.devices`, `signin.deviceEnd`, `signin.devicesEndOthers`; step T05S11).
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, withConn } from '@erp/db/testing';
+import { closeConnections, createTestTenant, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   applyInput,
@@ -27,6 +27,13 @@ import { platformAppHost } from '../../src/domain.ts';
 import { signInAs, type TestApp, type TestSession, testApp } from '../../src/testing.ts';
 import { codeBox, cookieOf, post, unique } from '../auth/support.ts';
 import { crmWorkspace, type Workspace } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 // `applyPolicy` as a spy over the real one: the outbox case stops it once after the commit.
 vi.mock('../../src/auth/signin-apply.ts', async (importOriginal) => {

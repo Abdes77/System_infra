@@ -7,10 +7,11 @@
 import type { ConfigObject } from '@erp/config';
 import { type Json, writeEvent } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { jobByName, subscribersOf } from '@erp/jobs';
 import { resetJobs } from '@erp/jobs/testing';
 import type { RecordRow, RecordStore } from '@erp/records';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { registerServerJobs } from '../../src/jobs/index.ts';
 import {
   defineWebhookEvent,
@@ -41,6 +42,13 @@ import {
 } from '../procedures/webhooks-support.ts';
 import { withoutIds } from '../without-ids.ts';
 import { deliveriesOf, jobContext } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const role = (n: number, key: string, rules: unknown): ConfigObject =>
   ({

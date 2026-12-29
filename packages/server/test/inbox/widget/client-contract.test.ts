@@ -5,6 +5,7 @@
 // talk to them through a browser's CORS rules. Red here means that the contract moved: the case, the
 // fake and the client change together, so that both servers still pass the same cases.
 import { commitChange, type Json } from '@erp/db';
+import { closeConnections } from '@erp/db/testing';
 import {
   browserFetch,
   CONTRACT_CASES,
@@ -80,6 +81,13 @@ import {
   widgetApp,
   widgetChannel,
 } from './http-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const SECOND = 1000;
 const actor = { userId: null, staffId: null, requestId: 'inbox-widget-contract-test' };

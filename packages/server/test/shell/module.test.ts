@@ -3,7 +3,7 @@
 // that nothing of the workspace's data is in it. Which modules are locked is locks.test.ts.
 import { shellModuleSchema } from '@erp/api-contract';
 import { type PublicPlan, platformApi } from '@erp/db';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
 import { stripeClient } from '../../src/billing/index.ts';
@@ -15,6 +15,15 @@ import { overrideFeatures } from '../permissions/support.ts';
 import { COMPANY, crmWorkspace, objectOf, type Workspace } from '../procedures/support.ts';
 import { removeSupportStaff } from '../support/staff-member.ts';
 import { entry, freshApp, moduleOf, putInState, shellAnswer } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const extra = vi.hoisted(() => ({ entries: [] as ShellEntry[] }));
 vi.mock('../../src/shell/registry.ts', async (importActual) => {

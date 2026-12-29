@@ -7,7 +7,7 @@
 import { newId } from '@erp/db/id';
 import { grantTenantFeature, withConn } from '@erp/db/testing';
 import type { IntakePlan, OpenItem, PlanField, PlanObject, TargetType } from '@erp/intake';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type AskModelInput,
   askModel,
@@ -44,6 +44,11 @@ import {
   stageTables,
   type Tables,
 } from './support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 let ws: Workspace;
 let targets: TargetType[];

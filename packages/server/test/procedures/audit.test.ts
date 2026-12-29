@@ -16,9 +16,9 @@ import type { ConfigObject } from '@erp/config';
 import { applyDraftOps, getDraft } from '@erp/config/server';
 import { type Actor, commitChange, uuid7Floor } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { publishedSchema } from '../../src/binding/by-keys.ts';
 import { bindInbox, type InboxBindings, readBinding } from '../../src/inbox/binding.ts';
 import { inboxRecords } from '../../src/inbox/records.ts';
@@ -52,6 +52,13 @@ import {
   STAGE,
   type Workspace,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
 /** The code of tenant payments (TWS9), whose audit rows only `customize` reads. */

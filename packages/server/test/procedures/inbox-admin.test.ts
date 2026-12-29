@@ -14,9 +14,9 @@ import { join } from 'node:path';
 import { commitVersion } from '@erp/config/server';
 import { getTenantDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { seedTemplate } from '../../../../tools/seed/templates.mjs';
 import { setMockDomains } from '../../src/adapters/hosting.ts';
 import { setMailSocketForTests } from '../../src/adapters/mail-socket.ts';
@@ -34,6 +34,13 @@ import { type LocalMailServer, startLocalMailServer } from '../inbox/email/mail-
 import { deliverVerification, grantFeatures } from '../inbox/support.ts';
 import { unique } from '../request-path/support.ts';
 import { answer, crmWorkspace, type Workspace } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 interface Issue {
   path: string;
