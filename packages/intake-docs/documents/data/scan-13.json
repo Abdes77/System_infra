@@ -1,0 +1,96 @@
+{
+  "id": "scan-13",
+  "group": "scan",
+  "language": "de",
+  "format": "pdf",
+  "features": [
+    "price list as a table, numbers at the end of the column",
+    "printed across the page",
+    "uneven light"
+  ],
+  "style": {
+    "look": "striped",
+    "size": "10pt",
+    "landscape": true
+  },
+  "picture": {
+    "width": 1754,
+    "height": 1240,
+    "pages": [
+      {
+        "turn": 1.5
+      }
+    ],
+    "light": {
+      "from": [1, 0],
+      "to": [0, 1],
+      "dark": 0.25
+    },
+    "ink": 30,
+    "paper": 240,
+    "noise": 6,
+    "grey": true,
+    "blur": 0.4,
+    "quality": 60
+  },
+  "content": [
+    {
+      "title": "Mietpreise Baugeräte"
+    },
+    {
+      "text": "Gerätehof Lindenau, Am Güterbahnhof 12. Preise in Euro ohne Mehrwertsteuer."
+    },
+    {
+      "table": {
+        "name": "Mietpreise Baugeräte",
+        "columns": [
+          {
+            "name": "Gerät",
+            "width": "34%"
+          },
+          {
+            "name": "Leistung",
+            "width": "18%"
+          },
+          {
+            "name": "Tag",
+            "width": "12%",
+            "align": "end"
+          },
+          {
+            "name": "Woche",
+            "width": "12%",
+            "align": "end"
+          },
+          {
+            "name": "Kaution",
+            "width": "12%",
+            "align": "end"
+          },
+          {
+            "name": "Lager",
+            "width": "12%"
+          }
+        ],
+        "pages": [1],
+        "rows": [
+          ["Bohrhammer, groß", "1.500 W", "24,00", "96,00", "100,00", "Halle 1"],
+          ["Trennschleifer", "2.300 W", "19,50", "78,00", "100,00", "Halle 1"],
+          ["Rüttelplatte, 90 kg", "4,0 kW", "42,00", "168,00", "250,00", "Hof"],
+          ["Betonmischer, 140 l", "700 W", "21,00", "84,00", "100,00", "Hof"],
+          ["Minibagger, 1,8 t", "13,1 kW", "145,00", "610,00", "1.000,00", "Hof"],
+          ["Bautrockner", "850 W", "28,00", "112,00", "150,00", "Halle 2"],
+          ["Heizlüfter, 9 kW", "9,0 kW", "16,00", "64,00", "50,00", "Halle 2"],
+          ["Stromerzeuger", "5,5 kVA", "46,00", "184,00", "300,00", "Halle 2"],
+          ["Hochdruckreiniger", "3,0 kW", "32,50", "130,00", "200,00", "Halle 1"],
+          ["Fliesenschneider", "1.100 W", "27,00", "108,00", "150,00", "Halle 1"],
+          ["Rollgerüst, 6 m", null, "38,00", "125,00", "200,00", "Hof"],
+          ["Erdbohrer", "1,9 kW", "36,00", "144,00", "200,00", "Hof"]
+        ]
+      }
+    },
+    {
+      "text": "Die Woche hat sieben Tage. Verspätete Rückgabe kostet einen Tagessatz."
+    }
+  ]
+}

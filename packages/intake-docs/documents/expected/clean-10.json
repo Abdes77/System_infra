@@ -1,0 +1,191 @@
+{
+  "id": "clean-10",
+  "group": "clean",
+  "language": "sv",
+  "file": "files/clean-10.html",
+  "format": "html",
+  "hint": "html",
+  "tables": [
+    {
+      "table": {
+        "name": "Medlemslista",
+        "columns": ["Namn", "Adress", "Postnr", "Ort", "Telefon", "E-post"],
+        "rows": [
+          [
+            "Bengt Alström",
+            "Hasselvägen 3",
+            "345 76",
+            "Lillänge",
+            "070-174 06 11",
+            "bengt.alstrom@example.com"
+          ],
+          ["Frisör Saxen", "Torget 9", "345 70", "Lillänge", "08-465 004 02", null],
+          [
+            "Ingrid Mårtensson",
+            "Ekbacken 12",
+            "112 08",
+            "Ekstaviken",
+            "070-174 06 13",
+            "ingrid.martensson@example.com"
+          ],
+          [
+            "Sörhults Bygdegård",
+            "Kyrkvägen 1",
+            "346 90",
+            "Sörhult",
+            null,
+            "info@sorhultsbygdegard.example"
+          ],
+          [
+            "Jonas Öhrström",
+            "Fyrvägen 27",
+            "112 41",
+            "Ekstaviken",
+            "070-174 06 25",
+            "jonas.ohrstrom@example.com"
+          ],
+          [
+            "Amina Hassan",
+            "Rönnstigen 6",
+            "112 06",
+            "Ekstaviken",
+            "070-174 06 64",
+            "amina.hassan@example.com"
+          ],
+          [
+            "Tandläkare Rosén",
+            "Storgatan 18",
+            "345 71",
+            "Lillänge",
+            "08-465 004 18",
+            "info@tandlakarerosen.example"
+          ],
+          ["Lars-Göran Pihl", "Åkervägen 44", "346 93", "Sörhult", null, null],
+          [
+            "Keramikverkstan Lera & Glöd",
+            "Hantverkargatan 11",
+            "112 09",
+            "Ekstaviken",
+            "08-465 004 16",
+            "info@keramikverkstanleraglod.example"
+          ],
+          [
+            "Sofia Bäckman",
+            "Linnégränd 5",
+            "112 03",
+            "Ekstaviken",
+            "070-174 06 17",
+            "sofia.backman@example.com"
+          ],
+          [
+            "Vandrarhemmet Fyren",
+            "Kajen 17",
+            "112 40",
+            "Ekstaviken",
+            "08-465 004 68",
+            "info@vandrarhemmetfyren.example"
+          ],
+          ["Nils Hedlund", "Ängsvägen 2", "345 74", "Lillänge", "070-174 06 32", null]
+        ]
+      },
+      "places": [
+        [
+          { "page": 1, "cell": { "table": 1, "row": 0, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 0, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 0, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 0, "column": 3 } },
+          { "page": 1, "cell": { "table": 1, "row": 0, "column": 4 } },
+          { "page": 1, "cell": { "table": 1, "row": 0, "column": 5 } }
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 1, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 1, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 1, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 1, "column": 3 } },
+          { "page": 1, "cell": { "table": 1, "row": 1, "column": 4 } },
+          null
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 2, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 2, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 2, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 2, "column": 3 } },
+          { "page": 1, "cell": { "table": 1, "row": 2, "column": 4 } },
+          { "page": 1, "cell": { "table": 1, "row": 2, "column": 5 } }
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 3, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 3, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 3, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 3, "column": 3 } },
+          null,
+          { "page": 1, "cell": { "table": 1, "row": 3, "column": 5 } }
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 4, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 4, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 4, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 4, "column": 3 } },
+          { "page": 1, "cell": { "table": 1, "row": 4, "column": 4 } },
+          { "page": 1, "cell": { "table": 1, "row": 4, "column": 5 } }
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 5, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 5, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 5, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 5, "column": 3 } },
+          { "page": 1, "cell": { "table": 1, "row": 5, "column": 4 } },
+          { "page": 1, "cell": { "table": 1, "row": 5, "column": 5 } }
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 6, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 6, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 6, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 6, "column": 3 } },
+          { "page": 1, "cell": { "table": 1, "row": 6, "column": 4 } },
+          { "page": 1, "cell": { "table": 1, "row": 6, "column": 5 } }
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 7, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 7, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 7, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 7, "column": 3 } },
+          null,
+          null
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 8, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 8, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 8, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 8, "column": 3 } },
+          { "page": 1, "cell": { "table": 1, "row": 8, "column": 4 } },
+          { "page": 1, "cell": { "table": 1, "row": 8, "column": 5 } }
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 9, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 9, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 9, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 9, "column": 3 } },
+          { "page": 1, "cell": { "table": 1, "row": 9, "column": 4 } },
+          { "page": 1, "cell": { "table": 1, "row": 9, "column": 5 } }
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 10, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 10, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 10, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 10, "column": 3 } },
+          { "page": 1, "cell": { "table": 1, "row": 10, "column": 4 } },
+          { "page": 1, "cell": { "table": 1, "row": 10, "column": 5 } }
+        ],
+        [
+          { "page": 1, "cell": { "table": 1, "row": 11, "column": 0 } },
+          { "page": 1, "cell": { "table": 1, "row": 11, "column": 1 } },
+          { "page": 1, "cell": { "table": 1, "row": 11, "column": 2 } },
+          { "page": 1, "cell": { "table": 1, "row": 11, "column": 3 } },
+          { "page": 1, "cell": { "table": 1, "row": 11, "column": 4 } },
+          null
+        ]
+      ]
+    }
+  ]
+}

@@ -1,0 +1,50 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Laser studio",
+        "Laser visits",
+        "Laser hair removal",
+        "Lumeira in Scottsdale",
+        "A calm, polished room",
+        "Ask about laser sessions",
+        "Plan a laser consultation"
+      ],
+      "longHeadlines": [
+        "More than 5,000 laser sessions done",
+        "Laser hair removal in a quiet, elegant setting in Scottsdale"
+      ],
+      "descriptions": [
+        "Consultations are complimentary. Request a time.",
+        "Soft light, a warm robe and a laser session at an easy pace.",
+        "Treatments by a licensed nurse practitioner, explained step by step."
+      ],
+      "primaryTexts": [],
+      "paths": ["laser", "scottsdale"],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Facials",
+        "Skin care",
+        "Chemical peels",
+        "Microneedling",
+        "An hour-free afternoon",
+        "Quiet luxury for skin care",
+        "Book a facial"
+      ],
+      "longHeadlines": [
+        "Treatments by a licensed nurse practitioner",
+        "Facials, peels and microneedling, chosen together with you"
+      ],
+      "descriptions": [
+        "Facials and peels in a serene Scottsdale studio.",
+        "Begin with a conversation about your skin care, then choose the treatment.",
+        "Send us a message and we will arrange your visit to Lumeira."
+      ],
+      "primaryTexts": [],
+      "paths": ["facials", "skin-care"],
+      "businessName": ""
+    }
+  ]
+}

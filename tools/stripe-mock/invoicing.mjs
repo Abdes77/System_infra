@@ -181,8 +181,8 @@ function isUsable(address) {
 
 /**
  * The invoicing part of one stand-in. `core` is what it needs of the server:
- * - `state`: the server's maps; this part adds `invoiceLines`, `invoicePayments`, `paymentMethods`,
- *   `nextPayment` and `confirmations`;
+ * - `state`: the server's maps; this part adds `invoiceLines`, `paymentMethods`, `nextPayment`
+ *   and `confirmations`;
  * - `now()`, `send(type, object, previous?)`, `mockId(prefix)`, `base()` (the address in links),
  *   `taxRate`;
  * - `missing`, `customerOf`, `listPage`, `recordBalance`;
@@ -194,8 +194,6 @@ export function createInvoicing(core) {
   Object.assign(state, {
     /** The lines of the invoices made here: `{ line, tax_behavior, tax_code }` by invoice id. */
     invoiceLines: new Map(),
-    /** Invoice payments by id, in the order they were made. */
-    invoicePayments: new Map(),
     /** Saved cards by id; a removed one stays with `customer: null`. */
     paymentMethods: new Map(),
     /** What `/mock/customers/:id/next-payment` asked for, by customer id. */
@@ -708,10 +706,8 @@ export function createInvoicing(core) {
    */
   function linesOf(id, params) {
     only(params, ['limit', 'starting_after']);
-    const invoice = invoiceOf(id);
-    const lines = isMine(invoice)
-      ? state.invoiceLines.get(id).map(({ line }) => line)
-      : invoice.lines.data;
+    invoiceOf(id);
+    const lines = state.invoiceLines.get(id).map(({ line }) => line);
     const url = `/v1/invoices/${id}/lines`;
     // `listPage` answers the last made first when the times are the same: turned round, the first.
     const turned = lines.map((line) => ({ created: 0, id: line.id, line })).reverse();
@@ -983,6 +979,9 @@ export function createInvoicing(core) {
     payment.status = 'paid';
     payment.amount_paid = invoice.amount_remaining;
     payment.status_transitions.paid_at = now();
+    const { payment_intent: intent } = payment.payment;
+    const id = intent.replace(/^pi_/, 'ch_');
+    core.addCharge({ id, amount: payment.amount_paid, at: now(), intent, invoice });
     markPaid(invoice, emit);
   }
 
@@ -1135,19 +1134,21 @@ export function createInvoicing(core) {
           param: 'payment[type]',
         });
       }
-      oneOf(payment.type, ['payment_intent'], 'payment[type]');
+      oneOf(payment.type, ['charge', 'payment_intent'], 'payment[type]');
       only(payment, ['payment_intent', 'type']);
-    }
-    if (params.invoice !== undefined && !state.invoices.has(params.invoice)) {
-      throw noSuch('invoice', params.invoice, 'invoice');
     }
     const items = [...state.invoicePayments.values()].filter(
       (entry) =>
         (params.invoice === undefined || entry.invoice === params.invoice) &&
         (params.status === undefined || entry.status === params.status) &&
+        (payment === undefined || entry.payment.type === payment.type) &&
         (payment?.payment_intent === undefined ||
           entry.payment.payment_intent === payment.payment_intent),
     );
+    // An id that neither exists nor is named by a payment is refused.
+    if (items.length === 0 && params.invoice !== undefined && !state.invoices.has(params.invoice)) {
+      throw missing(`No such invoice: '${params.invoice}'`, 'invoice');
+    }
     const page = listPage(items, params, '/v1/invoice_payments', 'invoice payment');
     if (expand.length === 0) return page;
     const expanded = (entry) => ({
@@ -1253,7 +1254,10 @@ export function createInvoicing(core) {
     if (method === 'POST' && path === '/v1/invoiceitems') return addItem(req, params, path);
     if (method === 'GET' && path === '/v1/invoice_payments') return listPayments(params);
     m = path.match(/^\/v1\/invoices\/([^/]+)\/(lines|finalize|pay|void)$/);
-    if (m && method === 'GET' && m[2] === 'lines') return linesOf(m[1], params);
+    if (m && method === 'GET' && m[2] === 'lines') {
+      // Those of the other invoices, planted ones too, the server lists itself.
+      return state.invoiceLines.has(m[1]) ? linesOf(m[1], params) : undefined;
+    }
     if (m && method === 'POST' && m[2] !== 'lines') {
       const act = { finalize, pay, void: voidInvoice }[m[2]];
       return act(req, params, path, m[1]);
@@ -1264,7 +1268,7 @@ export function createInvoicing(core) {
         // GET /v1/invoices/:id, https://docs.stripe.com/api/invoices/retrieve (read 2026-12-22); an
         // unknown or deleted one: 404 `resource_missing`.
         only(params, ['expand']);
-        return answerOf(invoiceOf(m[1]), expandOf(params));
+        return answerOf(core.invoiceView(invoiceOf(m[1])), expandOf(params));
       }
       if (method === 'POST') return update(req, params, path, m[1]);
       if (method === 'DELETE') return remove(m[1]);
@@ -1402,7 +1406,9 @@ export function createInvoicing(core) {
     const moneyBackAnswer = await moneyBack.control(req, path, input);
     if (moneyBackAnswer !== undefined) return moneyBackAnswer;
     const customer = path.match(/^\/mock\/customers\/([^/]+)\/(next-payment|cards|cards\/remove)$/);
-    const invoice = path.match(/^\/mock\/invoices\/([^/]+)\/pay$/);
+    // The server pays the other invoices itself: theirs can change a subscription.
+    const paid = path.match(/^\/mock\/invoices\/([^/]+)\/pay$/);
+    const invoice = paid && state.invoiceLines.has(paid[1]) ? paid : null;
     if (path !== '/mock/clock' && !customer && !invoice) return undefined;
     if (req.method !== 'POST') throw fail(405, 'POST only');
     if (invoice) return payAsCustomer(invoice[1], input);

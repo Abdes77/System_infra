@@ -1,0 +1,30 @@
+{
+  "operation": "downloadReport",
+  "page": "https://learn.microsoft.com/en-us/advertising/reporting-service/campaignperformancereportcolumn?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "What an account without the column ConversionsQualified gets is on no page (Open: leads column). Conversions has been 0 since 2022 and is never read in its place.",
+  "input": {
+    "level": "campaign",
+    "from": "2027-01-02",
+    "to": "2027-01-04",
+    "downloadUrl": "https://example0001.blob.core.windows.net/reports/901.zip?sig=example"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/x-zip-compressed"
+    },
+    "base64": "UEsDBBQAAAAIAABgJF7AJjnbdwAAAKQAAAAVAAAAMzAwMDAwMDAwMDAwMDA5MDEuY3N2RYoxDsIwDEX3HsMzrZy0CDEipm4IuEAVLGRBnChpe/7Gkap68P/v6cObPT0ocfjACW7OhUXmUft98nHir1R4RRLN0cdEOXOQrJM/u18tQVZKu37SSrIQNGDRXlo0LQ5FX7GeQXNAX8HY7owlB9Tfq9JSNl0xzQZQSwECFAAUAAAACAAAYCRewCY523cAAACkAAAAFQAAAAAAAAAAAAAAAAAAAAAAMzAwMDAwMDAwMDAwMDA5MDEuY3N2UEsFBgAAAAABAAEAQwAAAKoAAAAAAA=="
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "unknown",
+      "code": "report_unreadable",
+      "retryAfterMs": null,
+      "field": "ConversionsQualified",
+      "outcome": "unknown"
+    }
+  }
+}

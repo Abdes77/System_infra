@@ -9,7 +9,9 @@ import {
   publicPaths,
 } from '../src/index.ts';
 
-const EIGHT = [
+const TEN = [
+  'publicApi.schema',
+  'publicApi.self',
   'records.create',
   'records.get',
   'records.labels',
@@ -31,15 +33,15 @@ function leafAt(router: unknown, path: string): unknown {
 }
 
 describe('public contract', () => {
-  it('names exactly the eight record procedures, sorted', () => {
-    expect(publicPaths(contract)).toEqual(EIGHT);
+  it('names exactly the eight record procedures and the two of `publicApi`, sorted', () => {
+    expect(publicPaths(contract)).toEqual(TEN);
   });
 
   it('reduces the contract to them, with the same leaf objects', () => {
     const reduced = publicContract(contract);
-    expect(procedurePaths(reduced)).toEqual(EIGHT);
-    expect(Object.keys(reduced)).toEqual(['records']);
-    for (const path of EIGHT) expect(leafAt(reduced, path)).toBe(leafAt(contract, path));
+    expect(procedurePaths(reduced)).toEqual(TEN);
+    expect(Object.keys(reduced).sort()).toEqual(['publicApi', 'records']);
+    for (const path of TEN) expect(leafAt(reduced, path)).toBe(leafAt(contract, path));
   });
 
   it('applies the rule to every public procedure: tenant scope, no grant, not lock-exempt', () => {
@@ -53,7 +55,7 @@ describe('public contract', () => {
       expect(meta.grant, path.join('.')).toBeUndefined();
       expect(meta.lockExempt === true, path.join('.')).toBe(false);
     });
-    expect(seen).toBe(EIGHT.length);
+    expect(seen).toBe(TEN.length);
   });
 
   it('keeps `records.search` on its own feature', () => {

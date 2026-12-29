@@ -1,0 +1,139 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-22T02:24:32Z",
+  "runner": "016VpDmmfq6pRV3EiFMQnfkD",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T09ES01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T03:57:26Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T09ES01b": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-22T06:59:14Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T09ES02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T08:18:42Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T09ES03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T12:15:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T09ES04": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-22T19:37:20Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T09ES05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T20:26:16Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T09ES06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T21:26:00Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T09ES07": {
+      "status": "done",
+      "attempts": 1,
+      "rescued": true,
+      "done_at": "2026-12-23T03:35:08Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T09ES08": {
+      "status": "todo",
+      "attempts": 2,
+      "rescued": true
+    },
+    "T09ES09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T18:01:56Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T09ES08a": {
+      "status": "done",
+      "attempts": 2,
+      "rescue_child": true,
+      "done_at": "2026-12-23T14:33:39Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T09ES08b": {
+      "status": "skipped",
+      "attempts": 0,
+      "rescue_child": true,
+      "corrected": 1,
+      "reason": "depends on T09ES08c, which was not built"
+    },
+    "T09ES08c": {
+      "status": "blocked",
+      "attempts": 1,
+      "rescue_child": true,
+      "corrected": 1,
+      "partial_work": "autobuild/failed/T09ES08c.patch",
+      "reason": "its builder reported BLOCKED again after a rescue. The change is made and is correct, but the \"Done when\" command does not pass: `pnpm test:e2e e2e/admin/operations.spec.ts`",
+      "blocked_at": "2026-12-23T17:14:11Z"
+    }
+  },
+  "known": [
+    "T09ES01",
+    "T09ES01b",
+    "T09ES02",
+    "T09ES03",
+    "T09ES04",
+    "T09ES05",
+    "T09ES06",
+    "T09ES07",
+    "T09ES08a",
+    "T09ES08c",
+    "T09ES08b",
+    "T09ES09"
+  ],
+  "watchdog": "trig_01DatRcbpn7wYYc3sgqSi183",
+  "runner_started_at": "2026-12-22T02:24:36Z",
+  "taken_over_at": "2026-12-23T09:55:16Z",
+  "last_failure": {
+    "id": "T09ES08c",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T09ES08c.md) says:\nThe change is made and is correct, but the \"Done when\" command does not pass: `pnpm test:e2e e2e/admin/operations.spec.ts`\nfails at line 22, above the changed lines, in 5 of 5 runs (tests 2 and 3 pass). This step may not change that line.\n\n## What is in the tree\n\n- `e2e/admin/operations.spec.ts`: 6 to 7, plus one assertion that the queue table has a row `webhooks`. Nothing else differs from HEAD.\n- `docs/DECISIONS.md`: one `- T09ES08c:` line at the end.\n\nStep 1 confirmed by reading the code: `QUEUE_NAMES` of `packages/db/src/queue.ts` is six work queues (`webhooks` among them) and `dead`.\n`stats()` returns one entry with numbers for each, `jobs.overview` adds them up, and `overview.tsx` draws each with its raw name,\nwaiting, running and oldest age (or the `operations.none` text). No name needs a catalog text.\n\n## Done when\n\n1. `pnpm test:e2e e2e/admin/operations.spec.ts` passes, every test run: **does not hold**.\n\n       x 1 operations.spec.ts:13 owner: workers, queues and failures; Retry and Discard\n       ok 2 support ...   ok 3 the sidebar leads ...\n       > 22 |   await expect(page.locator('[data-worker-kind=\"worker\"]').first()).toBeVisible();\n       1 failed, 2 passed\n\n   The ",
+    "log": null,
+    "at": "2026-12-23T17:14:11Z"
+  },
+  "finished_at": "2026-12-23T18:01:59Z"
+}

@@ -1,0 +1,909 @@
+[
+  {
+    "name": "Sent again, Google: the end day it has, at noon",
+    "why": "Decision 30: b, H 1,000, A 31,000, R 20,000 for the 12th to the 31st: 1,000 + (31,000 - 20,000) x 1,000 / 2,000 = 6,500, with `endDayMoved`; no edit.",
+    "tags": ["sent-again"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [
+          {
+            "day": "2027-01-10",
+            "maxMinor": 1000
+          },
+          {
+            "day": "2027-01-11",
+            "maxMinor": 1000
+          }
+        ],
+        "since": null,
+        "edits": []
+      },
+      "action": {
+        "kind": "set_end_day",
+        "objectId": "c",
+        "fromDay": "2027-02-10",
+        "toDay": "2027-02-10"
+      },
+      "at": {
+        "sentAt": "2027-01-12T12:00:00Z",
+        "confirmedAt": "2027-01-12T12:00:00Z",
+        "platform": "google",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "active",
+      "dailyMinor": 1000,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [
+        {
+          "day": "2027-01-10",
+          "maxMinor": 1000
+        },
+        {
+          "day": "2027-01-11",
+          "maxMinor": 1000
+        },
+        {
+          "day": "2027-01-12",
+          "maxMinor": 1000
+        }
+      ],
+      "since": {
+        "day": "2027-01-12",
+        "previousMaxMinor": 6500,
+        "endDayMoved": true
+      },
+      "edits": []
+    }
+  },
+  {
+    "name": "Sent again, Google: the budget it has, at noon",
+    "why": "Decision 30: 1,000 + (31,000 - 20,000) x 1,000 / 2,000 = 6,500, and an edit as for every budget change.",
+    "tags": ["sent-again"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [
+          {
+            "day": "2027-01-10",
+            "maxMinor": 1000
+          },
+          {
+            "day": "2027-01-11",
+            "maxMinor": 1000
+          }
+        ],
+        "since": null,
+        "edits": []
+      },
+      "action": {
+        "kind": "set_budget",
+        "objectId": "c",
+        "fromMinor": 1000,
+        "toMinor": 1000
+      },
+      "at": {
+        "sentAt": "2027-01-12T12:00:00Z",
+        "confirmedAt": "2027-01-12T12:00:00Z",
+        "platform": "google",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "active",
+      "dailyMinor": 1000,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [
+        {
+          "day": "2027-01-10",
+          "maxMinor": 1000
+        },
+        {
+          "day": "2027-01-11",
+          "maxMinor": 1000
+        },
+        {
+          "day": "2027-01-12",
+          "maxMinor": 1000
+        }
+      ],
+      "since": {
+        "day": "2027-01-12",
+        "previousMaxMinor": 6500
+      },
+      "edits": ["2027-01-12T12:00:00Z"]
+    }
+  },
+  {
+    "name": "Sent again, Google: the budget it has, at 23:45",
+    "why": "It can work on the 13th, 19 days are left then: 1,000 + (31,000 - 19,000) x 1,000 / 2,000 = 7,000 (decision 30).",
+    "tags": ["sent-again"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [
+          {
+            "day": "2027-01-10",
+            "maxMinor": 1000
+          },
+          {
+            "day": "2027-01-11",
+            "maxMinor": 1000
+          },
+          {
+            "day": "2027-01-12",
+            "maxMinor": 1000
+          }
+        ],
+        "since": null,
+        "edits": []
+      },
+      "action": {
+        "kind": "set_budget",
+        "objectId": "c",
+        "fromMinor": 1000,
+        "toMinor": 1000
+      },
+      "at": {
+        "sentAt": "2027-01-12T23:45:00Z",
+        "confirmedAt": "2027-01-12T23:45:00Z",
+        "platform": "google",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "active",
+      "dailyMinor": 1000,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [
+        {
+          "day": "2027-01-10",
+          "maxMinor": 1000
+        },
+        {
+          "day": "2027-01-11",
+          "maxMinor": 1000
+        },
+        {
+          "day": "2027-01-12",
+          "maxMinor": 1000
+        },
+        {
+          "day": "2027-01-13",
+          "maxMinor": 1000
+        }
+      ],
+      "since": {
+        "day": "2027-01-13",
+        "previousMaxMinor": 7000
+      },
+      "edits": ["2027-01-12T23:45:00Z"]
+    }
+  },
+  {
+    "name": "Sent again, Microsoft: the budget it has, at noon",
+    "why": "Decision 30: 1,000 + (31,000 - 20,000) x 1,000 / 2,000 = 6,500, and an edit as for every budget change.",
+    "tags": ["sent-again"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [
+          {
+            "day": "2027-01-10",
+            "maxMinor": 1000
+          },
+          {
+            "day": "2027-01-11",
+            "maxMinor": 1000
+          }
+        ],
+        "since": null,
+        "edits": []
+      },
+      "action": {
+        "kind": "set_budget",
+        "objectId": "c",
+        "fromMinor": 1000,
+        "toMinor": 1000
+      },
+      "at": {
+        "sentAt": "2027-01-12T12:00:00Z",
+        "confirmedAt": "2027-01-12T12:00:00Z",
+        "platform": "microsoft",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "active",
+      "dailyMinor": 1000,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [
+        {
+          "day": "2027-01-10",
+          "maxMinor": 1000
+        },
+        {
+          "day": "2027-01-11",
+          "maxMinor": 1000
+        },
+        {
+          "day": "2027-01-12",
+          "maxMinor": 1000
+        }
+      ],
+      "since": {
+        "day": "2027-01-12",
+        "previousMaxMinor": 6500
+      },
+      "edits": ["2027-01-12T12:00:00Z"]
+    }
+  },
+  {
+    "name": "Sent again, Microsoft: the budget it has, at 23:45",
+    "why": "It can work on the 13th, 19 days are left then: 1,000 + (31,000 - 19,000) x 1,000 / 2,000 = 7,000 (decision 30).",
+    "tags": ["sent-again"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [
+          {
+            "day": "2027-01-10",
+            "maxMinor": 1000
+          },
+          {
+            "day": "2027-01-11",
+            "maxMinor": 1000
+          },
+          {
+            "day": "2027-01-12",
+            "maxMinor": 1000
+          }
+        ],
+        "since": null,
+        "edits": []
+      },
+      "action": {
+        "kind": "set_budget",
+        "objectId": "c",
+        "fromMinor": 1000,
+        "toMinor": 1000
+      },
+      "at": {
+        "sentAt": "2027-01-12T23:45:00Z",
+        "confirmedAt": "2027-01-12T23:45:00Z",
+        "platform": "microsoft",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "active",
+      "dailyMinor": 1000,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [
+        {
+          "day": "2027-01-10",
+          "maxMinor": 1000
+        },
+        {
+          "day": "2027-01-11",
+          "maxMinor": 1000
+        },
+        {
+          "day": "2027-01-12",
+          "maxMinor": 1000
+        },
+        {
+          "day": "2027-01-13",
+          "maxMinor": 1000
+        }
+      ],
+      "since": {
+        "day": "2027-01-13",
+        "previousMaxMinor": 7000
+      },
+      "edits": ["2027-01-12T23:45:00Z"]
+    }
+  },
+  {
+    "name": "Sent again, Google: the end day it has, two days after a cut",
+    "why": "H is the 10,000 of the row and of `since` on the 10th: 10,000 + (31,000 x 10,000 - 20,000 x 1,000) / 2,000 = 155,000 (decision 30).",
+    "tags": ["sent-again"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [
+          {
+            "day": "2027-01-10",
+            "maxMinor": 10000
+          },
+          {
+            "day": "2027-01-11",
+            "maxMinor": 1000
+          }
+        ],
+        "since": {
+          "day": "2027-01-10",
+          "previousMaxMinor": 10000
+        },
+        "edits": []
+      },
+      "action": {
+        "kind": "set_end_day",
+        "objectId": "c",
+        "fromDay": "2027-02-10",
+        "toDay": "2027-02-10"
+      },
+      "at": {
+        "sentAt": "2027-01-12T12:00:00Z",
+        "confirmedAt": "2027-01-12T12:00:00Z",
+        "platform": "google",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "active",
+      "dailyMinor": 1000,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [
+        {
+          "day": "2027-01-10",
+          "maxMinor": 10000
+        },
+        {
+          "day": "2027-01-11",
+          "maxMinor": 1000
+        },
+        {
+          "day": "2027-01-12",
+          "maxMinor": 1000
+        }
+      ],
+      "since": {
+        "day": "2027-01-12",
+        "previousMaxMinor": 155000,
+        "endDayMoved": true
+      },
+      "edits": []
+    }
+  },
+  {
+    "name": "Sent again, Microsoft: the end day it has",
+    "why": "No page but Google's calls a changed end day a new start: `since` stays null (Q41.112).",
+    "tags": ["sent-again"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [
+          {
+            "day": "2027-01-10",
+            "maxMinor": 1000
+          },
+          {
+            "day": "2027-01-11",
+            "maxMinor": 1000
+          }
+        ],
+        "since": null,
+        "edits": []
+      },
+      "action": {
+        "kind": "set_end_day",
+        "objectId": "c",
+        "fromDay": "2027-02-10",
+        "toDay": "2027-02-10"
+      },
+      "at": {
+        "sentAt": "2027-01-12T12:00:00Z",
+        "confirmedAt": "2027-01-12T12:00:00Z",
+        "platform": "microsoft",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "active",
+      "dailyMinor": 1000,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [
+        {
+          "day": "2027-01-10",
+          "maxMinor": 1000
+        },
+        {
+          "day": "2027-01-11",
+          "maxMinor": 1000
+        },
+        {
+          "day": "2027-01-12",
+          "maxMinor": 1000
+        }
+      ],
+      "since": null,
+      "edits": []
+    }
+  },
+  {
+    "name": "Sent again, Meta: the budget it has, on a Wednesday",
+    "why": "The week of the 10th, 4 days are left on the 13th: 1,000 + (7,000 - 4,000) x 1,000 / 1,750 = 2,714.3, up 2,715 (decision 30).",
+    "tags": ["sent-again"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [
+          {
+            "day": "2027-01-10",
+            "maxMinor": 1000
+          },
+          {
+            "day": "2027-01-11",
+            "maxMinor": 1000
+          },
+          {
+            "day": "2027-01-12",
+            "maxMinor": 1000
+          }
+        ],
+        "since": null,
+        "edits": []
+      },
+      "action": {
+        "kind": "set_budget",
+        "objectId": "c",
+        "fromMinor": 1000,
+        "toMinor": 1000
+      },
+      "at": {
+        "sentAt": "2027-01-13T12:00:00Z",
+        "confirmedAt": "2027-01-13T12:00:00Z",
+        "platform": "meta",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "active",
+      "dailyMinor": 1000,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [
+        {
+          "day": "2027-01-10",
+          "maxMinor": 1000
+        },
+        {
+          "day": "2027-01-11",
+          "maxMinor": 1000
+        },
+        {
+          "day": "2027-01-12",
+          "maxMinor": 1000
+        },
+        {
+          "day": "2027-01-13",
+          "maxMinor": 1000
+        }
+      ],
+      "since": {
+        "day": "2027-01-13",
+        "previousMaxMinor": 2715
+      },
+      "edits": ["2027-01-13T12:00:00Z"]
+    }
+  },
+  {
+    "name": "Sent again, LinkedIn: after a higher budget of the week before",
+    "why": "LinkedIn's week starts on Monday the 11th, so the 5,000 of Sunday do not count: H 1,000, 5 days are left on the 13th, 1,000 + (7,000 - 5,000) x 1,000 / 2,000 = 2,000 (decision 30).",
+    "tags": ["sent-again"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [
+          {
+            "day": "2027-01-10",
+            "maxMinor": 5000
+          },
+          {
+            "day": "2027-01-11",
+            "maxMinor": 1000
+          },
+          {
+            "day": "2027-01-12",
+            "maxMinor": 1000
+          }
+        ],
+        "since": {
+          "day": "2027-01-10",
+          "previousMaxMinor": 5000
+        },
+        "edits": []
+      },
+      "action": {
+        "kind": "set_budget",
+        "objectId": "c",
+        "fromMinor": 1000,
+        "toMinor": 1000
+      },
+      "at": {
+        "sentAt": "2027-01-13T12:00:00Z",
+        "confirmedAt": "2027-01-13T12:00:00Z",
+        "platform": "linkedin",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "active",
+      "dailyMinor": 1000,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [
+        {
+          "day": "2027-01-10",
+          "maxMinor": 5000
+        },
+        {
+          "day": "2027-01-11",
+          "maxMinor": 1000
+        },
+        {
+          "day": "2027-01-12",
+          "maxMinor": 1000
+        },
+        {
+          "day": "2027-01-13",
+          "maxMinor": 1000
+        }
+      ],
+      "since": {
+        "day": "2027-01-13",
+        "previousMaxMinor": 2000
+      },
+      "edits": ["2027-01-13T12:00:00Z"]
+    }
+  },
+  {
+    "name": "Sent again, Google: before an earlier change works",
+    "why": "`since` lies on the 13th already and stays there: H is its 1,500, 19 days are left: 1,500 + (31,000 x 1,500 - 19,000 x 1,000) / 2,000 = 15,250 (decision 30).",
+    "tags": ["sent-again"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [
+          {
+            "day": "2027-01-10",
+            "maxMinor": 500
+          },
+          {
+            "day": "2027-01-11",
+            "maxMinor": 500
+          },
+          {
+            "day": "2027-01-12",
+            "maxMinor": 1000
+          },
+          {
+            "day": "2027-01-13",
+            "maxMinor": 1000
+          }
+        ],
+        "since": {
+          "day": "2027-01-13",
+          "previousMaxMinor": 1500
+        },
+        "edits": []
+      },
+      "action": {
+        "kind": "set_end_day",
+        "objectId": "c",
+        "fromDay": "2027-02-10",
+        "toDay": "2027-02-10"
+      },
+      "at": {
+        "sentAt": "2027-01-12T12:00:00Z",
+        "confirmedAt": "2027-01-12T12:00:00Z",
+        "platform": "google",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "active",
+      "dailyMinor": 1000,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [
+        {
+          "day": "2027-01-10",
+          "maxMinor": 500
+        },
+        {
+          "day": "2027-01-11",
+          "maxMinor": 500
+        },
+        {
+          "day": "2027-01-12",
+          "maxMinor": 1000
+        },
+        {
+          "day": "2027-01-13",
+          "maxMinor": 1000
+        }
+      ],
+      "since": {
+        "day": "2027-01-13",
+        "previousMaxMinor": 15250,
+        "endDayMoved": true
+      },
+      "edits": []
+    }
+  },
+  {
+    "name": "Sent again, Google: over a month end",
+    "why": "Sent on 31 January, confirmed on 2 February: only February counts, not the 9,000 of January. A 30,400 is more than 28 days, 27 are left: 1,000 + (30,400 - 27,000) x 1,000 / 2,000 = 2,700 (decision 30).",
+    "tags": ["sent-again", "crosses-month"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "active",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [
+          {
+            "day": "2027-01-30",
+            "maxMinor": 9000
+          }
+        ],
+        "since": {
+          "day": "2027-01-30",
+          "previousMaxMinor": 9000
+        },
+        "edits": []
+      },
+      "action": {
+        "kind": "set_end_day",
+        "objectId": "c",
+        "fromDay": "2027-02-10",
+        "toDay": "2027-02-10"
+      },
+      "at": {
+        "sentAt": "2027-01-31T12:00:00Z",
+        "confirmedAt": "2027-02-02T12:00:00Z",
+        "platform": "google",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "active",
+      "dailyMinor": 1000,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [
+        {
+          "day": "2027-01-30",
+          "maxMinor": 9000
+        },
+        {
+          "day": "2027-01-31",
+          "maxMinor": 1000
+        },
+        {
+          "day": "2027-02-01",
+          "maxMinor": 1000
+        },
+        {
+          "day": "2027-02-02",
+          "maxMinor": 1000
+        }
+      ],
+      "since": {
+        "day": "2027-02-02",
+        "previousMaxMinor": 2700,
+        "endDayMoved": true
+      },
+      "edits": []
+    }
+  },
+  {
+    "name": "TikTok: a raise within the hour after a pause",
+    "why": "Paused at 19:00, the pause may work until 20:00. The row of the 23rd goes up to 2,500, `previousMaxMinor` is the row before, 500 (decision 30, Q41.112).",
+    "tags": ["paused-item"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "paused",
+        "dailyMinor": 500,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [
+          {
+            "day": "2027-01-22",
+            "maxMinor": 500
+          },
+          {
+            "day": "2027-01-23",
+            "maxMinor": 500
+          }
+        ],
+        "since": null,
+        "edits": []
+      },
+      "action": {
+        "kind": "set_budget",
+        "objectId": "c",
+        "fromMinor": 500,
+        "toMinor": 2500
+      },
+      "at": {
+        "sentAt": "2027-01-23T19:30:00Z",
+        "confirmedAt": "2027-01-23T19:30:00Z",
+        "platform": "tiktok",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "paused",
+      "dailyMinor": 2500,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [
+        {
+          "day": "2027-01-22",
+          "maxMinor": 500
+        },
+        {
+          "day": "2027-01-23",
+          "maxMinor": 2500
+        }
+      ],
+      "since": {
+        "day": "2027-01-23",
+        "previousMaxMinor": 500
+      },
+      "edits": ["2027-01-23T19:30:00Z"]
+    }
+  },
+  {
+    "name": "Microsoft: a raise of a paused item over midnight",
+    "why": "It ran on the 12th; the row of the 13th is 0 and stays 0 (decision 30). x is one day: 0 + 3,000 x 1,000 / 2,000 = 1,500 (Q41.112).",
+    "tags": ["paused-item"],
+    "input": {
+      "item": {
+        "id": "c",
+        "ours": true,
+        "status": "paused",
+        "dailyMinor": 1000,
+        "lifetimeLeftMinor": null,
+        "endDay": "2027-02-10",
+        "days": [
+          {
+            "day": "2027-01-12",
+            "maxMinor": 1000
+          },
+          {
+            "day": "2027-01-13",
+            "maxMinor": 0
+          }
+        ],
+        "since": null,
+        "edits": []
+      },
+      "action": {
+        "kind": "set_budget",
+        "objectId": "c",
+        "fromMinor": 1000,
+        "toMinor": 3000
+      },
+      "at": {
+        "sentAt": "2027-01-12T12:00:00Z",
+        "confirmedAt": "2027-01-13T12:00:00Z",
+        "platform": "microsoft",
+        "timeZone": "UTC"
+      }
+    },
+    "expected": {
+      "id": "c",
+      "ours": true,
+      "status": "paused",
+      "dailyMinor": 3000,
+      "lifetimeLeftMinor": null,
+      "endDay": "2027-02-10",
+      "days": [
+        {
+          "day": "2027-01-12",
+          "maxMinor": 3000
+        },
+        {
+          "day": "2027-01-13",
+          "maxMinor": 0
+        }
+      ],
+      "since": {
+        "day": "2027-01-13",
+        "previousMaxMinor": 1500
+      },
+      "edits": ["2027-01-13T12:00:00Z"]
+    }
+  }
+]

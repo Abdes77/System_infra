@@ -1,13 +1,15 @@
 // `ai`: the read-only question chat (SPEC R60). `ask`: the server runs the model with three read
 // tools over the record store and answers with the final text. With `ai.history` (track T13D,
 // docs/design/part-13.md §2.22, §4.3) `converse` answers a question inside a stored conversation
-// of the user, with the display tools, as parts.
+// of the user, with the display tools, as parts. With `ai.actions` (track T13B, §4.5)
+// `actionConfirm` and `actionDismiss` decide a change that an answer of `converse` proposed.
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
 import { answerPartSchema } from '../schemas/ai.ts';
 
 const chat = { feature: 'ai.chat', scope: 'tenant' } as const;
 const history = { feature: 'ai.history', scope: 'tenant' } as const;
+const actions = { feature: 'ai.actions', scope: 'tenant' } as const;
 
 /** The most messages and characters one call carries. */
 export const ASK_MAX_MESSAGES = 40;
@@ -23,7 +25,8 @@ export const askMessageSchema = z.object({
 export const ai = {
   /**
    * Answers the last (user) message from records the caller may read. `stopped` is `step_limit`
-   * when the model used all six steps without a final text (then `answer` is empty). A tenant
+   * when the model used all six steps without a final text, the time of the call is used or the
+   * question needs more data than the model takes (then `answer` is empty). A tenant
    * past its daily limit (`limits.aiRequests`, default 200) gets `VALIDATION` with the issue
    * `{ path: 'aiRequests', code: 'daily_limit' }`. A tenant whose AI tokens of the month reached
    * its quota `ai.tokens_month` gets `QUOTA_EXCEEDED` (when limits are enforced).
@@ -47,7 +50,8 @@ export const ai = {
    * `feature_off` (no `ai.chat`), `support_session`, `preview`, `conversation_closed`,
    * `conversation_full`, `daily_limit`; `AI_UNAVAILABLE`; `QUOTA_EXCEEDED` as for `ask`. A declined question is stored and
    * answered with `stopped: 'declined'` and no parts. A question without a final text after six
-   * model turns, or when the time of the call is used, is stored and answered with
+   * model turns, when the time of the call is used or when it needs more data than the model takes,
+   * is stored and answered with
    * `stopped: 'step_limit'` and no parts.
    */
   converse: procedure({ ...history, effect: 'spend', quota: 'ai.tokens_month' })
@@ -130,4 +134,47 @@ export const ai = {
   conversationRemove: procedure({ ...history, effect: 'change' })
     .input(z.object({ id: z.uuid() }))
     .output(z.object({ ok: z.literal(true) })),
+
+  /**
+   * Performs the caller's proposal once, with the caller's own rights, exactly as it was shown.
+   * Sent again (also after its hour) it answers the same and performs nothing more. `typeId`,
+   * `recordId` and `version`: the record it wrote; `runId`: the run it started; only `state` when
+   * the conversation is no longer open to the caller. Refusals:
+   * - `NOT_FOUND`: no proposal of this user with that id (another user's, an unknown one);
+   * - `VALIDATION` with the issue `{ path: 'proposalId', code }`: `feature_off` (no `ai.chat` or
+   *   `ai.history`), `support_session`, `preview`, `conversation_closed` (the caller's access
+   *   changed), `answer_withheld` (a record the answer drew on is out of reach), `not_open`
+   *   (dismissed, or failed before), `expired` (after 60 minutes);
+   * - `TENANT_READ_ONLY`: the workspace is read-only until its overdue payment is made;
+   * - `QUOTA_EXCEEDED` `{ key, used, limit }`: no room for a new record; the proposal stays open.
+   * Refused by the record store, after which the proposal has failed and is `not_open`:
+   * - `FORBIDDEN`: the caller may not make the change, or the record or its type is gone;
+   * - `CONFLICT` `{ current, fields? }`: someone else changed the record meanwhile;
+   * - `VALIDATION` with the store's issues: a value is not, or no longer, valid (an issue at a
+   *   field hidden from the caller is told as `{ path: 'values', code: 'invalid' }`).
+   * Refused by the start of a workflow, after which the proposal has failed too:
+   * - `FORBIDDEN`: the caller may not start it, or it, its record or its feature is gone or off;
+   * - `VALIDATION` `{ path: 'proposalId', code: 'limit_runs' }`: the month's runs are used up;
+   * - `CONFLICT` `{ reason: 'command_used' }`: another person used the command id.
+   */
+  actionConfirm: procedure({ ...actions, effect: 'change' })
+    .input(z.object({ proposalId: z.uuid() }))
+    .output(
+      z.object({
+        state: z.literal('confirmed'),
+        typeId: z.uuid().optional(),
+        recordId: z.uuid().optional(),
+        version: z.number().int().optional(),
+        runId: z.uuid().optional(),
+      }),
+    ),
+
+  /**
+   * Turns the caller's proposal down; one that is dismissed already answers the same. Refusals:
+   * `NOT_FOUND`, `TENANT_READ_ONLY` and `VALIDATION` with the issue at `proposalId` as for
+   * `actionConfirm`; `not_open` also for one that is confirmed or whose Confirm was pressed.
+   */
+  actionDismiss: procedure({ ...actions, effect: 'change' })
+    .input(z.object({ proposalId: z.uuid() }))
+    .output(z.object({ state: z.literal('dismissed') })),
 };

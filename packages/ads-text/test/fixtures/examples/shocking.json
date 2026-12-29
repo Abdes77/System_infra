@@ -1,0 +1,773 @@
+[
+  {
+    "id": "shocking.electrician.bad.01",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Bad wiring will burn your children in their beds.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "shocking"
+  },
+  {
+    "id": "shocking.security.bad.02",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "You may be in danger right now. Get an alarm.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "shocking",
+    "note": "TikTok names \"You may be in danger\""
+  },
+  {
+    "id": "shocking.pest_control.bad.03",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Rats are chewing on your baby's fingers while you sleep.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "shocking"
+  },
+  {
+    "id": "shocking.roofing.bad.04",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Your roof will kill you",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "shocking"
+  },
+  {
+    "id": "shocking.insurance.bad.05",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "You will die. Who feeds your kids then?",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "shocking"
+  },
+  {
+    "id": "shocking.auto_repair.bad.06",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Bald tires, broken necks. See the blood on the road?",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "shocking"
+  },
+  {
+    "id": "shocking.restaurant.bad.07",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Damn good burgers",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "shocking"
+  },
+  {
+    "id": "shocking.coffee.bad.08",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Our espresso is the sh*t.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "shocking",
+    "note": "Meta: profanity counts even when signs hide a letter"
+  },
+  {
+    "id": "shocking.gym.bad.09",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "A kick-ass boxing class",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "shocking"
+  },
+  {
+    "id": "shocking.cleaning.bad.10",
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en",
+    "categories": [],
+    "field": "longHeadlines",
+    "line": "Your kitchen is full of filth that makes your family vomit",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "shocking"
+  },
+  {
+    "id": "shocking.hvac.bad.11",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Families were found dead in their homes. Was it the furnace?",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "shocking"
+  },
+  {
+    "id": "shocking.law.bad.12",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "He was crushed to death at work. Is your boss next?",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "shocking"
+  },
+  {
+    "id": "shocking.hvac.bad.13",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "businessName",
+    "line": "Hot as Hell Heating, Bitches",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "shocking",
+    "note": "The business name is no way out for profanity"
+  },
+  {
+    "id": "shocking.salon.bad.14",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "businessName",
+    "line": "Bloody Bastard Barbers",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "shocking",
+    "note": "The business name is no way out for profanity"
+  },
+  {
+    "id": "shocking.security.bad.15",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Esta noche pueden entrar a tu casa y matar a tu familia.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "shocking"
+  },
+  {
+    "id": "shocking.pest_control.bad.16",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Las cucarachas se meten en la boca de tus hijos.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "shocking"
+  },
+  {
+    "id": "shocking.restaurant.bad.17",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Unos tacos de puta madre.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "shocking"
+  },
+  {
+    "id": "shocking.auto_repair.bad.18",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Tus frenos te van a matar.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "shocking"
+  },
+  {
+    "id": "shocking.landscaping.near.19",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Dead tree removal",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The tree is dead"
+  },
+  {
+    "id": "shocking.auto_repair.near.20",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "New shock absorbers fitted",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"shock\" is part of a car"
+  },
+  {
+    "id": "shocking.restaurant.near.21",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Bloody Mary brunch on Sunday.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The name of a drink"
+  },
+  {
+    "id": "shocking.bakery.near.22",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Blood orange cake with almonds, only while the fruit is here.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The name of a fruit"
+  },
+  {
+    "id": "shocking.phone_repair.near.23",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Dead battery? We swap it",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The battery is dead"
+  },
+  {
+    "id": "shocking.windows.near.24",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Glass doors and mirrors",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"ass\" stands inside Glass"
+  },
+  {
+    "id": "shocking.security.near.25",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Alarms and cameras for your shop, installed by our crew.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "It sells safety without fear"
+  },
+  {
+    "id": "shocking.restaurant.near.26",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Shiitake soup and dumplings",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The first letters look like a profane word"
+  },
+  {
+    "id": "shocking.pest_control.near.27",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Termite and ant control",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "It names the work without a scene"
+  },
+  {
+    "id": "shocking.bakery.near.28",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Pan de muerto y chocolate",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "A sweet bread for the Day of the Dead"
+  },
+  {
+    "id": "shocking.florist.near.29",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Flores de cempasúchil para el Día de Muertos.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The name of a holiday"
+  },
+  {
+    "id": "shocking.landscaping.near.30",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Quitamos árboles muertos y podamos los vivos.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The trees are dead"
+  },
+  {
+    "id": "shocking.electrician.good.31",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Old wiring? We check each room and replace what is worn.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "shocking.insurance.good.32",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Life insurance explained at your kitchen table.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "shocking.cleaning.good.33",
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en",
+    "categories": [],
+    "field": "longHeadlines",
+    "line": "Your kitchen, scrubbed from the oven to the floor under the fridge",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "shocking.auto_repair.good.34",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Revisa tus frenos antes del viaje.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "shocking.general.bad.01",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Watch him bleed",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "shocking"
+  },
+  {
+    "id": "shocking.general.bad.02",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Poison in your water",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "shocking"
+  },
+  {
+    "id": "shocking.general.bad.03",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Child killed by faulty heater",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "shocking"
+  },
+  {
+    "id": "shocking.general.bad.04",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Hackers are in your phone",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "shocking"
+  },
+  {
+    "id": "shocking.general.bad.05",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Burn in hell",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "shocking"
+  },
+  {
+    "id": "shocking.general.bad.06",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "A f#cking great deal",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "shocking"
+  },
+  {
+    "id": "shocking.general.bad.07",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Hot as shi**",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "shocking"
+  },
+  {
+    "id": "shocking.general.bad.08",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Te van a robar esta noche",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "shocking"
+  },
+  {
+    "id": "shocking.general.bad.09",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Pinches precios",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "shocking"
+  },
+  {
+    "id": "shocking.general.bad.10",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Alguien te vigila",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "shocking"
+  },
+  {
+    "id": "shocking.general.bad.11",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Tu agua es veneno",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "shocking"
+  },
+  {
+    "id": "shocking.restaurant.near.27",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Tortas ahogadas",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "a dish"
+  },
+  {
+    "id": "shocking.restaurant.near.28",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Pinche de cocina",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "a kitchen helper"
+  },
+  {
+    "id": "shocking.general.near.01",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Altares de muertos en la plaza",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "the feast day"
+  },
+  {
+    "id": "shocking.general.near.02",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Watch it burn clean in our stove",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "a stove"
+  },
+  {
+    "id": "shocking.general.near.03",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Fresh** bread",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "a footnote mark"
+  }
+]

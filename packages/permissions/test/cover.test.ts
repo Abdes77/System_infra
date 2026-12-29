@@ -357,6 +357,20 @@ describe('coverIssues with role variables (§2.12)', () => {
     expect(coverIssues(holding(roleOf(6, { [T]: { read: ALLOW } })), mixed)).toEqual([]);
   });
 
+  it('a condition on user.portalRecord needs an unconditional holder, under not too', () => {
+    const portal: ExprNode = {
+      op: 'eq',
+      left: { field: 'id' },
+      right: { var: 'user.portalRecord' } as never,
+    };
+    for (const root of [portal, { op: 'not', arg: portal } as ExprNode]) {
+      const company = roleOf(5, { [T]: { read: when(root) } });
+      expect(coverIssues(holding(company), company)).toEqual(READ_ISSUE);
+      expect(coverIssues(holding(notGroups, notColleagues), company)).toEqual(READ_ISSUE);
+      expect(coverIssues(holding(roleOf(6, { [T]: { read: ALLOW } })), company)).toEqual([]);
+    }
+  });
+
   it('a refused variable condition allows nothing, so it asks nothing', () => {
     const refused = roleOf(7, {
       [T]: { read: when({ op: 'eq', left: { field: 'ownerId' }, right: { var: 'user.groups' } }) },

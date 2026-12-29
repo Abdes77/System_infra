@@ -38,6 +38,7 @@ export type AlertParamKind =
   | 'count'
   | 'number'
   | 'databaseId'
+  | 'code' // a code somebody else chose, a vendor say: letters, digits and _ only
   | readonly string[]; // a closed list of codes
 export type AlertParam = number | string;
 
@@ -122,7 +123,16 @@ const SUBJECT_KINDS: readonly AlertSubjectKind[] = [
   'rollout',
   'operation',
 ];
-const NAMED_KINDS = ['uuid', 'day', 'month', 'time', 'count', 'number', 'databaseId'] as const;
+const NAMED_KINDS = [
+  'uuid',
+  'day',
+  'month',
+  'time',
+  'count',
+  'number',
+  'databaseId',
+  'code',
+] as const;
 
 /** A rule or alert code; also a code of a closed list and a param name (camelCase allowed). */
 const CODE = /^[a-z][a-z0-9_]{0,59}$/;
@@ -177,6 +187,8 @@ export function fitsParamKind(kind: AlertParamKind, value: unknown): boolean {
       return typeof value === 'number' && Number.isFinite(value);
     case 'databaseId':
       return typeof value === 'string' && DATABASE_ID.test(value);
+    case 'code':
+      return typeof value === 'string' && LIST_CODE.test(value);
     default:
       return false;
   }

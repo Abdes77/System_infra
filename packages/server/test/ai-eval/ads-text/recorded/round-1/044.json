@@ -1,0 +1,54 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Pan dulce",
+        "Bolillos",
+        "Panadería en Pilsen",
+        "Conchas para tu cafecito",
+        "La Espiga Morena",
+        "Ven por tu pan dulce",
+        "Pan para la merienda"
+      ],
+      "longHeadlines": [
+        "Pan hecho a mano todos los días, aquí en Pilsen",
+        "Pasa por pan dulce y bolillos a La Espiga Morena",
+        "Abierto desde las 5 de la mañana en Pilsen, Chicago"
+      ],
+      "descriptions": [
+        "Pan hecho a mano todos los días. Ven a visitarnos.",
+        "Pan dulce para el café y bolillos para la mesa.",
+        "Abierto desde las 5 de la mañana. Pasa antes de empezar el día.",
+        "Toma tu charola y escoge el pan que se te antoje."
+      ],
+      "primaryTexts": [],
+      "paths": ["pan-dulce", "pilsen"],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Tres leches",
+        "Pasteles",
+        "Pasteles para tu fiesta",
+        "Pasteles de boda",
+        "Pasteles de quinceañera",
+        "Tu panadería en Chicago",
+        "Ven y cuéntanos tu idea"
+      ],
+      "longHeadlines": [
+        "Pasteles para bautizos, bodas y quinceañeras en Pilsen",
+        "Ven a La Espiga Morena y platiquemos del pastel para tu fiesta",
+        "Un tres leches para compartir en la mesa, con cariño"
+      ],
+      "descriptions": [
+        "Visítanos en Pilsen y escoge tu pastel.",
+        "Cuéntanos qué celebras y hablamos del sabor y la decoración.",
+        "Pasteles y tres leches hechos aquí mismo, en nuestra panadería.",
+        "Aquí te esperamos con cariño, en el barrio de Pilsen."
+      ],
+      "primaryTexts": [],
+      "paths": ["pasteles", "chicago"],
+      "businessName": ""
+    }
+  ]
+}

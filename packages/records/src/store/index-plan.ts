@@ -529,11 +529,12 @@ export async function readyIndexFields(
 
 /**
  * The row part of an attempt, built by `list`: its page statement (type, `deleted_at`, filter,
- * keyset, read conditions, full order and `limit + 1`) with `extra` conditions over `r`, selecting
- * the row columns and `plan_pos`, the row's place in the order. The parameters `extra` refers to
- * follow those of the page.
+ * keyset, read conditions, full order and `limit + 1`) over the records whose ids `candidates` (a
+ * select of one id column, each id once) gives, with `extra` conditions over `r`, selecting the
+ * row columns and `plan_pos`, the row's place in the order. The parameters `candidates` and
+ * `extra` refer to follow those of the page.
  */
-export type PageRows = (extra: string[]) => string;
+export type PageRows = (candidates: string, extra: string[]) => string;
 
 /** One attempt: a single statement that finds the candidates and reads the page's rows. */
 export interface AttemptStatement {
@@ -605,8 +606,7 @@ export function lookupStatement(
     ` limit ${probeSize}), ` +
     `plan_state as (select count(*)::int as plan_entries from plan_probe) ` +
     `select plan_state.plan_entries, x.* from plan_state left join (` +
-    base.rows([
-      'r.id in (select plan_probe.record_id from plan_probe)',
+    base.rows('select plan_probe.record_id from plan_probe', [
       `(select plan_state.plan_entries from plan_state) < ${probeSize}`,
     ]) +
     `) x on true order by x.plan_pos`;
@@ -721,8 +721,7 @@ export function walkStatement(
     `plan_state as (select plan_bound.plan_left,` +
     ` (select count(*)::int from plan_cand) as plan_cands from plan_bound) ` +
     `select plan_state.plan_left, plan_state.plan_cands, x.* from plan_state left join (` +
-    base.rows([
-      'r.id in (select plan_cand.record_id from plan_cand)',
+    base.rows('select plan_cand.record_id from plan_cand', [
       ...recheck,
       `${opts.sortSql} ${upTo} ${bound}`,
       `(select plan_state.plan_cands from plan_state) < ${candSize}`,
@@ -799,8 +798,7 @@ export function streamWalkStatement(
     ` order by ${column} ${step.dir} fetch first (${pageSize}) rows with ties), ` +
     `plan_state as (select plan_bound.plan_left, ${cands} as plan_cands from plan_bound) ` +
     `select plan_state.plan_left, plan_state.plan_cands, x.* from plan_state left join (` +
-    base.rows([
-      'r.id in (select plan_stream.record_id from plan_stream)',
+    base.rows('select plan_stream.record_id from plan_stream', [
       ...recheck,
       `${opts.sortSql} ${upTo} ${bound}`,
       `(select plan_state.plan_cands from plan_state) < ${candSize}`,

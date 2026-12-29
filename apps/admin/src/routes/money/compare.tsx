@@ -37,7 +37,7 @@ export type Pasted =
  * when the line has one (so that an amount may have a decimal comma), else by commas. `numbers` is
  * the line of the pasted text each one came from.
  */
-export function readLines(text: string): Pasted {
+export function readLines(text: string, lang: string): Pasted {
   const lines: InvoiceLine[] = [];
   const numbers: number[] = [];
   for (const [index, row] of text.split('\n').entries()) {
@@ -45,7 +45,9 @@ export function readLines(text: string): Pasted {
     const parts = row.split(/[\t;]/.test(row) ? /[\t;]/ : ',').map((part) => part.trim());
     const [tenantId = '', accountId = '', month = '', amount = '', code = ''] = parts;
     const currency = code.toUpperCase();
-    const invoicedMinor = /^[A-Z]{3}$/.test(currency) ? parseAmount(amount, currency) : null;
+    const invoicedMinor = /^[A-Z]{3}$/.test(currency)
+      ? parseAmount(amount, currency, lang)
+      : null;
     if (parts.length !== 5 || !tenantId || !accountId || !month || invoicedMinor === null) {
       return { badLine: index + 1 };
     }
@@ -68,7 +70,7 @@ export function CompareSection() {
 
   const submit = () => {
     compare.reset();
-    const pasted = readLines(text);
+    const pasted = readLines(text, i18n.language);
     if (pasted.badLine !== undefined) {
       return setProblem(t('moneyPage.compare.badLine', { line: pasted.badLine }));
     }

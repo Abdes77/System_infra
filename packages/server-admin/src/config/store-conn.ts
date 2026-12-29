@@ -7,7 +7,9 @@ import { authDb, type SqlRunner } from '@erp/db';
  * One connection for the store: the statements of an open transaction of `authDb`. The store's
  * own `begin`, `commit` and `rollback` are left to that transaction (a throw rolls it back), so
  * the audit row of the request can be written in it too. The store sends JSON as text for
- * `$n::jsonb`; the shared pool would encode a text again, so the cast goes through `text`.
+ * `$n::jsonb`. The cast through `text` is no longer needed for that: the pool takes a text as the
+ * JSON it is (`JSON_TYPES` of packages/db), so both forms store the same. It dates from when the
+ * pool encoded a text again.
  */
 export const storeConn = (tx: SqlRunner): SqlRunner => ({
   async query(text, params) {

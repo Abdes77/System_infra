@@ -1,0 +1,193 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-22T19:18:19Z",
+  "runner": "016VpDmm2L7CGB1ipcnLqRiv",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TS9BS01": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm test packages/db/test packages/api-contract/test packages/config/test packages/server/test/isolation/tables.test.ts packages/server-admin/test/restore packages/server-admin/test/export-delete"
+      ],
+      "done_at": "2026-12-22T20:38:03Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS9BS02": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-22T21:52:01Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS9BS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T22:49:48Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS9BS04": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm test packages/records/test/rollup packages/db/test/write-path packages/db/test/change-feed-read.test.ts"
+      ],
+      "done_at": "2026-12-23T00:11:34Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS9BS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T02:39:45Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS9BS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T03:35:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS9BS07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T05:21:33Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS9BS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T07:06:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS9BS09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T08:32:59Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS9BS10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T09:23:17Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS9BS11": {
+      "status": "done",
+      "attempts": 1,
+      "rescued": true,
+      "done_at": "2026-12-23T12:15:32Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS9BS12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T14:47:52Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS9BS13": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T17:09:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS9BS14": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T20:45:21Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS9BS15": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T23:17:48Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS9BS16": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-24T02:25:47Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS9BS17": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T03:12:27Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TS9BS18": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T04:49:17Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TS9BS19": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T05:00:38Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TS9BS01",
+    "TS9BS02",
+    "TS9BS03",
+    "TS9BS04",
+    "TS9BS05",
+    "TS9BS06",
+    "TS9BS07",
+    "TS9BS08",
+    "TS9BS09",
+    "TS9BS10",
+    "TS9BS11",
+    "TS9BS12",
+    "TS9BS13",
+    "TS9BS14",
+    "TS9BS15",
+    "TS9BS16",
+    "TS9BS17",
+    "TS9BS18",
+    "TS9BS19"
+  ],
+  "watchdog": "trig_01QDtfjgWZcRKucv1yNdjc1K",
+  "runner_started_at": "2026-12-22T19:18:24Z",
+  "finished_at": "2026-12-24T05:00:49Z"
+}

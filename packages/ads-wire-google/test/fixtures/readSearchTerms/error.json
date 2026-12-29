@@ -1,0 +1,53 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/reporting/zero-metrics",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Status 200 and a row without `costMicros`: unreadable, never a cost of 0 (OP20).",
+  "context": {},
+  "input": {
+    "from": "2026-12-01",
+    "to": "2026-12-21",
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00220"
+  },
+  "body": {
+    "results": [
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/111",
+          "id": "111",
+          "campaignBudget": "customers/1234567890/campaignBudgets/777",
+          "advertisingChannelType": "SEARCH"
+        },
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/222",
+          "id": "222"
+        },
+        "metrics": {
+          "clicks": "6",
+          "conversions": 1
+        },
+        "searchTermView": {
+          "resourceName": "customers/1234567890/searchTermViews/111~222~cm9vZiByZXBhaXIgbmVhciBtZQ",
+          "searchTerm": "roof repair near me"
+        }
+      }
+    ],
+    "fieldMask": "searchTermView.searchTerm,campaign.id,campaign.campaignBudget,campaign.advertisingChannelType,adGroup.id,metrics.costMicros,metrics.clicks,metrics.conversions"
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "unknown",
+      "code": "unreadable_answer",
+      "message": "The answer of Google cannot be read: costMicros is missing.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  }
+}

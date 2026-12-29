@@ -1,0 +1,83 @@
+{
+  "operation": "setTargets",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/addcampaigncriterions?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The first refused row by Index gives class and code. The other row is in force, so never a success with fewer places: outcome unknown (contract, design 14.1).",
+  "input": {
+    "campaignId": "9000000301",
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "43000001",
+          "label": "Springfield, Massachusetts, United States"
+        },
+        {
+          "kind": "radius",
+          "latitude": 42.1015,
+          "longitude": -72.5898,
+          "km": 5
+        }
+      ],
+      "excludedPlaces": [
+        {
+          "kind": "platform",
+          "id": "43000002",
+          "label": "Holyoke, Massachusetts, United States"
+        }
+      ],
+      "languages": [],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "hasPlace": false
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "CampaignCriterionIds": [null, "9000001002", null],
+      "NestedPartialErrors": [
+        {
+          "Index": 2,
+          "Code": 2822,
+          "ErrorCode": "CampaignServiceConflictWithLocationExclusion",
+          "Message": "Excluding the location would create a conflict with another location target.",
+          "Details": null,
+          "FieldPath": null,
+          "ForwardCompatibilityMap": null,
+          "Type": "BatchErrorCollection",
+          "BatchErrors": []
+        },
+        {
+          "Index": 0,
+          "Code": 1464,
+          "ErrorCode": "CampaignServiceInvalidLocationId",
+          "Message": "The location identifier is not valid.",
+          "Details": null,
+          "FieldPath": null,
+          "ForwardCompatibilityMap": null,
+          "Type": "BatchErrorCollection",
+          "BatchErrors": []
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "1464",
+      "message": "The location identifier is not valid.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  }
+}

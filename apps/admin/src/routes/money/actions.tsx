@@ -255,7 +255,7 @@ export function CorrectDialog({
   const [reason, setReason] = useState('');
   const [chosen, setChosen] = useState('');
   const currency = funds.currency ?? chosen;
-  const minor = currency ? parseAmount(amount, currency) : null;
+  const minor = currency ? parseAmount(amount, currency, i18n.language) : null;
   const length = [...reason.trim()].length;
   const valid = minor !== null && minor > 0;
   const money = valid ? formatMinor(minor, currency, i18n.language) : '';

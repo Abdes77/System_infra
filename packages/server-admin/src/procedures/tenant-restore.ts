@@ -44,11 +44,16 @@ function pathOf(code: string, idPath: string): string {
       return 'reason';
     case 'preview_required':
     case 'preview_expired':
+    case 'preview_used':
       return 'previewRunId';
     case 'subdomain_mismatch':
       return 'confirmSubdomain';
     case 'access_review_required':
       return 'confirmAccessChanges';
+    case 'deleted_review_required':
+      return 'confirmDeleted';
+    case 'keep_deleted_unknown':
+      return 'keepDeleted';
     default:
       return idPath;
   }
@@ -130,6 +135,8 @@ export const tenantRestoreStart = impl.tenantRestore.start.handler(
           confirmSubdomain: input.confirmSubdomain,
           restoreRemovedAccess: input.restoreRemovedAccess,
           confirmAccessChanges: input.confirmAccessChanges,
+          keepDeleted: input.keepDeleted,
+          confirmDeleted: input.confirmDeleted,
         },
         actorOf(context),
         { source: restoreRuntimeSource(), events: jobEventsOf },
@@ -184,18 +191,26 @@ export const tenantRestoreGet = impl.tenantRestore.get.handler(async ({ input, e
 
 // ---- list ----
 
-const CURSOR_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
+// Year 0000 passes `Date.parse`, but PostgreSQL has no such year.
+const CURSOR_TIME = /^(?!0000)\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
 
-/** The list cursor: base64url of `<created_at, UTC with microseconds>|<id>`. */
-const encodeCursor = (createdAt: string, id: string): string =>
+/**
+ * The cursor of a list ordered by a time and an id: base64url of `<time, UTC with
+ * microseconds>|<id>`. The lists of `lifecycle.ts` use it too.
+ */
+export const encodeCursor = (createdAt: string, id: string): string =>
   Buffer.from(`${createdAt}|${id}`, 'utf8').toString('base64url');
 
-function decodeCursor(cursor: string): { createdAt: string; id: string } | null {
+/** The time and id of a cursor whose id matches `idPattern`; null when it is malformed. */
+export function decodeCursor(
+  cursor: string,
+  idPattern: RegExp = UUID,
+): { createdAt: string; id: string } | null {
   if (!/^[A-Za-z0-9_-]+$/.test(cursor)) return null;
   const buffer = Buffer.from(cursor, 'base64url');
   if (buffer.toString('base64url') !== cursor) return null;
   const [createdAt, id, ...rest] = buffer.toString('utf8').split('|');
-  if (rest.length > 0 || !createdAt || !id || !UUID.test(id) || !CURSOR_TIME.test(createdAt)) {
+  if (rest.length > 0 || !createdAt || !id || !idPattern.test(id) || !CURSOR_TIME.test(createdAt)) {
     return null;
   }
   const time = Date.parse(createdAt);

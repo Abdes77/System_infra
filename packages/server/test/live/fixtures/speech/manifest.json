@@ -1,0 +1,282 @@
+[
+  {
+    "file": "common_voice_en_10057619.mp3",
+    "lang": "en",
+    "locale": "en-US",
+    "sentence": "Hey look, a flying pig!",
+    "sha256": "310fc330f58b27c555cc4382b4db0b412defc44481b93a9f787261ba884e050a"
+  },
+  {
+    "file": "common_voice_en_100620.mp3",
+    "lang": "en",
+    "locale": "en-US",
+    "sentence": "There is no lock but a golden key will open it.",
+    "sha256": "0ad3a65d25b8f530b07870a34bf6596025930a75de16786efc3ab8b8926a5447"
+  },
+  {
+    "file": "common_voice_en_100736.mp3",
+    "lang": "en",
+    "locale": "en-US",
+    "sentence": "He was excited, and at the same time uneasy: maybe the girl had already forgotten him.",
+    "sha256": "0235e5c976e245943c02c763c4c858b2d22b3a4bb32a35b2a8b9f2e1436eb216"
+  },
+  {
+    "file": "common_voice_en_1008997.mp3",
+    "lang": "en",
+    "locale": "en-US",
+    "sentence": "Let's go Hiking across France.",
+    "sha256": "f1188758b94f9434f25096acb9cc17910192c0803df3221cd603caa80325a9da"
+  },
+  {
+    "file": "common_voice_en_10091129.mp3",
+    "lang": "en",
+    "locale": "en-US",
+    "sentence": "By hook or by crook.",
+    "sha256": "c98c599726251d0efc5648d79ff283aed4cf4c2bc487f061eebf52a66a55309f"
+  },
+  {
+    "file": "common_voice_en_101045.mp3",
+    "lang": "en",
+    "locale": "en-US",
+    "sentence": "A man looks on while a child plays a game.",
+    "sha256": "d3719bcb314bcee5b717292a9010c4499f365eb29b6e37291896945511888087"
+  },
+  {
+    "file": "common_voice_en_101063.mp3",
+    "lang": "en",
+    "locale": "en-US",
+    "sentence": "doctor helping elderly patient taking blood pressure",
+    "sha256": "419b135340fd86abb0034ae7092a17833a317dea91f682f510780ad3bbc86337"
+  },
+  {
+    "file": "common_voice_en_101317.mp3",
+    "lang": "en",
+    "locale": "en-US",
+    "sentence": "It's called the principle of favorability.",
+    "sha256": "b0d04540274fd83d1108eeef7ec9e234493f0732d6928e525c0b861762b3c7db"
+  },
+  {
+    "file": "common_voice_en_10132505.mp3",
+    "lang": "en",
+    "locale": "en-US",
+    "sentence": "He grew strawberries, so you would not like it.",
+    "sha256": "58622f5b8470256250e0cc7272ff79a9d62bd43f01881e7a69cf77a0e8b07a12"
+  },
+  {
+    "file": "common_voice_en_101613.mp3",
+    "lang": "en",
+    "locale": "en-US",
+    "sentence": "Nothing personal in it.",
+    "sha256": "02c7b3abf1cd7de41aacd2edd0892ea51c7a3e1f2551022e8cdb568d2162bcb3"
+  },
+  {
+    "file": "common_voice_sv-SE_18711293.mp3",
+    "lang": "sv",
+    "locale": "sv-SE",
+    "sentence": "Jag lämnade grovjobbet åt honom.",
+    "sha256": "fd7c96414b0a5b4fdc1754877077295c5e06958049a17e6f675f076b55a1e87c"
+  },
+  {
+    "file": "common_voice_sv-SE_18711921.mp3",
+    "lang": "sv",
+    "locale": "sv-SE",
+    "sentence": "Några av era grannar är ganska stela.",
+    "sha256": "35d4a96392ebbc883f40440321324fd1076dbd0cf5a3eef727d1f00a287a72c7"
+  },
+  {
+    "file": "common_voice_sv-SE_18713027.mp3",
+    "lang": "sv",
+    "locale": "sv-SE",
+    "sentence": "Jag åker härifrån, som du bad mig att göra.",
+    "sha256": "60692d1494a1e49225809a90ff2c63855a2d24c8e3be151b9b554e6f76b736f1"
+  },
+  {
+    "file": "common_voice_sv-SE_18716986.mp3",
+    "lang": "sv",
+    "locale": "sv-SE",
+    "sentence": "Tyst med dig.",
+    "sha256": "7644d4a71d019a4b6ba962cd00bf1550803829cfb51f2882e2859e8d989b4662"
+  },
+  {
+    "file": "common_voice_sv-SE_18733513.mp3",
+    "lang": "sv",
+    "locale": "sv-SE",
+    "sentence": "Fler loggar in.",
+    "sha256": "9bf88eaf4e85edcb75926fd4969e9d572ad14046f51c5ea227451f4fc106cd8b"
+  },
+  {
+    "file": "common_voice_sv-SE_18736934.mp3",
+    "lang": "sv",
+    "locale": "sv-SE",
+    "sentence": "Det här är minsann snofsigt.",
+    "sha256": "a79c28c568d3ac723364a4b0f8c033c3a40749732ffcd8249c62f632eb1116ce"
+  },
+  {
+    "file": "common_voice_sv-SE_18742724.mp3",
+    "lang": "sv",
+    "locale": "sv-SE",
+    "sentence": "Så du laddar batteriet med vindgeneratorn?",
+    "sha256": "bb3d9165c702b8e906f0507893592a1263211272ce2fd49d67a280968925e709"
+  },
+  {
+    "file": "common_voice_sv-SE_18748654.mp3",
+    "lang": "sv",
+    "locale": "sv-SE",
+    "sentence": "Du kan komma tillbaka och få mer.",
+    "sha256": "4992db31b046e6529893f8ad587c61606f0becd97cc53d793bb76a4a81f9e2a3"
+  },
+  {
+    "file": "common_voice_sv-SE_18754018.mp3",
+    "lang": "sv",
+    "locale": "sv-SE",
+    "sentence": "Vad är oddsen på det?",
+    "sha256": "109dfcaccf509ef466c9d9c6826c7323a400c46a446afb9d28bcdfc677de3765"
+  },
+  {
+    "file": "common_voice_sv-SE_18762816.mp3",
+    "lang": "sv",
+    "locale": "sv-SE",
+    "sentence": "Kalla mig inte raring på möten.",
+    "sha256": "8c47e7034917fb60f1412d470b3982e9cb213f3950cb7303bcc2521e90507e59"
+  },
+  {
+    "file": "common_voice_de_17299388.mp3",
+    "lang": "de",
+    "locale": "de-DE",
+    "sentence": "Mückenstiche sollte man nicht aufkratzen.",
+    "sha256": "e370522ee97de6a99d60c2f79c3298098b8c7b35717297095a379c1ae55c4a1c"
+  },
+  {
+    "file": "common_voice_de_17300137.mp3",
+    "lang": "de",
+    "locale": "de-DE",
+    "sentence": "Ich habe eine neue Arbeit.",
+    "sha256": "3161df064e6341f2be346a7c42f62035ca3cd99f04c92110eee1cdc60c753647"
+  },
+  {
+    "file": "common_voice_de_17300310.mp3",
+    "lang": "de",
+    "locale": "de-DE",
+    "sentence": "War die Integration erfolgreich?",
+    "sha256": "a248566dcd55c14fdcd66ef17e237b7184849afefd7c9ca03e880e33d2564044"
+  },
+  {
+    "file": "common_voice_de_17300426.mp3",
+    "lang": "de",
+    "locale": "de-DE",
+    "sentence": "Lass uns noch Paprika in den Salat schnipseln.",
+    "sha256": "1799e10b521bc1687a791f0b7e987b3631cb5749761a6e07ce27051d9feb6c96"
+  },
+  {
+    "file": "common_voice_de_17300468.mp3",
+    "lang": "de",
+    "locale": "de-DE",
+    "sentence": "Rohkost ist für Säuglinge nicht geeignet.",
+    "sha256": "6cd736d034017d44192646ae119d3c40f2eb493ff422ab437140caa82d260d04"
+  },
+  {
+    "file": "common_voice_de_17300563.mp3",
+    "lang": "de",
+    "locale": "de-DE",
+    "sentence": "Und wie wir in der Wiederholung sehen können, war die Entscheidung des Unparteiischen auf Abseits korrekt.",
+    "sha256": "a0b174c06ed45a0624a8e9d046890c55a600fc3b63c0f9b1f4d788bd9e8eeea6"
+  },
+  {
+    "file": "common_voice_de_17300588.mp3",
+    "lang": "de",
+    "locale": "de-DE",
+    "sentence": "Mein Ehemann spricht schwäbisch.",
+    "sha256": "58044ead755928a332833d890390cb84d22f60bc1f5bb97b325a0277c402df34"
+  },
+  {
+    "file": "common_voice_de_17300606.mp3",
+    "lang": "de",
+    "locale": "de-DE",
+    "sentence": "Bei Löwenzahn wurde gezeigt, wie man aus einem Schuhkarton eine Lochkamera baut.",
+    "sha256": "7d22326b6fa779907a829fd3fe78c19c44ba3e89ca0d2e2671028877a9657e1a"
+  },
+  {
+    "file": "common_voice_de_17300635.mp3",
+    "lang": "de",
+    "locale": "de-DE",
+    "sentence": "Ihr müsst drei Disziplinen im Bereich Leichtathletik absolvieren.",
+    "sha256": "6ca63d71cf7ff5157adee30cd073e3eaf89229983b03edab2546ed22359928e9"
+  },
+  {
+    "file": "common_voice_de_17300766.mp3",
+    "lang": "de",
+    "locale": "de-DE",
+    "sentence": "Alles entfernen.",
+    "sha256": "4d99b62e50bcb74bcbc9c3c5641c2986dbddc847882a7d22d1452f20941ef6b4"
+  },
+  {
+    "file": "common_voice_ar_19060088.mp3",
+    "lang": "ar",
+    "locale": "ar-SA",
+    "sentence": "ما أطول عودك!",
+    "sha256": "4772b1abb348f7034f336465d757c1f9b632fd5854dee55e93b562e58def27f5"
+  },
+  {
+    "file": "common_voice_ar_19062370.mp3",
+    "lang": "ar",
+    "locale": "ar-SA",
+    "sentence": "وُلد الكلب منذ شهرين.",
+    "sha256": "f9d89475c8656e6d3e5d1f5a12d21b16c77b9888b061c8d88cf3d899dc53b30e"
+  },
+  {
+    "file": "common_voice_ar_19065067.mp3",
+    "lang": "ar",
+    "locale": "ar-SA",
+    "sentence": "المال لا يجلب السعادة لكن يسمح لنا ان نعيش تعاستنا برفاهية.",
+    "sha256": "3b5b567fb4f7ab6147838012804be5511bb10cecbb5ce709f0e52f0105f8c5e5"
+  },
+  {
+    "file": "common_voice_ar_19090097.mp3",
+    "lang": "ar",
+    "locale": "ar-SA",
+    "sentence": ".السرير الذي نمت عليه بالأمس لم يكن مريحاً",
+    "sha256": "c1d42a805fc6c335bc36f3ed6284a16ca9650d716415f9d02bf458a1dc056c3d"
+  },
+  {
+    "file": "common_voice_ar_19103182.mp3",
+    "lang": "ar",
+    "locale": "ar-SA",
+    "sentence": "لا يمكنك السباحة هنا.",
+    "sha256": "cc5d594cc3192a198a850e08b886622ab409236f5d044b0d82e21a2a1f4916fc"
+  },
+  {
+    "file": "common_voice_ar_19103713.mp3",
+    "lang": "ar",
+    "locale": "ar-SA",
+    "sentence": ".و أخيراً ظهر",
+    "sha256": "925be306006eab51bae2fc81574d9c9464a2d483484769a2f6e3a67e6cda682d"
+  },
+  {
+    "file": "common_voice_ar_19117936.mp3",
+    "lang": "ar",
+    "locale": "ar-SA",
+    "sentence": ".أبقِ غرفتك نظيفةً بقدر الإمكان",
+    "sha256": "7ee0bd3f644ce1401f993b7c76e4da985e0246d3daa2cb25aa168818dcaa3c56"
+  },
+  {
+    "file": "common_voice_ar_19138585.mp3",
+    "lang": "ar",
+    "locale": "ar-SA",
+    "sentence": "أيمكنني أن أتصفح دليل الهاتف ؟",
+    "sha256": "bcd7980c4a13e8b272b3e00fe0d2b29e0bea6915f725c0c3389a523fafc00dba"
+  },
+  {
+    "file": "common_voice_ar_19148677.mp3",
+    "lang": "ar",
+    "locale": "ar-SA",
+    "sentence": "ألا تشعر بالبرد ؟",
+    "sha256": "dcacc19b537dd49b8f187c832346a10265e84f79c9df827209e93b6be42d51b1"
+  },
+  {
+    "file": "common_voice_ar_19152216.mp3",
+    "lang": "ar",
+    "locale": "ar-SA",
+    "sentence": "ذهبَتْ إلى ألمانيا لتدرس الطب.",
+    "sha256": "df5de5510c3db1a738af9838e93c59427e403f12f8e0d4c10076a66ebbca5701"
+  }
+]

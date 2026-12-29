@@ -1,0 +1,42 @@
+{
+  "operation": "setEndDay",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/adgroup?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The day is in the zone of the campaign, which is the account's: sent as it is, never moved by the distance to UTC.",
+  "ctx": {
+    "timeZone": "Pacific/Auckland",
+    "now": "2027-01-05T12:30:00Z"
+  },
+  "input": {
+    "campaignId": "9000000301",
+    "adGroupIds": ["9000000401"],
+    "endDay": "2027-01-06"
+  },
+  "request": {
+    "method": "PUT",
+    "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/AdGroups",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "DeveloperToken": "{{secret:developerToken}}",
+      "Content-Type": "application/json",
+      "CustomerId": "9000000201",
+      "CustomerAccountId": "9000000101"
+    },
+    "json": {
+      "CampaignId": "9000000301",
+      "AdGroups": [
+        {
+          "Id": "9000000401",
+          "EndDate": {
+            "Day": 6,
+            "Month": 1,
+            "Year": 2027
+          }
+        }
+      ]
+    },
+    "secrets": ["oauthAccessToken", "developerToken"]
+  },
+  "account": "9000000101"
+}

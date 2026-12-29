@@ -1,0 +1,26 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/keyword_view",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Keywords with impressions only; that is Google's rule, not a condition of ours.",
+  "context": {},
+  "input": {
+    "level": "keyword",
+    "from": "2026-12-01",
+    "to": "2026-12-21",
+    "cursor": null
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "query": "SELECT ad_group.id, ad_group_criterion.criterion_id, segments.date, metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions, metrics.conversions_value FROM keyword_view WHERE segments.date BETWEEN '2026-12-01' AND '2026-12-21'"
+    },
+    "maxResponseBytes": 8388608
+  }
+}

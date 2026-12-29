@@ -6,6 +6,7 @@ import type postgres from 'postgres';
 import { localDbEnv } from '../../packages/db/src/env.ts';
 import { connect } from '../../packages/db/src/migrate.ts';
 import type { SchemaView } from '../../packages/records/src/contract.ts';
+import type { Expr, ListQuery } from '../../packages/records/src/index.ts';
 
 export const SMALL_TENANTS = 1000;
 export const RECORDS_PER_SMALL_TENANT = 200;
@@ -90,6 +91,52 @@ export function schemaOf(state: PerfState): SchemaView {
         ],
       },
     ],
+  };
+}
+
+/** The rows of the K3 list page. */
+export const K3_PAGE_SIZE = 50;
+/** How many pages on the late page of the K3 list is: it is page `K3_CURSORS + 1`. */
+export const K3_CURSORS = 20;
+
+/**
+ * The read condition of the role K3 reads as, on a single-choice field. No row has the unused
+ * option, so every row passes and the count stays the seeded count; the condition is still
+ * compiled into every query and evaluated for every row.
+ */
+export function k3ReadCondition(state: PerfState): Expr {
+  return {
+    v: 1,
+    root: {
+      op: 'ne',
+      left: { field: state.fields.category },
+      right: { value: state.unusedCategory },
+    },
+  };
+}
+
+/** The K3 list page: filtered by one status and a number range, newest date first. */
+export function k3ListQuery(state: PerfState): ListQuery {
+  const f = state.fields;
+  return {
+    typeId: state.typeId,
+    filter: {
+      v: 1,
+      root: {
+        op: 'and',
+        args: [
+          {
+            op: 'eq',
+            left: { field: f.status },
+            right: { value: state.statusOptions[0] as string },
+          },
+          { op: 'gte', left: { field: f.amount }, right: { value: 2000 } },
+          { op: 'lte', left: { field: f.amount }, right: { value: 6000 } },
+        ],
+      },
+    },
+    sort: [{ field: f.day, dir: 'desc' }],
+    limit: K3_PAGE_SIZE,
   };
 }
 
@@ -187,12 +234,12 @@ export function warmRecords(sql: postgres.Sql): Promise<WarmReading> {
 }
 
 /** The storage state of a tenant: its `storage_state` row with key `records`, else the default. */
-const LAYOUT_SQL = `select coalesce(
+export const LAYOUT_SQL = `select coalesce(
     (select s.value from tenant.storage_state s where s.tenant_id = $1::uuid and s.key = 'records'),
     (select d.value from storage.defaults d where d.key = 'records')) as value`;
 
 /** The part of a split table that holds the tenant of the transaction: `tenant_part.<table>_pNN`. */
-async function partOf(
+export async function partOf(
   tx: postgres.TransactionSql,
   table: string,
   tenantId: string,

@@ -183,7 +183,7 @@ When an action is `finish`, every step is done, blocked or skipped.
 
 1. Run `node autobuild/ab.mjs finish`. It closes the run, commits, pushes and prints the
    summary: blocked and skipped steps, steps that ended up not reviewed, live checks that
-   could not run, flaky checks, and the KPI readings.
+   could not run, flaky checks, protected files a review changed, and the KPI readings.
 2. Delete the scheduled check-in named in `still_to_do`, if there is one.
 3. If the user chose a pull request (see `docs/DECISIONS.md`), open one from the build branch
    into the default branch, titled "Autobuild: <project>", with `docs/BUILD_REPORT.md` as the

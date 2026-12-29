@@ -5,7 +5,7 @@
 // here: what it returns is what the reader may read; the real store is used by the procedure
 // and isolation suites.
 import { NotFoundError, type RecordRow, type RecordStore } from '@erp/records';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineNotificationKind } from '../../src/notifications/kinds.ts';
 import {
   pickText,
@@ -13,6 +13,12 @@ import {
   renderMany,
   renderNotification,
 } from '../../src/notifications/render.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+  vi.resetModules();
+});
 
 // Texts of the kinds of this file, added to the English catalog for this file only.
 vi.mock('../../src/notifications/locales/en.json', async (importOriginal) => {
@@ -25,6 +31,9 @@ vi.mock('../../src/notifications/locales/en.json', async (importOriginal) => {
       'rendertest.body': '{record} has {count} new lines',
       'rendertest.body.noRecord': 'A record has {count} new lines',
       'rendertest.plain.title': 'Without a record {count}',
+      'rendertest.day.title': 'Until {day}',
+      'rendertest.day.body': 'The last day is {day}.',
+      'day.unknown': 'none given',
       'rendertest.plain.title.noRecord': 'Without a record',
       'rendertest.nobody.title': 'Lines of {record}',
       'rendertest.nobody.title.noRecord': 'Lines of a record',
@@ -63,6 +72,13 @@ defineNotificationKind({
   feature: 'notifications.inbox',
   defaults: { inbox: true, email: 'off', push: false },
   titleKey: 'rendertest.plain.title',
+});
+defineNotificationKind({
+  key: 'rendertest.day',
+  feature: 'notifications.inbox',
+  defaults: { inbox: true, email: 'off', push: false },
+  titleKey: 'rendertest.day.title',
+  bodyKey: 'rendertest.day.body',
 });
 defineNotificationKind({
   key: 'rendertest.nobody',
@@ -245,6 +261,31 @@ describe('renderNotification', () => {
       names,
     );
     expect(rendered).toEqual({ title: 'Ana Actor changed a record', body: null, hasRecord: false });
+  });
+
+  it('fills {day} from the subject, only with a day, and leaves it alone in author text', async () => {
+    const { store } = readerStore();
+    const none = { typeId: null, recordId: null };
+    const until = async (subject: unknown) =>
+      renderNotification(row({ kind: 'rendertest.day', subject, ...none }), store, 'en', names);
+    expect(await until({ day: '2027-01-08' })).toEqual({
+      title: 'Until 2027-01-08',
+      body: 'The last day is 2027-01-08.',
+      hasRecord: false,
+    });
+    for (const subject of [{}, null, { day: null }, { day: 'soon {actor}' }, { day: 20270108 }]) {
+      expect((await until(subject)).body, JSON.stringify(subject)).toBe(
+        'The last day is none given.',
+      );
+    }
+    const text = { title: { en: 'On {day}' }, body: { en: 'Every {day}' } };
+    const authored = await renderNotification(
+      row({ kind: 'rendertest.author', text, subject: { day: '2027-01-08' }, ...none }),
+      store,
+      'en',
+      names,
+    );
+    expect(authored).toMatchObject({ title: 'On {day}', body: 'Every {day}' });
   });
 
   it('ignores author text on a kind without authorText', async () => {

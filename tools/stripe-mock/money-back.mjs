@@ -99,8 +99,6 @@ export function createMoneyBack(core) {
   const { fail, noSuch, only, required, integer, oneOf, merged } = core.read;
   Object.assign(state, {
     creditNotes: new Map(),
-    refunds: new Map(),
-    disputes: new Map(),
     /** What came back of a lost dispute, in the currency of the payment, by dispute id. */
     returnedOf: new Map(),
     /** What `next-refund` and `next-credit-note` asked for, by `<customer> <kind>`. */
@@ -127,7 +125,15 @@ export function createMoneyBack(core) {
   const isWithdrawn = (dispute) => total(dispute.balance_transactions, (t) => t.amount) < 0;
 
   const intentOf = (payment) => payment.payment.payment_intent;
-  const chargeOf = (payment) => intentOf(payment).replace(/^pi_/, 'ch_');
+  /** The charge of the payment as the server keeps it; before it was charged, the id it will get. */
+  const chargeOf = (payment) =>
+    [...state.charges.values()].find((charge) => charge.payment_intent === intentOf(payment))?.id ??
+    intentOf(payment).replace(/^pi_/, 'ch_');
+  /** Money of the payment that went back, or came to us again: the charge says how much is gone. */
+  function markCharge(refund, change) {
+    const charge = state.charges.get(refund.charge);
+    if (charge) core.markRefunded(charge, change);
+  }
   const customerOfPayment = (payment) => state.invoices.get(payment.invoice).customer;
   const paidPaymentOf = (invoice) => paymentsOf(invoice.id).find((p) => p.status === 'paid');
   const unrefunded = (payment) =>
@@ -224,6 +230,7 @@ export function createMoneyBack(core) {
       transfer_reversal: null,
     };
     state.refunds.set(refund.id, refund);
+    markCharge(refund, amount);
     return refund;
   }
 
@@ -264,18 +271,22 @@ export function createMoneyBack(core) {
   }
 
   /**
-   * GET /v1/refunds?payment_intent=, https://docs.stripe.com/api/refunds/list: "the most recent
+   * GET /v1/refunds?payment_intent=&charge=&created[...]=, https://docs.stripe.com/api/refunds/list: "the most recent
    * refunds appearing first".
-   * GET /v1/disputes?payment_intent=, https://docs.stripe.com/api/disputes/list (read 2026-12-22).
+   * GET /v1/disputes?payment_intent=&charge=&created[...]=, https://docs.stripe.com/api/disputes/list (read 2026-12-22).
    */
   function listOfPayment(objects, params, path, label) {
-    only(params, ['limit', 'payment_intent', 'starting_after']);
-    const intent = params.payment_intent;
-    if (intent !== undefined) paymentOrRefuse(intent);
+    only(params, ['charge', 'created', 'limit', 'payment_intent', 'starting_after']);
+    const { charge, payment_intent: intent } = params;
+    const within = core.createdWithin(params);
     const items = [...objects.values()].filter(
-      (item) => intent === undefined || item.payment_intent === intent,
+      (item) =>
+        (charge === undefined || item.charge === charge) &&
+        (intent === undefined || item.payment_intent === intent) &&
+        within(item),
     );
-    return listPage(items, params, path, label);
+    if (intent !== undefined && items.length === 0) paymentOrRefuse(intent);
+    return core.listBy(items, params, path, label, [['charge', state.charges]]);
   }
 
   function refundOf(id) {
@@ -685,6 +696,7 @@ export function createMoneyBack(core) {
       }
       refund.pending_reason = null;
       refund.status = { cancel: 'canceled', fail: 'failed', succeed: 'succeeded' }[act];
+      if (act !== 'succeed') markCharge(refund, -refund.amount);
       emit('refund.updated', refund);
       if (act === 'fail') emit('refund.failed', refund);
       return refund;
@@ -863,6 +875,8 @@ export function createMoneyBack(core) {
       };
       if (!inquiry) withdraw(dispute, payment);
       state.disputes.set(dispute.id, dispute);
+      const charge = state.charges.get(dispute.charge);
+      if (charge) charge.disputed = true;
       markRefundable(payment);
       emit('charge.dispute.created', dispute);
       if (!inquiry) emit('charge.dispute.funds_withdrawn', dispute);
@@ -956,7 +970,7 @@ export function createMoneyBack(core) {
   async function route(event) {
     const mode = state.delivery;
     if (mode === 'drop') {
-      state.events.push({ id: event.id, type: event.type, status: null, how: 'dropped' });
+      state.events.push({ id: event.id, type: event.type, status: null, event, how: 'dropped' });
       return null;
     }
     if (mode === 'hold') {

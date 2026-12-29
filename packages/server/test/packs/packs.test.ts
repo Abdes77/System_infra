@@ -14,8 +14,8 @@ import {
   ValidationError,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant } from '@erp/db/testing';
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { closeConnections, createTestTenant, purgeTenant } from '@erp/db/testing';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { inTenant } from '../../../db/test/contract/support.ts';
 import * as server from '../../src/index.ts';
 import {
@@ -46,6 +46,13 @@ import {
   usePackRegistryForTests,
 } from '../../src/packs/index.ts';
 import { useVersion, useXa } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const actor = { userId: newId(), staffId: null, requestId: 'test.packs' };
 const AREAS: readonly PackArea[] = ['invoicing', 'accounting', 'purchasing'];
@@ -630,6 +637,27 @@ describe('applyPack', () => {
     expect(calls).toHaveLength(1);
     expect(await packAudit(f.t)).toHaveLength(1);
     expect(await packEvents(f.t)).toHaveLength(1);
+  });
+
+  it('judges a new fiscal year start by the pack and by the fiscal counters, and applies beside a counter', async () => {
+    const f = await fresh();
+    const id = await entity(f, 'XA', { fiscalYearStartMonth: 4 });
+    await admin(
+      f.t,
+      `insert into tenant.record_counter_scopes (tenant_id, field_id, scope, type_id, next_value)
+       values ($1::uuid, $2::uuid, $3, $4::uuid, 2)`,
+      [f.t.tenantId, newId(), `FY2026|${id}`, newId()],
+      true,
+    );
+    await applyPack(f.ctx, { legalEntityId: id });
+    const month = (fiscalYearStartMonth: number) =>
+      refusalOf(() =>
+        updateEntity(f.ctx, { id, expectedVersion: 1, patch: { fiscalYearStartMonth } }),
+      );
+    const path = 'fiscalYearStartMonth';
+    // A month the pack allows is still locked by the counter; for another one both rules speak.
+    expect(await month(1)).toEqual(at('locked', path));
+    expect(await month(2)).toEqual([...at('locked', path), ...at('not_in_pack', path)]);
   });
 
   it('holds the fiscal year to the pack at the first apply only', async () => {

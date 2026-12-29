@@ -1,0 +1,30 @@
+{
+  "operation": "placesFile",
+  "page": "https://learn.microsoft.com/en-us/advertising/guides/geographical-location-codes?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Without CompressionType the file is not packed; the first two bytes tell. The file has no column for the country. It is read from the last part of the English name, which the page advises against (Open: places file).",
+  "input": {
+    "url": "https://example0001.blob.core.windows.net/geo/en.csv.gz?sig=example",
+    "country": null,
+    "text": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "text/csv"
+    },
+    "text": "Location Id,Bing Display Name,Location Type,Replaces,Status,AdWords Location Id\n90000001,Springfield|Massachusetts|United States,City,,Active,\n"
+  },
+  "result": {
+    "ok": true,
+    "value": [
+      {
+        "id": "90000001",
+        "label": "Springfield, Massachusetts, United States",
+        "kind": "City",
+        "country": "US"
+      }
+    ]
+  }
+}

@@ -5,7 +5,7 @@
 // switched off and a support sign-in on the same browser. Afterwards the profile holds no entry of
 // before (or no profile row exists). Each test sets back what it changed.
 import { expect, type Page, test } from '@playwright/test';
-import { type ApiSession, apiSignIn, call, signIn } from '../helpers';
+import { type ApiSession, apiSignIn, call, expectLanded, signIn } from '../helpers';
 import {
   ACME,
   configOf,
@@ -294,7 +294,7 @@ test('T13A 9: a support sign-in on the same browser wipes the copy of the user',
 
   const url = await supportLink(me.tenant.id, me.user.id);
   await page.goto(url);
-  await expect(page).toHaveURL(`http://${GALLERY}/`);
+  await expectLanded(page, GALLERY);
   const banner = page.locator('[data-slot="support-banner"]');
   await expect(banner).toBeVisible();
   await waitForEmpty(page);

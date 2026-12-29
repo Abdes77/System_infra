@@ -1,0 +1,293 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-19T03:15:44Z",
+  "runner": "016VpDmjruYTUdi6EuzSvkUN",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T21CS01": {
+      "status": "done",
+      "attempts": 3,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-19T05:23:56Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T21CS02": {
+      "status": "todo",
+      "attempts": 4,
+      "rescued": true
+    },
+    "T21CS03": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T21CS02a, which was not built"
+    },
+    "T21CS04": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T21CS02a, which was not built"
+    },
+    "T21CS05": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T21CS03, which was not built"
+    },
+    "T21CS06": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T21CS05, which was not built"
+    },
+    "T21CS07": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T21CS02a, which was not built"
+    },
+    "T21CS08": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T21CS06, which was not built"
+    },
+    "T21CS09a": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T21CS02a, which was not built"
+    },
+    "T21CS09b": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T21CS06, which was not built"
+    },
+    "T21CS09c": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T21CS09b, which was not built"
+    },
+    "T21CS10": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T21CS09b, which was not built"
+    },
+    "T21CS11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T22:00:22Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T21CS12": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T21CS10, which was not built"
+    },
+    "T21CS13": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T21CS12, which was not built"
+    },
+    "T21CS14": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T21CS09b, which was not built"
+    },
+    "T21CS15": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T21CS13, which was not built"
+    },
+    "T21CS16": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on T21CS15, which was not built"
+    },
+    "T21CS02a": {
+      "status": "blocked",
+      "attempts": 4,
+      "rescue_child": true,
+      "partial_work": "autobuild/failed/T21CS02a.patch",
+      "reason": "it failed every attempt and its one rescue. Last failure: \"pnpm verify\" timed out after 1000s. Last output:",
+      "blocked_at": "2026-12-19T08:30:40Z"
+    },
+    "T21CS02b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T23:40:40Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T21CS03a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T01:10:17Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T21CS04a": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-22T03:03:30Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T21CS05a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T03:53:50Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T21CS06a": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "T21CS07a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T10:18:20Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T21CS08a": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-22T12:30:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T21CS09d": {
+      "status": "done",
+      "attempts": 2,
+      "flaky_checks": [
+        "pnpm test packages/runtime/test/device packages/runtime/test/offline-app --reporter=default --reporter=json --outputFile.json=.tmp/verify/vitest.json"
+      ],
+      "done_at": "2026-12-22T14:57:16Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T21CS09e": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T21:16:30Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T21CS09f": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T21:54:49Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T21CS10a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T00:40:38Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T21CS12a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T02:23:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T21CS13a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T03:48:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T21CS14a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T10:50:21Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T21CS15a": {
+      "status": "done",
+      "attempts": 2,
+      "rescued": true,
+      "retried": true,
+      "flaky_checks": [
+        "pnpm kpi:k6"
+      ],
+      "done_at": "2026-12-23T12:39:58Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "T21CS16a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T12:49:55Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T21CS06b": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-22T07:49:14Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T21CS06c": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-22T09:03:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "T21CS01",
+    "T21CS02b",
+    "T21CS03a",
+    "T21CS04a",
+    "T21CS05a",
+    "T21CS06b",
+    "T21CS06c",
+    "T21CS07a",
+    "T21CS08a",
+    "T21CS09d",
+    "T21CS09e",
+    "T21CS09f",
+    "T21CS10a",
+    "T21CS11",
+    "T21CS12a",
+    "T21CS13a",
+    "T21CS14a",
+    "T21CS15a",
+    "T21CS16a"
+  ],
+  "watchdog": "trig_01AShgToWrsfnQ7SDbwqC3MK",
+  "runner_started_at": "2026-12-19T03:15:48Z",
+  "taken_over_at": "2026-12-23T10:12:13Z",
+  "finished_at": "2026-12-23T12:50:06Z"
+}

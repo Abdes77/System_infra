@@ -6,7 +6,7 @@
 // the bytes of a `raw` operation, both cleaned and neither in the call record.
 import { type Actor, commitChange, getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import {
   createTestEgress,
   type RecordedRequest,
@@ -14,11 +14,12 @@ import {
   type TestReply,
   type TestServer,
 } from '@erp/egress/testing';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import {
   boxOwner,
   type ConnectorCallInput,
+  ConnectorInputError,
   callConnector,
   defineConnector,
   getConnector,
@@ -27,6 +28,24 @@ import {
   sealSecrets,
 } from '../../src/connectors/index.ts';
 import { type SeededTenant, seedTenant } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const API = 'api.example.com';
 const SLACK = 'hooks.slack.com';
@@ -61,6 +80,28 @@ defineConnector({
       output: [],
       build: () => ({ method: 'GET', url: `https://${SLOW}/hang`, policy: { timeoutMs: 300 } }),
       read: () => ({}),
+    },
+  ],
+});
+
+// A connector of this test only: its operation refuses the answer it gets.
+defineConnector({
+  key: 'calltest_unread',
+  feature: 'connectors.http',
+  nameKey: 'connectors:calltest.name',
+  hosts: { fixed: [API] },
+  settings: [],
+  secrets: [],
+  operations: [
+    {
+      key: 'get',
+      labelKey: 'connectors:calltest.get',
+      input: [],
+      output: [],
+      build: () => ({ method: 'GET', url: `https://${API}/v1/ping` }),
+      read: () => {
+        throw new ConnectorInputError('invalid_answer', 'body');
+      },
     },
   ],
 });
@@ -159,6 +200,8 @@ let actor: Actor;
 /** What the server answers on paths that name no status. */
 let probeLocks = false;
 let lockResult: string | null = null;
+/** The `Retry-After` of the paths that name a status. */
+let retryAfter: string | null = null;
 
 /**
  * Takes an ACCESS EXCLUSIVE lock on the call and connection tables from another session. Any
@@ -233,7 +276,10 @@ async function reply(path: string, req?: RecordedRequest): Promise<TestReply> {
   if (path.startsWith('/v1/bytes/')) return bytesReply(path, req?.headers.authorization ?? '');
   if (path === '/v1/echo-basic') return echoBasic(req?.headers.authorization ?? '');
   const status = /^\/v1\/status\/(\d{3})$/.exec(path)?.[1];
-  if (status) return { status: Number(status), body: '{"error":"no"}' };
+  if (status) {
+    const headers = retryAfter === null ? {} : { 'retry-after': retryAfter };
+    return { status: Number(status), headers, body: '{"error":"no"}' };
+  }
   if (probeLocks) lockResult = await lockProbe('3s');
   return {
     status: 200,
@@ -281,6 +327,7 @@ beforeEach(() => {
   server.requests.length = 0;
   probeLocks = false;
   lockResult = null;
+  retryAfter = null;
 });
 
 interface NewConnection {
@@ -562,6 +609,67 @@ describe('callConnector: calls through the gate', () => {
     ]);
   });
 
+  it.each([
+    [429, '120', 120],
+    [503, ' 7 ', 7],
+    [429, '0.2', 1],
+    [429, '9999999', 86_400],
+    [429, 'soon', undefined],
+    [429, '-5', undefined],
+    [429, '0', undefined],
+    [429, '1e3', undefined],
+    [429, '2030', 2030],
+    // A text the language would read as a date is none.
+    [429, 'Try 2030', undefined],
+    [429, 'May 2027', undefined],
+    [429, 'Mon, 1 Jan 2035', undefined],
+    [429, 'Mon, 01 Jan 2035 00:00:00 +0200', undefined],
+    [404, '120', undefined],
+  ])('gives the wait of a %i with Retry-After %j as seconds', async (status, value, seconds) => {
+    retryAfter = value;
+    const id = await httpConnection(API);
+    const result = await call(id, { input: { method: 'GET', path: `/status/${status}` } });
+    expect(result).toMatchObject({ ok: false, code: `http_${status}` });
+    expect((result as { retryAfterSeconds?: number }).retryAfterSeconds).toBe(seconds);
+  });
+
+  it('reads a Retry-After that is a date as the time to it, a past one as none', async () => {
+    const id = await httpConnection(API);
+    const after = async (ms: number) => {
+      retryAfter = new Date(Date.now() + ms).toUTCString();
+      return call(id, { input: { method: 'GET', path: '/status/429' } });
+    };
+    const ahead = (await after(600_000)) as { retryAfterSeconds?: number };
+    expect(ahead.retryAfterSeconds).toBeGreaterThan(480);
+    expect(ahead.retryAfterSeconds).toBeLessThanOrEqual(600);
+    expect(await after(-600_000)).not.toHaveProperty('retryAfterSeconds');
+  });
+
+  it('reads the two older forms of a date too, in UTC whatever the zone of the server', async () => {
+    const id = await httpConnection(API);
+    // Friday, 25 Dec 2026 12:34:56 GMT, as `toUTCString` writes its parts.
+    const [, day, month, year, time] = new Date(Date.now() + 600_000).toUTCString().split(' ');
+    const { TZ } = process.env;
+    for (const zone of ['UTC', 'Asia/Tokyo']) {
+      process.env.TZ = zone;
+      try {
+        for (const value of [
+          `Fri ${month} ${day} ${time} ${year}`,
+          `Friday, ${day}-${month}-${year?.slice(2)} ${time} GMT`,
+        ]) {
+          retryAfter = value;
+          const result = await call(id, { input: { method: 'GET', path: '/status/429' } });
+          const { retryAfterSeconds } = result as { retryAfterSeconds?: number };
+          expect(retryAfterSeconds, `${value} in ${zone}`).toBeGreaterThan(480);
+          expect(retryAfterSeconds, `${value} in ${zone}`).toBeLessThanOrEqual(600);
+        }
+      } finally {
+        if (TZ === undefined) delete process.env.TZ;
+        else process.env.TZ = TZ;
+      }
+    }
+  });
+
   it('marks a timeout transient (the operation policy is merged)', async () => {
     const id = await addConnection({ connector: 'calltest_slow', host: SLOW });
     const res = await call(id, { operation: 'wait', input: {} });
@@ -752,6 +860,22 @@ describe('callConnector: audit and outbox', () => {
       expect(Object.keys(o.payload as object).sort()).toEqual(['callId', 'connectionId']);
     }
     expectNoPlanted({ audit, outbox });
+  });
+});
+
+describe('callConnector: an answer the operation refuses', () => {
+  it('is a failure with a code and no status, recorded once, never an exception', async () => {
+    const id = await addConnection({ connector: 'calltest_unread', host: API });
+    const res = await call(id, { operation: 'get', input: {} });
+    // No `status`: `connections.test` would take the vendor's 200 for a success.
+    expect(res).toEqual({
+      ok: false,
+      code: 'invalid_answer',
+      ms: expect.any(Number),
+      transient: false,
+    });
+    expect(server.requests).toHaveLength(1);
+    expect(await callRows(id)).toMatchObject([{ status: 200, error_code: null }]);
   });
 });
 

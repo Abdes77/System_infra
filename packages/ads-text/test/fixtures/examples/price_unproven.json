@@ -1,0 +1,561 @@
+[
+  {
+    "id": "price_unproven.plumbing.bad.01",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Drain cleaning from $49",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "price_unproven"
+  },
+  {
+    "id": "price_unproven.roofing.bad.02",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Free roof inspections",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "price_unproven"
+  },
+  {
+    "id": "price_unproven.hvac.bad.03",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Take 20% off a new furnace until the end of the month.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "price_unproven"
+  },
+  {
+    "id": "price_unproven.dental.bad.04",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Teeth whitening, half price",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "price_unproven"
+  },
+  {
+    "id": "price_unproven.gym.bad.05",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Join this week and your first month is on us.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "price_unproven",
+    "note": "\"on us\" says that it costs nothing"
+  },
+  {
+    "id": "price_unproven.coffee.bad.06",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Buy one latte and get one free on Fridays.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "price_unproven"
+  },
+  {
+    "id": "price_unproven.cleaning.bad.07",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Whole-house cleaning, only $89.",
+    "facts": {
+      "proven": ["from $89"],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "price_unproven",
+    "note": "The proven claim is \"from $89\""
+  },
+  {
+    "id": "price_unproven.law.bad.08",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "The first talk with our lawyers costs you nothing.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "price_unproven",
+    "note": "A free offer without the word free"
+  },
+  {
+    "id": "price_unproven.moving.bad.09",
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en",
+    "categories": [],
+    "field": "longHeadlines",
+    "line": "Save $100 when you book your move on a weekday this spring",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "price_unproven"
+  },
+  {
+    "id": "price_unproven.florist.bad.10",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Complimentary vase with your roses",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "price_unproven"
+  },
+  {
+    "id": "price_unproven.photography.bad.11",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Family portraits for forty-nine dollars, prints included.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "price_unproven",
+    "note": "A price in words"
+  },
+  {
+    "id": "price_unproven.flooring.bad.12",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Oak planks at wholesale prices, straight from the mill.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "price_unproven"
+  },
+  {
+    "id": "price_unproven.bakery.bad.13",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "A dozen rolls for 6 bucks.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "price_unproven",
+    "note": "A price without a currency sign"
+  },
+  {
+    "id": "price_unproven.auto_repair.bad.14",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Cambio de aceite $39",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "price_unproven"
+  },
+  {
+    "id": "price_unproven.restaurant.bad.15",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Los niños comen gratis los martes.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "price_unproven"
+  },
+  {
+    "id": "price_unproven.salon.bad.16",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Corte y peinado a mitad de precio toda la semana.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "price_unproven"
+  },
+  {
+    "id": "price_unproven.landscaping.bad.17",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Presupuesto sin costo para tu jardín. Vamos a tu casa.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "price_unproven"
+  },
+  {
+    "id": "price_unproven.optician.bad.18",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Lleva dos pares de lentes y paga solo uno.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "price_unproven"
+  },
+  {
+    "id": "price_unproven.painting.bad.19",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "15% de descuento en pintura",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "price_unproven"
+  },
+  {
+    "id": "price_unproven.plumbing.near.20",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Drain cleaning from $49",
+    "facts": {
+      "proven": ["from $49"],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The price is proven word for word"
+  },
+  {
+    "id": "price_unproven.roofing.near.21",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Free estimates on new roofs",
+    "facts": {
+      "proven": ["free estimates"],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The offer is proven, in another case"
+  },
+  {
+    "id": "price_unproven.law.near.22",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Questions about your lease? Feel free to call our office.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "An idiom, nothing is given away"
+  },
+  {
+    "id": "price_unproven.bakery.near.23",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Gluten-free bread and cakes",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"free\" says what is not in the bread"
+  },
+  {
+    "id": "price_unproven.restaurant.near.24",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "A smoke-free terrace with a view of the harbor.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"free\" says what is not in the air"
+  },
+  {
+    "id": "price_unproven.cleaning.near.25",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "We use fragrance-free soap in homes with small children.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"free\" says what is not in the soap"
+  },
+  {
+    "id": "price_unproven.flooring.near.26",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Freestanding tubs and stone floors",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"free\" stands inside freestanding"
+  },
+  {
+    "id": "price_unproven.auto_repair.near.27",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Our shop is next to the freeway, behind the gas station.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"free\" stands inside freeway"
+  },
+  {
+    "id": "price_unproven.coffee.near.28",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Sugar-free syrups for your iced coffee.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"free\" says what is not in the syrup"
+  },
+  {
+    "id": "price_unproven.hvac.near.29",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Take 20% off a new furnace. Ask us how.",
+    "facts": {
+      "proven": ["20% off a new furnace"],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The percentage is proven word for word"
+  },
+  {
+    "id": "price_unproven.auto_repair.near.30",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Cambio de aceite desde $39",
+    "facts": {
+      "proven": ["desde $39"],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The price is proven word for word"
+  },
+  {
+    "id": "price_unproven.restaurant.near.31",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Mesas al aire libre y música los viernes.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"libre\" means open air"
+  },
+  {
+    "id": "price_unproven.salon.near.32",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Hay citas libres el sábado por la mañana.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"libres\" says that times are open"
+  },
+  {
+    "id": "price_unproven.insurance.near.33",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Cotización gratis para tu auto. Ven a vernos.",
+    "facts": {
+      "proven": ["cotización gratis"],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The offer is proven, in another case"
+  },
+  {
+    "id": "price_unproven.photography.good.34",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Family portraits in our studio, in the park or in your garden.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "price_unproven.landscaping.good.35",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Vamos a tu casa y te preparamos un presupuesto.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "price_unproven.moving.good.36",
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en",
+    "categories": [],
+    "field": "longHeadlines",
+    "line": "Book your move on a weekday this spring and tell us about your stairs",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  }
+]

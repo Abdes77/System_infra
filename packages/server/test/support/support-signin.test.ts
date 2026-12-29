@@ -4,7 +4,7 @@
 // made in it is audited with both identities, and the client role cannot make such a hand-off.
 import { createHash, randomBytes } from 'node:crypto';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFakeInbox } from '../../src/adapters/email.ts';
 import { SUPPORT_SESSION_SECONDS } from '../../src/auth/index.ts';
@@ -14,6 +14,13 @@ import { answer, crmWorkspace, DEAL, NAME, PROBABILITY, STAGE } from '../procedu
 import { removeSupportStaff, supportStaffMember } from './staff-member.ts';
 
 afterAll(removeSupportStaff);
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 // Undone after the last case, so the file can share its worker with other files
 // (UNDOABLE_REASONS of vitest.config.ts).

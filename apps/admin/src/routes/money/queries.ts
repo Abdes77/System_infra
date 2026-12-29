@@ -114,9 +114,12 @@ export function percentText(bp: number): string {
   return rest === '' ? String(whole) : `${whole}.${rest}`;
 }
 
-/** An amount of 0 or more as typed, in minor units of the currency; null when it is none. */
-export function parseAmount(text: string, currency: string): number | null {
-  const minor = majorToMinor(text, currency);
+/**
+ * An amount of 0 or more as typed, in minor units of the currency; null when it is none, and when
+ * the person's language reads it a thousand times apart ("2,500" in English).
+ */
+export function parseAmount(text: string, currency: string, lang: string): number | null {
+  const minor = majorToMinor(text, currency, lang);
   return minor !== null && Number.isSafeInteger(minor) && minor >= 0 && !text.includes('-')
     ? minor
     : null;

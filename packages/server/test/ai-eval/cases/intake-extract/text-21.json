@@ -1,0 +1,10 @@
+{
+  "id": "intake.extract.text-21",
+  "task": "intake.extract",
+  "kind": "quality",
+  "document": "text-21",
+  "standIn": "expected",
+  "expect": {
+    "ended": "done"
+  }
+}

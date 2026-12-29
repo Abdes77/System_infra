@@ -1,0 +1,150 @@
+{
+  "operation": "listObjects",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/campaign?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "input": {
+    "cursor": null,
+    "kind": "campaign",
+    "parentId": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "Campaigns": [
+        {
+          "Id": "9000000301",
+          "Name": "Own",
+          "CampaignType": "Search",
+          "Status": "Active",
+          "BudgetType": "DailyBudgetStandard",
+          "DailyBudget": 12.5,
+          "BudgetId": null,
+          "TimeZone": "EasternTimeUSCanada"
+        },
+        {
+          "Id": "9000000302",
+          "Name": "Own, id 0",
+          "CampaignType": "Search",
+          "Status": "Active",
+          "BudgetType": "DailyBudgetStandard",
+          "DailyBudget": 0.29,
+          "BudgetId": "0",
+          "TimeZone": "EasternTimeUSCanada"
+        },
+        {
+          "Id": "9000000303",
+          "Name": "Shared",
+          "CampaignType": "Search",
+          "Status": "Active",
+          "BudgetType": "DailyBudgetStandard",
+          "DailyBudget": 40,
+          "BudgetId": "9000000801",
+          "TimeZone": "EasternTimeUSCanada"
+        },
+        {
+          "Id": "9000000304",
+          "Name": "Shared too",
+          "CampaignType": "Search",
+          "Status": "Paused",
+          "BudgetType": "DailyBudgetStandard",
+          "DailyBudget": 40,
+          "BudgetId": "9000000801",
+          "TimeZone": "EasternTimeUSCanada"
+        },
+        {
+          "Id": "9000000305",
+          "Name": "Accelerated",
+          "CampaignType": "Audience",
+          "Status": "Active",
+          "BudgetType": "DailyBudgetAccelerated",
+          "DailyBudget": 7,
+          "BudgetId": null,
+          "TimeZone": "EasternTimeUSCanada"
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "campaign",
+          "id": "9000000301",
+          "parentId": null,
+          "name": "Own",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": 1250,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "campaign",
+          "id": "9000000302",
+          "parentId": null,
+          "name": "Own, id 0",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": 29,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "campaign",
+          "id": "9000000303",
+          "parentId": null,
+          "name": "Shared",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": 4000,
+          "lifetimeMinor": null,
+          "sharedBudgetId": "9000000801",
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "campaign",
+          "id": "9000000304",
+          "parentId": null,
+          "name": "Shared too",
+          "status": "paused",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": 4000,
+          "lifetimeMinor": null,
+          "sharedBudgetId": "9000000801",
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "campaign",
+          "id": "9000000305",
+          "parentId": null,
+          "name": "Accelerated",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": 700,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

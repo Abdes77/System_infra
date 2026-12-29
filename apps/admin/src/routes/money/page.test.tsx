@@ -310,13 +310,16 @@ describe('money page', () => {
       Array(6).fill(null),
     );
     expect([0, 1, 50, 1234, 10000].map(percentText)).toEqual(['0', '0.01', '0.5', '12.34', '100']);
-    expect(parseAmount('0.29', 'EUR')).toBe(29);
-    expect(parseAmount('1.001', 'KWD')).toBe(1001);
-    expect(parseAmount('1.5', 'JPY')).toBeNull();
-    expect(parseAmount('-0', 'EUR')).toBeNull();
-    expect(parseAmount('99999999999999999', 'EUR')).toBeNull();
-    expect(readLines('t,a,2026-11,1,euro')).toEqual({ badLine: 1 });
-    expect(readLines('t\ta\t2026-11\t1,5\tEUR')).toMatchObject({ lines: [{ invoicedMinor: 150 }] });
+    expect(parseAmount('0.29', 'EUR', 'en')).toBe(29);
+    expect(parseAmount('1.001', 'KWD', 'en')).toBe(1001);
+    expect(parseAmount('1.5', 'JPY', 'en')).toBeNull();
+    // "2,500" is 2500 to an English reader and 2.5 to a Swedish one: refused, never guessed.
+    expect(parseAmount('2,500', 'KWD', 'en')).toBeNull();
+    expect(parseAmount('2,5', 'EUR', 'sv')).toBe(250);
+    expect(parseAmount('-0', 'EUR', 'en')).toBeNull();
+    expect(parseAmount('99999999999999999', 'EUR', 'en')).toBeNull();
+    expect(readLines('t,a,2026-11,1,euro', 'en')).toEqual({ badLine: 1 });
+    expect(readLines('t\ta\t2026-11\t1,5\tEUR', 'en')).toMatchObject({ lines: [{ invoicedMinor: 150 }] });
   });
 
   it('offers for a first correction exactly the currencies the server charges in', () => {
