@@ -16425,3 +16425,14 @@ The corrections of the payment events after their required review (R14c), decide
 - CONTRACT 2026-12-29 | file: `docs/contracts/permissions.md` | sha256: 41d8bd721de864e8a7a25752ee4d7c4bc8648f39bd19d85cdb4d4f3cca7b89d0 | merge of: e843b018375ca9961616ef4a9f3910f3e5b82e6522176a3c2669c316eb91a36d, 9e639797ebc868292c786e9d4dd8a0249cbb1c3ecb402644ce6c39a316d4a6a9
 
 - TS7B merge of main (261b64f3a, TVSP2, 29 December 2026): 25 test files of this track (regions, tenants, standby, local stack) start and end with fresh modules, as main's 500 did, and run in `node-fresh`. In a process of their own stay `registry/touch.test.ts` (writes a global), the four files of the isolation suite, `request-path.test.ts` (main's list) and the two slow ones. `vitest.config.ts` is main's, unchanged. `tools/test/count-baseline.json` is main's with the entries of the files run here put in: a whole run did not fit before the push; none of main's titles is gone.
+
+## Final build, track TIMPC
+
+- TIMPCS01: an option's key is what a row holds for it, as `labelKey`: the plan's own by its text, a stage or pipeline only the platform names by its id where the rows hold ids (`~2` after a key that is taken), so that settling can map a cell by `optionIds` also where the plan reads the column as text.
+- TIMPCS01: equal stage labels of two pipelines stay two options of the wish: `intake-setup` makes one of them and needs both outcomes to see that they differ.
+- TIMPCS01: the stage column is the choice column of the table of whose options at least four in five are stages, by id or by label (a row can hold a stage deleted since), the one with the most; never one whose platform field lists its own options and only looks like ids. Without it each pipeline with stages counts in `passedOver`.
+- TIMPCS01: an option only the platform names is left out, and counted, where an existing field has no room for it (the whole item would be left out, with the options the rows need); a new field gets 201 at most, one more than fits, so that P7 still makes it a text. At most 500 options of a wish when the platform adds to it.
+- TIMPCS01: `passedOver` also counts what the plan needs in a type or field the person does not see any more, and options of the platform without a label; nothing is lost without a number.
+- TIMPCS01: a wish over 1 MiB by itself counts in `more` and does not stop those after it: it would else keep them waiting in every round.
+- TIMPCS01: once source info is swept, the stored label is taken only where the plan's label is still the column's name, as with the platform itself, so that a name a person gave since wins; a stored wish for options only the platform had is no wish of the plan and is not taken.
+- TIMPCS01: control characters and direction marks in a label count as white space, besides what `cleanText` does.

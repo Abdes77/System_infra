@@ -12,9 +12,12 @@ import {
 import { assertEgressConfig, assertTaxProviderConfig } from '@erp/server/adapters';
 import { API_SERVER_OPTIONS } from '@erp/server/api-server';
 import { afterAnswerDone, assertSigninConfig } from '@erp/server/auth';
+import { setTemplateSetup } from '@erp/server/intake/template-setup';
 import { stopOnSignals } from '@erp/server/shutdown';
 import { warnSsoSecretsConfig } from '@erp/server/sso/secrets';
 import { serve } from '@hono/node-server';
+import crmSetup from '../../../templates/crm/intake/setup.json' with { type: 'json' };
+import crmTemplate from '../../../templates/crm/template.json' with { type: 'json' };
 
 /**
  * `GET /api/branding/colors`: the colours of the workspace's host, before anyone is signed in:
@@ -57,6 +60,9 @@ export const designDefault: RouteModule = {
     });
   },
 };
+
+// Which fields of a template hold the stage and the tags: `packages/server` reads no template itself.
+setTemplateSetup({ [crmTemplate.id]: crmSetup });
 
 export const app = createApp({ routes: [...routes, brandingColors, designDefault] });
 
