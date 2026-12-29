@@ -1097,6 +1097,7 @@ describe('part 14 K2 packs: who may reach the country packs of a workspace', () 
     const after = await written();
     expect(after.rows).toHaveLength(before.rows.length + 1);
     const accounts = after.accounts - before.accounts;
+    expect(accounts).toBeGreaterThan(0);
     expect([after.audit, after.events]).toEqual([
       before.audit + 1,
       before.events + 1 + accounts + 1,

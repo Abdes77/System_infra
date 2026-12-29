@@ -175,6 +175,8 @@ export async function installChartIn(
   const mapped = Object.values(before.accounts);
   const live = await accountsByIds(c, mapped);
   const gone = new Set(mapped.filter((id) => !live.has(id)));
+  // Each read has its own snapshot: an account a person removed between the two is free again.
+  for (const [number, { id }] of accounts) if (gone.has(id)) accounts.delete(number);
   const plan = chartPlan(
     chart,
     new Set(accounts.keys()),
