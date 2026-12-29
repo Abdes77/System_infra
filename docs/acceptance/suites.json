@@ -31,8 +31,8 @@
     "command": "pnpm test:a11y",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 356.1,
-    "at": "2026-12-29T13:11:18.884Z",
+    "seconds": 361.7,
+    "at": "2026-12-29T14:39:17.476Z",
     "counts": {
       "passed": 46,
       "failed": 0,
@@ -40,7 +40,7 @@
       "skipped": 0,
       "didNotRun": 0
     },
-    "tail": "[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c1e7-e19a-752d-b3db-c7182f4b3483\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c1e7-e19a-752d-b3db-c7182f4b3483\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c1e7-e19a-752d-b3db-c7182f4b3483\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c1e7-e19a-752d-b3db-c7182f4b3483\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c1e7-e19a-752d-b3db-c7182f4b3483\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c1e7-e19a-752d-b3db-c7182f4b3483\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c1e7-e19a-752d-b3db-c7182f4b3483\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c1e7-e19a-752d-b3db-c7182f4b3483\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c1e7-e19a-752d-b3db-c7182f4b3483\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c1e7-e19a-752d-b3db-c7182f4b3483\",\"key\":\"db.concurrent\"}\n  ✓  44 [chromium] › e2e/a11y/shell.spec.ts:267:1 › the header fits a narrow phone, with a long name and right to left (1.4s)\n  ✓  45 [chromium] › e2e/a11y/voice.spec.ts:46:1 › Voice: the switch, and removing one of my own recordings (9.2s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c1e7-e19a-752d-b3db-c7182f4b3483\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c1e7-e19a-752d-b3db-c7182f4b3483\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c1e7-e19a-752d-b3db-c7182f4b3483\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c1e7-e19a-752d-b3db-c7182f4b3483\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c1e7-e19a-752d-b3db-c7182f4b3483\",\"key\":\"db.concurrent\"}\n  ✓  46 [chromium] › e2e/a11y/inbox.spec.ts:56:1 › inbox, conversation, meetings and meeting hours (17.6s)\n\n  46 passed (5.7m)"
+    "tail": "[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c238-5a4e-7549-8d6d-2926750b5278\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c238-5a4e-7549-8d6d-2926750b5278\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c238-5a4e-7549-8d6d-2926750b5278\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c238-5a4e-7549-8d6d-2926750b5278\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c238-5a4e-7549-8d6d-2926750b5278\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c238-5a4e-7549-8d6d-2926750b5278\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c238-5a4e-7549-8d6d-2926750b5278\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c238-5a4e-7549-8d6d-2926750b5278\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c238-5a4e-7549-8d6d-2926750b5278\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c238-5a4e-7549-8d6d-2926750b5278\",\"key\":\"db.concurrent\"}\n  ✓  44 [chromium] › e2e/a11y/shell.spec.ts:267:1 › the header fits a narrow phone, with a long name and right to left (1.6s)\n  ✓  45 [chromium] › e2e/a11y/voice.spec.ts:46:1 › Voice: the switch, and removing one of my own recordings (9.8s)\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c238-5a4e-7549-8d6d-2926750b5278\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c238-5a4e-7549-8d6d-2926750b5278\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c238-5a4e-7549-8d6d-2926750b5278\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c238-5a4e-7549-8d6d-2926750b5278\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2c238-5a4e-7549-8d6d-2926750b5278\",\"key\":\"db.concurrent\"}\n  ✓  46 [chromium] › e2e/a11y/inbox.spec.ts:56:1 › inbox, conversation, meetings and meeting hours (18.5s)\n\n  46 passed (5.8m)"
   },
   {
     "id": "test:pwa",
@@ -66,8 +66,8 @@
     "command": "pnpm check:selftest",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 18.8,
-    "at": "2026-12-29T12:54:43.569Z",
+    "seconds": 19.2,
+    "at": "2026-12-29T14:16:58.060Z",
     "tail": "selftest: ai-tasks/no-evidence fails as expected\nselftest: ai-tasks/stand-in-report fails as expected\nselftest: ai-tasks/too-few-repeats fails as expected\nselftest: ai-tasks/worse-quality fails as expected\nselftest: ai-tasks/worse-safety fails as expected\nselftest: ai-catalogue/missing fails as expected\nselftest: ai-catalogue/stale fails as expected\nselftest: assistant-actions/no-rules fails as expected\nselftest: assistant-actions/reactions fails as expected\nselftest: assistant-actions/rows fails as expected\nselftest: experiments-imports/computed-path fails as expected\nselftest: experiments-imports/dynamic-import fails as expected\nselftest: experiments-imports/export-from fails as expected\nselftest: experiments-imports/handed-on fails as expected\nselftest: experiments-imports/package-name fails as expected\nselftest: experiments-imports/relative-path fails as expected\nselftest: site-script/foreign-import fails as expected\nselftest: site-script/inner-html fails as expected\nselftest: site-script/over-limit fails as expected\nselftest ok: 243 fixtures of 45 checks"
   },
   {

@@ -3193,3 +3193,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-29 | TAS5S16r | KTAS5B | sharedGet p95 20.1 ms; a copy of 12 blocks 323.3 ms | target met; SHARE_KPI=1, packages/server/test/share/time.test.ts |
 | 2026-12-29 | TAS5S16r | KAS15 | 200 shares, 500 addresses, the worker killed 5 times: 0 twice, 0 lost | target met; ERP_SLOW_TESTS=1, packages/server/test/share/kill.slow.test.ts |
 | 2026-12-29 | S083 | K4 | 0 failed of 5109; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 510 rows, 0301_record_links 640 rows; latency p50 27 ms, p95 1994 ms; queue empty after 27 s | target met; pnpm rehearse:upgrade |
+| 2026-12-29 | S083 | K4 | 0 failed of 5102; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 510 rows, 0301_record_links 640 rows; latency p50 45 ms, p95 4077 ms; queue empty after 43 s | target met; pnpm rehearse:upgrade |

@@ -4,15 +4,7 @@
   "started_at": "2026-12-23T08:18:28Z",
   "runner": "016VpDmoPPBvPK9MTTNzNiUU",
   "lean": true,
-  "current": {
-    "id": "TAS5S16r",
-    "phase": "build",
-    "attempt": 2,
-    "base": "b7ae341190329dc22f7229f11599fe9db8efdaef",
-    "issued": false,
-    "issued_at": "2026-12-29T14:11:19Z",
-    "idle": 0
-  },
+  "current": null,
   "steps": {
     "TAS5S01": {
       "status": "done",
@@ -200,8 +192,15 @@
       "review": "applied"
     },
     "TAS5S16r": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate"
+      ],
+      "done_at": "2026-12-29T16:39:01Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
     },
     "TAS5S17r": {
       "status": "todo",
@@ -339,15 +338,7 @@
     "TAS5S16r",
     "TAS5S17r"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01BiwCnf22yDAzTET8GbZL7G",
   "runner_started_at": "2026-12-23T08:18:41Z",
-  "taken_over_at": "2026-12-29T14:12:14Z",
-  "last_failure": {
-    "id": "TAS5S16r",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"pg_ctlcluster 16 main start >/dev/null 2>&1; s=$(date +%s); pnpm verify && echo \"verify: exit 0 in $(($(date +%s)-s)) s\"\" timed out after 3600s. Last output:\n…✓ |node-isolated| packages/server-admin/test/experiments/pace.test.ts (6 tests) 2388ms\n   ✓ verdicts (2)\n     ✓ a pass over several ticks judges each test once 2022ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/server/test/inbox/contract.test.ts (30 tests) 21ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/server-admin/test/credits/run.test.ts (5 tests) 461ms\n ✓ |browser| packages/runtime/test/data/people.test.tsx (13 tests) 87ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/server/test/csv/csv-reporting.test.ts (9 tests) 4598ms\n ✓ |node-isolated| packages/server-admin/test/credits/permissions.test.ts (9 tests) 749ms\n   ✓ credits: the owner (2)\n     ✓ each write that succeeds leaves one audit row with its action 328ms\n ✓ |browser| packages/intake/test/dictionary.test.ts (21 tests) 64ms\n ✓ |browser| packages/intake-files/test/attack/any.test.ts (21 tests) 945ms\n   ✓ reads at the same time (1)\n     ✓ give what each gives alone, and leave the bytes of the file as they are 747ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ✓ |node-isolated| packages/db/test/hosting/transaction.test.ts (10 tests) 1285ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />",
-    "log": "autobuild/logs/TAS5S16r.build.1.log",
-    "at": "2026-12-29T14:11:19Z"
-  }
+  "taken_over_at": "2026-12-29T14:12:14Z"
 }
