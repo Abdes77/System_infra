@@ -554,41 +554,58 @@ describe('who may record and void', () => {
     expect(await refusedPay(fresh, 1, {}, once)).toBe('FORBIDDEN');
   }, 30_000);
 
-  it.each(['paid_amount', 'open_amount', 'total', 'currency', 'kind'])(
-    'a refusal tells nothing to who may not see %s',
-    async (column) => {
-      const client = await memberOf(w, adminWithout({ invoice: [column] }));
-      const hidden = issue('documentId', 'hidden_field');
-      const id = await sale();
-      const { id: draft } = await to.draft({ legal_entity: seller, buyer_name: 'Kim' });
-      expect(await refusedPay(id, 12_501, {}, client)).toEqual(hidden);
-      expect(await refusedPay(id, -1, {}, client)).toEqual(hidden);
-      expect(await refusedPay(id, 1, { amount: { amount: 1, currency: 'EUR' } }, client)).toEqual(
-        hidden,
-      );
-      expect(await refusedPay(draft, 1, {}, client)).toEqual(hidden);
-      // What they sent themselves is still answered, and a sound payment is taken.
-      expect(await refusedPay(id, 1, { paidOn: 'x' }, client)).toEqual(
-        issue('paidOn', 'invalid_day'),
-      );
-      expect(await refusedPay(draft, 0, {}, client)).toEqual(issue('amount', 'amount_zero'));
-      const made = await pay(id, 1, {}, client);
-      if (column === 'paid_amount') {
-        const list = () => listPayments(client, { documentId: id });
-        expect(await refusedWith(id, list)).toBe('FORBIDDEN');
-        expect(await refusedVoid(made, 'x', client)).toBe('FORBIDDEN');
-      } else {
-        await voided(made, 'x', client);
-        // They may list the payment, and the list says that it is voided.
-        expect(await refusedVoid(made, 'x', client)).toEqual(issue('id', 'already_voided'));
-        // What the payments and the credits come to is of the invoice.
-        const paid = await pay(id, 12_500);
-        await credited(id, 4_000);
-        await pay(id, -5_000);
-        expect(await refusedVoid(paid, 'x', client)).toEqual(issue('id', 'hidden_field'));
-      }
-    },
-  );
+  it.each([
+    'paid_amount',
+    'open_amount',
+    'credited_amount',
+    'total',
+    'currency',
+    'kind',
+    'status',
+    'legal_entity',
+  ])('a refusal tells nothing to who may not see %s', async (column) => {
+    const client = await memberOf(w, adminWithout({ invoice: [column] }));
+    const hidden = issue('documentId', 'hidden_field');
+    const id = await sale();
+    const { id: draft } = await to.draft({ legal_entity: seller, buyer_name: 'Kim' });
+    expect(await refusedPay(id, 12_501, {}, client)).toEqual(hidden);
+    expect(await refusedPay(id, -1, {}, client)).toEqual(hidden);
+    expect(await refusedPay(id, 1, { amount: { amount: 1, currency: 'EUR' } }, client)).toEqual(
+      hidden,
+    );
+    expect(await refusedPay(draft, 1, {}, client)).toEqual(hidden);
+    // What they sent themselves is still answered, and a sound payment is taken.
+    expect(await refusedPay(id, 1, { paidOn: 'x' }, client)).toEqual(
+      issue('paidOn', 'invalid_day'),
+    );
+    expect(await refusedPay(draft, 0, {}, client)).toEqual(issue('amount', 'amount_zero'));
+    const made = await pay(id, 1, {}, client);
+    if (column === 'paid_amount') {
+      const list = () => listPayments(client, { documentId: id });
+      expect(await refusedWith(id, list)).toBe('FORBIDDEN');
+      expect(await refusedVoid(made, 'x', client)).toBe('FORBIDDEN');
+    } else {
+      await voided(made, 'x', client);
+      // They may list the payment, and the list says that it is voided.
+      expect(await refusedVoid(made, 'x', client)).toEqual(issue('id', 'already_voided'));
+      // What the payments and the credits come to is of the invoice.
+      const paid = await pay(id, 12_500);
+      await credited(id, 4_000);
+      await pay(id, -5_000);
+      expect(await refusedVoid(paid, 'x', client)).toEqual(issue('id', 'hidden_field'));
+    }
+  });
+
+  it('the repeat of a payment tells of its void only to who may list it', async () => {
+    const id = await sale();
+    const [blind, payer] = [await memberOf(w, NO_PAID), await memberOf(w, without('post'))];
+    for (const client of [blind, payer]) {
+      const sent = input(id, 1_000);
+      const first = await recordPayment(client, sent);
+      const now = await voided(first, 'geheim');
+      expect(await recordPayment(client, sent)).toEqual(client === blind ? first : now);
+    }
+  });
 
   it('a reader of the log who may not see the paid amount finds no amount there', async () => {
     const id = await sale();

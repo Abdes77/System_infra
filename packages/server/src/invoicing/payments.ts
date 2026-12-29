@@ -5,7 +5,7 @@
 //
 // ONE AT A TIME. The table knows no open amount and takes any two payments, so everything here
 // happens under the lock of the invoice (`lockDocument`), as the posting of a credit note does. The
-// lock order is that of `post.ts`: document, payment, company (`assertPeriodOpen`).
+// lock order is that of `post.ts`: document, company (`assertPeriodOpen`), then the payment's row.
 //
 // WHO. The action `pay` of the invoice's type decides, asked of the row under its lock. A refusal
 // that rests on a value of the invoice hidden from the caller says only `hidden_field`; what the
@@ -299,7 +299,8 @@ class Replay extends Error {
  * `InvoicingNotFound` for one the caller may not read, `ForbiddenError` without the action `pay`.
  * Refusals: `not_posted` and `not_payable` (a credit note: its money moves on the invoice it
  * credits) at `documentId`; `currency_mix`, `amount_zero`, `overpayment` and `refund_exceeds` at
- * `amount`; `invalid_day`, `in_future` and `period_locked` at `paidOn`.
+ * `amount`; `invalid_day`, `in_future` and `period_locked` at `paidOn`. A repeated command answers
+ * the first payment; that it was voided since is told only to who may list it.
  */
 export async function recordPayment(
   ctx: InvoicingContext,
@@ -385,7 +386,9 @@ export async function recordPayment(
     if (!(error instanceof Replay)) throw forPayer(ctx, types, 'documentId', error);
     const payment = await ctx.db.read((tx) => paymentOn(tx, error.made));
     if (payment === null) throw new Error('a command names a payment that is not there');
-    return payment;
+    // Its void and the reason stand in the list only: who may not list gets the first answer again.
+    const listed = !hides(ctx, types, ['paid_amount']);
+    return listed ? payment : { ...payment, voidedAt: null, voidReason: null };
   }
 }
 

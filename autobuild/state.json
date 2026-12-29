@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T02:54:13Z",
   "runner": "016VpDmkZGRnev3nM9EGQeC9",
   "lean": true,
-  "current": {
-    "id": "T15IS10",
-    "phase": "review",
-    "attempt": 3,
-    "base": "3c2fbfd3d0c86259e135d31051d96fe95254a78b",
-    "issued": false,
-    "issued_at": "2026-12-29T16:30:11Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T15IS05a": {
       "status": "done",
@@ -161,8 +152,12 @@
       ]
     },
     "T15IS10": {
-      "status": "todo",
-      "attempts": 3
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2026-12-29T19:17:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T15IS12": {
       "status": "todo",
@@ -246,13 +241,5 @@
   ],
   "watchdog": "trig_01S5yfpTDxTsPCtm1A34QzPb",
   "runner_started_at": "2026-12-23T02:54:16Z",
-  "taken_over_at": "2026-12-29T12:17:44Z",
-  "last_failure": {
-    "id": "T15IS10",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "The builder changed files but wrote no report at autobuild/reports/T15IS10.md.",
-    "log": null,
-    "at": "2026-12-29T16:30:11Z"
-  }
+  "taken_over_at": "2026-12-29T12:17:44Z"
 }
