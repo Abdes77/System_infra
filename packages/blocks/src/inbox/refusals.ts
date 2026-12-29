@@ -30,6 +30,7 @@ const UNSURE = ['TENANT_BUSY', 'SERVICE_UNAVAILABLE', 'TENANT_MOVING', 'QUERY_LI
 /** Codes of every call with one sentence. */
 const EVERY_CALL = [
   'RATE_LIMITED',
+  'RECORD_TYPE_MOVING',
   'QUOTA_EXCEEDED',
   'TENANT_READ_ONLY',
   'SIGNIN_REQUIRED',
