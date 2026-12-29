@@ -15,6 +15,8 @@ const unknown = (why) => ({ state: 'unknown', why });
 function git(root, args) {
   // A partial clone would fetch a missing object: no transport is allowed.
   const env = { ...process.env, GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: '' };
+  // A git hook sets these: git would then read that repository, whatever the root is.
+  for (const name of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR']) delete env[name];
   return spawnSync('git', args, { cwd: root, env, encoding: 'utf8', maxBuffer: 1 << 28 });
 }
 
@@ -38,7 +40,8 @@ function fileAt(root, commit, path) {
 }
 
 function fromMain(root, path, commitOf) {
-  if (!isRepositoryRoot(root)) return besideTheTree(root, path);
+  // `.git` is asked for too: with GIT_DIR set, git calls any folder the top of that repository.
+  if (!existsSync(join(root, '.git')) || !isRepositoryRoot(root)) return besideTheTree(root, path);
   if (git(root, ['rev-parse', '--verify', '--quiet', `${MAIN}^{commit}`]).status !== 0)
     return unknown('no ref origin/main');
   const commit = commitOf();

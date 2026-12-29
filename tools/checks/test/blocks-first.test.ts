@@ -534,7 +534,7 @@ describe('blocks-first: only down, compared with main', () => {
     const added = later('c', { added: 'TUI02' });
     allow([...two, added], { route: 3 });
     expect(passes()).toContain('route 3');
-    // Renamed, moved to another kind, or no longer staying: each is a new line.
+    // Renamed, or moved to another kind: each is a new line.
     allow([later('a'), later('z')], { route: 2 });
     expect(failures()).toEqual([expect.stringContaining('"route client /z" is a new line')]);
     allow([{ ...later('b'), kind: 'panel' }, later('a')], { route: 1, panel: 1 });
@@ -548,6 +548,47 @@ describe('blocks-first: only down, compared with main', () => {
     expect(line).toMatch(/"route client \/c" is a new line .* "stays": true with its reason$/);
     expect(ceiling).toContain('the ceiling of route is 3, above the 2 of main');
     expect(more).toEqual([]);
+  });
+
+  it('lets a line change its track, and refuses one that no longer stays', () => {
+    repository();
+    allow([later('a'), { ...later('b'), track: 'TBLK7' }], { route: 2 });
+    passes();
+    allow([later('a'), stays('b')], { route: 1 });
+    commit('one stays');
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    allow(two, { route: 2 });
+    expect(failures()).toEqual([
+      expect.stringContaining('"route client /b" is a new line'),
+      expect.stringContaining('the ceiling of route is 2, above the 1 of main'),
+    ]);
+  });
+
+  it('never reads the main of the repository a root sits in, also inside a git hook', () => {
+    repository();
+    const top = root;
+    root = join(top, 'fixture');
+    try {
+      put(
+        'packages/config/src/feature-keys.ts',
+        "export const FEATURE_KEYS = ['calendar.view'];\n",
+      );
+      allow([...two, later('c')], { route: 3 });
+      expect(passes()).toContain(
+        "not compared with main (the root is not a repository's top folder)",
+      );
+      // Its own `main/` is main's version, and a hook's GIT_DIR does not change that.
+      put(`main/${ALLOW}`, JSON.stringify({ ceiling: { ...NONE, route: 1 }, lines: [later('a')] }));
+      allow(two, { route: 2 });
+      const r = spawnSync('node', [script, root], {
+        encoding: 'utf8',
+        env: { ...env, GIT_DIR: join(top, '.git') },
+      });
+      expect(r.stderr).toContain('the ceiling of route is 2, above the 1 of main');
+      expect(r.status).toBe(1);
+    } finally {
+      root = top;
+    }
   });
 
   it('compares with the main it holds, and warns when the newest has fewer', () => {
@@ -607,5 +648,10 @@ describe('blocks-first: only down, compared with main', () => {
     git('update-ref', 'refs/remotes/origin/main', 'HEAD');
     allow(two, { route: 2 });
     expect(passes()).toContain('not compared with main (the file there is not JSON)');
+    put(ALLOW, '{ "lines": [] }');
+    commit('without its ceiling');
+    git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+    allow(two, { route: 2 });
+    expect(passes()).toContain('(the file there has no "lines" and "ceiling")');
   });
 });
