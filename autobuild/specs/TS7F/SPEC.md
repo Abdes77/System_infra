@@ -98,3 +98,20 @@ not see the work. No step builds on Fable. Each step leaves `pnpm verify` green.
 | TS7FS06 | Documents | docs | The added lines of Q31.85 | sonnet, medium | sonnet, medium | Q31.85 |
 
 Order: TS7FS01, then TS7FS02 and TS7FS03 (independent), TS7FS04, TS7FS05, TS7FS06.
+
+## Added on 29 December 2026 (TS7B is in main; finding TS7B-F4)
+
+TS7B refuses what this track builds, so that nothing is lost without a word: `tenants.delete`, `tenants.export` and
+their runners, `tenantRestore.*` answer `other_region` for a tenant of another region, and the automatic deletion takes
+none. The track closes TS7B-F4 as a whole; the text of the finding holds the details. Beside Q31.80 to Q31.85:
+
+- **Q31.86** Restore of one tenant (`tenantRestore.*`) for a tenant of another region.
+- **Q31.87** The archive of the audit log older than 13 months (`archiveRuns`) and the retained copies go to the ops store
+  of the tenant's region.
+- **Q31.88** The address of a closed or deleted workspace leaves its region's hosting project
+  (`hostingFor(region).remove`), and a new workspace of the same name in `eu` takes the name off the other regions'
+  projects first.
+- **Q31.89** The two low points of the sixth security review of TS7B
+  (`autobuild/archive/TS7B/reports/TS7B-security-review-6.md`, F1 and F2): a closed workspace of another region ends
+  settling its payments, and `jobs:rebuild --staff` has a time limit for a database of another region that stays silent.
+- At the end the refusals `other_region` go, and `TS7B-F4` leaves `OPENING_WAITS_FOR` in `tools/regions/set.mjs`.
