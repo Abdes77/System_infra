@@ -18,7 +18,7 @@ import {
   startOffline,
 } from '../../src/offline-app/binding.ts';
 import '../device/fake-idb.ts';
-import { idle, watchCrypto } from '../tabs-fakes.ts';
+import { FakeChannel, FakeLocks, idle, watchCrypto } from '../tabs-fakes.ts';
 
 watchCrypto();
 
@@ -46,6 +46,9 @@ let session: { userId: string; since: number };
 let wants: 'fresh' | 'second-factor' | null;
 /** `me.get` is refused too, as the server does for a session without its second factor. */
 let meRefused: boolean;
+/** Called when the server took a change; and what its answer to a change waits for. */
+let onTaken: (() => void) | null;
+let answersAfter: Promise<void> | null;
 /** The `records.create` calls that reached the server, and those it took. */
 let tried: string[];
 let taken: { id: string; commandId: string }[];
@@ -70,8 +73,10 @@ const refusal = (reason: string) =>
 function api(): OfflineApi {
   const create = async (input: { id: string; commandId: string }) => {
     tried.push(input.id);
+    await answersAfter;
     if (wants) throw refusal(wants);
     taken.push({ id: input.id, commandId: input.commandId });
+    onTaken?.();
     return { id: input.id, typeId: TYPE, version: 1, values: {}, createdBy: session.userId };
   };
   return {
@@ -199,6 +204,8 @@ beforeEach(async () => {
   session = { userId: A.userId, since: Date.now() - 60 * 60_000 };
   wants = null;
   meRefused = false;
+  onTaken = null;
+  answersAfter = null;
   tried = [];
   taken = [];
   meAsked = 0;
@@ -346,5 +353,132 @@ describe('a queued change refused for the sign-in', () => {
     session = { ...session, since: session.since + 60_000 };
     await endRest(async () => true);
     await allSent(ids);
+  });
+
+  // The server refuses every call of a session without its second factor, `me.get` too: here the
+  // question before the second send is the first to hear it (review).
+  it('the session loses its second factor in the middle of a run: the rest waits, asked once', async () => {
+    const ids = await threeWaiting();
+    onTaken = () => {
+      onTaken = null;
+      vi.setSystemTime(Date.now() + SESSION_FRESH_MS);
+      wants = 'second-factor';
+      meRefused = true;
+    };
+    set('online');
+    await until(() => onSignin.mock.calls.length > 0, 'asked');
+    await quiet();
+    await disturb();
+    expect(tried).toEqual(['r1']);
+    expect(onSignin.mock.calls).toEqual([['second-factor']]);
+    expect([onAuth.mock.calls, onRefused.mock.calls]).toEqual([[], []]);
+    expect(await stored()).toMatchObject([
+      { recordId: 'r2', commandId: ids[1], state: 'pending', attempts: 0 },
+      { recordId: 'r3', commandId: ids[2], state: 'pending', problem: null },
+    ]);
+    expect((await stored())[0]?.problem).toMatchObject({
+      code: 'SIGNIN_REQUIRED',
+      reason: 'second-factor',
+    });
+    signsIn();
+    await allSent(ids);
+    expect(tried).toEqual(['r1', 'r2', 'r3']);
+  });
+
+  it('a refusal that comes while the tab rests asks nobody; the change is sent after the rest', async () => {
+    const ids = await threeWaiting();
+    wants = 'fresh';
+    let answer = () => {};
+    answersAfter = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    set('online');
+    await until(() => tried.length > 0, 'the first change was tried');
+    // Another tab begins a sign-in before the answer is there: it is of the sign-in before.
+    beginRest();
+    answersAfter = null;
+    answer();
+    await quiet();
+    const asked = meAsked;
+    await disturb();
+    expect(onSignin).not.toHaveBeenCalled();
+    expect([meAsked, tried]).toEqual([asked, ['r1']]);
+    expect(await states_()).toEqual(WAITING);
+    wants = null;
+    session = { ...session, since: session.since + 60_000 };
+    await endRest(async () => true);
+    await allSent(ids);
+    expect(onSignin).not.toHaveBeenCalled();
+  });
+
+  // The window opens in the tab that sends. The person may sign in again in another one, and only
+  // that tab's page reads `me` then (review).
+  it('a sign-in heard in a tab that does not send: the sender is told, and all are sent once', async () => {
+    const locks = new FakeLocks();
+    const asked = { a: vi.fn(), b: vi.fn() };
+    const open = async (id: 'a' | 'b') => {
+      const client = new QueryClient();
+      client.setQueryData(ME_KEY, { tenant: { id: A.tenantId }, user: { id: A.userId } });
+      locks.current = id;
+      return startOffline({
+        api: api(),
+        client: () => client,
+        connection: connection(),
+        profile: A,
+        offlineKey: key,
+        locks,
+        channel: new FakeChannel('erp.offline.ten:user-a'),
+        onAuth,
+        onRefresh,
+        onRefused,
+        onSignin: asked[id],
+      });
+    };
+    /** The messages between the tabs arrive, and what they lead to is done. */
+    const told = async () => {
+      for (let i = 0; i < 20; i += 1) {
+        await vi.advanceTimersByTimeAsync(5);
+        await quiet();
+      }
+    };
+    binding = await open('a');
+    await told();
+    const other = await open('b');
+    try {
+      await told();
+      vi.setSystemTime(Date.now() + SESSION_FRESH_MS);
+      set('offline');
+      for (const id of ['r1', 'r2', 'r3']) {
+        const submitted = other.writes?.submit(change(id));
+        await told();
+        expect(await submitted).toMatchObject({ kind: 'queued' });
+      }
+      const ids = (await stored()).map((item) => item.commandId);
+      wants = 'fresh';
+      set('online');
+      await told();
+      // The tab that sends asks, once; the other one reads why the change waits.
+      expect([asked.a.mock.calls, asked.b.mock.calls]).toEqual([[['fresh']], []]);
+      expect(other.queue.items()[0]).toMatchObject({ problem: { code: 'SIGNIN_REQUIRED' } });
+      // Its page reads `me` with the sign-in that was refused: nothing is tried.
+      other.sawRights(1);
+      await told();
+      expect(tried).toEqual(['r1']);
+      // The person signs in there, and that page alone reads `me` anew.
+      wants = null;
+      session = { ...session, since: session.since + 60_000 };
+      other.sawRights(1);
+      await told();
+      await allSent(ids);
+      expect(tried).toEqual(['r1', 'r1', 'r2', 'r3']);
+      expect([asked.a.mock.calls.length, asked.b.mock.calls.length]).toEqual([1, 0]);
+      // Nothing waits any more: the page's next reading tells nobody.
+      const before = meAsked;
+      other.sawRights(1);
+      await told();
+      expect(meAsked).toBe(before);
+    } finally {
+      await other.stop();
+    }
   });
 });

@@ -87,8 +87,8 @@ export interface OfflineQueue {
   /** Removes an item; `TypeError` while it is `sending`. */
   discard(seq: number): Promise<void>;
   /**
-   * Sends a `refused` or `old` item again (attempts kept); answers it. `TypeError` for another
-   * state.
+   * Sends a `refused` or `old` item again (attempts kept), or a `pending` one that waits for a
+   * sign-in (problem `SIGNIN_REQUIRED`); answers it. `TypeError` for any other item.
    */
   retry(seq: number): Promise<QueueItem>;
   /** `attention`: items in `conflict`, `refused` or `old`; `waiting`: every other item. */

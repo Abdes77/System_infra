@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T18:25:42Z",
   "runner": "016VpDmnFsUEMx5GCniGwUhX",
   "lean": true,
-  "current": {
-    "id": "TUI01S14b",
-    "phase": "review",
-    "attempt": 2,
-    "base": "8d93ac845ca257927199531d5f962a87e13416e0",
-    "issued": false,
-    "issued_at": "2026-12-29T22:07:36Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI01S10": {
       "status": "done",
@@ -64,8 +55,12 @@
       "review": "applied"
     },
     "TUI01S14b": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-29T23:18:59Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "TUI01S15": {
       "status": "todo",
@@ -121,12 +116,5 @@
   "runner_started_at": "2026-12-25T19:30:23Z",
   "push_failures": 0,
   "taken_over_at": "2026-12-29T12:21:53Z",
-  "last_failure": {
-    "id": "TUI01S14b",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: autobuild/plan.json; autobuild/steps/TUI01B-DESIGN.md; autobuild/steps/TUI01S14c.md, autobuild/steps/tui01-checks.mjs (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit d0e9b38d993336250d4801facd9c8e98b826d2bc (git show d0e9b38d993336250d4801facd9c8e98b826d2bc:<file>). Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-29T22:07:36Z"
-  }
+  "reason": "S14c goes into the plan between two steps"
 }

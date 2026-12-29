@@ -25,7 +25,8 @@
 // stays `pending` in its place, the app is asked once to have the person sign in (`onSignin`), and
 // nothing is wiped. The sending goes on when `me.get` names this profile with a newer sign-in, or,
 // where the second factor was missing, answers at all (setting it up keeps the sign-in's time). No
-// timer tries the refused sign-in again; "send again" does, once.
+// timer tries the refused sign-in again; "send again" does, once. The person may sign in again in a
+// tab that does not send: when its page reads `me` it tells the writer, which asks `me.get` itself.
 //
 // An answer about the whole workspace is none about the change. From a network the workspace does not
 // allow (`NETWORK_NOT_ALLOWED`) the sending stops until `me.get` answers again; while its database is
@@ -439,6 +440,12 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
     wanted.asked = true;
     safely(() => options.onSignin?.(reason));
   }
+
+  /** A change in the queue was refused for the sign-in and waits: every tab reads that. */
+  const waitsForSignin = (): boolean =>
+    queue
+      .items()
+      .some((item) => item.state === 'pending' && item.problem?.code === 'SIGNIN_REQUIRED');
 
   /** The session is the queue's user in its tenant, and no staff member's support session. */
   const isProfile = (me: Me): boolean =>
@@ -1349,6 +1356,8 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
       void fresh.sawRights(permissionsVersion, false);
       // The app read its `me` anew: perhaps after the sign-in the queue waits for.
       if (wanted) void confirm();
+      // Another tab sends, and its page need not read `me` now: it is told, and asks itself.
+      else if (!ready && !stopped && waitsForSignin()) post({ kind: 'kick' });
     },
     stop,
   };
