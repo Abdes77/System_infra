@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T21:04:00Z",
   "runner": "016VpDmotXeQhLi7VVwur6Sx",
   "lean": false,
-  "current": {
-    "id": "TUI05S27",
-    "phase": "review",
-    "attempt": 1,
-    "base": "a76c76ee8146659eb8a79b261553f24c130b9575",
-    "issued": false,
-    "issued_at": "2026-12-29T16:56:44Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI05S00": {
       "status": "done",
@@ -260,8 +251,12 @@
       "review": "applied"
     },
     "TUI05S27": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T17:29:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUI05S29": {
       "status": "todo",
