@@ -174,7 +174,7 @@ the run of a started workflow left open there for TUI04.
 | --- | --- | --- | --- |
 | KU16a | Writes per decision | 0 before a press; 1 for a double press and for two tabs; 0 after dismiss, expiry, delete | `packages/blocks/test/chat/decide.test.tsx`, `e2e/ai-actions.spec.ts` (reads the record's version), `ai:actions` |
 | KU16b | Browser time of the track | at most 60 s of wall time with one worker, all specs together | `tui16-checks.mjs seconds`; a row in `docs/KPI_LOG.md` |
-| KU16c | First load | code at most 334 kB (331.7 kB at the start, built on 24 December), nothing of the chat's code in it; the growth of `en.json` stated | `tui16-checks.mjs shell`; `gzip -9c en.json` |
+| KU16c | First load | code at most 346 kB (main alone 344.25 kB on 29 December; before that merge 334 over 331.7), nothing of the chat's code in it; the growth of `en.json` stated | `tui16-checks.mjs shell`; `gzip -9c en.json` |
 | KU16d | Hostile text and hidden fields | 100 % of section 5; 0 requests to another host | `packages/blocks/test/chat/hostile.test.tsx`, both browser specs |
 | KU16e | Accessibility | 0 serious or critical findings in every state of the a11y spec, `en` and `ar-XB`, 1440 and 390 px | `pnpm test:a11y` |
 | KU16f | Reads | one per table; the list and an opened conversation one each; 0 calls on any page without the chat | `packages/blocks/test/chat/parts.test.tsx`, `apps/client/test/chat.test.tsx` |

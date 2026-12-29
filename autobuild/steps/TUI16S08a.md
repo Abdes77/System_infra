@@ -24,6 +24,11 @@ tool's `timeout` set to 3600000 (it takes 20 to 35 minutes; the default of 30 mi
 more, and say what you saw. Never raise a limit, never skip or loosen a test. Stop every server you started. **Reviewer:** changed no
 code: do not run the full verify; changed code: run it once and write the same line into the review report.
 
+**State on 29 December 2026.** The step is built already; do not build it again. Its work is `autobuild/handoff/TUI16/TUI16S08a.patch` (with the first report of it inside, `autobuild/reports/TUI16S08a.md`). Main has been merged since, up to `5067f0a71`: that merge is the commit "TUI16: merge main 5067f0a71".
+Builder: apply the patch with `git apply --exclude=docs/DECISIONS.md` (it fits; add its lines of `docs/DECISIONS.md` by hand at the end of that file), read it against this brief, run the checks and one full `pnpm verify`, and bring the report up to date. Two tests of "TUI02-F1" in `packages/server/test/procedures/builder-portal-roles.test.ts` ran over their time under load on 25 December;
+main may have repaired it: red again, name it, change neither the test nor a limit. The panel of the "Ask" button (`apps/client/src/views/ask-panel.tsx`, new in main) draws the same block: "nothing of the chat is left for the next person" holds for it too. Delete `TUI16S08a.patch` when all is green.
+Reviewer: the step's own changes are the last commit (`git show HEAD`), not the long difference from the base, which holds the merge of main.
+
 **Where it comes from.** S07's review repaired the first fault for a chart in an answer only (`drawnRows` in `chat/parts/chart-figures.ts`); the
 chart block still hands minor units to the drawing. The chain session gave this repair to this track on 25 December 2026. Main is merged
 (`1a94b9df1`), with the converted totals of track TUI06 in the chart block (`convertMoney`, `ConvertGate`, `splitConverted`).
@@ -68,7 +73,7 @@ green at once, show that it can fail (for example without the new drawing of the
 - `chart-units.test.tsx` holds tests titled "two decimals", "no decimals", "three decimals", "a converted total", "a count stays as it is"; the first of them and "three decimals" were red before the repair, as the report says.
 - `pnpm test packages/blocks/test/chat packages/blocks/test/figures packages/blocks/test/money` passes with `figures.test.tsx` and `converted.test.tsx` unchanged.
 - A test titled "nothing of the chat is left for the next person" passes; the report names its file.
-- `node autobuild/steps/tui16-checks.mjs shell 334 chat-block conversation-list answer-chart` passes.
+- `node autobuild/steps/tui16-checks.mjs shell 346 chat-block conversation-list answer-chart` passes.
 
 ## Out of scope
 

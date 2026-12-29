@@ -78,3 +78,8 @@ block, named for what it does, with settings for what differs, offered in the bu
 today, with one line in the step's report: `NOT FROM BLOCKS: the screen: the reason`. A module's settings are declared in
 `@erp/settings-registry` (`docs/HOWTO.md`). Nothing already built is built again. The briefs of S09 to S11 were written before this order: they
 extend the existing chat block, and each builder and reviewer must be told points (a) to (d); add them to the briefs before S09 starts.
+
+## Continued by chain A, 29 December 2026 (branch `claude/final-build-tui16-e-a`)
+
+This part wins over the older ones. The pause is over (board order 995). Main 5067f0a71 is merged (b7cdf0287, 4d39b01d1). S08b is in the plan (18 steps), the blocks-first rule is in the briefs of S09 to S14,
+the first-load target is 346 kB. The entry of the chat is a shell entry of `packages/server/src/procedures/ai.ts`. S08a: its brief says how its patch is applied. Reports go to the chain session of chain A (`@parent`).
