@@ -11,7 +11,7 @@ import {
   type TenantWriteTx,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
 import { registerServerJobs } from '@erp/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -57,6 +57,19 @@ import {
   setStatus,
   stubStores,
 } from './delete-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const seams = vi.hoisted(() => ({ reads: new Map<string, number>(), down: new Set<string>() }));
 vi.mock('@erp/db', async (importOriginal) => {

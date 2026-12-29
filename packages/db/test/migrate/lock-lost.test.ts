@@ -2,11 +2,19 @@
 // one without an error, and the advisory lock is gone. The driver is wrapped, so a case names the
 // statement after which the session ends; the run goes on once the driver has seen it.
 import type postgres from 'postgres';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import type { OnlineStep } from '../../src/contract.ts';
 import { LockLostError, migrate } from '../../src/migrate.ts';
 import { runOnline } from '../../src/online.ts';
+import { closeConnections } from '../../src/testing.ts';
 import { cutHolder, dbEnv, ownDatabase, scratch } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 ownDatabase();
 

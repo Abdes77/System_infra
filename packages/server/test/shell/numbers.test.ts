@@ -1,10 +1,19 @@
 // The small numbers of `me.shell`, through `me.get` itself: the registry answers its own entries
 // and those of the test (no entry of the product has a number yet).
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { KnownCounts, ShellEntry } from '../../src/shell/registry.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { crmWorkspace, type RoleName, type Workspace } from '../procedures/support.ts';
 import { entry, freshApp, keysOf, meOf } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const extra = vi.hoisted(() => ({ entries: [] as ShellEntry[] }));
 vi.mock('../../src/shell/registry.ts', async (importActual) => {

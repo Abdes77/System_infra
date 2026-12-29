@@ -21,8 +21,8 @@ import {
 } from '@erp/config/server';
 import { commitChange, getTenantDb, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { tenantDatabases, withConn } from '@erp/db/testing';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, tenantDatabases, withConn } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
 import {
   configUse,
@@ -41,6 +41,13 @@ import { seedTenant, testApp } from '../../src/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { answer, crmWorkspace, DEAL } from '../procedures/support.ts';
 import { addCalendlyConnection } from '../schedule/calendly-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const actor = { userId: null, staffId: null, requestId: 'connection-uses-test' };
 const unique = (p: string) => `${p}${Math.random().toString(36).slice(2, 8)}`;

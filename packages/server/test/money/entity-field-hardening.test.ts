@@ -11,10 +11,10 @@
 import type { ConfigObject } from '@erp/config';
 import type { TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { setUserRoles } from '@erp/permissions/server';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { registerServerJobs } from '../../src/jobs/index.ts';
 import { runtimeReader } from '../../src/middleware/tenant-state.ts';
 import { testApp } from '../../src/testing.ts';
@@ -32,6 +32,13 @@ import {
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const DESCRIPTION = objectOf('field', 'description', DEAL).id;
 /**

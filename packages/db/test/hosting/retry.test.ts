@@ -18,8 +18,16 @@ import {
 } from '../../src/contract.ts';
 import { type Env, loadDbEnv } from '../../src/env.ts';
 import { endTenantPools, tenantDbFor } from '../../src/tenant-db.ts';
+import { closeConnections } from '../../src/testing.ts';
 import { commitChange } from '../../src/write-path.ts';
 import { createMultiTenant, type MultiTenant, multiEnv } from '../multi.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const lookups = vi.hoisted(() => ({ n: 0 }));
 

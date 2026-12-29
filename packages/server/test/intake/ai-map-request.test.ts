@@ -1,5 +1,7 @@
 // The request for the model that maps a file (TIMPAS02, Q40.61): what it may hold at each setting,
 // that nothing of the file leaves its block, its size, and what is asked, asked later or never.
+
+import { closeConnections } from '@erp/db/testing';
 import {
   type ColumnKind,
   type ColumnProfile,
@@ -30,6 +32,13 @@ import {
   type ToAsk,
 } from '../../src/intake/ai-map-request.ts';
 import { settleTypes } from '../../src/intake/ai-map-types.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 // ---- building the input
 

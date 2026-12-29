@@ -5,15 +5,22 @@
 // writes nothing. The rules themselves are tested with the module (packs.test.ts).
 import { FIXTURE_PACKS, fixtureRegistry } from '@erp/country-packs/testing';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { ensureDefaultEntity } from '@erp/records/entities';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEntity } from '../../src/money/entities.ts';
 import { usePackAppliersForTests, usePackRegistryForTests } from '../../src/packs/index.ts';
 import { testApp } from '../../src/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { answer, crmWorkspace, type Member, type Workspace } from '../procedures/support.ts';
 import { type Applied, type Refusal, type Status, useVersion, useXa } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const seedActor = { userId: null, staffId: null, requestId: 'test.packs.procedures' };
 const V0 = FIXTURE_PACKS.xa.version;

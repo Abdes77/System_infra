@@ -6,6 +6,7 @@
 import type { Actor, TenantDb } from '@erp/db';
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import type { Egress, EgressRequest, EgressResponse } from '@erp/egress';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
@@ -19,6 +20,14 @@ import {
 import { tokenRequest } from '../../src/connectors/oauth/flow.ts';
 import { type SeededTenant, seedTenant } from '../../src/testing.ts';
 import { defineFakeOAuthConnector } from './oauth-fake.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const HOST = 'id.clientsecret.example.test';
 const FEATURES = ['connectors.core', 'connectors.oauth'];

@@ -886,7 +886,6 @@
       "unavailable": "This chart is not available.",
       "loadFailed": "The chart could not be loaded.",
       "noData": "No data to show.",
-      "unnamed": "Unnamed ({{number}})",
       "settings": {
         "typeId": "Record type",
         "filter": "Filter",
@@ -900,7 +899,8 @@
         "kind": "Chart kind",
         "convertMoney": "Convert amounts to the base currency",
         "viewId": "Saved view"
-      }
+      },
+      "unnamed": "Unnamed ({{number}})"
     },
     "calendar": {
       "settings": {
@@ -1177,6 +1177,42 @@
         }
       }
     },
+    "share": {
+      "error": {
+        "screen": {
+          "share_preview": "A screen cannot be shared from a preview. Leave the preview first.",
+          "too_large": "The screen is too large to share.",
+          "shape": "The screen holds characters that cannot be kept, so it cannot be shared.",
+          "share_day": "You have shared as many screens as one person can share in a day. Try again tomorrow.",
+          "block": "A part of the screen cannot be shared.",
+          "slots": "Parts of the screen are in a place they cannot be in.",
+          "settings": "The settings of a part of the screen are not valid.",
+          "filter": "A filter of the screen is not valid.",
+          "field_type": "A field of the screen cannot be used in this way.",
+          "not_available": "The screen uses something that is not available to you."
+        },
+        "kind": {
+          "invalid": "A copy can only be sent by email.",
+          "share_no_export": "A copy cannot be made of this screen here. You can share a link instead.",
+          "share_unavailable": "Copies cannot be made at the moment. You can share a link instead."
+        },
+        "emails": {
+          "required": "Enter at least one email address.",
+          "invalid": "This email address is not valid.",
+          "not_allowed": "Email addresses can only be given when the screen is sent by email."
+        },
+        "note": {
+          "not_allowed": "A note can only be added when the screen is sent by email."
+        },
+        "timeZone": {
+          "invalid": "The time zone is not valid."
+        },
+        "commandId": {
+          "invalid_format": "The request is not valid.",
+          "key_reused": "This request was already used for something else. Try again."
+        }
+      }
+    },
     "computed": {
       "afterSave": "Calculated after saving",
       "error": "This value could not be calculated.",
@@ -1376,7 +1412,6 @@
     "backToEditor": "Back to the editor",
     "loading": "Loading the draft…",
     "loadFailed": "The draft could not be loaded.",
-    "draftMoved": "The draft was changed meanwhile. What you had typed there and was not saved yet is gone.",
     "saving": "Saving…",
     "stateOpen": "Unpublished changes",
     "stateClean": "No unpublished changes",
@@ -1473,12 +1508,12 @@
         "button": "Button",
         "chat": "Chat",
         "calendar": "Calendar",
-        "timeline": "Timeline",
         "inboxLeads": "Inbox: leads",
         "inboxConversation": "Inbox: conversation",
         "meetings": "Meetings",
         "module_panels": "Record panels",
-        "datasource.table": "Table of outside data"
+        "datasource.table": "Table of outside data",
+        "timeline": "Timeline"
       },
       "limit": "A page holds at most {{nodes}} blocks, {{depth}} levels deep.",
       "visual": {
@@ -1590,8 +1625,8 @@
         "editShort": "Change",
         "remove": "Remove field {{name}}",
         "confirmRemove": "Remove the field {{name}}? Values already saved are kept but no longer shown.",
-        "gone": "The field {{name}} was removed in the meantime. Your changes to it were not saved.",
-        "add": "Add a field"
+        "add": "Add a field",
+        "gone": "The field {{name}} was removed in the meantime. Your changes to it were not saved."
       },
       "option": {
         "label": "Label of option {{n}}",
@@ -1837,6 +1872,7 @@
       "unreadable": "The image could not be read.",
       "uploadFailed": "The upload failed and nothing was changed. {{detail}}"
     },
+    "draftMoved": "The draft was changed meanwhile. What you had typed there and was not saved yet is gone.",
     "assist": {
       "open": "Describe it",
       "title": "Describe what you want",
@@ -2085,7 +2121,19 @@
       "waitingForPayment": "Waiting for the payment to be confirmed…",
       "settingUp": "Your workspace is being set up. This takes a few seconds…",
       "statusFailed": "We could not check your signup. Go back and try again.",
-      "backToSignup": "Back to signup"
+      "backToSignup": "Back to signup",
+      "region": {
+        "title": "Where your data is stored",
+        "hint": "This cannot be changed here later.",
+        "closed": "New workspaces cannot be created in this region."
+      }
+    },
+    "regions": {
+      "name": {
+        "eu": "European Union",
+        "na": "North America",
+        "ca": "Canada"
+      }
     },
     "readOnly": {
       "title": "This workspace is read-only",
@@ -4623,80 +4671,6 @@
       "group": "{{group}}: {{amounts}}"
     }
   },
-  "views": {
-    "title": "Views",
-    "intro": "A view is a saved filter, sort and set of columns. Blocks on your pages can use it.",
-    "none": "There are no views yet.",
-    "choose": "Choose a view, or create a new one.",
-    "new": "New view",
-    "create": "Create view",
-    "save": "Save",
-    "cancel": "Cancel",
-    "remove": "Remove",
-    "name": "Name",
-    "key": "Short key",
-    "keyHint": "It is chosen once and cannot be changed later.",
-    "type": "Record type",
-    "typeFixed": "The record type of a view cannot be changed.",
-    "columns": "Columns",
-    "columnsHint": "Without columns, each block shows its own.",
-    "filter": "Filter",
-    "sort": "Sort",
-    "sortField": "Field",
-    "sortDir": "Direction",
-    "notIndexed": "With many records, filtering, sorting and grouping work only on fields marked as indexed. Not marked: {{fields}}.",
-    "unsaved": "Not saved yet",
-    "saved": "Saved",
-    "confirmLeave": "The changes to this view are not saved. Leave them?",
-    "confirmRemove": "Remove the view {{name}}?",
-    "confirmRemoveUsed_one": "{{name}} is used on {{count}} page: {{pages}}. Its blocks will say that the view is not available. Remove it?",
-    "confirmRemoveUsed_other": "{{name}} is used on {{count}} pages: {{pages}}. Their blocks will say that the view is not available. Remove it?",
-    "issue": {
-      "name": "Give the view a name.",
-      "key": "The short key needs a letter first, then letters, digits or underscores.",
-      "keyTaken": "This short key is already used.",
-      "type": "Choose a record type.",
-      "field": "Choose a field.",
-      "missing_ref": "A field of this view no longer exists.",
-      "missing_role": "A role of this view no longer exists.",
-      "invalid_condition": "The filter does not fit the fields.",
-      "field_of_other_type": "A field belongs to another record type.",
-      "measure_needs_number": "Sum and average need a number or money field.",
-      "not_groupable": "Records cannot be grouped by this field in this way.",
-      "not_sortable": "Records cannot be sorted by this field.",
-      "group_without_measure": "A grouping needs at least one measure.",
-      "other": "This part of the view is not valid."
-    },
-    "groupBy": "Group by",
-    "thenBy": "Then by",
-    "period": "Period",
-    "measures": "Measures",
-    "measureFn": "Measure",
-    "measureField": "Field",
-    "count": "Number of records",
-    "roles": "Only for these roles",
-    "rolesHint": "No role chosen: everyone who may see its fields gets the view.",
-    "preview": {
-      "title": "Preview",
-      "loading": "Loading the preview…",
-      "waiting": "The preview follows when the view is valid.",
-      "none": "There is no preview here.",
-      "type": "The record type is not published yet, or you may not read it.",
-      "field": "The view names a field that is not published yet or that you may not see.",
-      "pageParam": "A page parameter is empty in this preview.",
-      "totals": "Totals",
-      "moreGroups": "Only the first {{count}} groups are shown.",
-      "failed": "The preview could not be loaded.",
-      "refused": {
-        "fieldNotReady": "A calculated field is still being calculated. Try again shortly.",
-        "unknownField": "The view uses a field that cannot be filtered, sorted or grouped, such as one calculated when it is read.",
-        "filter": "The filter is too large or does not fit the fields.",
-        "queryLimit": "There are too many records for this view. Mark a field of the filter as indexed.",
-        "forbidden": "You may not read these records.",
-        "other": "The records could not be loaded."
-      }
-    }
-  },
   "assistant": {
     "actions": {
       "records": {
@@ -5055,7 +5029,10 @@
         "remove": "Delete a scheduled import"
       },
       "screens": {
-        "check": "Check a screen"
+        "check": "Check a screen",
+        "share": "Share a screen",
+        "sharedList": "List the screens you shared",
+        "sharedRevoke": "Take back a shared screen"
       },
       "webhooks": {
         "events": "List the events of outgoing webhooks",
@@ -5324,7 +5301,12 @@
       "areaLedger": "general ledger",
       "areaAll": "all areas",
       "periodCloses": "Nothing dated up to that day can be posted in this area any more",
-      "periodOpens": "This lock no longer stops what is dated after that day"
+      "periodOpens": "This lock no longer stops what is dated after that day",
+      "share": "Shared screen",
+      "screen": "Screen",
+      "to": "Shared by",
+      "emails": "Email addresses",
+      "createdAt": "Created"
     },
     "statement": {
       "create": "To be created: {{what}}.",
@@ -6497,6 +6479,181 @@
       "formatOption": {
         "json": "JSON",
         "csv": "CSV"
+      }
+    }
+  },
+  "sharing": {
+    "page": {
+      "loading": "Loading the shared screen…",
+      "by": "Shared by {{name}}",
+      "byColleague": "Shared by a colleague",
+      "mine": "You shared this screen",
+      "until": "Can be opened until {{date}}",
+      "removed_one": "{{count}} part of this screen is not shown to you.",
+      "removed_other": "{{count}} parts of this screen are not shown to you.",
+      "nothing": "Nothing on this screen can be shown to you.",
+      "refused": "This shared screen cannot be opened.",
+      "refusedHelp": "It may have been taken back or have expired, or the address is not complete.",
+      "failed": "The shared screen could not be loaded."
+    },
+    "form": {
+      "share": "Share",
+      "heading": "Share this screen",
+      "what": "What do you want to share?",
+      "link": "Live link",
+      "linkHelp": "Only people of this workspace can open it. Each sees what they may see. They see your name and the title you give it here. The texts written on the screen are not in it, nor any part filtered by a number, an amount, a typed text or a chosen person; a date in a filter stays. It works for 90 days, and you can take it back.",
+      "copy": "Fixed copy (PDF)",
+      "copyHelp": "A PDF with the figures of the moment it is made, of what you may export, and the texts of the screen. Amounts stand in their own currencies, not converted. Anybody you send it to can read it. It cannot be called back once it is sent.",
+      "how": "How do you want to share it?",
+      "toLink": "Get the address",
+      "toEmail": "Send by email",
+      "emails": "Email addresses",
+      "emailsHint": "Up to {{max}}, one a line or separated by commas or semicolons.",
+      "emailsLeft_one": "You can add {{count}} more address.",
+      "emailsLeft_other": "You can add {{count}} more addresses.",
+      "emailsMany": "Enter at most {{emails}} addresses.",
+      "addressLong": "This address is too long: at most {{address}} characters.",
+      "title": "Title",
+      "titleHint": "At most {{max}} characters. If you leave it empty, \"Shared screen\" stands there.",
+      "titleLong": "The title is too long: at most {{title}} characters.",
+      "note": "Note",
+      "noteHint": "Stands in the mail. At most {{max}} characters.",
+      "noteLong": "The note is too long: at most {{note}} characters.",
+      "sending": "Sharing…",
+      "failed": "This screen could not be shared.",
+      "unknown": "It is not known whether this was shared.",
+      "unknownAgain": "Press Share again without changing anything: nothing is sent twice.",
+      "unknownChanged": "Something has changed since. If you press Share now, it may be shared a second time.",
+      "unknownLook": "Or look at what you have shared first.",
+      "ready": "The link is ready. It works for 90 days.",
+      "address": "Address of the shared screen",
+      "copyAddress": "Copy",
+      "copied": "Copied",
+      "notCopied": "Could not copy. The address is selected: copy it by hand.",
+      "mailing": "The mails are being sent.",
+      "ownShares": "What you have shared"
+    },
+    "own": {
+      "title": "What you have shared",
+      "help": "Everything you shared, and whether its mails went out. You can take a share back here.",
+      "loading": "Loading what you have shared…",
+      "empty": "You have not shared anything yet. To share a screen, press Share beside it.",
+      "private": "Shares are private to the person who made them.",
+      "link": "Link",
+      "copy": "Copy",
+      "when": "Shared {{date}}",
+      "until": "Can be opened until {{date}}",
+      "copyUntil": "Expires {{date}}",
+      "addresses": "Addresses",
+      "state": {
+        "open": "Open",
+        "sending": "Sending",
+        "sent": "Sent",
+        "partly_sent": "Partly sent",
+        "not_sent": "Not sent",
+        "rights_changed": "Stopped, because your rights or the set-up of the workspace changed",
+        "taken_back": "Taken back",
+        "expired": "Expired"
+      },
+      "unconfirmed": "Not confirmed for every address",
+      "recipient": {
+        "waiting": "Waiting",
+        "sent": "Sent",
+        "not_sent": "Not sent",
+        "unconfirmed": "Not confirmed"
+      },
+      "copyAddress": "Copy address",
+      "copyAddressNamed": "Copy address of “{{title}}”",
+      "open": "Open",
+      "openNamed": "Open “{{title}}”",
+      "takeBack": "Take back",
+      "takeBackNamed": "Take back “{{title}}”",
+      "confirmTitle": "Take back this share?",
+      "confirmLink": "From now on nobody can open it, also those who have the mail. Mails not yet begun are not sent.",
+      "confirmCopy": "A copy that went out cannot be called back. Mails not yet begun are not sent.",
+      "taking": "Taking back…",
+      "done": "Taken back.",
+      "mailsOut_one": "{{count}} mail had gone out or was going out already.",
+      "mailsOut_other": "{{count}} mails had gone out or were going out already.",
+      "unsure": "For some addresses it is not known whether the mail went out.",
+      "gone": "This share is no longer there.",
+      "failedLink": "It is not certain that this share was taken back. It may still work.",
+      "failedCopy": "It is not certain that this was taken back. Mails not yet sent may still go out.",
+      "more": "Show more",
+      "moreFailed": "More could not be loaded."
+    }
+  },
+  "views": {
+    "title": "Views",
+    "intro": "A view is a saved filter, sort and set of columns. Blocks on your pages can use it.",
+    "none": "There are no views yet.",
+    "choose": "Choose a view, or create a new one.",
+    "new": "New view",
+    "create": "Create view",
+    "save": "Save",
+    "cancel": "Cancel",
+    "remove": "Remove",
+    "name": "Name",
+    "key": "Short key",
+    "keyHint": "It is chosen once and cannot be changed later.",
+    "type": "Record type",
+    "typeFixed": "The record type of a view cannot be changed.",
+    "columns": "Columns",
+    "columnsHint": "Without columns, each block shows its own.",
+    "filter": "Filter",
+    "sort": "Sort",
+    "sortField": "Field",
+    "sortDir": "Direction",
+    "notIndexed": "With many records, filtering, sorting and grouping work only on fields marked as indexed. Not marked: {{fields}}.",
+    "unsaved": "Not saved yet",
+    "saved": "Saved",
+    "confirmLeave": "The changes to this view are not saved. Leave them?",
+    "confirmRemove": "Remove the view {{name}}?",
+    "confirmRemoveUsed_one": "{{name}} is used on {{count}} page: {{pages}}. Its blocks will say that the view is not available. Remove it?",
+    "confirmRemoveUsed_other": "{{name}} is used on {{count}} pages: {{pages}}. Their blocks will say that the view is not available. Remove it?",
+    "issue": {
+      "name": "Give the view a name.",
+      "key": "The short key needs a letter first, then letters, digits or underscores.",
+      "keyTaken": "This short key is already used.",
+      "type": "Choose a record type.",
+      "field": "Choose a field.",
+      "missing_ref": "A field of this view no longer exists.",
+      "missing_role": "A role of this view no longer exists.",
+      "invalid_condition": "The filter does not fit the fields.",
+      "field_of_other_type": "A field belongs to another record type.",
+      "measure_needs_number": "Sum and average need a number or money field.",
+      "not_groupable": "Records cannot be grouped by this field in this way.",
+      "not_sortable": "Records cannot be sorted by this field.",
+      "group_without_measure": "A grouping needs at least one measure.",
+      "other": "This part of the view is not valid."
+    },
+    "groupBy": "Group by",
+    "thenBy": "Then by",
+    "period": "Period",
+    "measures": "Measures",
+    "measureFn": "Measure",
+    "measureField": "Field",
+    "count": "Number of records",
+    "roles": "Only for these roles",
+    "rolesHint": "No role chosen: everyone who may see its fields gets the view.",
+    "preview": {
+      "title": "Preview",
+      "loading": "Loading the preview…",
+      "waiting": "The preview follows when the view is valid.",
+      "none": "There is no preview here.",
+      "type": "The record type is not published yet, or you may not read it.",
+      "field": "The view names a field that is not published yet or that you may not see.",
+      "pageParam": "A page parameter is empty in this preview.",
+      "totals": "Totals",
+      "moreGroups": "Only the first {{count}} groups are shown.",
+      "failed": "The preview could not be loaded.",
+      "refused": {
+        "fieldNotReady": "A calculated field is still being calculated. Try again shortly.",
+        "unknownField": "The view uses a field that cannot be filtered, sorted or grouped, such as one calculated when it is read.",
+        "filter": "The filter is too large or does not fit the fields.",
+        "queryLimit": "There are too many records for this view. Mark a field of the filter as indexed.",
+        "forbidden": "You may not read these records.",
+        "other": "The records could not be loaded."
       }
     }
   }

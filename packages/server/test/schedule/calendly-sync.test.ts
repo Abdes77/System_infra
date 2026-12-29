@@ -6,9 +6,10 @@
 import { commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { jobByName, jobEvent, registeredSchedules } from '@erp/jobs';
+import { configureJobs, jobByName, jobEvent, registeredSchedules } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { registerServerJobs } from '../../src/index.ts';
 import {
   calendlyCallbackUrl,
@@ -30,6 +31,12 @@ import {
   startCalendlyFake,
 } from './calendly-support.ts';
 import { actor, asMigrator, type ScheduleTenant } from './support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  configureJobs({});
+  setEgressForTests(null);
+});
 
 let fake: CalendlyFake;
 const tenants: string[] = [];

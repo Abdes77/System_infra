@@ -58,6 +58,16 @@ export {
 } from './limits.ts';
 export { lockedModules, type ModuleLock } from './locked-modules.ts';
 export {
+  type AnswerBlock,
+  type AnswerInline,
+  type Inline,
+  isSafeHref,
+  type MarkdownBlock,
+  type MarkdownOptions,
+  parseInline,
+  parseMarkdown,
+} from './markdown.ts';
+export {
   applyPatch,
   diffBody,
   isObjectPatch,

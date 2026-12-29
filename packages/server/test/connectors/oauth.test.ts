@@ -15,7 +15,7 @@ import { format } from 'node:util';
 import { resetLoaderCaches } from '@erp/config/server';
 import { type Actor, type JsonObject, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { EgressError } from '@erp/egress';
 import { setUserRoles } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -41,6 +41,14 @@ import { testApp } from '../../src/testing.ts';
 import { answer, crmWorkspace, ROLE_IDS, type Workspace } from '../procedures/support.ts';
 import { formsOf, foundIn, type Needle } from './needles.ts';
 import { defineFakeOAuthConnector, type FakeVendor, startFakeVendor } from './oauth-fake.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllGlobals();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const VENDOR_HOST = 'id.toaus05.example.test';
 const def = defineFakeOAuthConnector({ key: 'toaus05_code', host: VENDOR_HOST, flow: 'code' });
