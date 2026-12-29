@@ -444,6 +444,12 @@ describe('the baseline of a revenue goal', () => {
   };
   const ask = () => baselineOf(KIND.key, 'pro', { now: NOW, goal: GOAL });
   const emptyYear = async () => {
+    // What another file left of that time may have its events, which hold on to their signup.
+    await sql(
+      `delete from platform.funnel_events where signup_id in
+         (select id from platform.signups where created_at < '1993-01-01')`,
+      [],
+    );
     for (const [table, column] of [
       ['signups', 'created_at'],
       ['revenue_entries', 'paid_at'],
