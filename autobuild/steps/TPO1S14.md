@@ -8,7 +8,7 @@ A sign-in started on the page of the channels ends there, whatever happened on t
 
 - autobuild/SPEC.md Q58.112; docs/design/part-58.md 7.3 "Way back"
 - packages/server/src/connectors/oauth/{start,callback,state}.ts; packages/server/src/routes/oauth-callback.ts, all
-- packages/server/test/connectors/oauth-golden.test.ts lines 140 to 160 and 640 to 690; packages/server/test/procedures/connections-oauth.test.ts lines 280 to 305; packages/server/test/isolation/oauth.test.ts (the attacks already pinned)
+- packages/server/test/connectors/oauth-golden.test.ts lines 148 to 168 and 648 to 698; packages/server/test/procedures/connections-oauth.test.ts lines 294 to 319; packages/server/test/isolation/oauth.test.ts (the attacks already pinned)
 
 ## Owns
 
@@ -48,12 +48,11 @@ Every row also has `cache-control: no-store`, `referrer-policy: no-referrer`, an
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. The gate does not run the full verify (`autobuild/CHAIN_C.md`, difference 8). You run it once, when your work and your lines in `docs/DECISIONS.md` are complete, with the machine to itself, **in parts**: the whole took 111 minutes here with two test workers (6,673 s), and a background command lasts 120 at most, so **expect it to be cut off once**; that is no failure.
-  `mkdir -p .tmp; node autobuild/steps/tpo1-verify.mjs TPO1S14 >> .tmp/verify-TPO1S14.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S14.log`, as a background command with a timeout of 7,200,000 ms. It is the gate GitHub runs: typecheck, lint, check, and every test file once, in eight shards. Wait with foreground commands of under ten minutes: `timeout 590 sh -c 'while pgrep -f "[t]po1-verify.mjs TPO1S14" >/dev/null; do sleep 10; done'; tail -3 .tmp/verify-TPO1S14.log`.
-  **Only a run that was cut off goes on** (time limit, restart, signal): nothing runs any more and the log does not end with an `exit` line, or ends with `exit 143`. Start the same command again: it goes on with the missing parts, and repeats nothing that is green. **A red part makes the whole run red**: repair, then all parts again, never one part until it is green. A change of a file or a package begins anew too. Only at `exit 0`, copy its last line, which begins with `Verify: exit 0, in parts`, into `autobuild/reports/TPO1S14.md`, alone on its line.
-- **When your prompt says that the full verify is shared** (with TPO1S10 and TPO1S01b; `autobuild/RUN.md`, "One full verify for a group"), do not run it. Run the commands this step's gate has, and the tests of every package you touched, and write in the place of its line `Verify: shared, not run by the builder`. The track session runs it once on the commit that holds the whole group, after the reviews, and puts the line in. The reviewer then starts none either. Without that sentence in your prompt you run it yourself, as above.
+- First `pg_ctlcluster 16 main start`. **You never run the full verify and never wait for one**, whatever `autobuild/RULES.md` says: the track session runs it for the group (`autobuild/RUN.md`, "One full verify for a group") and puts its line in.
+  Run the commands this step's gate has and the tests of every package you touched, and write in the place of that line, alone on its line, `Verify: shared, not run by the builder`.
+- A new test file that mocks, stubs, spies, sets an environment variable or changes module state starts and ends with the undo block of `packages/server/test/connectors/social-connectors.test.ts`; `pnpm test tools/test/vitest-projects.test.ts` proves it. The count baseline is the session's.
 - While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
-- A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, and is of a known kind (order 591), is named in the report; then the **whole** run is started again, once, by the same command with `--again "<test file>: <why>"` behind the step's name. Red once more: it is not green, and the step is not done. Known:
+- A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, and is of a known kind (order 591), is named in the report, for the session's run. Known:
   `packages/server/test/limits/import-start.test.ts` on a fresh `erp_test` (run `pnpm test tools/seed/platform.test.ts` once before). No limit is raised, no test loosened,
   skipped, dropped or retried. Leave no process running.
 - You may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S14: <choice and why>`.
@@ -63,9 +62,7 @@ Every row also has `cache-control: no-store`, `referrer-policy: no-referrer`, an
 ## For the reviewer
 
 - You have not seen the work. Read the diff against this brief. For what the whole-branch review (TPO1S18, Fable) should look at again, write one line each: `For Fable: …`. This changes the sign-in. Try to make the finish go to an address of your choice, through the state, the box, the host and the query. Look for an outcome that is sent back and is not in the table.
-- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes about 111 minutes here). If you changed something, run this step's commands and the tests of the packages you
-  touched, and write one line into `autobuild/reports/TPO1S14.review.md`: the last line of a full run in parts (`node autobuild/steps/tpo1-verify.mjs TPO1S14.review`, by the builder's rules), else `Verify: not run, <the commands you ran>`. A full run only when you changed
-  `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
+- **You do not run the full verify either.** If you changed something, run this step's commands and the tests of the packages you touched, and write one line into `autobuild/reports/TPO1S14.review.md`: `Verify: not run, <the commands you ran>`.
 - List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
 
 ## Done when
@@ -73,6 +70,16 @@ Every row also has `cache-control: no-store`, `referrer-policy: no-referrer`, an
 - every row of the table passes
 - the existing tests of the two hops, the golden test and `connections-oauth.test.ts` pass unedited
 - a state made by the old release finishes, and the old reader of the box ignores the new member
+
+## After the merge of main 4117a9995
+
+The step is built: `autobuild/handoff/TPO1/group-1.patch`, by `git am --3way --keep-cr`. The route and docs/ARCHITECTURE.md go in as they are; three files conflict. `main`'s code stands whole, the patch goes into it:
+
+- **docs/DECISIONS.md**: `main`'s lines stay; the patch's three go to the end, under `## Final build, track TPO1`.
+- **start.ts**: a state has a second sealed box now, the member `connection` with an owner of its own (connection, connector, hosts). `back` goes into the first one, beside `verifier`, `userId` and `host`, and into nothing else.
+- **callback.ts**: `finishState` takes `main`'s steps in their order, `openStateTarget`, `targetFits`, `...signInTarget(connection, def)` and the catch of `OAuthHostChangedError` included; the outer function adds the page alone. `oauthForward` stays `main`'s: it reads nothing of a tenant that another region serves.
+- **oauth-return.test.ts**: the undo block, and more rows of "after it", all to the same page with `oauth_state_invalid`, the state spent: the connection has another connector by now; the second box does not open or is another state's (both without an exchange); the connection becomes another one during the exchange (one exchange, no token stored). And one of hop 1: for a tenant of another region the forward address holds no page and no key.
+- The report's commands and counts are read again. `oauth_states_box_check` still holds the whole box to 2,048 bytes: `post_channels` beside both boxes fits, which a flow through `startOAuthFlow` shows.
 
 ## Out of scope
 

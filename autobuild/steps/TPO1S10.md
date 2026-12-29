@@ -8,7 +8,7 @@ nothing is sent. Staff set the ceiling of costs.
 ## Read
 
 - docs/design/part-58.md section 10 (row "Off without a deployment"), 14.3 screen 8; autobuild/SPEC.md Q58.109, Q58.110; 5800, 5806 (TPO1S04), 5804 (TPO1S04b: the text of `post_cost_begin` whole) and packages/db/test/post-costs-lock.ts; `post_switch` in packages/db/src/platform-api.ts
-- packages/server-admin/src/procedures/experiments.ts lines 550 to 612 (`switchScope`, `experimentsSwitch`: the model) and packages/db/migrations/platform/4302_experiments_staff_permissions.sql
+- packages/server-admin/src/procedures/experiments.ts lines 550 to 605 (`switchScope`, `experimentsSwitch`: the model) and packages/db/migrations/platform/4302_experiments_staff_permissions.sql
 - packages/db/src/logs.ts around line 134 (an answer with an age); packages/server/src/experiments/open.ts around line 172 (what **not** to copy)
 - docs/HOWTO.md: "Add a staff permission"; packages/api-contract-admin/src/roles.ts, contract.ts (search `experiments`); packages/server-admin/src/audit.ts (`READ_ONLY_PROCEDURES`)
 
@@ -17,7 +17,7 @@ nothing is sent. Staff set the ceiling of costs.
 - packages/server/src/posts/switches.ts; packages/server/test/posts/switches.test.ts
 - packages/api-contract-admin/src/posts.ts, one line in contract.ts, roles.ts; packages/server-admin/src/procedures/posts.ts and its lines in procedures/index.ts, audit.ts; packages/db/migrations/platform/5807_posts_staff_permissions.sql
 - `packages/db/test/platform/staff-roles.test.ts` and `tools/seed/platform.test.ts`: `posts.read` and `posts.manage` join `OWNER_BY_DEFINITION` at its end (no migration writes them into the owner's row). In the first file the case that replays the files after 1200 runs 5807 too, last (names `support` lacks: one more; its version 6 becomes 7), and 5807 gets a `describe` of its own in the form of the one for 3310 there: `support` gets the name once, a second run changes nothing, an edit of `support` is kept, `owner` and a role of staff's own stay as they are; one case in packages/server-admin/test/trials/lock-order.test.ts
-- packages/api-contract-admin/test/contract.test.ts: the group `posts` (in the title of its case and in the list) and `posts.read` of `support` join its lists; in `STAFF_PERMISSIONS` the two names stand before `advertising.read`, because the test pins the last three
+- packages/api-contract-admin/test/contract.test.ts: the group `posts` (in the title of its case and in the list) and `posts.read` of `support` join its lists; in `STAFF_PERMISSIONS` the two names stand before `advertising.read`, because the test pins the last four, `payments.refunds` among them
 - packages/server-admin/test/posts/{switch,costs}.test.ts; rows in test/staff-roles/matrix.test.ts, test/gate/gate.test.ts, test/overrides/no-record-data.test.ts, test/coverage.test.ts (`posts.manage` joins the permissions `support` lacks) and the texts of the permissions in every locale
 - These tests share the whole test database: `costs.test.ts` holds the lock of `packages/db/test/post-costs-lock.ts` while it sets a ceiling; `posts.switch` for `all` and `network:*` is tested in a transaction that is rolled back, with the seam of `packages/server-admin/test/experiments/procedures.test.ts` ('switches everything off and on again'); its audit writer is replaced there, since it would wait for that transaction. The tests that call every procedure with an input made from its schema (coverage, gate, matrix, no-record-data) run what is valid: none of them may store a switch or a ceiling, so give the two writing procedures an input they refuse there, as `REFUSED_SETTINGS` of `test/record-type-moves/inputs.ts` does
 
@@ -56,12 +56,11 @@ nothing is sent. Staff set the ceiling of costs.
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. The gate does not run the full verify (`autobuild/CHAIN_C.md`, difference 8). You run it once, when your work and your lines in `docs/DECISIONS.md` are complete, with the machine to itself, **in parts**: the whole took 111 minutes here with two test workers (6,673 s), and a background command lasts 120 at most, so **expect it to be cut off once**; that is no failure.
-  `mkdir -p .tmp; node autobuild/steps/tpo1-verify.mjs TPO1S10 >> .tmp/verify-TPO1S10.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S10.log`, as a background command with a timeout of 7,200,000 ms. It is the gate GitHub runs: typecheck, lint, check, and every test file once, in eight shards. Wait with foreground commands of under ten minutes: `timeout 590 sh -c 'while pgrep -f "[t]po1-verify.mjs TPO1S10" >/dev/null; do sleep 10; done'; tail -3 .tmp/verify-TPO1S10.log`.
-  **Only a run that was cut off goes on** (time limit, restart, signal): nothing runs any more and the log does not end with an `exit` line, or ends with `exit 143`. Start the same command again: it goes on with the missing parts, and repeats nothing that is green. **A red part makes the whole run red**: repair, then all parts again, never one part until it is green. A change of a file or a package begins anew too. Only at `exit 0`, copy its last line, which begins with `Verify: exit 0, in parts`, into `autobuild/reports/TPO1S10.md`, alone on its line.
-- **When your prompt says that the full verify is shared** (with TPO1S14 and TPO1S01b; `autobuild/RUN.md`, "One full verify for a group"), do not run it. Run the commands this step's gate has, and the tests of every package you touched, and write in the place of its line `Verify: shared, not run by the builder`. The track session runs it once on the commit that holds the whole group, after the reviews, and puts the line in. The reviewer then starts none either. Without that sentence in your prompt you run it yourself, as above.
+- First `pg_ctlcluster 16 main start`. **You never run the full verify and never wait for one**, whatever `autobuild/RULES.md` says: the track session runs it for the group (`autobuild/RUN.md`, "One full verify for a group") and puts its line in.
+  Run the commands this step's gate has and the tests of every package you touched, and write in the place of that line, alone on its line, `Verify: shared, not run by the builder`.
+- A new test file that mocks, stubs, spies, sets an environment variable or changes module state starts and ends with the undo block of `packages/server/test/connectors/social-connectors.test.ts`; `pnpm test tools/test/vitest-projects.test.ts` proves it. The count baseline is the session's.
 - While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
-- A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, and is of a known kind (order 591), is named in the report; then the **whole** run is started again, once, by the same command with `--again "<test file>: <why>"` behind the step's name. Red once more: it is not green, and the step is not done. Known:
+- A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, and is of a known kind (order 591), is named in the report, for the session's run. Known:
   `packages/server/test/limits/import-start.test.ts` on a fresh `erp_test` (run `pnpm test tools/seed/platform.test.ts` once before). No limit is raised, no test loosened,
   skipped, dropped or retried. Leave no process running.
 - You may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S10: <choice and why>`.
@@ -71,9 +70,7 @@ nothing is sent. Staff set the ceiling of costs.
 ## For the reviewer
 
 - You have not seen the work. Read the diff against this brief. For what the whole-branch review (TPO1S18, Fable) should look at again, write one line each: `For Fable: …`. This adds staff permissions and sets a limit of money. Look for a way in which an error, a hang or a strange answer counts as "on", and for one in which `used` falls. Check with the matrix that `support` can read and gets `FORBIDDEN` from the two others.
-- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes about 111 minutes here). If you changed something, run this step's commands and the tests of the packages you
-  touched, and write one line into `autobuild/reports/TPO1S10.review.md`: the last line of a full run in parts (`node autobuild/steps/tpo1-verify.mjs TPO1S10.review`, by the builder's rules), else `Verify: not run, <the commands you ran>`. A full run only when you changed
-  `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
+- **You do not run the full verify either.** If you changed something, run this step's commands and the tests of the packages you touched, and write one line into `autobuild/reports/TPO1S10.review.md`: `Verify: not run, <the commands you ran>`.
 - List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
 
 ## Done when

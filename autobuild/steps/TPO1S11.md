@@ -14,7 +14,7 @@ Nothing that costs the owner's company money leaves without a reservation under 
 
 - packages/server/src/posts/costs.ts; the two hooks in posts/transport.ts; three points in posts/seams.ts; packages/server/test/posts/costs.test.ts
 - two alert rules: packages/server-admin/src/posts/alert.ts, their lines where the rules are listed, packages/server-admin/test/posts/alert.test.ts; their texts in packages/server-admin/src/fleet/locales/en.json; both stand in `FLEET_RULES` between `experiment_figures_missing` and `ads_wrong_account`, which `ads-rules.test.ts` pins as the last
-- the tests that hold the list of rules, two more in each: packages/server-admin/test/fleet/alert-rules.test.ts (the table and `units`: 13 on `main` 44bf6a0d12, so 15), test/fleet/text.test.ts (`RULES`: both, and every param stands in the text), test/lifecycle/alert-rules.test.ts (`units` and its comment: 20 there, so 22)
+- the tests that hold the list of rules, two more in each: packages/server-admin/test/fleet/alert-rules.test.ts (the table and `units`: 14 on `main` 4117a9995, so 16), test/fleet/text.test.ts (`RULES`: both, and every param stands in the text), test/lifecycle/alert-rules.test.ts (`units` and its comment: 24 there, so 26)
 
 ## Do not change
 
@@ -45,12 +45,11 @@ Nothing that costs the owner's company money leaves without a reservation under 
 
 ## Verify on this machine
 
-- First `pg_ctlcluster 16 main start`. The gate does not run the full verify (`autobuild/CHAIN_C.md`, difference 8). You run it once, when your work and your lines in `docs/DECISIONS.md` are complete, with the machine to itself, **in parts**: the whole took 111 minutes here with two test workers (6,673 s), and a background command lasts 120 at most, so **expect it to be cut off once**; that is no failure.
-  `mkdir -p .tmp; node autobuild/steps/tpo1-verify.mjs TPO1S11 >> .tmp/verify-TPO1S11.log 2>&1; echo "exit $?" >> .tmp/verify-TPO1S11.log`, as a background command with a timeout of 7,200,000 ms. It is the gate GitHub runs: typecheck, lint, check, and every test file once, in eight shards. Wait with foreground commands of under ten minutes: `timeout 590 sh -c 'while pgrep -f "[t]po1-verify.mjs TPO1S11" >/dev/null; do sleep 10; done'; tail -3 .tmp/verify-TPO1S11.log`.
-  **Only a run that was cut off goes on** (time limit, restart, signal): nothing runs any more and the log does not end with an `exit` line, or ends with `exit 143`. Start the same command again: it goes on with the missing parts, and repeats nothing that is green. **A red part makes the whole run red**: repair, then all parts again, never one part until it is green. A change of a file or a package begins anew too. Only at `exit 0`, copy its last line, which begins with `Verify: exit 0, in parts`, into `autobuild/reports/TPO1S11.md`, alone on its line.
-- **When your prompt says that the full verify is shared** (with TPO1S09d and TPO1S13; `autobuild/RUN.md`, "One full verify for a group"), do not run it. Run the commands this step's gate has, and the tests of every package you touched, and write in the place of its line `Verify: shared, not run by the builder`. The track session runs it once on the commit that holds the whole group, after the reviews, and puts the line in. The reviewer then starts none either. Without that sentence in your prompt you run it yourself, as above.
+- First `pg_ctlcluster 16 main start`. **You never run the full verify and never wait for one**, whatever `autobuild/RULES.md` says: the track session runs it for the group (`autobuild/RUN.md`, "One full verify for a group") and puts its line in.
+  Run the commands this step's gate has and the tests of every package you touched, and write in the place of that line, alone on its line, `Verify: shared, not run by the builder`.
+- A new test file that mocks, stubs, spies, sets an environment variable or changes module state starts and ends with the undo block of `packages/server/test/connectors/social-connectors.test.ts`; `pnpm test tools/test/vitest-projects.test.ts` proves it. The count baseline is the session's.
 - While you work, run independent quick suites together. A test or script of yours should end in about a minute where it stays reliable.
-- A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, and is of a known kind (order 591), is named in the report; then the **whole** run is started again, once, by the same command with `--again "<test file>: <why>"` behind the step's name. Red once more: it is not green, and the step is not done. Known:
+- A failing test this step can have caused is repaired in the code. One it cannot touch, and that passes alone, and is of a known kind (order 591), is named in the report, for the session's run. Known:
   `packages/server/test/limits/import-start.test.ts` on a fresh `erp_test` (run `pnpm test tools/seed/platform.test.ts` once before). No limit is raised, no test loosened,
   skipped, dropped or retried. Leave no process running.
 - You may add lines to `docs/DECISIONS.md`, at the end, under `## Final build, track TPO1`: `- TPO1S11: <choice and why>`.
@@ -60,9 +59,7 @@ Nothing that costs the owner's company money leaves without a reservation under 
 ## For the reviewer
 
 - You have not seen the work. Read the diff against this brief. For what the whole-branch review (TPO1S18, Fable) should look at again, write one line each: `For Fable: …`. This limits money. Find a request to a network with a price that leaves without a reservation, a way to settle less than was spent, and two calls that pass together. **5804 is yours too**: when TPO1S04b was reviewed nothing called it yet. Read its commits (`git log --oneline --grep '^TPO1S04b'`) and try the ceiling with a script of your own: calls at once, a kill between begin and commit, a rollback of the first, a deleted tenant, a change of month.
-- **This brief's rule for the verify command holds, not the one in `autobuild/RULES.md`** (a full run takes about 111 minutes here). If you changed something, run this step's commands and the tests of the packages you
-  touched, and write one line into `autobuild/reports/TPO1S11.review.md`: the last line of a full run in parts (`node autobuild/steps/tpo1-verify.mjs TPO1S11.review`, by the builder's rules), else `Verify: not run, <the commands you ran>`. A full run only when you changed
-  `packages/egress`, `packages/db` or `packages/config`, or when the builder's log is missing and its report leaves doubt.
+- **You do not run the full verify either.** If you changed something, run this step's commands and the tests of the packages you touched, and write one line into `autobuild/reports/TPO1S11.review.md`: `Verify: not run, <the commands you ran>`.
 - List every changed frozen file by its full path, with your verdict. Write `Open points:` and `For Fable:` lines into your report too, each starting its line.
 
 ## Done when

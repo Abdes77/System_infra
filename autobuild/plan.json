@@ -1977,6 +1977,10 @@
           "timeout_s": 900
         },
         {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/assistant",
+          "timeout_s": 900
+        },
+        {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
           "timeout_s": 1800
         },
@@ -2139,7 +2143,7 @@
           "timeout_s": 30
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/client/test/post-channels.test.tsx apps/client/test/page-data-chunks.test.tsx apps/client/test/shell-entries.test.tsx apps/client/test/style-sources.test.ts packages/server/test/shell packages/i18n apps/client/test/post-channels-states.test.tsx",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test apps/client/test/post-channels.test.tsx apps/client/test/page-data-chunks.test.tsx apps/client/test/shell-entries.test.tsx apps/client/test/style-sources.test.ts packages/server/test/shell packages/server/test/assistant/rules.test.ts packages/i18n apps/client/test/post-channels-states.test.tsx",
           "timeout_s": 900
         },
         {
