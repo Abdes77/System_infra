@@ -58,6 +58,10 @@ const EMPTY: Record<string, { lists: string[]; why: string }> = {
     why: 'the conversation is none of WhatsApp; the list holds templates, and the row is `overflow`',
   },
   'inbox.settings.get': { lists: ['issues'], why: 'the binding fits the record types' },
+  'invoicing.documents.calculate': {
+    lists: ['issues'],
+    why: 'the draft is right; an issue is a path and a code, and the row is `overflow`',
+  },
   'knowledge.playbook.get': {
     lists: ['overriddenSections'],
     why: 'no playbook of the trade is published here; the list holds names of sections',
@@ -278,6 +282,15 @@ async function seed(): Promise<void> {
   await row('tax_vat_checks', { country: 'DE', number: '123456788' });
   // A closed month of the company, so that `finance.periods.list` has a lock to answer.
   await call('finance.periods.lock');
+  // Bank accounts and a footer, which the settings of the registry leave out.
+  await call('invoicing.settings.set', {
+    legalEntityId: ids.entityId,
+    expectedVersion: 0,
+    patch: {
+      accounts: [{ kind: 'iban', account: 'DE89370400440532013000' }],
+      footer: { en: 'Thank you' },
+    },
+  });
   // A currency with the world's manual rate and one that has no rate anywhere.
   await call('money.currencies.set', { codes: ['SEK', 'KWD'] });
   await asTableOwner(
@@ -315,13 +328,22 @@ async function seed(): Promise<void> {
 async function readRecords(): Promise<void> {
   const { tenantId } = w.a.ids;
   schema = await publishedSchema(tenantId);
-  // Every type of the world and of the CRM template keeps its records in the one record table.
-  expect(schema.types.filter((t) => t.storage !== 'json').map((t) => t.key)).toEqual([]);
   const { records: table } = await recordTablesOf(w.a.db);
   const rows = await asTableOwner(
     tenantId,
     `select id::text as id, type_id::text as type_id, data from ${table}`,
   );
+  // The invoices of the CRM template keep theirs in tables of their own.
+  const typed = schema.types.filter((t) => t.storage !== 'json');
+  expect(typed.filter((t) => !/^rt_[a-z_]+$/.test(t.table ?? '')).map((t) => t.key)).toEqual([]);
+  for (const { table: own } of typed) {
+    rows.push(
+      ...(await asTableOwner(
+        tenantId,
+        `select id::text as id, type_id::text as type_id, to_jsonb(r) as data from tenant.${own} r`,
+      )),
+    );
+  }
   for (const r of rows) {
     const texts = [...strings(r.data)].filter((s) => s.includes(w.a.sentinel));
     records.set(r.id as string, { typeId: r.type_id as string, texts });
