@@ -1,0 +1,1 @@
+must run "node tools/deploy/regions.mjs --region iad1" before "vercel build"

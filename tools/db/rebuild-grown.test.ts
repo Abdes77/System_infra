@@ -224,7 +224,13 @@ describe('on a server', () => {
     expect(databases()).toEqual([mine]);
     expect(psql(`select to_regclass('public.left_over')`, { db: mine })).toBe('left_over');
 
-    const rebuilt = await claim();
+    // The server counts a session until its backend has ended, a moment after the client has gone
+    // (here, and `psql` just above), and autovacuum as one: until then `in use` is the right answer.
+    let rebuilt = await claim();
+    for (let tries = 0; rebuilt.alone === 'in use' && tries < 50; tries += 1) {
+      await new Promise((done) => setTimeout(done, 200));
+      rebuilt = await claim();
+    }
     if (socket) expect([rebuilt.failure, rebuilt.alone]).toEqual([undefined, 'rebuilt']);
     else expect(String(rebuilt.failure)).toMatch(REFUSED);
     expect(databases()).toEqual([mine]);
