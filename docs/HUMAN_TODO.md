@@ -2027,4 +2027,3 @@ Nothing here was tried against monday.com. Keep the order.
 
 12.TIMPVD-6 (Claude, before the pinned API version ends) **The end of the pasted token.** From API version `2027-04` the vendor's API "accepts only OAuth 2.1 tokens", and no page says whether personal tokens still work then. Before the pinned version ends, the sign-in of TIMPVO must be there, or the vendor must be asked.
    - Confirm: the sign-in is built and in use, or the vendor's written answer is recorded in `docs/DECISIONS.md`.
-- [ ] Autobuild could not build step TUI05S28 "Acceptance: full suites and KPIs": the track's own navigation bound (99.5 ms, 30 over a reading of another machine) is not met on this machine, where main alone misses it too (medians: track 123.8 ms, main 129.7 ms); K6 itself is met; the coordinator lets the track land so Brief: autobuild/steps/TUI05S28.md. Its partial work is saved as autobuild/failed/TUI05S28.patch (apply with "git apply").
