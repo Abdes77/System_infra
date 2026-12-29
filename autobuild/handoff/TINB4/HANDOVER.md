@@ -2,6 +2,9 @@
 
 Branch `claude/final-build-tinb4-e-f` (chain F, copy of chain E's `claude/final-build-tinb4-e`; push to neither of the older two). The state is `autobuild/state.json`; the order of work is `autobuild/plan.json`; `autobuild/ORCHESTRATOR.md` is the loop, `autobuild/CHAIN_F.md` (branch `claude/compassionate-lovelace-r7jxjf`) the chain's rules.
 
+## 29 December 2026, 13:40 UTC: chain A has the track
+Branch `claude/final-build-tinb4-e-f-a` (push only here). Taken over, databases migrated, check-in `trig_01P1cPKEBdK54t2o34kumEiN`. S08i's third reviewer (Opus) is at work; `TINB4S08i.review.patch` is its working tree at this moment on top of abaaca78a: WIP, not reviewed, no full verify green yet. After S08i: the merge in the bundle, then the newer commits of main (5067f0a71). The older notes below on chain F's branch, session and dates are history.
+
 ## To go on
 1. New container: `pnpm install --frozen-lockfile`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:migrate --target test`; `git fetch --unshallow origin` where shallow, `git fetch origin main`.
 2. Same session: `node autobuild/ab.mjs start`. Another session: `takeover --lean` first. Do what it prints.
