@@ -96,6 +96,20 @@
    "priority": 2
   },
   {
+   "id": "TIMPSC",
+   "part": 40,
+   "name": "Intake core 3, part C: start, files, mapping, undo",
+   "needs": [
+    "TIMPS1",
+    "TIMPA",
+    "TIMPP",
+    "TIMPS2"
+   ],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-timpsc",
+   "priority": 2
+  },
+  {
    "id": "TIMPCB",
    "part": 40,
    "name": "From a wished set-up to draft operations",
