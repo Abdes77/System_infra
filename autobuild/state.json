@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 1,
     "base": "414a69244630c36ddd69626fd2e43d727020a9a9",
-    "issued": false,
-    "issued_at": "2026-12-29T13:04:47Z",
+    "issued": true,
+    "issued_at": "2026-12-29T14:58:19Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "cab3849cb1b84c1a47d55713dc53e17115a54fc5"
   },
   "steps": {
     "T20DS01": {
