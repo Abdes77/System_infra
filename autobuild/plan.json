@@ -1478,7 +1478,7 @@
         "node autobuild/steps/tui10-checks.mjs verified TUI10S12",
         "node autobuild/steps/tui10-checks.mjs lines TUI10S12 'Shell:' 'Seen:'",
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui10-checks.mjs beside packages/blocks/test/report packages/blocks/test/standard.test.ts packages/runtime/test/render packages/runtime/test/data packages/server/test/ai/builder-help.test.ts tools/ai/test tools/seed/gallery.test.ts packages/i18n/test",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui10-checks.mjs beside packages/blocks/test/report packages/blocks/test/standard.test.ts packages/blocks/test/page-rest.test.ts packages/blocks/test/setting-ties.test.ts packages/builder/test/forms/settings-form.test.tsx tools/bundle/test packages/runtime/test/render packages/runtime/test/nav packages/runtime/test/data packages/server/test/ai/builder-help.test.ts tools/ai/test tools/seed/gallery.test.ts packages/i18n/test",
           "timeout_s": 1200
         },
         {
@@ -1569,7 +1569,7 @@
         "node autobuild/steps/tui10-checks.mjs verified TUI10S13",
         "node autobuild/steps/tui10-checks.mjs lines TUI10S13 'Shell:' 'Seen:'",
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui10-checks.mjs beside packages/blocks/test/report packages/blocks/test/standard.test.ts packages/blocks/test/use-reports.test.tsx packages/print/test/report packages/runtime/test/render packages/server/test/reports packages/server/test/ai/builder-help.test.ts tools/ai/test tools/seed/gallery.test.ts packages/i18n/test",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui10-checks.mjs beside packages/blocks/test/report packages/blocks/test/standard.test.ts packages/blocks/test/page-rest.test.ts packages/blocks/test/setting-ties.test.ts packages/builder/test/forms/settings-form.test.tsx tools/bundle/test packages/blocks/test/use-reports.test.tsx packages/print/test/report packages/runtime/test/render packages/server/test/reports packages/server/test/ai/builder-help.test.ts tools/ai/test tools/seed/gallery.test.ts packages/i18n/test",
           "timeout_s": 1200
         },
         {
@@ -1685,7 +1685,7 @@
         "node autobuild/steps/tui10-checks.mjs verified TUI10S14",
         "node autobuild/steps/tui10-checks.mjs lines TUI10S14 'Shell:' 'Seen:'",
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui10-checks.mjs beside packages/blocks/test/report packages/blocks/test/standard.test.ts packages/server/test/ai/builder-help.test.ts tools/ai/test tools/seed/gallery.test.ts packages/i18n/test",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui10-checks.mjs beside packages/blocks/test/report packages/blocks/test/standard.test.ts packages/blocks/test/page-rest.test.ts packages/blocks/test/setting-ties.test.ts packages/builder/test/forms/settings-form.test.tsx tools/bundle/test packages/server/test/ai/builder-help.test.ts tools/ai/test tools/seed/gallery.test.ts packages/i18n/test",
           "timeout_s": 1200
         },
         {
@@ -1775,7 +1775,7 @@
         "node autobuild/steps/tui10-checks.mjs verified TUI10S15",
         "node autobuild/steps/tui10-checks.mjs lines TUI10S15 'Shell:' 'Seen:'",
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui10-checks.mjs beside packages/print/test packages/blocks/test/report packages/blocks/test/standard.test.ts packages/server/test/ai/builder-help.test.ts tools/ai/test tools/seed/gallery.test.ts packages/i18n/test",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; node autobuild/steps/tui10-checks.mjs beside packages/print/test packages/blocks/test/report packages/blocks/test/standard.test.ts packages/blocks/test/page-rest.test.ts packages/blocks/test/setting-ties.test.ts packages/builder/test/forms/settings-form.test.tsx tools/bundle/test packages/server/test/ai/builder-help.test.ts tools/ai/test tools/seed/gallery.test.ts packages/i18n/test",
           "timeout_s": 1200
         },
         {

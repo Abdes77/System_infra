@@ -5,7 +5,14 @@ started from chain D's `3a8f66d3aa`. Chain D's branch `claude/final-build-tui10-
 its wake. Who continues after chain E: check the claim on the board, copy the branch, change `branch` in `plan.json`, then
 `node autobuild/ab.mjs takeover --lean`.
 
-## Where it stands (25 December 2026, 14:36 UTC)
+**Chain A builds this track since 29 December 2026** (order 995), on `claude/final-build-tui10-d-e-a`, session
+`session_016VpDmoiV9WXAGkFCbtHTZn`; the park below is over. Main 5067f0a71 is merged (`9b112884d4`); that merge has had no independent
+review yet: its files that touch permissions belong to the rights review of S17/S18, which is still owed. The briefs S12 to S20 and the
+chunk groups `settings` and `contracts` were reviewed on Opus (accept with repairs, `autobuild/reports/TUI10settings.review.md`). First
+load 346.02 of 349.25 kB, tight for S14 and S15. Who continues: copy the branch, `branch` in `plan.json`,
+`node autobuild/ab.mjs takeover --lean`, `resume`, `start`. What stands below is of 25 December.
+
+## Where it stood (25 December 2026, 14:36 UTC)
 
 - Closed and reviewed: S01 to S11, S06a to S06d: **15 of 24**. S12 is issued in `state.json`, but its agent was
   stopped at once by the park: no work exists, nothing is half done.
@@ -28,7 +35,7 @@ its wake. Who continues after chain E: check the claim on the board, copy the br
 - No Fable agent before the reset of 31 December 21:00 UTC (board orders 871 and 872): a review that needs it runs on Opus, with a
   line in `autobuild/FABLE_OWED.md`.
 
-## Next: PARKED since 25 December 2026, 14:40 UTC
+## Over: parked since 25 December 2026, 14:40 UTC
 
 Parked by the chain session (the account's week is used up; reset on Thursday 31 December 21:00 UTC; it wakes this session about
 21:10). The hourly check-in `trig_01PwxpKtt89eDXmccA6KeZVX` is switched off. To go on:

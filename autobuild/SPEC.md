@@ -25,7 +25,7 @@ and export the page as PDF or spreadsheet. Whoever builds the app starts a print
 | Notification `report.ready`, link `/outputs` | `packages/server/src/notifications/kinds.ts` |
 | Feature keys `print.templates`, `print.emails`, `reports.pages`, `reports.export` (all off unless granted) | `packages/config/src/features.ts` |
 
-No screen of any of it exists. No migration, no online step, no new feature key, no new procedure. If one turns out to be needed, it takes a number of the block 59NN.
+No screen of any of it existed at the start. No migration, no online step, no new feature key, no new procedure. If one turns out to be needed, it takes a number of the block 59NN.
 
 ## Changed against the starting spec
 
@@ -35,7 +35,7 @@ No screen of any of it exists. No migration, no online step, no new feature key,
 4. **Initial period.** The runtime sets it when the page opens, not the parameter bar after its first draw: else every block of the page first asks for all years.
 5. **"New page" menu.** The page editor has no way to add a page today. The three starters come as one menu; an empty page is not offered (told to the chain session).
 6. **A page opens only when it is linked** (`render/reach.ts`). So a draft template is seen in the builder's panel "Document preview", and the starter of a report page can put it in the menu.
-7. **`report.params` items** and the source of `print.image` and `print.barcode` are unions, which the settings form shows as JSON text. The form gains a widget for a union with one naming member.
+7. **`report.params` items** and the source of `print.image` are unions, which the settings form shows as JSON text. The form gains a widget for a union with one naming member. (The source of `print.barcode` has the operand editor already.)
 8. The browser tests of rows 73 and 76 (five files) are one file under `e2e/a11y/`, which `test:e2e` and `test:a11y` both run, and two small ones under `e2e/print/`, for the wall of the frame and for the margins of header and footer (S18). What of the rows they do not walk stands in "Rows 73 and 76".
 
 ## Defects found in existing code, repaired by cause
@@ -100,8 +100,10 @@ An error text comes from the catalog by code. The server's own message, a field'
 
 - The screen computes no right. Blocks reach data only through the hooks. What a member may not see is not named, not counted, not hinted at.
 - Kept as they are: the look of the blocks `form` and `detail` (TUI09), the shell, navigation, Today page and tokens (TUI01). Existing browser tests stay unchanged and green.
-- First load: definitions only (settings schemas); components, the SVG, the report models and the parser are loaded when a page draws them. `tui10-checks.mjs shell` proves it in the gates of S06, S07, S09, S12 to S15 and S19.
-- **State on the client** (board order 387): what a screen keeps beyond the runtime's cache (a map of a module, a store, `sessionStorage`, `localStorage`, a draft kept between visits) is keyed by the user id of `me.get`, or dropped when that id changes; record values never go to `localStorage`. The reviewer of such a step asks and runs: signed in as B in the same browser, is anything of A's shown or sent? The cache keys of `packages/runtime` hold no user yet: chain C repairs that, not this track.
+- **Blocks first** (order 935; `docs/REQUIREMENTS.md` 4.2, rule 17 of `autobuild/RULES.md`): the blocks `report.*` stay as planned (`docs/design/part-60.md`, section 11); a hand-coded page or part gets its report line `NOT FROM BLOCKS: <screen>: <reason>`.
+- **A new block** needs a line in `packages/blocks/test/page-rest.test.ts`, `packages/builder/test/forms/settings-form.test.tsx` and the list of `tools/ai/test/block-catalogue.test.ts`, then `pnpm ai:catalogue`. The fixtures for the assistant (`docs/HOWTO.md`, "Let a block be used in a screen") are due only for a block of `SCREEN_BLOCKS`; ours are not among them.
+- First load: definitions only (settings schemas); components, the SVG, the report models, their needs and the parser are loaded when a page draws them ("Room of the first load"). `tui10-checks.mjs shell` proves it in the gates of S06, S07, S09, S12 to S15 and S19.
+- **State on the client** (board order 387): what a screen keeps beyond the runtime's cache (a map of a module, a store, `sessionStorage`, `localStorage`, a draft kept between visits) is keyed by the user id of `me.get`, or dropped when that id changes; record values never go to `localStorage`. The reviewer of such a step asks and runs: signed in as B in the same browser, is anything of A's shown or sent? The cache of `packages/runtime` is emptied when the user changes; what a screen does after an `await` goes through `ownCache`, `askFor` or `askedThrough` of `@erp/runtime`, so that nothing is asked or kept in the next person's name.
 - **Every form and switch**, asked AND run by the reviewer: what does it send when a person opens it and saves without touching anything, and is that what the server would do by itself? Does an untouched save of an edit change nothing? Does the procedure behind it read a missing member as "none", "off" or "unlimited"?
 - The reviewer runs the step's tests, plants faults and sees a test go red for each, follows each changed function to all its callers, and lists what was run and read. A setting added to a block the assistant may put on a screen needs its entry in `packages/server/src/assistant/screen-refs.ts`, reviewed as a question of permissions.
 - **Before every full verify and every K1 or K2 gate run** (the chain's rule of 24 December 2026): `pnpm exec tsx tools/db/prune-test-tenants.mjs --all`, then `vacuum analyze` on the local databases, and the number of tenants before and after beside the result in the report. A red that is taken for chance counts as "green alone" only on a pruned database.
@@ -109,30 +111,43 @@ An error text comes from the catalog by code. The server's own message, a field'
 
 ## The shell: one place each
 
-| What | The one place | When TUI01's part A is in main (closing merge) |
-| --- | --- | --- |
-| Entry "My files" in the user menu | `apps/client/src/outputs/entry.ts` (`outputsEntry`), one line in `views/shell.tsx` | `registerShellEntries({ key: 'print.outputs', place: 'user', labelKey: 'print:myFiles', opens: { route: '/outputs' }, feature, order })` in `packages/server/src/procedures/print.ts`; the file goes. `feature` there takes a list of which one is enough (board order 151, TUI01's answer to order 134): ONE entry with `print.templates` and `reports.export`, and a lock shows only when neither is on. Before TUI01 is in main today's line stays |
-| Route `/outputs` | one route in `apps/client/src/router.tsx` over the lazy `screens/outputs.tsx`, which exports `default`, `loadData` and `access = 'member'`; nothing else stands in `screens/`, where every file is an address | the route line goes, the file stays as it is |
-| Main button of the document page | `packages/blocks/src/document/DocumentActions.tsx` | `MainAction` of `@erp/ui` on a page of its own, never in a drawer |
+TUI01's part A is in main since 5067f0a71 and merged here (9b112884d4).
 
-If TUI01 is not in main at the closing merge, nothing changes and the pull request says so.
+| What | The one place | State |
+| --- | --- | --- |
+| Entry "My files" in the user menu | `registerShellEntries({ key: 'print.outputs', ... })` in `packages/server/src/procedures/print.ts`, with `print.templates` or `reports.export` | done with the merge; nothing is left for the closing |
+| Page `/outputs` | `apps/client/src/screens/outputs.tsx`, found by its file name; it exports `default`, `Pending`, `loadData` and `access = 'member'`; its parts stand in `apps/client/src/outputs/` | done with the merge |
+| Main button of the document page | `packages/blocks/src/document/DocumentActions.tsx` | still a `Button`: S17 makes it `MainAction` of `@erp/ui`, on a page of its own, never in a drawer |
 
 ## KPIs
 
 | Id | What | Target | Measured by |
 | --- | --- | --- | --- |
 | K1, K2 | Isolation; permission matrix | 0 leaks; 100 % | `kpi:k1` (a time over 240 s alone is reported, not a stop), `kpi:k2`; K2 also in the gates of S03, S04, S06a, S06b and S06d |
-| K6 | First load, navigation | shell at most 350 kB and at most 5 kB over the first load of the main the branch holds (ruling of 25 December 2026, `docs/DECISIONS.md`); p95 at most 150 ms | `tui10-checks.mjs shell` builds and compares with `MAIN` in it, measured on that main alone at every merge of main (321.27 kB at the start, 323.38 at 9d38f8b310) |
+| K6 | First load, navigation | shell at most 350 kB and at most 5 kB over the first load of the main the branch holds (ruling of 25 December 2026, `docs/DECISIONS.md`); p95 at most 150 ms | `tui10-checks.mjs shell` builds and compares with `MAIN` in it, measured on that main alone at every merge of main (321.27 kB at the start, 323.38 at 9d38f8b310, 344.25 at 5067f0a710: so 349.25 now) |
 | KU10a | Browser time of the track | at most 60 s of wall time, one worker, all new browser tests together | `tui10-checks.mjs journeys` in S17, S18; the figure in each report |
 | KU10b | A hostile document in the preview | 0 requests to another address, 0 scripts run | the corpus through `allow.ts` in Chromium itself (`e2e/print/document-frame.spec.ts`, S06, S18: the test DOM parses some of it differently) and one hostile answer in a journey (S17) |
 | KU10c | Waiting | preview within 2,000 ms of choosing the record; PDF ready within 5,000 ms of the press; every block of the gallery's report page within 2,000 ms of opening | written by the journeys (S17), row in `docs/KPI_LOG.md` |
 | KU10d | Traces of a hidden field (name, id, own heading, value, count) in answers, files, screens | 0 | tests of S02 to S04, S06a, S06b, S06d, S12 to S15, S18 |
 
-**Room.** `docs/acceptance/suites.json`: `test:e2e` 2,103.1 of 2,400 s, `test:a11y` 371.5 of 600 s on 22 December 2026; TUI04 read about 2,358 s on a loaded machine. This track adds at most 60 s to each and no suite entry; no limit is raised. When one run does not fit, the two halves of the suite (`--shard=1/2`, `2/2`) on the same code must both exit 0 with their totals, and S19 says plainly that the suite in one run does not fit: that point stays open. All screen tracks together do not fit in 2,400 s: with their work in main `pnpm test:e2e` can close only once chain A's split of the suite is in main, so the closing merge waits for it.
+**Room.** Limits in `tools/accept/suites.json`: `test:e2e` 2,400 s, at least 217 passed; `test:a11y` 566 s, at least 34. Readings of 25 December 2026 on tracks that closed: `test:e2e` 2,109 to 2,137 s with 209 to 217 tests, `test:a11y` 342 to 457 s with 32 to 37; other readings of that day took `test:e2e` up to 2,354 s, and main's two newest (16:42 and 20:20) were cut off at 2,400 s. Main 5067f0a710 now has 234 and 45 tests. This track adds at most 60 s to each and no suite entry; no limit is raised. When one run of `test:e2e` does not fit, the two halves of the suite (`--shard=1/2`, `2/2`) on the same code must both exit 0 with their totals, and S19 says plainly that the suite in one run does not fit: that point stays open here. Main splits the suite on GitHub only (`tools/e2e/shard.mjs`, three parts); at the closing GitHub's `e2e` on the head of the pull request is the proof of the whole. `test:a11y` has no such rule: over its limit it stops the step.
+
+**Room of the first load.** After the merge 346.87 kB of 349.25, so 2.38 kB for S12 to S15. Measured on 29 December 2026 on a copy with stand-ins for the seven report blocks (their real settings; components that draw with `@erp/print/report/screen`):
+
+| What | kB |
+| --- | --- |
+| `report.table` alone, its needs loaded by `import()` | 348.61 |
+| `report.table` alone, its needs imported by the definition | 366.58 |
+| table, params and export, needs by `import()` | 350.11 |
+| all seven, needs by `import()` | 352.58 |
+| all seven, and one chunk group for the settings files | 348.37 |
+| the review's own, smaller stand-ins for all seven: no group, one group, two groups | 351.57, 348.19, 348.65 |
+
+The bundler cuts the settings files, which the start and the lazy components share, into a dozen small files that compress badly. The group `settings` is one entry of `SHELL` in `apps/client/vite.config.ts` before `runtime`: `{ name: 'settings', tags: ['$initial' as const], test: /[\\/]packages[\\/](?:print|blocks)[\\/]src[\\/].*settings.*\.ts$/ }` (with it alone this branch, without the stand-ins, reads 345.63). The review put the contracts that the settings files import into a second group, `contracts`: with one group a change of any settings file replaced 582 kB of the client in every browser (65 of the first load), with two 249 (24), without any 21 to 208 (order 185). It costs 0.4 to 0.5 kB; this branch now reads 346.02, and about 0.4 kB is left after all seven blocks.
 
 ## Seconds (KU10a)
 
-One reading of axe takes 0.7 to 1.05 s (TUI09 and TUI19 measured it; 0.9 here), opening a page 1.5 s, a sign-in 0.5 s.
+One reading (`scanState` of `e2e/journey.ts`) takes 0.7 to 1.05 s (TUI09 and TUI19 measured axe alone; 0.9 here), opening a page 1.5 s, a sign-in 0.5 s.
 
 | Walk | Work | Readings | Together |
 | --- | --- | --- | --- |
@@ -186,12 +201,14 @@ Dark pictures; an editor of its own for templates (the page editor is it); sendi
 - What is hidden is left out of a report file, column or whole block, instead of left empty with a notice (design part 10 section 5 and row 76 say empty): the page leaves it out too, and an empty column with a heading says what is hidden. S04 writes it into the design (section 11), the oracle's head and `docs/DECISIONS.md`.
 - An export in which nothing is left is a file with one empty sheet or page of the page's title.
 - Series letters in charts and "Show figures" are ours: mock-up 26 shows one series only.
-- Gallery gets the four features by override in `tools/seed/index.mjs`; no plan gets a key.
+- Gallery gets the four features and `files.attachments` by override: `GALLERY_FEATURES` in `tools/seed/gallery.mjs`, their one place; no plan gets a key.
 
 ## For the track session only
 
 - **Models.** Fable runs at most six agents here: the reviews of S02, S03, S04, S06a (done) and S06b (they decide who sees what: `autobuild/COORDINATION.md` section 13, item 1), and one more over the files named by a `Rights changed:` line of S17 or S18 that is not "none"; that one reads the files of S06d too, whose own review runs on `opus` at `high`. The ceiling is that section's: a Fable review is started only while the account's **Fable** usage of the week is under 70 % (its own figure, not that of all models; read it before each as `autobuild/COORDINATOR_RUNBOOK.md`, "Reading the usage", says). Above that, or when it cannot be read, start the same prompt on `opus` at `high`, so that the build does not wait, and add a line to `autobuild/FABLE_OWED.md`: track, step, what Fable was to do, the commits; it is done again on Fable after the reset.
 - `ab.mjs` prints `fable` for other agents too (attempt 3 of an Opus step, attempt 4 of any, a rescue's retry, the third review try), because `plan.models` must hold it for the reviews of steps. **Any agent printed on `fable` that is not one of the six above is started on `opus` at `high`, and so is the second attempt of a Sonnet step.** This goes before `autobuild/ORCHESTRATOR.md`, "do not change the model".
+- That last Fable review also reads the merge 9b112884d4 for its files that touch isolation or permissions (`RuntimeDataProvider.tsx` and `OpenPageProvider.tsx` of `packages/runtime/src`, the shell entry in `packages/server/src/procedures/print.ts`, `packages/blocks/src/document/allow.ts`, `docs/contracts/configuration.md`), so it is held also when both lines say "none".
+- **Before S13** the track session adds the chunk groups of "Room of the first load" to `apps/client/vite.config.ts` (the steps' `protect` holds `apps`) and has them reviewed (`autobuild/reports/TUI10settings.review.md`).
 - The review of a `Rights changed:` line writes `autobuild/reports/TUI10rights.review.md`. The gate of S19 (`rights`) is red without the reviews or their owed lines.
 - After S01 is committed and pushed, send its report's line `Hand over:` to the chain session for TUI09 (chain D). After S06a, the same to TUI09 as the answer to board order 306: its calendar test waits for these rows. After S12, the same for `ReportFrame` (TS9C, TUI15).
 - The plan check warns that the last step is not of kind `accept`: `autobuild/CHAIN.md` puts the documents last.

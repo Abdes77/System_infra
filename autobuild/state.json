@@ -209,7 +209,7 @@
     "TUI10S19",
     "TUI10S20"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01ERm74r4WJjbXJaNDqiwCCq",
   "runner_started_at": "2026-12-23T22:11:06Z",
   "taken_over_at": "2026-12-29T12:54:36Z",
   "reason": "parked by the chain session until the weekly reset (31 December 21:00 UTC); S12 next"

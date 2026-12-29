@@ -76,8 +76,9 @@ const PRODUCT = [
   ':(exclude)tools/accept/suites.json',
 ];
 
-/** Tests that passed before this track (docs/acceptance/suites.json, 22 December 2026). */
-const BEFORE = { 'test:e2e': 190, 'test:a11y': 29 };
+/** Tests of the main this branch holds, without this track's (`playwright test --list` of 5067f0a710):
+ *  counted again at every merge of main. */
+const BEFORE = { 'test:e2e': 234, 'test:a11y': 45 };
 
 const PARTS = ['typecheck', 'lint', 'check', 'test --shard 1/3', 'test --shard 2/3', 'test --shard 3/3'];
 /** Everything `pnpm verify` runs, one part after the other; the first red part ends it. */
@@ -389,6 +390,8 @@ function rights() {
     if (says(reportOf(id), 'Rights changed: none')) continue;
     if (!onFable(reportOf('TUI10rights', true)) && !owed.includes(id)) stop(`${id} changed a right: no review on fable (TUI10rights.review.md) and no line in autobuild/FABLE_OWED.md`);
   }
+  // The last review also reads the merge of main (SPEC, "For the track session only").
+  if (!onFable(reportOf('TUI10rights', true)) && !owed.includes('9b112884d4')) stop('the merge 9b112884d4: no review on fable (TUI10rights.review.md) and no line in autobuild/FABLE_OWED.md');
   return 'each change of a right has its review or its owed line';
 }
 
