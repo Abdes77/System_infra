@@ -16,7 +16,7 @@
 import { SIGNIN_FIRST_FACTORS } from '@erp/api-contract';
 import { normaliseHost } from '@erp/db';
 import { platformAppHost } from '../domain.ts';
-import { FEATURE_SIGNIN_NETWORK, readNetworkPolicyAhead } from '../network-policy.ts';
+import { readNetworkPolicyAhead } from '../network-policy.ts';
 import {
   AUTH_ALLOWED,
   AUTH_BASE_PATH,
@@ -26,7 +26,7 @@ import {
 } from './allow-list.ts';
 import { depsOf, tenantOfHostFor } from './instance.ts';
 import { deployedMethods } from './signin-methods.ts';
-import { policyOf, tenantFeaturesOf } from './signin-policy.ts';
+import { policyOf } from './signin-policy.ts';
 import type { AuthRouter, ClientAuth } from './types.ts';
 
 const allowed: ReadonlySet<string> = new Set(AUTH_ALLOWED);
@@ -67,9 +67,9 @@ export function onPlatformAddress(request: Request): boolean {
  * switched on (`email-code` always is) and, on a tenant host, a first factor among those is in the
  * tenant's effective policy. A route of `totp` only needs `totp` switched on.
  *
- * On a tenant host, a route of `SPENDS_PROOF` always reads the policy, and with `signin.network` has
- * the network list in memory, also where neither decides anything here: a failure of these reads
- * throws before the library is asked.
+ * On a tenant host, a route of `SPENDS_PROOF` always reads the policy and has the network list in
+ * memory, also where neither decides anything here: a failure of these reads throws before the
+ * library is asked. A saved list holds with and without the key `signin.network`, so no key is asked.
  */
 async function methodOpen(route: string, request: Request, auth: ClientAuth): Promise<boolean> {
   const methods = AUTH_ROUTE_METHOD[route as AuthRoute];
@@ -79,10 +79,9 @@ async function methodOpen(route: string, request: Request, auth: ClientAuth): Pr
   const on = methods.filter((m) => m === 'email-code' || deployed.includes(m));
   if (on.length === 0) return false;
   const first = on.filter((m) => FIRST_FACTORS.includes(m));
-  // While no other first factor is switched on, every policy accepts the emailed code
-  // (`effectivePolicy` keeps `email-code` plus the deployed first factors, never none): it does not
-  // decide today's code routes. The one exception, a stored policy of `sso` alone, is left to the
-  // session hook, which refuses the session (`method_not_allowed`).
+  // While no other first factor is switched on, a policy accepts the emailed code: it does not
+  // decide today's code routes. The exceptions, a stored policy of `sso` alone or of methods this
+  // deployment has not, are left to the session hook, which refuses the session (`method_not_allowed`).
   const policyDecides =
     first.some((m) => m !== 'email-code') ||
     (first.length > 0 && deployed.some((m) => FIRST_FACTORS.includes(m)));
@@ -91,10 +90,9 @@ async function methodOpen(route: string, request: Request, auth: ClientAuth): Pr
   if (onPlatformAddress(request)) return true;
   const tenantId = await tenantOfHostFor(auth)(new URL(request.url).host);
   if (tenantId === null) return true;
-  const features = await tenantFeaturesOf(tenantId, deps);
-  const { policy } = await policyOf(tenantId, { ...deps, tenantFeatures: async () => features });
+  const { policy } = await policyOf(tenantId, deps);
   if (policyDecides && !first.some((m) => policy.methods.includes(m))) return false;
-  if (spends && features.includes(FEATURE_SIGNIN_NETWORK)) await readNetworkPolicyAhead(tenantId);
+  if (spends) await readNetworkPolicyAhead(tenantId);
   return true;
 }
 

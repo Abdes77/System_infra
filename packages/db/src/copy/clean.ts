@@ -24,7 +24,7 @@ import type { Move, MoveRefusal } from './move.ts';
 import { type EmptyTenantOptions, emptyTenant, MoveSafetyError } from './purge.ts';
 import { ABORT, loadMove, MoveStateError, saveError } from './rows.ts';
 import { later, MINUTE, type Turn } from './turn.ts';
-import { advance, giveUp, keepsOut, WindowError } from './window.ts';
+import { advance, giveUp, keepsOut, letWrite, WindowError } from './window.ts';
 
 /** The places a test can stop a run at, in their order; each is called before what it names. */
 export const ABORT_POINTS = ['target emptied', 'target put back', 'state aborted'] as const;
@@ -192,7 +192,8 @@ async function openSource(move: Move): Promise<Turn | undefined> {
     return notHosted(move, here, there);
   }
   if (keepsOut(state)) await giveUp(move, new WindowError(ABORT));
-  else if (here === 'read_only') await move.setSource('active', null, limits.windowLock);
+  // Only a move that had a window shut it: a `read_only` it did not set is not its own to take away.
+  else if (here === 'read_only' && row.readOnlyStartedAt !== null) await letWrite(move);
   if (away) throw away.error;
   return undefined;
 }

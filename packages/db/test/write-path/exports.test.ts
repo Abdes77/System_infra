@@ -63,6 +63,12 @@ const ENTRY_FUNCTIONS = [
   'claimCommand',
   // TRST1S03 (part 38, 4.3): ends the read-only pools of one snapshot override; opens nothing.
   'closeSnapshot',
+  // Chain F, repairs 22 (part 11, 2.10): the owner function `tenant_fn.close_tenant_writes` on the admin pool:
+  // the mark that ends every write of one tenant; it hands out no row and no handle.
+  'closeTenantToChanges',
+  // Step S4 of chain-f-lifecycle-1: the same mark, undone when the caller's question, asked in the same
+  // transaction after it was set read only, says so.
+  'closeTenantUnless',
   'commitChange',
   'completeCommand',
   // T06AS03: the ids of the tenant databases of the environment; it reaches no database.
@@ -134,6 +140,8 @@ const ENTRY_FUNCTIONS = [
   'pingDb',
   'planHash',
   'platformApi',
+  // TIMPS1S10c: a pure parse of a setting's text into a positive whole number; no database.
+  'positiveIntegerOr',
   'probeIsolation',
   'processOutbox',
   // T11FS01 (part 11, 2.10): one fixed owner-function call each on the admin pool of a tenant
@@ -153,6 +161,9 @@ const ENTRY_FUNCTIONS = [
   'registerPreCommitCheck',
   // TRST1S03: adds a host suffix the snapshot host rule accepts; it reaches no database.
   'registerSnapshotHostSuffix',
+  // The SQL text of another condition there (a deletion past its line), for a caller's own read;
+  // reaches no database.
+  'removalBegunSql',
   // TS10AS05 (part 33, 2.5, 2.6): pure renderers of generated migrations from a validated plan;
   // they return text and reach no database (the migrator applies it, TS10AS06).
   'renderColumns',
@@ -210,6 +221,10 @@ const ENTRY_FUNCTIONS = [
   // TS6DS09: one fixed read of the given transaction's tenant (has it stored files); opens
   // nothing.
   'tenantHasFiles',
+  // Chain F, repairs 21 (part 11, 2.10): the names of the tables that hold a row of the tenant:
+  // the owner function of `purgeTenantBatch` on the admin pool, in a transaction it always rolls
+  // back; it hands out no row and no handle.
+  'tenantRowsLeft',
   // TRST1S02 (part 38, 2.4): a pure comparison of catalog table names with the restore manifest;
   // it reaches no database.
   'tenantTableIssues',
@@ -240,12 +255,13 @@ const NAMES_THE_LIMIT = ['TransactionTimeoutError', 'setTransactionLimitMs'];
 // TRST1S01: the text of the swap's statement (part 38), which the swap runs in the transaction of
 // its commitChange; a string, no function. TS9BS04: the change feed's epoch and horizon as SQL
 // expressions for the select list of a caller's own read; strings too.
-// `pausedDeletionSql` answers such a text for the alias it is given.
+// `pausedDeletionSql` and `removalBegunSql` answer such a text for the alias they are given.
 const STATEMENT_TEXT = [
   'FEED_EPOCH_SQL',
   'FEED_HORIZON_SQL',
   'RESTORE_SWAP_SQL',
   'pausedDeletionSql',
+  'removalBegunSql',
 ];
 // TS10AS05: a pure check of rendered DDL text (part 33, 2.6); it parses a string and runs nothing.
 const CHECKS_TEXT = ['checkRenderedSql'];
@@ -276,6 +292,7 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     expect(typeof entry.FEED_EPOCH_SQL).toBe('string');
     expect(typeof entry.FEED_HORIZON_SQL).toBe('string');
     expect(typeof entry.pausedDeletionSql('o')).toBe('string');
+    expect(typeof entry.removalBegunSql('o')).toBe('string');
     expect(new entry.TransactionTimeoutError(1)).toBeInstanceOf(Error);
     // The check answers yes or no about an error, and no for any it was not given.
     expect(entry.isWriteHeldUp.length).toBe(1);

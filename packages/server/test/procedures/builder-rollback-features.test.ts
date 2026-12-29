@@ -2,9 +2,9 @@
 // `access.rules` off, a rollback takes away or changes no part the key governs,
 // compared with the last body known under each id: the one live in the published version; for an id
 // that version does not have, the one the newest version that had it had. Such a rollback is
-// VALIDATION `feature_off` at `objects.<id>` and writes nothing. Parts that only come back pass, and
-// so does an object the target version does not have. `builder.role_apps`, which governs layout, is
-// not asked. Through the API in both storages, and on `rollbackFeatureIssues`.
+// VALIDATION `feature_off` at `objects.<id>`, the key as its `message`, and writes nothing. Parts that
+// only come back pass, and so does an object the target version does not have. `builder.role_apps`,
+// which governs layout, is not asked. Everyone is asked, staff without a user too (TUI02-F3). Through the API in both storages, and on `rollbackFeatureIssues`.
 import type { ConfigDoc, EffectiveConfig } from '@erp/config';
 import {
   applyDraftOps,
@@ -27,7 +27,7 @@ import {
   ROLE_APPS_FEATURE,
   rollbackFeatureIssues,
 } from '../../src/config-edit-rules.ts';
-import { publishCheck } from '../../src/procedures/builder.ts';
+import { publishCheck } from '../../src/procedures/publishing.ts';
 import { testApp } from '../../src/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { unique } from '../request-path/support.ts';
@@ -72,7 +72,9 @@ const versionedOf = (feature: string): Governed[] =>
 const fresh = (objects: readonly Governed[]) => objects.map((o) => ({ ...o, id: newId() }));
 type Own = ReturnType<typeof fresh>[number];
 const issuesAt = (ids: string[]) =>
-  [...ids].sort().map((id) => ({ path: `objects.${id}`, code: 'feature_off' }));
+  [...ids]
+    .sort()
+    .map((id) => ({ path: `objects.${id}`, code: 'feature_off', message: ACCESS_RULES_FEATURE }));
 
 describe.each(ACCESS_KEYS)('rollbackFeatureIssues without %s', (feature) => {
   const spec = specOf(feature);
@@ -229,7 +231,7 @@ describe.each(PLACES)('builder.rollback without %s, storage %i', (feature, stora
     expect(res.status, `${label} ${JSON.stringify(res.data)}`).toBe(422);
     const { code, data } = res.data as { code: string; data: { issues: { path: string }[] } };
     expect(code, label).toBe('VALIDATION');
-    // Where and that, and nothing else of the bodies.
+    // Where, that and which key, and nothing of the bodies.
     expect(Object.keys(data), label).toEqual(['issues']);
     const found = [...data.issues].sort((a, b) => (a.path < b.path ? -1 : 1));
     expect(found, label).toEqual(issuesAt(ids));
@@ -480,16 +482,19 @@ describe.each(PLACES)('builder.rollback without %s, storage %i', (feature, stora
     await withFeatures({ [PORTAL_FEATURE]: false });
   }, 60_000);
 
-  it('a support session is judged as its member, and staff without a user are not asked', async () => {
+  it('who is asked: a support session as its member, and staff without a user as well', async () => {
     const own = fresh(objects);
     const bare = await version(...adding(own, (o) => o.bare));
     await version(...updating(own, (o) => o.held));
     const off = GOVERNING_KEYS.filter((k) => k !== feature);
     const stop = new Error('stop');
     /** The check of the procedure for `who`, in the transaction of a rollback, which then stops. */
-    const judged = async (who: { userId: string | null; staffId: string | null }) => {
+    const judged = async (
+      who: { userId: string | null; staffId: string | null },
+      features: string[] = off,
+    ) => {
       const by = { ...who, requestId: actor.requestId };
-      const check = publishCheck(by, {}, ws.db, undefined, off);
+      const check = publishCheck(by, {}, ws.db, undefined, features);
       const run = rollback(ws.db, by, { toVersion: bare }, async (given) => {
         await check(given);
         throw stop;
@@ -505,7 +510,13 @@ describe.each(PLACES)('builder.rollback without %s, storage %i', (feature, stora
     expect(await judged({ userId: null, staffId: null })).toEqual(
       expect.arrayContaining(issuesAt(ids(own))),
     );
-    expect(await judged({ userId: null, staffId: newId() })).toEqual([]);
+    // Staff without a user: the key is asked, the delegation rule (`exceeds_own_rights`) is not,
+    // which refuses the same rollback to a caller with neither user nor staff.
+    const staff = { userId: null, staffId: newId() };
+    expect(await judged(staff)).toEqual(issuesAt(ids(own)));
+    expect(await judged(staff, GOVERNING_KEYS)).toEqual([]);
+    const nobody = await judged({ userId: null, staffId: null }, GOVERNING_KEYS);
+    expect(nobody.map((i) => i.code)).toContain('exceeds_own_rights');
     await version(...own.map((o) => remove(o.id)));
   }, 60_000);
 

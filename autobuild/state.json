@@ -289,7 +289,7 @@
     "TS6DS15",
     "TS6DS16"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01JqS6xPr9Rf8Jskt7aBmKer",
   "runner_started_at": "2026-12-22T21:49:30Z",
   "taken_over_at": "2026-12-29T12:23:05Z",
   "reason": "parked by chain E at 95 % of the week, 25 December 2026 15:05 UTC; next: K1 and the independent review of the merge of main fd342940e, then the briefs, then TS6DS11a"

@@ -1,5 +1,5 @@
-// A new ad group (Q41.614), all or nothing: never one without its limits. Places, languages and the
-// bid stand on the campaign, on search also ages and gender, and are not sent again.
+// A new ad group (Q41.614), all or nothing: never one without its limits. Ages and gender are sent;
+// places, languages, the bid and the end stand on the campaign and are not sent again.
 import {
   adGroupId,
   type CampaignLetter,
@@ -20,7 +20,7 @@ import {
   genderExclusions,
   targetsRefusal,
 } from './criteria.ts';
-import { failureIn, madeIn } from './links.ts';
+import { checkBelow, failureIn, madeIn } from './links.ts';
 
 /** A number for the ad group, which does not exist yet; its limits name it by this. */
 const NEW_AD_GROUP = '-1';
@@ -75,7 +75,7 @@ function check(_ctx: WireContext, input: CreateAdGroupInput): void {
 function refuse(_ctx: WireContext, input: CreateAdGroupInput): Refusal | null {
   const { campaignKind, targeting } = input;
   const refused = kindRefusal(campaignKind) ?? targetsRefusal(targeting);
-  if (refused !== null || campaignKind !== 'demand_gen') return refused;
+  if (refused !== null) return refused;
   const ages = ageExclusions(targeting.ageMin, targeting.ageMax);
   return 'code' in ages ? ages : null;
 }
@@ -97,11 +97,13 @@ function operationsOf(ctx: WireContext, input: CreateAdGroupInput): JsonObject[]
     name: input.name,
     status: newStatus(input.status),
   };
-  if (letter === 'S')
-    return [{ adGroupOperation: { create: { ...create, type: 'SEARCH_STANDARD' } } }];
+  const kind =
+    letter === 'S'
+      ? { type: 'SEARCH_STANDARD' }
+      : // On by itself, and then Google goes beyond the ages and the gender (OP18).
+        { optimizedTargetingEnabled: false };
   return [
-    // On by itself, and then Google goes beyond the ages and the gender (OP18).
-    { adGroupOperation: { create: { ...create, optimizedTargetingEnabled: false } } },
+    { adGroupOperation: { create: { ...create, ...kind } } },
     ...exclusions(input.targeting).map((limit) => ({
       adGroupCriterionOperation: { create: { adGroup, ...limit } },
     })),
@@ -115,11 +117,14 @@ export const createAdGroup: WireOperations['createAdGroup'] = operation({
   build: (ctx, input) => mutate(ctx, operationsOf(ctx, input)),
   read(ctx, input, json) {
     // An ad group whose exclusions are not in the answer may reach anybody.
-    const error = failureIn(ctx, operationsOf(ctx, input), json);
+    const operations = operationsOf(ctx, input);
+    const error = failureIn(ctx, operations, json);
     if (error !== null) return { ok: false, error };
     // One answer for each operation, in the same order: the ad group is the first.
-    const [first] = listAt(json, 'mutateOperationResponses');
-    const made = objectAt(first as JsonObject, 'adGroupResult');
-    return { ok: true, value: { id: adGroupId(madeIn(ctx, made, 'adGroups')) } };
+    const responses = listAt(json, 'mutateOperationResponses') as JsonObject[];
+    const [first, ...limits] = responses.slice(0, operations.length);
+    const id = adGroupId(madeIn(ctx, objectAt(first ?? {}, 'adGroupResult'), 'adGroups'));
+    checkBelow(ctx, limits, 'adGroupCriterionResult', 'adGroupCriteria', id);
+    return { ok: true, value: { id } };
   },
 });

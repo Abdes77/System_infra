@@ -1,10 +1,12 @@
 // The jobs of the knowledge base (docs/design/part-37.md section 4), listed in
 // `registerServerJobs()` of packages/server/src/jobs/index.ts. `knowledge.crawl` is started by
 // its own topic `job.knowledge.crawl { sourceId }`, which `addSource` and `requestCrawl` write;
-// `knowledge.extract` takes the crawl's `knowledge.page.changed` events, one page each.
+// `knowledge.extract` takes the crawl's `knowledge.page.changed` events, one page each, and
+// asks the setting `ai.sends` first (extract-gate.ts).
 import { defineJob, jobByName, onEvent } from '@erp/jobs';
 import { KNOWLEDGE_PAGE_CHANGED, runKnowledgeCrawl } from './crawl-job.ts';
-import { KNOWLEDGE_EXTRACT_JOB, runKnowledgeExtract } from './extract.ts';
+import { KNOWLEDGE_EXTRACT_JOB } from './extract.ts';
+import { runKnowledgeExtractIfAllowed } from './extract-gate.ts';
 import { KNOWLEDGE_CRAWL_JOB } from './sources.ts';
 
 /** Defines the knowledge jobs, unless this process knows them already. */
@@ -22,7 +24,7 @@ export function registerKnowledgeJobs(): void {
       name: KNOWLEDGE_EXTRACT_JOB,
       queue: 'bulk',
       feature: 'knowledge.crawl',
-      handler: (ctx) => runKnowledgeExtract(ctx),
+      handler: (ctx) => runKnowledgeExtractIfAllowed(ctx),
     });
     onEvent(KNOWLEDGE_PAGE_CHANGED, job);
   }

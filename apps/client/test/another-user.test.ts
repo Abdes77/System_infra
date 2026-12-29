@@ -80,6 +80,37 @@ describe('another user in this page', () => {
   });
 });
 
+describe('the session ends in this tab', () => {
+  /** Whether what the first person began may still go on, by a client no page draws any more. */
+  async function held(): Promise<() => boolean> {
+    const { ownCache } = await import('@erp/runtime');
+    const { runtimeClient } = await import('../src/page-data.ts');
+    const of = [app.queryClient, runtimeClient(meOf('u1'))].map((c) => ownCache(c).mine);
+    expect(of.map((mine) => mine())).toEqual([true, true]);
+    return () => of.some((mine) => mine());
+  }
+
+  it('by signing out: nothing the user began goes on after', async () => {
+    vi.stubGlobal('__BUILD_ID__', 'test');
+    vi.stubGlobal('fetch', async () => new Response('{}'));
+    try {
+      app.queryClient.setQueryData(['me'], meOf('u1'));
+      const goesOn = await held();
+      await app.signOut();
+      expect(goesOn()).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('by a refused session: the same', async () => {
+    app.queryClient.setQueryData(['me'], meOf('u1'));
+    const goesOn = await held();
+    app.emitAppEvent('unauthenticated');
+    expect(goesOn()).toBe(false);
+  });
+});
+
 describe('a save without a connection', () => {
   it('fails at once and is not sent when the connection returns', async () => {
     const send = vi.fn(async () => {

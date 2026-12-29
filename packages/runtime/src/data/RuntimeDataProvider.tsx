@@ -140,6 +140,7 @@ import {
   type Snapshot,
   snapshotType,
 } from './optimistic.ts';
+import { askFor } from './own.ts';
 import { createPrintRuntime, type PrintApi, PrintLanguage } from './print.ts';
 import {
   CURRENCIES_FEATURE,
@@ -1424,15 +1425,12 @@ function MeGate({
   const hasCsv = features?.includes('records.csv') ?? false;
   const jobs = useImportJobs({ api, client, cache, offered: hasCsv, tenantId, userId });
   const csv = useMemo<CsvTransfer | undefined>(() => {
-    /** The answer, or the refusal, for the user who asked: neither is anything of the next one's. */
-    const own = async <T,>(call: () => Promise<T>): Promise<T> => {
-      const [answer] = await Promise.allSettled([call()]);
-      if (!cache.mine()) {
-        throw new RuntimeDataError('UNAUTHENTICATED', 'Somebody else is signed in');
-      }
-      if (answer.status === 'rejected') throw toDataError(answer.reason);
-      return answer.value;
-    };
+    const ask = askFor(cache);
+    /** The call for the user who asks, with its refusal in the runtime's words. */
+    const own = <T,>(call: () => Promise<T>): Promise<T> =>
+      ask(call).catch((error: unknown) => {
+        throw toDataError(error);
+      });
     return hasCsv
       ? {
           exportCsv: (query) => own(() => api.records.exportCsv(query)),

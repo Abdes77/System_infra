@@ -18,11 +18,7 @@ import {
 } from '../../src/auth/index.ts';
 import { instanceOf } from '../../src/auth/instance.ts';
 import { hostingRefusal } from '../../src/middleware/hosting.ts';
-import {
-  FEATURE_SIGNIN_NETWORK,
-  forgetNetworkPolicy,
-  networkRefuses,
-} from '../../src/network-policy.ts';
+import { forgetNetworkPolicy, networkRefuses } from '../../src/network-policy.ts';
 import { type SsoConnection, saveSsoConnection } from '../../src/sso/connections.ts';
 import { addMembership, ensureMembership } from '../../src/sso/membership.ts';
 import {
@@ -152,6 +148,8 @@ async function moving(res: Response, what = ''): Promise<string> {
 describe('a code, a password and a second factor', () => {
   let policy: SeededTenant;
   let network: SeededTenant;
+  /** Has a list, and no key: the list holds all the same. */
+  let keyless: SeededTenant;
   const net = randomNetwork();
 
   beforeAll(async () => {
@@ -163,7 +161,8 @@ describe('a code, a password and a second factor', () => {
       });
     policy = await seed(['signin.policy', 'signin.methods']);
     network = await seed(['signin.network']);
-    await setNetworkPolicy(network.tenantId, [net.range]);
+    keyless = await seed([]);
+    for (const w of [network, keyless]) await setNetworkPolicy(w.tenantId, [net.range]);
   }, 60_000);
 
   /**
@@ -201,32 +200,42 @@ describe('a code, a password and a second factor', () => {
     codesRefused(network, state, net.inside),
   );
 
-  it('a network list whose place in memory ends behind the check: no code is spent', async () => {
-    const { host, tenantId } = network;
-    const email = await known();
-    const otp = await askCode(host, email);
-    const headers = new Headers({ 'x-forwarded-for': net.inside });
-    const check = { tenantId, features: [FEATURE_SIGNIN_NETWORK], request: { headers } };
-    // The check of the app finds the list in memory, and then its 30 seconds are over.
-    const router = authRouter(auth, async () => {
-      expect(await networkRefuses(check)).toBe(false);
+  it('a saved list whose key is gone: no code is spent either', () =>
+    codesRefused(keyless, 'incoming', net.inside));
+
+  it.each([
+    ['', () => network],
+    [', without its key', () => keyless],
+  ])(
+    'a network list whose place in memory ends behind the check%s: no code is spent',
+    async (_, of) => {
+      const w = of();
+      const { host, tenantId } = w;
+      const email = await known();
+      const otp = await askCode(host, email);
+      const headers = new Headers({ 'x-forwarded-for': net.inside });
+      const check = { tenantId, request: { headers } };
+      // The check of the app finds the list in memory, and then its 30 seconds are over.
+      const router = authRouter(auth, async () => {
+        expect(await networkRefuses(check)).toBe(false);
+        forgetNetworkPolicy(tenantId);
+        return null;
+      });
+      const enter = () => {
+        const request = post(host, '/sign-in/email-otp', { email, otp });
+        request.headers.set('x-forwarded-for', net.inside);
+        return router.fetch(request);
+      };
       forgetNetworkPolicy(tenantId);
-      return null;
-    });
-    const enter = () => {
-      const request = post(host, '/sign-in/email-otp', { email, otp });
-      request.headers.set('x-forwarded-for', net.inside);
-      return router.fetch(request);
-    };
-    forgetNetworkPolicy(tenantId);
-    expect(await networkRefuses(check)).toBe(false);
-    const later = Date.now() + 25_000;
-    vi.spyOn(Date, 'now').mockImplementation(() => later);
-    await setState(network, 'incoming');
-    expect(hostingRefusal(await enter().catch((e: unknown) => e))).not.toBeNull();
-    await setState(network, 'active');
-    expect((await enter()).status).toBe(200);
-  });
+      expect(await networkRefuses(check)).toBe(false);
+      const later = Date.now() + 25_000;
+      vi.spyOn(Date, 'now').mockImplementation(() => later);
+      await setState(w, 'incoming');
+      expect(hostingRefusal(await enter().catch((e: unknown) => e))).not.toBeNull();
+      await setState(w, 'active');
+      expect((await enter()).status).toBe(200);
+    },
+  );
 
   it('an active workspace refuses as before', async () => {
     vi.stubEnv('SIGNIN_METHODS', '');

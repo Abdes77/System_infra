@@ -17,6 +17,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { createMultiTenant, type MultiTenant, multiEnv } from '../../db/test/multi.ts';
 import {
   configureJobs,
+  consumeDead,
   defineJob,
   defineSchedule,
   dispatchOnce,
@@ -545,6 +546,51 @@ describe('after the switch', () => {
     expect(await runNext(t)).toBe('done');
     expect([await effects(t, 'main'), await effects(t, 'b')]).toEqual([0, 1]);
     expectNoFailure();
+  });
+
+  // `consumeDead` ends the event of a job that expired without a runner and calls its `failed`: not
+  // from the old queue, whose event the new one still runs.
+  it('an event whose job expired on the old queue is ended there only while the tenant is there', async () => {
+    const [gone, here] = [await newTenant(), await newTenant()];
+    const tenantIds = [gone.tenantId, here.tenantId];
+    const ended: unknown[] = [];
+    const name = jobName();
+    defineJob({
+      name,
+      queue: 'interactive',
+      feature: 'core',
+      handler: async (ctx) => {
+        await ctx.commit(effect(ctx));
+      },
+      failed: async (ctx) => {
+        ended.push([ctx.tenantId, ctx.event?.id, ctx.code]);
+      },
+    });
+    const refs = [await eventFor(gone, name), await eventFor(here, name)] as const;
+    await dispatchOnce(main.queue, { tenantIds, workerIds: [] });
+    for (const t of [gone, here]) {
+      const fetched = await nextJob(t);
+      expect(fetched?.data).toMatchObject({ job: name });
+      // Nobody answers, and its time is over.
+      await withConn('migrator', targetOf('main'), (c) =>
+        c.query(
+          `update ${main.schema}.job set started_on = now() - interval '1 day' where id = $1::uuid`,
+          [fetched?.id],
+        ),
+      );
+    }
+    await switchToB(gone, refs[0]);
+    await main.queue.supervise();
+    expect(await consumeDead(main.queue, { role: 'client', tenantIds })).toBe(2);
+    await withConn('dispatch', targetOf('main'), (c) =>
+      c.query('delete from jobs.failures where outbox_id = any($1::uuid[])', [refs]),
+    );
+    expect(ended).toEqual([[here.tenantId, refs[1], 'expired']]);
+    expect(await eventIn('main', here, refs[1])).toMatchObject({ attempts: 10 });
+    expect(await eventIn('b', gone, refs[0])).toMatchObject({ closed: false, attempts: 0 });
+    await dispatchOnce(b.queue, { tenantIds, workerIds: [] });
+    expect(await runNext(gone, 'b')).toBe('done');
+    expect(await effects(gone, 'b')).toBe(1);
   });
 
   it('the drain pass does the same', async () => {

@@ -25,10 +25,12 @@ import {
   configureJobs,
   defineJob,
   enqueueJob,
+  FAILED_HOOK_MS,
   type JobContext,
   type JobResult,
   onEvent,
   RUN_LIMIT_MS,
+  runFailedHook,
   runJob,
 } from '../src/index.ts';
 import { resetJobs } from '../src/testing.ts';
@@ -852,6 +854,110 @@ describe('runJob', () => {
       ['error', 2],
     ]);
     expect(logged.join('\n')).not.toContain('example.com');
+  });
+
+  it('failed: called once the last attempt failed, with the event and the code; never for an earlier attempt', async () => {
+    const seen: { attempt: string; topic: string | undefined; code: string; tenantId: string }[] =
+      [];
+    const job = defineJob({
+      name: jobName(),
+      queue: 'interactive',
+      feature: 'core',
+      async handler() {
+        throw Object.assign(new Error('no'), { code: 'jobtest_no' });
+      },
+      async failed(ctx) {
+        seen.push({
+          attempt: ctx.actor.requestId,
+          topic: ctx.event?.topic,
+          code: ctx.code,
+          tenantId: ctx.tenantId,
+        });
+      },
+    });
+    const ref = await eventFor(a, job.name);
+    const first = await sendAndFetch(dataOf(a, job.name, ref));
+    expect(await runJob(first, { queue, role: 'client' })).toBe('failed');
+    expect(seen).toEqual([]);
+    const [second] = await fetchWithin('interactive');
+    expect(second?.lastAttempt).toBe(true);
+    expect(await runJob(second as QueueJob, { queue, role: 'client' })).toBe('failed');
+    expect(seen).toEqual([
+      {
+        attempt: `job:${first.id}`,
+        topic: `job.${job.name}`,
+        code: 'jobtest_no',
+        tenantId: a.tenantId,
+      },
+    ]);
+    expect((await outboxRow(a, ref))?.attempts).toBe(10);
+  });
+
+  it('failed: also called when the run fails for good before its handler starts; a hook that throws changes nothing', async () => {
+    let handled = 0;
+    let hooks = 0;
+    const job = defineJob({
+      name: jobName(),
+      queue: 'interactive',
+      feature: 'core',
+      async handler() {
+        handled++;
+      },
+      async failed() {
+        hooks++;
+        throw new Error('the hook itself fails, with a secret@example.com');
+      },
+    });
+    const ref = await eventFor(a, job.name);
+    // The run fails where the runner reads who else waits for the event: before the handler.
+    const options = {
+      queue,
+      role: 'client' as const,
+      subscribersOf: () => {
+        throw Object.assign(new Error('away'), { code: 'jobtest_away' });
+      },
+    };
+    const first = await sendAndFetch(dataOf(a, job.name, ref));
+    expect(await runJob(first, options)).toBe('failed');
+    expect(hooks).toBe(0);
+    const [second] = await fetchWithin('interactive');
+    expect(await runJob(second as QueueJob, options)).toBe('failed');
+    expect(handled).toBe(0);
+    expect(hooks).toBe(1);
+    expect((await jobRow(first.id))?.output).toMatchObject({ code: 'jobtest_away' });
+    expect(logged.filter((l) => l.startsWith('job.failed_hook '))).toHaveLength(1);
+    expect(logged.join('\n')).not.toContain('example.com');
+  });
+
+  it('failed: a hook that never answers is given up after 5 seconds, its signal aborted, with a log line', async () => {
+    let signal: AbortSignal | undefined;
+    const job = defineJob({
+      name: jobName(),
+      queue: 'interactive',
+      feature: 'core',
+      async handler() {},
+      failed(ctx) {
+        signal = ctx.signal;
+        return new Promise<void>(() => {});
+      },
+    });
+    expect(FAILED_HOOK_MS).toBe(5_000);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      let ended = false;
+      const failed = { id: newId(), job: job.name, tenantId: a.tenantId, ref: null, code: 'x' };
+      const running = runFailedHook(failed, 'client').then(() => {
+        ended = true;
+      });
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect([ended, signal?.aborted]).toEqual([false, false]);
+      await vi.advanceTimersByTimeAsync(1);
+      expect([ended, signal?.aborted]).toEqual([true, true]);
+      await running;
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(logged.filter((l) => l.startsWith('job.failed_hook '))).toHaveLength(1);
   });
 
   it('@settle sets processed_at for its ids in its tenant only', async () => {

@@ -17,31 +17,54 @@ export function minorDigits(currency: string): number {
   return currencyDigits(currency);
 }
 
-/** 1234 EUR becomes "12.34"; always exact, no floating-point arithmetic. */
-export function minorToMajor(amount: number, currency: string): string {
+/**
+ * The sign the language writes before the decimals. A language with a sign of its own (the Arabic
+ * one) is typed with a point here, as the fields take the digits 0 to 9 only.
+ */
+export function decimalSign(lang: string): '.' | ',' {
+  const sign = intl(
+    () => new Intl.NumberFormat(lang).formatToParts(1.5).find((p) => p.type === 'decimal')?.value,
+    () => '.',
+  );
+  return sign === ',' ? ',' : '.';
+}
+
+/**
+ * 1234 EUR becomes "12.34", or "12,34" where the language's decimal sign is a comma; always exact,
+ * no floating-point arithmetic. `majorToMinor` of the same language reads it back.
+ */
+export function minorToMajor(amount: number, currency: string, lang: string): string {
   const digits = minorDigits(currency);
   const sign = amount < 0 ? '-' : '';
   const s = String(Math.abs(amount)).padStart(digits + 1, '0');
   if (digits === 0) return sign + s;
-  return `${sign}${s.slice(0, -digits)}.${s.slice(-digits)}`;
+  return `${sign}${s.slice(0, -digits)}${decimalSign(lang)}${s.slice(-digits)}`;
 }
 
-/** "2,500": two and a half with a decimal comma, or 2500 with a comma between the thousands. */
-const MAYBE_THOUSANDS = /^-?[1-9]\d{0,2},\d{3}$/;
+/** One to three digits, a sign, three digits: how a thousand is separated; a currency may follow. */
+const MAYBE_THOUSANDS = /^-?[1-9]\d{0,2}([.,])\d{3}(?:\s*[A-Za-z]{3})?$/;
 
 /**
- * "12.34" becomes 1234; a comma is the decimal one too. Returns `null` for an empty text, `NaN` for
- * text that is not a decimal number or has more decimals than the currency's minor unit (the model
- * then refuses it). `NaN` also for a text like "2,500" in a currency whose minor unit has three
- * digits or more: only there would it be read, a thousand times too small for a person who
- * separates thousands with a comma. The person's language does not settle it (nobody says here
- * which one a text was typed in), so they are asked to write it another way: "2.5" or "2500". The
- * point is the decimal one always, as the field itself shows an amount.
+ * True for an amount with two readings a thousand times apart: "2,500" in a language whose decimal
+ * sign is the point, "2.500" in one whose decimal sign is the comma. By the language the sign
+ * separates thousands, by habit (a number pad, a pasted text) it may stand before the decimals.
+ * With the language's own decimal sign there is one reading.
  */
-export function majorToMinor(text: string, currency: string): number | null {
+export function hasTwoReadings(text: string, lang: string): boolean {
+  const sign = MAYBE_THOUSANDS.exec(text.trim())?.[1];
+  return sign !== undefined && sign !== decimalSign(lang);
+}
+
+/**
+ * "12.34" becomes 1234, and so does "12,34". Returns `null` for an empty text, `NaN` for text that
+ * is not a decimal number or has more decimals than the currency's minor unit (the model then
+ * refuses it), and `NaN` for a text with two readings in the person's language (`hasTwoReadings`):
+ * a currency whose minor unit has three digits would take it a thousand times too small.
+ */
+export function majorToMinor(text: string, currency: string, lang: string): number | null {
   const typed = text.trim();
   if (typed === '') return null;
-  if (MAYBE_THOUSANDS.test(typed)) return Number.NaN;
+  if (hasTwoReadings(typed, lang)) return Number.NaN;
   const s = typed.replace(',', '.');
   const m = /^(-?)(\d*)(?:\.(\d*))?$/.exec(s);
   if (!m || (m[2] === '' && (m[3] ?? '') === '')) return Number.NaN;
@@ -51,6 +74,27 @@ export function majorToMinor(text: string, currency: string): number | null {
   const n = Number(`${m[2] || '0'}${frac.padEnd(digits, '0')}`);
   const out = m[1] === '-' ? -n : n;
   return out === 0 ? 0 : out;
+}
+
+/** A rule tree of a filter or condition editor, as far as `moneyWithTwoReadings` reads it. */
+interface RuleTree {
+  rules: ReadonlyArray<{ field: string; value?: unknown } | RuleTree | string>;
+}
+
+/** Whether a rule on a money field holds an amount with two readings: the editor leaves it out. */
+export function moneyWithTwoReadings(
+  tree: RuleTree,
+  fields: ReadonlyArray<{ id: string; type: string }>,
+  lang: string,
+): boolean {
+  const money = new Set(fields.filter((f) => f.type === 'money').map((f) => f.id));
+  const found = (t: RuleTree): boolean =>
+    t.rules.some((r) => {
+      if (typeof r === 'string') return false;
+      if ('rules' in r) return found(r);
+      return money.has(r.field) && typeof r.value === 'string' && hasTwoReadings(r.value, lang);
+    });
+  return found(tree);
 }
 
 /** An ISO instant as the `YYYY-MM-DDTHH:mm` a `datetime-local` input takes, in the browser zone. */
@@ -96,7 +140,7 @@ export function formatMoney(m: Money, lang: string): string {
         minimumFractionDigits: digits,
         maximumFractionDigits: digits,
       }).format(major),
-    () => `${minorToMajor(m.amount, m.currency)} ${m.currency}`,
+    () => `${minorToMajor(m.amount, m.currency, lang)} ${m.currency}`,
   );
 }
 

@@ -77,8 +77,11 @@ const turn = (moveId: string, deps: MoveDeps = {}, limits: MoveLimits = {}): Pro
       windowLock: SHORT,
       ...limits,
       async at(point) {
-        const { tenantId } = await moveOf(multi.env, moveId);
-        if (String(await hostedAt(multi.env, tenantId)) === 'active,active') twice.push(point);
+        // Not at each table, as in clean.test.ts: nothing opens a side between two of them.
+        if (!point.startsWith('table ')) {
+          const { tenantId } = await moveOf(multi.env, moveId);
+          if (String(await hostedAt(multi.env, tenantId)) === 'active,active') twice.push(point);
+        }
         await limits.at?.(point);
       },
     },

@@ -93,6 +93,10 @@ export const MOVE_POLICIES: Record<TableName, MovePolicy> = {
   'tenant.records': { policy: 'record', keys: [{ id: 'id', type: 'type_id' }] },
   'tenant.records_v2': { policy: 'record', keys: [{ id: 'id', type: 'type_id' }] },
   'tenant.rt_sample': { policy: 'record', keys: [{ id: 'id', type: 'type_id' }] },
+  // The invoicing tables: their writes go through the record store too, those of a posting included.
+  'tenant.rt_invoice': { policy: 'record', keys: [{ id: 'id', type: 'type_id' }] },
+  'tenant.rt_invoice_line': { policy: 'record', keys: [{ id: 'id', type: 'type_id' }] },
+  'tenant.rt_invoice_tax': { policy: 'record', keys: [{ id: 'id', type: 'type_id' }] },
   'tenant.record_versions': { policy: 'record', keys: [{ id: 'record_id', type: 'type_id' }] },
   'tenant.record_index': { policy: 'record', keys: [{ id: 'record_id', type: 'type_id' }] },
   'tenant.record_index_v2': { policy: 'record', keys: [{ id: 'record_id', type: 'type_id' }] },
@@ -117,6 +121,10 @@ export const MOVE_POLICIES: Record<TableName, MovePolicy> = {
   'tenant.connector_calls': { policy: 'append', since: ['id'] },
   // Evidence: no role of an app may change or remove a row.
   'tenant.tax_vat_checks': { policy: 'append', since: ['id'] },
+  // Evidence of a posted document, never changed.
+  'tenant.document_renders': { policy: 'append', since: ['id'] },
+  // Never changed; a removed one is deleted, which a round misses.
+  'tenant.voice_recordings': { policy: 'append', since: ['id'] },
   'tenant.staff_access': { policy: 'append', since: ['id'] },
   // The result is written in the transaction of the insert; the command id is the caller's own.
   'tenant.command_log': { policy: 'append', since: ['created_at'] },
@@ -143,11 +151,12 @@ export const MOVE_POLICIES: Record<TableName, MovePolicy> = {
     open: "push_state = 'queued'",
   },
   'tenant.comments': { policy: 'append', since: ['id', 'edited_at', 'deleted_at'] },
-  // A made file's id is older than its row; an upload's end and an undone attach set no time.
+  // A made file's id is older than its row; an upload's end and an undone attach set no time. The
+  // file of an import is dropped without one, and gets `deleted_at` once its bytes are gone.
   'tenant.file_objects': {
     policy: 'append',
     since: ['created_at', 'scanned_at', 'attached_at', 'detached_at', 'deleted_at'],
-    open: "status in ('uploading', 'scanning') or (kind = 'attachment' and attached_at is null and deleted_at is null)",
+    open: "status in ('uploading', 'scanning') or (kind = 'attachment' and attached_at is null and deleted_at is null) or (kind = 'intake_source' and status in ('failed', 'infected') and deleted_at is null)",
   },
   // One row per pair and day a member types; every write sets it.
   'tenant.exchange_rates': { policy: 'append', since: ['updated_at'] },
@@ -213,10 +222,67 @@ export const MOVE_POLICIES: Record<TableName, MovePolicy> = {
     since: ['id', 'finished_at'],
     open: "status in ('queued', 'held')",
   },
-  // The time the caller saw the unit, noted at once; nothing updates a unit yet.
-  'tenant.experiment_units': { policy: 'append', since: ['seen_at'] },
+  // The time the caller saw the unit, noted at once. The measuring then moves `goals_done` and
+  // `due_at` on without a time of its own, but only of a counted unit whose `due_at` has come.
+  'tenant.experiment_units': {
+    policy: 'append',
+    since: ['seen_at'],
+    open: 'counted and due_at <= now()',
+  },
   // Never updated.
   'tenant.experiment_events': { policy: 'append', since: ['id'] },
+  // Every write of a payment and of a refund sets it.
+  'tenant.payments': { policy: 'append', since: ['updated_at'] },
+  'tenant.payment_refunds': { policy: 'append', since: ['updated_at'] },
+  // Never updated.
+  'tenant.payment_events': { policy: 'append', since: ['created_at'] },
+  // Every writer of the project, of its files and of its staging moves `touched_at`; only the sweep
+  // and an erasure forget its preview without it.
+  'tenant.intake_projects': {
+    policy: 'append',
+    since: ['created_at', 'touched_at'],
+    batchRows: 15,
+  },
+  // An active run changes all the time, and its end sets `finished_at`. The sweep shortens the
+  // progress of an ended one without a time.
+  'tenant.intake_runs': {
+    policy: 'append',
+    since: ['created_at', 'progress_at', 'finished_at'],
+    open: 'finished_at is null',
+    batchRows: 4,
+  },
+  // What a project reads and what it staged: no time of their own, but their writers touch the
+  // project. The staged rows can be read again from their source, but nobody would know that they
+  // have to be, so they are copied.
+  'tenant.intake_sources': {
+    policy: 'append',
+    parent: { table: 'tenant.intake_projects', column: 'project_id' },
+  },
+  'tenant.intake_objects': {
+    policy: 'append',
+    parent: { table: 'tenant.intake_projects', column: 'project_id' },
+  },
+  'tenant.intake_source_info': {
+    policy: 'append',
+    parent: { table: 'tenant.intake_projects', column: 'project_id' },
+  },
+  'tenant.intake_rows': {
+    policy: 'append',
+    parent: { table: 'tenant.intake_projects', column: 'project_id' },
+  },
+  'tenant.intake_keys': {
+    policy: 'append',
+    parent: { table: 'tenant.intake_projects', column: 'project_id' },
+  },
+  // Which record a row became, and the ledger of what a run wrote.
+  'tenant.intake_links': {
+    policy: 'append',
+    parent: { table: 'tenant.intake_projects', column: 'project_id' },
+  },
+  'tenant.intake_writes': {
+    policy: 'append',
+    parent: { table: 'tenant.intake_runs', column: 'run_id' },
+  },
   // Every sign-in sets `last_sign_in_at`.
   'tenant.sso_identities': { policy: 'append', since: ['linked_at', 'last_sign_in_at'] },
   // Every write of these two sets it, a deletion of a user included.
@@ -315,11 +381,16 @@ export const MOVE_POLICIES: Record<TableName, MovePolicy> = {
   'tenant.webhook_endpoints': whole('one row per address a member adds for outgoing webhooks'),
   // Only the platform starts a test, one open one per subject; an ended one stays.
   'tenant.experiments': whole('one row per test with real visitors or cases'),
+  'tenant.experiment_totals': whole(
+    'one row per goal, stage, version and source of the figures of a test',
+  ),
   // The data of a rollup is not copied. The switch raises the epoch of the feed, so no answer comes
   // from the definitions as they are, and `totals.sync` builds each of them anew.
   'tenant.totals_rollups': whole('one row per definition of stored totals, at most 24 in use'),
   'tenant.tax_entity_settings': whole('one row per legal entity, which the plan limits'),
   'tenant.tax_registrations': whole('one row per legal entity and place it is registered in'),
+  'tenant.period_locks': whole('one row per legal entity and area of the books'),
+  'tenant.assistant_settings': whole('one row per user who changed one'),
   'tenant.country_pack_entities': whole('one row per legal entity, which the plan limits'),
   'tenant.legal_entities': whole('one row per legal entity, which the plan limits'),
   'tenant.currencies': whole('one row per enabled currency, at most 50'),
@@ -334,6 +405,8 @@ export const MOVE_POLICIES: Record<TableName, MovePolicy> = {
     { batchRows: 100 },
   ),
   'tenant.knowledge_playbook_overrides': whole('at most nine sections of the one playbook'),
+  'tenant.knowledge_profile': whole('one row per tenant'),
+  'tenant.knowledge_images': whole('one row per picture of the business; nothing writes one yet'),
   'tenant.knowledge_sources': whole('one website per tenant'),
   'tenant.knowledge_crawl_pages': whole('at most 300 pages of the one website'),
   'tenant.schedule_settings': whole('one row per tenant'),

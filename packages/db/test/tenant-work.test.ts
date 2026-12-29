@@ -475,9 +475,8 @@ describe('the cap on database work per tenant (§4.1, design 2.9)', () => {
     vi.unstubAllEnvs();
   });
 
-  it('setTenantWorkLimit takes a positive whole max and a boolean enforce only', () => {
+  it('setTenantWorkLimit takes a whole max of 0 or more and a boolean enforce only', () => {
     for (const bad of [
-      { max: 0, enforce: true },
       { max: 1.5, enforce: true },
       { max: -1, enforce: false },
       { max: 2, enforce: 1 },

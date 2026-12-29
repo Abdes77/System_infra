@@ -101,7 +101,8 @@ export function healthOf(facts: HealthFacts): { state: HealthState; reasons: Hea
   for (const metric of Object.keys(facts.limits ?? {}).sort()) {
     const limit = facts.limits[metric];
     const value = facts.latest?.[metric];
-    if (!finite(limit) || limit <= 0 || !finite(value)) continue;
+    // A limit of 0 allows none: something in use is over it, nothing in use is as it should be.
+    if (!finite(limit) || limit < 0 || !finite(value) || (limit === 0 && value <= 0)) continue;
     if (value >= HEALTH_RULES.nearLimitShare * limit) {
       add({ code: 'near_limit', metric, value, limit }, 'watch');
     }

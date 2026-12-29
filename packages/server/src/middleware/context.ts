@@ -53,7 +53,11 @@ export interface HostInfo {
  * `shutAt` keep the meaning of `billing_stage` (docs/design/part-01.md 2.5). `locked` is the
  * frozen column of `tenant_runtime`; the API enforces `billing.stage`, never `locked`.
  */
-export type TenantState = TenantRuntime & { billing: BillingState };
+export type TenantState = TenantRuntime & {
+  billing: BillingState;
+  /** The features of the plan and the overrides alone, before the billing state (T05S14a F1). */
+  held?: readonly string[];
+};
 
 /** The base context of a handler: `{ tenant, user, actor, features, limits, db }` and the rest. */
 export interface RequestContext {
@@ -121,6 +125,17 @@ export interface RequestContext {
    * procedure, once per request (a second call returns the same promise). Absent otherwise.
    */
   buildAccess?: (() => Promise<RequestContext>) | undefined;
+  /**
+   * True only when the assistant runs the procedure (`runAction`): the answer goes to a model, so
+   * the handlers of `knowledge.*` give what `assistantReader` may have and no more.
+   */
+  toModel?: boolean | undefined;
+  /**
+   * The context with the member's access read again, for a handler that writes for so long that a
+   * configuration may be published meanwhile (`records.importCsv`). Absent with `access: 'lazy'`,
+   * for an API key and in a context built without a request.
+   */
+  freshAccess?: (() => Promise<RequestContext>) | undefined;
 }
 
 /**

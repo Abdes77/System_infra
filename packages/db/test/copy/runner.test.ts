@@ -225,48 +225,56 @@ async function recordWrite(tenantId: string, made: string[]): Promise<void> {
 }
 
 describe('a move from scheduled to ready', () => {
-  it('copies a tenant with rows in every table while it writes; both sides are equal in the end', async () => {
-    const { moveId, tenantId } = await plantMove(multi.env);
-    await seedEveryTable(lane('main'), tenantId);
-    let writing = true;
-    let writes = 0;
-    const writer = (async () => {
-      const made: string[] = [];
-      for (; writing; writes++) {
-        await clientWrite(tenantId);
-        await recordWrite(tenantId, made);
-        await delay(5);
-      }
-    })();
-    onTestFinished(async () => {
-      writing = false;
-      await writer.catch(() => {});
-    });
-    // The first long pause is the one of `ready`.
-    const stop = new AbortController();
-    const run = await turn(moveId, {
-      wait: true,
-      signal: stop.signal,
-      sleep: async (ms) => {
-        if (ms > MINUTE) stop.abort();
-      },
-    });
-    expect(run).toMatchObject({ state: 'ready', ended: 'stopped', error: null });
-    writing = false;
-    await writer;
-    expect(writes).toBeGreaterThan(3);
-    expect(await hosted('b', tenantId)).toEqual({ state: 'incoming', movedTo: null });
-    expect(await hosted('main', tenantId)).toEqual({ state: 'active', movedTo: null });
+  describe('with rows in every table', () => {
+    // They are planted ahead, so that the time of the case is for the move.
+    let full: Awaited<ReturnType<typeof plantMove>>;
+    beforeEach(async () => {
+      full = await plantMove(multi.env);
+      await seedEveryTable(lane('main'), full.tenantId);
+    }, 20_000);
 
-    const before = await move(moveId);
-    expect(await turn(moveId)).toMatchObject({ state: 'ready', next: 'round', error: null });
-    await finalRound(moveId);
-    const rows = await sameTenant(side('main'), side('b'), tenantId);
-    expect(rows['tenant.user_roles']).toBeGreaterThan(writes);
-    const { stats } = await move(moveId);
-    expect(stats).toMatchObject({ targetHostingBefore: null, tablesDone: stats.tables });
-    expect(stats.rowsCopied).toBeGreaterThan(Object.keys(rows).length);
-    expect(stats.rounds).toBe(Number(before.stats.rounds) + 1);
+    it('copies a tenant while it writes; both sides are equal in the end', async () => {
+      const { moveId, tenantId } = full;
+      let writing = true;
+      let writes = 0;
+      const writer = (async () => {
+        const made: string[] = [];
+        for (; writing; writes++) {
+          await clientWrite(tenantId);
+          await recordWrite(tenantId, made);
+          await delay(5);
+        }
+      })();
+      onTestFinished(async () => {
+        writing = false;
+        await writer.catch(() => {});
+      });
+      // The first long pause is the one of `ready`.
+      const stop = new AbortController();
+      const run = await turn(moveId, {
+        wait: true,
+        signal: stop.signal,
+        sleep: async (ms) => {
+          if (ms > MINUTE) stop.abort();
+        },
+      });
+      expect(run).toMatchObject({ state: 'ready', ended: 'stopped', error: null });
+      writing = false;
+      await writer;
+      expect(writes).toBeGreaterThan(3);
+      expect(await hosted('b', tenantId)).toEqual({ state: 'incoming', movedTo: null });
+      expect(await hosted('main', tenantId)).toEqual({ state: 'active', movedTo: null });
+
+      const before = await move(moveId);
+      expect(await turn(moveId)).toMatchObject({ state: 'ready', next: 'round', error: null });
+      await finalRound(moveId);
+      const rows = await sameTenant(side('main'), side('b'), tenantId);
+      expect(rows['tenant.user_roles']).toBeGreaterThan(writes);
+      const { stats } = await move(moveId);
+      expect(stats).toMatchObject({ targetHostingBefore: null, tablesDone: stats.tables });
+      expect(stats.rowsCopied).toBeGreaterThan(Object.keys(rows).length);
+      expect(stats.rounds).toBe(Number(before.stats.rounds) + 1);
+    });
   });
 
   it('refuses the app roles on the target while it is copied', async () => {
@@ -775,33 +783,41 @@ describe('a run that ends anywhere', () => {
     expect((await move(moveId)).stats).toMatchObject({ targetHostingBefore: null });
   });
 
-  it('cut in the bulk copy: it writes nothing more, and a second runner takes over', async () => {
-    const { moveId, tenantId } = await plantMove(multi.env);
-    await seedEveryTable(lane('main'), tenantId);
-    await turn(moveId);
-    const LAST = 'tenant.config_versions';
-    const first = await turn(moveId, {
-      wait: true,
-      log: (line) => {
-        lines.push(line);
-        if (line.startsWith('db.move_table') && line.includes(`"${LAST}"`)) {
-          cutRunner(multi.platform, moveId);
-        }
-      },
+  describe('cut in the bulk copy', () => {
+    // The rows are planted ahead, so that the time of the case is for its two runs.
+    let full: Awaited<ReturnType<typeof plantMove>>;
+    beforeEach(async () => {
+      full = await plantMove(multi.env);
+      await seedEveryTable(lane('main'), full.tenantId);
+    }, 20_000);
+
+    it('it writes nothing more, and a second runner takes over', async () => {
+      const { moveId, tenantId } = full;
+      await turn(moveId);
+      const LAST = 'tenant.config_versions';
+      const first = await turn(moveId, {
+        wait: true,
+        log: (line) => {
+          lines.push(line);
+          if (line.startsWith('db.move_table') && line.includes(`"${LAST}"`)) {
+            cutRunner(multi.platform, moveId);
+          }
+        },
+      });
+      expect(first).toMatchObject({ state: null, next: null, ended: 'lock_lost' });
+      expect(eventsOf('db.move_table').at(-1)).toMatchObject({ table: LAST });
+      const { cursor, stats, error } = await move(moveId);
+      expect(error).toBeNull();
+      const { done } = (cursor.copy as { progress: { done: string[] } }).progress;
+      expect(done.at(-1)).toBe(LAST);
+      expect(stats.tablesDone).toBe(done.length);
+      const there = await rowsByTable(side('b'), tenantId);
+      for (const [table, rows] of Object.entries(there)) {
+        expect(rows.length > 0, table).toBe(done.includes(table));
+      }
+      await toReady(moveId);
+      await sameTenant(side('main'), side('b'), tenantId);
     });
-    expect(first).toMatchObject({ state: null, next: null, ended: 'lock_lost' });
-    expect(eventsOf('db.move_table').at(-1)).toMatchObject({ table: LAST });
-    const { cursor, stats, error } = await move(moveId);
-    expect(error).toBeNull();
-    const { done } = (cursor.copy as { progress: { done: string[] } }).progress;
-    expect(done.at(-1)).toBe(LAST);
-    expect(stats.tablesDone).toBe(done.length);
-    const there = await rowsByTable(side('b'), tenantId);
-    for (const [table, rows] of Object.entries(there)) {
-      expect(rows.length > 0, table).toBe(done.includes(table));
-    }
-    await toReady(moveId);
-    await sameTenant(side('main'), side('b'), tenantId);
   });
 
   it('cut in a round: its place stays, and the next run does the round again', async () => {

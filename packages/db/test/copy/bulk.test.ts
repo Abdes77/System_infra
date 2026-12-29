@@ -483,6 +483,14 @@ const IN_INDEX: Record<string, () => Row> = {
   knowledge_items_key_idx: () => ({ key: 'one', source_id: newId() }),
   schedule_holds_command_idx: () => ({ command_id: newId(), created_by: null }),
   schedule_holds_external_idx: () => ({ external_id: 'one' }),
+  rt_invoice_number_key: () => ({ number: '2026-1', legal_entity_id: newId() }),
+  intake_runs_active_idx: () => ({ state: 'queued' }),
+  intake_runs_batch_idx: () => ({ batch_import_id: newId() }),
+  intake_rows_read_idx: () => ({ read_id: 'one' }),
+  intake_writes_undo_idx: () => ({ undo_command_id: newId() }),
+  payments_session_idx: () => ({ session_id: 'cs_one' }),
+  payments_intent_idx: () => ({ intent_id: 'pi_one' }),
+  payment_refunds_provider_idx: () => ({ provider_refund_id: 're_one' }),
 };
 
 describe('a stale row of the target that holds a unique value', () => {

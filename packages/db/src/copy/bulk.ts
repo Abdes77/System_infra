@@ -225,6 +225,8 @@ export function paceOf(throttle: Throttle = {}, signal?: AbortSignal): Pace {
       while (!signal?.aborted) {
         started = clock();
         const result = await readTenant(lane, tenantId, async (tx) => {
+          // Without a limit nobody has to be counted: so in the window, where the tenant waits.
+          if (maxActive === Number.POSITIVE_INFINITY) return { value: await fn(tx) };
           const [others] = await tx.query<{ active: number }>(ACTIVE);
           return Number(others?.active) <= maxActive ? { value: await fn(tx) } : undefined;
         });

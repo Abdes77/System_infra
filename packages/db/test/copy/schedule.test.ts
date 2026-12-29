@@ -220,6 +220,23 @@ describe('scheduleTenantMove', () => {
     expect(codesOf(await schedule(newId()))).toEqual(['tenant_not_active']);
   });
 
+  it('operation_open: a deletion that failed past its line stays one, one before it does not', async () => {
+    const tenantId = await tenantIn();
+    const failed = (cursor: object) =>
+      multi.platform.psql(
+        `delete from platform.tenant_operations where tenant_id = '${tenantId}';
+         insert into platform.tenant_operations (id, tenant_id, kind, state, cursor)
+         values ('${newId()}', '${tenantId}', 'delete', 'failed', '${JSON.stringify(cursor)}')`,
+      );
+    failed({ phase: 'objects', removalStartedAt: '2026-01-01T00:00:00.000Z' });
+    expect(codesOf(await schedule(tenantId))).toEqual(['operation_open']);
+    expect(await onPlatform((c) => openOperations(c, tenantId))).toEqual(['deletion']);
+    failed({ phase: 'purge' });
+    expect(codesOf(await schedule(tenantId))).toEqual(['operation_open']);
+    failed({ phase: 'objects' });
+    expect(codesOf(await schedule(tenantId))).toEqual([]);
+  });
+
   it('two at once give one move, and the other caller an answer, not an error', async () => {
     const tenantId = await tenantIn();
     const answers = await Promise.all([1, 2, 3, 4].map(() => schedule(tenantId)));

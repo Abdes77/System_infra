@@ -1803,6 +1803,19 @@ Also read: `/insertionorder`, `/insertionorderpendingchanges`, `/insertionorders
 - Series that repeat exist only in Microsoft's screens.
 - Codes: 475 to 480, 1001.
 
+### Tax on what the ads cost
+
+Read 2026-12-24. It concerns `createCampaign`, `setBudget`, `createAccount` and insertion orders; their notes say the same.
+
+- **Tax comes on top.** "The insertion order budget only applies to ad spend" (https://learn.microsoft.com/en-us/advertising/customer-billing-service/insertionorder, and help
+  article 52094). The page goes on that whoever has a strict limit may need to account for taxes in the amount of the order.
+- **Whose place counts.** The tax follows the business location of the advertiser, not where the ad is shown (https://help.ads.microsoft.com/apex/index/3/en/52032). It is the address in
+  `Account.BusinessAddress`, see `createAccount`.
+- **United States.** Microsoft is not required to charge tax, but "Alaska, Hawaii, and Washington State may be charged in certain areas" (the same article).
+- **No surcharge by country found.** No page read here names a surcharge by the country where an ad is shown. That is not a promise that there is none.
+- For whoever checks this again: both help articles load by script, so a plain fetch gets an error page. They were read in a browser on 24 December 2026 and the quotes compared word for word; article 52032 shows another text for each business location, and none of them names a surcharge.
+- Open: how tax is charged on a prepaid managed account for our own business address (`docs/HUMAN_TODO.md`, TADB-2).
+
 ## What this track uses
 
 Rule 14 and `autobuild/CHAIN_E.md` difference 5. Searched on 2026-12-22: the catalog of `pnpm-workspace.yaml`, then the npm registry.
@@ -1812,7 +1825,7 @@ Rule 14 and `autobuild/CHAIN_E.md` difference 5. Searched on 2026-12-22: the cat
 | Opening connections | none in this package: it builds requests and reads answers; `@erp/egress` sends them | own | TADH, `packages/server` |
 | A pure package | the pattern of `packages/stock`: `package.json`, `tsconfig.json`, one entry, `test/imports.test.ts` | own | TADBS02 |
 | Hashing | `@noble/hashes` 2.4.0, `sha2.js` and `utils.js` (`bytesToHex`, `utf8ToBytes`), as `packages/settings-registry/src/hash.ts` does | MIT | in the catalog; `src/hash.ts` |
-| Telephone numbers | `libphonenumber-js` 1.13.17, `parsePhoneNumberFromString`, as `packages/server/src/inbox/leads-resolve.ts` does | MIT | in the catalog; `src/hash.ts` |
+| Telephone numbers | `libphonenumber-js` 1.13.17, `parsePhoneNumberFromString`, as `packages/server/src/inbox/leads-resolve.ts` does; the number of a campaign by the full data (`libphonenumber-js/max`) | MIT | in the catalog; `src/hash.ts`, `src/call.ts` |
 | Unpacking (zip, GZip) | `fflate` 0.8.4, in steps, so that the limit of 64 MiB can stop it | MIT | in the catalog; `src/unpack.ts` |
 | CSV | `csv-parse` 7 (7.0.3 on npm, no dependencies), entry `csv-parse/browser/esm/sync`, which needs no `Buffer` | MIT | new in the catalog with TADBS02; `src/report-file.ts`, `src/places-file.ts` |
 | Dates | the language itself: a day is text `YYYY-MM-DD` taken apart; `Date.UTC` with values for sums of days; `Intl.DateTimeFormat` where an instant must become a day. No clock | – | built in |
@@ -1873,4 +1886,8 @@ Added by TADBS15b. Nothing here was tried against Microsoft.
 - `sendResults`: "at most 1,000" is Microsoft's limit; the body limit of the gate allows less. The wire takes 350 (measured, TADBS11).
 - `getAccount`, `listAccounts`: the pages above say nothing of a `PauseReason` other than 1, 2 and 4 beside `ClearFinancialStatus`. The wire gives `payable` true only for no reason, 0 and 1, and null for one it does not know (TADBS05).
 - `createKeywords`, `addNegativeKeywords`: an answer without the list of errors is decided by the ids, as "Values in JSON" and "Open: answer of a change" say; the strict rule is for changes only (TADBS07b).
-- `Confirmed:` above and `confirmed` in `WIRE_NOTES` differ for six operations: `listAccounts`, `listObjects`, `findByMarker`, `submitReport`, `createCampaign` and `createAdGroup` are "yes" here and `false` there, because each note names an open part of its own. `WIRE_NOTES` is the more careful one and counts (TADBS12b).
+- `Confirmed:` above and `confirmed` in `WIRE_NOTES` differ for seven operations: `addNegativeKeywords`, `listAccounts`, `listObjects`, `findByMarker`, `submitReport`, `createCampaign` and `createAdGroup` are "yes" here and `false` there, because each note names an open part of its own. `WIRE_NOTES` is the more careful one and counts (TADBS12b).
+- **Digits of a currency.** The wire no longer takes `ctx.currencyDigits` on trust: `src/vendor/currencies.json` holds the 176 codes of `@erp/money` with their digits (CLDR, not ISO 4217: for example HUF, IDR, COP,
+  PKR and IQD have none), and an operation with an amount refuses a pair that does not fit (`bad_currency`). `packages/server/test/advertising/wire-microsoft-currencies.test.ts` compares the two tables (2026-12-24).
+- `addNegativeKeywords`: what the list of ids holds when the campaign itself is refused is on no page. Only one place for each word is read; an empty list is unreadable, so `confirmed` is `false` in
+  `WIRE_NOTES` (TADB follow-up, 2026-12-25).

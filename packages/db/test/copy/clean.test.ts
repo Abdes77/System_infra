@@ -295,25 +295,33 @@ describe('an abort', () => {
     },
   );
 
-  it('of a move back leaves the row of the earlier stay, and app roles are refused there', async () => {
-    const { moveId, tenantId } = await plantMove(multi.env);
-    await setHosted(multi.env, tenantId, 'active', 'moved');
-    await seedEveryTable(laneOf('main'), tenantId);
-    await turn(moveId);
-    await turn(moveId);
-    expect(await hosted(tenantId)).toEqual(['active', 'incoming']);
-    expect(await countsOf('b', tenantId)).not.toEqual({});
-    lines = [];
-    await keeping(tenantId, ['main'], async () => {
-      // Killed after the row was put back, too.
-      const dying = dyingAt(multi.env, moveId, 'state aborted');
-      await giveUp(moveId, { env: dying.env, signal: dying.signal }, { at: dying.at });
-      expect((await move(moveId)).state).toBe('copying');
-      expect(await turn(moveId)).toEqual(aborted);
+  describe('of a move back', () => {
+    // The copy is made ahead, so that the time of the case is for the abort.
+    let back: Awaited<ReturnType<typeof plantMove>>;
+    beforeEach(async () => {
+      back = await plantMove(multi.env);
+      await setHosted(multi.env, back.tenantId, 'active', 'moved');
+      await seedEveryTable(laneOf('main'), back.tenantId);
+      await turn(back.moveId);
+      await turn(back.moveId);
+    }, 20_000);
+
+    it('leaves the row of the earlier stay, and app roles are refused there', async () => {
+      const { moveId, tenantId } = back;
+      expect(await hosted(tenantId)).toEqual(['active', 'incoming']);
+      expect(await countsOf('b', tenantId)).not.toEqual({});
+      lines = [];
+      await keeping(tenantId, ['main'], async () => {
+        // Killed after the row was put back, too.
+        const dying = dyingAt(multi.env, moveId, 'state aborted');
+        await giveUp(moveId, { env: dying.env, signal: dying.signal }, { at: dying.at });
+        expect((await move(moveId)).state).toBe('copying');
+        expect(await turn(moveId)).toEqual(aborted);
+      });
+      await backOnSource(moveId, tenantId, 'moved');
+      expect(await readHosting(laneOf('b'), tenantId)).toEqual({ state: 'moved', movedTo: 'main' });
+      await refusedIn('b', tenantId);
     });
-    await backOnSource(moveId, tenantId, 'moved');
-    expect(await readHosting(laneOf('b'), tenantId)).toEqual({ state: 'moved', movedTo: 'main' });
-    await refusedIn('b', tenantId);
   });
 
   it('is finished without a purge where the target has no incoming row', async () => {
@@ -590,6 +598,32 @@ describe('an abort that cannot go on', () => {
     await backOnSource(moveId, tenantId);
   });
 
+  // docs/design/part-11.md 2.10: a deletion past its line shuts the tenant's database for good.
+  it.each<[string, MoveState, () => string | null]>([
+    [
+      'that a deletion past its line has shut',
+      'verifying',
+      () => '{"phase": "objects", "removalStartedAt": "2026-01-01T00:00:00.000Z"}',
+    ],
+    ['that no window of the move has shut', 'ready', () => null],
+  ])('a source %s stays shut, and the target is emptied', async (_what, state, cursor) => {
+    const { moveId, tenantId } = await plantCopied(state);
+    const deletion = cursor();
+    if (deletion === null) await setHosted(multi.env, tenantId, 'read_only');
+    else {
+      multi.platform.psql(
+        `insert into platform.tenant_operations (id, tenant_id, kind, state, cursor)
+         values (gen_random_uuid(), '${tenantId}', 'delete', 'failed', '${deletion}')`,
+      );
+    }
+    await keeping(tenantId, ['main'], async () => {
+      expect(await giveUp(moveId)).toEqual(aborted);
+    });
+    expect(await hosted(tenantId)).toEqual(['read_only', null]);
+    expect(await countsOf('b', tenantId)).toEqual({});
+    expect(eventsOf('db.move_source_kept_shut')).toHaveLength(deletion === null ? 0 : 1);
+  });
+
   it('a tenant that lives in the target by now: nothing is deleted', async () => {
     const { moveId, tenantId } = await plantCopied('ready');
     multi.platform.psql(`update platform.tenants set database_id = 'b' where id = '${tenantId}'`);
@@ -634,6 +668,11 @@ describe('the cleaning', () => {
     return { moveId, tenantId };
   }
   const everyTable = (tenantId: string) => seedEveryTable(laneOf('main'), tenantId);
+  /** The move of each case is made before it, so that the time of the case is for the cleaning. */
+  let ahead: Awaited<ReturnType<typeof moved>>;
+  beforeEach(async ({ task }) => {
+    ahead = await moved(task.name.startsWith('begins') ? everyTable : write);
+  }, 20_000);
 
   /** The old copy is gone for good and the tenant works on the target. */
   async function cleaned(moveId: string, tenantId: string): Promise<void> {
@@ -646,7 +685,7 @@ describe('the cleaning', () => {
   }
 
   it('begins at cleanup_after, and empties the source alone', async () => {
-    const { moveId, tenantId } = await moved(everyTable);
+    const { moveId, tenantId } = ahead;
     const old = await countsOf('main', tenantId);
     expect(Object.keys(old).length).toBeGreaterThan(50);
     await keeping(tenantId, ['b'], async () => {
@@ -671,7 +710,7 @@ describe('the cleaning', () => {
   it.each(['its points', 'the tables with rows'])(
     'killed at each of %s, it goes on',
     async (at) => {
-      const { moveId, tenantId } = await moved(write);
+      const { moveId, tenantId } = ahead;
       const tables = Object.keys(await countsOf('main', tenantId)).map((name) =>
         name.slice('tenant.'.length),
       );
@@ -708,7 +747,7 @@ describe('the cleaning', () => {
   );
 
   it('stopped by the signal between two tables, it goes on', async () => {
-    const { moveId, tenantId } = await moved(write);
+    const { moveId, tenantId } = ahead;
     await keeping(tenantId, ['b'], async () => {
       const stop = new AbortController();
       const at = async (point: MovePoint): Promise<void> => {
@@ -726,7 +765,7 @@ describe('the cleaning', () => {
   });
 
   it('that has lost its lock deletes nothing more', async () => {
-    const { moveId, tenantId } = await moved(write);
+    const { moveId, tenantId } = ahead;
     await keeping(tenantId, ['b'], async () => {
       const at = async (point: MovePoint): Promise<void> => {
         if (point === 'table user_roles') cutRunner(multi.platform, moveId);
@@ -739,7 +778,7 @@ describe('the cleaning', () => {
   });
 
   it('with a lane that is lost, the same run goes on', async () => {
-    const { moveId, tenantId } = await moved(write);
+    const { moveId, tenantId } = ahead;
     await keeping(tenantId, ['b'], async () => {
       let lost = false;
       const losing = async (point: MovePoint): Promise<void> => {
@@ -776,7 +815,7 @@ describe('the cleaning', () => {
       (id, broken) => setHosted(multi.env, id, undefined, broken ? 'incoming' : 'active'),
     ],
   ])('stops when %s, deletes nothing and is not tried again', async (_what, code, set) => {
-    const { moveId, tenantId } = await moved(write);
+    const { moveId, tenantId } = ahead;
     await keeping(tenantId, ['main', 'b'], async () => {
       await set(tenantId, true);
       const run = await turn(moveId, { ...later(8), wait: true });
@@ -792,9 +831,10 @@ describe('the cleaning', () => {
   });
 });
 
-/** One tenant and two real moves of it, in three cases that follow each other. */
+/** One tenant and two real moves of it, in four cases that follow each other. */
 describe('a move to b and back', () => {
   let tenantId: string;
+  let role: string;
   let first: string;
   let second: string;
   let rows: Record<TableName, string[]>;
@@ -818,11 +858,14 @@ describe('a move to b and back', () => {
   };
 
   it('the second cannot begin before the old copy of the first is gone', async () => {
-    const role = await write(tenantId);
+    role = await write(tenantId);
     first = await moveNow(false);
     await expect(addMove(multi.env, tenantId, 'scheduled', true)).rejects.toMatchObject({
       code: '23505',
     });
+  });
+
+  it('the cleaning of the first empties the old copy and leaves the live rows', async () => {
     expect(await turn(first)).toMatchObject(done);
     expect(await countsOf('main', tenantId)).toEqual({});
     expect(await clientRoles(multi.env, tenantId)).toEqual([role]);

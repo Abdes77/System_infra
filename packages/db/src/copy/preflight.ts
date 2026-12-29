@@ -236,15 +236,16 @@ async function tablesAbove(
   tables: readonly TableName[],
   more: number,
 ): Promise<TableName[]> {
-  const found: TableName[] = [];
-  for (const name of await readable(tx, side, tables)) {
-    const rows = await tx.query(
-      `select 1 from ${tableSql(name)} where tenant_id = $1::uuid offset $2::bigint limit 1`,
-      [tenantId, more],
-    );
-    if (rows.length > 0) found.push(name);
-  }
-  return found;
+  const names = await readable(tx, side, tables);
+  if (names.length === 0) return [];
+  // One statement for all tables, which are many: a run asks this more than once.
+  const looks = names.map(
+    (name, at) =>
+      `(select ${at} as at from ${tableSql(name)} where tenant_id = $1::uuid offset $2::bigint limit 1)`,
+  );
+  const rows = await tx.query<{ at: number }>(looks.join(' union all '), [tenantId, more]);
+  const found = new Set(rows.map((row) => Number(row.at)));
+  return names.filter((_, at) => found.has(at));
 }
 
 async function copyingPlaces(tx: SqlRunner, source: Facts, tenantId: string): Promise<string[]> {

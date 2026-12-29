@@ -38,6 +38,12 @@ import {
   passwordCodeSubject,
 } from './password-code.tsx';
 import {
+  PaymentNoticeEmail,
+  type PaymentNoticeEmailProps,
+  type PaymentNoticeMailKind,
+  paymentNoticeSubject,
+} from './payment-notice.tsx';
+import {
   PlatformNoticeEmail,
   type PlatformNoticeEmailProps,
   platformNoticeSubject,
@@ -99,6 +105,8 @@ export type {
   InvitationEmailProps,
   NotificationEmailProps,
   PasswordCodeEmailProps,
+  PaymentNoticeEmailProps,
+  PaymentNoticeMailKind,
   PlatformNoticeEmailProps,
   PortalCodeEmailProps,
   PortalInvitationEmailProps,
@@ -310,6 +318,14 @@ export function billingNoticeMessage(
   props: BillingNoticeEmailProps,
 ): Promise<EmailContent> {
   return message(to, billingNoticeSubject(props), createElement(BillingNoticeEmail, props));
+}
+
+/** What an admin has to know of a payment of the tenant's customer, ready for `sendEmail`. */
+export function paymentNoticeMessage(
+  to: string,
+  props: PaymentNoticeEmailProps,
+): Promise<EmailContent> {
+  return message(to, paymentNoticeSubject(props), createElement(PaymentNoticeEmail, props));
 }
 
 /**

@@ -68,6 +68,8 @@ export interface ConnectorOperation {
    * For an answer of status 400 or more: a small JSON detail of the outside system's error (for
    * the Graph API its `code`, `error_subcode` and `type`), or null. `callConnector` cleans it like
    * an output and returns it as `detail` of the failed result; the call record never holds it.
+   * Of an `import_*` operation the sources read two members: `waitMs`, the wait the vendor asks
+   * for (a `Retry-After` is read without it), and `error`, one of their own codes as the reason.
    * Pure; it reads only the answer it is given.
    */
   readError?(res: EgressResponse): JsonObject | null;

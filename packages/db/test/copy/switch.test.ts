@@ -187,8 +187,11 @@ describe('the switch', () => {
     await onTarget(moveId, tenantId, before);
     const next = `select nextval(pg_get_serial_sequence('${DIRTY}', 'seq'))`;
     expect(multi.b.psql(next)).toBe('5001');
+  });
 
-    // A sequence that is further already is never set back.
+  it('never sets a sequence back that is further already', async () => {
+    const DIRTY = 'tenant.record_type_move_dirty';
+    const next = `select nextval(pg_get_serial_sequence('${DIRTY}', 'seq'))`;
     multi.b.psql(`select setval(pg_get_serial_sequence('${DIRTY}', 'seq'), 9000)`);
     const other = await plantReady(multi.env);
     await withConn(

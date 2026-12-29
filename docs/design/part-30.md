@@ -502,7 +502,12 @@ with no notice):
    `hosting.set_state(tenant, 'read_only')`, which takes no lock itself. Every write transaction
    holds the shared form of that lock from its first statement (2.4), so when the exclusive lock is
    granted every write that began before has ended, and every later write sees `read_only` and is
-   refused. Reads go on. Every other hosting state a move sets is set the same way.
+   refused. Reads go on. Every other hosting state a move sets is set the same way. A deletion past
+   its line sets the same state for good (part 11, 2.10): a move is refused for a tenant for which
+   `removalBegun` holds (`openOperations`, asked when it is scheduled, for a tenant that is `active`
+   under the lock on its row, and again before the copy and before the window), and for one whose
+   source is `read_only` already; it never takes that state over. The other way round no deletion
+   passes its line while a move is open, asked under `lockTenant` (`beginRemoval`).
 2. **Final round** of 2.20, up to the source's current transaction number.
 3. **Verify.** For every copied table, on both sides in parallel (four connections each): per
    bucket (`hashtextextended(<primary key as text>, 0) & (B-1)`, `B` = 64, or 1,024 above
@@ -550,9 +555,10 @@ is the fallback: a move back is a new move, allowed only after the cleaning, bec
 must not hold rows of the tenant.
 
 **Abort.** `pnpm db:move abort --id` (or staff "Cancel" before the window) at any state before
-`switching`: source back to `active` (if it was `read_only`), the target emptied with the same
-purge (there the hosting row must be `incoming`), its hosting row put back to what it was before
-the move (deleted when there was none), state `aborted`.
+`switching`: source back to `active` (only from the `read_only` this move set itself, never while
+`removalBegun` holds), the target emptied with the same purge (there the hosting row must be
+`incoming`), its hosting row put back to what it was before the move (deleted when there was none),
+state `aborted`.
 After the switch there is no abort.
 
 **What moves with the tenant.** Every row of every listed table: records, configuration,

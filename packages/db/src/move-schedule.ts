@@ -6,7 +6,7 @@
 import type { MoveState, SqlRunner } from './contract.ts';
 import { newId } from './id.ts';
 import { crossRegionRefusal } from './move-rules.ts';
-import { pausedDeletionSql } from './paused-deletion.ts';
+import { pausedDeletionSql, removalBegunSql } from './paused-deletion.ts';
 
 /** How long before its window a move is announced, when nobody says otherwise. */
 export const NOTICE_HOURS = 48;
@@ -64,19 +64,31 @@ export interface ScheduleMoveDeps {
 
 /**
  * The kinds of work that are open for a tenant and that no move may run beside. A paused automatic
- * deletion does nothing and is none (as for a restore, `lifecycleOperationGuard`).
+ * deletion does nothing and is none (as for a restore, `lifecycleOperationGuard`). One past its line is
+ * open for good, also when it failed: it closed the tenant's database (part 11, 2.10).
  */
 export async function openOperations(platform: SqlRunner, tenantId: string): Promise<string[]> {
   const open = await platform.query<{ kind: string }>(
-    `select 'deletion' as kind from platform.tenant_operations o
-      where o.tenant_id = $1::uuid and o.kind = 'delete' and o.state in ('queued', 'running')
-        and not ${pausedDeletionSql('o')}
+    `select distinct 'deletion' as kind from platform.tenant_operations o
+      where o.tenant_id = $1::uuid and o.kind = 'delete'
+        and ((o.state in ('queued', 'running') and not ${pausedDeletionSql('o')})
+             or ${removalBegunSql('o')})
      union all
      select 'restore' from platform.tenant_restore_runs
       where tenant_id = $1::uuid and state not in ('done', 'failed', 'cancelled')`,
     [tenantId],
   );
   return open.map((row) => row.kind);
+}
+
+/** Whether a deletion of the tenant is past its line: its `read_only` is not a move's to take away. */
+export async function removalBegun(platform: SqlRunner, tenantId: string): Promise<boolean> {
+  const rows = await platform.query(
+    `select 1 from platform.tenant_operations o
+      where o.tenant_id = $1::uuid and ${removalBegunSql('o')} limit 1`,
+    [tenantId],
+  );
+  return rows.length > 0;
 }
 
 const checkedHours = (hours: number): number => {

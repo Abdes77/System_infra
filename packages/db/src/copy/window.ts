@@ -4,6 +4,7 @@
 // the move is `ready` for another try. So the tenant is kept out no longer than a run works on it, and
 // a run that finds it read-only goes on at once, whatever the clock says.
 import type { MoveState } from '../contract.ts';
+import { removalBegun } from '../move-schedule.ts';
 import type { Throttle } from './bulk.ts';
 import type { CleanPoint } from './clean.ts';
 import { callHooks } from './hooks.ts';
@@ -254,6 +255,21 @@ function reasonOf(move: Move, error: unknown): Reason {
 }
 
 /**
+ * The tenant writes on the source again, out of the `read_only` this move has set. Never over that of a
+ * deletion past its line, which stays for good (docs/design/part-11.md 2.10). The two do not meet: no
+ * move is made beside such a deletion (`openOperations`), and none comes to its line while a move is
+ * open (`beginRemoval` of `@erp/server-admin`). Should it happen all the same, a source that stays shut
+ * loses nothing.
+ */
+export async function letWrite(move: Move): Promise<void> {
+  if (await removalBegun(move.platform, move.row.tenantId)) {
+    move.log('db.move_source_kept_shut', { error: 'operation_open' });
+    return;
+  }
+  await move.setSource('active', null, move.limits.windowLock);
+}
+
+/**
  * Ends the window without a switch, and tries that until it works: the source is `active` again,
  * committed first, then the move is `ready`. `targetToo`: the target may be `active` already and
  * becomes `incoming` before that, so that never both sides are.
@@ -277,7 +293,7 @@ export async function giveUp(
         await setHosting(lane, move.row.tenantId, 'incoming', null, limits.windowLock);
       }
       await move.at('source active');
-      await move.setSource('active', null, limits.windowLock);
+      await letWrite(move);
       await move.at('state ready');
       // The row as it is: an update before a lost answer may have been written.
       const state = (await loadMove(platform, id))?.state;

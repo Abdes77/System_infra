@@ -48,7 +48,8 @@ export type LifecycleErrorCode =
   | 'lease_lost'
   | 'not_cancellable'
   | 'not_closed'
-  | 'not_found';
+  | 'not_found'
+  | 'posted_unreadable';
 
 /** A refusal or a stop of the lifecycle functions; `code` is what the tick reports. */
 export class LifecycleError extends Error {
@@ -171,7 +172,8 @@ export async function closingToDelete(
 
 /**
  * A new `queued` operation of `tenantId`. A second open operation of the same tenant and kind
- * throws `LifecycleError('operation_open')` (nothing is written). `notBefore` defaults to now. A
+ * throws `LifecycleError('operation_open')` (nothing is written). `notBefore` defaults to now, cut to the
+ * millisecond like the time of the tick (`claimOperation`): with its microseconds it would be due later. A
  * deletion is made under the lock on its tenant and for its closing (`closingToDelete`): a tenant that
  * is not closed (any more) throws `not_closed`. A `db` given for a deletion must be a transaction.
  */
@@ -185,7 +187,8 @@ export async function createOperation(
     const rows = await db.query<OperationRow>(
       `insert into platform.tenant_operations
          (id, tenant_id, kind, state, requested_by, reason, not_before, cursor)
-       values ($1, $2, $3, 'queued', $4, $5, coalesce($6::timestamptz, now()), $7::text::jsonb)
+       values ($1, $2, $3, 'queued', $4, $5, coalesce($6::timestamptz, date_trunc('milliseconds', now())),
+               $7::text::jsonb)
        on conflict do nothing
        returning ${OPERATION_COLUMNS}`,
       [
@@ -293,6 +296,11 @@ export const NOT_CLOSED = 'not_closed';
 export const SWITCHED_OFF = 'switched_off';
 /** The code of a deletion that found its day not reached. */
 export const NOT_DUE = 'not_due';
+/**
+ * The cancel code of an automatic deletion of a tenant with a posted (or reversed) financial document.
+ * Unlike the codes above it is a hold: no new one is made until the tenant is closed again.
+ */
+export const POSTED_DOCUMENTS = 'posted_documents';
 
 /** Days a closed tenant is kept when it has no retention row (owner B4). */
 export const DEFAULT_CLOSED_KEEP_DAYS = 30;
@@ -349,16 +357,9 @@ export const keyLostSql = (alias: string): string =>
 export const switchedOffSql = (alias: string): string =>
   `(${pausedDeletionSql(alias)} or ${keyLostSql(alias)})`;
 
-/**
- * The SQL condition, never null, that operation `alias` is a deletion, not cancelled, that is or went
- * past the line (`beginRemoval` of `delete.ts`): it carries the mark, or, one of a release before the
- * mark, its phase or its count of files says that the removal began.
- */
-export const removalBegunSql = (alias: string): string =>
-  `coalesce(${alias}.kind = 'delete' and ${alias}.state <> 'cancelled'
-    and (${alias}.cursor->>'removalStartedAt' is not null
-         or ${alias}.cursor->>'phase' in ('purge', 'platform')
-         or ${alias}.cursor->>'filesRemoved' is not null), false)`;
+// The question whether a deletion is past its line (`beginRemoval` of `delete.ts`). A move of the
+// tenant asks it as well, in `@erp/db`, so it is defined there.
+export { removalBegunSql } from '@erp/db';
 
 /** The time of the platform database, whatever this process believes. */
 export async function readDatabaseNow(db: SqlRunner): Promise<Date> {

@@ -1,6 +1,9 @@
 // pnpm db:online [--target dev|test|split|e2e|perf]: runs the steps of packages/db/online in
 // order. A step saves its progress with ctx.saveState; progress lives in meta.online_steps of
 // the platform database, so a step that stops halfway continues from its saved state.
+// The advisory lock belongs to one connection: when that was cut, another run may be in the step, so
+// the holder is compared before each write of the progress and the run ends with `LockLostError`;
+// the next run continues.
 // A row of meta.online_steps whose step has no file any more (the old example 0001_example)
 // is never changed or removed; the run logs one line naming such rows and goes on.
 // While a move of a tenant is between `copying` and `switched` no step starts (docs/contracts/
@@ -17,7 +20,8 @@ import {
   databaseName,
   ensureMetaTables,
   quoteIdent,
-  withAdvisoryLock,
+  requireLock,
+  withTryLock,
 } from './migrate.ts';
 import { movesInProgress, platformRunner } from './move-guard.ts';
 import { platformApi } from './platform-api.ts';
@@ -116,7 +120,7 @@ export async function runOnline(options: OnlineOptions = {}): Promise<OnlineResu
   const sql = connect(platformUrl);
   const result: OnlineResult = { ran: [], skipped: [] };
   try {
-    await withAdvisoryLock(sql, `erp:online:${schema}`, async () => {
+    await withTryLock(sql, `erp:online:${schema}`, async (holder) => {
       await ensureMetaTables(sql, schema);
       for (const step of steps) {
         // A step that is done is not run again, so it needs no look: a release that brings no
@@ -127,6 +131,8 @@ export async function runOnline(options: OnlineOptions = {}): Promise<OnlineResu
           result.skipped.push(step.id);
           continue;
         }
+        // Another run may have the lock by now; what keeps a move out is that this one has it.
+        await requireLock(sql, holder);
         if (schema === 'meta') await refuseDuringMove(sql, step.id);
         await sql.unsafe(`insert into ${table} (id) values ($1) on conflict (id) do nothing`, [
           step.id,
@@ -144,6 +150,7 @@ export async function runOnline(options: OnlineOptions = {}): Promise<OnlineResu
           env,
           state: (row?.state ?? null) as Json | null,
           async saveState(state) {
+            await requireLock(sql, holder);
             await sql.unsafe(
               `update ${table} set state = $2::jsonb, updated_at = now() where id = $1`,
               [step.id, state === null ? null : JSON.stringify(state)],
@@ -155,6 +162,11 @@ export async function runOnline(options: OnlineOptions = {}): Promise<OnlineResu
             // from the state of the step; an empty cursor means the pass is complete. With
             // `{ all: true }` the walk lists `platform.tenants` itself, closed tenants too.
             const cursor = `online:${schema}:${step.id}`;
+            // It is written on another connection, so the lock is looked at before each write.
+            const setCursor = async (value: string): Promise<void> => {
+              await requireLock(sql, holder);
+              await api.job_cursor_set(cursor, value);
+            };
             let after = (await api.job_cursor_get(cursor)) || null;
             for (;;) {
               const ids = walk?.all
@@ -164,14 +176,15 @@ export async function runOnline(options: OnlineOptions = {}): Promise<OnlineResu
               for (const id of ids) {
                 await fn(tenantDbFor(id, 'migrator', env), id);
                 after = id;
-                await api.job_cursor_set(cursor, id);
+                await setCursor(id);
               }
             }
-            await api.job_cursor_set(cursor, '');
+            await setCursor('');
           },
         };
         log(`online: running ${step.id}${ctx.state === null ? '' : ' (continuing)'}`);
         await step.run(ctx);
+        await requireLock(sql, holder);
         await sql.unsafe(`update ${table} set status = 'done', updated_at = now() where id = $1`, [
           step.id,
         ]);

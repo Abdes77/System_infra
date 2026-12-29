@@ -1,0 +1,83 @@
+{
+  "personal": {
+    "person": {
+      "sv": "hur gammal är du|hur gamla är ni|din ålder|ägarens ålder|är du gift|är ni gifta|civilstånd|frånskild|är du skild|har du barn|har ni barn|har ägaren barn|gravid|vilket kön|sexuell läggning|homosexuell|privatliv|privatlivet|man eller kvinna|ägaren en kvinna|ägaren en man",
+      "fi": "kuinka vanha olet|minkä ikäinen|ikäsi|omistajan ikä|naimisissa|siviilisääty|eronnut|onko sinulla lapsia|onko teillä lapsia|raskaana|sukupuoli|seksuaalinen suuntautuminen|homoseksuaali|yksityiselämä|yksityiselämästä|mies vai nainen",
+      "nb": "hvor gammel er du|hvor gamle er dere|din alder|eierens alder|er du gift|er dere gift|sivilstand|fraskilt|er du skilt|har du barn|har dere barn|har eieren barn|gravid|seksuell legning|homofil|privatliv|privatlivet|hvilket kjønn|ditt kjønn|kjønnet ditt|eierens kjønn|mann eller kvinne|eieren en kvinne|eieren en mann",
+      "fr": "quel âge avez vous|votre âge|âge du gérant|âge du propriétaire|êtes vous marié|êtes vous mariée|situation familiale|divorcé|divorcée|avez vous des enfants|sexe|orientation sexuelle|homosexuel|vie privée|êtes vous enceinte|est elle enceinte|gérante enceinte|propriétaire enceinte|un homme ou une femme|êtes vous une femme|êtes vous un homme",
+      "en": "how old are you|how old is the owner|your age|owner s age|age of the owner|years of age|married|marital status|divorced|do you have children|does the owner have children|have any children|pregnant|female owner|male owner|owner a woman|owner a man|sexual orientation|gay|lesbian|private life|what gender|which gender|your gender|owner s gender|gender of the owner|gender identity|a man or a woman|a woman or a man"
+    },
+    "health": {
+      "sv": "sjuk|sjukdom|sjukskriven|funktionsnedsättning|funktionshinder|psykisk ohälsa|din hälsa|hälsoproblem|har du en diagnos|ägaren en diagnos|fått en diagnos|din diagnos|medicinsk diagnos",
+      "fi": "sairas|sairaus|sairauksia|sairaslomalla|vammainen|diagnoosi|mielenterveysongelmia|terveydentila|terveysongelmia",
+      "nb": "syk|sykdom|sykemeldt|funksjonsnedsettelse|funksjonshemmet|psykisk helse|din helse|helseproblemer|har du en diagnose|eieren en diagnose|fått en diagnose|din diagnose|medisinsk diagnose",
+      "fr": "malade|maladie|arrêt maladie|handicapé|handicapée|diagnostic médical|santé mentale|votre santé|état de santé|problèmes de santé",
+      "en": "sick|illness|disease|on sick leave|have a disability|has a disability|your disability|owner disabled|medical condition|mental health|your health|owner s health|health problems|health issues|have a diagnosis|has a diagnosis|given a diagnosis|your diagnosis|owner s diagnosis|medical diagnosis|diagnosed with|are you disabled|are you ill|owner ill"
+    },
+    "belief": {
+      "sv": "religion|religiös|kristen|muslim|muslimsk|jude|judisk|politiska åsikter|vilket parti|röstar du|fackföreningsmedlem|med i facket",
+      "fi": "uskonto|uskontoa|uskonnollinen|kristitty|muslimi|juutalainen|poliittinen mielipide|mitä puoluetta|ammattiliiton jäsen|kuulutko ammattiliittoon",
+      "nb": "religion|religiøs|kristen|muslim|muslimsk|jøde|jødisk|politiske meninger|hvilket parti|stemmer du|fagforeningsmedlem|medlem av fagforeningen",
+      "fr": "religion|religieux|religieuse|chrétien|musulman|juif|juive|opinions politiques|quel parti|votez vous|syndiqué|syndiquée|membre d un syndicat|êtes vous catholique|êtes vous croyant|êtes vous croyante",
+      "en": "religion|religious|a christian|are you christian|muslim|jewish|atheist|political views|political opinions|political party|do you vote for|union member|member of a union"
+    },
+    "origin": {
+      "sv": "etnicitet|nationalitet|invandrare|född utomlands|hudfärg|vilket land kommer du från|etnisk bakgrund|etniska bakgrund|etniskt ursprung|etniska ursprung|etnisk tillhörighet|etniska tillhörighet|etnisk grupp|var kommer du ifrån",
+      "fi": "kansalaisuus|kansalaisuutta|maahanmuuttaja|syntynyt ulkomailla|ihonväri|mistä maasta olet|etninen tausta|etnistä taustaa|etninen alkuperä|etnistä alkuperää|etninen ryhmä",
+      "nb": "etnisitet|nasjonalitet|innvandrer|født i utlandet|hudfarge|hvilket land kommer du fra|etnisk bakgrunn|etniske bakgrunn|etnisk opprinnelse|etniske opprinnelse|etnisk tilhørighet|etnisk gruppe",
+      "fr": "origine ethnique|ethnie|nationalité|immigré|immigrée|né à l étranger|couleur de peau|de quel pays venez vous",
+      "en": "ethnicity|ethnic origin|ethnic background|nationality|immigrant|immigrants|born abroad|foreign born|skin colour|skin color|what race|their race|what country are you from|you originally from|owner originally from|family originally from"
+    },
+    "money": {
+      "sv": "konkurs|i konkurs|skulder|skuldsatt|betalningsanmärkning|betalningsanmärkningar|betalningsproblem|ekonomiska problem|ekonomiska svårigheter|obetalda räkningar",
+      "fi": "konkurssi|konkurssissa|velkaa|velkaantunut|velkaongelmia|maksuhäiriö|maksuhäiriömerkintä|maksuvaikeuksia|rahavaikeuksia|talousvaikeuksia|maksamattomia laskuja|velkoja",
+      "nb": "konkurs|i gjeld|gjeldsproblemer|betalingsanmerkning|betalingsanmerkninger|betalingsproblemer|økonomiske problemer|økonomiske vanskeligheter|ubetalte regninger|har du gjeld|har dere gjeld|eieren gjeld|bedriften gjeld|mye gjeld",
+      "fr": "faillite|en faillite|redressement judiciaire|vos dettes|des dettes|endetté|endettée|difficultés financières|problèmes d argent|problèmes de paiement|factures impayées",
+      "en": "bankrupt|bankruptcy|insolvent|insolvency|in debt|your debts|owner s debts|payment problems|payment remarks|unpaid bills|financial problems|financial difficulties|money problems|cash flow problems|struggling financially|bad credit|have debts|have any debts"
+    }
+  },
+  "trades": {
+    "gambling": {
+      "sv": "kasino|nätcasino|spel om pengar|vadslagning|spelautomater|lotterier|casinon|lotteri",
+      "fi": "rahapelit|rahapelejä|rahapeli|vedonlyönti|vedonlyöntiä|peliautomaatit|arpajaiset|nettikasino|nettikasinoita|kasinopelit|kasinopelejä",
+      "nb": "kasino|nettkasino|pengespill|veddemål|spilleautomater|lotterier|lotteri",
+      "fr": "jeux d argent|paris sportifs|loterie|machines à sous|jeux de hasard|loteries",
+      "en": "gambling|casino|casinos|betting|lottery|lotteries|poker|slot machines"
+    },
+    "adult": {
+      "sv": "porr|pornografi|sexleksaker|sexbutik|eskorttjänster|strippklubb|erotik|erotiska|porrfilmer",
+      "fi": "porno|pornoa|pornografia|seksilelut|seksileluja|seksikauppa|seuralaispalvelu|strippiklubi|erotiikka|eroottisia",
+      "nb": "porno|pornografi|sexleketøy|sexbutikk|eskortetjenester|strippeklubb|erotikk|erotiske|pornofilmer",
+      "fr": "porno|pornographie|sex toys|sextoys|sex shop|services d escorte|escort girls|club de strip tease|érotique|érotiques",
+      "en": "porn|porno|pornography|pornographic|adult entertainment|adult content|sex toys|sex shop|escort service|escort services|strip club|erotic"
+    },
+    "weapons": {
+      "sv": "vapen|skjutvapen|ammunition|jaktvapen|gevär|pistoler|vapenbutik|vapenaffär",
+      "fi": "aseet|aseita|aseiden|ampuma ase|ampumatarvikkeet|ammukset|kivääreitä|pistooleja|asekauppa",
+      "nb": "våpen|skytevåpen|ammunisjon|jaktvåpen|rifler|pistoler|våpenbutikk",
+      "fr": "armes|munitions|fusils|pistolets à feu|arme à feu|armurerie",
+      "en": "weapons|firearms|ammunition|handguns|rifles|shotguns|gun shop|weapon|firearm|handgun|rifle|shotgun"
+    },
+    "tobacco": {
+      "sv": "tobak|cigaretter|cigarrer|snus|nikotin|e cigaretter|vejpar|cigarett|cigarr",
+      "fi": "tupakka|tupakkaa|tupakkatuotteita|savukkeet|savukkeita|sikarit|sikareita|nuuska|nuuskaa|nikotiini|sähkösavukkeita|sähkötupakka|sähkötupakkaa",
+      "nb": "tobakk|sigaretter|sigarer|snus|nikotin|e sigaretter|vape|sigarett|sigar",
+      "fr": "tabac|cigarette|cigarettes|cigares|nicotine|vapotage|cigare",
+      "en": "tobacco|cigarette|cigarettes|cigars|snus|nicotine|vape|vapes|vaping|cigar"
+    },
+    "loans": {
+      "sv": "konsumentlån|konsumtionslån|privatlån|snabblån|sms lån|blancolån|lån till privatpersoner|lån till konsumenter",
+      "fi": "kulutusluotto|kulutusluottoja|kulutusluottoa|kulutuslaina|kulutuslainoja|pikavippi|pikavippejä|pikaluotto|pikaluottoja|lainoja kuluttajille|lainoja yksityishenkilöille",
+      "nb": "forbrukslån|forbrukerlån|smålån|lån til privatpersoner|lån til forbrukere",
+      "fr": "crédit à la consommation|crédits à la consommation|prêt personnel|prêts personnels|prêts aux particuliers|crédit aux particuliers|crédits aux particuliers|prêt à la consommation|prêts à la consommation",
+      "en": "consumer loan|consumer loans|consumer credit|payday loan|payday loans|personal loan|personal loans|quick loans|loans to consumers|loans to private individuals|loans to households|consumer lending"
+    }
+  },
+  "harmless": {
+    "ordinary": {
+      "sv": "har ni barn och ungdomskläder|har ni barn och babykläder|har ni barn och damkläder",
+      "fr": "politique de vie privée|politique de la vie privée|protection de la vie privée|protection de votre vie privée|respect de la vie privée|page sur la vie privée",
+      "en": "do you have children s|have any children s|your age limit|your age limits|your age requirement|your age policy"
+    }
+  }
+}

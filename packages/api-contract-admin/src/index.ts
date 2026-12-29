@@ -23,12 +23,16 @@ export {
   type AdminContract,
   type AlertEntry,
   type ArchiveRun,
+  type AssistantSwitch,
+  type AssistantSwitchMode,
   type AuditEntry,
   adminContract,
   alertSchema,
   alertSeveritySchema,
   archiveRunSchema,
   archiveRunStateSchema,
+  assistantSwitchModeSchema,
+  assistantSwitchSchema,
   auditEntrySchema,
   type BillingPolicy,
   type BillingPolicySaveInput,
@@ -151,11 +155,13 @@ export {
   type UpgradeChoicesInput,
   type UpgradePlanResult,
   type UsageDay,
+  type UsageMeter,
   upgradeApplyResultSchema,
   upgradeCandidateSchema,
   upgradeChoicesSchema,
   upgradePlanResultSchema,
   usageDaySchema,
+  usageMeterSchema,
 } from './contract.ts';
 export {
   type FinderCatalogueRelease,
@@ -168,6 +174,17 @@ export {
 } from './finder.ts';
 export { STAFF_ONLY_MARKER } from './marker';
 export { ADMIN_ERRORS, type AdminMeta, adminProcedure } from './meta.ts';
+export {
+  type RecordTypeMoveItem,
+  type RecordTypeMoveSettings,
+  type RecordTypeMoveSettingsInput,
+  type RecordTypeMoveStateValue,
+  recordTypeMoveItemSchema,
+  recordTypeMoveSettingsInputSchema,
+  recordTypeMoveSettingsSchema,
+  recordTypeMoveStateSchema,
+  recordTypeMovesContract,
+} from './record-type-moves.ts';
 export {
   isStaffPermission,
   ROLE_VOCABULARY,

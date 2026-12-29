@@ -315,7 +315,9 @@
     "TADS",
     "TADY",
     "TADM",
-    "TUI01"
+    "TUI01",
+    "TBLK5",
+    "TBLK6"
    ],
    "steps_estimate": 17,
    "branch": "claude/final-build-tadu1",
@@ -327,7 +329,8 @@
    "name": "Advertising screens for staff",
    "needs": [
     "TADO",
-    "TADY"
+    "TADY",
+    "TBLK11"
    ],
    "steps_estimate": 19,
    "branch": "claude/final-build-tadu2",

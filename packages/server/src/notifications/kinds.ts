@@ -252,6 +252,47 @@ export const REPORT_FAILED = defineNotificationKind({
   link: outputsLink,
 });
 
+// The kinds of tenant payments (autobuild/SPEC.md Q45.905, Q45.907), raised by the job `payments.tell`
+// (`tenant-payments/notices.ts`) for the tenant's administrators. The subject holds the payment's
+// id, the code and, for a dispute that is open, the last day to answer: no payer and no sum. Their
+// feature is `core`, because the payments of a tenant that was switched off are still worked off.
+
+/** Money came in, but not the sum or the currency that was agreed. */
+export const PAYMENTS_DIFFERS = defineNotificationKind({
+  key: 'payments.differs',
+  feature: 'core',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'payments.differs.title',
+  bodyKey: 'payments.differs.body',
+});
+
+/** A payer's bank asks for the money of a payment back. */
+export const PAYMENTS_DISPUTE = defineNotificationKind({
+  key: 'payments.dispute',
+  feature: 'core',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'payments.dispute.title',
+  bodyKey: 'payments.dispute.body',
+});
+
+/** The bank has decided. */
+export const PAYMENTS_DISPUTE_CLOSED = defineNotificationKind({
+  key: 'payments.dispute_closed',
+  feature: 'core',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'payments.dispute_closed.title',
+  bodyKey: 'payments.dispute_closed.body',
+});
+
+/** A refund did not reach the payer, or nobody can find out here whether it did (Q45.907). */
+export const PAYMENTS_REFUND_FAILED = defineNotificationKind({
+  key: 'payments.refund_failed',
+  feature: 'core',
+  defaults: { inbox: true, email: 'instant', push: false },
+  titleKey: 'payments.refund_failed.title',
+  bodyKey: 'payments.refund_failed.body',
+});
+
 /**
  * A member of the platform's staff looked at the tenant's own tests (design part 43; TAB1S09a): raised
  * by `commitStaffRead` (`experiments/staff-read.ts`) for the tenant's administrators, once per staff
