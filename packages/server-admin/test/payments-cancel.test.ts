@@ -8,6 +8,7 @@ import { registerServerJobs } from '@erp/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../src/index.ts';
 import { refundPayment } from '../../server/src/tenant-payments/refunds.ts';
+import { dropDeletions, LINE, plantDeletion } from '../../server/test/tenant-payments/closing.ts';
 import {
   type AppRig,
   type Paid,
@@ -216,6 +217,58 @@ describe('payments.refunds.cancel', () => {
     await runLook(t, refundId);
     expect(await refundRowsOf(p)).toMatchObject([{ state: 'done' }]);
     expect(atStripe(p)).toEqual([HALF]);
+  });
+
+  /** What the hosted staff app is: a process that does not know what the payment is for. */
+  const purposeOf = (t: PayingTenant, to: string) =>
+    inTenant(t.tenantId, (q) =>
+      q('update tenant.payments set purpose = $2 where tenant_id = $1', [t.tenantId, to]),
+    );
+
+  it('the account was gone and answers again: the job settles what the provider has', async () => {
+    const { t, p, refundId } = await closedWith(true);
+    await inTenant(t.tenantId, (q) =>
+      q(`update tenant.payment_refunds set error_code = 'account_closed' where tenant_id = $1`, [
+        t.tenantId,
+      ]),
+    );
+    await purposeOf(t, 'test.elsewhere');
+    expect((await cancel(t, refundId)).data).toMatchObject({ outcome: 'settling' });
+    await purposeOf(t, 'test.effect');
+    await runLook(t, refundId);
+    expect(await refundRowsOf(p)).toMatchObject([{ state: 'done', error_code: null }]);
+    expect(atStripe(p)).toEqual([HALF]);
+  });
+
+  it('an earlier deletion keeps every job from settling: it says so, and staff can end it', async () => {
+    const { t, p, refundId } = await closedWith(true);
+    // It failed in the purge, and the owner opened the database again (docs/RUNBOOK.md).
+    await plantDeletion(t.tenantId, 'failed', { ...LINE, phase: 'purge' });
+    try {
+      await purposeOf(t, 'test.elsewhere');
+      expect(await cancel(t, refundId)).toMatchObject({
+        status: 409,
+        data: { data: { reason: 'provider_unasked', fields: ['cannot_settle'] } },
+      });
+      expect(await refundRowsOf(p)).toMatchObject([{ state: 'asked' }]);
+      expect((await cancel(t, refundId, { withoutProvider: true })).data).toEqual(CANCELLED);
+      expect(atStripe(p)).toEqual([HALF]);
+    } finally {
+      await dropDeletions(t.tenantId);
+    }
+  });
+
+  it('opened again while the provider is asked: refused, and the refund stands', async () => {
+    const { t, p, refundId } = await closedWith();
+    const stop = rig.connect.onRequest(async ({ op, phase }) => {
+      if (op === 'sessions.read' && phase === 'done') await setStatus(t.tenantId, 'active');
+    });
+    expect(await cancel(t, refundId)).toMatchObject({
+      status: 409,
+      data: { data: { reason: 'not_closed' } },
+    });
+    stop();
+    expect(await refundRowsOf(p)).toMatchObject([{ state: 'asked' }]);
   });
 
   it('the provider cannot be asked: it says so, and only a second, explicit word cancels', async () => {

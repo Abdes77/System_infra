@@ -11,11 +11,17 @@
 // little later, looks and finds it (it sends nothing any more), or the event of the
 // provider, or the daily comparison. The deletion waits for all that (`CANCEL_SETTLES_MINUTES`).
 //
+// This process knows no payment's purpose, so what the provider has is stored by the refund's own job.
+// No job runs for a tenant that an earlier deletion had begun to remove, also when its database was
+// opened again since: that is said (`CANNOT_SETTLE`) as when nobody could ask, for else the refund would
+// stay `asked` and hold the next deletion for ever.
+//
 // When the provider cannot be asked at all (the account is gone, no answer, no key in this process),
 // nobody here knows whether money left: that is said, and `withoutProvider` has to be given.
-import { commitChange, type Json, type Row, type TenantDb } from '@erp/db';
+import { commitChange, type Json, platformApi, type Row, type TenantDb } from '@erp/db';
 import { enqueueJob } from '@erp/jobs';
 import {
+  ACCOUNT_CLOSED,
   applySnapshot,
   CANCELLED_BY_STAFF,
   factsOf,
@@ -39,6 +45,9 @@ const LOOK_BUDGET_MS = 12_000;
 /** By then every sender that was under way has ended: its provider object has 20 seconds. */
 const LOOK_AGAIN_MS = 120_000;
 
+/** The provider has the refund, and no job will ever store it here. */
+export const CANNOT_SETTLE = 'cannot_settle';
+
 /** What became of the refund. */
 export interface CancelOutcome {
   outcome: 'cancelled' | 'settled' | 'settling';
@@ -46,7 +55,10 @@ export interface CancelOutcome {
   code: string | null;
 }
 
-/** The provider could not be asked, and `withoutProvider` was not given. Nothing was changed. */
+/**
+ * The provider could not be asked, or what it has cannot be stored, and `withoutProvider` was not given.
+ * Nothing was changed.
+ */
 export class ProviderUnaskedError extends Error {
   constructor(readonly code: string) {
     super(`cancelRefund: the provider could not be asked (${code})`);
@@ -93,12 +105,14 @@ async function askProvider(
 /**
  * Cancels the refund `refundId` of the tenant of `db`, or settles it when the provider has it; null
  * when the tenant has no such refund. The caller has checked who asks, that the tenant is closed, and
- * the reason. Throws `ProviderUnaskedError`.
+ * the reason; `stillClosed` throws when the tenant was opened again, and is asked once more right before
+ * the change, for the look at the provider takes its time. Throws `ProviderUnaskedError`.
  */
 export async function cancelRefund(
   db: TenantDb,
   who: { staffId: string; requestId: string },
   input: { refundId: string; reason: string; withoutProvider: boolean },
+  stillClosed: () => Promise<void>,
 ): Promise<CancelOutcome | null> {
   const { refundId, reason, withoutProvider } = input;
   const actor = { userId: null, staffId: who.staffId, requestId: who.requestId };
@@ -122,25 +136,39 @@ export async function cancelRefund(
     // An answer about something else says nothing of this refund.
     if (mismatchOf(facts, look.snapshot) !== null) unasked = 'mismatch';
     else if (look.snapshot.refunds.some((seen) => isRefundOf(own, seen))) {
-      if (paymentPurpose(row.purpose as string) === undefined) {
+      const isKnownHere = paymentPurpose(row.purpose as string) !== undefined;
+      if (isKnownHere) {
+        await applySnapshot({
+          commit: (change) => commitChange(db, change),
+          ...{ actor, paymentId, look, event: null },
+        });
+        return settledAs(await db.read((tx) => refundRow(tx, refundId)));
+      }
+      if (await platformApi('admin').tenant_settles(db.tenantId)) {
         // Only the processes of the client app know what this payment is for: their job stores it now.
+        // It leaves a refund out whose account was gone; the account answered just now.
         await commitChange(db, {
           actor,
           action: 'payments.refund_look',
           object: { kind: 'payment', id: paymentId },
           authorize: async () => {},
           validate: async () => {},
-          apply: async (tx) => void (await enqueueJob(tx, PAYMENTS_REFUND_JOB, { refundId })),
+          apply: async (tx) => {
+            await lockPayment(tx, paymentId);
+            await tx.query(
+              `update tenant.payment_refunds set error_code = null, updated_at = now()
+                where tenant_id = $1::uuid and id = $2::uuid
+                  and state = 'asked' and error_code = $3`,
+              [tx.tenantId, refundId, ACCOUNT_CLOSED],
+            );
+            await enqueueJob(tx, PAYMENTS_REFUND_JOB, { refundId });
+          },
           audit: (): Json => ({ refundId }),
           events: () => [{ topic: 'payments.refund_look', payload: { paymentId, refundId } }],
         });
         return { outcome: 'settling', state: 'asked', code: null };
       }
-      await applySnapshot({
-        commit: (change) => commitChange(db, change),
-        ...{ actor, paymentId, look, event: null },
-      });
-      return settledAs(await db.read((tx) => refundRow(tx, refundId)));
+      unasked = CANNOT_SETTLE;
     }
   }
   if (unasked !== null && !withoutProvider) throw new ProviderUnaskedError(unasked);
@@ -150,7 +178,7 @@ export async function cancelRefund(
       actor,
       action: 'payments.refund_cancelled',
       object: { kind: 'payment', id: paymentId },
-      authorize: async () => {},
+      authorize: stillClosed,
       validate: async () => {},
       apply: async (tx) => {
         await lockPayment(tx, paymentId);

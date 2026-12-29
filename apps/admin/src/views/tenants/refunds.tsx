@@ -25,6 +25,11 @@ const MOST_REASON = 500;
 const reasonOf = (error: unknown): unknown =>
   (error as { data?: { reason?: unknown } } | null)?.data?.reason;
 
+const fieldsOf = (error: unknown): unknown[] => {
+  const fields = (error as { data?: { fields?: unknown } } | null)?.data?.fields;
+  return Array.isArray(fields) ? fields : [];
+};
+
 /** An amount in the smallest unit of its currency, in the words of the language. */
 function money(amountMinor: number, currency: string, lang: string): string {
   const format = new Intl.NumberFormat(lang, { style: 'currency', currency });
@@ -41,6 +46,8 @@ function CancelDialog(props: {
   const { t, i18n } = useTranslation('admin');
   const [reason, setReason] = useState('');
   const [looked, setLooked] = useState(false);
+  /** The provider has the refund, and nobody here can record that any more. */
+  const [isMade, setIsMade] = useState(false);
   const cancel = useMutation({
     mutationFn: () =>
       api.payments.refunds.cancel({
@@ -48,6 +55,7 @@ function CancelDialog(props: {
         ...(looked ? { withoutProvider: true } : {}),
       }),
     onSuccess: ({ outcome }) => onDone(outcome),
+    onError: (error) => setIsMade(fieldsOf(error).includes('cannot_settle')),
   });
   const unasked = reasonOf(cancel.error) === 'provider_unasked';
   // The box stays while a second try runs.
@@ -75,7 +83,7 @@ function CancelDialog(props: {
           {cancel.isError ? (
             <p role="alert" className="text-sm text-destructive">
               {unasked
-                ? t('refunds.unasked')
+                ? t(isMade ? 'refunds.made' : 'refunds.unasked')
                 : errorCode(cancel.error) === 'SIGNIN_REQUIRED'
                   ? t('refunds.signInAgain')
                   : t('refunds.cancelFailed')}
@@ -88,7 +96,9 @@ function CancelDialog(props: {
                 checked={looked}
                 onCheckedChange={(checked) => setLooked(checked === true)}
               />
-              <Label htmlFor="refund-looked">{t('refunds.looked')}</Label>
+              <Label htmlFor="refund-looked">
+                {t(isMade ? 'refunds.madeSeen' : 'refunds.looked')}
+              </Label>
             </div>
           ) : null}
         </div>

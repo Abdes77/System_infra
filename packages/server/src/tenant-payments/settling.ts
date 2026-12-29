@@ -8,5 +8,11 @@ export { tellAdmins } from './notices.ts';
 export { isId } from './prepare.ts';
 export { type PaymentProvider, paymentProvider } from './provider/index.ts';
 export { paymentPurpose } from './purposes.ts';
-export { CANCELLED_BY_STAFF, findPayment, isAccountGone, PAYMENTS_REFUND_JOB } from './refunds.ts';
+export {
+  ACCOUNT_CLOSED,
+  CANCELLED_BY_STAFF,
+  findPayment,
+  isAccountGone,
+  PAYMENTS_REFUND_JOB,
+} from './refunds.ts';
 export { lockPayment } from './rows.ts';

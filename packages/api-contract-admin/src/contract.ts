@@ -2414,8 +2414,9 @@ const payments = {
      * Cancels such a refund, with a `reason` of 1 to 500 characters (else `VALIDATION`) that stands in the
      * staff audit log and in the tenant's own. `SIGNIN_REQUIRED` `fresh` for a sign-in older than 15
      * minutes. The provider is asked first: a refund it has is settled as it stands there (`settled`),
-     * not cancelled, and so is one that was settled meanwhile. When it cannot be asked, `CONFLICT`
-     * `provider_unasked` with its code in `fields`, and nothing is changed; `withoutProvider: true` then
+     * not cancelled, and so is one that was settled meanwhile. When it cannot be asked, or has the refund
+     * and an earlier deletion of the tenant keeps every job from storing that (`cannot_settle`), `CONFLICT`
+     * `provider_unasked` with the code in `fields`, and nothing is changed; `withoutProvider: true` then
      * cancels all the same: only for staff who looked at the provider themselves.
      */
     cancel: adminProcedure('payments.refunds')

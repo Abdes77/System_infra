@@ -190,8 +190,12 @@ describe('the list of job accounts', () => {
       'notifications.digest',
       'schedule.calendars.sync',
     ]);
-    // The job form's other list: the four jobs below name their account themselves.
-    expect(of('settles')).toEqual([]);
+    expect(of('settles')).toEqual([
+      'payments.daily',
+      'payments.look',
+      'payments.refund.send',
+      'payments.tell',
+    ]);
     // A job that deletes by date or minimises personal data runs in every stage.
     for (const name of [
       'experiments.tenant-tick',

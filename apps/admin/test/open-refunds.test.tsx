@@ -149,6 +149,20 @@ describe('the open refunds of a closed tenant', () => {
     expect(document.querySelector('[role="status"]')?.textContent).toBe(texts.outcome.cancelled);
   });
 
+  it('says that the provider made it when only that cannot be recorded any more', async () => {
+    fake.refuse = {
+      code: 'CONFLICT',
+      data: { reason: 'provider_unasked', fields: ['cannot_settle'] },
+    };
+    await mount('closed', true);
+    await press(texts.show);
+    await press(texts.cancelOpen);
+    await typeReason('why');
+    await press(texts.cancelConfirm);
+    expect(alertText()).toBe(texts.made);
+    expect(document.querySelector('label[for="refund-looked"]')?.textContent).toBe(texts.madeSeen);
+  });
+
   it('says to sign in again after an old sign-in', async () => {
     fake.refuse = { code: 'SIGNIN_REQUIRED', data: { reason: 'fresh' } };
     await mount('closed', true);

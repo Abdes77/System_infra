@@ -97,6 +97,7 @@ export const paymentsRefundsCancel = impl.payments.refunds.cancel.handler(
         db,
         { staffId, requestId: context.requestId },
         { refundId, reason, withoutProvider },
+        async () => void (await closedTenant(tenantId, errors)),
       );
     } catch (error) {
       if (!(error instanceof ProviderUnaskedError)) throw error;

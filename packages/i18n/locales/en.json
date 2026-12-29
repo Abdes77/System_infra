@@ -2438,6 +2438,8 @@
       "reason": "Reason (stands in our log and in the workspace's log)",
       "unasked": "The payment provider could not be asked, so nobody here knows whether the money went back. Look in the provider's dashboard first.",
       "looked": "I looked there myself, and the refund was not made",
+      "made": "The payment provider has made this refund, but an earlier deletion of this workspace had already begun, so it cannot be recorded here any more. It can only be ended, so that the deletion goes on.",
+      "madeSeen": "I understand that the money went back and that this refund ends here as cancelled",
       "signInAgain": "Your sign-in is older than 15 minutes. Sign out, sign in again and repeat this.",
       "cancelFailed": "The refund could not be cancelled. Try again.",
       "keep": "Keep the refund",
