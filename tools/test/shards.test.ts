@@ -92,7 +92,9 @@ describe('the shards of the test phase on GitHub', () => {
     }
   });
 
-  it('are balanced by durations that know at least 90 % of the files', () => {
+  // A broken file fails, one that is only older than the newest test files does not: they count as
+  // the median, and the split stays whole. When to refresh it: the note in the file.
+  it('are balanced by durations of real files, in seconds', () => {
     const { unit, seconds } = JSON.parse(readFileSync(join(root, DURATIONS_FILE), 'utf8'));
     expect(unit).toBe('seconds');
     const wrong = Object.entries(seconds).filter(
@@ -100,10 +102,12 @@ describe('the shards of the test phase on GitHub', () => {
       ([, s]) => typeof s !== 'number' || !Number.isFinite(s) || s < 0 || s > 3600,
     );
     expect(wrong).toEqual([]);
-    const unknown = whole.map((f) => fileOf(f).path).filter((f) => !Object.hasOwn(seconds, f));
-    expect(
-      unknown.length,
-      `make ${DURATIONS_FILE} anew (docs/HOWTO.md), it lacks:\n${unknown.join('\n')}`,
-    ).toBeLessThanOrEqual(whole.length * 0.1);
+    const entries = Object.keys(seconds);
+    expect(entries.length).toBeGreaterThan(0);
+    const real = new Set(whole.map((f) => fileOf(f).path));
+    const gone = entries.filter((f) => !real.has(f));
+    expect(gone.length, `no test file any more: ${gone.slice(0, 5).join(', ')}, …`).toBeLessThan(
+      entries.length / 2,
+    );
   });
 });

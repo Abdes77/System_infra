@@ -6,15 +6,19 @@
 // (.tmp/verify/vitest.json). Give whole runs, best two of `main`, every shard of each: a file gets
 // the mean of its readings, and a file in none of them loses its entry. The logs of a run:
 //   gh api repos/<owner>/<repo>/actions/jobs/<job id>/logs
-// Refresh it when the shards of GitHub's runs drift apart, or many test files are new.
+// When to refresh it: NOTE below, which the file carries too.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DURATIONS_FILE } from './shard-split.mjs';
 
 const root = join(import.meta.dirname, '..', '..');
-const NOTE =
-  'Seconds of each test file on GitHub, by which --shard balances its shards. Never edited by hand: node tools/test/shard-durations.mjs <logs or reports of whole runs>';
+const NOTE = [
+  'Seconds of each test file on GitHub, by which --shard balances its shards (tools/test/shard-split.mjs).',
+  'Never edited by hand. How: node tools/test/shard-durations.mjs <logs of every job "tests (n)" of one to three whole runs>.',
+  'When: the slowest job "tests (n)" takes over a quarter longer than the mean in several runs in a row, or after a change of vitest.config.ts that moves many files between the projects.',
+  'A new test file needs no entry: it counts as the median.',
+];
 // biome-ignore lint/suspicious/noControlCharactersInRegex: the colours of a terminal
 const COLOURS = /\x1b\[[0-9;]*m/g;
 const FILE_LINE =

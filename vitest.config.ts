@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
@@ -122,6 +123,9 @@ export const KEEP_ISOLATED_FILES: Record<string, string> = {
   // two tsx starts of the server entry, up to 4.2 s a case isolated (TVSPS05 runs), 5.1 s among
   // the first shared files (TVSPS05a run 2)
   'packages/server/test/request-path/request-path.test.ts': 'starts processes near its 5 s limit',
+  // Pure CPU. Isolated 1.2 to 1.7 s a case on GitHub (four runs of main), in a worker that had run
+  // hundreds of other files 1.4, 2.6 and 4.1 s: what V8 compiled for others does not fit it.
+  'tools/kpi/test/posts.test.ts': 'pure CPU cases that a shared worker makes much slower',
 };
 const OWN_FILE_PATTERNS: Record<string, RegExp> = {
   'adds process listeners':
@@ -328,6 +332,10 @@ const REGEX_AFTER_WORDS = new Set([
   'throw',
 ]);
 
+/** 1 for each character code of `[\w$]`. */
+const WORD = new Uint8Array(128);
+for (let i = 0; i < 128; i++) WORD[i] = Number(/[\w$]/.test(String.fromCharCode(i)));
+
 /**
  * Reads a file's structure: what is at its top level and its top-level after hooks. A small
  * scanner of TypeScript text (comments, strings, template literals, regular expressions,
@@ -421,8 +429,9 @@ export function scanTopLevel(text: string): TopLevel | null {
       i++;
       continue;
     }
-    if (/[\w$]/.test(c)) {
-      if (!/[\w$]/.test(text[i - 1] ?? '')) {
+    const char = text.charCodeAt(i);
+    if (WORD[char] === 1) {
+      if (i === 0 || WORD[text.charCodeAt(i - 1)] !== 1) {
         word = '';
         if (stack.length === 0 && hookStart < 0 && text[i - 1] !== '.') {
           const m = /^(afterEach|afterAll)\s*\(/.exec(text.slice(i, i + 40));
@@ -451,7 +460,7 @@ export function scanTopLevel(text: string): TopLevel | null {
         hookStart = -1;
       }
     }
-    if (!/\s/.test(c)) {
+    if (char > 32 ? char < 128 || !/\s/.test(c) : !/\s/.test(c)) {
       prev = c;
       word = '';
     }
@@ -578,32 +587,12 @@ const facts = new Map<string, FileFacts>();
 // time stay the same and the patterns are the ones they were found with: the configuration loads
 // in every vitest process, and reading every node test file each time costs a few hundred ms.
 const FACTS_FILE = join(root, 'node_modules', '.cache', 'erp-vitest-isolation.json');
-const FACTS_KEY = JSON.stringify([
-  ...[
-    ISOLATION_PATTERNS,
-    OWN_FILE_PATTERNS,
-    IMPORT,
-    PAGE_IMPORT,
-    PAGE_PATTERN,
-    NO_PAGE,
-    PRODUCT_CODE,
-  ].map((p) =>
-    p instanceof RegExp ? p.source : Object.entries(p).map(([why, re]) => [why, re.source]),
-  ),
-  Object.entries(UNDOABLE_REASONS).map(([why, list]) => [
-    why,
-    list.map(({ cause, undo }) => [cause.source, undo.source]),
-  ]),
-  Object.entries(MODULE_STATE_SEAMS).map(([name, seam]) => [
-    name,
-    typeof seam === 'string' ? seam : seam.map((undo) => undo.source),
-  ]),
-  [FRESH_START, ENV_COPY, FRESH_END, ENV_BACK, REGISTERS_AT_LOAD].map((re) => re.source),
-  scanTopLevel.toString(),
-  causesOf.toString(),
-  freshReasons.toString(),
-  usesPage.toString(),
-]);
+// The key is the text of this file. Not that of its functions as they run: vitest, tsx and a test
+// that imports this file compile it each in their own way, and each would throw away what the other
+// has stored (11 s on 3,250 files, at each change between them).
+const FACTS_KEY = createHash('sha256')
+  .update(readFileSync(join(root, 'vitest.config.ts')))
+  .digest('hex');
 type StoredFacts = {
   stamp: string;
   shared: string[];

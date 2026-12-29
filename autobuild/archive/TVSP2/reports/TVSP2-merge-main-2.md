@@ -121,10 +121,10 @@ The review passed with notes. What became of them, and of three more merges of m
 - **Work that outlives a file.** A finder, not committed, noted every timer, socket, server and process a `node-fresh` file had made and that was still there 0.15 s after its last hook, over all 697 files (exit 0). Repaired, so that nothing is left: `db/test/reporting`, `server-admin/test/lifecycle/line-pool`, `server/test/email/dmarc`, `jobs/test/sleep-others` (timers), `advertising/transport/send-wire` (a socket). In a process of their own again: `assistant/card` and `assistant/grounds` (the isolation world's stand-in server is never closed), `tenant-payments/provider` (Stripe's client goes on with its retries after our time budget), `overrides/no-record-data` (a job queue stays open), `shell/registration` (esbuild's process). Left, because they start nothing: the time limits of requests that have ended (`AbortSignal.timeout`, they do not hold the process), the idle timers of database pools whose connections are closed, and in `procedures/signin` and `auth/signin-session` one idle connection each after a sign-in through a social account.
 - **What the finder cannot see:** work that waits on nothing but a promise, and code that ran less than it does on a slower machine.
 - **All 692 `node-fresh` files together,** in a shuffled order (seed 41), two workers, beside another run: 15,807 passed, 0 failed, no unhandled error, 2,009 s.
-- **Shard cases.** `shards.test.ts` says what it measures now, bounds the number of files, and finds a durations file that is stale, in the wrong unit, or holds something that is no number. Main's case "are of one size, give or take a file" is gone by name; `docs/DECISIONS.md` has the reason.
+- **Shard cases.** `shards.test.ts` says what it measures now, bounds the number of files, and finds a durations file that is broken. Main's case "are of one size, give or take a file" is gone by name; `docs/DECISIONS.md` has the reason.
 - **Security suite.** `F-05…` and `F-11…` are main's again, byte for byte: isolated files need no undo block.
 - **`keepParsed`: no caller writes into the document.** With every kept document frozen to its depth, the 106 test files of configuration, builder, publishing, provisioning and template upgrades ran: 2,277 passed. The one failure is `keep-parsed.test.ts`, which writes into a document on purpose. `parseConfigDoc` gave the same object back before `keepParsed` too, so a caller that wrote would have spoiled main's own cache.
-- **`isolation/portal-data.test.ts`** looked for another company's amount, `90017`, in the whole answer, and found it in a random role id. Whole ids and whole times are left out of the search now. A new case finds the amount in 14 places; the role that may see it must show it; planted in the customer's answer, the case fails in both layouts. No other number is looked for in that file. **An isolation test: it needs its independent review.**
+- **`isolation/portal-data.test.ts`** looked for another company's amount, `90017`, in the whole answer, and found it in a random role id. Whole ids and whole times are left out of the search now. A new case finds the amount in 14 places; the role that may see it must be found by the same search (its name is enough for that; the exact assertion after the loop holds the amount); planted in the customer's answer, the case fails in both layouts. No other number is looked for in that file. **An isolation test: it needs its independent review.**
 
 | Project | Files now |
 | --- | --- |
@@ -136,6 +136,58 @@ The review passed with notes. What became of them, and of three more merges of m
 **Predicted shards of the last tree:** 757 s for each of the eight, 406 or 407 files, 37 of 3,253 files without a duration (1 %).
 
 **Last count baseline:** 3,253 files, 143,784 tests, 86 skipped. Main 6e466b920 has 3,248 files and 143,724 tests by name. All are in the baseline but one: the renamed case of `shards.test.ts`. `baseline-refresh.mjs` therefore ends with exit 1 and names that one line; it was not given an exception. Main's list and ours were collected whole on 3e7bada16 and, for the files main changed and the folders whose test names come from the product's lists, again on 6e466b920. The numbers under "Counts" are those of the first merge.
+
+## Times of single cases, main against ours
+
+GitHub's run on 55c8762d1 had one failure in the test phase: `lifecycle/export-pieces.test.ts`, "writes the same file when slices die between the pieces of an entry", 5,036 ms of 5,000. **Sharing is not the cause.** The case took 1.7 to 2.5 s in four runs of main, 1.5 and 1.8 s in our two runs before. In the 40 seconds around it nearly every file on that machine, in both workers, took 1.3 to 2 times its usual time. The case made two whole exports. The uncut one is made once now, before the cases. With the load of a whole `verify` beside it: 20 of 20 passed, at most 2,220 ms, median 1,404 ms.
+
+Compared: main 5067f0a71, 7215d8ee0, 3e7bada16, 6e466b920 with ours 7912b7840, 35993d4b8, 55c8762d1, from the logs of GitHub's jobs. Files that moved to a shared worker take 0.74 to 0.78 of main's time (median). 15 cases with the 5 s limit passed 3 s in one of our runs:
+
+| Case (5 s limit) | Project, main > ours | Main, 4 runs, ms | Ours, 3 runs, ms | What |
+| --- | --- | --- | --- | --- |
+| `server-admin/test/lifecycle/export-pieces.test.ts`: writes the same file when slices die between the pieces of an entry | node-isolated > node-fresh | 1666 / 2267 / 1920 / 2485 | 1506 / 1750 / 5036 | repaired: half the work |
+| `jobs/test/registry-databases.test.ts`: a pass gives up a database that never opens and one that never answers, and serves the oth | node-isolated > node-isolated | 4356 / 4365 / 4360 / 4395 | 4365 / 4370 / 4372 | two waits of 2 s one after the other, fixed by the product; tried side by side, the passes queue; left |
+| `jobs/test/sleep.test.ts`: sleep-product-schedules: every schedule that may wait runs once after the opening, then no | node-isolated > node-isolated | 3822 / 4237 / 3687 / 2245 | 3624 / 4350 / 2247 | waits of the job worker, the same on main; left |
+| `server/test/intake/collect.test.ts`: are at most 100, and say how many more there were | node-isolated > node-isolated | 4095 / 2900 / 3960 / 1985 | 2093 / 3628 / 1902 | 101 files are the point of the case; not over 4 s in our runs; left |
+| `tools/kpi/test/posts.test.ts`: gives the same numbers for the same seed, others for another | node-isolated > node | 1253 / 1548 / 1528 / 1739 | 1367 / 2575 / 4051 | slower through sharing: own process |
+| `server/test/experiments/tenant-tick.test.ts`: sends 1,100 index rows in one run, which then ends | node-isolated > node-isolated | 2266 / 2515 / 2426 / 3064 | 2479 / 2476 / 3958 | as on main; left |
+| `tools/kpi/test/posts.test.ts`: has posts at Google that the check refuses for the link or the button alone | node-isolated > node | 1167 / 1513 / 1525 / 1688 | 1301 / 2513 / 3724 | slower through sharing: own process |
+| `server/test/intake/sources/jobber-connector.test.ts`: an answer that cannot be read is bad_answer, and an empty one says that it is | node-isolated > node-fresh | 1617 / 1693 / 1633 / 2372 | 1765 / 2202 / 3658 | under 4 s; side by side here as fast shared as isolated; left |
+| `tools/test/vitest-projects.test.ts`: isolates the files that mock, stub, write process.env or spy, and shares none of them | node-isolated > node-isolated | 2309 / 2353 / 2403 / 3609 | 3224 / 3536 / 2883 | config load, repaired |
+| `inbox-widget-client/test/attacks.test.ts`: attack-storage: only the token is ever stored | browser > browser | 1284 / 2212 / 2225 / 3564 | 1283 / 1267 / 3052 | as on main; left |
+| `server/test/intake/sources/airtable-connector.test.ts`: airtable_signin: none in an output, a detail, a call record or an audit row | node-isolated > node-fresh | 1873 / 2073 / 2034 / 2527 | 1820 / 1990 / 3290 | under 4 s; side by side here as fast shared as isolated; left |
+| `apps/client/test/page-data-chunks.test.tsx`: waits again for the data on a second visit | browser > browser-isolated | 3004 / 3005 / 3072 / 3195 | 2670 / 3223 / 3088 | as on main; left |
+| `tools/test/verify-no-browser.test.ts`: no test file that a Vitest project collects starts a browser | node > node-fresh | 2655 / 3137 / 2086 / 2162 | 1869 / 2152 / 3130 | as on main; left |
+| `server/test/isolation/payments.test.ts`: TWS9 attack 12: no log, report, audit row, event or answer of all this holds a secret or a | node-isolated > node-isolated | 2703 / 2604 / 2610 / 2812 | 3122 / 2737 / 2734 | as on main; left |
+| `script-sandbox/test/cloudflare.test.ts`: waits wallMs + 2,000 ms and no longer | node > node | 3054 / 3054 / 3054 / 3053 | 3053 / 3054 / 3054 | as on main; left |
+
+With a limit of their own (30 s and more), in another project than on main and more than 1.3 times slower:
+
+| Case | Project | Main, ms | Ours, ms | What |
+| --- | --- | --- | --- | --- |
+| `server/test/voice/sound.test.ts`: many real recordings at once are all taken | node-isolated > node | 902 / 1197 / 1159 / 1225 | 4841 / 5440 / 4816 | slower through sharing: own process |
+| `server/test/tenant-payments/closed.test.ts`: is sent after it, once: the caller died with it reserved | node-isolated > node-fresh | - / - / - / 3886 | - / - / 11299 | one reading each; here as fast shared as isolated; left |
+| `tools/kpi/test/workers.test.ts`: K2 takes exactly the files it measures | node > node-isolated | 3606 / 3962 / 3759 / 4947 | 9957 / 10761 / 8475 | config load, repaired |
+| `server/test/tenant-payments/closed.test.ts`: begins while a refund is sent: one refund, a quiet end, no second try | node-isolated > node-fresh | - / - / - / 3727 | - / - / 6879 | one reading each; here as fast shared as isolated; left |
+| `server/test/tenant-payments/closed.test.ts`: is sent after it, once: the caller died with it sent | node-isolated > node-fresh | - / - / - / 3787 | - / - / 6744 | one reading each; here as fast shared as isolated; left |
+| `server/test/tenant-payments/closed.test.ts`: from the purge on an event writes nothing, and no job runs | node-isolated > node-fresh | - / - / - / 4683 | - / - / 8172 | one reading each; here as fast shared as isolated; left |
+| `server/test/tenant-payments/closed.test.ts`: that failed here although its money left becomes done, and holds its amount agai | node-isolated > node-fresh | - / - / - / 3786 | - / - / 6583 | one reading each; here as fast shared as isolated; left |
+| `server/test/ai-eval/cli.test.ts`: runs the reading and gives its row a reading, marked as a stand-in | node-isolated > node-fresh | - / 2031 / 2086 / 2205 | 3014 / 3460 / 3148 | here as fast shared as isolated; left |
+| `tools/kpi/test/k1-faults.test.ts`: takes exactly the files `vitest run` takes for the suite with the ordinary confi | node-isolated > node-fresh | 5075 / 6645 / 6489 / 8330 | 11058 / 9454 / 9375 | config load, repaired |
+| `server/test/sites/door/counters.test.ts`: from many senders keeps at most 10,000 counts of its own, the longest untouched  | node-isolated > node-fresh | 1872 / 2091 / 2203 / 2738 | 3083 / 4472 / 1368 | here as fast shared as isolated; left |
+| `server/test/intake/sources/jobber-connector.test.ts`: no token in an answer, an error or a call record, also when Jobber writes it bac | node-isolated > node-fresh | 2262 / 2376 / 2273 / 3040 | 2536 / 3236 / 3635 | here as fast shared as isolated; left |
+| `server-admin/test/restore/after-restore.test.ts`: never reads a version twice with other content, through a chain of restores | node-isolated > node-fresh | 32058 / 28239 / 19763 / 29859 | 24992 / 40812 / 40386 | left |
+| `server/test/sites/door/counters.test.ts`: from many addresses keeps at most 10,000 counters in memory | node-isolated > node-fresh | 858 / 990 / 1059 / 1570 | 1375 / 3182 / 730 | here as fast shared as isolated; left |
+| `tools/tenant-restore/test/cli.test.ts`: capture needs the fake source; sweep removes nothing young | node-isolated > node-fresh | 1798 / 2279 / 2269 / 3037 | 1715 / 3013 / 3138 | here as fast shared as isolated; left |
+| `tools/tenant-restore/test/cli.test.ts`: pnpm tenant:restore ends with the exit code | node-isolated > node-fresh | 4398 / 5735 / 5400 / 6939 | 4620 / 7725 / 7243 | here as fast shared as isolated; left |
+
+"Here as fast shared as isolated" was measured per file, two runs each, with eleven others of the list; not after hundreds of files.
+
+Found on the way: the start of Vitest read every test file again (11 s) whenever another program had loaded `vitest.config.ts` in between; it is 0.6 s now (`docs/DECISIONS.md`). That was the cost in `workers`, `k1-faults` and `vitest-projects`.
+
+Durations are fresh, from main 6e466b920 and ours 7912b7840 and 55c8762d1; predicted now: 717 s for each of the eight shards. `shards.test.ts` no longer fails when the suite grows: it fails for a value that is no number of seconds, and when half of the entries are files that do not exist.
+
+The baseline has the new title of that case. `baseline-refresh` still names main's old one, as before.
 
 ## Not proven
 

@@ -158,6 +158,8 @@ describe('an export of long rows', () => {
   const START = new Date('2026-12-23T09:00:00.000Z');
   const MARK = 'zqrowmark';
   let tenantId = '';
+  /** An export that nothing cut short: what the cases below hold another file against. */
+  let whole: Buffer;
   /** The answers of `read` that held a value of a planted row. */
   let leaked = 0;
   let largestPage = 0;
@@ -217,6 +219,7 @@ describe('an export of long rows', () => {
         );
       }
     });
+    whole = await exported();
   }, 60_000);
 
   beforeEach(() => {
@@ -248,7 +251,7 @@ describe('an export of long rows', () => {
   });
 
   it('writes the file of the old code, byte for byte', async () => {
-    const file = await exported();
+    const file = whole;
     const mtime = Math.floor(Date.parse(readArchive(file).manifest.exportedAt) / 1000);
     // The old code: all rows of an entry, one string, one buffer, one append, one gzip member.
     const members: Buffer[] = [];
@@ -273,7 +276,6 @@ describe('an export of long rows', () => {
   });
 
   it('writes the same file when slices die between the pieces of an entry', async () => {
-    const expected = await exported();
     const cuts = [
       ['tenant/files/00001.jsonl', 1],
       ['tenant/files/00001.jsonl', 3],
@@ -286,6 +288,6 @@ describe('an export of long rows', () => {
     };
     const resumed = await exported();
     expect([...left]).toEqual([]);
-    expect(resumed.equals(expected)).toBe(true);
+    expect(resumed.equals(whole)).toBe(true);
   });
 });

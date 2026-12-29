@@ -148,7 +148,7 @@ describe('the durations of the split', () => {
 
   it('are committed sorted, in tenths of a second, with the command that makes them anew', () => {
     const file = JSON.parse(readFileSync(join(root, DURATIONS_FILE), 'utf8'));
-    expect(file.note).toContain('node tools/test/shard-durations.mjs');
+    expect(file.note.join('\n')).toContain('node tools/test/shard-durations.mjs');
     const paths = Object.keys(file.seconds);
     expect(paths).toEqual([...paths].sort());
     for (const seconds of Object.values<number>(file.seconds)) {
