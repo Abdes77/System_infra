@@ -3,9 +3,9 @@
 import type { ResolvedField, ResolvedRecordType } from '@erp/config';
 import type { RecordRow } from '@erp/records/model';
 import type { Scope, TotalsQuery } from '../../contract.ts';
-import { type ComputedModes, queryable } from '../../fields/computed.ts';
 import { shownAmounts } from '../../fields/convertedTotal.ts';
 import { formatMoney } from '../../fields/format.ts';
+import { type ComputedModes, queryable } from '../../fields/modes.ts';
 import type { MeasureMoney, TotalsConversion } from '../../hooks.ts';
 import { bindScope } from '../list/query.ts';
 import type { BoardSettings } from './settings.ts';

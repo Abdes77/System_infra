@@ -1364,13 +1364,10 @@
       "amountWaits": "This change is not saved yet. Write the currency after each amount, for example 100.00 EUR.",
       "amountNeedsCurrency": "Write the currency after each amount, for example 100.00 EUR.",
       "valueKind": {
-        "label": "Value kind",
-        "value": "Value",
         "page": "Page parameter",
         "user": "The current user",
         "today": "Today",
         "now": "Now",
-        "pageName": "Name of the page parameter",
         "pageNamed": "Page parameter: {{name}}"
       }
     },
@@ -1379,6 +1376,7 @@
     "backToEditor": "Back to the editor",
     "loading": "Loading the draft…",
     "loadFailed": "The draft could not be loaded.",
+    "draftMoved": "The draft was changed meanwhile. What you had typed there and was not saved yet is gone.",
     "saving": "Saving…",
     "stateOpen": "Unpublished changes",
     "stateClean": "No unpublished changes",
@@ -1923,6 +1921,7 @@
         "hidden": "Your roles do not see this page, so it cannot be shown here.",
         "unlinked": "No menu item or button opens this page yet.",
         "unpublished": "New or changed fields and saved views of this proposal are not shown here. Only someone who may publish sees them before they are published.",
+        "unread": "Your roles may not read {{name}} yet, so nothing of it is shown here. After you apply the proposal, give a role the right to read it.",
         "less": "This can show less than the preview of your draft will show after you apply."
       },
       "stale": "The draft was changed after this proposal was made, so it cannot be applied.",
@@ -4646,11 +4645,6 @@
     "count": "Number of records",
     "roles": "Only for these roles",
     "rolesHint": "No role chosen: everyone who may see its fields gets the view.",
-    "json": {
-      "open": "Edit as JSON",
-      "close": "Show as rows",
-      "label": "Filter as JSON"
-    },
     "preview": {
       "title": "Preview",
       "loading": "Loading the preview…",

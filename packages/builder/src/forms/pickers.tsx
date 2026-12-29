@@ -185,6 +185,8 @@ export function FieldPicker({
     : [];
   const known = fields.some((f) => f.id === value) || systems.some((s) => s === value);
   const taken = (ref: string) => ref !== value && exclude.includes(ref);
+  const offered = (f: PickerField) =>
+    f.id === value || (!f.hidden && !taken(f.id) && (!queryable || f.mode !== 'read'));
   return (
     <>
       <select
@@ -200,13 +202,11 @@ export function FieldPicker({
           <option value="">{t('forms.choose')}</option>
         ) : null}
         <Unknown value={value} known={known} />
-        {fields
-          .filter((f) => !taken(f.id) && (!queryable || f.mode !== 'read' || f.id === value))
-          .map((f) => (
-            <option key={f.id} value={f.id}>
-              {text(f.name, i18n.language) || f.id}
-            </option>
-          ))}
+        {fields.filter(offered).map((f) => (
+          <option key={f.id} value={f.id}>
+            {text(f.name, i18n.language) || f.id}
+          </option>
+        ))}
         {systems
           .filter((s) => !taken(s))
           .map((s) => (
@@ -243,7 +243,10 @@ export function FieldListPicker({
   const scope = useTypeScope();
   const type = recordTypes.find((r) => r.id === (pick.typeId ?? scope));
   const offered = (type?.fields ?? []).filter(
-    (f) => (!pick.types || pick.types.includes(f.type)) && (!pick.queryable || f.mode !== 'read'),
+    (f) =>
+      !f.hidden &&
+      (!pick.types || pick.types.includes(f.type)) &&
+      (!pick.queryable || f.mode !== 'read'),
   );
   return (
     <ListEditor

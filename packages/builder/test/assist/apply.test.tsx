@@ -578,6 +578,62 @@ describe('the proposed page', () => {
     expect(view().textContent).toContain(o.t('assist.preview.less'));
   });
 
+  it('QU05.83 the page of a record type the proposal adds says that nobody may read it yet', async () => {
+    const o = await open();
+    const NEW_TYPE = id(60);
+    const NEW_NAME = id(61);
+    const newType = {
+      op: 'add',
+      object: {
+        id: NEW_TYPE,
+        kind: 'record_type',
+        key: 'x_visit',
+        body: { name: { en: 'Visit' }, pluralName: { en: 'Visits' }, storage: 'json' },
+      },
+    };
+    const field = { ...nameField, typeId: NEW_TYPE, name: { en: 'Visitor' } };
+    const about = (nodeId: string, type: string, settings: object, v = 1) => ({
+      id: nodeId,
+      type,
+      v,
+      settings: { typeId: NEW_TYPE, ...settings },
+    });
+    const columns = [{ field: NEW_NAME }];
+    const sections = [{ fields: [NEW_NAME] }];
+    await propose(o, [
+      newType,
+      { op: 'add', object: { id: NEW_NAME, kind: 'field', key: 'x_visitor', body: field } },
+      addPage(
+        NEW_PAGE,
+        'Visits',
+        stack(
+          id(62),
+          about(id(63), 'list', { columns }, 2),
+          about(id(64), 'list', { columns }),
+          about(id(65), 'form', { mode: 'create', sections }),
+          about(id(66), 'detail', { recordId: { var: 'page.visit' }, sections }),
+        ),
+      ),
+      retitle('Sales'),
+    ]);
+    const said = (key: string) => String(english.t(`records:${key}.unavailable`));
+    await until(() => expect(previewPage()?.textContent).toContain(said('form')));
+    await until(() => expect(previewPage()?.textContent).toContain(said('detail')));
+    expect(previewPage()?.textContent?.split(said('list'))).toHaveLength(3);
+    expect(previewPage()?.textContent).not.toContain('could not be upgraded');
+    // Nothing of the type is drawn or asked for, and the note says why.
+    expect(previewPage()?.textContent).not.toContain('Visitor');
+    expect(o.s.preview.some((c) => c.name.startsWith('records.'))).toBe(false);
+    expect(notes()).toEqual(['unread', 'unlinked', 'less']);
+    expect(document.querySelector('[data-note="unread"]')?.textContent).toContain('Visit');
+
+    // Another page of the proposal is not about it.
+    await change(get('combobox', o.t('assist.preview.page')), DEALS as string);
+    await until(() => expect(previewPage()?.textContent).toContain('Acme order'));
+    expect(notes()).toEqual(['less']);
+    expect(o.s.writes()).toEqual([]);
+  });
+
   it('QU05.84 every record is read through the preview client, through a proposed view too, and nothing is written', async () => {
     const o = await open();
     const filter = { v: 1, root: { op: 'eq', left: { field: NAME }, right: { value: 'Acme' } } };

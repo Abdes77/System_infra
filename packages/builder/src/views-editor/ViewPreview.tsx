@@ -22,8 +22,9 @@ import {
   PageView,
   pageHref,
 } from '@erp/runtime';
+import { Button } from '@erp/ui';
 import { canonicalJson } from '@erp/workflow/canonical';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { useBuilder } from '../context.tsx';
 import type { PreviewApi } from '../preview/Preview.tsx';
 import { pageParamsIn } from './condition.ts';
@@ -91,11 +92,14 @@ export interface ViewPreviewProps {
 export function ViewPreview({ view, body, ready }: ViewPreviewProps) {
   const { t } = useTranslation('views');
   const { previewApi } = useBuilder();
+  const heading = useRef<HTMLHeadingElement>(null);
   return (
     <div data-slot="view-preview" className="flex min-w-0 flex-col gap-2 border-t pt-4">
-      <h4 className="m-0 text-sm font-medium">{t('preview.title')}</h4>
+      <h4 ref={heading} tabIndex={-1} className="m-0 text-sm font-medium">
+        {t('preview.title')}
+      </h4>
       {previewApi ? (
-        <LivePreview api={previewApi} view={view} body={body} ready={ready} />
+        <LivePreview api={previewApi} view={view} body={body} ready={ready} heading={heading} />
       ) : (
         <Note>{t('preview.none')}</Note>
       )}
@@ -119,8 +123,14 @@ function Refused({ children }: { children: ReactNode }) {
   );
 }
 
-function LivePreview({ api, view, body, ready }: ViewPreviewProps & { api: PreviewApi }) {
-  const { t } = useTranslation('views');
+interface LiveProps extends ViewPreviewProps {
+  api: PreviewApi;
+  /** Takes the focus of the button "Try again", which goes when it is pressed. */
+  heading: RefObject<HTMLHeadingElement | null>;
+}
+
+function LivePreview({ api, view, body, ready, heading }: LiveProps) {
+  const { t } = useTranslation(['views', 'builder']);
   const { store, registry } = useBuilder();
   const [ids] = useState(() => ({ page: newId(), node: newId() }));
   // The runtime waits for the person's `me.get` and does not say when it is refused.
@@ -146,6 +156,8 @@ function LivePreview({ api, view, body, ready }: ViewPreviewProps & { api: Previ
   const [answer, setAnswer] = useState<
     { version: number; config: ResolvedConfig } | 'failed' | null
   >(null);
+  /** Rises when the person asks again. */
+  const [round, setRound] = useState(0);
   useEffect(() => {
     let current = true;
     api.config
@@ -155,7 +167,7 @@ function LivePreview({ api, view, body, ready }: ViewPreviewProps & { api: Previ
     return () => {
       current = false;
     };
-  }, [api, draft]);
+  }, [api, draft, round]);
 
   const listVersion = registry.get('list')?.version ?? 1;
   const config = useMemo(
@@ -168,8 +180,26 @@ function LivePreview({ api, view, body, ready }: ViewPreviewProps & { api: Previ
 
   let content: ReactNode = null;
   const failed = <Refused>{t('preview.failed')}</Refused>;
-  if (answer === 'failed') content = failed;
-  else if (!shown) content = null;
+  if (answer === 'failed') {
+    content = (
+      <>
+        {failed}
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="self-start"
+          onClick={() => {
+            heading.current?.focus();
+            setAnswer(null);
+            setRound((n) => n + 1);
+          }}
+        >
+          {t('builder:condition.tryAgain')}
+        </Button>
+      </>
+    );
+  } else if (!shown) content = null;
   else if (!answer || !config) content = <Note>{t('preview.loading')}</Note>;
   else if ('problem' in config) content = <Refused>{t(`preview.${config.problem}`)}</Refused>;
   else {
@@ -294,8 +324,8 @@ function Shown({
         tabIndex={0}
         data-slot="view-preview-records"
         // The card of the list cuts what is wider than itself: here it is as wide as its table, and
-        // this region scrolls.
-        className="min-w-0 overflow-x-auto contain-inline-size [&_[data-slot=list-card]]:w-max [&_[data-slot=list-card]]:min-w-full [&_[data-slot=table-container]]:overflow-visible"
+        // this region scrolls. So the table's own box gives its width on, which it holds back on a page.
+        className="min-w-0 overflow-x-auto contain-inline-size [&_[data-slot=list-card]]:w-max [&_[data-slot=list-card]]:min-w-full [&_[data-slot=list-card]_[data-slot=table-container]]:overflow-visible [&_[data-slot=list-card]_[data-slot=table-container]]:contain-none"
       >
         <PageView />
       </section>

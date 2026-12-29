@@ -345,6 +345,8 @@ describe('the proposal view', () => {
         .slice(1)
         .map((b) => b.disabled),
     ).toEqual([true, true]);
+    // The drawer that had the focus is gone: it is on the only thing left to press.
+    expect(document.activeElement).toBe(get('button', o.t('assist.proposal.discard')));
     await press(get('button', o.t('assist.proposal.discard')));
     expect(slot('assist-not-loaded')).toBeNull();
     expect(editorShown()).toBe(true);

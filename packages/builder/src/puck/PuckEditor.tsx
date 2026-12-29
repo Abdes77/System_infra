@@ -162,7 +162,5 @@ function Canvas({ pageId }: { pageId: string }) {
   );
 }
 
-export default PuckEditor;
-
 // Kept for tests that convert without the editor.
 export { fromPuck, toPuck };

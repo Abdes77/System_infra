@@ -6,9 +6,10 @@ import type { Action, BlockNode, JsonObject, PageBody } from '@erp/config';
 import { newId } from '@erp/db/id';
 import { text, useTranslation } from '@erp/i18n';
 import { Button } from '@erp/ui';
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useBuilder } from '../context.tsx';
 import { emptySettings } from '../forms/index.ts';
+import { lazySection } from '../lazy-section.tsx';
 import { rolesOf } from '../roles-editor/model.ts';
 import { limitsOf } from '../source.ts';
 import { AddBlock } from './AddBlock.tsx';
@@ -36,8 +37,9 @@ import {
 } from './tree.ts';
 
 // The visual mode is a chunk of its own, fetched only when a tenant that has `editor.visual`
-// switches to it; a tenant without the feature never loads it.
-const PuckEditor = lazy(() => import('../puck/PuckEditor.tsx'));
+// switches to it; a tenant without the feature never loads it. When it cannot be loaded the page
+// says so in its place, and switching to it again asks anew.
+const PuckEditor = lazySection(() => import('../puck/PuckEditor.tsx').then((m) => m.PuckEditor));
 
 /** The feature that switches on the visual (drag-and-drop) mode of the page editor. */
 export const VISUAL_FEATURE = 'editor.visual';
@@ -203,6 +205,7 @@ export function PageEditor() {
       delayMs: 300,
       valid: metaValid(next, limits.rolesPerItem),
       source: `meta:${page.id}`,
+      from: page.body,
     });
   }
 

@@ -10,12 +10,14 @@ import {
   type ConfigObject,
   type DraftOp,
   type Grants,
+  type ResolvedConfig,
 } from '@erp/config';
 import { describe, expect, it } from 'vitest';
 import { type DraftState, noGrants } from '../../src';
 import { changedParts, changesOf } from '../../src/assist/changes.ts';
 import { focusesOf } from '../../src/assist/focus.ts';
 import { atObjects, issueGroup, uncovers } from '../../src/assist/issues.ts';
+import { withUnread } from '../../src/assist/proposed-api.ts';
 import { refusalKey } from '../../src/assist/refusal.ts';
 
 const id = (n: number) => `0190f200-0000-7000-8000-${String(n).padStart(12, '0')}`;
@@ -1026,5 +1028,44 @@ describe('atObjects', () => {
   it('leaves every other path as it is', () => {
     const other = ['ops', 'ops.9', 'ops.x', '', `objects.${PAGE}.nodes.${A}`];
     expect(paths(...other.map((path) => [path, 'x'] as [string, string]))).toEqual(other);
+  });
+});
+
+describe('withUnread', () => {
+  const [OPEN_TYPE, CLOSED_TYPE] = ['open', 'closed'];
+  const list = (id: string, typeId: string, columns: object[]) => ({
+    id,
+    type: 'list',
+    v: 1,
+    settings: { typeId, columns },
+  });
+  const resolved = (root: object) =>
+    ({ recordTypes: [{ id: OPEN_TYPE }], pages: [{ id: 'p', root }] }) as unknown as ResolvedConfig;
+
+  it('stands in for emptied fields of a type the person may not read, and for nothing else', () => {
+    const kept = [
+      // Drawn with a stand-in, the list of a type the person reads would show the ids of its rows.
+      list('b', OPEN_TYPE, []),
+      list('c', CLOSED_TYPE, [{ field: 'shown' }]),
+      { id: 'd', type: 'text', v: 1, settings: { columns: [] } },
+    ];
+    const root = (closed: object) => ({
+      ...list('a', CLOSED_TYPE, []),
+      settings: closed,
+      children: kept,
+      slots: { a: kept },
+    });
+    const given = resolved(root({ typeId: CLOSED_TYPE, columns: [], sections: [] }));
+    const before = structuredClone(given);
+    expect(withUnread(given)).toEqual(
+      resolved(
+        root({
+          typeId: CLOSED_TYPE,
+          columns: [{ field: 'id' }],
+          sections: [{ fields: ['id'] }],
+        }),
+      ),
+    );
+    expect(given).toEqual(before);
   });
 });

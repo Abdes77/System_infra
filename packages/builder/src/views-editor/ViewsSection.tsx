@@ -5,13 +5,42 @@ import { newId } from '@erp/db/id';
 import { text, useTranslation } from '@erp/i18n';
 import type { RecordTypeDef } from '@erp/records/model';
 import { Button } from '@erp/ui';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useBuilder, useKeyPrefix } from '../context.tsx';
-import { FormLookupsProvider } from '../forms/context.tsx';
+import { FormLookupsProvider, useLookups } from '../forms/context.tsx';
+import { useShown } from '../formulas/shown.ts';
 import { draftModes, lookupsOf, useSame } from '../page-editor/lookups.ts';
 import { addViewOps, type KnownIds, viewsOf } from './model.ts';
 import { ViewEditor } from './ViewEditor.tsx';
 import { type NewView, ViewForm } from './ViewForm.tsx';
+
+/**
+ * The editor of a view with what its lists may offer: the draft holds the fields hidden from the
+ * person too. A field not known to be shown keeps its name where the view has it stored, and is
+ * offered in no list (TUI05-F4).
+ */
+function OfferedView(props: Omit<ComponentProps<typeof ViewEditor>, 'shown'>) {
+  const lookups = useLookups();
+  const { typeId } = props.view.body;
+  const shown = useShown(typeId, false);
+  const offered = useMemo(() => {
+    const fields = shown.types?.find((x) => x.id === typeId)?.fields;
+    const ids = new Set(fields?.map((f) => f.id));
+    return {
+      ...lookups,
+      recordTypes: lookups.recordTypes.map((r) =>
+        r.id === typeId
+          ? { ...r, fields: r.fields.map((f) => (ids.has(f.id) ? f : { ...f, hidden: true })) }
+          : r,
+      ),
+    };
+  }, [lookups, shown.types, typeId]);
+  return (
+    <FormLookupsProvider lookups={offered}>
+      <ViewEditor {...props} shown={shown} />
+    </FormLookupsProvider>
+  );
+}
 
 export function ViewsSection() {
   const { t, i18n } = useTranslation('views');
@@ -134,7 +163,7 @@ export function ViewsSection() {
                 }}
               />
             ) : view ? (
-              <ViewEditor
+              <OfferedView
                 key={view.id}
                 view={view}
                 type={types.find((x) => x.id === view.body.typeId)}

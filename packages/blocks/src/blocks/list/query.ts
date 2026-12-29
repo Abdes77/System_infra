@@ -12,8 +12,8 @@ import {
 } from '@erp/records/expr';
 import { FIELD_TYPES, SYSTEM_FIELDS } from '@erp/records/model';
 import type { DataNeed, RecordMeasure, RecordSort, TotalsQuery } from '../../contract.ts';
-import { type ComputedModes, queryable } from '../../fields/computed.ts';
 import type { WidgetField } from '../../fields/index.ts';
+import { type ComputedModes, queryable } from '../../fields/modes.ts';
 import { listWithView } from '../view.ts';
 import type { ListColumn, ListSettings } from './settings.ts';
 

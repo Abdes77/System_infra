@@ -14,6 +14,7 @@ import { ListEditor } from '../forms/ListEditor.tsx';
 import { LocalizedTextEditor } from '../forms/LocalizedTextEditor.tsx';
 import { ErrorList, selectClass } from '../forms/parts.tsx';
 import { FieldListPicker, FieldPicker } from '../forms/pickers.tsx';
+import type { ShownTypes } from '../formulas/shown.ts';
 import { GroupingEditor } from './GroupingEditor.tsx';
 import { MeasuresEditor, ViewRoles } from './MeasuresEditor.tsx';
 import {
@@ -44,6 +45,7 @@ export function ViewEditor({
   view,
   type,
   known,
+  shown,
   focusHeading,
   onDirty,
   onRemoved,
@@ -52,6 +54,8 @@ export function ViewEditor({
   /** The view's record type as the draft has it. */
   type: RecordTypeDef | undefined;
   known: KnownIds;
+  /** The fields the person may be offered (`useShown` of the view's record type). */
+  shown: ShownTypes;
   /** The view was just created: the focus goes to its heading. */
   focusHeading: boolean;
   onDirty(dirty: boolean): void;
@@ -165,7 +169,7 @@ export function ViewEditor({
   /** A field a new sort key starts with: the first one that can be sorted and is not used. */
   const nextSort = (): ViewSort | undefined => {
     const own = picker?.fields.find(
-      (f) => f.mode !== 'read' && SORTABLE.includes(f.type) && !sortBy.includes(f.id),
+      (f) => !f.hidden && f.mode !== 'read' && SORTABLE.includes(f.type) && !sortBy.includes(f.id),
     )?.id;
     const system = Object.entries(SYSTEM_FIELDS).find(
       ([id, f]) => SORTABLE.includes(f.type) && !sortBy.includes(id),
@@ -240,6 +244,7 @@ export function ViewEditor({
       <div data-part="filter" className="flex min-w-0 flex-col gap-1.5">
         <ViewFilter
           key={round}
+          shown={shown}
           typeId={body.typeId}
           value={body.filter}
           onChange={filterChanged}

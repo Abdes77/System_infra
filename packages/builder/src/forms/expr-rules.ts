@@ -43,7 +43,9 @@ export type RuleOp =
   | 'notEmpty';
 
 export function operatorsOf(type: FieldTypeKey): RuleOp[] {
-  const ops = FIELD_TYPES[type].ops.filter((op) => op !== 'in') as RuleOp[];
+  // A type this build does not know has no flags: whether it is empty can be asked of every field.
+  const known = Object.hasOwn(FIELD_TYPES, type) ? FIELD_TYPES[type].ops : [];
+  const ops = known.filter((op) => op !== 'in') as RuleOp[];
   return [...ops, 'empty', 'notEmpty'];
 }
 

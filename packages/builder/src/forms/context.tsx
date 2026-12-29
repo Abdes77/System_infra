@@ -16,6 +16,8 @@ export interface PickerField {
   mode?: 'save' | 'read' | 'job' | undefined;
   /** Whether the field has an index of its own. */
   indexed?: boolean | undefined;
+  /** Not offered: hidden from the person, or not known to be shown. A stored one keeps its name. */
+  hidden?: boolean | undefined;
 }
 /** A record type with its fields (a `ResolvedRecordType` fits). */
 export interface PickerRecordType {

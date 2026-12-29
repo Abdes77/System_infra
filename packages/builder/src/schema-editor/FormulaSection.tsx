@@ -28,6 +28,7 @@ import {
   LazyFormulaEditor,
 } from '../formulas/LazyFormulaEditor.tsx';
 import { formulaNames } from '../formulas/names.ts';
+import { useShownTypes } from '../formulas/shown.ts';
 import type { FormulaCheckInput, FormulaTools } from '../formulas/tools.tsx';
 import {
   COMPUTED_TYPES,
@@ -185,10 +186,6 @@ function Section({
   );
 }
 
-/** The thumb of `Switch` moves to the right only; from right to left it must move the other way. */
-const switchClass =
-  'rtl:[&>[data-slot=switch-thumb][data-state=checked]]:-translate-x-[calc(100%-2px)]';
-
 function OnSwitch({
   label,
   checked,
@@ -207,7 +204,6 @@ function OnSwitch({
     <div className="flex items-center gap-2">
       <Switch
         id={id}
-        className={switchClass}
         checked={checked}
         disabled={disabled}
         aria-describedby={describedBy}
@@ -240,15 +236,15 @@ function Editor({
   ask?: Pick<FormulaCheckInput, 'fieldType' | 'stored'>;
 } & Pick<FormulaEditorProps, 'label' | 'value' | 'onChange' | 'onResult'>) {
   const { t, i18n } = useTranslation(['builder', 'records']);
-  const { store } = useBuilder();
+  const types = useShownTypes(typeId, purpose === 'computed');
   const names = useMemo(
     () =>
-      formulaNames(typesOf(store.objects, new Set()), typeId, {
+      formulaNames(types ?? [], typeId, {
         cross: purpose === 'computed',
         lang: i18n.language,
         systemLabel: (field) => t(`records:list.system.${field}`),
       }),
-    [store.objects, typeId, purpose, i18n.language, t],
+    [types, typeId, purpose, i18n.language, t],
   );
   return (
     <LazyFormulaEditor
@@ -336,7 +332,6 @@ export function ComputedSection({
                 <Switch
                   ref={storedRef}
                   id={storedId}
-                  className={switchClass}
                   checked={stored}
                   aria-describedby={`${storedId}-hint`}
                   onCheckedChange={(on) => (on ? setAsking(true) : store(false))}
@@ -359,8 +354,6 @@ export function ComputedSection({
         <DialogContent
           showCloseButton={false}
           data-slot="formula-store"
-          // `DialogContent` is centred for left to right only.
-          className="rtl:translate-x-[50%]"
           onCloseAutoFocus={(e) => {
             // No trigger element: the focus goes back to the switch that asked.
             e.preventDefault();
@@ -457,8 +450,80 @@ export function ValueSection({
   );
 }
 
-export function PatternSection({ draft, initial, set, typeId }: SectionProps) {
+/** The fields a numbering reads: only those the person may be offered, and the one it has. */
+function PatternFields({
+  typeId,
+  fields,
+  numbering,
+  dated,
+  change,
+}: {
+  typeId: string;
+  /** Every field of the type. */
+  fields: TypeView['fields'];
+  numbering: NonNullable<FieldDraft['autoNumber']>;
+  /** Whether the pattern counts per day, month or year. */
+  dated: boolean;
+  change(patch: { dateFieldId?: string; perFieldId?: string }): void;
+}) {
   const { t, i18n } = useTranslation('builder');
+  const id = useId();
+  const shown = useShownTypes(typeId, false)?.find((x) => x.id === typeId)?.fields;
+  const select = (
+    member: 'dateFieldId' | 'perFieldId',
+    label: string,
+    none: string,
+    types: readonly string[],
+  ) => {
+    const value = numbering[member] ?? '';
+    const offered = fields.filter(
+      (f) => types.includes(f.body.type) && (f.id === value || shown?.some((x) => x.id === f.id)),
+    );
+    return (
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <Label htmlFor={`${id}-${member}`}>{label}</Label>
+        <select
+          id={`${id}-${member}`}
+          className={selectClass}
+          value={value}
+          onChange={(e) => change({ [member]: e.target.value })}
+        >
+          <option value="">{none}</option>
+          {offered.map((f) => (
+            <option key={f.id} value={f.id}>
+              {f.body.name[i18n.language] || f.body.name.en || f.key}
+            </option>
+          ))}
+          {/* A field that was removed is still named by the numbering until another is chosen. */}
+          {value !== '' && !offered.some((f) => f.id === value) ? (
+            <option value={value}>{t('forms.unknownOption', { id: value })}</option>
+          ) : null}
+        </select>
+      </div>
+    );
+  };
+  return (
+    <>
+      {dated
+        ? select(
+            'dateFieldId',
+            t('data.formula.pattern.dateField'),
+            t('data.formula.pattern.created'),
+            ['date'],
+          )
+        : null}
+      {select(
+        'perFieldId',
+        t('data.formula.pattern.perField'),
+        t('data.formula.pattern.oneCounter'),
+        ['choice', 'reference', 'legalEntity'],
+      )}
+    </>
+  );
+}
+
+export function PatternSection({ draft, initial, set, typeId }: SectionProps) {
+  const { t } = useTranslation('builder');
   const { store } = useBuilder();
   const id = useId();
   const last = useLast(initial?.autoNumber);
@@ -486,37 +551,6 @@ export function PatternSection({ draft, initial, set, typeId }: SectionProps) {
     if (next.dateFieldId === '') delete next.dateFieldId;
     if (next.perFieldId === '') delete next.perFieldId;
     set({ autoNumber: next });
-  };
-  const select = (
-    member: 'dateFieldId' | 'perFieldId',
-    label: string,
-    none: string,
-    types: readonly string[],
-  ) => {
-    const value = numbering?.[member] ?? '';
-    const offered = fields.filter((f) => types.includes(f.body.type));
-    return (
-      <div className="flex min-w-0 flex-col gap-1.5">
-        <Label htmlFor={`${id}-${member}`}>{label}</Label>
-        <select
-          id={`${id}-${member}`}
-          className={selectClass}
-          value={value}
-          onChange={(e) => change({ [member]: e.target.value })}
-        >
-          <option value="">{none}</option>
-          {offered.map((f) => (
-            <option key={f.id} value={f.id}>
-              {f.body.name[i18n.language] || f.body.name.en || f.key}
-            </option>
-          ))}
-          {/* A field that was removed is still named by the numbering until another is chosen. */}
-          {value !== '' && !offered.some((f) => f.id === value) ? (
-            <option value={value}>{t('forms.unknownOption', { id: value })}</option>
-          ) : null}
-        </select>
-      </div>
-    );
   };
 
   return (
@@ -578,20 +612,13 @@ export function PatternSection({ draft, initial, set, typeId }: SectionProps) {
               </p>
             ) : null}
           </div>
-          {parsed && parsed.period !== 'none'
-            ? select(
-                'dateFieldId',
-                t('data.formula.pattern.dateField'),
-                t('data.formula.pattern.created'),
-                ['date'],
-              )
-            : null}
-          {select(
-            'perFieldId',
-            t('data.formula.pattern.perField'),
-            t('data.formula.pattern.oneCounter'),
-            ['choice', 'reference', 'legalEntity'],
-          )}
+          <PatternFields
+            typeId={typeId}
+            fields={fields}
+            numbering={numbering}
+            dated={parsed !== null && parsed.period !== 'none'}
+            change={change}
+          />
         </>
       ) : null}
     </Section>

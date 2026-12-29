@@ -7,9 +7,6 @@ export {
   Filling,
 } from './ComputedValue.tsx';
 export {
-  type ComputedModes,
-  modesOf,
-  queryable,
   type RowComputed,
   useFilling,
   useReadWhenReady,
@@ -26,5 +23,6 @@ export {
   type WidgetField,
 } from './format.ts';
 export { DEFAULT_CURRENCY } from './MoneyControl.tsx';
+export { type ComputedModes, modesOf, queryable } from './modes.ts';
 export { named } from './named.tsx';
 export { printValue } from './printValue.ts';

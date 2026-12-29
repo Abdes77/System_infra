@@ -19,15 +19,9 @@ import { LocalizedTextEditor } from '../forms/index.ts';
 import { ErrorList, selectClass } from '../forms/parts.tsx';
 import { LazyFormulaEditor } from '../formulas/LazyFormulaEditor.tsx';
 import { formulaNames } from '../formulas/names.ts';
+import { useShownTypes } from '../formulas/shown.ts';
 import { type FormulaTools, useFormulaTools } from '../formulas/tools.tsx';
-import {
-  type RuleDraft,
-  rebasedRule,
-  TEXT_MAX,
-  type TypeView,
-  textValid,
-  typesOf,
-} from './model.ts';
+import { type RuleDraft, rebasedRule, TEXT_MAX, type TypeView, textValid } from './model.ts';
 import { useRebased } from './useRebased.ts';
 
 export const RULES_MAX = 50;
@@ -216,8 +210,6 @@ export function RulesEditor({ type }: { type: TypeView }) {
           <DialogContent
             showCloseButton={false}
             data-slot="rule-remove"
-            // `DialogContent` is centred for left to right only.
-            className="rtl:translate-x-[50%]"
             onCloseAutoFocus={(e) => {
               e.preventDefault();
               if (opener.current) opener.current.focus();
@@ -272,7 +264,6 @@ function RuleForm({
   onCancel(): void;
 }) {
   const { t, i18n } = useTranslation(['builder', 'records']);
-  const { store } = useBuilder();
   const id = useId();
   // `initial` is always the newest state of the rule; the draft stays when somebody removed it.
   const [{ check, message, fieldId }, set] = useRebased<RuleDraft>(
@@ -288,14 +279,18 @@ function RuleForm({
   const messageErrors = Object.values(message).some((v) => v.length > TEXT_MAX)
     ? [t('theme.tooLong', { max: TEXT_MAX })]
     : [];
+  const types = useShownTypes(type.id, true);
+  // The field the rule names already stays among them, whoever may see it.
+  const shown = new Set(types?.find((x) => x.id === type.id)?.fields.map((f) => f.id));
+  const fields = type.fields.filter((f) => shown.has(f.id) || f.id === fieldId);
   const names = useMemo(
     () =>
-      formulaNames(typesOf(store.objects, new Set()), type.id, {
+      formulaNames(types ?? [], type.id, {
         cross: true,
         lang: i18n.language,
         systemLabel: (field) => t(`records:list.system.${field}`),
       }),
-    [store.objects, type.id, i18n.language, t],
+    [types, type.id, i18n.language, t],
   );
   return (
     <div data-slot="rule-form" className="flex min-w-0 flex-col gap-3 rounded-md border p-3">
@@ -326,13 +321,13 @@ function RuleForm({
           onChange={(e) => set({ fieldId: e.target.value })}
         >
           <option value="">{t('data.rules.wholeRecord')}</option>
-          {type.fields.map((f) => (
+          {fields.map((f) => (
             <option key={f.id} value={f.id}>
               {text(f.body.name, i18n.language) || f.key}
             </option>
           ))}
           {/* A field that was removed is still named by the rule until another is chosen. */}
-          {fieldId !== '' && !type.fields.some((f) => f.id === fieldId) ? (
+          {fieldId !== '' && !fields.some((f) => f.id === fieldId) ? (
             <option value={fieldId}>{t('forms.unknownOption', { id: fieldId })}</option>
           ) : null}
         </select>

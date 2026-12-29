@@ -41,7 +41,8 @@ export function MeasuresEditor({
   ];
   /** The field a new sum or average starts with; '' is reported as "Choose a field". */
   const firstTotal = () =>
-    type?.fields.find((f) => f.mode !== 'read' && TOTALABLE.includes(f.type))?.id ?? '';
+    type?.fields.find((f) => !f.hidden && f.mode !== 'read' && TOTALABLE.includes(f.type))?.id ??
+    '';
 
   return (
     <fieldset data-part="measures" className={partClass} aria-describedby={errorId}>

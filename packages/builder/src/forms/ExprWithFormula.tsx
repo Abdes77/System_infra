@@ -5,11 +5,10 @@ import { text, useTranslation } from '@erp/i18n';
 import { FIELD_TYPES } from '@erp/records/model';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@erp/ui';
 import { type SyntheticEvent, useMemo, useRef, useState } from 'react';
-import { useBuilder } from '../context.tsx';
 import { type FormulaCheckResult, LazyFormulaEditor } from '../formulas/LazyFormulaEditor.tsx';
 import { formulaNames } from '../formulas/names.ts';
+import { useShownTypes } from '../formulas/shown.ts';
 import { type FormulaTools, useFormulaTools } from '../formulas/tools.tsx';
-import { typesOf } from '../schema-editor/model.ts';
 import { useLookups, useTypeScope } from './context.tsx';
 import { ExprEditor, type ExprEditorProps } from './ExprEditor.tsx';
 import { parseExprText } from './expr-rules.ts';
@@ -121,20 +120,19 @@ function FormulaTab({
 }) {
   const { t, i18n } = useTranslation('builder');
   const { t: tr } = useTranslation('records');
-  const { store } = useBuilder();
   const [formula, setFormula] = useState('');
   const [refused, setRefused] = useState(false);
 
+  const types = useShownTypes(typeId, false);
   const names = useMemo(() => {
-    const types = typesOf(store.objects, new Set());
-    const fields = types.find((r) => r.id === typeId)?.fields ?? [];
+    const fields = types?.find((r) => r.id === typeId)?.fields ?? [];
     const left = new Set(fields.filter((f) => omit?.has(f.id)).map((f) => f.key));
-    return formulaNames(types, typeId, {
+    return formulaNames(types ?? [], typeId, {
       cross: false,
       lang: i18n.language,
       systemLabel: (field) => tr(`list.system.${field}`, { defaultValue: field }),
     }).filter((n) => n.kind !== 'field' || !left.has(n.name));
-  }, [store.objects, typeId, omit, i18n.language, tr]);
+  }, [types, typeId, omit, i18n.language, tr]);
 
   function answer(result: FormulaCheckResult | null) {
     setRefused(false);

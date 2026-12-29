@@ -1126,3 +1126,74 @@ it('a field of a type the form does not know breaks nothing beside the formulas'
   await save();
   expect(sent()).toEqual({ a: 2 });
 });
+
+describe('a record type with 100 formulas', () => {
+  // A chain of 60, 20 defaults and 20 conditions, with the 50 rules a type may have.
+  const fields: Record<string, Field> = {
+    base: { type: 'number' },
+    other: { type: 'number' },
+  };
+  for (let n = 1; n <= 60; n += 1) {
+    const before = n === 1 ? 'base' : `c${n - 1}`;
+    fields[`c${n}`] = { type: 'number', computed: formula(`${before} + ${n}`) };
+  }
+  for (let n = 1; n <= 20; n += 1) {
+    fields[`d${n}`] = { type: 'number', defaultValue: formula(`base * ${n}`) };
+    fields[`s${n}`] = { type: 'text', showWhen: formula(`c60 > ${1830 + n}`) };
+  }
+  const rules = Object.fromEntries(
+    Array.from({ length: 50 }, (_, n) => [`c60 > ${n}`, `Rule ${n}`]),
+  );
+
+  it('follows every key, and the browser and the store come to the same', async () => {
+    const w = world(fields, rules);
+    // A section of a form holds at most 60 fields.
+    const keys = Object.keys(fields);
+    await show(w, { sections: [keys.slice(0, 60), keys.slice(60)] });
+    const times: number[] = [];
+    for (const typed of ['1', '10', '100', '-3000']) {
+      const from = performance.now();
+      await type('base', typed);
+      times.push(performance.now() - from);
+      expect(output('c60')).toBe((Number(typed) + 1830).toLocaleString('en'));
+      expect(input('d20').value).toBe(String(Number(typed) * 20));
+      expect(input('s20') === null).toBe(Number(typed) <= 20);
+    }
+    // Far above what it takes, and far below what a formula running out of its time would cost.
+    expect(Math.max(...times)).toBeLessThan(1_500);
+    await save();
+    expect(saves()).toBe(0);
+    expect(top()).toHaveLength(50);
+    await type('base', '100');
+    expect(top()).toEqual([]);
+    await save();
+    expect(sent()).toMatchObject({ base: 100, d20: 2000 });
+    expect(stores(w, w.values(sent()) as ValuesPatch).computed.c60).toBe(1930);
+  });
+});
+
+describe('text that looks like something else', () => {
+  const HTML = '<img src=x onerror=alert(1)><b>no</b>';
+  const HEBREW = 'הסכום חייב להיות חיובי';
+  const w = world(
+    {
+      amount: { type: 'number' },
+      note: { type: 'text', showWhen: formula('amount > 5') },
+      label: { type: 'text', computed: formula(`"${HTML}" & amount`) },
+    },
+    { 'amount > 0': HTML, 'amount > 1': HEBREW },
+  );
+  w.type.fields = w.type.fields.map((f) => (f.key === 'note' ? { ...f, name: { en: HTML } } : f));
+
+  it('is shown as it is written, in a value, a name and the message of a rule', async () => {
+    await show(w);
+    await type('amount', '9');
+    // The name of a field that appears is announced.
+    expect(q('[data-slot="form-changes"]')?.textContent).toContain(HTML);
+    expect(output('label')).toContain('<b>no</b>');
+    await type('amount', '0');
+    await save();
+    expect(top()).toEqual([HTML, HEBREW]);
+    expect(view.host.querySelector('img, b')).toBeNull();
+  });
+});

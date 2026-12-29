@@ -158,6 +158,7 @@ export function saveVisual(
   store.editPage(pageId, () => next, {
     delayMs: structural ? 0 : settingsDelayMs,
     source: `visual:${pageId}`,
+    from: base,
   });
   return { status: 'saved', body: next };
 }

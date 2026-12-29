@@ -387,6 +387,32 @@ describe('QU05.61 the live preview shows the view as it is edited', () => {
     expect(rows()).toEqual([]);
   });
 
+  it('asks for the configuration again when the person says so, and keeps the focus', async () => {
+    const s = server();
+    const { 'config.resolved': resolved } = s.answers;
+    s.answers['config.resolved'] = () => Promise.reject(refusal('SERVICE_UNAVAILABLE'));
+    await preview(s);
+    expect(refused()).toEqual([t('views:preview.failed')]);
+    const again = () =>
+      [...host().querySelectorAll('button')].find(
+        (b) => b.textContent === t('builder:condition.tryAgain'),
+      );
+    again()?.focus();
+    await click(again());
+    await settle();
+    // Refused once more: it is said again, and nothing asks by itself.
+    expect(refused()).toEqual([t('views:preview.failed')]);
+    expect(s.of('config.resolved')).toHaveLength(2);
+    expect(host().querySelector('h4')).toBe(document.activeElement);
+    if (resolved) s.answers['config.resolved'] = resolved;
+    await click(again());
+    await settle();
+    expect(again()).toBeUndefined();
+    expect(refused()).toEqual([]);
+    expect(rows()).toEqual(['by none1']);
+    expect(host().querySelector('h4')).toBe(document.activeElement);
+  });
+
   it('says that it could not be loaded while the person is not known, and draws it then', async () => {
     const s = server({ 'me.get': () => Promise.reject(refusal('SERVICE_UNAVAILABLE')) });
     await previewOnFakeTime(s);

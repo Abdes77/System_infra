@@ -17,9 +17,12 @@ import { noGrants } from './access.ts';
 
 type TenantApi = ContractRouterClient<TenantContract>;
 
-/** The part of the tenant API the builder calls. */
+/**
+ * The part of the tenant API the builder calls. `config` says what of the published configuration
+ * the person sees; without it (the staff app) nothing is hidden from them.
+ */
 export type BuilderApi = Pick<TenantApi, 'me' | 'builder'> &
-  Partial<Pick<TenantApi, 'members' | 'aiBuilder' | 'formulas' | 'connections'>>;
+  Partial<Pick<TenantApi, 'config' | 'members' | 'aiBuilder' | 'formulas' | 'connections'>>;
 
 type ProposeOutput = Awaited<ReturnType<TenantApi['aiBuilder']['propose']>>;
 

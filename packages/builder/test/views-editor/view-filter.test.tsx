@@ -7,6 +7,7 @@ import { act, useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ConditionChange } from '../../src/condition/types.ts';
 import { type BuilderContextValue, BuilderProvider } from '../../src/context.tsx';
+import { useShown } from '../../src/formulas/shown.ts';
 import { ViewFilter } from '../../src/views-editor/ViewFilter.tsx';
 import { click, i18n, type Mounted, mount, PRICE, setValue, TYPE } from '../forms/helpers.tsx';
 
@@ -70,8 +71,10 @@ async function show({ value, money: answer }: Options = {}) {
   let asked = 0;
   function Caller() {
     const [filter, setFilter] = useState(value);
+    const offered = useShown(TYPE, false);
     return (
       <ViewFilter
+        shown={offered}
         typeId={TYPE}
         value={filter}
         onChange={(change) => {
@@ -93,7 +96,7 @@ async function show({ value, money: answer }: Options = {}) {
     };
     return shown.render(
       <BlockRuntimeContext.Provider value={(runtime ?? null) as unknown as BlockRuntime | null}>
-        <BuilderProvider value={{ store } as unknown as BuilderContextValue}>
+        <BuilderProvider value={{ store, api: {} } as unknown as BuilderContextValue}>
           <Caller />
         </BuilderProvider>
       </BlockRuntimeContext.Provider>,

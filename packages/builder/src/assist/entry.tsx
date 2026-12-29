@@ -54,10 +54,13 @@ let View = loadView();
 /** The builder is locked while a proposal is open: without its view it can still be dropped. */
 function ViewNotLoaded({ onDiscard }: ProposalViewProps) {
   const { t } = useTranslation('builder');
+  // The drawer that had the focus is gone, and this is the only thing left to press.
+  const discard = useRef<HTMLButtonElement>(null);
+  useEffect(() => discard.current?.focus(), []);
   return (
     <div className="flex flex-col items-start gap-2">
       <NotLoaded />
-      <Button type="button" variant="outline" onClick={onDiscard}>
+      <Button ref={discard} type="button" variant="outline" onClick={onDiscard}>
         {t('assist.proposal.discard')}
       </Button>
     </div>

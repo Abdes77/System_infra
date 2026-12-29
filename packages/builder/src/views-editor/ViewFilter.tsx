@@ -1,13 +1,24 @@
 // The filter of a view (QU05.54, .55, .60): TUI02's condition editor over the fields of the view's
 // record type. It never makes an expression itself: the editor's answer goes to the caller as it
 // is, and an `incomplete` one has none, so a view is never stored with a part of its filter.
+// It offers only the fields the person may see; a stored line on another one is kept in words.
 import { BlockRuntimeContext, useMoney } from '@erp/blocks';
 import { useTranslation } from '@erp/i18n';
 import type { Expr } from '@erp/records/expr';
-import { type ReactNode, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Button } from '@erp/ui';
+import {
+  type ReactNode,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { ConditionEditor } from '../condition/ConditionEditor.tsx';
 import type { ConditionChange } from '../condition/types.ts';
 import { useBuilder } from '../context.tsx';
+import type { ShownTypes } from '../formulas/shown.ts';
 import { draftModes, lookupsOf } from '../page-editor/lookups.ts';
 import {
   pageParamsIn,
@@ -19,6 +30,8 @@ import {
 export interface ViewFilterProps {
   typeId: string;
   value: Expr | undefined;
+  /** The fields the person may be offered (`useShown` of the record type). */
+  shown: ShownTypes;
   onChange(change: ConditionChange): void;
   errors?: readonly string[] | undefined;
 }
@@ -34,7 +47,68 @@ function MoneyWatch({ report }: { report(currency: string | undefined): void }) 
   return null;
 }
 
-export function ViewFilter({ typeId, value, onChange, errors }: ViewFilterProps): ReactNode {
+export function ViewFilter(props: ViewFilterProps): ReactNode {
+  const { t } = useTranslation(['common', 'builder']);
+  const { types, failed, again } = props.shown;
+  const box = useRef<HTMLDivElement>(null);
+  // "Try again" is gone once there is an answer: the focus goes to what came in its place, unless
+  // the person has gone on elsewhere meanwhile.
+  const pressed = useRef(false);
+  useEffect(() => {
+    if (failed || !types || !pressed.current) return;
+    pressed.current = false;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    box.current?.querySelector<HTMLElement>('button, select, input, textarea')?.focus();
+  }, [failed, types]);
+  // Another list makes the editor start again, without the lines only begun, and the caller would
+  // not hear of it: it waits until no line is unfinished.
+  const [held] = useState(() => ({ begun: false, fields: new Set<string>() }));
+  // Drawn with the fields at once, for the same reason.
+  if (!types) return <p className="text-sm text-muted-foreground">{t('loading')}</p>;
+  if (failed) {
+    return (
+      <div data-slot="view-filter-failed" className="flex flex-col items-start gap-2 text-sm">
+        <p role="alert" className="m-0 text-destructive">
+          {t('serviceUnavailable')}
+        </p>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            pressed.current = true;
+            again();
+          }}
+        >
+          {t('builder:condition.tryAgain')}
+        </Button>
+      </div>
+    );
+  }
+  if (!held.begun) {
+    held.fields = new Set(types.find((x) => x.id === props.typeId)?.fields.map((f) => f.id));
+  }
+  return (
+    <div ref={box} className="contents">
+      <Filter
+        {...props}
+        offered={held.fields}
+        onChange={(change) => {
+          held.begun = change.status === 'incomplete';
+          props.onChange(change);
+        }}
+      />
+    </div>
+  );
+}
+
+function Filter({
+  typeId,
+  value,
+  onChange,
+  errors,
+  offered,
+}: Omit<ViewFilterProps, 'shown'> & { offered: ReadonlySet<string> }) {
   const { t, i18n } = useTranslation('builder');
   const { t: tr } = useTranslation('records');
   const { store } = useBuilder();
@@ -71,10 +145,11 @@ export function ViewFilter({ typeId, value, onChange, errors }: ViewFilterProps)
   // Outside a page's runtime (the staff's editors) there is nobody to ask.
   const runtime = useContext(BlockRuntimeContext);
   const currency = money?.currency;
-  const hasMoney = type.fields.some((f) => f.type === 'money' && f.mode !== 'read');
+  const own = { ...type, fields: type.fields.filter((f) => offered.has(f.id)) };
+  const hasMoney = own.fields.some((f) => f.type === 'money' && f.mode !== 'read');
 
   const variables = viewFilterVariables([...seen.current], undefined, translate);
-  const fields = viewFilterFields(type, translate, lang).map((field) =>
+  const fields = viewFilterFields(own, translate, lang).map((field) =>
     field.type === 'money' && currency ? { ...field, options: [{ id: currency }] } : field,
   );
 

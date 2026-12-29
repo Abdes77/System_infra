@@ -1,6 +1,6 @@
 // What the blocks that show many records (list, board) or one (detail) need to know about
-// computed fields: the mode of each, the values of the rows shown, and whether a read was refused
-// because a field is still being calculated (docs/design/part-07.md 2.21, 2.22).
+// computed fields: the values of the rows shown, and whether a read was refused because a field is
+// still being calculated (docs/design/part-07.md 2.21, 2.22). The mode of each is in `modes.ts`.
 import { useEffect, useMemo, useRef } from 'react';
 import {
   type BlockDataError,
@@ -10,25 +10,6 @@ import {
   type TypePlans,
   useComputed,
 } from '../hooks.ts';
-
-/** The mode of each computed field of a type, by field id. */
-export type ComputedModes = Readonly<Record<string, 'save' | 'read' | 'job'>>;
-
-export function modesOf(plans: TypePlans | null): ComputedModes {
-  return Object.fromEntries(Object.entries(plans?.computed ?? {}).map(([id, c]) => [id, c.mode]));
-}
-
-/**
- * Whether the record store can sort, filter and total by the field: false for a computed field
- * of mode `read`, or of a mode not known yet.
- */
-export function queryable(
-  field: { id: string; computed?: unknown },
-  modes: ComputedModes,
-): boolean {
-  const mode = modes[field.id];
-  return mode === undefined ? !field.computed : mode !== 'read';
-}
 
 export interface RowComputed {
   /** The computed value of one cell; `undefined` when the row's own value is the one to show. */

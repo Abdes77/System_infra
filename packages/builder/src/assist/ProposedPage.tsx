@@ -14,7 +14,7 @@ import type { OpenProposal } from './AssistPanel.tsx';
 import type { ProposedChange } from './changes.ts';
 import { type Entry, liveObjects, nameOf } from './objects.ts';
 import { useSentence } from './parts.tsx';
-import { isOpened, proposedApi, proposedPages } from './proposed-api.ts';
+import { isOpened, proposedApi, proposedPages, withUnread } from './proposed-api.ts';
 
 export interface ProposedPageProps {
   open: OpenProposal;
@@ -31,6 +31,8 @@ interface Seen {
   hidden: boolean;
   /** The person's preview has the fields and views as they are published. */
   published: boolean;
+  /** The record types the proposal adds that the person may not read: nothing of them is drawn. */
+  unread: readonly string[];
 }
 
 export function ProposedPage({ open, changes, userId, unsure }: ProposedPageProps) {
@@ -70,13 +72,17 @@ export function ProposedPage({ open, changes, userId, unsure }: ProposedPageProp
         ? !config.pages.some((p) => p.id === pageId)
         : openablePages(config).size === 0;
       const published = !config.grants['config.publish'];
-      setSeen((all) => ({ ...all, [at]: { hidden, published } }));
-      return config;
+      const readable = new Set(config.recordTypes.map((type) => type.id));
+      const unread = changes
+        .filter((c) => c.kind === 'record_type' && c.op === 'add' && !readable.has(c.id))
+        .map((c) => c.id);
+      setSeen((all) => ({ ...all, [at]: { hidden, published, unread } }));
+      return withUnread(config);
     });
-  }, [previewApi, base, proposal, features, userId, pageId, at]);
+  }, [previewApi, base, proposal, features, userId, pageId, at, changes]);
 
   if (!client) return null;
-  const nameOfPage = (entry: Entry) => {
+  const calledHere = (entry: Entry) => {
     const name = nameOf(entry.body);
     return (name ? text(name, i18n.language) : '') || entry.key || t('pages.untitled');
   };
@@ -91,6 +97,12 @@ export function ProposedPage({ open, changes, userId, unsure }: ProposedPageProp
   const now = seen[at];
   const feature = page?.body.feature;
   const off = typeof feature === 'string' && !features.includes(feature);
+  // Only the types this page is about: the others stand in the list of changes.
+  const about = page ? JSON.stringify(page.body) : '';
+  const unread = (now?.unread ?? []).flatMap((id) => {
+    const type = objects.get(id);
+    return type && about.includes(id) ? [type] : [];
+  });
   const notes = [
     ...(page && !isOpened(objects, page.id) ? ['unlinked'] : []),
     ...(now?.published && changes.some((c) => c.kind === 'field' || c.kind === 'view')
@@ -111,7 +123,7 @@ export function ProposedPage({ open, changes, userId, unsure }: ProposedPageProp
           >
             {pages.map((p) => (
               <option key={p.id} value={p.id}>
-                {nameOfPage(p)}
+                {calledHere(p)}
               </option>
             ))}
           </select>
@@ -121,12 +133,17 @@ export function ProposedPage({ open, changes, userId, unsure }: ProposedPageProp
         <p role="status" data-slot="assist-no-page" className="m-0 text-sm text-muted-foreground">
           {page
             ? off
-              ? sentence('assist.issue.feature_off', { name: nameOfPage(page) })
+              ? sentence('assist.issue.feature_off', { name: calledHere(page) })
               : t('assist.preview.hidden')
             : t('assist.preview.none')}
         </p>
       ) : (
         <>
+          {unread.map((entry) => (
+            <p key={entry.id} data-note="unread" className="m-0 text-sm text-muted-foreground">
+              {sentence('assist.preview.unread', { name: calledHere(entry) })}
+            </p>
+          ))}
           {notes.map((note) => (
             <p key={note} data-note={note} className="m-0 text-sm text-muted-foreground">
               {t(`assist.preview.${note}`)}
