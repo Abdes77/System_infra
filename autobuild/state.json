@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-29T22:21:59Z",
+  "runner": "01Mqro991g19JJS2SYsFTR8r",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TIMPURS01",
+    "TIMPURS01A",
+    "TIMPURS02",
+    "TIMPURS03",
+    "TIMPURS04",
+    "TIMPURS05",
+    "TIMPURS06",
+    "TIMPURS07",
+    "TIMPURS07A",
+    "TIMPURS08",
+    "TIMPURS09",
+    "TIMPURS12",
+    "TIMPURS13"
+  ],
+  "watchdog": null
+}
