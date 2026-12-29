@@ -704,6 +704,17 @@ describe('tenant export and deletion', () => {
     const archive = await exportOf(owner, far.tenantId);
     expect(archive.status).toBe(200);
     await archive.arrayBuffer();
+    // Its planted refund that is `asked` would hold the deletion (TWS9-F1; the case of A below).
+    await withConn('migrator', TARGET, async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [far.tenantId]);
+      await c.query(
+        `update tenant.payment_refunds set state = 'failed', updated_at = now()
+          where tenant_id = $1::uuid and state = 'asked'`,
+        [far.tenantId],
+      );
+      await c.query('commit');
+    });
     expect((await del(owner, far.tenantId, far.subdomain)).status).toBe(200);
     expect(await store.read(object)).toBeNull();
   });
