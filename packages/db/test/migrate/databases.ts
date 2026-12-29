@@ -8,7 +8,7 @@ import type postgres from 'postgres';
 import { expect } from 'vitest';
 import type { DatabaseKind, DatabaseState } from '../../src/contract.ts';
 import { type Env, loadDbEnv, localDbEnv } from '../../src/env.ts';
-import { connect, withAdvisoryLock } from '../../src/migrate.ts';
+import { connect, withTryLock } from '../../src/migrate.ts';
 import { addDatabase, setCredential } from '../../src/registry-write.ts';
 import { loadSecretKeys, type RingKey } from '../../src/seal.ts';
 import { platformUrlFor, superuserSql } from '../registry/scratch.ts';
@@ -116,7 +116,7 @@ export async function holdMulti(): Promise<MultiHold> {
   let held: Promise<void> | undefined;
   try {
     await new Promise<void>((locked, fail) => {
-      held = withAdvisoryLock(sql, 'ts6b:multi', () => {
+      held = withTryLock(sql, 'ts6b:multi', () => {
         locked();
         return new Promise<void>((done) => {
           letGo = done;

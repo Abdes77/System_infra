@@ -86,6 +86,7 @@ const SAMPLES: Record<string, Settings> = {
   inboxLeads: { label: { en: 'Inbox' } },
   inboxConversation: { leadId: { var: 'page.lead' } },
   meetings: { label: { en: 'Meetings' }, bookingId: { var: 'page.booking' } },
+  module_panels: { on: 'customer', typeId: TYPE, recordId: { var: 'page.item' } },
 };
 
 /** What a person does to one block's form, and the value the settings then hold. */
@@ -151,6 +152,10 @@ const EDITS: Record<string, (host: HTMLElement) => Promise<(s: Settings) => unkn
     await setValue(byLabel(h, 'Page variable'), 'page.other');
     return (s) => s.bookingId;
   },
+  module_panels: async (h) => {
+    await setValue(byLabel(h, 'Place'), 'sale');
+    return (s) => s.on;
+  },
 };
 const EXPECTED: Record<string, unknown> = {
   list: 50,
@@ -168,6 +173,7 @@ const EXPECTED: Record<string, unknown> = {
   inboxLeads: { en: 'Leads' },
   inboxConversation: { var: 'page.other' },
   meetings: { var: 'page.other' },
+  module_panels: 'sale',
 };
 
 interface Seen {

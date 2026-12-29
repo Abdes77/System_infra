@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMoney } from '../hooks.ts';
 import { DraftControl, type Parse, type Reread } from './DraftControl.tsx';
 import type { FieldInputProps } from './FieldInput.tsx';
-import { majorToMinor, minorToMajor, sameValue } from './format.ts';
+import { decimalSign, hasTwoReadings, majorToMinor, minorToMajor, sameValue } from './format.ts';
 import { isMoney } from './MoneyValue.tsx';
 
 /** The currency of a new value when neither the field nor the workspace names one. */
@@ -19,14 +19,15 @@ export const DEFAULT_CURRENCY = 'USD';
 
 const NONE: readonly string[] = [];
 
-const format = (v: StoredValue | null | undefined) =>
-  isMoney(v) ? minorToMajor(v.amount, v.currency) : '';
+/** Writes a stored amount as a person of the language `lang` types it. */
+const formatIn = (lang: string) => (v: StoredValue | null | undefined) =>
+  isMoney(v) ? minorToMajor(v.amount, v.currency, lang) : '';
 
-/** Reads a typed amount in the minor units of `currency`. */
+/** Reads an amount typed in the language `lang` in the minor units of `currency`. */
 const parseIn =
-  (currency: string): Parse =>
+  (currency: string, lang: string): Parse =>
   (s) => {
-    const amount = majorToMinor(s, currency);
+    const amount = majorToMinor(s, currency, lang);
     return amount === null ? null : { amount, currency };
   };
 
@@ -46,6 +47,9 @@ function currencyNames(lang: string): (code: string) => string {
 export function MoneyControl(props: FieldInputProps) {
   const { value } = props;
   const { t, i18n } = useTranslation('money');
+  const { t: tr } = useTranslation('records');
+  const lang = i18n.language;
+  const format = useMemo(() => formatIn(lang), [lang]);
   // A context that was read stays in use when a later read of it fails.
   const { context } = useMoney();
   const usable = context?.currencies ?? NONE;
@@ -89,7 +93,7 @@ export function MoneyControl(props: FieldInputProps) {
   // The newly chosen currency while the amount is read in it; else the edit is in `currency`.
   const reading = useRef<string | null>(null);
 
-  const names = useMemo(() => currencyNames(i18n.language), [i18n.language]);
+  const names = useMemo(() => currencyNames(lang), [lang]);
   const codes = [...new Set([...usable, ...kept, currency])];
 
   const report = {
@@ -113,7 +117,7 @@ export function MoneyControl(props: FieldInputProps) {
   const readIn = (next: string) => {
     setHeld({ currency: next, value });
     reading.current = next;
-    reread.current?.(parseIn(next));
+    reread.current?.(parseIn(next, lang));
     reading.current = null;
   };
   const choose = (next: string) => {
@@ -142,7 +146,10 @@ export function MoneyControl(props: FieldInputProps) {
         inputMode="decimal"
         dir="ltr"
         format={format}
-        parse={parseIn(currency)}
+        parse={parseIn(currency, lang)}
+        explain={(s) =>
+          hasTwoReadings(s, lang) ? tr('field.twoReadings', { sign: decimalSign(lang) }) : null
+        }
         reread={reread}
       />
       {several ? (

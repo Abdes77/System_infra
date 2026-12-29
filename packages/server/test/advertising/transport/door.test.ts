@@ -245,6 +245,7 @@ const TABLE: Readonly<Record<BuiltAdsPlatform, string>> = {
     listLeads GET /rest/leadFormResponses ok ok ok ok
     listConversions GET /rest/conversions ok ok ok ok
     createConversion POST /rest/conversions ok ok ok ok
+    tieConversion PUT /rest/campaignConversions/(campaign:urn%3Ali%3AsponsoredCampaign%3A533333332,conversion:urn%3Alla%3AllaPartnerConversion%3A533333335) ok ok no_account no_account
     sendResults POST /rest/conversionEvents ok ok no_account no_account
     createAccount POST /rest/adAccounts manager_call manager_call manager_call manager_call
     findAccounts GET /rest/adAccounts manager_call manager_call manager_call manager_call

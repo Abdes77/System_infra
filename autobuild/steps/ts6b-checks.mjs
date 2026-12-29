@@ -220,10 +220,16 @@ function ci() {
     if (!stepWith(run).includes('DATABASE_SECRET_KEYS: ${{ secrets.DATABASE_SECRET_KEYS }}')) bad.push(`the step "${run}" of job migrate has no DATABASE_SECRET_KEYS from the secrets`);
   }
   if (/\bsecrets\b/.test(head)) bad.push('a secret stands in the env of the whole job migrate: only the steps that need it get it');
-  for (const f of ['migrate-without-all', 'migrate-without-gate', 'migrate-gate-first']) {
+  // Finding C17 (c): the look again, before job deploy runs a package outside the lockfile, notes the release or deploys.
+  const deploy = (deployApart(flow)?.deploy ?? '').replace(/^\s*#.*$/gm, '').split(/\n(?= {6}- )/).slice(1);
+  const looks = deploy.findIndex((s) => /^ {8}run: pnpm db:versions --gate\s*$/m.test(s));
+  const goesLive = deploy.findIndex((s) => /release\.mjs record|\bdlx\b|\bnpx\b|\bvercel\b.*\bdeploy\b/.test(s));
+  if (looks < 0 || goesLive < 0 || looks > goesLive) bad.push('job deploy does not run "pnpm db:versions --gate" before its first "pnpm dlx", before it notes the release and before its first deploy command');
+  else if (!deploy[looks].includes('DATABASE_SECRET_KEYS: ${{ secrets.DATABASE_SECRET_KEYS }}')) bad.push('the gate of job deploy has no DATABASE_SECRET_KEYS from the secrets');
+  for (const f of ['migrate-without-all', 'migrate-without-gate', 'migrate-gate-first', 'deploy-without-gate', 'deploy-gate-after-deploy', 'deploy-gate-after-build']) {
     if (!existsSync(at(`tools/checks/fixtures/ci-workflow/${f}/expect.txt`))) bad.push(`tools/checks/fixtures/ci-workflow/${f} is missing`);
   }
-  finish(bad, 'the release waits for every database, and the check has its three fixtures');
+  finish(bad, 'the release waits for every database, is asked again before job deploy runs foreign code, and the check has its six fixtures');
 }
 
 /** The hourly workflow of the generated tables holds the key of the sealed credentials where the phase runs, and only there. */
@@ -734,6 +740,95 @@ function missedOnTime(entry, bad) {
   return true;
 }
 
+/**
+ * The core suites whose limit can still be lowered, with the slowest run on record in seconds
+ * (docs/DECISIONS.md, autobuild/reports/keeper-budget-table.md and every version of
+ * docs/acceptance/suites.json, read on 25 December 2026). No limit goes under 1.5 times that run.
+ */
+const SLOWEST = {
+  'blocks:chat': 7.0,
+  hosting: 28.6,
+  'egress:attacks': 16.6,
+  'regions-messages': 2.9,
+  'frozen:reviewed': 3.3,
+  'api-keys:safety': 27.1,
+  'portal:containment': 11.8,
+  'billing-stage:matrix': 37,
+  'sso:library-facts': 17.0,
+  webhooks: 77.3,
+  'kpi:billing': 218.5,
+};
+
+/** What these limits still hold above 1.5 times the slowest run, a slower one recorded since included. */
+function stillToFree(list, entries) {
+  const gives = [];
+  for (const [id, slowest] of Object.entries(SLOWEST)) {
+    const suite = list.find((s) => s.id === id && !s.extras);
+    if (!suite) continue;
+    // A run that did not pass has no time that counts (tools/accept/test/accept.test.ts says the same).
+    const since = entries.filter((e) => e.id === id && ['pass', 'missed'].includes(e.result)).map((e) => Number(e.seconds) || 0);
+    const least = Math.ceil(Math.max(slowest, ...since) * 1.5);
+    if (suite.timeout > least) gives.push({ id, from: suite.timeout, to: least });
+  }
+  return gives;
+}
+
+/**
+ * Orders 676 and 730 of the coordination state: a new suite without room under the core cap stands
+ * outside the list, with its own command and its reading. Only for the suites of `want`: the report
+ * of TS6BS15 has the line `<id>: outside the core list | <command> | <n> s, <m> passed | <why, with
+ * the sums>`, which stands in for the entry of tools/accept/suites.json and its record. Refused: any
+ * other id, a second line, a suite that is in the list, another command than the planned one, a
+ * reading that would fit at 1.5 times its time once every limit of `SLOWEST` is lowered as far as it
+ * may be (room that is used already is gone from the sum), and a reason without both sums of today's list. No
+ * cap changes, and the gate runs the files itself (`tests` in autobuild/plan.json). Returns the ids
+ * whose line holds.
+ */
+function outsideTheList(want, list, entries, { core, all }, bad) {
+  const gives = stillToFree(list, entries);
+  const least = core - gives.reduce((n, g) => n + g.from - g.to, 0);
+  const outside = new Set();
+  const seen = new Set();
+  for (const line of (text('autobuild/reports/TS6BS15.md') ?? '').split('\n')) {
+    const id = /^[-*]?\s*(\S+): outside the core list\b/.exec(line)?.[1];
+    if (id === undefined) continue;
+    const wrong = (why) => bad.push(`autobuild/reports/TS6BS15.md, "${id}: outside the core list": ${why}`);
+    if (!Object.hasOwn(want, id)) {
+      wrong(`only ${Object.keys(want).join(' and ')} may stand outside the list by such a line`);
+      continue;
+    }
+    if (seen.has(id)) {
+      wrong('there is a second line');
+      outside.delete(id);
+      continue;
+    }
+    seen.add(id);
+    if (list.some((s) => s.id === id)) {
+      wrong('the suite is in tools/accept/suites.json');
+      continue;
+    }
+    const parts = /: outside the core list \| (.+?) \| (\d+(?:\.\d+)?) s, (\d+) passed \| (\S.*)$/.exec(line);
+    if (!parts) {
+      wrong('the line is not "<id>: outside the core list | <command> | <n> s, <m> passed | <why it does not fit, with the sums>"');
+      continue;
+    }
+    const [, command, seconds, passed, why] = parts;
+    const planned = `ERP_SLOW_TESTS=1 pnpm test ${want[id].join(' ')}`;
+    const needs = Math.ceil(Number(seconds) * 1.5);
+    const faults = [];
+    if (command !== planned) faults.push(`its command is not the planned one, "${planned}"`);
+    for (const p of want[id]) if (!existsSync(at(p))) faults.push(`${p} does not exist, and vitest would leave it out without a word`);
+    if (!(Number(seconds) > 0 && Number(passed) > 0)) faults.push('it has no reading of a run that passed');
+    if (core + needs <= 12600) faults.push(`it fits: ${core} s core and ${needs} s (1.5 times ${seconds} s) are not over 12,600, so it belongs into tools/accept/suites.json`);
+    else if (least + needs <= 12600) faults.push(`it fits once the limits are lowered: ${needs} s (1.5 times ${seconds} s) and ${least} s core are not over 12,600; still to give: ${gives.map((g) => `${g.id} ${g.from} to ${g.to}`).join(', ')}`);
+    const numbers = why.replace(/(\d),(?=\d{3}\b)/g, '$1').match(/\d+/g) ?? [];
+    for (const sum of [core, all]) if (!numbers.includes(String(sum))) faults.push(`its reason does not name the sum ${sum} s of today's list (${core} s core, ${all} s with the extras)`);
+    faults.forEach(wrong);
+    if (faults.length === 0) outside.add(id);
+  }
+  return outside;
+}
+
 function suites() {
   const bad = [];
   const list = JSON.parse(text('tools/accept/suites.json')).suites;
@@ -744,7 +839,11 @@ function suites() {
     'migrate-all': [...['targets', 'all', 'versions', 'owner-lists'].map((n) => `${T}migrate/${n}.slow.test.ts`), `${T}generated/registry.slow.test.ts`],
     hosts: [`${T}hosts`, 'tools/neon-mock', 'tools/db/create.test.ts', 'tools/db/create.slow.test.ts', `${T}registry/no-leak.test.ts`, `${T}registry/no-leak-commands.slow.test.ts`],
   };
+  const core = list.filter((s) => !s.extras).reduce((n, s) => n + s.timeout, 0);
+  const all = list.reduce((n, s) => n + s.timeout, 0);
+  const outside = outsideTheList(want, list, entries, { core, all }, bad);
   for (const [id, parts] of Object.entries(want)) {
+    if (outside.has(id)) continue;
     const suite = list.find((s) => s.id === id);
     if (!suite) {
       bad.push(`tools/accept/suites.json has no suite "${id}"`);
@@ -759,6 +858,7 @@ function suites() {
     if (entry && suite.timeout < entry.seconds * 1.5) bad.push(`suite ${id}: its timeout ${suite.timeout} s is under 1.5 times the measured ${entry.seconds} s`);
   }
   for (const id of ['migrate-all', 'hosts', 'registry', 'regions-guard', 'regions-signup', 'kpi:k1', 'kpi:k2', 'kpi:k4', 'e2e-gate:reviewed', 'test:e2e']) {
+    if (outside.has(id)) continue;
     const entry = entries.find((e) => e.id === id);
     if (missedOnTime(entry, bad)) continue;
     if (entry?.result !== 'pass') bad.push(`docs/acceptance/suites.json has no "pass" for ${id}`);
@@ -776,11 +876,9 @@ function suites() {
     if (!entry || Date.parse(entry.at) < since) bad.push(`${id} was not run in this step`);
     else if (!['pass', 'missed'].includes(entry.result)) bad.push(`${id} is recorded as "${entry.result}"`);
   }
-  const core = list.filter((s) => !s.extras).reduce((n, s) => n + s.timeout, 0);
-  const all = list.reduce((n, s) => n + s.timeout, 0);
   if (core > 12600) bad.push(`the core suites add up to ${core} s, over 12,600`);
   if (all > 16200) bad.push(`all suites add up to ${all} s, over 16,200`);
-  finish(bad, `every suite of the step is recorded as passed; ${core} s core, ${all} s with the extras`);
+  finish(bad, `every suite of the step is recorded as passed${outside.size ? `, ${[...outside].join(' and ')} outside the core list by the report's line` : ''}; ${core} s core, ${all} s with the extras`);
 }
 
 function docs() {

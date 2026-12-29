@@ -345,14 +345,17 @@ describe('the after-commands of a switch, per region', () => {
     const without = await go({ env: env(shell) });
     expect(without.ran.map((r) => r.shown)).toEqual([
       'pnpm jobs:rebuild',
+      'pnpm jobs:rebuild --staff',
       'pnpm feed:reset -- --all',
     ]);
-    expect(without.ran.map((r) => r.env.APP_REGION)).toEqual(['eu', 'eu']);
+    expect(without.ran.map((r) => r.env.APP_REGION)).toEqual(['eu', 'eu', 'eu']);
 
     const r = await go({ env: envNa(shell) });
     expect(r.code, r.text).toBe(0);
     expect(r.ran.map((c) => [c.shown, c.env.APP_REGION])).toEqual([
       ['pnpm jobs:rebuild', 'eu'],
+      // Once for every region: staff code is not split by region.
+      ['pnpm jobs:rebuild --staff', 'eu'],
       ['pnpm feed:reset -- --all', 'eu'],
       ['pnpm jobs:rebuild', 'na'],
     ]);
@@ -420,6 +423,7 @@ describe('the after-commands of a switch, per region', () => {
       ring,
       ring,
       ring,
+      ring,
     ]);
     const others = r.ran.filter((c) => !isAfter(c));
     expect(others.some((c) => c.shown.includes(' build --prod'))).toBe(true);
@@ -465,7 +469,7 @@ describe('the after-commands of a switch, per region', () => {
       TENANT_DATABASE_URL_B: 'b',
       CLIENT_TENANT_DATABASE_URL_NA1: 'c',
     });
-    expect(loadDbEnv('client', envs[1])).toEqual({ platformUrl: 'n', tenantUrls: {} });
+    expect(loadDbEnv('client', envs.at(-1))).toEqual({ platformUrl: 'n', tenantUrls: {} });
   });
 
   it('targets that name no region change nothing', async () => {
@@ -482,7 +486,7 @@ describe('the after-commands of a switch, per region', () => {
       },
       log: () => {},
     });
-    expect(ran).toEqual(['jobs:rebuild']);
+    expect(ran).toEqual(['jobs:rebuild', 'jobs:rebuild --staff']);
   });
 });
 

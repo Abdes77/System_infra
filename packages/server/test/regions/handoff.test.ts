@@ -312,20 +312,24 @@ describe('from the EU, a workspace of another region with a policy of its own', 
     ]);
   });
 
-  it('without `signin.policy` its features say it all: the early refusal and the list stay', async () => {
+  it('without a key too: a stored policy would hold, so nothing is read and its own side decides', async () => {
     const p = await googlePerson();
     const w = await workspace(p.userId, p.email, 'na', [], p.auth);
+    const other = await googlePerson();
+    await join(w, other.userId, other.auth);
+    const urls: URL[] = [];
     const reads = await tenantReads(async () => {
-      const res = await onPlatform(p).call('tenants.handoff', { tenantId: w.tenantId });
-      expect(res.status).toBe(403);
-      expect(JSON.stringify(res.data)).toContain('SIGNIN_REQUIRED');
-      expect((await options(p, w)).workspaceMethods).toEqual(['email-code']);
+      urls.push(await memberUrl(other, w));
+      expect((await options(p, w)).workspaceMethods).toBeNull();
     });
     expect(reads).toEqual([]);
-    const status = await provisioningReads(async () => {
-      expect((await statusUrl(p, w)).searchParams.get('signup')).toBe(w.signupId);
-    });
+    const status = await provisioningReads(async () => urls.push(await statusUrl(p, w)));
     expect(status).toEqual([w.tenantId]);
+    const [asOther, asFounder] = urls as [URL, URL];
+    expect(asFounder.searchParams.get('signup')).toBe(w.signupId);
+    const na = northAmerica();
+    await refused(na, asOther, w, other.userId);
+    await getsIn(na, asFounder, w, ['email-code', 'google']);
   });
 
   it('with a company sign-in and no `signin.policy`: nothing is read, and its own side decides', async () => {
@@ -393,7 +397,7 @@ describe('the founder reaches the workspace the signup just made', () => {
     await getsIn(na, asFounder, w, ['email-code', 'google']);
   });
 
-  it('a stored policy whose feature was taken away: the same answer as in the EU', async () => {
+  it('a stored policy whose feature was taken away still holds: refused, as in the EU', async () => {
     const without = (tenantId: string) =>
       sql(
         `update platform.tenant_overrides set features = features || '{"signin.policy": false}'
@@ -409,12 +413,12 @@ describe('the founder reaches the workspace the signup just made', () => {
     const eu = await make('eu');
     await without(eu.w.tenantId);
     const inEu = await statusUrl(eu.p, eu.w);
-    await getsIn(testApp({ auth: eu.p.auth }), inEu, eu.w, ['email-code', 'google']);
+    await refused(testApp({ auth: eu.p.auth }), inEu, eu.w);
 
     const na = await make('na');
     const inNa = await statusUrl(na.p, na.w);
     await without(na.w.tenantId);
-    await getsIn(northAmerica(), inNa, na.w, ['email-code', 'google']);
+    await refused(northAmerica(), inNa, na.w);
   });
 });
 

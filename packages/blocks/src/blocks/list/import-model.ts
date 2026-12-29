@@ -35,6 +35,8 @@ const WHOLE: ReadonlySet<string> = new Set([
   'duplicate_column',
   'unknown_column',
 ]);
+/** Of those, the ones whose text names the column; the server names none the reader may not see. */
+const NAMES_COLUMN: ReadonlySet<string> = new Set(['duplicate_column', 'unknown_column']);
 /** Codes a single row can have too: they speak of the whole import up to the header row (1). */
 const WHOLE_UP_TO_HEADER: ReadonlySet<string> = new Set(['not_found', 'forbidden']);
 
@@ -62,7 +64,8 @@ export function importReasons(
   if (status !== 'failed') return { reasons: [], rows: [...errors] };
   const reasons = errors.filter(isWhole).map((e): Message => {
     const key = `records:list.csv.reason.${e.message}`;
-    return e.field === null ? { key } : { key, values: { column: e.field } };
+    if (e.field !== null) return { key, values: { column: e.field } };
+    return { key: NAMES_COLUMN.has(e.message) ? `${key}_unnamed` : key };
   });
   return {
     reasons: reasons.length > 0 ? distinct(reasons) : [{ key: 'records:list.csv.reason.other' }],

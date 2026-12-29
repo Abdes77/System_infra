@@ -67,8 +67,9 @@ function Errors({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {rows.map((e) => (
-                  <TableRow key={`${e.row}:${e.field}:${e.message}`}>
+                {rows.map((e, index) => (
+                  // Two errors of one row can be alike: the server names no field the reader may not see.
+                  <TableRow key={`${index}:${e.row}`}>
                     <TableCell className="px-3">{e.row}</TableCell>
                     <TableCell className="px-3">
                       <bdi>{e.field === null ? '–' : columnName(e.field)}</bdi>

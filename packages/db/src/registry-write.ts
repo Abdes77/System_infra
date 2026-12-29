@@ -226,9 +226,21 @@ export function credentialUrlProblem(url: string): string | null {
   return null;
 }
 
+/**
+ * `url` as the engine reads it, or null. Not `URL.canParse`, which Node 22 answers wrong for some
+ * hosts once the call is optimised (`url-can-parse` of `pnpm check`).
+ */
+function parsedUrl(url: string): URL | null {
+  try {
+    return new URL(url);
+  } catch {
+    return null;
+  }
+}
+
 /** `credentialUrlProblem` as a refusal; a text that is no URL is left to who connects with it. */
 function refuseUrl(url: string, credential: string): void {
-  if (!URL.canParse(url)) return;
+  if (parsedUrl(url) === null) return;
   const problem = credentialUrlProblem(url);
   if (problem !== null) throw new DatabasesError(`${credential} ${problem}`);
 }
@@ -359,7 +371,7 @@ async function checkLogin(
   const credential = `the ${role} credential of ${id}`;
   const unchecked = `${credential} could not be checked`;
   // The driver takes a list of servers that is no URL here, so nothing could be said about it.
-  if (!URL.canParse(url)) throw new DatabasesError(unchecked);
+  if (parsedUrl(url) === null) throw new DatabasesError(unchecked);
   // Before anything is sent to a server whose certificate nobody would check.
   if (credentialUrlProblem(url) === NOT_VERIFIED) refuseUrl(url, credential);
   if (isAppRole(role)) {
@@ -665,7 +677,8 @@ export async function replaceCredential(
   ctx: GateContext,
 ): Promise<string> {
   const { id, role } = ref;
-  if (role === 'dispatch' && !(URL.canParse(url) && LOOPBACK_HOSTS.has(plainHost(new URL(url))))) {
+  const parsed = parsedUrl(url);
+  if (role === 'dispatch' && !(parsed && LOOPBACK_HOSTS.has(plainHost(parsed)))) {
     throw new DatabasesError(
       'no dispatch credential is stored for a hosted server until the queue has a key ring of its ' +
         `own; set DISPATCH_TENANT_DATABASE_URL_${id.toUpperCase()} instead`,

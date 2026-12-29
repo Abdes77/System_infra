@@ -1,28 +1,41 @@
 // @vitest-environment node
 // Q41.1027: 5,000 broken answers over every operation and the hook, the same on every run. Nothing
 // throws, no change is a success without LinkedIn's own status for it, every error keeps the limits
-// of the contract, and nothing a person wrote stands in one.
+// of the contract, and nothing a person wrote stands in one. As many again for each operation of
+// `linkedinAds`.
 import { describe, expect, it } from 'vitest';
-import { wire } from '../src/index.ts';
+import { linkedinAds, wire } from '../src/index.ts';
 import type { WireError, WireLeadHook, WireOperation, WireResponse } from '../src/wire.ts';
 import { type AnswerFixture, answerFixture, fixtureFile, fixtureFiles } from './fixtures.ts';
-import { EFFECTS, MANAGER_OPERATIONS, OPERATIONS, type OperationName } from './operations.ts';
+import {
+  EFFECTS,
+  EXTRA_EFFECTS,
+  EXTRAS,
+  type ExtraName,
+  MANAGER_OPERATIONS,
+  OPERATIONS,
+  type OperationName,
+} from './operations.ts';
 import { mulberry32 } from './random.ts';
 
 const CASES = 5_000;
-const NAMES = Object.keys(EFFECTS) as OperationName[];
-const EACH = Math.floor(CASES / (NAMES.length + 1));
-const OF_THE_HOOK = CASES - EACH * NAMES.length;
+type Name = OperationName | ExtraName;
+const CONTRACT = Object.keys(EFFECTS) as OperationName[];
+const EACH = Math.floor(CASES / (CONTRACT.length + 1));
+const OF_THE_HOOK = CASES - EACH * CONTRACT.length;
+const NAMES: readonly Name[] = [...CONTRACT, ...EXTRAS];
+const EVERY_EFFECT = { ...EFFECTS, ...EXTRA_EFFECTS };
 
 type Json = Record<string, unknown>;
 type Operation = WireOperation<unknown, unknown>;
 const operations = Object.fromEntries([
   ...OPERATIONS.map((name) => [name, wire.operations[name]]),
   ...MANAGER_OPERATIONS.map((name) => [`manager.${name}`, wire.manager?.[name]]),
-]) as Record<OperationName, Operation>;
+  ...Object.entries(linkedinAds),
+]) as Record<Name, Operation>;
 
 /** LinkedIn's own success of each change: 'The answers' of the research document. */
-const SUCCESS: Partial<Record<OperationName, number>> = {
+const SUCCESS: Partial<Record<Name, number>> = {
   createCampaign: 201,
   createAdGroup: 201,
   createAd: 201,
@@ -38,9 +51,13 @@ const SUCCESS: Partial<Record<OperationName, number>> = {
   'manager.createAccount': 201,
   'manager.requestIdentity': 204,
   'manager.closeAccount': 204,
+  setRun: 204,
+  setGroupTotal: 204,
+  deleteDraft: 204,
+  tieConversion: 204,
 };
 /** Of several ad groups the batch answers, with 200 and a result for each. */
-const successOf = (name: OperationName, input: unknown) =>
+const successOf = (name: Name, input: unknown) =>
   name === 'setEndDay' && (input as { adGroupIds: string[] }).adGroupIds.length > 1
     ? 200
     : SUCCESS[name];
@@ -190,17 +207,14 @@ function errorProblems(error: WireError, marked: boolean): string[] {
 }
 
 /** Whatever is wrong with what `parse` made of one answer. */
-function problemsOf(
-  name: OperationName,
-  operation: Operation,
-  given: AnswerFixture<unknown, never>,
-) {
+function problemsOf(name: Name, operation: Operation, given: AnswerFixture<unknown, never>) {
   const { ctx, input, response } = given;
   const marked = name === 'listLeads' || name === 'sendResults';
   const read = operation.parse(ctx, input, response);
   if (!read.ok) return errorProblems(read.error, marked);
-  if (EFFECTS[name] === 'read') {
-    const nothing = name === 'getObject' && response.status === 404 && read.value === null;
+  if (EVERY_EFFECT[name] === 'read') {
+    const one = name === 'getObject' || name === 'readState';
+    const nothing = one && response.status === 404 && read.value === null;
     return response.status === 200 || nothing ? [] : [`ok at ${response.status}`];
   }
   if (name === 'sendResults') {
@@ -307,7 +321,7 @@ describe('a broken answer', () => {
 
   it('never makes parse throw, over all cases and every status', () => {
     console.log(`Exceptions of parse: ${exceptions} of ${cases}`);
-    expect([exceptions, cases]).toEqual([0, CASES]);
+    expect([exceptions, cases]).toEqual([0, CASES + EACH * EXTRAS.length]);
     for (let status = 100; status < 600; status += 1) expect(statuses).toContain(status);
   });
 });

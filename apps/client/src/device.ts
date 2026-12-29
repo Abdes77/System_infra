@@ -16,7 +16,7 @@
 // whenever the connection is there (`openAgain` in offline.ts). Its answer takes T13A's path: what it
 // confirmed replaces what was shown. Every answer of `device.open` also goes to offline.ts
 // (`startOfflineApp`).
-import { type BlockNode, type BlockRegistry, preloadBlock } from '@erp/blocks';
+import { type BlockNode, type BlockRegistry, blockShown, preloadBlock } from '@erp/blocks';
 import {
   BOOT_DEADLINE_MS,
   BOOT_OPEN_TIMEOUT_MS,
@@ -28,7 +28,9 @@ import {
   type DeviceOpenAnswer,
   hasOfflineGrant,
   keepsProfile,
+  landingPageOf,
   loadBootOffline,
+  lockedPagesOf,
   pageIdOf,
   refusesUser,
   wipeAllDeviceCopies,
@@ -381,7 +383,8 @@ function nodesOf(node: BlockNode, into: BlockNode[] = []): BlockNode[] {
 }
 
 /**
- * Loads the code of the blocks of the page at the address, by the configuration the start from
+ * Loads the code of the blocks of the page at the address (at `/`, where the installed app starts,
+ * of the page it leads to, as `homePageId` finds it), by the configuration the start from
  * the copy confirmed, before the first render (KI1, T13AS10). A block whose code is there draws
  * its stored rows in the first render; one that is not shows a loading placeholder, and React then
  * holds the rows back until 300 ms after it appeared. So the first render waits for the code, but
@@ -397,12 +400,18 @@ export async function preloadStartScreen(
   if (!boot || boot.config === null) return;
   const loads: Promise<unknown>[] = [];
   try {
-    const pageId = pageIdOf(pathname);
-    const page = (boot.config as ResolvedAnswer).config?.pages?.find((p) => p.id === pageId);
+    const { config } = boot.config as ResolvedAnswer;
+    const pageId =
+      pathname === '/'
+        ? landingPageOf(config, { locked: lockedPagesOf(boot.me.shell) })
+        : pageIdOf(pathname);
+    const page = config?.pages?.find((p) => p.id === pageId);
     if (!page) return;
+    const view = { features: boot.me.features, recordTypes: config.recordTypes };
     for (const node of nodesOf(page.root)) {
       const def = registry.get(node.type);
       if (!def || !boot.me.features.includes(def.feature)) continue;
+      if (!blockShown(def, node, view)) continue;
       // `preloadBlock` keeps the loaded component for the render; the same import tells when.
       preloadBlock(def);
       loads.push(Promise.resolve(def.component()).catch(() => undefined));

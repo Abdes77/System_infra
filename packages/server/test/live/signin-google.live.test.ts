@@ -3,7 +3,7 @@
 // `pnpm test:live` sets) and GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET are set. It reads the
 // addresses the product configures (`oauthProviders`: Google's discovery document), asks the
 // authorize address with our redirect address `https://app.<LIVE_APP_DOMAIN>/api/auth/callback/google`
-// (LIVE_APP_DOMAIN defaults to vanyretechnologies.com), which Google must accept, and sends the token
+// (LIVE_APP_DOMAIN defaults to vanyre.ai), which Google must accept, and sends the token
 // address a made-up code, which Google must refuse as `invalid_grant` (a wrong client id or secret
 // would be `invalid_client`). Nobody signs in: that is done once by hand (docs/HUMAN_TODO.md 9).
 import { randomBytes } from 'node:crypto';
@@ -13,7 +13,7 @@ import { oauthProviders } from '../../src/auth/signin-providers.ts';
 const clientId = (process.env.GOOGLE_CLIENT_ID ?? '').trim();
 const clientSecret = (process.env.GOOGLE_CLIENT_SECRET ?? '').trim();
 const live = process.env.ERP_LIVE === '1' && clientId !== '' && clientSecret !== '';
-const domain = (process.env.LIVE_APP_DOMAIN ?? '').trim() || 'vanyretechnologies.com';
+const domain = (process.env.LIVE_APP_DOMAIN ?? '').trim() || 'vanyre.ai';
 const redirectUri = `https://app.${domain}/api/auth/callback/google`;
 
 /** The discovery document of the address the product configures for Google. */

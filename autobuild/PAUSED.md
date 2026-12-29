@@ -18,10 +18,9 @@ trig_019Ns34vZF1jbAgWZ46YsX8Z (minute 2). It reports to session_016RdqYhGuzd8qWT
   Go on: `pg_ctlcluster 16 main start`; in a new container first the setup of docs/HOWTO.md (`pnpm install`, `pnpm db:setup`);
   `node autobuild/ab.mjs takeover` when the session is another one, else `start`; `next` gives TS6BS14b's builder again: its prompt
   gets one more sentence, "read autobuild/steps/TS6BS14b.handover.md first and go on from there". The gate comes after its report.
-- Before the last gate of TS6BS14b: `ab.mjs pause`; after it `git apply autobuild/wip/briefs-6.patch` (made on e04fb3284; corrects the
-  briefs 14c, 14d, 15, 16, plan.json and the check `suites`; reviewed: SOUND WITH REPAIRS, all repairs are in, the last tightening
-  was not read again), `validate`, `replan`, delete autobuild/wip/ and the handover file, commit, `resume`.
-  autobuild/wip/suites-cases.mjs.txt holds the 31 planted cases of that check.
+- Before the last gate of TS6BS14b: `ab.mjs pause`; after it join main 5067f0a71 (autobuild/steps/ORCHESTRATOR_NOTES.md, "Main 5067f0a71,
+  joined during TS6BS14b"). The patch of the briefs (briefs-6) is applied and corrected on that branch; then `validate`, `replan`,
+  delete the handover file, commit, `resume`.
 - Left: 14b (built, no report, no gate, no review), 14c, 14d, 15, 16, the closing.
   The order and the traps: autobuild/steps/ORCHESTRATOR_NOTES.md.
 - Chain F builds C12, C17, C19 and C21 of the security review itself: claude/chain-f-repairs-18.

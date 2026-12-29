@@ -9,11 +9,13 @@
 // workflows as the first argument; the copies are always the repository's.
 // The step of job `deploy` that takes the North American project (docs/design/part-31.md 2.20) has
 // its rules here, so they also hold when both files are changed together. It is optional; when there
-// is one it rewrites the region first, comes after the EU's steps and runs only when the project's
-// secret is set. Then the step of each client project also compares the variables it pulled with its
+// is one it rewrites the region first, comes after the EU's steps and runs only when no newer commit
+// is live (tools/deploy/release.mjs) and the project's secret is set. Then the step of each client project also compares the variables it pulled with its
 // region (tools/deploy/region-env.mjs) between `vercel pull` and `vercel build`, so a project never
 // runs as another region's. A job `deploy` that is not found, or that has no step for the EU's client
 // project, is an error: the rules would otherwise be silent about a form they cannot read.
+// The look at every database before a job that deploys runs foreign code (`checkLastLook`) has its rule here for
+// the same reason.
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { finish, repoRoot } from './lib.mjs';
@@ -35,6 +37,69 @@ function jobLines(text, job) {
   return lines.slice(at + 1, end < 0 ? undefined : end);
 }
 
+// The steps of a job, each with its lines, and the lines of one key of a step.
+const stepsOf = (job) => {
+  const steps = [];
+  for (const l of job) {
+    if (/^ {6}- /.test(l)) steps.push([]);
+    steps.at(-1)?.push(l.replace(/^ {6}- /, '        '));
+  }
+  return steps;
+};
+const blockOf = (step, key) => {
+  const at = step.findIndex((l) => l.startsWith(`        ${key}:`));
+  if (at < 0) return [];
+  const end = step.findIndex((l, i) => i > at && /^ {0,8}\S/.test(l));
+  return [
+    step[at].slice(`        ${key}:`.length),
+    ...step.slice(at + 1, end < 0 ? undefined : end),
+  ].map((l) => l.trim());
+};
+
+// Every job that puts an app up, `deploy` or one of a region's own, looks at the databases once more
+// before it runs a package outside the lockfile or deploys (finding C17 (c)): the step has the
+// migrator's secrets, and what such a package left in the checkout would run with them. The step is compared whole: with another
+// condition, a flag that ignores its failure or a secret less it would not hold the release.
+const LOOK = {
+  run: ['pnpm db:versions --gate'],
+  if: ["steps.release.outputs.go == 'true'"],
+  env: [
+    'MIGRATOR_PLATFORM_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}',
+    'MIGRATOR_TENANT_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}',
+    'DATABASE_SECRET_KEYS: ${{ secrets.DATABASE_SECRET_KEYS }}',
+  ],
+};
+// What fetches and runs a package that pnpm-lock.yaml does not hold.
+const FOREIGN =
+  /\b(pnpm\s+(dlx|add|create)|pnpx|npx|npm\s+(exec|x|i|install|create|init)|yarn\s+(dlx|add)|bunx|corepack)\b/;
+function checkLastLook(text) {
+  const jobs = text.split('\n').flatMap((l) => /^ {2}([\w-]+):\s*$/.exec(l)?.[1] ?? []);
+  for (const job of new Set(jobs)) {
+    const steps = stepsOf(jobLines(text, job) ?? []);
+    // `vercel` alone deploys too: whatever is no pull and no build counts.
+    const deploys = (l) => /\bvercel(@\S+)?(?!\S)(?!\s+(pull|build)\b)/.test(l);
+    if (!steps.some((s) => blockOf(s, 'run').some(deploys))) continue;
+    const first = steps.findIndex((s) =>
+      blockOf(s, 'run').some((l) => FOREIGN.test(l) || deploys(l)),
+    );
+    const looks = steps.slice(0, first).some(
+      (s) =>
+        s.every((l) => /^ {8}(name|run|if|env):|^ {10}/.test(l)) &&
+        Object.entries(LOOK).every(
+          ([key, want]) =>
+            blockOf(s, key)
+              .filter((l) => l !== '')
+              .join('\n') === want.join('\n'),
+        ),
+    );
+    if (!looks) {
+      errors.push(
+        `${live}/ci.yml: job ${job} must run "${LOOK.run[0]}" before the first step that runs a package outside the lockfile or deploys, in a step of its own with "if: ${LOOK.if[0]}" and exactly the migrator's secrets in its env`,
+      );
+    }
+  }
+}
+
 // Job `deploy`, the North American client project (docs/design/part-31.md 2.20): its secret is unset
 // until the project exists, so the step may be missing, and must be skipped without the secret.
 function checkNorthAmerica(deploy) {
@@ -45,21 +110,7 @@ function checkNorthAmerica(deploy) {
   }
   const project = 'VERCEL_CLIENT_NA_PROJECT_ID';
   const secret = (name) => new RegExp(`\\$\\{\\{\\s*(secrets|env)\\.${name}\\s*\\}\\}`);
-  // The steps of the job, each with the lines of its `env:` and of its `run:`.
-  const steps = [];
-  for (const l of deploy) {
-    if (/^ {6}- /.test(l)) steps.push([]);
-    steps.at(-1)?.push(l.replace(/^ {6}- /, '        '));
-  }
-  const blockOf = (step, key) => {
-    const at = step.findIndex((l) => l.startsWith(`        ${key}:`));
-    if (at < 0) return [];
-    const end = step.findIndex((l, i) => i > at && /^ {0,8}\S/.test(l));
-    return [
-      step[at].slice(`        ${key}:`.length),
-      ...step.slice(at + 1, end < 0 ? undefined : end),
-    ].map((l) => l.trim());
-  };
+  const steps = stepsOf(deploy);
   const takes = (step, name) => blockOf(step, 'env').some((l) => secret(name).test(l));
   const lastEu = ['VERCEL_CLIENT_PROJECT_ID', 'VERCEL_ADMIN_PROJECT_ID'].map((name) =>
     steps.findLastIndex((s) => takes(s, name)),
@@ -85,7 +136,20 @@ function checkNorthAmerica(deploy) {
   const na = steps.flatMap((s, i) => (takes(s, project) ? [i] : []));
   if (na.length === 0) return;
   // With two client projects their settings can be mixed up, so both steps compare.
-  for (const s of steps) if (takes(s, 'VERCEL_CLIENT_PROJECT_ID')) comparesRegion(s, 'eu');
+  // The step that puts up what is built, and does nothing else, may stand alone: then the last build before it has to be
+  // one of the EU's client project, whose step compares.
+  const builds = (step) =>
+    blockOf(step, 'run').some((l) => /\bvercel(@\S+)?\s+(pull|build)\b/.test(l));
+  const putsUp = (step) => {
+    const run = blockOf(step, 'run').filter((l) => /\bvercel(@\S+)?\s/.test(l));
+    return run.length > 0 && run.every((l) => /\bvercel(@\S+)?\s+deploy --prebuilt\b/.test(l));
+  };
+  steps.forEach((s, i) => {
+    if (!takes(s, 'VERCEL_CLIENT_PROJECT_ID')) return;
+    const built = steps.slice(0, i).findLast(builds);
+    if (putsUp(s) && !builds(s) && built && takes(built, 'VERCEL_CLIENT_PROJECT_ID')) return;
+    comparesRegion(s, 'eu');
+  });
   for (const i of na) comparesRegion(steps[i], 'na');
 
   // The region, read from packages/db/src/regions.ts so it is written once (a fixture has no copy).
@@ -96,7 +160,7 @@ function checkNorthAmerica(deploy) {
     return;
   }
   const rewrite = `node tools/deploy/regions.mjs --region ${region}`;
-  const condition = `steps.gate.outputs.run == 'true' && env.${project} != ''`;
+  const condition = `steps.release.outputs.go == 'true' && env.${project} != ''`;
   const where = `${found}: the step of job deploy that takes ${project}`;
   // Without the job's own env the condition of the step is false for ever.
   const jobEnv = deploy.slice(
@@ -141,7 +205,10 @@ for (const name of names) {
     continue;
   }
   const have = readFileSync(join(root, live, name));
-  if (name === 'ci.yml') checkNorthAmerica(jobLines(have.toString('utf8'), 'deploy'));
+  if (name === 'ci.yml') {
+    checkNorthAmerica(jobLines(have.toString('utf8'), 'deploy'));
+    checkLastLook(have.toString('utf8'));
+  }
   const want = readFileSync(join(repoRoot, copies, name));
   if (have.equals(want)) continue;
   const [a, b] = [have, want].map((x) => x.toString('latin1').split('\n'));

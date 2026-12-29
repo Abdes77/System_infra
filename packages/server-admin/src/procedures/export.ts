@@ -4,7 +4,8 @@
 // another region than the control plane's: `CONFLICT` `other_region`, because its files are in its
 // own region's object store and an archive without them would look whole), creates
 // an operation of kind `export` requested by the staff member (`CONFLICT` `operation_open` while
-// one of the tenant is queued or running; `CONFLICT` `deletion_running` while its deletion runs)
+// one of the tenant is queued or running; `CONFLICT` `deletion_running` while its deletion runs
+// and `restore_open` while a real restore of it is open)
 // after the tenant's own log row `staff_access.export` (`staffTenantDb`, T12GS02: when it cannot be
 // written there is no operation and nothing is read), runs it in the request for up to EXPORT_REQUEST_BUDGET_MS (`runOperationInline`; the tick goes on
 // with a larger tenant) and answers `{ operationId }`.
@@ -12,6 +13,7 @@
 // archive holds and how it is written is the runner's (`../lifecycle/export.ts`). It keeps its
 // staff audit row, which names the operation.
 import { authDb } from '@erp/db';
+import { hasOpenRestoreRun, withoutRestoreRun } from '../lifecycle/delete.ts';
 import {
   createOperation,
   deletionRunning,
@@ -44,6 +46,10 @@ export const tenantsExport = impl.tenants.export.handler(async ({ input, context
   if (await deletionRunning(tenantId)) {
     throw errors.CONFLICT({ data: { reason: 'deletion_running' } });
   }
+  // A tenant being restored neither: the export would mix rows from before and after.
+  if (await hasOpenRestoreRun(tenantId, authDb('admin'), { real: true })) {
+    throw errors.CONFLICT({ data: { reason: 'restore_open' } });
+  }
   // Before the operation exists, because the tick may run it at once. The runner opens the tenant
   // itself (`../lifecycle/export.ts`), also in a later slice without a staff request.
   await staffTenantDb(context, tenantId, 'export', 'admin');
@@ -51,10 +57,17 @@ export const tenantsExport = impl.tenants.export.handler(async ({ input, context
   try {
     // Due at this process's time, in milliseconds: the database's `now()` has microseconds and
     // could be later than the inline run's own time read right after.
-    operation = await createOperation(tenantId, 'export', {
-      requestedBy: context.staff.staffId,
-      notBefore: new Date(),
-    });
+    const made = await withoutRestoreRun(tenantId, { real: true }, (tx) =>
+      createOperation(
+        tenantId,
+        'export',
+        { requestedBy: context.staff.staffId, notBefore: new Date() },
+        { db: tx },
+      ),
+    );
+    // A restore was started since the look above.
+    if (made.open) throw errors.CONFLICT({ data: { reason: 'restore_open' } });
+    operation = made.value;
   } catch (error) {
     if (error instanceof LifecycleError && error.code === 'operation_open') {
       throw errors.CONFLICT({ data: { reason: 'operation_open' } });
