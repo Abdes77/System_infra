@@ -11,19 +11,21 @@ wrote is rewritten.
 - `docs/ARCHITECTURE.md`, a section "Moving a tenant (track TS6D)": policies, rounds, window, verification, the
   order of the switch, cleaning and its purge, abort, hooks, generated tables, what jobs and requests get in the
   window (the tables of `autobuild/steps/TS6DS10c.md` and `TS6DS07e.md`), who may call what (`@erp/db/copy` for
-  tools only); section 3 a
-  line for `platform.tenant_moves` and the three functions; section 15 migration `3030`.
+  tools only). Section 3 already has the paragraphs on `platform.tenant_moves`, the three functions, the end of a move,
+  sleep and the notice: keep them, point to them, repeat nothing. Section 15: a line for migration `3030`.
 - `docs/HOWTO.md`: "Give a new tenant table its move policy" (which policy, the `since` columns, how to run the test),
-  with a pointer to it from "Add a tenant table" (line 1178); "Change a tenant's hosting state" in one sentence (only
+  with a pointer to it from "Add a tenant table" (line 1238); "Change a tenant's hosting state" in one sentence (only
   through `setHosting`, the lock first); the command in "Commands".
 - `docs/RUNBOOK.md`, four sections with exact commands:
-  - "Move a tenant": before the first one (the two grants, a worker that serves the target: until track TS6C it needs
-    `DISPATCH_TENANT_DATABASE_URL_<ID>`, credentials with a direct migrator URL, the client and admin URLs, and
+  - "Move a tenant": before the first one (the two grants, a worker that serves the target: by the sealed `dispatch` credential or by
+    `DISPATCH_TENANT_DATABASE_URL_<ID>`, for a hosted database only the variable (TS6C-L2-1); a target that sleeps counts
+    as served: point to "A dedicated database is asleep"; credentials with a direct migrator URL, the client and admin URLs, and
     `REPORTING_TENANT_DATABASE_URL_<ID>` where the target has a reporting copy), schedule, plan, watch, the notice,
     after;
   - "A move failed its check" : each `error` code of the engine, what it means, what to do; a tenant left read-only
     and how to see it (the alert `runner_gone`; `route_differs` and `not_hosted`, which only a person ends); a missed
-    window; a waiting deletion or archive run; a cleaning that stopped with a `MoveSafetyError` code (nothing was
+    window; a waiting deletion or archive run (one sentence also in "Automatic deletion of closed tenants, and how to
+    hold it": a deletion can wait for a move, `progress.waiting` `move_open`); a cleaning that stopped with a `MoveSafetyError` code (nothing was
     deleted; what to compare); `tool_running` (an owner tool writes the tenant: it is tried again by itself);
   - "Drain a database": the spread, how many per hour (the expected window and one move at a time), what is left
     over;
@@ -51,9 +53,9 @@ wrote is rewritten.
   hosted database, no live grant), screens deferred.
 - `docs/KPI_LOG.md` already has the KDB rows (the commands wrote them): check, add nothing.
 - `autobuild/FINDINGS.md`, two lines at the end: `packages/server-admin/test/plans/billing-policies.test.ts` ("edits
-  default with the values it has …") reads all plans of the shared `test` database before and after, and failed once
-  on 24 December 2026 beside another file's plan; alone 9 of 9; not repaired. And:
-  `packages/server-admin/test/restore/swap.test.ts:793` ("T06AS04b: writes one feed.all subject row …") failed once in
+  default with the values it has …") failed once on 24 December 2026 beside another file's plan; repaired in main since
+  (keeper repairs 2, order 343). And:
+  `packages/server-admin/test/restore/swap.test.ts:831` ("T06AS04b: writes one feed.all subject row …") failed once in
   a large parallel run on 23 December 2026 and passed 3 of 3 alone; not repaired.
 - The report carries for the orchestrator: the `UI_DEFERRED:` rows of TS6DS10b and TS6DS11a
   (`autobuild/UI_DEFERRED.md` names old step ids: its row TS6DS11 is now TS6DS10b, its row TS6DS13 is TS6DS11a; no new
@@ -63,7 +65,8 @@ wrote is rewritten.
   `reverting` or a column `filling`, generated migrations of a moving tenant wait, and its jobs should not start a
   copy while the tenant has an open move.
 - Runbook, for operators (finding TS6C-L2-1, order 615): until the repair is in main nobody seals a `dispatch` credential
-  (`set-credential`) for a hosted database, because one key ring opens every role's credential.
+  (`set-credential`) for a hosted database. "A dedicated database is asleep" and `docs/HOWTO.md` say it already: keep it
+  there, and "Move a tenant" points to it.
 - **From TS6DS08b and its review** (autobuild/reports/TS6DS08b.md, .review.md). Read `tools/db/move-watch.mjs` too. The runbook names the codes the watch leaves alone, that `run --id` or
   a new time ends that, `--lead-hours`, the 48 hours of a drain, and that a given-up move is ended without the client and
   admin URLs.

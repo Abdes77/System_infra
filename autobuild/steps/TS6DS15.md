@@ -9,13 +9,14 @@ repaired here: a red command is reported with its output (the KPI table of `auto
 
 Track T11F is in `main` and its archive in this branch since 24 December 2026 (`frozen.mjs --reviewed` reads
 `autobuild/archive/T11F/reports/T11FS01.review.md`). Should that file be missing, stop at once with `STATUS: BLOCKED`;
-do not copy or write it. The suites `copy`, `hosting-move` and `move-kpi` come from
+do not copy or write it. In a shallow clone `frozen:reviewed` is red for want of old merge commits: run
+`git fetch --unshallow origin` first. The suites `copy`, `hosting-move` and `move-kpi` come from
 TS6DS13c with a command of their own, outside the acceptance run (order 764); the report says "not in the acceptance run yet".
 
 Run each once, in this order, one at a time, and stop every process you started. The gate runs none of them
 again: it reads what they recorded.
 
-1. `pnpm verify`, to its end (about 2,300 s; the suite `verify` with its 1,000 s is not in the list below).
+1. `pnpm verify`, to its end (about 2,450 s; the suite `verify` with its 1,000 s is not in the list below).
 2. `pnpm accept:moves`, then `pnpm accept:run --only
    hosting,registry,kpi:k1,kpi:k2,kpi:k3,kpi:k4,kpi:k5,kpi:k6,kpi:k7,check:selftest,frozen:reviewed,e2e-gate:reviewed
    --strict`. A K3 reading without a ready record index is "not measured".

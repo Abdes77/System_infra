@@ -23,13 +23,14 @@ of. Every finding is repaired with a test, or written down with its reason (Q30.
     migration while the copy runs, workers that stop serving the target
   - what a stale process reads between the platform's update and the source's `moved`
   - deletion, export, restore and archive beside a move, also through main's newer ways: `staffTenantDb` (refused
-    while a deletion has begun, `deletionRunning`) and the experiments part of the fleet tick (`experiments/walk.ts`);
+    while a deletion has begun, `deletionRunning`), a deletion past its line beside a move (`beginRemoval`,
+    `openOperations`, `letWrite` of `copy/window.ts`: a window given up never opens such a tenant) and the experiments part of the fleet tick (`experiments/walk.ts`);
     every platform transaction that names a tenant takes the tenant's row first (`tenant-lock.ts`); every cursor that
     keeps a database id or an address
   - a one-time outside effect whose record a move refuses: the refresh of a connection's OAuth token (the vendor
     rotates it; `connectors/oauth/refresh.ts`, `ensureRefreshLease`), a payment call, a mail without a key
-  - a pool that ends after 5 s under a worker's transaction of 30 s (TS6A-F3); a reporting copy that comes back
-    after hours; a switch to the standby while a move is open (`tools/standby/switch.mjs`)
+  - a pool that ends under a worker's transaction of 30 s (TS6A-F3; `endPool` of `tenant-db.ts` now gives it its own
+    limit); a source or target that sleeps (`MoveDeps.databaseAsleep`); a reporting copy that comes back after hours; a switch to the standby while a move is open (`tools/standby/switch.mjs`)
   - that switch while a tenant is **in its window**: `feed:reset -- --all` raises every other tenant and exits 1, so
     stage `after` stops and `health` has not run. Decided: this stays, no code change; the operator ends the move
     and runs `--resume` (TS6DS16 writes it down). Prove with a test that this way ends: a move found in `read_only`
@@ -42,12 +43,11 @@ of. Every finding is repaired with a test, or written down with its reason (Q30.
   in the report: `sourceOf` (`lifecycle/branch.ts`) takes a branch only when the environment names the database;
   `logLink` (`procedures/lifecycle.ts`) before `exportLink` and `archiveLink`; `purgeTenantBatch` in `DIRECT` and
   `OPENER` of `logged.test.ts`; `unreachedArchiveRuns` and its line of `pnpm db:parts`.
-- No proof by pages sorted by `createdAt` or `updatedAt` (T20B-F17) until the keeper has repaired the record store's
-  paging: id order or direct sums. `platform.tenant_moves` stays in the fingerprint of K1.
+- Proofs take id order or direct sums, no pages sorted by a time. `platform.tenant_moves` stays in the fingerprint of K1.
 - `docs/THREAT_MODEL.md`: lines for the move (assets, threats, the protection and its test), added only.
 - Look at the open notes of TS6DS07e (its report, findings 2 and 3; its review): a scheduled job without `loop` leaves one
   waiting job per interval of a window. Measure how many runs of the mail poll follow a window of 5 minutes, and whether a
-  repeated run does harm; repair only what does. `import-schedules/fire.ts` line 249 lets only `TenantBusyError` through on
+  repeated run does harm; repair only what does. `import-schedules/fire.ts` line 290 lets only `TenantBusyError` through on
   a job's last attempt, not a hosting refusal.
 - **From TS6DS08b and its review** (autobuild/reports/TS6DS08b.md, .review.md). Open: a new time given while the runner opens the window comes too late (the repair belongs in the
   engine). Reproduce it first; repair it if a window can open at a time nobody asked for any more.
@@ -83,11 +83,12 @@ of. Every finding is repaired with a test, or written down with its reason (Q30.
 - `pnpm test packages/db/test/copy packages/db/test/hosting tools/db/test/move.test.ts packages/jobs
   packages/server/test/hosting packages/server/test/isolation/hosting-move.test.ts
   packages/server-admin/test/moves.test.ts packages/server-admin/test/databases
-  packages/server-admin/test/experiments/tick.test.ts` passes; `pnpm kpi:k1 --gate`
-  exits 0
+  packages/server-admin/test/lifecycle/beside-move.test.ts
+  packages/server-admin/test/experiments/tick.test.ts` passes; `pnpm kpi:k1 --gate` exits 0
 - `pnpm kpi:move --gate --log` at full size exited 0 when this step changed `packages/db/src/copy` (the gate
   checks it); else the reading of TS6DS13b stands and the report says so
-- `node tools/checks/frozen.mjs` and `node tools/checks/frozen.mjs --reviewed` exit 0
+- `node tools/checks/frozen.mjs` and `node tools/checks/frozen.mjs --reviewed` exit 0 (the second is red in a shallow
+  clone, which lacks old merge commits: `git fetch --unshallow origin` first)
 - the report has a line per point above: what was tried, what was found, the test
 - typecheck, lint and check pass, and the report has the line `Verify: exit 0`
 
@@ -146,8 +147,8 @@ the time on what no Fable review has read, or what changed since one did:
   `lifecycle/{delete,export,branch,archive}.ts`, `procedures/delete.ts`, `restore/**` with `moved_since` in
   `replay.ts`, `snapshot.ts`, `archive-drop.ts`; **the resolution of the merge** in export, deletion and purge: `git
   show --remerge-diff d675b8be1 -- packages/db/src/purge.ts packages/db/src/index.ts packages/server-admin/src
-  packages/server-admin/test`, and the same for the merges of main of 24 December 2026 (`git log --merges --grep
-  '^TS6D: merge main'`); **jobs**: `runJob` in `packages/jobs/src/run.ts`; `packages/db/src/online.ts` and the other
+  packages/server-admin/test` (needs the full clone), and the same for every later merge of main (`git log --merges
+  --grep '^TS6D: merge main'`; `autobuild/reports/TS6D-merge-main-5.md` names what to look at); **jobs**: `runJob` in `packages/jobs/src/run.ts`; `packages/db/src/online.ts` and the other
   owner tools;
 - **who holds what**: `tools/db/setup.mjs` and `ensure.mjs` give `erp_migrator` two new rights, `SET` on
   `session_replication_role` and membership of `pg_read_all_stats` (it can read the text of every role's running

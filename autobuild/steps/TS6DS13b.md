@@ -11,8 +11,7 @@ KDB5, KDB6 and KDB7 are measured at full size and hold; the engine is repaired u
 - When a target is missed, measure where the time goes before changing anything. Allowed: query plans, lanes, batch
   sizes, policies, the window's own throttle (TS6DS07b), when the last rounds and the online pass run. Not allowed:
   fewer rows checked, a weaker check, a changed target, more load on the other tenants than the throttle gives.
-- What was moved is proven by the engine's sums, direct sums and reads by id. A read-back in pages sorted by `createdAt`
-  or `updatedAt` is no proof until the keeper has repaired the record store's paging (T20B-F17).
+- What was moved is proven by the engine's sums, direct sums and reads by id.
 - `estimateWindow` against the real window: off by more than a factor of two, repair
   `packages/db/src/copy/plan.ts`.
 - **From TS6DS08b and its review** (autobuild/reports/TS6DS08b.md, .review.md). A change of the check (`copy/verify.ts`) has two forms to look at: whole (window) and in ranges
@@ -35,7 +34,8 @@ KDB5, KDB6 and KDB7 are measured at full size and hold; the engine is repaired u
   real window
 - `node tools/checks/kpi-log.mjs KDB5`, `KDB6` and `KDB7` pass; `autobuild/kpi.json` holds the full reading (the
   gate checks its size and time; run nothing smaller after it that writes the file)
-- `pnpm test packages/db/test/copy packages/db/test/hosting` passes, no case over 5 s
+- `pnpm test packages/db/test/copy packages/db/test/hosting` passes, no case over 5 s (the cases over every table are tight
+  since main brought 22 more; TS6DS13c splits them)
 - the report names each repair with the time before and after, or says "none needed"
 - typecheck, lint and check pass, and the report has the line `Verify: exit 0`
 

@@ -21,14 +21,16 @@ command and a reading of their own (Q30.63, Q30.64), and the closing report name
     `autobuild/kpi.json` back to the full one (`git checkout -- autobuild/kpi.json`).
 - `tools/accept/suites.json` and `docs/acceptance/suites.json` stay as they are.
 - **The tight copy tests, before anything is measured.** The cases of `packages/db/test/copy` that go over every table
-  grow with each table another track adds: "copies a tenant with rows in every table while it writes" (`runner.test.ts`)
-  took 4,373 ms of its 5,000 in a full run and 2,843 alone, others are near 3.8 s. Split each case that took over 3 s in
-  a full verify (`.tmp/verify/vitest.json`) into cases over slices of the tables, as `SLICES` in
+  grow with each table another track adds: "copies a tenant while it writes; both sides are equal in the end"
+  (`runner.test.ts`) took 4,373 ms of its 5,000 in a full run, others were near 3.8 s, and main has since brought 22
+  tables more. The merge moved the set-up of such cases in `runner` and `clean` into `beforeEach`: that stays, but its
+  time counts as the case's (measure it, the report of vitest does not name it). Split each case that so took over 3 s
+  in a full verify (`.tmp/verify/vitest.json`) into cases over slices of the tables, as `SLICES` in
   `packages/server/test/isolation/hosting.test.ts` and the shares of `bulk.test.ts` do: the slices together are checked
-  to be the whole list, every assertion stays, no limit is raised and no work moves into a hook to hide its time.
+  to be the whole list, every assertion stays, no limit is raised and no more work moves into a hook to hide its time.
 - One line in `docs/DECISIONS.md`: the suites, their command, why they are outside the run, what the owner's answer decides.
-- **From TS6DS08b and its review** (autobuild/reports/TS6DS08b.md, .review.md). Two cases of `tools/db/test/move.test.ts` are close to their 5 s in a full verify: "keeps both windows"
-  (4,004 ms) and the rounds of a `ready` move (3,873 ms). They belong to the cases to split; that file is under "Owns" for it.
+- **From TS6DS08b and its review** (autobuild/reports/TS6DS08b.md, .review.md). The two tight cases of `tools/db/test/move.test.ts` ("keeps both windows" and the rounds of a `ready` move)
+  are split already, each into two, with every assertion: keep them so. Only `packages/db/test/copy` is left to split.
 
 ## Read
 
@@ -48,7 +50,7 @@ command and a reading of their own (Q30.63, Q30.64), and the closing report name
   suite each give a non-zero exit and never `pass`
 - `pnpm test tools/accept` passes unchanged: `git diff` shows no change of `tools/accept/suites.json`
 - `pnpm test packages/db/test/copy` passes; the report names each split case with its time before and after, in a full
-  verify at most 4 s each, and shows that no assertion and no table was lost
+  verify at most 4 s each, its own `beforeEach` counted, and shows that no assertion and no table was lost
 - the report has a table: suite, measured seconds, timeout, factor; every factor at least 1.5
 - typecheck, lint and check pass, and the report has the line `Verify: exit 0`
 

@@ -29,7 +29,7 @@ records; TS6DS13b runs the full size.
   (`autobuild/steps/TS6DS10c.md`) and are not in it.
 - **Judge** (KDB5), besides the engine's own check: the load keeps a ledger of every write answered 200 (tenant, id,
   version, value) and of every refused one. After the run each is read back through the API, by its id and never from
-  a sorted list (T20B-F17): every ledger row is there with its value or a later version, no refused write is. Source
+  a sorted list: every ledger row is there with its value or a later version, no refused write is. Source
   and target sums are compared for the rows older than the switch, leaving out what the ledger wrote after it.
 - **A clean-up in between**: after the bulk copy and before the window the run deletes an old slice of
   `command_log` and `jobs_done` on the source, as the daily jobs do; the window must not copy those tables
