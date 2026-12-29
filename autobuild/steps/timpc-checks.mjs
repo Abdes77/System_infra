@@ -1,0 +1,213 @@
+// Gate checks of track TIMPC. Read by builders, edited by nobody during the run.
+// node autobuild/steps/timpc-checks.mjs <command>:
+//   paths <regex>...             no changed file outside the step's paths
+//   lines <n> <file>...          at most n lines added and n removed in each shared file
+//   tests <files> <min> <text>.. the test files (comma between) pass, none skipped, and passed tests are named with each
+//                                text, at the start of a title or after a space; 'text>=n' for n of them
+//   static                       typecheck, lint and check side by side; fails when one fails, with the output of that one
+//   red                          with INTAKE_SETUP_CASES=all every case fails, because the owner's valid call is not
+//                                answered yet; a plain test passes; the switch is named in the mount file only
+//   mounted <file>...            intake-setup.test.ts mounts these files of intake-setup-cases/ and filters nothing
+//   cases <n>...                 without the switch the cases run and pass
+//   owed                         autobuild/FABLE_OWED.md has the row of the review
+//   report <id> <text>...        the step report holds each text
+//   whole <id>                   the whole `pnpm verify` into /tmp/<id>-verify.log, which ends in `exit <n>`
+//   verify <id>                  that log ends in `exit 0` and began after the last change of code, and the report says
+//                                `Verify: exit 0`; of a review that changed code, what the reviewer ran and changed
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+const root = resolve(import.meta.dirname, '..', '..');
+const CASES = 'packages/server/test/isolation/intake-setup.test.ts';
+const CASE_DIR = 'packages/server/test/isolation/intake-setup-cases';
+const WORLD = 'packages/server/test/isolation/world.ts';
+const SWITCH = 'INTAKE_SETUP_CASES';
+/** What the whole verify proves; documents are proven by `check`. */
+const PRODUCT = ['packages', 'apps', 'templates', 'tools'];
+const [cmd, ...args] = process.argv.slice(2);
+const bad = [];
+const git = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8' });
+/** Every file the working tree adds, changes, moves or deletes against HEAD. */
+const changed = () => {
+  const z = (...a) => git(...a).split('\0').filter(Boolean);
+  return [...z('diff', '--name-only', '--no-renames', '-z', 'HEAD'), ...z('ls-files', '--others', '--exclude-standard', '-z')];
+};
+const read = (p) => (existsSync(p) ? readFileSync(p, 'utf8') : (bad.push(`missing ${p}`), ''));
+/** Runs test files and answers every test with its full name and status. */
+const run = (files, env = {}) => {
+  const out = join(root, '.tmp', `timpc-${process.pid}.json`);
+  mkdirSync(join(root, '.tmp'), { recursive: true });
+  const r = spawnSync('pnpm', ['exec', 'vitest', 'run', ...files, '--reporter=json', `--outputFile=${out}`], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+    env: { ...process.env, ...env },
+  });
+  if (!existsSync(out)) {
+    bad.push(`vitest wrote no report: ${(r.stderr || r.stdout || '').slice(-1500)}`);
+    return { status: r.status, files: [], all: [] };
+  }
+  const j = JSON.parse(readFileSync(out, 'utf8'));
+  rmSync(out, { force: true });
+  return { status: r.status, files: j.testResults, all: j.testResults.flatMap((f) => f.assertionResults) };
+};
+const CASE = /TIMPC case (\d+):/;
+/** What a case says while its procedure does not exist (TIMPCS03): the call that must work was answered 404. */
+const NOT_BUILT = /the owner's valid call[^\n]*\b(404|NOT_FOUND)\b/;
+const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const logOf = (id) => `/tmp/${id}-verify.log`;
+/** The part of a red log that says what failed, for the next builder. */
+const failing = (text) => {
+  const lines = text.split('\n');
+  const named = lines.filter((l) => /^\s*(FAIL|×|✗)\s|AssertionError|error TS\d+|check failed|FAILED|Test timed out/.test(l));
+  return [...new Set(named)].slice(0, 40).concat('--- the end of the log', lines.slice(-40)).join('\n');
+};
+/** All must pass, and none may be skipped. */
+const green = ({ status, files, all }) => {
+  for (const t of all) if (t.status !== 'passed') bad.push(`${t.status}: ${t.fullName}`);
+  for (const f of files) if (f.status !== 'passed') bad.push(`failed file: ${f.name}`);
+  if (status !== 0 && bad.length === 0) bad.push(`vitest ended with ${status}`);
+  return all.filter((t) => t.status === 'passed').map((t) => t.fullName);
+};
+
+if (cmd === 'paths') {
+  // Of autobuild/ only what an agent or the gate itself writes; the plan, briefs and this file never.
+  const allowed = [/^autobuild\/(reports|failed)\//, /^autobuild\/(state|kpi)\.json$/, /^docs\/DECISIONS\.md$/, ...args.map((a) => new RegExp(a))];
+  for (const file of changed()) {
+    if (!allowed.some((r) => r.test(file))) bad.push(`changed outside the step's paths: ${file}`);
+  }
+} else if (cmd === 'lines') {
+  const [max, ...files] = args;
+  for (const row of git('diff', '--numstat', 'HEAD', '--', ...files).split('\n').filter(Boolean)) {
+    const [added, removed, file] = row.split('\t');
+    if (Number(added) > Number(max) || Number(removed) > Number(max)) {
+      bad.push(`${file} is shared with other tracks: ${added} lines added, ${removed} removed, at most ${max} each`);
+    }
+  }
+} else if (cmd === 'tests') {
+  const [files, min, ...want] = args;
+  const list = files.split(',');
+  for (const f of list) if (!existsSync(join(root, f))) bad.push(`missing ${f}`);
+  const passed = bad.length ? [] : green(run(list));
+  if (passed.length < Number(min)) bad.push(`${passed.length} tests passed, at least ${min} expected`);
+  for (const w of want) {
+    const [, text, n] = /^(.*?)(?:>=(\d+))?$/s.exec(w);
+    const found = passed.filter((name) => new RegExp(`(^|\\s)${escaped(text)}`).test(name)).length;
+    if (found < Number(n ?? 1)) bad.push(`${found} passed tests named "${text}", at least ${n ?? 1} expected`);
+  }
+  if (bad.length === 0) console.log(`${passed.length} tests passed`);
+} else if (cmd === 'static') {
+  // Once, before the three: `check` makes a scratch database on the same server.
+  const db = spawnSync('node', ['tools/db/ensure.mjs'], { cwd: root, encoding: 'utf8' });
+  if (db.status !== 0) bad.push(`ensure.mjs: ${db.stderr || db.stdout}`);
+  const one = (name) =>
+    new Promise((done) => {
+      const began = Date.now();
+      const child = spawn('pnpm', [name], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+      let out = '';
+      for (const stream of [child.stdout, child.stderr]) stream.setEncoding('utf8').on('data', (text) => (out += text));
+      child.on('error', (error) => done({ name, status: String(error), out, ms: Date.now() - began }));
+      child.on('close', (status) => done({ name, status, out, ms: Date.now() - began }));
+    });
+  if (bad.length === 0) {
+    for (const { name, status, out, ms } of await Promise.all(['typecheck', 'lint', 'check'].map(one))) {
+      if (status === 0) console.log(`pnpm ${name}: exit 0 in ${Math.round(ms / 1000)} s`);
+      else bad.push(`pnpm ${name}: exit ${status}\n${out.split('\n').slice(-120).join('\n')}`);
+    }
+  }
+} else if (cmd === 'red') {
+  const dir = join(root, CASE_DIR);
+  const quiet = existsSync(dir) ? readdirSync(dir).map((f) => `${CASE_DIR}/${f}`) : [];
+  if (quiet.length === 0) bad.push(`${CASE_DIR} holds no file`);
+  for (const f of [...quiet, WORLD]) if (read(join(root, f)).includes(SWITCH)) bad.push(`${f} names ${SWITCH}: only ${CASES} and .env.example may`);
+  const { all } = run([CASES], { INTAKE_SETUP_CASES: 'all' });
+  const plain = all.filter((t) => !CASE.test(t.fullName));
+  if (!plain.some((t) => t.status === 'passed')) bad.push('no plain test passed: the world is not set up');
+  for (const t of plain) if (t.status !== 'passed') bad.push(`${t.status}, a plain test: ${t.fullName}`);
+  for (const n of ['53', '54', '55', '56', '57', '58']) {
+    if (!all.some((t) => CASE.exec(t.fullName)?.[1] === n)) bad.push(`no test of case ${n}`);
+  }
+  for (const t of all.filter((one) => CASE.test(one.fullName))) {
+    if (t.status !== 'failed') bad.push(`${t.status}, not failed: ${t.fullName}`);
+    else if (!NOT_BUILT.test(t.failureMessages.join('\n'))) {
+      bad.push(`fails for another reason than "the owner's valid call was answered 404 NOT_FOUND": ${t.fullName}: ${t.failureMessages.join(' ').slice(0, 200)}`);
+    }
+  }
+} else if (cmd === 'mounted') {
+  const text = read(join(root, CASES)).replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
+  const built = /\bBUILT\b[^=]*=\s*\[([^\]]*)\]/.exec(text)?.[1] ?? '';
+  for (const f of args) {
+    const name = new RegExp(`import \\{ cases as (\\w+) \\} from '\\./intake-setup-cases/${f}\\.ts'`).exec(text)?.[1];
+    if (!name) bad.push(`${CASES} does not import the cases of ./intake-setup-cases/${f}.ts`);
+    else if (!new RegExp(`\\b${name}\\b`).test(built)) bad.push(`BUILT in ${CASES} lacks ${name}`);
+  }
+  if (/TIMPC case/.test(text)) bad.push(`${CASES} declares a case of its own: cases stand in ${CASE_DIR} only`);
+  const cut = /\.(filter|skip|skipIf|runIf|only|todo|slice)\b/.exec(text);
+  if (cut) bad.push(`${CASES} uses ${cut[0]}: it mounts whole files`);
+} else if (cmd === 'cases') {
+  const passed = green(run([CASES]));
+  for (const n of args) if (!passed.some((name) => CASE.exec(name)?.[1] === n)) bad.push(`case ${n} did not run`);
+} else if (cmd === 'owed') {
+  if (!/^\|\s*TIMPC\s*\|\s*TIMPCS08/m.test(read(join(root, 'autobuild/FABLE_OWED.md')))) {
+    bad.push('autobuild/FABLE_OWED.md has no row `| TIMPC | TIMPCS08 ...`');
+  }
+} else if (cmd === 'report') {
+  const [id, ...want] = args;
+  const text = read(join(root, 'autobuild/reports', `${id}.md`));
+  for (const w of want) if (!text.includes(w)) bad.push(`the report of ${id} lacks "${w}"`);
+} else if (cmd === 'whole') {
+  const [id] = args;
+  const began = Date.now();
+  const fd = openSync(logOf(id), 'w');
+  writeSync(fd, `start ${new Date(began).toISOString()}\n`);
+  const { status } = spawnSync('pnpm', ['verify'], { cwd: root, stdio: ['ignore', fd, fd] });
+  writeSync(fd, `\nseconds ${Math.round((Date.now() - began) / 1000)}\nexit ${status ?? 1}\n`);
+  closeSync(fd);
+  if (status !== 0) bad.push(`pnpm verify ended with ${status}: ${logOf(id)}`);
+} else if (cmd === 'verify') {
+  const [id] = args;
+  const log = read(logOf(id));
+  const last = log.trimEnd().split('\n').at(-1);
+  const start = Date.parse(/^start (\S+)$/m.exec(log)?.[1] ?? '');
+  if (log && !/^exit \d+$/.test(last)) bad.push(`${logOf(id)} has no last line "exit <n>": the run has not ended, or was killed`);
+  else if (log && last !== 'exit 0') bad.push(`the whole verify ended with "${last}":\n${failing(log)}`);
+  if (log && Number.isNaN(start)) bad.push(`${logOf(id)} has no line "start <time>": start the run with "timpc-checks.mjs whole ${id}"`);
+
+  const state = join(root, 'autobuild/state.json');
+  const now = existsSync(state) ? JSON.parse(readFileSync(state, 'utf8')).current : null;
+  // The builder's work is committed before the review, so what the working tree changes then is the reviewer's.
+  const inReview = now?.id === id && now.phase === 'review';
+  const files = changed().filter((f) => !f.startsWith('autobuild/'));
+  const has = (text, line) => text.split('\n').some((l) => l.trim() === line);
+  if (!inReview) {
+    const FULL = 'Verify: exit 0';
+    if (!has(read(join(root, 'autobuild/reports', `${id}.md`)), FULL)) bad.push(`the report of ${id} lacks the line: ${FULL}`);
+    for (const f of files.filter((one) => PRODUCT.includes(one.split('/')[0]))) {
+      const path = join(root, f);
+      if (existsSync(path) && statSync(path).mtimeMs > start) bad.push(`${f} changed after the whole verify began: run it again`);
+    }
+    // Of earlier steps too, with what their reviewers changed after the run of that step.
+    const at = Number(git('log', '--first-parent', '-1', '--format=%ct', '--', ...PRODUCT).trim()) * 1000;
+    if (at > start) bad.push('a commit changed code after the whole verify began: run it again');
+  } else if (files.length > 0) {
+    const review = read(join(root, 'autobuild/reports', `${id}.review.md`));
+    const code = files.filter((f) => !f.startsWith('docs/'));
+    const line = code.length > 0 ? 'Verify: tests of the changed parts, typecheck, lint, check exit 0' : 'Verify: documents only, check exit 0';
+    if (!has(review, line)) bad.push(`the review of ${id} changed ${(code[0] ?? files[0])} and lacks the line: ${line}`);
+    // Nobody ran the whole verify over these: said in the review, and proven by the whole run of the next step.
+    if (code.length > 0) {
+      const named = /^Changed after the whole run:([\s\S]*)/m.exec(review)?.[1] ?? '';
+      for (const f of code) if (!named.includes(f)) bad.push(`the review does not name ${f} under "Changed after the whole run:"`);
+      console.log(`changed by the reviewer after the whole verify, which the next step's run covers: ${code.join(', ')}`);
+    }
+  }
+} else {
+  bad.push(`unknown command "${cmd ?? ''}"`);
+}
+
+if (bad.length) {
+  console.error(`timpc-checks ${cmd} failed:\n${bad.slice(0, 40).map((b) => `  ${b}`).join('\n')}`);
+  process.exit(1);
+}
+console.log(`timpc-checks ${cmd} ok`);
