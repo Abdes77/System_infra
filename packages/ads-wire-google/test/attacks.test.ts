@@ -19,6 +19,7 @@ import type {
 import { jsonBody } from './fields.ts';
 import {
   CONTEXT,
+  currencyWith,
   type Fixture,
   fixtureFolders,
   fixturesOf,
@@ -181,6 +182,10 @@ const HOSTILE: unknown[] = [
 
 /** The account a list of accounts asks: it stands in the cursor, not in the context. */
 const isOwnTurn = (name: string): boolean => name === 'listAccounts';
+
+const READS = NAMES.filter((name) =>
+  /^(?:list|get|find|read)[A-Z]/.test(name.split('.').at(-1) ?? ''),
+);
 
 describe('attacks: another account', () => {
   it('attack: hostile values at every place of every input and of the context', () => {
@@ -367,6 +372,26 @@ describe('attacks: another account', () => {
     }
   });
 
+  it('attack: a row of a search that names something of another account, at any place', () => {
+    const counts = new Map<string, number>();
+    for (const name of READS) {
+      for (const f of all(name).filter(({ kind }) => kind === 'answer')) {
+        const { input, context, body, answer } = structuredClone(f);
+        if (!Object.hasOwn(body as object, 'fieldMask')) continue;
+        expect(parsed(name, input, body, 200, context), f.file).toEqual(answer);
+        for (const path of placesIn(body)) {
+          const own = at(body, path);
+          if (path.at(-1) !== 'resourceName' || !String(own).startsWith('customers/')) continue;
+          const foreign = String(own).replace(/^customers\/\d+/, `customers/${OTHER}`);
+          const got = exchanged(body, path, foreign, () => parsed(name, input, body, 200, context));
+          expect(got, `${f.file} ${path}`).toMatchObject(UNKNOWN);
+          counts.set(name, (counts.get(name) ?? 0) + 1);
+        }
+      }
+    }
+    expect([...counts.keys()].sort()).toEqual([...READS].sort());
+  });
+
   it('attack: an address of an ad or a form with a control character at its end', () => {
     const ad = inputOf<Json>('createAd');
     const form = inputOf<Json>('createLeadForm');
@@ -499,7 +524,7 @@ describe('attacks: query text', () => {
 
 const MAX = Number.MAX_SAFE_INTEGER;
 const NO_AMOUNTS: unknown[] = [0, -1, 1.5, Number.NaN, Infinity, MAX + 1, '5000', [5], undefined];
-const DIGITS = [0, 2, 3, 6];
+const DIGITS = [0, 2, 3, 4];
 /** Written out as text, so that no arithmetic of the package is used again. */
 const micros = (minor: number, digits: number): string => `${minor}${'0'.repeat(6 - digits)}`;
 const bidWith = (more: Json): Json => ({
@@ -531,7 +556,7 @@ describe('attacks: money', () => {
     ];
     for (const [name, input] of sends) {
       for (const currencyDigits of DIGITS) {
-        const ctx = { ...CONTEXT, currencyDigits };
+        const ctx = { ...CONTEXT, ...currencyWith(currencyDigits) };
         for (const minor of [1, 99, 5_000, MAX]) {
           expect(built(name, input(minor), ctx).body, name).toContain(
             `"${micros(minor, currencyDigits)}"`,
@@ -998,20 +1023,31 @@ describe('attacks: answers', () => {
     // Google gives at most 10,000 rows on a page.
     const lead = (_: unknown, i: number): string => {
       const time = new Date(Date.UTC(2026, 9, 25) + i * 501_000).toISOString();
-      return `{"leadFormSubmissionData":{"id":"${i}","asset":"customers/1234567890/assets/5","submissionDateTime":"${time.slice(0, 19).replace('T', ' ')}"}}`;
+      return `{"leadFormSubmissionData":{"resourceName":"customers/1234567890/leadFormSubmissionData/${i}","id":"${i}","asset":"customers/1234567890/assets/5","submissionDateTime":"${time.slice(0, 19).replace('T', ' ')}"}}`;
     };
     const leads = Array.from({ length: 10_000 }, lead).join(',');
     attacks.push([
       'listLeads',
       { formId: null, from: '2026-12-01T00:00:00Z', cursor: null },
       200,
-      `{"results":[${leads}]}`,
+      `{"fieldMask":"customer.id","results":[${leads}]}`,
+    ]);
+    const day = JSON.stringify(
+      (fixture('readFigures', 'answer-ad.json').body as { results: Json[] }).results[0],
+    );
+    attacks.push([
+      'readFigures',
+      fixture('readFigures', 'answer-ad.json').input,
+      200,
+      `{"fieldMask":"customer.id,metrics.costMicros","results":[${Array(10_000).fill(day).join(',')}]}`,
     ]);
     for (const [name, input, status, body] of attacks) {
       const operation = operationOf(name);
       const response = answered(body, status);
       const ms = fastest(() => operation.parse(CONTEXT, input, response));
       expect(ms, `${name}, ${body.slice(0, 80)}`).toBeLessThan(LONGEST_MS);
+      // An answer that is not read at all would be fast too.
+      if (status === 200) expect(operation.parse(CONTEXT, input, response).ok, name).toBe(true);
     }
   });
 
@@ -1269,6 +1305,60 @@ describe('attacks: personal data and secrets', () => {
           expect(text).toContain('"ok":false');
           for (const part of [key, key.slice(0, 6), key.replace(/\s+/g, ' ')]) {
             expect(text).not.toContain(JSON.stringify(part).slice(1, -1));
+          }
+        }
+      }
+    }
+  });
+
+  it('attack: Google says the key of the form in another spelling, or a part of it', () => {
+    const form = inputOf<CreateLeadFormInput>('createLeadForm');
+    const html = (text: string): string =>
+      text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
+    for (const key of ['K3y/"with\\quotes<&>\u00e9', 'Ab3dEfgh1jKlmn0pqRst']) {
+      const input = { ...form, notify: { url: 'https://app.example.com/hook', key } };
+      const parts = Array.from({ length: key.length - 5 }, (_, i) => key.slice(i, i + 6));
+      for (const echo of [
+        encodeURIComponent(key),
+        key.toUpperCase(),
+        key.slice(0, 8),
+        html(key),
+        key.normalize('NFD'),
+        key.replaceAll(/[^A-Za-z]/g, ''),
+      ]) {
+        const errors: Json[] = [
+          { message: echo },
+          { status: echo },
+          {
+            details: [
+              {
+                '@type': 'x.BadRequest',
+                fieldViolations: [{ field: echo, description: echo, reason: echo }],
+              },
+            ],
+          },
+          {
+            details: [
+              {
+                '@type': 'x.GoogleAdsFailure',
+                errors: [
+                  {
+                    errorCode: { [echo]: echo },
+                    message: echo,
+                    location: { fieldPathElements: [{ fieldName: echo, index: 0 }] },
+                  },
+                ],
+              },
+            ],
+          },
+        ];
+        for (const error of errors) {
+          for (const status of [400, 403, 500]) {
+            const answer = parsed('createLeadForm', input, { error }, status);
+            const { code, field, message } = (answer as { error: WireError }).error;
+            expect(message).toMatch(/^Google refused the lead form\. /);
+            const said = `${code} ${field}`.toLowerCase();
+            for (const part of parts) expect(said, echo).not.toContain(part.toLowerCase());
           }
         }
       }

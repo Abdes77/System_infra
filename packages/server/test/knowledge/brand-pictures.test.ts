@@ -13,7 +13,7 @@ import { FAIR_USE } from '@erp/config';
 import type * as Db from '@erp/db';
 import { type Change, commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { createTestEgress } from '@erp/egress/testing';
 import type { JobContext, JobResult } from '@erp/jobs';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -55,6 +55,13 @@ import {
 import { grantFeatures } from '../inbox/support.ts';
 import { OFF_SITE_HOST, SITE_HOST, SITE_URL, TWIN_HOST } from './site.ts';
 import { asMigrator, inChange, type KnowledgeTenant, knowledgeTenant, rows } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** Stands in for the picture maker, or comes behind a write of the store, while it is set. */
 const instead = vi.hoisted(() => ({

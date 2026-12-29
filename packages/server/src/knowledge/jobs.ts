@@ -8,6 +8,12 @@
 // `knowledge.pictures.clear { fileIds }` removes the files of pictures that are gone; it also runs
 // once a day for those whose event was lost. It keeps stored bytes in order whatever the plan says,
 // so it names the feature `core`, as `files.sweep` does.
+//
+// For an account that does not pay (`@erp/jobs` `account.ts`): the pictures are dropped, not kept
+// waiting, because they stay `new` on their pages and the end of the next reading asks for them
+// again; clearing goes on in every stage, because it only deletes. It does not `settle`: the
+// deletion of a closed workspace removes every object it has, and one that is opened again is
+// swept the next day. The other two are named in `../jobs/accounts.ts`.
 import { defineJob, defineSchedule, jobByName, onEvent } from '@erp/jobs';
 import { runKnowledgePictures } from './brand-pictures.ts';
 import {
@@ -53,6 +59,7 @@ export function registerKnowledgeJobs(): void {
       name: KNOWLEDGE_PICTURES_JOB,
       queue: 'bulk',
       feature: PROFILE_FEATURE,
+      account: 'drops',
       handler: (ctx) => runKnowledgePictures(ctx),
     });
   }
@@ -61,6 +68,7 @@ export function registerKnowledgeJobs(): void {
       name: KNOWLEDGE_PICTURES_CLEAR_JOB,
       queue: 'bulk',
       feature: 'core',
+      account: 'records',
       handler: (ctx) => clearPictures(ctx),
     });
     defineSchedule({

@@ -37,7 +37,7 @@
 //    `TypeError`.
 // 6. Answer `GET /_s/ticket` with `ticketAnswer`, and what `openDoor` or `askAgain` refused or asks
 //    with `doorRefusal` when the sending's `Accept` asks for JSON: that is the page's script
-//    (./browser/ticket.ts), which solves the sum of `proof_needed` and repeats by itself.
+//    (packages/site/src/client/ticket.ts), which solves the sum of `proof_needed` and repeats by itself.
 // 7. Answer 5xx without the header `x-door` when `openDoor` or `countDoor` throws `DoorUnavailable`,
 //    and store nothing: the script then keeps its ticket and the words.
 // 8. Say what `suspect` means for it. `perSite` only marks: an endpoint for which `suspect` means
@@ -264,6 +264,8 @@ export async function openDoor(
     sender: senderOf(clientIp(request)),
     dayKey: keys.address(at),
     count: deps.count ?? table.count,
+    // A count given in place of the table's is asked for each counter.
+    ...(deps.count === undefined && { countAll: table.countAll }),
     now,
   });
   // Refused whatever its trust: a flood then uses up nobody's trust, and no browser solves in vain.
@@ -281,8 +283,8 @@ export async function openDoor(
     const challenge = await newChallenge(keys, ticket.id, at);
     return { ok: false, status: 429, code: 'proof_needed', challenge };
   }
-  if (!(await counters.enterLane(ticket.kind))) return refuse(429, 'too_many');
-  const inside = await counters.passSite();
+  const { entered, inside } = await counters.enter(ticket.kind);
+  if (!entered) return refuse(429, 'too_many');
   const { kind, id, command, place } = ticket;
   // The last statement: everything that refuses comes before it. When its answer is lost the
   // ticket may be used and nothing done; the next sending is then a repeat, and passes.

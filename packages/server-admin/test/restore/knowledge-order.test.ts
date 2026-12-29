@@ -1,27 +1,34 @@
-// The replay hook `knowledge.audience` and changes that overlap (finding TWS11-S05d-1;
-// docs/DECISIONS.md KR3-9, KR3-11): what was in force is what had committed last, and the restore
-// point is what had committed by the capture. The time of an audit row is when its transaction
-// began, which says neither. The changes are interleaved by explicit steps (begun, then written and
-// committed when told), as in commit-order.test.ts, and write the rows and audit entries the
-// product writes: a fact's `audience` and the setting `ai.sends`.
-// - H: `public`/`all` and `internal`/`off` commit in the reverse of the order they began in;
-// - I: the same, in the order they began in (the control);
-// - J: the change to `internal`/`off` begins before the capture and commits after it;
-// - P: the last to commit made both looser: the snapshot is as loose, so nothing is kept;
-// - R: a restore to a time before the fact takes the internal fact away, and a second one, to a point
-//   where it was public, brings it back: no live row says any more that it was internal.
-// Two captures (tag `admin-restore-knowledge-order`), dropped in `afterAll`.
+// The replay hook `knowledge.audience` when changes overlap (finding TWS11-S05d-1; docs/DECISIONS.md
+// KR3-9 and KR3-11): what was in force before a tenant restore is what the live rows say, not the
+// audit row with the latest time. That time is when a transaction began, which says neither which
+// of two changes came last nor whether one is in the snapshot. The cases H, I and J of
+// commit-order.test.ts with a fact's audience and with `ai.sends`, through the product's own
+// changes (`updateItem`, `setTenantValue`, `archiveItem`) and whole runs. The transactions are
+// interleaved by explicit steps, never by waiting for a time (`held`):
+// - H: two changes commit in the reverse of the order they began in; the stricter one is last;
+// - I: the control: two in the order they began in; the last one wins, the looser one too;
+// - J: the change that made it strict began before the capture and committed after it. The audit
+//   rows of two of its three changes are dated two minutes before the point, as those of a change
+//   that began then: no window before the point is long enough to find them;
+// - a fact marked internal and then archived comes back active, and internal.
+// One capture (tag `admin-restore-knowledge-order`), dropped in `afterAll`.
 import {
   type Actor,
   AUDIT_LOG_SOURCE,
-  commitChange,
   getTenantDb,
-  type JsonObject,
-  type TenantWriteTx,
+  registerPreCommitCheck,
+  type TenantDb,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  archiveItem,
+  type KnowledgeAudience,
+  updateItem,
+} from '../../../server/src/knowledge/items.ts';
+import type { AiSends } from '../../../server/src/knowledge/settings.ts';
+import { setTenantValue } from '../../../server/src/settings-module/store.ts';
 import {
   type AdvanceOptions,
   advanceRun,
@@ -42,67 +49,53 @@ const kit = restoreKit('admin-restore-knowledge-order');
 const HOOK_MS = 120_000;
 /** A case with a dry and a real run (a snapshot of copies each), under the load of `pnpm verify`. */
 const RUN_CASE_MS = 120_000;
-
-/** Both things a restore may not widen, set together: strict is `internal` and `off`. */
-type Mode = 'strict' | 'open';
-const AUDIENCE = { strict: 'internal', open: 'public' } as const;
-const SENDS = { strict: 'off', open: 'all' } as const;
+/** The versions the rows have at the point. */
+const FACT_VERSION = 3;
+const SETTING_VERSION = 1;
 
 let staff: RestoreStaff;
 let h: RestoreTestTenant;
 let i: RestoreTestTenant;
 let j: RestoreTestTenant;
-let p: RestoreTestTenant;
-let r: RestoreTestTenant;
 /** The restore point: the moment of the capture. */
 let at: Date;
-/** The moment of a capture before any fact was made. */
-let empty: Date;
-/** A second fact of R, never internal. */
-const always = newId();
-/** The one fact of each tenant. */
-const facts = new Map<RestoreTestTenant, string>();
-const factOf = (t: RestoreTestTenant) => facts.get(t) as string;
 
-const actorOf = (t: RestoreTestTenant): Actor => ({
-  userId: t.ownerId,
-  staffId: null,
-  requestId: newId(),
-});
+/** The facts; every one is public at the point. */
+const H = { marked: newId(), untouched: newId() };
+const I = { eased: newId(), marked: newId(), archived: newId() };
+const J = { marked: newId(), markedLongBefore: newId(), untouched: newId() };
 
-/** One change in two steps: begun (its time is taken), then written and committed when told. */
-function stepped(
-  t: RestoreTestTenant,
-  what: { action: string; object: { kind: string; id: string }; detail: JsonObject },
-  write: (tx: TenantWriteTx) => Promise<unknown>,
-) {
-  let go = () => {};
-  const told = new Promise<void>((resolve) => {
-    go = resolve;
-  });
+// ---- the product's changes in steps ----
+
+interface Held {
+  /** Its transaction has begun (its time is taken); it has read and locked no row. */
+  began: Promise<void>;
+  /** Lets it do its work and commit; answers once it has. */
+  commit(): Promise<void>;
+}
+
+/** Runs a change of the product that stops right after its transaction began, until `commit`. */
+function held(t: RestoreTestTenant, run: (db: TenantDb, actor: Actor) => Promise<unknown>): Held {
+  const requestId = newId();
   let begun = () => {};
   const began = new Promise<void>((resolve) => {
     begun = resolve;
   });
-  const done = commitChange(getTenantDb(t.tenantId), {
-    actor: actorOf(t),
-    action: what.action,
-    object: what.object,
-    authorize: async () => {},
-    validate: async () => {},
-    apply: async (tx) => {
-      await tx.query('select 1');
-      begun();
-      await told;
-      await write(tx);
-      return null;
-    },
-    audit: () => what.detail,
-    events: () => [{ topic: 'test.knowledge.order', payload: {} }],
+  let go = () => {};
+  const told = new Promise<void>((resolve) => {
+    go = resolve;
   });
+  const off = registerPreCommitCheck(async (change) => {
+    if (change.actor.requestId !== requestId) return;
+    begun();
+    await told;
+  });
+  const done = run(getTenantDb(t.tenantId), { userId: t.ownerId, staffId: null, requestId })
+    .then(() => {})
+    .finally(off);
   done.catch(() => {});
   return {
-    began: Promise.race([began, done.then(() => {})]),
+    began: Promise.race([began, done]),
     commit: () => {
       go();
       return done;
@@ -110,81 +103,109 @@ function stepped(
   };
 }
 
-/** The two changes to `mode`, the fact's and the setting's, begun and committed together. */
-function setMode(t: RestoreTestTenant, mode: Mode) {
-  const changes = [
-    stepped(
-      t,
-      {
-        action: 'knowledge.item.update',
-        object: { kind: 'knowledge_item', id: factOf(t) },
-        detail: { changed: ['audience'], audience: AUDIENCE[mode] },
-      },
-      (tx) =>
-        tx.query(
-          `update tenant.knowledge_items
-              set audience = $3, version = version + 1, updated_at = now()
-            where tenant_id = $1::uuid and id = $2::uuid`,
-          [t.tenantId, factOf(t), AUDIENCE[mode]],
-        ),
-    ),
-    stepped(
-      t,
-      {
-        action: 'settings.module.set',
-        object: { kind: 'module_setting', id: 'knowledge.ai.sends' },
-        detail: { after: SENDS[mode], version: 2 },
-      },
-      (tx) =>
-        tx.query(
-          `update tenant.module_settings
-              set value = to_jsonb($2::text), version = version + 1, updated_at = now()
-            where tenant_id = $1::uuid and module = 'knowledge' and key = 'ai.sends'`,
-          [t.tenantId, SENDS[mode]],
-        ),
-    ),
-  ];
-  return {
-    began: Promise.all(changes.map((c) => c.began)),
-    commit: () => Promise.all(changes.map((c) => c.commit())),
-  };
+const mark = (
+  t: RestoreTestTenant,
+  id: string,
+  audience: KnowledgeAudience,
+  expectedVersion: number,
+): Held => held(t, (db, actor) => updateItem(db, actor, { id, expectedVersion, audience }));
+
+const sends = (t: RestoreTestTenant, value: AiSends, expectedVersion: number): Held =>
+  held(t, (db, actor) =>
+    setTenantValue(db, actor, { module: 'knowledge', key: 'ai.sends', value, expectedVersion }),
+  );
+
+/** Begins `one`, then `two`, both open; then commits them in the order given. */
+async function overlap(
+  one: () => Held,
+  two: () => Held,
+  order: 'as begun' | 'reversed',
+): Promise<void> {
+  const first = one();
+  await first.began;
+  const second = two();
+  await second.began;
+  for (const change of order === 'as begun' ? [first, second] : [second, first]) {
+    await change.commit();
+  }
 }
 
-/** Two pairs of changes begun one after the other and committed in the order given. */
-async function overlap(t: RestoreTestTenant, begin: [Mode, Mode], last: 0 | 1): Promise<void> {
-  const one = setMode(t, begin[0]);
-  await one.began;
-  const two = setMode(t, begin[1]);
-  await two.began;
-  for (const change of last === 0 ? [two, one] : [one, two]) await change.commit();
-}
+// ---- rows ----
 
-const stateOf = (t: RestoreTestTenant): Promise<{ audience: string; sends: string }> =>
+/** The tenant at the point: its facts, all public, and `ai.sends` at `all`. */
+const atPoint = (t: RestoreTestTenant, facts: Record<string, string>): Promise<void> =>
   onTenant(t.tenantId, async (q) => {
-    const [row] = await q(
-      `select i.audience, s.value #>> '{}' as sends
-         from tenant.knowledge_items i, tenant.module_settings s
-        where i.tenant_id = $1::uuid and i.id = $2::uuid and s.tenant_id = $1::uuid
-          and s.module = 'knowledge' and s.key = 'ai.sends' and s.cleared_at is null`,
-      [t.tenantId, factOf(t)],
+    for (const id of Object.values(facts)) {
+      await q(
+        `insert into tenant.knowledge_items
+           (tenant_id, id, origin, category, title, content, audience, version)
+         values ($1::uuid, $2::uuid, 'manual', 'services', 'A fact', 'As it was.', 'public', $3)`,
+        [t.tenantId, id, FACT_VERSION],
+      );
+    }
+    await q(
+      `insert into tenant.module_settings (tenant_id, module, key, value, version)
+       values ($1::uuid, 'knowledge', 'ai.sends', '"all"'::jsonb, $2)`,
+      [t.tenantId, SETTING_VERSION],
     );
-    return { audience: String(row?.audience), sends: String(row?.sends) };
   });
-const STRICT = { audience: 'internal', sends: 'off' };
-const OPEN = { audience: 'public', sends: 'all' };
 
-/** What the audit rows name, by their time: the order the transactions BEGAN in. */
-const byBeginTime = (t: RestoreTestTenant): Promise<unknown[]> =>
+interface State {
+  /** By the fact's name: its audience, and `archived` when it is. */
+  facts: Record<string, string>;
+  sends: unknown;
+}
+
+const stateOf = (t: RestoreTestTenant, facts: Record<string, string>): Promise<State> =>
+  onTenant(t.tenantId, async (q) => {
+    const rows = await q(
+      `select id::text as id, audience || case when archived_at is null then '' else ' archived' end
+                as is
+         from tenant.knowledge_items where tenant_id = $1::uuid`,
+      [t.tenantId],
+    );
+    const [setting] = await q(
+      `select value from tenant.module_settings
+        where tenant_id = $1::uuid and module = 'knowledge' and key = 'ai.sends'`,
+      [t.tenantId],
+    );
+    const by = new Map(rows.map((r) => [String(r.id), String(r.is)]));
+    return {
+      facts: Object.fromEntries(Object.entries(facts).map(([n, id]) => [n, by.get(id) ?? 'gone'])),
+      sends: setting?.value,
+    };
+  });
+
+/** The versions a client can hold: every fact's by id, and the setting's. */
+const versionsOf = (t: RestoreTestTenant): Promise<Map<string, number>> =>
+  onTenant(t.tenantId, async (q) => {
+    const rows = await q(
+      `select id::text as key, version from tenant.knowledge_items where tenant_id = $1::uuid
+       union all
+       select key, version from tenant.module_settings
+        where tenant_id = $1::uuid and module = 'knowledge'`,
+      [t.tenantId],
+    );
+    return new Map(rows.map((r) => [String(r.key), Number(r.version)]));
+  });
+
+/** What the audit rows of one object name, by their time: the order the changes BEGAN in. */
+const byBeginTime = (t: RestoreTestTenant, object: string): Promise<string[]> =>
   onTenant(t.tenantId, async (q) =>
     (
       await q(
-        `select a.detail ->> 'audience' as audience, a.at from ${AUDIT_LOG_SOURCE} a
-          where a.tenant_id = $1::uuid and a.action = 'knowledge.item.update'
+        `select coalesce(a.detail ->> 'audience', a.detail ->> 'after') as named
+           from ${AUDIT_LOG_SOURCE} a
+          where a.tenant_id = $1::uuid and a.object_id = $2
+            and (a.detail ? 'audience' or a.detail ? 'after')
           order by a.at, a.id`,
-        [t.tenantId],
+        [t.tenantId, object],
       )
-    ).map((r) => r.audience),
+    ).map((r) => String(r.named)),
   );
+const SENDS = 'knowledge.ai.sends';
+
+// ---- the engine ----
 
 let ahead = 60_000;
 /** A clock past every lease, and far enough ahead that the capture's moment may be restored to. */
@@ -211,159 +232,159 @@ async function runToEnd(runId: string): Promise<RestoreRun> {
   return run;
 }
 
-async function restore(t: RestoreTestTenant, to: Date = at): Promise<void> {
-  const opts = () => ({ source: kit.source, now: later() });
+/** A dry run and a real run to the point; every version is then above the one it had. */
+async function restore(t: RestoreTestTenant): Promise<void> {
+  const before = await versionsOf(t);
   const dry = await requestRun(
-    { tenantId: t.tenantId, at: to.toISOString(), reason: 'knowledge order test' },
+    { tenantId: t.tenantId, at: at.toISOString(), reason: 'knowledge order test' },
     staff.actor(),
-    opts(),
+    { source: kit.source, now: later() },
   );
-  await runToEnd(dry.runId);
+  const previewRunId = (await runToEnd(dry.runId)).id;
   const { runId } = await requestRun(
-    { previewRunId: dry.runId, confirmSubdomain: t.subdomain, confirmAccessChanges: true },
+    { previewRunId, confirmSubdomain: t.subdomain, confirmAccessChanges: true },
     staff.actor(),
-    opts(),
+    { source: kit.source, now: later() },
   );
   await runToEnd(runId);
-  const [entry, ...more] = (await appliedEntries(t.tenantId, runId)) as JsonObject[];
-  expect(more).toEqual([]);
-  expect(entry?.replays).toContain('knowledge.audience');
+  expect(await appliedEntries(t.tenantId, runId)).toHaveLength(1);
+  const after = await versionsOf(t);
+  expect([...after.keys()].sort()).toEqual([...before.keys()].sort());
+  for (const [key, version] of before) expect(after.get(key), key).toBeGreaterThan(version);
 }
 
 beforeAll(async () => {
   await kit.cleanUp();
-  [staff, h, i, j, p, r] = await Promise.all([
+  [staff, h, i, j] = await Promise.all([
     restoreStaffOwner(),
-    seedRestoreTenant('qh'),
-    seedRestoreTenant('qi'),
-    seedRestoreTenant('qj'),
-    seedRestoreTenant('qp'),
-    seedRestoreTenant('qr'),
+    seedRestoreTenant('koh'),
+    seedRestoreTenant('koi'),
+    seedRestoreTenant('koj'),
   ]);
-  empty = new Date();
-  await kit.capture(empty);
-  const putFact = (t: RestoreTestTenant, id: string) =>
-    onTenant(t.tenantId, (q) =>
-      q(
-        `insert into tenant.knowledge_items
-           (tenant_id, id, origin, category, title, content, audience)
-         values ($1::uuid, $2::uuid, 'manual', 'services', 'A fact', 'Its text.', 'public')`,
-        [t.tenantId, id],
-      ),
-    );
-  await putFact(r, always);
-  for (const t of [h, i, j, p, r]) {
-    const id = newId();
-    facts.set(t, id);
-    await putFact(t, id);
-    await onTenant(t.tenantId, (q) =>
-      q(
-        `insert into tenant.module_settings (tenant_id, module, key, value)
-         values ($1::uuid, 'knowledge', 'ai.sends', '"all"'::jsonb)`,
-        [t.tenantId],
-      ),
-    );
-  }
+  await Promise.all([atPoint(h, H), atPoint(i, I), atPoint(j, J)]);
 
-  // J's change stays open for a whole capture (copies of the databases), which under load takes
-  // longer than a change may; that limit is not what this file tests.
+  // The changes of J stay open for a whole capture (copies of the databases), which under load
+  // takes longer than a change may; that limit is not what this file tests.
   vi.stubEnv('TENANT_TX_LIMIT_MS', String(HOOK_MS));
-  const straddles = setMode(j, 'strict');
-  await straddles.began;
+  const straddle = [
+    mark(j, J.marked, 'internal', FACT_VERSION),
+    mark(j, J.markedLongBefore, 'internal', FACT_VERSION),
+    sends(j, 'off', SETTING_VERSION),
+  ];
+  await Promise.all(straddle.map((x) => x.began));
   at = new Date();
   await kit.capture(at);
-  await straddles.commit();
+  for (const change of straddle) await change.commit();
   vi.unstubAllEnvs();
+  // Two of them began two minutes earlier still.
+  await onTenant(j.tenantId, async (q) => {
+    for (const table of ['tenant.audit_log', 'tenant.audit_log_v2']) {
+      await q(
+        `update ${table} set at = at - interval '2 minutes'
+          where tenant_id = $1::uuid and object_id = any($2::text[])`,
+        [j.tenantId, [J.markedLongBefore, SENDS]],
+      );
+    }
+  });
 
-  await overlap(h, ['strict', 'open'], 0);
-  await overlap(i, ['open', 'strict'], 1);
-  await overlap(p, ['open', 'strict'], 0);
-  const strict = setMode(r, 'strict');
-  await strict.began;
-  await strict.commit();
+  // H: the stricter one begins first and commits last.
+  await overlap(
+    () => mark(h, H.marked, 'internal', FACT_VERSION + 1),
+    () => mark(h, H.marked, 'public', FACT_VERSION),
+    'reversed',
+  );
+  await overlap(
+    () => sends(h, 'off', SETTING_VERSION + 1),
+    () => sends(h, 'public', SETTING_VERSION),
+    'reversed',
+  );
+
+  // I: committed in the order they began in.
+  await overlap(
+    () => mark(i, I.eased, 'internal', FACT_VERSION),
+    () => mark(i, I.eased, 'public', FACT_VERSION + 1),
+    'as begun',
+  );
+  await overlap(
+    () => mark(i, I.marked, 'public', FACT_VERSION),
+    () => mark(i, I.marked, 'internal', FACT_VERSION + 1),
+    'as begun',
+  );
+  await overlap(
+    () => sends(i, 'off', SETTING_VERSION),
+    () => sends(i, 'all', SETTING_VERSION + 1),
+    'as begun',
+  );
+  await mark(i, I.archived, 'internal', FACT_VERSION).commit();
+  await held(i, (db, actor) =>
+    archiveItem(db, actor, { id: I.archived, expectedVersion: FACT_VERSION + 1, archived: true }),
+  ).commit();
 }, HOOK_MS);
 
 afterAll(async () => {
-  vi.unstubAllEnvs();
   resetJobs();
   await closeJobsHarness();
   await kit.cleanUp();
   expect(await kit.leftovers()).toEqual([]);
 }, HOOK_MS);
 
-describe('what was in force before a restore, of changes that overlap', () => {
+describe('a restore keeps what was in force when changes overlap', () => {
   it(
-    'made strict by the change that began first and committed last: it stays strict',
+    'H: two that commit in the reverse of the order they began in: the last commit counts',
     async () => {
-      // The audit rows say the opposite: by their time the fact was made public last.
-      expect(await byBeginTime(h)).toEqual(['internal', 'public']);
-      expect(await stateOf(h)).toEqual(STRICT);
+      // The audit rows say the opposite: by their time the looser one came last.
+      expect(await byBeginTime(h, H.marked)).toEqual(['internal', 'public']);
+      expect(await byBeginTime(h, SENDS)).toEqual(['off', 'public']);
+      const inForce = { facts: { marked: 'internal', untouched: 'public' }, sends: 'off' };
+      expect(await stateOf(h, H)).toEqual(inForce);
       await restore(h);
-      expect(await stateOf(h)).toEqual(STRICT);
+      expect(await stateOf(h, H)).toEqual(inForce);
     },
     RUN_CASE_MS,
   );
 
   it(
-    'the same two in the order they began in: it stays strict',
+    'I: two in the order they began in: the last wins; an archived internal fact is internal',
     async () => {
-      expect(await byBeginTime(i)).toEqual(['public', 'internal']);
-      expect(await stateOf(i)).toEqual(STRICT);
+      expect(await byBeginTime(i, I.eased)).toEqual(['internal', 'public']);
+      expect(await byBeginTime(i, I.marked)).toEqual(['public', 'internal']);
+      expect(await byBeginTime(i, SENDS)).toEqual(['off', 'all']);
+      expect(await stateOf(i, I)).toEqual({
+        facts: { eased: 'public', marked: 'internal', archived: 'internal archived' },
+        sends: 'all',
+      });
       await restore(i);
-      expect(await stateOf(i)).toEqual(STRICT);
+      expect(await stateOf(i, I)).toEqual({
+        facts: { eased: 'public', marked: 'internal', archived: 'internal' },
+        sends: 'all',
+      });
     },
     RUN_CASE_MS,
   );
 
   it(
-    'made strict by a change that straddles the restore point: it stays strict',
+    'J: one that began before the point and committed after it counts, however long before',
     async () => {
-      const [row] = await onTenant(j.tenantId, (q) =>
+      const dated = await onTenant(j.tenantId, (q) =>
         q(
-          `select a.at from ${AUDIT_LOG_SOURCE} a
-            where a.tenant_id = $1::uuid and a.action = 'knowledge.item.update'`,
-          [j.tenantId],
+          `select a.object_id, extract(epoch from $2::timestamptz - a.at)::float8 as before
+             from ${AUDIT_LOG_SOURCE} a
+            where a.tenant_id = $1::uuid and a.object_id = any($3::text[])`,
+          [j.tenantId, at.toISOString(), [J.marked, J.markedLongBefore, SENDS]],
         ),
       );
-      expect(new Date(row?.at as string).getTime()).toBeLessThan(at.getTime());
-      expect(await stateOf(j)).toEqual(STRICT);
+      const seconds = new Map(dated.map((r) => [String(r.object_id), Number(r.before)]));
+      expect(seconds.get(J.marked)).toBeGreaterThan(0);
+      expect(seconds.get(J.markedLongBefore)).toBeGreaterThan(120);
+      expect(seconds.get(SENDS)).toBeGreaterThan(120);
+      const inForce = {
+        facts: { marked: 'internal', markedLongBefore: 'internal', untouched: 'public' },
+        sends: 'off',
+      };
+      expect(await stateOf(j, J)).toEqual(inForce);
       await restore(j);
-      expect(await stateOf(j)).toEqual(STRICT);
+      expect(await stateOf(j, J)).toEqual(inForce);
     },
     RUN_CASE_MS,
-  );
-
-  it(
-    'made looser by the change that committed last: nothing is kept',
-    async () => {
-      // By their time the fact was made internal last; the live row says public.
-      expect(await byBeginTime(p)).toEqual(['public', 'internal']);
-      expect(await stateOf(p)).toEqual(OPEN);
-      await restore(p);
-      expect(await stateOf(p)).toEqual(OPEN);
-    },
-    RUN_CASE_MS,
-  );
-
-  it(
-    'taken away by one restore and brought back by the next: it stays strict',
-    async () => {
-      const audiences = () =>
-        onTenant(r.tenantId, async (q) => {
-          const rows = await q(
-            `select id::text as id, audience from tenant.knowledge_items
-              where tenant_id = $1::uuid`,
-            [r.tenantId],
-          );
-          return Object.fromEntries(rows.map((row) => [row.id, row.audience]));
-        });
-      expect(await stateOf(r)).toEqual(STRICT);
-      await restore(r, empty);
-      expect(await audiences()).toEqual({});
-      await restore(r);
-      expect(await audiences()).toEqual({ [factOf(r)]: 'internal', [always]: 'public' });
-      expect(await stateOf(r)).toEqual(STRICT);
-    },
-    2 * RUN_CASE_MS,
   );
 });

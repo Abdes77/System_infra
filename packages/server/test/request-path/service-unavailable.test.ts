@@ -20,7 +20,7 @@ import { randomBytes } from 'node:crypto';
 import { createServer, type Server, type Socket } from 'node:net';
 import { ERRORS } from '@erp/api-contract';
 import { authDb, getTenantDb } from '@erp/db';
-import { createFromScratchTemplate, dbUrlEnv, withConn } from '@erp/db/testing';
+import { closeConnections, createFromScratchTemplate, dbUrlEnv, withConn } from '@erp/db/testing';
 import { ORPCError } from '@orpc/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFakeInboxSince } from '../../src/adapters/email.ts';
@@ -35,6 +35,14 @@ import { procedures } from '../../src/procedures/index.ts';
 import { type SeededTenant, seedTenant, signInAs, testApp } from '../../src/testing.ts';
 import { type FencingRelay, fatalMessage, fencingRelay } from './fencing-relay.ts';
 import { unique } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -403,6 +411,23 @@ describe('SERVICE_UNAVAILABLE when the sign-in library loses the database (TS7AS
       expect((await testApp(quiet).fetch(accept())).status).toBe(200);
     });
   }
+
+  it('accept-invitation that loses the tenant database; the invitation still works', async () => {
+    const inviter = await signInAs(owner, tenant.host);
+    const email = `${unique('invited')}@x.test`;
+    const headers = new Headers({ host: tenant.host, cookie: inviter.cookie });
+    const invitation = await inviteMember(headers, tenant.tenantId, email, []);
+    const { cookie } = await signInAs(email, tenant.host);
+    const accept = () =>
+      request('POST auth/organization/accept-invitation', { invitationId: invitation.id }, cookie);
+    stubDb(
+      dbUrlEnv('tenant', { url: `postgres://erp_client:x@127.0.0.1:${await closedPort()}/x` }),
+    );
+    // What an earlier membership left is cleared before the library accepts anything (T12D).
+    await expectSignInUnavailable(await testApp(quiet).fetch(accept()));
+    vi.unstubAllEnvs();
+    expect((await testApp(quiet).fetch(accept())).status).toBe(200);
+  });
 
   it('a sign-out that deleted the session stays a success', async () => {
     const session = await signInAs(owner, tenant.host);

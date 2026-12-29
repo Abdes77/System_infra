@@ -3,6 +3,7 @@
 // only when the plan or a person said so, or when the value here is still the one that came from
 // the source. The base tells that: a hash of the source's value both sides last agreed on (D8).
 import { hash } from 'node:crypto';
+import type { Money } from '@erp/records/model';
 import { canonicalJson } from '@erp/workflow/canonical';
 import type { FieldAnswer, FieldFacts, RecordAnswer, Stored } from './types.ts';
 
@@ -26,9 +27,46 @@ const isScalar = (value: Stored) =>
   typeof value === 'string' ||
   typeof value === 'boolean' ||
   (typeof value === 'number' && Number.isFinite(value));
-/** `canonicalJson`, which for a scalar is what `JSON.stringify` writes. */
-const written = (value: Stored): string =>
-  isScalar(value) ? JSON.stringify(value) : canonicalJson(value);
+/** `canonicalJson`, which for a scalar and a flat value is what `JSON.stringify` writes. */
+function written(value: Stored): string {
+  if (isScalar(value) || isFlat(value)) return JSON.stringify(value);
+  if (isTurnedMoney(value)) {
+    return JSON.stringify({ amount: value.amount, currency: value.currency });
+  }
+  return canonicalJson(value);
+}
+
+/**
+ * A plain list of scalars, or a plain object of scalars whose names stand in order: most amounts,
+ * choices and links. `JSON.stringify` writes such a value as `canonicalJson` does, several times
+ * faster. Whatever is unusual is not flat, so that `canonicalJson` judges it.
+ */
+function isFlat(value: Stored): boolean {
+  if (typeof value !== 'object' || value === null || 'toJSON' in value) return false;
+  if (Array.isArray(value)) {
+    // By index: `every` passes over the holes of a list.
+    for (let i = 0; i < value.length; i++) if (!isScalar(value[i] as Stored)) return false;
+    return true;
+  }
+  if (Object.getPrototypeOf(value) !== Object.prototype) return false;
+  const names = Object.keys(value);
+  for (let i = 0; i < names.length; i++) {
+    const name = names[i] as string;
+    if (i > 0 && name < (names[i - 1] as string)) return false;
+    if (!isScalar((value as unknown as Record<string, Stored>)[name] as Stored)) return false;
+  }
+  return true;
+}
+
+/** An amount whose members come the other way round, as some readers give them. */
+function isTurnedMoney(value: Stored): value is Money {
+  if (typeof value !== 'object' || value === null || 'toJSON' in value) return false;
+  if (Object.getPrototypeOf(value) !== Object.prototype) return false;
+  const names = Object.keys(value);
+  if (names.length !== 2 || names[0] !== 'currency' || names[1] !== 'amount') return false;
+  const { amount, currency } = value as Money;
+  return isScalar(amount) && isScalar(currency);
+}
 
 /**
  * What happens to one field, and the base its link keeps from now on. Never throws for stored
@@ -48,7 +86,8 @@ export function decideField(projectId: string, f: FieldFacts): FieldAnswer {
   // hundreds of thousands of fields.
   const thereJson = written(there);
   let hereJson: string | null = null;
-  if (there !== here && !(isScalar(there) && isScalar(here))) hereJson = written(here);
+  // A scalar is never the same value as a list or an object.
+  if (there !== here && !isScalar(there) && !isScalar(here)) hereJson = written(here);
   const hashOf = (json: string) => hashWritten(projectId, f.fieldId, json);
   // D5 line 2
   if (there === here || thereJson === hereJson) return answer(f, 'same', hashOf(thereJson));
@@ -103,5 +142,8 @@ function answer(f: FieldFacts, does: FieldAnswer['does'], base: string | null): 
 
 /** The source's value is written here. The two sides differ, so at most one of them is empty. */
 function take(f: FieldFacts, there: Stored, base: string): FieldAnswer {
-  return { ...answer(f, 'take', base), cleared: there === null, filled: f.here === null };
+  const taken = answer(f, 'take', base);
+  taken.cleared = there === null;
+  taken.filled = f.here === null;
+  return taken;
 }

@@ -2,12 +2,13 @@
 // each, every one with a ticket nobody used and a solved sum:
 // `node --import tsx tools/kpi/sites/kws9-tickets.ts <json>` with `{ file, minutes, sites, rule, holds }`.
 //
-// Nobody solves 122,000 sums for that. The measurement holds the signing key: it makes each
+// Nobody solves 427,000 sums for that. The measurement holds the signing key: it makes each
 // challenge itself, with the parameters of the door's own and a counter it chose, and so knows the
 // solution after one derivation. That the real door lets every one of them through is the proof
 // that they are real (./kws9-flood.ts).
 import { once } from 'node:events';
 import { createWriteStream } from 'node:fs';
+import { open } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import {
   DOOR_FIELDS,
@@ -93,4 +94,8 @@ for (let i = 0; i < plan.sendings; i += AT_ONCE) {
 }
 out.end();
 await once(out, 'finish');
+// On the disk now, and not in the middle of the measurement.
+const written = await open(file);
+await written.sync();
+await written.close();
 process.exit(0);

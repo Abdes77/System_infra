@@ -30,7 +30,7 @@ import {
   type Values,
 } from '../../src/index.ts';
 import { systemPolicy } from '../../src/system.ts';
-import { insertRawRecord, sampleSchema } from '../../src/testing.ts';
+import { insertRawRecord, insertRawRecords, sampleSchema } from '../../src/testing.ts';
 
 const STORAGES = ['json', 'table'] as const;
 const schema = sampleSchema();
@@ -126,14 +126,12 @@ describe.each(STORAGES)('loading formula needs with %s related records', (storag
   let db: TenantDb;
   let store: RecordStore;
 
-  async function insertAll(typeId: string, list: Values[]): Promise<RecordRow[]> {
-    const out: RecordRow[] = [];
-    for (let i = 0; i < list.length; i += 25) {
-      const part = list.slice(i, i + 25);
-      out.push(...(await Promise.all(part.map((v) => insertRawRecord(db, typeId, v)))));
-    }
-    return out;
-  }
+  const insertAll = (typeId: string, list: Values[]): Promise<RecordRow[]> =>
+    insertRawRecords(
+      db,
+      typeId,
+      list.map((values) => ({ values })),
+    );
   const child = (parent: RecordRow, values: Record<string, unknown>): Values =>
     byKey(S, { ...values, reference: parent.id });
   const storeWith = (policy: AccessPolicy) => createRecordStore({ db, schema, policy, actor });

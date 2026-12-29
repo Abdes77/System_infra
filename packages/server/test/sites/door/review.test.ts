@@ -16,7 +16,7 @@ import { createChallenge } from 'altcha-lib';
 import { deriveKey } from 'altcha-lib/algorithms/pbkdf2';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { TestTenant } from '../../../../db/src/contract.ts';
-import { doorClient } from '../../../src/sites/door/browser/ticket.ts';
+import { doorClient } from '../../../../site/src/client/ticket.ts';
 import {
   askAgain,
   type Confirm,
@@ -47,6 +47,11 @@ import {
   sending,
   ticketOf,
 } from './support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.restoreAllMocks();
+});
 
 const HOUR = 3_600_000;
 /** One word for what the door said. */

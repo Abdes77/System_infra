@@ -8,6 +8,7 @@
 // people stay behind. `saveProfile` would let a public page replace the own website's value; that
 // it does not is a rule of `mergeProfile`, so finds are never saved another way.
 import type { Actor, Json, TenantDb } from '@erp/db';
+import { parseUrl } from '@erp/egress';
 import {
   brandFrom,
   contactFrom,
@@ -129,8 +130,9 @@ function outsideOf(page: ProfilePage): string[] {
   const out = new Set<string>();
   for (const raw of [...sameAsOf(page.structured), ...page.links]) {
     if (out.size >= MAX_OUTSIDE) break;
-    if (typeof raw !== 'string' || raw.length > MAX_PAGE_URL || !URL.canParse(raw)) continue;
-    const url = new URL(raw);
+    if (typeof raw !== 'string' || raw.length > MAX_PAGE_URL) continue;
+    const url = parseUrl(raw);
+    if (url === null) continue;
     url.hash = '';
     if (url.protocol !== 'https:' || url.username !== '' || url.password !== '') continue;
     const address = url.toString();

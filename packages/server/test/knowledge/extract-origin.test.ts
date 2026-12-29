@@ -5,10 +5,10 @@
 import { createHash } from 'node:crypto';
 import { commitChange, type Json, type UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { type JobContext, type JobResult, jobByName } from '@erp/jobs';
 import { closeJobsHarness } from '@erp/jobs/testing';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { AskModelInput, ModelTurn } from '../../src/adapters/model.ts';
 import { registerServerJobs } from '../../src/jobs/index.ts';
 import {
@@ -33,6 +33,13 @@ import {
   type SeedFact,
   seedFacts,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const FILLER = 'Summit Roofing has served the west side of Denver for decades. '.repeat(4);
 const QUOTE = 'All replacements carry a 10-year workmanship warranty.';

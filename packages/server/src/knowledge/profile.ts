@@ -202,14 +202,18 @@ export interface KnowledgeImage {
   alt: string | null;
 }
 
-/** The tenant's pictures without the hidden ones, oldest first. */
+/** The most pictures a reader gets. */
+export const MAX_IMAGES_READ = 100;
+
+/** The tenant's pictures without the hidden ones: the logo first, then the largest. */
 export async function readImages(tx: TenantReadTx | TenantWriteTx): Promise<KnowledgeImage[]> {
   const rows = await tx.query<{ [K in keyof KnowledgeImage]: KnowledgeImage[K] }>(
     `select id::text, source, page_url as "pageUrl", object_key as "objectKey", sha256, width,
             height, role, alt
        from tenant.knowledge_images
       where tenant_id = $1::uuid and not hidden
-      order by created_at, id`,
+      order by role = 'logo' desc, width * height desc, id
+      limit ${MAX_IMAGES_READ}`,
     [tx.tenantId],
   );
   return rows.map((row) => ({ ...row }));

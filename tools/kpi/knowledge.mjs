@@ -1,7 +1,8 @@
 // `node tools/kpi/knowledge.mjs [--only KWS14,KWS15] [--gate]`: the KPIs of the knowledge base
 // (track TWS5). One file per KPI in `tools/kpi/knowledge/`, named as the id in lower case, each
 // exporting `{ id, target, measure }`; `measure()` resolves to `{ value, pass, detail }`. The
-// folder is read, so a KPI is added by adding its file.
+// folder is read, so a KPI is added by adding its file. TWS5-SPEED takes minutes and gigabytes:
+// name the others with `--only` when it is not wanted.
 //
 // Each reading goes into autobuild/kpi.json and a row of docs/KPI_LOG.md (step from KWS_STEP).
 // Exit: 2 for an unknown id (the known ones are printed); 1 when a measurement broke (recorded as
@@ -14,8 +15,9 @@ import { isMain, record, repoRoot, writeReading } from './lib.mjs';
 import { defaultRun, runSuite } from './suite.mjs';
 
 export const KPI_DIR = join(repoRoot, 'tools', 'kpi', 'knowledge');
-const DEFAULT_STEP = 'TWS5S11';
-const KPI_FILE = /^([a-z]+\d+)\.mjs$/;
+/** The step a reading is written under without KWS_STEP. */
+export const DEFAULT_STEP = 'TWS5S11';
+const KPI_FILE = /^([a-z]+\d+(?:-[a-z]+)?)\.mjs$/;
 
 /** The ids of the folder's files, by letters and then by number. */
 export function knownKpis(dir = KPI_DIR) {

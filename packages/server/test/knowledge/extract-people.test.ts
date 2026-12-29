@@ -8,6 +8,7 @@
 import { createHash } from 'node:crypto';
 import { commitChange, type Json } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { type JobContext, jobByName } from '@erp/jobs';
 import { closeJobsHarness } from '@erp/jobs/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -18,6 +19,13 @@ import {
   KNOWLEDGE_EXTRACT_JOB,
 } from '../../src/knowledge/extract.ts';
 import { asMigrator, inChange, type KnowledgeTenant, knowledgeTenant, rows } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const FILE_ID = newId();
 const GOOD = 'Anna Berg founded the workshop in 1998.';

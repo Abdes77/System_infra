@@ -8,7 +8,8 @@
 // new bounce or complaint the tenant's rate of the last 7 days may pause its external mail.
 //
 // Answers: `413` for a body over 1 MiB, `401` for a bad or missing signature, `204` otherwise
-// (an unknown event type, an unknown message, a status that does not move forward included).
+// (an unknown event type, an unknown message, a status that does not move forward, a tenant that is
+// not active included).
 import { type Actor, commitChange, getTenantDb, platformApi } from '@erp/db';
 import { bodyLimit } from 'hono/body-limit';
 import { emailProvider, type ProviderEventStatus } from '../adapters/email-provider.ts';
@@ -133,6 +134,9 @@ export function emailEventsRoute(options: EmailEventsRouteOptions = {}): RouteMo
           if (event.providerId.includes('\u0000')) return c.body(null, 204);
           const sent = await platformApi().email_send_find(event.providerId);
           if (!sent) return c.body(null, 204);
+          // As the inbox and schedule hooks: only an active tenant is written to.
+          const runtime = await platformApi().tenant_runtime(sent.tenantId);
+          if (runtime?.status !== 'active') return c.body(null, 204);
           const changed = await applyDeliveryEvent(sent.tenantId, sent.messageId, event.status);
           if (changed && (event.status === 'bounced' || event.status === 'complained')) {
             // Outside the transaction; the status change stands whatever happens here.

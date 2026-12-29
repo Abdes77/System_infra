@@ -6,7 +6,7 @@
 // leaves the key out.
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { addOrganizationMember, findOrCreateUser } from '../../src/auth/index.ts';
 import { PRORATION_WINDOW, prorationDateAllowed } from '../../src/billing/index.ts';
@@ -28,6 +28,13 @@ import {
   supportCookie,
   testPlan,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const DAY = 86_400_000;
 
@@ -172,6 +179,22 @@ describe('billing.plans', () => {
     expect(byKey.get(plans.unpriced)?.price).toBeNull();
     expect(byKey.has(plans.hidden)).toBe(false);
     expect(byKey.has(plans.retired)).toBe(false);
+  });
+
+  it('never names a staff-only key of a plan', async () => {
+    const key = await testPlan(rig, 'ssstaff', {
+      unitAmount: 1000,
+      features: ['core', 'lifecycle.auto_delete'],
+    });
+    const res = await call(owner, 'billing.plans');
+    // No plan of the shared test database keeps the key.
+    await platformSql(
+      `delete from platform.plan_features where feature_key = 'lifecycle.auto_delete' and plan_key = $1`,
+      [key],
+    );
+    const { plans: list } = res.data as { plans: { key: string; features: string[] }[] };
+    expect(list.find((p) => p.key === key)?.features).toEqual(['core']);
+    expect(JSON.stringify(res.data)).not.toContain('lifecycle.');
   });
 
   it('answers while a plan holds its description as servers before the one JSON encoding stored it', async () => {

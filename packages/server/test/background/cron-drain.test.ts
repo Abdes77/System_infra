@@ -5,6 +5,7 @@
 import { type Actor, type Change, commitChange, getTenantDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
+  closeConnections,
   createTestTenant,
   purgeTenant,
   type ScratchQueue,
@@ -17,6 +18,16 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import type { CronJob } from '../../src/cron.ts';
 import { CRON_CURSOR, type CronRouteOptions, cronRoute } from '../../src/routes/cron.ts';
 import { testApp } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 // `dispatchConfigured()` answers false while `noDispatch.on` is set; everything else is real.
 const noDispatch = vi.hoisted(() => ({ on: false }));

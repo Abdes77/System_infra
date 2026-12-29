@@ -5,9 +5,10 @@
 //   and whose setting was first set after the point, and C, whose facts are staged without the
 //   column `audience`, as from a snapshot before migration 4540. B is never run and holds facts
 //   with the same ids and entries of its own: none of its rows changes.
-// - The repair alone, in changes of the admin role: the setting case by case, changes logged in
-//   the two log tables, and the tenant every statement is bound to. Each is run twice.
-//   Overlapping changes, and one that straddles the point: knowledge-order.test.ts.
+// - The repair alone, in a change of the admin role: the setting case by case, the live rows
+//   against the log in its two tables, archived facts, facts an earlier restore took away (only the
+//   log still says they once were internal), and the tenant every statement is bound to. Each is run
+//   twice in its transaction.
 // - Who has the hook: a process that loads only the staff jobs (the command line's is in
 //   tools/tenant-restore/test/cli.test.ts).
 // Rows of the restore point are written by SQL, without an audit entry: the capture is dated
@@ -18,14 +19,13 @@ import {
   type Actor,
   commitChange,
   getTenantDb,
-  type JsonObject,
   restoreStagePut,
   type TenantWriteTx,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { useTestLogFlag } from '@erp/db/testing';
+import { closeConnections, useTestLogFlag } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
-import { keepStricterAfterRestore, readKnowledgeInForce } from '@erp/server';
+import { keepStricterAfterRestore, knowledgeInForce } from '@erp/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   createItem,
@@ -50,7 +50,15 @@ import {
   restoreStaffOwner,
   seedRestoreTenant,
 } from './support.ts';
-import { appliedEntries, onTenant, tenantState } from './swap-support.ts';
+import { onTenant, tenantState } from './swap-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const kit = restoreKit('admin-restore-knowledge');
 const HOOK_MS = 120_000;
@@ -76,6 +84,7 @@ const F = {
   internalThenText: newId(),
   internalThenPublic: newId(),
   internalBefore: newId(),
+  internalNoEntry: newId(),
 };
 const C = { markedInternal: newId(), untouched: newId(), internalAtPoint: newId() };
 
@@ -89,14 +98,20 @@ const actorOf = (tenant: RestoreTestTenant): Actor => ({
 
 /** A fact as the restore point holds it, at version 3. */
 const putFact = (tenant: RestoreTestTenant, id: string, audience: KnowledgeAudience) =>
-  onTenant(tenant.tenantId, (q) =>
-    q(
-      `insert into tenant.knowledge_items
-         (tenant_id, id, origin, category, title, content, audience, version, updated_at)
-       values ($1::uuid, $2::uuid, 'manual', 'services', 'At the point', 'As it was.', $3, 3,
-               '2026-01-05T08:00:00Z')`,
-      [tenant.tenantId, id, audience],
-    ),
+  onTenant(tenant.tenantId, (q) => factRow(q, tenant, id, audience));
+
+const factRow = (
+  q: (text: string, params?: readonly unknown[]) => Promise<unknown>,
+  tenant: RestoreTestTenant,
+  id: string,
+  audience: KnowledgeAudience,
+): Promise<unknown> =>
+  q(
+    `insert into tenant.knowledge_items
+       (tenant_id, id, origin, category, title, content, audience, version, updated_at)
+     values ($1::uuid, $2::uuid, 'manual', 'services', 'At the point', 'As it was.', $3, 3,
+             '2026-01-05T08:00:00Z')`,
+    [tenant.tenantId, id, audience],
   );
 
 /** The tenant's facts by id: every column but the generated one. */
@@ -136,20 +151,24 @@ interface SettingRow {
 }
 
 /** Replaces the tenant's row of the setting, as a restore does; null: the snapshot has none. */
-async function putSetting(
+const putSetting = (
+  tenant: RestoreTestTenant,
+  row: { value: unknown; version: number } | null,
+): Promise<void> => onTenant(tenant.tenantId, (q) => settingRow(q, tenant, row));
+
+async function settingRow(
+  q: (text: string, params?: readonly unknown[]) => Promise<unknown>,
   tenant: RestoreTestTenant,
   row: { value: unknown; version: number } | null,
 ): Promise<void> {
-  await onTenant(tenant.tenantId, async (q) => {
-    await q('delete from tenant.module_settings where tenant_id = $1::uuid', [tenant.tenantId]);
-    if (row === null) return;
-    await q(
-      `insert into tenant.module_settings (tenant_id, module, key, value, cleared_at, version)
+  await q('delete from tenant.module_settings where tenant_id = $1::uuid', [tenant.tenantId]);
+  if (row === null) return;
+  await q(
+    `insert into tenant.module_settings (tenant_id, module, key, value, cleared_at, version)
        values ($1::uuid, 'knowledge', 'ai.sends', $2::text::jsonb,
                case when $2::text is null then now() end, $3)`,
-      [tenant.tenantId, row.value === null ? null : JSON.stringify(row.value), row.version],
-    );
-  });
+    [tenant.tenantId, row.value === null ? null : JSON.stringify(row.value), row.version],
+  );
 }
 
 async function settingOf(tenant: RestoreTestTenant): Promise<SettingRow | null> {
@@ -222,37 +241,31 @@ async function realRun(tenant: RestoreTestTenant): Promise<string> {
   return runId;
 }
 
-/** `apply` in a change of the admin role, the role of the swap. */
-const asAdmin = <T>(
+/**
+ * The repair in a change of the admin role, as the swap runs it: what is in force is read, `rewind`
+ * puts the rows back as the snapshot holds them, then the repair.
+ */
+async function repair(
   tenant: RestoreTestTenant,
-  apply: (tx: TenantWriteTx) => Promise<T>,
-): Promise<T> =>
-  commitChange(getTenantDb(tenant.tenantId, 'admin'), {
+  rewind: (q: TenantWriteTx['query']) => Promise<unknown>,
+): Promise<void> {
+  await commitChange(getTenantDb(tenant.tenantId, 'admin'), {
     actor: { userId: null, staffId: staff.staffId, requestId: newId() },
     action: 'test.restore.repair',
     object: { kind: 'test', id: newId() },
     authorize: async () => {},
     validate: async () => {},
-    apply,
+    apply: async (tx) => {
+      const before = await knowledgeInForce(tx);
+      await rewind((text, params) => tx.query(text, params));
+      await keepStricterAfterRestore(tx, before);
+      // The second run finds nothing to change.
+      await keepStricterAfterRestore(tx, before);
+      return null;
+    },
     audit: () => ({}),
     events: () => [{ topic: 'test.restore.repair', payload: {} }],
   });
-
-/** The two steps of the hook around `putBack`, which puts the rows of the snapshot back. */
-async function restoreBy(tenant: RestoreTestTenant, putBack: () => Promise<void>): Promise<void> {
-  const inForce = await asAdmin(tenant, readKnowledgeInForce);
-  await putBack();
-  await asAdmin(tenant, async (tx) => {
-    await keepStricterAfterRestore(tx, inForce);
-    // The second run finds nothing to change.
-    await keepStricterAfterRestore(tx, inForce);
-  });
-}
-
-/** The version the swap of a run gave every row of a table. */
-async function given(tenant: RestoreTestTenant, runId: string, table: string): Promise<number> {
-  const [detail] = (await appliedEntries(tenant.tenantId, runId)) as JsonObject[];
-  return Number((detail?.versions as Record<string, number> | undefined)?.[table]);
 }
 
 let bBefore: Awaited<ReturnType<typeof tenantState>>;
@@ -301,6 +314,14 @@ beforeAll(async () => {
   await change(a, F.internalThenText, { content: 'Another text.' });
   await change(a, F.internalThenPublic, { audience: 'internal' });
   await change(a, F.internalThenPublic, { audience: 'public' });
+  // Internal in the live rows with no entry that says so, as a restore before this one leaves it.
+  await onTenant(a.tenantId, (q) =>
+    q(
+      `update tenant.knowledge_items set audience = 'internal'
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [a.tenantId, F.internalNoEntry],
+    ),
+  );
   // Made after the point: gone with the restore, whatever its entry says.
   await createItem(getTenantDb(a.tenantId), actorOf(a), {
     category: 'services',
@@ -335,9 +356,6 @@ describe('a whole restore', () => {
     async () => {
       const run = await runToEnd(await realRun(a));
       expect([run.state, run.errorCode]).toEqual(['done', null]);
-      // Every restored row got this version; a repaired one is one above it.
-      const raised = await given(a, run.id, 'knowledge_items');
-      expect(raised).toBeGreaterThan(3);
 
       const after = await factsOf(a);
       expect(Object.keys(after).sort()).toEqual(Object.values(F).sort());
@@ -349,22 +367,26 @@ describe('a whole restore', () => {
         internalThenText: 'internal',
         internalThenPublic: 'public',
         internalBefore: 'public',
+        internalNoEntry: 'internal',
       });
+      // The swap gives every fact one version above the greatest live one (KR3-2: 5 before, so 6);
+      // the hook counts on from there.
+      const kept: string[] = [F.markedInternal, F.internalThenText, F.internalNoEntry];
       for (const [id, was] of Object.entries(aAtPoint)) {
         const now = after[id] as FactRow;
-        if (id === F.markedInternal || id === F.internalThenText) {
-          expect(now.version).toBe(raised + 1);
+        if (kept.includes(id)) {
+          expect(now.version).toBe(7);
           expect(Date.parse(now.updated_at)).toBeGreaterThan(at.getTime());
           const { audience, version, updated_at } = now;
           expect(now).toEqual({ ...was, audience, version, updated_at });
         } else {
-          expect(now).toEqual({ ...was, version: raised });
+          expect(now).toEqual({ ...was, version: 6 });
         }
       }
-      // The snapshot has no row of the setting, so the swap leaves the live one's empty form.
+      // The snapshot has no row of the setting: version 1 live, 2 by the swap, 3 by the hook.
       expect(await settingOf(a)).toEqual({
         value: 'off',
-        version: (await given(a, run.id, 'module_settings')) + 1,
+        version: 3,
         cleared: false,
         updatedBy: a.ownerId,
       });
@@ -402,19 +424,15 @@ describe('a whole restore', () => {
       const run = await runToEnd(runId);
       expect([run.state, run.errorCode]).toEqual(['done', null]);
       const after = await factsOf(c);
-      const raised = await given(c, runId, 'knowledge_items');
       expect(Object.values(C).map((id) => [after[id]?.audience, after[id]?.version])).toEqual([
-        ['internal', raised + 1],
-        ['public', raised],
-        // The snapshot does not say it, the row live before the swap did.
-        ['internal', raised + 1],
+        // Version 4 live, 5 by the swap, 6 by the hook.
+        ['internal', 6],
+        ['public', 5],
+        // Internal in the live rows, though no entry since the point says so.
+        ['internal', 6],
       ]);
-      // `all` in the snapshot, `public` since.
-      expect(await settingOf(c)).toMatchObject({
-        value: 'public',
-        version: (await given(c, runId, 'module_settings')) + 1,
-        cleared: false,
-      });
+      // `all` in the snapshot, `public` since: version 2 live, 3 by the swap, 4 by the hook.
+      expect(await settingOf(c)).toMatchObject({ value: 'public', version: 4, cleared: false });
     },
     RUN_CASE_MS,
   );
@@ -445,7 +463,7 @@ describe('the setting ai.sends', () => {
     const tenant = await seedRestoreTenant('ks');
     await putSetting(tenant, snapshot);
     for (const value of since) await setSends(tenant, value);
-    await restoreBy(tenant, () => putSetting(tenant, snapshot));
+    await repair(tenant, (q) => settingRow(q, tenant, snapshot));
     const row = await settingOf(tenant);
     expect(row && { value: row.value, version: row.version }).toEqual(expected);
     expect(row?.cleared ?? false).toBe(false);
@@ -454,30 +472,67 @@ describe('the setting ai.sends', () => {
   it('the version is above the restored one when that is the greater', async () => {
     const tenant = await seedRestoreTenant('kv');
     await setSends(tenant, 'off');
-    await restoreBy(tenant, () => putSetting(tenant, { value: 'all', version: 9 }));
+    await repair(tenant, (q) => settingRow(q, tenant, { value: 'all', version: 9 }));
     expect(await settingOf(tenant)).toMatchObject({ value: 'off', version: 10 });
+  });
+
+  it('a live value that is not one of the three was off, and is kept as off', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const tenant = await seedRestoreTenant('kl');
+    await putSetting(tenant, { value: 'everything', version: 2 });
+    await repair(tenant, (q) => settingRow(q, tenant, { value: 'all', version: 1 }));
+    expect(await settingOf(tenant)).toMatchObject({ value: 'off', version: 3 });
+    expect(JSON.stringify(warn.mock.calls)).not.toContain('everything');
+  });
+
+  it('without a live row the default was in force: all in the snapshot comes back as public', async () => {
+    const tenant = await seedRestoreTenant('kn');
+    await repair(tenant, (q) => settingRow(q, tenant, { value: 'all', version: 1 }));
+    expect(await settingOf(tenant)).toMatchObject({ value: 'public', version: 2 });
   });
 
   it('a restored value that is not one of the three counts as off and stays', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const tenant = await seedRestoreTenant('ki');
     await setSends(tenant, 'public');
-    await restoreBy(tenant, () => putSetting(tenant, { value: 'everything', version: 1 }));
+    await repair(tenant, (q) => settingRow(q, tenant, { value: 'everything', version: 1 }));
     expect(await settingOf(tenant)).toMatchObject({ value: 'everything', version: 1 });
     expect(JSON.stringify(warn.mock.calls)).not.toContain('everything');
   });
 });
 
 describe('the facts without a run', () => {
-  /** Puts the fact back as the snapshot holds it. */
-  const rewind = (id: string): Promise<void> =>
-    onTenant(d.tenantId, async (q) => {
-      await q(
-        `update tenant.knowledge_items set audience = 'public', version = 3
+  const run = (q: TenantWriteTx['query'], id: string) =>
+    q(
+      `update tenant.knowledge_items set audience = 'public', archived_at = null, version = 3
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [d.tenantId, id],
+    );
+  /** Marks a fact by its live row alone, without an entry of the audit log. */
+  const mark = (id: string, audience: KnowledgeAudience, archived = false) =>
+    onTenant(d.tenantId, (q) =>
+      q(
+        `update tenant.knowledge_items
+            set audience = $3, archived_at = case when $4 then now() end
           where tenant_id = $1::uuid and id = $2::uuid`,
-        [d.tenantId, id],
-      );
-    });
+        [d.tenantId, id, audience, archived],
+      ),
+    );
+
+  it.each([
+    ['internal in the row, public in the last entry', 'public', 'internal', 'internal', 4],
+    ['public in the row, internal in the last entry', 'internal', 'public', 'public', 3],
+  ] as const)(
+    'the live row decides, not the log: %s',
+    async (_name, entry, live, audience, version) => {
+      const id = newId();
+      await putFact(d, id, entry === 'public' ? 'internal' : 'public');
+      await change(d, id, { audience: entry });
+      await mark(id, live);
+      await repair(d, (q) => run(q, id));
+      expect((await factsOf(d))[id]).toMatchObject({ audience, version });
+    },
+  );
 
   it.each([
     ['internal in the old table, public in the new one', 'internal', 'public', 'public', 3],
@@ -496,19 +551,19 @@ describe('the facts without a run', () => {
       const expectedVersion = (await readItem(db, id))?.version as number;
       await pinItem(db, actorOf(d), { id, expectedVersion, pinned: true });
       useTestLogFlag(null);
-      await restoreBy(d, () => rewind(id));
+      await repair(d, (q) => run(q, id));
       expect((await factsOf(d))[id]).toMatchObject({ audience, version });
     },
   );
 
   /** Takes the fact away, as a restore to a time before it does. */
-  const takeAway = (id: string): Promise<void> =>
-    onTenant(d.tenantId, async (q) => {
-      await q('delete from tenant.knowledge_items where tenant_id = $1::uuid and id = $2::uuid', [
+  const takeAway = (id: string): Promise<unknown> =>
+    onTenant(d.tenantId, (q) =>
+      q('delete from tenant.knowledge_items where tenant_id = $1::uuid and id = $2::uuid', [
         d.tenantId,
         id,
-      ]);
-    });
+      ]),
+    );
 
   it.each([
     ['internal when it went', ['internal'], 'legacy', 'internal', 4],
@@ -525,9 +580,7 @@ describe('the facts without a run', () => {
       for (const to of since) await change(d, id, { audience: to });
       useTestLogFlag(null);
       await takeAway(id);
-      await restoreBy(d, async () => {
-        await putFact(d, id, 'public');
-      });
+      await repair(d, (q) => factRow(q, d, id, 'public'));
       expect((await factsOf(d))[id]).toMatchObject({ audience, version });
     },
   );
@@ -546,19 +599,81 @@ describe('the facts without a run', () => {
         [d.tenantId, newId()],
       ),
     );
-    await restoreBy(d, async () => {
-      await putFact(d, id, 'public');
-    });
+    await repair(d, (q) => factRow(q, d, id, 'public'));
     expect((await factsOf(d))[id]).toMatchObject({ audience: 'internal', version: 4 });
+  });
+
+  it('an archived internal fact the restore brings back is internal', async () => {
+    const id = newId();
+    await putFact(d, id, 'public');
+    await mark(id, 'internal', true);
+    await repair(d, (q) => run(q, id));
+    expect((await factsOf(d))[id]).toMatchObject({
+      audience: 'internal',
+      archived_at: null,
+      version: 4,
+    });
+  });
+
+  // An entry is dated when its change begins. Two overlapping changes, the first held open.
+  it('of two overlapping changes the one that committed last was in force', async () => {
+    for (const [last, audience] of [
+      ['internal', 'internal'],
+      ['public', 'public'],
+    ] as const) {
+      const id = newId();
+      await putFact(d, id, 'public');
+      let begun: () => void = () => {};
+      const hasBegun = new Promise<void>((done) => {
+        begun = done;
+      });
+      let go: () => void = () => {};
+      const mayGo = new Promise<void>((done) => {
+        go = done;
+      });
+      const db = getTenantDb(d.tenantId);
+      const write = (value: KnowledgeAudience, wait?: () => Promise<void>) =>
+        commitChange(db, {
+          actor: actorOf(d),
+          action: 'knowledge.item.update',
+          object: { kind: 'knowledge_item', id },
+          authorize: async () => {},
+          validate: async () => {
+            await wait?.();
+          },
+          apply: async (tx) => {
+            await tx.query(
+              `update tenant.knowledge_items set audience = $3, version = version + 1
+                where tenant_id = $1::uuid and id = $2::uuid`,
+              [tx.tenantId, id, value],
+            );
+            return null;
+          },
+          audit: () => ({ changed: ['audience'], audience: value }),
+          events: () => [{ topic: 'test.knowledge', payload: {} }],
+        });
+      const first = write(last, () => {
+        begun();
+        return mayGo;
+      });
+      await hasBegun;
+      await write(last === 'internal' ? 'public' : 'internal');
+      go();
+      await first;
+      await repair(d, (q) => run(q, id));
+      expect((await factsOf(d))[id]?.audience, `${last} committed last`).toBe(audience);
+    }
   });
 
   it('a repair of one tenant reads and writes no other tenant', async () => {
     // B's rows would match by id: its fact of this id is internal, its setting `public`.
-    // D's comes only with the restore: B's entry that made its own internal is not D's.
+    await putFact(d, F.untouched, 'public');
     await putSetting(d, { value: 'all', version: 1 });
-    await restoreBy(d, async () => {
-      await putFact(d, F.untouched, 'public');
-    });
+    await repair(d, async () => {});
+    expect((await factsOf(d))[F.untouched]).toMatchObject({ audience: 'public', version: 3 });
+    // Now D's comes only with the restore: B's entry that made its own internal is not D's.
+    await takeAway(F.untouched);
+    await repair(d, (q) => factRow(q, d, F.untouched, 'public'));
     expect((await factsOf(d))[F.untouched]).toMatchObject({ audience: 'public', version: 3 });
     expect(await settingOf(d)).toMatchObject({ value: 'all', version: 1 });
     expect(await tenantState(b.tenantId)).toEqual(bBefore);
@@ -586,7 +701,7 @@ describe('who has the hook', () => {
       );
       expect([child.status, child.stdout.trim()], child.stderr).toEqual([
         0,
-        '["knowledge.audience"]',
+        '["intake.stop","knowledge.audience","voice.keep_recordings.off"]',
       ]);
     },
     SPAWN_CASE_MS,

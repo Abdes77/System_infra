@@ -2,7 +2,9 @@
 // value is evaluated as the principal (purpose `value`, the type of the field it fills) and turned
 // into the field's stored form, then the record is created through the principal's store with
 // the step run's `command_id`: a job repeated after a crash replays the same create and gets the
-// same record, so the record exists once (T03, records.md §6.14). `saveAs` keeps `{ id }` in the
+// same record, so the record exists once (T03, records.md §6.14). A new record asks the quota
+// `records.count` as `records.create` does (over: `limit_records`); a replay adds none and passes.
+// `saveAs` keeps `{ id }` in the
 // run's `vars` for later steps. Also the helpers `updateRecord.ts` shares: the values of a step
 // and the failure a store error is (2.42).
 import { ForbiddenError, ValidationError } from '@erp/db';
@@ -16,6 +18,7 @@ import {
 } from '@erp/records';
 import { fromFValue } from '@erp/records/formula';
 import type { Formula, Step } from '@erp/workflow';
+import { quotaRefusal } from '../../limits/quota.ts';
 import { RunFailure } from '../errors.ts';
 import { evaluatorOf } from '../plans.ts';
 import type { StepContext, StepOutcome } from './index.ts';
@@ -84,6 +87,22 @@ export function storeFailure(error: unknown): StepOutcome {
   throw error;
 }
 
+/**
+ * Whether the workspace's records are used up for this step (`quotaRefusal`: enforced, not only
+ * observed). A step whose command committed before its job was cut off has its record already.
+ */
+async function recordsUsedUp(ctx: StepContext): Promise<boolean> {
+  const quota = { tenantId: ctx.job.tenantId, limits: ctx.limits };
+  if (!(await quotaRefusal(quota, 'records.count'))) return false;
+  const before = await ctx.job.db.read((tx) =>
+    tx.query(
+      `select 1 from tenant.command_log where tenant_id = $1::uuid and command_id = $2::uuid`,
+      [tx.tenantId, ctx.stepRun.commandId],
+    ),
+  );
+  return before.length === 0;
+}
+
 defineStepRunner('createRecord', async (ctx) => {
   const step = ctx.step as CreateRecordStep;
   try {
@@ -93,6 +112,7 @@ defineStepRunner('createRecord', async (ctx) => {
     for (const [fieldId, value] of Object.entries(computed.values)) {
       if (value !== null) values[fieldId] = value;
     }
+    if (await recordsUsedUp(ctx)) return { kind: 'fail', code: 'limit_records' };
     const row = await ctx.principal.store.create(step.typeId, {
       values,
       commandId: ctx.stepRun.commandId,

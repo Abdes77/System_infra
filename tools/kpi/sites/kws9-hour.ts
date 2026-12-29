@@ -1,6 +1,6 @@
 // KWS9 (./kws9.mjs), the simulated hour at one site: 200 people, 10,000 sendings straight to the
 // address, 10,000 by programs without a browser and an office behind the address of one of them.
-import { doorClient } from '../../../packages/server/src/sites/door/browser/ticket.ts';
+
 import {
   type DoorDeps,
   type DoorRule,
@@ -17,6 +17,7 @@ import {
   sending,
   ticketOf,
 } from '../../../packages/server/test/sites/door/support.ts';
+import { doorClient } from '../../../packages/site/src/client/ticket.ts';
 import type { newClock } from './kws9-clock.mjs';
 import { type Answer, type Endpoint, newFetch } from './kws9-door.ts';
 import { HOUR, lastWords, type planOf, wordsOf } from './kws9-plan.mjs';

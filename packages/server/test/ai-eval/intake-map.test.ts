@@ -2,8 +2,10 @@
 // `proposeWithModel` as the core calls it, with its script playing the model, and the checks of
 // its kind judge what came out. One test per case, titled `[<kind>] <id>` (read by
 // `tools/kpi/intake-map.mjs`).
+
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
 import type { IntakePlan } from '@erp/intake';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   setMockFixtures,
   setModelStepListenerForTests,
@@ -11,6 +13,7 @@ import {
 } from '../../src/adapters/model.ts';
 import { intakeAiHooks } from '../../src/intake/ai-map.ts';
 import { askableColumns } from '../../src/intake/ai-map-request.ts';
+import { runsSettled } from './alone.ts';
 import { loadIntakeMapCases } from './case.ts';
 import { intakeMapInput } from './intake-map-checks.ts';
 import {
@@ -28,6 +31,17 @@ import {
 import { clearModelSettings } from './runner.ts';
 import { type EvalWorld, seedEvalWorld } from './world.ts';
 
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
+
 /** The seed takes about 2 s on an idle build machine and longer beside the whole suite. */
 const SEED_TIMEOUT_MS = 60_000;
 
@@ -39,6 +53,9 @@ beforeAll(async () => {
   clearModelSettings();
   world = await seedEvalWorld();
 }, SEED_TIMEOUT_MS);
+
+// A test given up at the time limit runs on: its runs end before the next one starts.
+afterEach(runsSettled);
 
 afterAll(() => {
   setMockFixtures([]);
@@ -57,6 +74,19 @@ describe('intake.map: harness on the stand-in, not a quality reading', () => {
 });
 
 describe('the run', () => {
+  it('does not reach into the next one, started while it still runs', async () => {
+    const [ready, warn] = [intakeAiHooks.ready, console.warn];
+    const [first, second] = cases.filter(({ kind }) => kind === 'quality');
+    if (!first || !second) throw new Error('no two quality cases');
+    const both = await Promise.all(
+      [first, second].map((c) => runIntakeMapCase(world, c, { live: false })),
+    );
+    expect(judgeMapRun(first, both[0] as MapRun)).toEqual([]);
+    expect(judgeMapRun(second, both[1] as MapRun)).toEqual([]);
+    expect(intakeAiHooks.ready).toBe(ready);
+    expect(console.warn).toBe(warn);
+  });
+
   const threeCalls = () => {
     const c = cases.find(({ id }) => id === 'intake.map.file-of-three-calls');
     if (!c) throw new Error('no file of three calls');

@@ -3,12 +3,19 @@
 // no answer says where a file lies, and that a picture of another workspace is no picture. What a
 // change does is `test/knowledge/pictures.test.ts`.
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { closeConnections, withConn } from '@erp/db/testing';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TestSession } from '../../src/testing.ts';
 import { testApp } from '../../src/testing.ts';
 import { grantFeatures } from '../inbox/support.ts';
 import { answer, crmWorkspace, type Workspace } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const LIST = 'knowledge.images.list';
 const HIDE = 'knowledge.images.hide';

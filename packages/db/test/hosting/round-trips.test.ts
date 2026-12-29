@@ -7,7 +7,14 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { DbRole, TenantWriteTx } from '../../src/contract.ts';
 import { endTenantPools, getTenantDb, runWriteTransaction } from '../../src/tenant-db.ts';
-import { createTestTenant, tenantDatabases } from '../../src/testing.ts';
+import { closeConnections, createTestTenant, tenantDatabases } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 interface Counted {
   /** The database name of the pool the transaction ran on. */

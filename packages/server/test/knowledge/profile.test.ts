@@ -4,8 +4,9 @@
 // and the pictures as readers get them.
 import { ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import type { ProfileFrom } from '@erp/knowledge';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { KnowledgeConflictError } from '../../src/knowledge/errors.ts';
 import {
   type ProfileInput,
@@ -14,6 +15,13 @@ import {
   saveProfile,
 } from '../../src/knowledge/profile.ts';
 import { asMigrator, inChange, type KnowledgeTenant, knowledgeTenant, rows } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const ORIGINS = ['website', 'public', 'answer', 'person'] as const;
 const AT = '2026-12-01T08:00:00.000Z';
@@ -519,7 +527,7 @@ describe('a stored field that no longer parses', () => {
 });
 
 describe('readImages', () => {
-  it('gives the pictures of the tenant that are not hidden, oldest first', async () => {
+  it('gives the pictures of the tenant that are not hidden, the logo first', async () => {
     const seed = async (of: KnowledgeTenant, over: { hidden?: boolean; role?: string }) => {
       const id = newId();
       await inChange(of.db, (tx) =>
@@ -551,10 +559,10 @@ describe('readImages', () => {
       role,
       alt: null,
     });
-    const first = await seed(t, {});
+    const photo = await seed(t, { role: 'photo' });
     await seed(t, { hidden: true });
     await seed(other, {});
-    const second = await seed(t, { role: 'photo' });
-    expect(await t.db.read(readImages)).toEqual([image(first, 'logo'), image(second, 'photo')]);
+    const logo = await seed(t, {});
+    expect(await t.db.read(readImages)).toEqual([image(logo, 'logo'), image(photo, 'photo')]);
   });
 });

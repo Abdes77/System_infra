@@ -12,7 +12,7 @@
 // (`ready`, same id) when it is gone. `remove` comes last. `knowledge.search` has no id: its valid
 // call asks for A's own fact. `knowledge.profile.*` has no id either: the valid `update`, called
 // once, writes A's first profile. `knowledge.playbook.*` (TKNW2S07) takes no id, no tenant and no
-// segment either: the valid `override` writes A's own section, which the valid `reset` removes.
+// segment: the valid `override` writes A's own section, which the valid `reset` removes.
 // `knowledge.images.*` (TWS11S06b) works on a picture of the world (`knowledgePictureId`), which the
 // `prepare` of `hide` and `remove` puts back as it was seeded.
 //

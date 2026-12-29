@@ -189,6 +189,15 @@ interface Candidate {
   readonly regions: readonly Region[];
 }
 
+/** The host of an address, empty for none. (Not `URL.canParse`: check `url-can-parse`.) */
+function hostOf(address: string): string {
+  try {
+    return new URL(address).hostname;
+  } catch {
+    return '';
+  }
+}
+
 /** Gathers the logo candidates while the page is walked. */
 export class Logos {
   readonly #pageUrl: string;
@@ -205,7 +214,7 @@ export class Logos {
 
   constructor(pageUrl: string) {
     this.#pageUrl = pageUrl;
-    this.#host = URL.canParse(pageUrl) ? new URL(pageUrl).hostname : '';
+    this.#host = hostOf(pageUrl);
   }
 
   open(element: Element, page: Walk): void {

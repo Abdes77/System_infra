@@ -2,11 +2,12 @@
 // may hand out or take away a role. Pure: a table of actor roles, a target, and the expected
 // reasons (none means covered).
 import type { ExprNode } from '@erp/records/expr';
-import type { AccessRule, FieldDef, SchemaView } from '@erp/records/model';
+import type { AccessPolicy, AccessRule, FieldDef, SchemaView } from '@erp/records/model';
 import { describe, expect, it } from 'vitest';
 import { deepFreeze } from '../../config/test/gen.ts';
 import {
   covers,
+  coversChangedConditions,
   expandTagRules,
   OWN_RECORDS,
   type RoleDef,
@@ -644,5 +645,79 @@ describe('covers (§2.14)', () => {
     for (const bad of [cycle, [undefined], Number.NaN, 1n, () => 1, new Date(0), undefined]) {
       expect(sortedJson(bad)).toBeNull();
     }
+  });
+});
+
+// Review finding F1: which records a condition over a hidden field admits tells its value, so
+// whoever does not see the field neither hands out nor takes away a role with one.
+describe('covers: a condition over a field hidden from the actor (§2.14)', () => {
+  const HIDDEN = { fields: { [G]: 'hidden' as const } };
+  const RICH = eq(G, 'much');
+  const actor = roleOf(1, { [T]: { read: ALLOW, update: ALLOW, ...HIDDEN } });
+  const target = (rule: TypeRule) => roleOf(2, { [T]: { ...HIDDEN, ...rule } });
+  const reasons = (who: RoleDef[], rule: TypeRule, options?: Parameters<typeof covers>[2]) => {
+    const said = covers(who, target(rule), options);
+    return said.ok ? [] : said.reasons.map((x) => x.path);
+  };
+
+  it('is covered by no unconditional rule: read, another action, a named one, export', () => {
+    expect(reasons([actor], { read: when(RICH) })).toEqual([
+      `rules.${T}.actions.export`,
+      `rules.${T}.read`,
+    ]);
+    const deep = when({ op: 'and', args: [TODO, not(RICH)] });
+    expect(reasons([actor], { read: ALLOW, update: deep })).toEqual([`rules.${T}.update`]);
+    expect(reasons([actor], { read: ALLOW, actions: { export: when(RICH) } })).toEqual([
+      `rules.${T}.actions.export`,
+    ]);
+    // A condition over what the actor sees is covered as before.
+    expect(reasons([actor], { read: when(TODO) })).toEqual([]);
+  });
+
+  it('is covered by an equal rule of one role, by the role itself, and by whoever sees the field', () => {
+    const equal = roleOf(3, { [T]: { read: when(RICH), ...HIDDEN } });
+    expect(reasons([actor, equal], { read: when(RICH) })).toEqual([]);
+    expect(reasons([actor, equal], { read: when(eq(G, 'more')) })).toHaveLength(2);
+    expect(reasons([actor, target({ read: when(RICH) })], { read: when(RICH) })).toEqual([]);
+    expect(reasons([actor, roleOf(3, { [T]: { read: ALLOW } })], { read: when(RICH) })).toEqual([]);
+  });
+
+  it('through a link that is hidden from the actor it is covered only by the role itself', () => {
+    const own = { fields: { [LINK]: 'hidden' as const } };
+    const via: TypeRule = { read: { allow: true, via: [{ field: LINK }] }, ...own };
+    const both = [roleOf(1, { [T]: { read: ALLOW, ...own } }), roleOf(3, { [T]: via })];
+    const said = covers(both, roleOf(2, { [T]: via }));
+    expect(said).toEqual({
+      ok: false,
+      reasons: [r(`rules.${T}.actions.export`), r(`rules.${T}.read`)],
+    });
+    expect(covers(both, both[1] as RoleDef)).toEqual({ ok: true });
+  });
+
+  it('counts what the store hides as well (`applied`), and asks for it only for a condition', () => {
+    let asked = 0;
+    const applied = (policy: AccessPolicy) => {
+      asked += 1;
+      const entry = policy.types[T];
+      if (entry === undefined) return [];
+      return [{ types: { [T]: { ...entry, hidden: [...entry.hidden, F] } } }];
+    };
+    expect(reasons([actor], { read: ALLOW }, { applied })).toEqual([]);
+    expect(asked).toBe(0);
+    expect(reasons([actor], { read: when(TODO) }, { applied })).toHaveLength(2);
+    expect(asked).toBe(1);
+  });
+
+  it('nor may the write change such a field beneath a condition that stays', () => {
+    const stays = target({ read: when(RICH) });
+    const changed = { fields: new Set([G]), links: new Set<string>() };
+    const both = [r(`rules.${T}.actions.export`), r(`rules.${T}.read`)];
+    expect(coversChangedConditions([actor], stays, changed)).toEqual({ ok: false, reasons: both });
+    const sees = roleOf(3, { [T]: { read: ALLOW } });
+    expect(coversChangedConditions([sees], stays, changed)).toEqual({ ok: true });
+    const other = { fields: new Set([F]), links: new Set<string>() };
+    expect(coversChangedConditions([actor], target({ read: when(TODO) }), other)).toEqual({
+      ok: true,
+    });
   });
 });

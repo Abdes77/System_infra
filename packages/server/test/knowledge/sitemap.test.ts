@@ -5,10 +5,11 @@
 // whatever goes wrong with it, the start page is recorded. Without the feature nobody asks for it.
 import { commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import type { TestReply } from '@erp/egress/testing';
 import type { JobContext } from '@erp/jobs';
 import { pageKey } from '@erp/knowledge';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { type CrawlLink, MAX_SITEMAP_PAGES, pageHash } from '../../src/knowledge/crawl.ts';
 import { type CrawlJobOptions, runKnowledgeCrawl } from '../../src/knowledge/crawl-job.ts';
@@ -30,6 +31,13 @@ import {
   TWIN_HOST,
 } from './site.ts';
 import { inChange, type KnowledgeTenant, knowledgeTenant, rows } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const at = (path: string) => `https://${SITE_HOST}${path}`;
 const reply = (type: string, body: string | Uint8Array): TestReply => ({

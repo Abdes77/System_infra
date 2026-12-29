@@ -5,7 +5,7 @@
 import { getPublished } from '@erp/config/server';
 import { getTenantDb, platformApi, purgeTenantData } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { getUserRoleIds, setUserRoles } from '@erp/permissions/server';
 import { listEntities } from '@erp/records/entities';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -25,6 +25,14 @@ import {
   startSignup,
   unique,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The step the next run is killed at: `<function> before` or `after` it did its work. */
 const kill = vi.hoisted(() => ({ at: null as string | null }));

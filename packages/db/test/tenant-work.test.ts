@@ -24,13 +24,29 @@ import {
 } from '../src/index.ts';
 import { takeTenantWorkPlace } from '../src/tenant-work.ts';
 import {
+  closeConnections,
   createTestTenant,
   newTenantId,
   purgeTenant,
+  restoreProcessEnv,
   setTenantWorkWaitMs,
   withConn,
 } from '../src/testing.ts';
 import { randomRun } from './tenant-work.random.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const WAIT_MS = 150;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -475,9 +491,8 @@ describe('the cap on database work per tenant (§4.1, design 2.9)', () => {
     vi.unstubAllEnvs();
   });
 
-  it('setTenantWorkLimit takes a positive whole max and a boolean enforce only', () => {
+  it('setTenantWorkLimit takes a whole max of 0 or more and a boolean enforce only', () => {
     for (const bad of [
-      { max: 0, enforce: true },
       { max: 1.5, enforce: true },
       { max: -1, enforce: false },
       { max: 2, enforce: 1 },

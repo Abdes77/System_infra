@@ -20,8 +20,8 @@
 //   4. One `askForFacts` turn (`knowledge/model.ts`) on the tenant's route (`routeOf` of the
 //      runtime's features: `eu` with `ai.route_eu`), bounded by the run's signal and by
 //      `CALL_LIMIT_MS`. One `ai_requests` and the turn's tokens as `ai_tokens` are written in a
-//      `finally`, whether the model answered, threw or timed out. A thrown error is thrown again:
-//      the queue retries.
+//      `finally`, whether the model answered, threw or timed out (then the tokens are not known: one
+//      `ai_turns_unmetered`). A thrown error is thrown again: the queue retries.
 //   5. `storeWebsiteFacts` in one change through `ctx.commit` (refused once the run is cut off):
 //      the facts, the page's hash back and its `error_code` cleared.
 // Every write holds the page row first and is refused (`ExtractionSuperseded`) when a newer crawl
@@ -49,6 +49,7 @@ import {
   comparable,
   type ExtractedFact,
   type KnowledgeCategory,
+  MIN_QUOTE_WORDS,
   shortHash,
   slug,
   type VerifiedFacts,
@@ -56,9 +57,10 @@ import {
   withoutPersonal,
 } from '@erp/knowledge';
 import type { AskModelInput, ModelTurn } from '../adapters/model.ts';
-import { askModel } from '../adapters/model.ts';
+import { askModel, usageBefore } from '../adapters/model.ts';
 import { refuseAiCall, writeAiUsage } from '../ai/allowance.ts';
 import { routeOf } from '../ai/route.ts';
+import { AI_TURNS_UNMETERED, cutOff } from '../ai/usage.ts';
 import { type RuntimeReader, runtimeReader } from '../middleware/tenant-state.ts';
 import { defaultUsageWriter, UsageCounters, type UsageWriter } from '../usage.ts';
 import { KnowledgeNotFoundError } from './errors.ts';
@@ -77,6 +79,7 @@ import {
   MAX_KNOWN_SENT,
 } from './model.ts';
 import { auditNarrowed, narrowFileFacts } from './narrow.ts';
+import { siteOf } from './site.ts';
 
 /** The job's name; it takes the events `knowledge.page.changed` of the crawl. */
 export const KNOWLEDGE_EXTRACT_JOB = 'knowledge.extract';
@@ -352,16 +355,40 @@ type KeyedRow = {
   file_page: number | null;
 };
 
+/** The site of an address, the same for a host and its `www.` twin; null when it has none. */
+const siteKey = (url: string | null): string | null =>
+  url === null ? null : (siteOf(url)?.hosts[0] ?? null);
+
+/**
+ * Whether two quotes can be cut from the same statement, compared as whole words: one holds the
+ * other, or one ends with the words the other begins with, at least `MIN_QUOTE_WORDS` of them (as
+ * many as a quote needs to say something).
+ */
+function overlaps(one: string, other: string): boolean {
+  const [a, b] = [comparable(one), comparable(other)];
+  if (` ${a} `.includes(` ${b} `) || ` ${b} `.includes(` ${a} `)) return true;
+  const [left, right] = [a.split(' '), b.split(' ')];
+  for (let n = MIN_QUOTE_WORDS; n < Math.min(left.length, right.length); n += 1) {
+    const meets = (x: string[], y: string[]) => x.slice(-n).join(' ') === y.slice(0, n).join(' ');
+    if (meets(left, right) || meets(right, left)) return true;
+  }
+  return false;
+}
+
 /**
  * The change that stores the checked facts of one page by the source's ranking rules, and gives
  * the page its hash back with no error code:
  * - a fact is not stored when a public fact of an origin that outranks the page's (`RULES`) has the
  *   same category and title (compared loosely), or any other active fact the same content;
- * - nor, from a public page, when its quote is the quote of an internal fact of the same source,
- *   archived or not: it does not come back as a public fact under another key;
- * - a fact of the same source and key that a person edited or archived is left alone;
- * - otherwise the source's fact of that key is updated in place (an internal one stays internal, an
- *   archived one is active again) or a new one is made; new and revived ones within the limits.
+ * - nor, from a public page, when its quote is the quote of an internal fact of the same source or
+ *   the same site, archived or not, or the two share a run of words as `overlaps` tells it: what a
+ *   person marked internal does not come back as a public fact under another key, cut elsewhere
+ *   (F-4540), or from the site added again, which is another source (F-4541);
+ * - a fact of the same source and key that a person edited or archived is left alone, and so is an
+ *   internal one when the page is public (after a tenant restore it can lack `edited_by`);
+ * - otherwise the source's fact of that key is updated in place (an internal one, which only a page
+ *   of an internal file reaches, stays internal; an archived one is active again) or a new one is
+ *   made; new and revived ones within the limits.
  * A page of an internal file first makes the file's facts internal; a new fact that begins internal
  * and an update that makes another one internal write the audit row a tenant restore reads
  * (restore.ts), as narrow.ts does.
@@ -429,17 +456,20 @@ export function storeWebsiteFacts(
           [tx.tenantId, page.sourceId, keys],
         );
         const byKey = new Map(existing.map((r) => [r.key, r]));
-        const internal = await tx.query<{ quote: string }>(
-          `select quote from tenant.knowledge_items
-            where tenant_id = $1::uuid and source_id = $2::uuid and audience <> 'public'
-              and quote is not null`,
-          [tx.tenantId, page.sourceId],
+        const site = siteKey(pageUrl);
+        const internal = (
+          await tx.query<{ source_id: string | null; page_url: string | null; quote: string }>(
+            `select source_id::text, page_url, quote from tenant.knowledge_items
+              where tenant_id = $1::uuid and audience <> 'public' and quote is not null`,
+            [tx.tenantId],
+          )
+        ).filter(
+          (r) => r.source_id === page.sourceId || (site !== null && siteKey(r.page_url) === site),
         );
-        const internalQuotes = new Set(internal.map((r) => comparable(r.quote)));
         const handled = new Set<string>();
 
         for (const fact of facts) {
-          if (page.audience === 'public' && internalQuotes.has(comparable(fact.quote))) {
+          if (page.audience === 'public' && internal.some((r) => overlaps(r.quote, fact.quote))) {
             counts.kept += 1;
             continue;
           }
@@ -447,8 +477,13 @@ export function storeWebsiteFacts(
           if (handled.has(key)) continue;
           handled.add(key);
           const current = byKey.get(key);
-          // A person's version stays as the person left it.
-          if (current !== undefined && current.edited_by !== null) {
+          // A person's version stays as the person left it, and an internal fact of a website as it
+          // is. A file writes to its own internal facts, which stay internal whatever the page says.
+          if (
+            current !== undefined &&
+            (current.edited_by !== null ||
+              (page.origin !== 'file' && current.audience !== 'public'))
+          ) {
             counts.kept += 1;
             continue;
           }
@@ -478,8 +513,8 @@ export function storeWebsiteFacts(
               counts.unchanged += 1;
               continue;
             }
-            // `edited_by is null` again in the update: a person's edit or archive that committed
-            // after the read above is re-checked on the row's newest version and kept (F-34).
+            // Both conditions again in the update: a person's edit or archive that committed after
+            // the read above is re-checked on the row's newest version and kept (F-34).
             const updated = await tx.query<{ id: string }>(
               `update tenant.knowledge_items
                   set title = $3, content = $4, quote = $5, page_url = $6, updated_by = $7::uuid,
@@ -487,6 +522,7 @@ export function storeWebsiteFacts(
                       audience = case when audience = 'internal' then audience else $9 end,
                       archived_at = null, version = version + 1, updated_at = now()
                 where tenant_id = $1::uuid and id = $2::uuid and edited_by is null
+                  and (audience = 'public' or $8 = 'file')
                 returning id::text`,
               [
                 tx.tenantId,
@@ -586,13 +622,19 @@ function commitOf(ctx: JobContext) {
   };
 }
 
+/** The run stopped waiting for the model call. */
+class CallCutOff extends Error {
+  /** The name `cutOff` of ../ai/usage.ts reads, as of the adapter's own aborts. */
+  override readonly name = 'AbortError';
+}
+
 /** `work`, given up when the run's signal aborts or after `ms`; the call may go on unread. */
 function bounded<T>(work: Promise<T>, signal: AbortSignal, ms: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const onAbort = () => {
       cleanup();
-      reject(new Error('knowledge.extract: run cut off during the model call'));
+      reject(new CallCutOff('knowledge.extract: run cut off during the model call'));
     };
     function cleanup() {
       clearTimeout(timer);
@@ -605,7 +647,7 @@ function bounded<T>(work: Promise<T>, signal: AbortSignal, ms: number): Promise<
     }
     timer = setTimeout(() => {
       cleanup();
-      reject(new Error('knowledge.extract: the model call took too long'));
+      reject(new CallCutOff('knowledge.extract: the model call took too long'));
     }, ms);
     signal.addEventListener('abort', onAbort, { once: true });
     work.then(
@@ -656,7 +698,13 @@ export async function runKnowledgeExtract(ctx: JobContext): Promise<JobResult> {
     const at = new Date();
     const counters = new UsageCounters();
     const { tenantId } = ctx;
-    const spent = await refuseAiCall({ tenantId, limits: state.limits, at, counters });
+    const spent = await refuseAiCall({
+      tenantId,
+      limits: state.limits,
+      billing: state.billing,
+      at,
+      counters,
+    });
     if (spent) {
       const code = spent.period === 'month' ? EXTRACT_AI_MONTH_LIMIT : EXTRACT_AI_LIMIT;
       await commit(markPage(ctx, page, code, seen));
@@ -682,6 +730,12 @@ export async function runKnowledgeExtract(ctx: JobContext): Promise<JobResult> {
         CALL_LIMIT_MS,
       );
       if (answer.tokens > 0) counters.add('ai_tokens', answer.tokens);
+    } catch (error) {
+      // A declined first ask whose fallback failed was still paid.
+      const known = usageBefore(error);
+      if (known) counters.add('ai_tokens', known.input + known.output);
+      if (cutOff(error)) counters.add(AI_TURNS_UNMETERED, 1);
+      throw error;
     } finally {
       await writeAiUsage(extractHooks.usage ?? defaultUsageWriter, tenantId, counters, at);
     }

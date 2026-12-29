@@ -2,6 +2,7 @@
 // Q41.1019: what the fixtures of `createAd` do not show: every sign that is escaped, every label, the
 // edges of the landing page, and every input that must be refused.
 import { describe, expect, it } from 'vitest';
+import { webAddress } from '../src/ads.ts';
 import { WIRE_NOTES, wire } from '../src/index.ts';
 import type { CreateAdInput, WireContext, WireResponse } from '../src/wire.ts';
 import { BASE_CONTEXT, buildFixture, fixtureFile } from './fixtures.ts';
@@ -78,6 +79,20 @@ describe('the post', () => {
     'https://example.com:8443/größe?erp=ef56',
   ])('sends the landing page unchanged, %s', (finalUrl) => {
     expect(postOf({ finalUrl }).contentLandingPage).toBe(finalUrl);
+  });
+
+  it('takes a landing page whose host has an umlaut however often addresses were checked', () => {
+    // `URL.canParse` of Node 22 answers false for it from about the 4,300th call of a process on.
+    let refused = 0;
+    for (let n = 0; n < 20_000; n++) {
+      try {
+        webAddress('https://münchen.example/?erp=ef56', 'the landing page');
+      } catch {
+        refused++;
+      }
+    }
+    expect(refused).toBe(0);
+    expect(() => webAddress('https://[', 'the landing page')).toThrow(TypeError);
   });
 });
 

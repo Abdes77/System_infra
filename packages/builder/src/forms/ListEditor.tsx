@@ -1,5 +1,6 @@
 // A list of items with add, remove and reorder. The editor of one item is the caller's.
 import { useTranslation } from '@erp/i18n';
+import { cn } from '@erp/ui';
 import type { ReactNode } from 'react';
 import { Group, SmallButton } from './parts.tsx';
 
@@ -13,6 +14,8 @@ export interface ListEditorProps<T> {
   min?: number;
   max?: number;
   errors?: readonly string[];
+  /** The buttons go under an item that has too little room beside them (a phone). */
+  wrap?: boolean;
 }
 
 export function ListEditor<T>({
@@ -24,6 +27,7 @@ export function ListEditor<T>({
   min = 0,
   max = Number.POSITIVE_INFINITY,
   errors = [],
+  wrap = false,
 }: ListEditorProps<T>) {
   const { t } = useTranslation('builder');
   const move = (from: number, to: number) => {
@@ -37,8 +41,12 @@ export function ListEditor<T>({
       <ol data-slot="settings-list" className="flex flex-col gap-2">
         {items.map((item, i) => (
           // The position is the identity of an item: items have no id of their own.
-          <li key={i} data-slot="settings-list-item" className="flex items-start gap-2">
-            <div className="min-w-0 flex-1">
+          <li
+            key={i}
+            data-slot="settings-list-item"
+            className={cn('flex items-start gap-2', wrap && 'flex-wrap')}
+          >
+            <div className="min-w-0 flex-1" style={wrap ? { flexBasis: '16rem' } : undefined}>
               {renderItem(item, i, (v) => onChange(items.map((x, j) => (j === i ? v : x))))}
             </div>
             <div className="flex shrink-0 gap-1">

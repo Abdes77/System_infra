@@ -7,6 +7,7 @@
 import { monitorEventLoopDelay } from 'node:perf_hooks';
 import { commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import type { TestReply } from '@erp/egress/testing';
 import type { JobContext } from '@erp/jobs';
 import { extractPage, MAX_BRAND_CSS } from '@erp/knowledge';
@@ -34,6 +35,13 @@ import {
   TWIN_HOST,
 } from './site.ts';
 import { asMigrator, inChange, type KnowledgeTenant, knowledgeTenant, rows } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 type BrandModule = typeof Brand;
 /** Stands in for a function of brand.ts while it is set; else the function itself runs. */

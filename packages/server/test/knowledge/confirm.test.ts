@@ -6,8 +6,9 @@
 import { readFileSync } from 'node:fs';
 import { commitChange, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { runKnowledgeCrawl } from '../../src/knowledge/crawl-job.ts';
 import { KnowledgeNotFoundError } from '../../src/knowledge/errors.ts';
@@ -23,6 +24,14 @@ import { grantFeatures } from '../inbox/support.ts';
 import { answer, crmWorkspace, type Workspace } from '../procedures/support.ts';
 import { type FixtureSite, SITE_HOST, SITE_URL, startSite } from './site.ts';
 import { asMigrator, inChange, type KnowledgeTenant, knowledgeTenant, unique } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const NOT_CONFIRMED = [{ path: 'own', code: 'knowledge_confirm_own' }];
 const PROFILE = 'knowledge.profile';

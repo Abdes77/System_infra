@@ -6,9 +6,10 @@
 import { createHash } from 'node:crypto';
 import { commitChange, type Json, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { type JobContext, type JobResult, jobByName } from '@erp/jobs';
 import { closeJobsHarness, runJobsUntilIdle } from '@erp/jobs/testing';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { AskModelInput, ModelTurn } from '../../src/adapters/model.ts';
 import { registerServerJobs } from '../../src/jobs/index.ts';
 import {
@@ -19,7 +20,7 @@ import {
 } from '../../src/knowledge/extract.ts';
 import { archiveItem, createItem, lockActiveItems, updateItem } from '../../src/knowledge/items.ts';
 import { narrowFileFacts } from '../../src/knowledge/narrow.ts';
-import { keepStricterAfterRestore, readKnowledgeInForce } from '../../src/knowledge/restore.ts';
+import { keepStricterAfterRestore, knowledgeInForce } from '../../src/knowledge/restore.ts';
 import type { AiSends } from '../../src/knowledge/settings.ts';
 import { runtimeReader } from '../../src/middleware/tenant-state.ts';
 import {
@@ -31,6 +32,13 @@ import {
   knowledgeTenant,
   rows,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const FILLER = 'Summit Roofing has served the west side of Denver for decades. '.repeat(4);
 const QUOTES = [
@@ -1000,7 +1008,7 @@ describe('a tenant restore to a point before the file became internal', () => {
    */
   async function restore(t: KnowledgeTenant, snapshot: Fact[]): Promise<void> {
     await inChange(t.db, async (tx) => {
-      const inForce = await readKnowledgeInForce(tx);
+      const inForce = await knowledgeInForce(tx);
       for (const f of snapshot) {
         await tx.query(
           `update tenant.knowledge_items set audience = $3, version = $4
@@ -1016,7 +1024,7 @@ describe('a tenant restore to a point before the file became internal', () => {
   /** A restore as the swap does it: every fact is deleted and those of the snapshot are inserted. */
   async function replaceFacts(t: KnowledgeTenant, snapshot: Fact[]): Promise<void> {
     await inChange(t.db, async (tx) => {
-      const inForce = await readKnowledgeInForce(tx);
+      const inForce = await knowledgeInForce(tx);
       await tx.query('delete from tenant.knowledge_items where tenant_id = $1::uuid', [
         tx.tenantId,
       ]);
