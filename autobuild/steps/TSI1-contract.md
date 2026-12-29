@@ -115,8 +115,9 @@ export const AUTOMATION_DEFINITIONS: readonly AutomationDef[];                  
 
 // with-version.ts (S06)
 export async function withVersion<T>(input: { tenantId: string; key: string; unit: string; signal: AbortSignal }, run: (v: PickedVersion) => Promise<T>): Promise<T>;
-/** Thrown by an automation that wrote nothing because this version failed (`code`): withVersion records the failed unit in a transaction of its own and throws it on. */
-export class VersionFailure extends Error { constructor(readonly code: string) }
+/** Thrown by an automation that wrote nothing because this version failed (`code`): withVersion records the failed unit in a transaction of its own and throws it on.
+ *  `code` is one of the constants the automation `key` names in `failureCodes` of its definition (`AutomationDef`, optional: different codes `^[a-z][a-z_]{0,39}$`); anything else becomes 'error'. */
+export class VersionFailure extends Error { readonly code: string; constructor(key: string, code: string) }
 export const automationHooks: { platform: Pick<PlatformApi, 'automation_state' | 'automation_content' | 'automation_totals_put'> | null; runtime: RuntimeReader | null; now: (() => number) | null };
 export function resetAutomationMemoryForTests(): void;
 // note.ts (S06)

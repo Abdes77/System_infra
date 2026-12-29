@@ -74,8 +74,21 @@ const remove = (tenantIds: string[]) =>
     await c.query('delete from platform.automation_totals where tenant_id = any($1::uuid[])', [
       tenantIds,
     ]);
+    await c.query('delete from platform.tenant_billing where tenant_id = any($1::uuid[])', [
+      tenantIds,
+    ]);
     await c.query('delete from platform.tenants where id = any($1::uuid[])', [tenantIds]);
   });
+/** Since how many days these tenants have not paid; null: they have. */
+const unpaid = (tenantIds: string[], days: number | null) =>
+  withConn('migrator', 'platform', (c) =>
+    c.query(
+      `insert into platform.tenant_billing (tenant_id, past_due_since)
+       select t, now() - $2::int * interval '1 day' from unnest($1::uuid[]) t
+       on conflict (tenant_id) do update set past_due_since = excluded.past_due_since`,
+      [tenantIds, days],
+    ),
+  );
 
 /** Passes of one cursor for these tenants, and what was sent. */
 function pass(tenantIds: string[], deps: QueueResultsDeps = {}) {
@@ -170,6 +183,54 @@ describe('the hourly pass', () => {
     expect((await tick(120, () => 0)).queued).toBe(0);
     expect((await tick(121)).queued).toBe(1);
     expect(ids()).toEqual(tenants);
+  });
+
+  it('leaves out a tenant whose account is not open, as the queue does, and finds it once it is', async () => {
+    const tenants = [];
+    for (let i = 0; i < 4; i++) tenants.push((await createTestTenant()).tenantId);
+    const [paying, late, restricted, shut] = tenants as [string, string, string, string];
+    await addTotals(tenants);
+    await unpaid([late], 3);
+    await unpaid([restricted], 20);
+    await unpaid([shut], 40);
+    const { ids, tick } = pass(tenants);
+    expect(await tick(0)).toEqual({ queued: 2, failed: 0 });
+    expect(ids().sort()).toEqual([paying, late].sort());
+    expect((await tick(HOUR)).queued).toBe(2);
+    await unpaid([restricted, shut], null);
+    expect((await tick(2 * HOUR)).queued).toBe(4);
+    expect(ids().slice(4).sort()).toEqual([...tenants].sort());
+  });
+
+  it('gives the page to the tenants behind those that are left out', async () => {
+    const tenants = await manyTenants(402);
+    try {
+      await addTotals(tenants);
+      await unpaid(tenants.slice(0, 201), 40);
+      const { ids, tick } = pass(tenants);
+      expect((await tick(0)).queued).toBe(200);
+      expect((await tick(60)).queued).toBe(1);
+      expect((await tick(120)).queued).toBe(0);
+      expect(ids()).toEqual(tenants.slice(201));
+    } finally {
+      await remove(tenants);
+    }
+  });
+
+  it('gets on when the time runs out among those that are left out', async () => {
+    const tenants = [];
+    for (let i = 0; i < 3; i++) tenants.push((await createTestTenant()).tenantId);
+    tenants.sort();
+    await addTotals(tenants);
+    await unpaid(tenants.slice(0, 2), 40);
+    const { ids, tick } = pass(tenants);
+    const left = [1, 0];
+    expect((await tick(0, () => left.shift() ?? 0)).queued).toBe(0);
+    const short = [1, 0];
+    expect((await tick(60, () => short.shift() ?? 0)).queued).toBe(0);
+    const last = [1, 0];
+    expect((await tick(120, () => last.shift() ?? 0)).queued).toBe(1);
+    expect(ids()).toEqual(tenants.slice(2));
   });
 
   it('sends a page again whose process died before it moved the position', async () => {

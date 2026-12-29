@@ -112,16 +112,21 @@ function checkPart(part: PartDef, value: unknown, tools: readonly string[]): Che
 
 /** Of each content `checkContent` made: the very definition that judged it. */
 const judgedBy = new WeakMap<object, AutomationDef>();
-/** Definitions seen to be fixed; what is frozen stays so. */
-const fixedDefs = new WeakSet<AutomationDef>();
+interface Rules {
+  parts: readonly PartDef[];
+  tools: readonly string[];
+}
+/** The rules of each definition seen to be fixed, as `ownCopy` made them; what is frozen stays so. */
+const fixedDefs = new WeakMap<AutomationDef, Rules>();
 
 /** Frozen all the way down: plain values only, nothing inherited, no getter, no iterator of its own. */
 function isFixed(value: unknown): boolean {
   if (typeof value === 'function') return false;
   if (typeof value !== 'object' || value === null) return true;
+  // Asked first: only of what is frozen can a proxy give no other answer than the true one.
+  if (!Object.isFrozen(value)) return false;
   const kind = Object.getPrototypeOf(value);
   return (
-    Object.isFrozen(value) &&
     (kind === Object.prototype || kind === Array.prototype) &&
     Object.getOwnPropertySymbols(value).length === 0 &&
     Object.values(Object.getOwnPropertyDescriptors(value)).every(
@@ -130,22 +135,45 @@ function isFixed(value: unknown): boolean {
   );
 }
 
-/** Whether the rules `checkContent` reads in `def` can never change, as `defineAutomation` leaves them. */
-function hasFixedRules(def: AutomationDef): boolean {
-  if (fixedDefs.has(def)) return true;
+/**
+ * A copy, all the way down, of the data a fixed value holds itself. A member that it inherits, or
+ * that a proxy answers without holding it, is not in the copy; an object in it has no prototype.
+ */
+function ownCopy(value: unknown): unknown {
+  if (typeof value !== 'object' || value === null) return value;
+  const own = (name: PropertyKey) => ownCopy(Object.getOwnPropertyDescriptor(value, name)?.value);
+  if (Array.isArray(value)) {
+    return Array.from({ length: own('length') as number }, (_, at) => own(at));
+  }
+  const copy: Record<string, unknown> = Object.create(null);
+  for (const name of Object.getOwnPropertyNames(value)) copy[name] = own(name);
+  return copy;
+}
+
+/**
+ * The rules `checkContent` reads in `def` when they can never change, as `defineAutomation` leaves
+ * them; else null. They are read from the definition's own data only.
+ */
+function fixedRules(def: AutomationDef): Rules | null {
+  const known = fixedDefs.get(def);
+  if (known !== undefined) return known;
   try {
-    const { parts, toolNames } = Object.getOwnPropertyDescriptors(def);
-    const fixed =
-      Object.isFrozen(def) &&
-      Object.getPrototypeOf(def) === Object.prototype &&
-      [parts, toolNames].every(
-        (member) => member === undefined || ('value' in member && isFixed(member.value)),
-      );
-    if (fixed) fixedDefs.add(def);
-    return fixed;
+    if (!Object.isFrozen(def) || Object.getPrototypeOf(def) !== Object.prototype) return null;
+    const parts = Object.getOwnPropertyDescriptor(def, 'parts');
+    const toolNames = Object.getOwnPropertyDescriptor(def, 'toolNames');
+    if (parts === undefined || !Array.isArray(parts.value)) return null;
+    for (const member of [parts, toolNames]) {
+      if (member !== undefined && !('value' in member && isFixed(member.value))) return null;
+    }
+    const rules: Rules = {
+      parts: ownCopy(parts.value) as PartDef[],
+      tools: (ownCopy(toolNames?.value) as string[] | undefined) ?? [],
+    };
+    fixedDefs.set(def, rules);
+    return rules;
   } catch {
     // A circle, or a proxy that does not let itself be looked at.
-    return false;
+    return null;
   }
 }
 
@@ -164,7 +192,7 @@ export function checkContent(
 ): { ok: true; content: Content } | { ok: false; problems: ContentProblem[] } {
   const refused = (problems: ContentProblem[]) => ({ ok: false as const, problems });
   // Asked before the content is read: a getter in it could change the rules and freeze them then.
-  const fixedRules = hasFixedRules(def);
+  const rules = fixedRules(def);
   // Every own member, read once. No prototype, so `__proto__` is a member like any other.
   const members: Record<string, unknown> = Object.create(null);
   const names = new Set<string>();
@@ -188,8 +216,9 @@ export function checkContent(
 
   const problems: ContentProblem[] = [];
   const out: Record<string, PartValue> = {};
-  const tools = def.toolNames ?? [];
-  for (const part of def.parts) {
+  const tools = rules?.tools ?? def.toolNames ?? [];
+  const parts = rules?.parts ?? def.parts;
+  for (const part of parts) {
     if (!names.has(part.key)) {
       problems.push({ part: part.key, code: 'missing_part' });
       continue;
@@ -209,7 +238,7 @@ export function checkContent(
       Object.defineProperty(out, part.key, { value: checked.value, enumerable: true });
     }
   }
-  const declared = new Set(def.parts.map((part) => part.key));
+  const declared = new Set(parts.map((part) => part.key));
   for (const name of [...names].filter((n) => !declared.has(n)).sort()) {
     problems.push({ part: name, code: 'unknown_part' });
   }
@@ -218,7 +247,7 @@ export function checkContent(
   if (problems.length > 0) return refused(problems);
   const accepted: Content = Object.freeze(out);
   // A definition that can still change may refuse tomorrow what it accepts today.
-  if (fixedRules) judgedBy.set(accepted, def);
+  if (rules !== null) judgedBy.set(accepted, def);
   return { ok: true, content: accepted };
 }
 

@@ -23,7 +23,6 @@ import {
   readContents,
   readState,
   rememberedState,
-  safeCode,
   timeLimit,
 } from './memory.ts';
 import { NO_TRIAL, orLogged, type UnitCounts, type UnitTarget, writeUnit } from './note.ts';
@@ -40,15 +39,20 @@ const SETTLE_MS = 4_000;
 const STORE_TRIES = 3;
 const TRIALS_FEATURE = 'automations.trials';
 
+/** `code` when the automation `key` names it in its `failureCodes`, else 'error'. */
+const failureCode = (key: string, code: string): string =>
+  automationByKey(key)?.def.failureCodes?.includes(code) ? code : 'error';
+
 /**
  * Thrown by an automation that wrote nothing because this version failed (`code`): `withVersion`
  * records the failed unit in a transaction of its own and throws it on. The code goes into the
- * audit entry and the message, so anything else than a code becomes 'error' (`safeCode`).
+ * audit entry and the message, so it is one of the `failureCodes` of the automation `key`; anything
+ * else may be a value of the tenant and becomes 'error'.
  */
 export class VersionFailure extends Error {
   readonly code: string;
-  constructor(code: string) {
-    const safe = safeCode(code);
+  constructor(key: string, code: string) {
+    const safe = failureCode(key, code);
     super(`the version failed: ${safe}`);
     this.name = 'VersionFailure';
     this.code = safe;
@@ -201,7 +205,7 @@ class UnitRun {
       return;
     }
     // Checked here too: the field of an error can be set after it was made.
-    const code = failure === null ? this.#code : safeCode(failure.code);
+    const code = failure === null ? this.#code : failureCode(key, failure.code);
     const change: Change<string> = {
       actor: { userId: null, staffId: null, requestId: `automation:${this.#id}` },
       action: 'automations.unit.failed',

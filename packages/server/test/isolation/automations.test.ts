@@ -1097,10 +1097,10 @@ describe("K1 automations: the staff's side", () => {
         throw Object.assign(new Error(text), { code: text });
       });
       // Handed to the constructor, and set on an error that was made with a good code.
-      expect(new VersionFailure(text).message).toBe('the version failed: error');
+      expect(new VersionFailure(key, text).message).toBe('the version failed: error');
       for (const failure of [
-        new VersionFailure(text),
-        Object.assign(new VersionFailure('fine'), { code: text }),
+        new VersionFailure(key, text),
+        Object.assign(new VersionFailure(key, 'answer_not_readable'), { code: text }),
       ]) {
         await expect(runUnit(key, a.tenantId, () => Promise.reject(failure))).rejects.toBe(failure);
       }
@@ -1115,8 +1115,39 @@ describe("K1 automations: the staff's side", () => {
       expect(failed[0]).toContain('"code":"error"');
     }
     expect(lines.filter((l) => smuggled.some((text) => l.includes(text)))).toEqual([]);
-    // A code stays one.
-    expect(new VersionFailure('answer_not_readable').code).toBe('answer_not_readable');
+    // A code the automation names stays one.
+    const { key } = await planted();
+    expect(new VersionFailure(key, 'answer_not_readable').code).toBe('answer_not_readable');
+  });
+
+  it('TSI1 attack 7: only a code the automation names is the code of a failure, whatever its form', async () => {
+    const page = await plantPage(b);
+    const { key } = await planted();
+    const values = [
+      b.mark,
+      b.tenantId.replaceAll('-', ''),
+      page.sourceId.replaceAll('-', ''),
+      sha256(page.url),
+      '5550100',
+      'unnamed_code',
+    ];
+    for (const value of values) {
+      const made = new VersionFailure(key, value);
+      expect(made).toMatchObject({ code: 'error', message: 'the version failed: error' });
+      const set = Object.assign(new VersionFailure(key, 'answer_not_readable'), { code: value });
+      for (const failure of [made, set]) {
+        await expect(runUnit(key, a.tenantId, () => Promise.reject(failure))).rejects.toBe(failure);
+      }
+    }
+    const records = (await ownRecords(a.tenantId)).filter((r) => r.object_id === key);
+    const detail = { number: 2, code: 'error', touches: 0, mosts: 0 };
+    expect(records.map((r) => r.detail)).toEqual(values.flatMap(() => [detail, detail]));
+    // A named one is recorded; an automation this process does not have names none.
+    const named = new VersionFailure(key, 'answer_not_readable');
+    await expect(runUnit(key, a.tenantId, () => Promise.reject(named))).rejects.toBe(named);
+    const all = (await ownRecords(a.tenantId)).filter((r) => r.object_id === key);
+    expect(all.at(-1)?.detail).toEqual({ ...detail, code: 'answer_not_readable' });
+    expect(new VersionFailure('not.registered', 'answer_not_readable').code).toBe('error');
   });
 
   it('TSI1 attack 7: log lines, audit entries and events hold no page text, no fact and no id of another tenant', async () => {
@@ -1172,13 +1203,13 @@ describe("K1 automations: the staff's side", () => {
       await quiet(extract(t, pageOf(other).payload as Json));
       await quiet(extract(t, { ...pageOf(other).payload, sourceId: pageOf(t).sourceId } as Json));
       // A version that failed with a text for a code, a touch, and an error with a loud text.
-      expect(new VersionFailure(secret(t))).toMatchObject({
+      expect(new VersionFailure(key, secret(t))).toMatchObject({
         code: 'error',
         message: 'the version failed: error',
       });
       const unit = pageOf(other).unit;
       await quiet(
-        runUnit(key, t.tenantId, () => Promise.reject(new VersionFailure(secret(t))), unit),
+        runUnit(key, t.tenantId, () => Promise.reject(new VersionFailure(key, secret(t))), unit),
       );
       await quiet(
         runUnit(key, t.tenantId, async (v) => {

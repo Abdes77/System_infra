@@ -317,6 +317,86 @@ describe('the definition a content was judged by', () => {
     expect(run(by, content)).toEqual(refused(by));
   });
 
+  /** The verdict while the rule `on` is answered, then a run once it is not. */
+  function afterTheRule(by: AutomationDef, content: Content, rule: { on: boolean }) {
+    rule.on = true;
+    const checked = checkContent(by, content);
+    rule.on = false;
+    return run(by, checked.ok ? checked.content : content);
+  }
+
+  it('is judged by the rules it holds: one that a proxy answered is gone in the next run', () => {
+    const rule = { on: false };
+    const answering = <T extends object>(target: T, name: string, on: unknown, off?: unknown): T =>
+      new Proxy(Object.freeze(target), {
+        get: (from, key) =>
+          key === name && (rule.on || off !== undefined)
+            ? rule.on
+              ? on
+              : off
+            : Reflect.get(from, key),
+      });
+    const withPart = (key: string, change: (part: PartDef) => PartDef): AutomationDef =>
+      Object.freeze({
+        ...def,
+        parts: Object.freeze(def.parts.map((part) => (part.key === key ? change(part) : part))),
+      });
+    const strict = withPart('tone', (p) => Object.freeze({ ...p, of: Object.freeze(['kind']) }));
+    const { parts: _parts, ...noParts } = def;
+    const { toolNames: _tools, ...noTools } = def;
+    const cases: Record<string, readonly [AutomationDef, Content]> = {
+      'the parts': [
+        answering(noParts as AutomationDef, 'parts', def.parts, strict.parts) as AutomationDef,
+        GOOD,
+      ],
+      'the tools': [
+        answering(noTools as AutomationDef, 'toolNames', ['made_up_tool']),
+        { ...GOOD, prompt: 'Use made_up_tool.' },
+      ],
+      'a member of a part': [
+        withPart('prompt', (part) => {
+          const { placeholders: _names, ...rest } = part as PartDef & { placeholders?: unknown };
+          return answering(rest as PartDef, 'placeholders', ['company']);
+        }),
+        GOOD,
+      ],
+      'how a list is asked': [
+        withPart('tone', (part) =>
+          Object.freeze({ ...part, of: answering(['kind'], 'includes', () => true) } as PartDef),
+        ),
+        GOOD,
+      ],
+    };
+    for (const [name, [by, content]] of Object.entries(cases)) {
+      expect(afterTheRule(by, content, rule), name).toEqual(refused(by));
+    }
+  });
+
+  it('is judged by the rules it holds: one that it inherits is gone in the next run', () => {
+    const { toolNames: _tools, ...noTools } = def;
+    const parts = def.parts.map((part) => {
+      const { placeholders: _names, ...rest } = part as PartDef & { placeholders?: unknown };
+      return Object.freeze(rest);
+    });
+    const by = Object.freeze({ ...noTools, parts: Object.freeze(parts) }) as AutomationDef;
+    for (const [name, value, content] of [
+      ['placeholders', ['company'], GOOD],
+      ['toolNames', ['made_up_tool'], { ...GOOD, prompt: 'Use made_up_tool.' }],
+    ] as const) {
+      const rule = {
+        set on(on: boolean) {
+          if (on) Object.defineProperty(Object.prototype, name, { value, configurable: true });
+          else Reflect.deleteProperty(Object.prototype, name);
+        },
+      };
+      try {
+        expect(afterTheRule(by, content, rule), name).toEqual(refused(by));
+      } finally {
+        rule.on = false;
+      }
+    }
+  });
+
   it('is not trusted when it was changed and frozen while it judged', () => {
     const parts = [...def.parts];
     const by = { ...def, parts };

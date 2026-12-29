@@ -38,8 +38,11 @@ const clock = (): number => (automationHooks.now ? automationHooks.now() : perfo
 
 /** Without `-` and `.`, so that neither an id nor the name of a website has the form of a code. */
 const CODE = /^[A-Za-z0-9_]{1,64}$/;
-/** `code` when it has the form of one, else 'error': what is no code may be a text of a tenant. */
-export const safeCode = (code: unknown): string =>
+/**
+ * For a log line: `code` when it has the form of one, else 'error', because what is no code may be a
+ * text of a tenant. The code of a `VersionFailure` has to be named by its automation instead.
+ */
+const safeCode = (code: unknown): string =>
   typeof code === 'string' && CODE.test(code) ? code : 'error';
 
 /** A failure of this part by its code; it is logged, never thrown at an automation. */

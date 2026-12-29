@@ -1,7 +1,9 @@
 // The hourly pass of the results job (track TSI1, docs/design/part-44.md sections 5.5 and 10): the
 // fleet tick queues `automations.results` for the tenants whose totals say that a counted unit of a
 // trial is due. The daily schedule of the job does the others. At most 200 tenants a minute, in
-// order of their ids; a pass begins an hour after the one before began.
+// order of their ids; a pass begins an hour after the one before began. A tenant whose account is not
+// open is left out, as the job would only be dropped (`account: 'drops'`), and takes no place of
+// the 200. Its totals stay due, so the first pass after it opens again finds it.
 //
 // The cursor `<prefix>.automations.results` holds the pass, the last tenant queued, and when the
 // last page was claimed. A page is claimed before it is sent and the position moves after it, so a
@@ -11,8 +13,9 @@
 // The jobs are the client worker's, whose lane of a dedicated database may sleep, and `send` is no
 // write that touches: so each database that got one is touched (`touchDatabase`, which does nothing
 // for a shared one). Without it the job would lie there for up to an hour.
-import { authDb, touchDatabase } from '@erp/db';
+import { type AuthDb, authDb, type BillingStageName, touchDatabase } from '@erp/db';
 import { dispatchConfigured, type Queue, type QueueJobData } from '@erp/db/queue';
+import { accountOpen } from '@erp/jobs';
 import { AUTOMATIONS_RESULTS_JOB } from '@erp/server';
 import { fleetErrorCode } from '../fleet/budget.ts';
 import { type CursorDbOption, updateCursor } from '../fleet/cursors.ts';
@@ -66,6 +69,33 @@ function nextPage(old: PassState | null, now: Date): PassState | null {
   return { start: at, after: null, done: false, at };
 }
 
+interface DueTenant extends Record<string, unknown> {
+  id: string;
+  database_id: string;
+  status: 'active';
+  stage: BillingStageName;
+}
+/** The next tenants with a due unit after `after`, whatever the state of their accounts. */
+const dueTenants = (
+  db: Pick<AuthDb, 'query'>,
+  { now, tenantIds }: Pick<FleetContext, 'now' | 'tenantIds'>,
+  after: string | null,
+) =>
+  db.query<DueTenant>(
+    `select n.id::text as id, n.database_id, n.status, b.stage
+       from (select n.id, n.database_id, n.status
+               from platform.tenants n
+              where n.status = 'active' and ($2::uuid is null or n.id > $2::uuid)
+                and ($3::uuid[] is null or n.id = any($3::uuid[]))
+                and n.id in (select t.tenant_id from platform.automation_totals t
+                              where t.due_at < $1::text::timestamptz and t.counted > 0
+                                and t.trial_id <> '00000000-0000-0000-0000-000000000000')
+              order by n.id limit $4::int) n
+      cross join lateral platform_api.billing_state(n.id) b
+      order by n.id`,
+    [now.toISOString(), after, tenantIds ? [...tenantIds] : null, RESULTS_PAGE],
+  );
+
 /**
  * Queues the next page when one is due, as long as `left` says that there is time. A tenant whose
  * queue cannot be reached is counted and passed over: it has the next pass and the daily run.
@@ -81,30 +111,14 @@ export async function queueResults(
   const claim = await updateCursor(name, (old) => nextPage(stateOf(old), ctx.now), deps);
   if (!claim) return counts;
   const { value: page } = claim;
-  const tenants = await (deps.db ?? authDb('admin')).query<{ id: string; database_id: string }>(
-    `select n.id::text as id, n.database_id
-       from platform.tenants n
-      where n.status = 'active' and ($2::uuid is null or n.id > $2::uuid)
-        and ($3::uuid[] is null or n.id = any($3::uuid[]))
-        and n.id in (select t.tenant_id from platform.automation_totals t
-                      where t.due_at < $1::text::timestamptz and t.counted > 0
-                        and t.trial_id <> '00000000-0000-0000-0000-000000000000')
-      order by n.id limit $4::int`,
-    [ctx.now.toISOString(), page.after, ctx.tenantIds ? [...ctx.tenantIds] : null, RESULTS_PAGE],
-  );
+  const db = deps.db ?? authDb('admin');
   const queueOf = deps.queueOf ?? jobsQueueOf;
   const unreachable = new Set<string>();
   const reached = new Set<string>();
-  let { after } = page;
-  let sent = 0;
-  for (const { id: tenantId, database_id: databaseId } of tenants) {
-    // The first one always goes, so that every claim gets on.
-    if (sent > 0 && left() <= 0) break;
-    sent += 1;
-    after = tenantId;
+  const send = async (tenantId: string, databaseId: string): Promise<void> => {
     if (unreachable.has(databaseId)) {
       counts.failed += 1;
-      continue;
+      return;
     }
     const data: QueueJobData = { v: 1, job: AUTOMATIONS_RESULTS_JOB, tenantId, ref: null, n: 0 };
     try {
@@ -116,10 +130,30 @@ export async function queueResults(
       unreachable.add(databaseId);
       console.error(`automations.results: not queued ${fleetErrorCode(error)}`);
     }
+  };
+  let { after } = page;
+  let sent = 0;
+  let done = false;
+  // The first tenant is always done, so that every claim gets on.
+  let first = true;
+  const goesOn = () => first || (sent < RESULTS_PAGE && left() > 0);
+  while (!done && goesOn()) {
+    const tenants = await dueTenants(db, ctx, after);
+    let passed = 0;
+    for (const tenant of tenants) {
+      if (!goesOn()) break;
+      first = false;
+      passed += 1;
+      after = tenant.id;
+      // The rule of the job runner and of the schedules.
+      if (!accountOpen(tenant)) continue;
+      sent += 1;
+      await send(tenant.id, tenant.database_id);
+    }
+    done = passed === tenants.length && tenants.length < RESULTS_PAGE;
   }
   // Not waited for: the tick has other parts.
   for (const databaseId of reached) void (deps.touch ?? touchDatabase)(databaseId);
-  const done = sent === tenants.length && tenants.length < RESULTS_PAGE;
   // Another process may have claimed the page again when this one took more than a minute.
   await updateCursor<PassState>(
     name,

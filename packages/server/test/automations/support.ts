@@ -70,6 +70,7 @@ export function automation(
       },
     ],
     quietEnds: ['stop', 'taken_over'],
+    failureCodes: ['answer_not_readable'],
     figures: [
       { key: 'kept', type: 'ratio', better: 'more', after: 336, names: 'winner' },
       { key: 'opened', type: 'share', better: 'more', after: 24, early: true },

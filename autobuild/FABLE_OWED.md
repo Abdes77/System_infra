@@ -7,6 +7,8 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 
 **Changed on 22 December 2026** (the owner: "Fable should be used when it is required"): the reviews no longer wait for the end. `autobuild/COORDINATION.md` section 13 names the four kinds of review that are required on Fable; a line below of one of those kinds is still owed and is done now, as each account's Fable usage allows; every other line is closed as done on Opus. The keeper of main sorts the list once.
 
+Done on Fable on 29 December 2026 and taken off the list: the two rows of track TSI1, S11 with the two merges of main (`autobuild/reports/TSI1S11.fable.review.md`) and S12a (`autobuild/reports/TSI1S12a.fable.review.md`). No must finding; what they led to is in `autobuild/reports/TSI1.repairs2.md`.
+
 Done on 25 December 2026 and taken off the list: the five rows of track TS9C (its reports `autobuild/archive/TS9C/reports/*.fable.review.md`, no must finding).
 
 Done on 23 December 2026 and taken off the list: the design review of part 45 (`docs/design/part-45-review.md`, "Second review").
@@ -684,10 +686,3 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 - Bundle E1 last merge: second look at the review of the merge 6d93e2130 (tenant deletion with main's point of no return, quotas, isolation, permissions), done at high effort by an agent that did not see the work, because the week's usage was over 70 percent (order 886) — verdict and repairs in `autobuild/handoff/BUNDLE_E1/BUNDLE.md`
 - TUI01 part A, last merges of main (pull requests 244, 246 to 248, 251, 254): the review of permissions and sign-in ran on opus high because the account's Fable usage of the week was over 70 percent (order 886) — `autobuild/archive/TUI01A/reports/TUI01-merge3.review.md`; look at `packages/server/src/procedures/{money,import-schedules,builder,members,me,billing}.ts`, `apps/client/src/{router.tsx,api.ts,own-api.ts,gate.ts,screens}`.
 - TWS9 merge at the head (TWS18's b01011cb8 into 0f94d4f09): the review of the joins ran on Opus on 25 December 2026, still owed on Fable (money, tenant isolation) — commits: 354ec32ef2, 7e160c7bba; reports `autobuild/reports/TWS9head.md`, `autobuild/reports/TWS9head.review.md`
-
-## Track TSI1 (chain E)
-
-| Track | Step | What Fable is to do | Commits |
-| --- | --- | --- | --- |
-| TSI1 | TSI1S11 review, with the merge of main (cd8c548920 and the commit after it: deletion, `world.ts`, `queue-results.ts`) | Isolation of part 44's versions, units, totals, switches and results job: the attacks and the repair they led to (`with-version.ts`, `memory.ts`: the code of a `VersionFailure`). Reviewed on Opus at high on 25 December 2026, because the account's Fable meter stood at 72 % | `git log --oneline --grep '^TSI1S11'`: b7f312150 and its review commit |
-| TSI1 | TSI1S12a review | A guard of part 44, the check before a version acts: `checkContent` is asked once per content and process (`packages/automations/src/content.ts`, `choose.ts`, `packages/server/src/automations/memory.ts`). Reviewed on Opus at high on 25 December 2026, because the account's Fable meter stood at 79 % (orders 871 and 872) | `git log --oneline --grep '^TSI1S12a'`: 57bda15b2 and its review commit |

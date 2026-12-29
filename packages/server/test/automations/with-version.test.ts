@@ -354,7 +354,7 @@ describe('a run that ended with something not stored', () => {
   it('a version that failed: a record of its own with row, event and totals, and the error goes on', async () => {
     const def = await planted();
     const tenantId = await tenant();
-    const failure = new VersionFailure('answer_not_readable');
+    const failure = new VersionFailure(def.key, 'answer_not_readable');
     await expect(runUnit(def.key, tenantId, () => Promise.reject(failure))).rejects.toBe(failure);
     expect(await auditOf(tenantId)).toEqual([
       {
@@ -385,7 +385,7 @@ describe('a run that ended with something not stored', () => {
   it('a version that failed although the platform does not know it: only the error', async () => {
     const def = automation();
     const tenantId = await tenant();
-    const run = runUnit(def.key, tenantId, () => Promise.reject(new VersionFailure('x')));
+    const run = runUnit(def.key, tenantId, () => Promise.reject(new VersionFailure(def.key, 'x')));
     await expect(run).rejects.toThrow(VersionFailure);
     expect(await auditOf(tenantId)).toEqual([]);
   });
@@ -541,7 +541,7 @@ describe('a run that ended with something not stored', () => {
     const run = runUnit(def.key, tenantId, async (v) => {
       await v.mayAct(ACTS.touch);
       await commit(tenantId, v, { quiet: true });
-      throw new VersionFailure('answer_not_readable');
+      throw new VersionFailure(def.key, 'answer_not_readable');
     });
     await expect(run).rejects.toThrow(VersionFailure);
     expect(await unitsOf(def.key, tenantId)).toMatchObject([{ failures: 1, touches: 1 }]);
@@ -714,7 +714,7 @@ describe('a record that cannot be stored', () => {
     const got = await runUnit(def.key, tenantId, async (v) => (await v.mayAct(ACTS.touch)).ok);
     expect(got).toBe(false);
     expect(takeLog()).toEqual(['automations.unit_not_stored TENANT_NOT_FOUND']);
-    const failure = new VersionFailure('x');
+    const failure = new VersionFailure(def.key, 'x');
     await expect(runUnit(def.key, tenantId, () => Promise.reject(failure))).rejects.toBe(failure);
     expect(takeLog()).toEqual(['automations.unit_not_stored TENANT_NOT_FOUND']);
   });
