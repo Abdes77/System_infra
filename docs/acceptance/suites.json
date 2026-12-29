@@ -73,11 +73,11 @@
   {
     "id": "rehearse:restore",
     "command": "pnpm rehearse:restore",
-    "result": "fail",
-    "exitCode": 1,
-    "seconds": 50,
-    "at": "2026-12-29T14:07:33.189Z",
-    "tail": "rehearse:restore ok   row counts of every table equal (283 tables, 8222 rows)\ntenant 01a2c220-1314-70f3-865c-f3618fc9cfef: epoch 2\ntenant 01a2c220-2d14-739d-a921-b338e3f18ca9: epoch 2\ntenant 01a2c220-3006-7200-b07f-1183fa02eeca: epoch 2\ntenant 01a2c220-334b-71a4-9775-2cd5e8cd5a32: epoch 2\nfeed:reset 4 tenants\nrehearse:restore ok   feed epoch of every tenant of the copy above the source (4 tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nrehearse:restore ok   tenants found (acme and globex)\nrehearse:restore ok   export operation done (done, 1 runs, 970 ms)\nrehearse:restore ok   export file in the ops store (exports/01a2c220-1314-70f3-865c-f3618fc9cfef/01a2c220-8057-70ec-a2fd-349232d27378.tar.gz)\nrehearse:restore ok   export has a manifest of acme, format 2 (36 entries)\nrehearse:restore ok   neither index table is in the archive or its manifest (record_index, record_index_v2, record_index_fields, records_copy_dirty)\nrehearse:restore FAIL manifest matches the live counts (146 tables; differ: tenant.voice_recordings undefined against 0)\nrehearse:restore ok   each file of the archive has the rows of the manifest\nrehearse:restore ok   acme deleted\nrehearse:restore ok   no row of acme is left\nrehearse:restore ok   globex is unchanged\nrehearse:restore failed\n ELIFECYCLE  Command failed with exit code 1."
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 48.5,
+    "at": "2026-12-29T16:19:50.886Z",
+    "tail": "rehearse:restore ok   dump restored (erp_rehearsal_copy)\nrehearse:restore ok   row counts of every table equal (283 tables, 8223 rows)\ntenant 01a2c299-3236-7529-b224-0725b12b425a: epoch 2\ntenant 01a2c299-4e7c-739f-bd9a-e0dbaf00419c: epoch 2\ntenant 01a2c299-51f2-70b2-b2ed-046c56686642: epoch 2\ntenant 01a2c299-55fd-74f9-b490-5711775c745c: epoch 2\nfeed:reset 4 tenants\nrehearse:restore ok   feed epoch of every tenant of the copy above the source (4 tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nrehearse:restore ok   tenants found (acme and globex)\nrehearse:restore ok   export operation done (done, 1 runs, 895 ms)\nrehearse:restore ok   export file in the ops store (exports/01a2c299-3236-7529-b224-0725b12b425a/01a2c299-9f74-7240-a3ed-63a462640222.tar.gz)\nrehearse:restore ok   export has a manifest of acme, format 2 (36 entries)\nrehearse:restore ok   neither an index table nor the voice recordings are in the archive or its manifest (record_index, record_index_v2, record_index_fields, records_copy_dirty, voice_recordings)\nrehearse:restore ok   manifest matches the live counts (146 tables)\nrehearse:restore ok   each file of the archive has the rows of the manifest\nrehearse:restore ok   acme deleted\nrehearse:restore ok   no row of acme is left\nrehearse:restore ok   globex is unchanged\nrehearse:restore done"
   },
   {
     "id": "kpi:k1",
