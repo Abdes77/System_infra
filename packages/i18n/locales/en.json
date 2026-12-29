@@ -6461,7 +6461,7 @@
         "unknownInput": "The operation does not know this input.",
         "removeInput": "Remove the input {{name}}",
         "dropTitle": "Change what is called?",
-        "dropText": "Values you entered for inputs would be removed or replaced.",
+        "dropText": "Values you entered for the inputs or the answer would be removed or replaced.",
         "dropKeep": "Keep it as it is",
         "dropConfirm": "Change",
         "outputs": "From the answer",

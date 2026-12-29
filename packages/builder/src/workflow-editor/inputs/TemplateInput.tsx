@@ -60,8 +60,11 @@ export interface LanguageTextsProps {
   required?: boolean | undefined;
   /** What a language's text shows: its problems in words and the values it names. */
   read(text: string, issues: readonly WorkflowIssue[]): { words: string[]; values: NamedValue[] };
-  /** The controls that put something at the cursor; `apply` puts the cursor behind it. */
-  tools(lang: string, insert: (what: string) => void, apply: () => boolean): ReactNode;
+  /**
+   * The controls that put something at the cursor; `apply` puts the cursor behind it. `into` names
+   * the text: its language, or the field's own label where there is one text only.
+   */
+  tools(into: string, insert: (what: string) => void, apply: () => boolean): ReactNode;
   /** True: `tools` is a menu, which calls `apply` when it has closed. */
   menu?: boolean;
 }
@@ -97,6 +100,7 @@ export function LanguageTexts(props: LanguageTextsProps) {
         <LanguageRow
           key={lang}
           {...props}
+          single={false}
           lang={lang}
           issues={check.at(`${path}.${lang}`)}
           wholeId={whole.length > 0 ? wholeId : undefined}
@@ -221,7 +225,7 @@ function LanguageRow({
           </SmallButton>
         ) : null}
       </div>
-      <div className="flex flex-wrap gap-2">{tools(lang, insert, apply)}</div>
+      <div className="flex flex-wrap gap-2">{tools(single ? label : lang, insert, apply)}</div>
       <ErrorList id={errorId} errors={words} />
       {values.length > 0 ? (
         <div data-slot="named-values" className="text-sm">
@@ -305,20 +309,20 @@ export function TemplateInput({ stepId, ...props }: TemplateInputProps) {
       {...props}
       read={read}
       menu
-      tools={(lang, insert, apply) => (
-        <InsertMenu lang={lang} offered={offered} insert={insert} apply={apply} />
+      tools={(into, insert, apply) => (
+        <InsertMenu into={into} offered={offered} insert={insert} apply={apply} />
       )}
     />
   );
 }
 
 function InsertMenu({
-  lang,
+  into,
   offered,
   insert,
   apply,
 }: {
-  lang: string;
+  into: string;
   offered(): WorkflowValue[];
   insert(what: string): void;
   apply(): boolean;
@@ -332,7 +336,7 @@ function InsertMenu({
           variant="outline"
           size="sm"
           data-slot="insert-value"
-          aria-label={t('inputs.insertInto', { lang })}
+          aria-label={t('inputs.insertInto', { lang: into })}
         >
           {t('inputs.insert')}
         </Button>

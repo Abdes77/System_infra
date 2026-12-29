@@ -12,6 +12,22 @@ import type { Connection, ConnectorType, Operation } from '../datasource-editor/
 import { ErrorList, selectClass } from '../forms/parts.tsx';
 import { TARGET } from './AddStep.tsx';
 
+/**
+ * Inputs whose value is a secret the server makes (a webhook's signing key). A step holds no secret,
+ * so an operation that takes one is not offered, and a stored one is not shown.
+ */
+export const SECRET_INPUTS: ReadonlySet<string> = new Set(['signingKey']);
+
+/** The connector type with the operations a step may call. */
+function forSteps(type: ConnectorType | undefined): ConnectorType | undefined {
+  return (
+    type && {
+      ...type,
+      operations: type.operations.filter((o) => !o.input.some((f) => SECRET_INPUTS.has(f.name))),
+    }
+  );
+}
+
 export interface Choice {
   connectionId: string;
   operation: string;
@@ -44,7 +60,8 @@ export function ConnectionPicker(props: ConnectionPickerProps) {
 
   const ready = connections.status === 'ready' ? connections : undefined;
   const loading = connections.status === 'loading';
-  const typeOf = (c: Connection | undefined) => ready?.types.find((x) => x.key === c?.connector);
+  const typeOf = (c: Connection | undefined) =>
+    forSteps(ready?.types.find((x) => x.key === c?.connector));
   const connection = ready?.items.find((c) => c.id === connectionId);
   const type = typeOf(connection);
   const chosen = type?.operations.find((o) => o.key === operation);

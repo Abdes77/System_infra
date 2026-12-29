@@ -45,8 +45,9 @@ issue at the member's path.
 Common shapes:
 
 - An id (step, record type, field, role, user, connection) is a lower-case UUID.
-- A name (`saveAs`, an input or output `name`, a key of `callConnector.input`, an `operation`,
-  `target.name`, `record.var`) matches `^[a-z][a-z0-9_]{0,39}$`.
+- A name (`saveAs`, an input or output `name`, an `operation`, `target.name`, `record.var`) matches
+  `^[a-z][a-z0-9_]{0,39}$`. A key of `callConnector.input` is the connector's own name of the input,
+  which no formula reads, and may hold capitals: `^[A-Za-z][A-Za-z0-9_]{0,39}$`.
 - A language map (`LocalizedText`) is `{ "en": "…", "sv": "…" }`: `en` is always present, a
   language tag looks like `en` or `pt-BR`, each text has 1 to N characters (N below), at most 20
   languages. Characters are counted in code points.

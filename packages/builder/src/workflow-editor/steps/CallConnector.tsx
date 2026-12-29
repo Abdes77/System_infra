@@ -17,7 +17,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { ConnectorType, Operation } from '../../datasource-editor/model.ts';
 import { ErrorList, selectClass } from '../../forms/parts.tsx';
 import { TARGET } from '../AddStep.tsx';
-import { type Choice, type Chosen, ConnectionPicker } from '../ConnectionPicker.tsx';
+import { type Choice, type Chosen, ConnectionPicker, SECRET_INPUTS } from '../ConnectionPicker.tsx';
 import { TemplateInput } from '../inputs/TemplateInput.tsx';
 import { issueText } from '../issue-text.ts';
 import { useIssues } from '../use-workflow-check.ts';
@@ -114,8 +114,15 @@ function changed(
   );
 }
 
-/** Whether going from `a` to `b` takes away or replaces a value somebody wrote. */
-const loses = (a: CallStep, b: CallStep) =>
+/**
+ * Whether going from `a` to `b` takes away or replaces a value somebody wrote: an input, or a row of
+ * the outputs unless the operation fixes them (`fixed`).
+ */
+const loses = (a: CallStep, b: CallStep, fixed: boolean) =>
+  (!fixed &&
+    a.outputs !== undefined &&
+    a.outputs.length > 0 &&
+    canonicalJson(a.outputs) !== canonicalJson(b.outputs ?? [])) ||
   Object.entries(a.input).some(([name, value]) => {
     const after = memberOf(b.input, name);
     return after === undefined || canonicalJson(after) !== canonicalJson(value);
@@ -145,7 +152,8 @@ export default function CallConnector({ step, onChange, body }: StepFormProps<Ca
           errors={{ connection: words(connectionIssues), operation: words(operationIssues) }}
           onChange={(next, types) => {
             const after = changed(step, next, types, stored);
-            if (!loses(step, after)) {
+            const before = types.from?.operations.find((o) => o.key === step.operation);
+            if (!loses(step, after, before !== undefined && before.output !== 'declared')) {
               onChange(after);
               return;
             }
@@ -164,10 +172,11 @@ export default function CallConnector({ step, onChange, body }: StepFormProps<Ca
                   const { saveAs: _old, ...rest } = step;
                   const next: CallStep = saveAs === undefined ? rest : { ...rest, saveAs };
                   const of = chosen.operation;
-                  // The list an operation fixes is stored with the name, so later steps see it.
+                  // The list an operation fixes is stored with the name, so later steps see it, and
+                  // goes with it: nobody can remove it by hand.
                   onChange(
-                    saveAs !== undefined && of && of.output !== 'declared'
-                      ? withOutputs(next, fixedOutputs(of))
+                    of && of.output !== 'declared'
+                      ? withOutputs(next, saveAs === undefined ? undefined : fixedOutputs(of))
                       : next,
                   );
                 }}
@@ -269,7 +278,8 @@ function Inputs({
       {others.map(([name, value]) => (
         <div key={name} data-slot="other-input" data-input={name} className="flex flex-col gap-1.5">
           <p className="m-0 text-sm">
-            <code dir="ltr">{name}</code>: <code dir="ltr">{shown(value)}</code>
+            <code dir="ltr">{name}</code>:{' '}
+            <code dir="ltr">{SECRET_INPUTS.has(name) ? '••••' : shown(value)}</code>
           </p>
           {judged ? (
             <>
@@ -326,11 +336,15 @@ function Input({
   const set = (next: Member | undefined) => onChange(withInput(step, field.name, next));
   const marked = required ? `${label} *` : label;
 
-  // A number or a yes/no is a formula; a text that stands there may be turned into one.
-  const offersSwitch =
-    writes || ((field.type === 'number' || field.type === 'boolean') && !asFormula);
+  // A number or a yes/no is a formula, a choice a text; one stored the other way may be turned, and
+  // the switch stays where it was used.
+  const turnable = writes || asFormula === (field.type === 'choice');
+  const [turned, setTurned] = useState(false);
   const select = field.type === 'choice' && !asFormula;
   const text = writtenText(value) ?? '';
+  const missing = required && value === undefined;
+  const issues = useIssues(path, { below: true });
+  const problems = select ? [...new Set(issues.map((i) => issueText(t as never, i)))] : [];
 
   return (
     <div data-slot="call-input" data-input={field.name} className="flex min-w-0 flex-col gap-1.5">
@@ -352,6 +366,12 @@ function Input({
             style={TARGET}
             value={text}
             aria-required={required || undefined}
+            aria-invalid={missing || problems.length > 0 || undefined}
+            aria-describedby={
+              [problems.length > 0 && `${id}-problem`, missing && `${id}-missing`]
+                .filter(Boolean)
+                .join(' ') || undefined
+            }
             onChange={(e) => set(e.target.value === '' ? undefined : { en: e.target.value })}
           >
             <option value="">{t('steps.callConnector.choose')}</option>
@@ -364,7 +384,7 @@ function Input({
               </option>
             ))}
           </select>
-          <SelectProblems path={path} />
+          <ErrorList id={`${id}-problem`} errors={problems} />
         </>
       ) : (
         <TemplateInput
@@ -378,7 +398,7 @@ function Input({
           onChange={(next) => set(Object.values(next).every((v) => v === '') ? undefined : next)}
         />
       )}
-      {offersSwitch ? (
+      {turnable || turned ? (
         <div className="flex items-center gap-2">
           <Switch
             id={`${id}-formula`}
@@ -388,21 +408,16 @@ function Input({
               const kept = other.current;
               other.current = value;
               setFormula(on);
+              setTurned(true);
               set(kept !== undefined && isFormula(kept) === on ? kept : undefined);
             }}
           />
           <Label htmlFor={`${id}-formula`}>{t('steps.callConnector.asFormula')}</Label>
         </div>
       ) : null}
-      {required && value === undefined ? (
-        <ErrorList errors={[t('steps.callConnector.required')]} />
+      {missing ? (
+        <ErrorList id={`${id}-missing`} errors={[t('steps.callConnector.required')]} />
       ) : null}
     </div>
   );
-}
-
-function SelectProblems({ path }: { path: string }) {
-  const { t } = useTranslation('workflowEditor');
-  const issues = useIssues(path, { below: true });
-  return <ErrorList errors={[...new Set(issues.map((i) => issueText(t, i)))]} />;
 }

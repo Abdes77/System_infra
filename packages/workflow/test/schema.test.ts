@@ -336,6 +336,10 @@ describe('ids are lower-case UUIDs', () => {
 });
 
 describe('names', () => {
+  it('takes the connector its own names of the inputs, capitals too', () => {
+    accepted(withStep(call({ input: { recipientId: f(), text: { en: 'x' } } })));
+  });
+
   it.each([
     ['createRecord saveAs', withStep(create({ saveAs: 'Task' })), 'steps.0.saveAs'],
     ['callConnector saveAs', withStep(call({ saveAs: '1x' })), 'steps.0.saveAs'],
@@ -350,6 +354,12 @@ describe('names', () => {
       'steps.0.outputs.0.name',
     ],
     ['input key', withStep(call({ input: { 'bad key': f() } })), 'steps.0.input.bad key'],
+    [
+      'input key by its length',
+      withStep(call({ input: { ['a'.repeat(41)]: f() } })),
+      `steps.0.input.${'a'.repeat(41)}`,
+    ],
+    ['input key by its start', withStep(call({ input: { _x: f() } })), 'steps.0.input._x'],
     ['operation', withStep(call({ operation: 'post.message' })), 'steps.0.operation'],
     [
       'target var name',

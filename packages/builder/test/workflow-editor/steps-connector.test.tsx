@@ -98,6 +98,37 @@ const TYPES = [
         ],
         output: [],
       },
+      {
+        key: 'event_types',
+        labelKey: 'connectors:calendly.operations.event_types.label',
+        input: [
+          {
+            name: 'userUri',
+            type: 'url',
+            labelKey: 'connectors:calendly.operations.fields.userUri',
+            required: true,
+          },
+          {
+            name: 'scope',
+            type: 'choice',
+            labelKey: L('operations.request.method'),
+            options: ['a', 'b'],
+          },
+        ],
+        output: [],
+      },
+      {
+        key: 'webhook_subscribe',
+        labelKey: 'connectors:calendly.operations.webhook_subscribe.label',
+        input: [
+          {
+            name: 'signingKey',
+            type: 'text',
+            labelKey: 'connectors:calendly.operations.fields.signingKey',
+          },
+        ],
+        output: [],
+      },
     ],
   },
 ];
@@ -169,8 +200,13 @@ describe('Call a connected system', () => {
       'Stock (HTTP API), switched off',
       'Booking (Calendly)',
     ]);
-    // An operation without rows too.
-    expect(texts(select(f.host, 'Operation'))).toHaveLength(3);
+    // An operation without rows too; not the one that asks for a secret.
+    expect([...select(f.host, 'Operation').options].map((o) => o.value)).toEqual([
+      '',
+      'current_user',
+      'scheduling_link',
+      'event_types',
+    ]);
     expect(f.changes).toEqual([]);
   });
 
@@ -258,6 +294,61 @@ describe('Call a connected system', () => {
     });
     expect(f.now()).toEqual(expected);
     valid(bodyOf(step), expected);
+    // The list goes with the name: there is nothing left to complain about.
+    await setValue(control(f.host, 'What later steps can use (optional)'), '');
+    expect(f.now()).toEqual(step);
+    expect(slot(f.host, 'outputs')?.textContent).not.toContain('Give a name');
+  });
+
+  it('writes an input whose name has capitals', async () => {
+    const step = call({ connectionId: CAL, operation: 'event_types' });
+    const f = await open(step);
+    const box = input(f.host, 'userUri').querySelector('input') as HTMLInputElement;
+    await setValue(box, 'https://api.calendly.com/users/A');
+    const expected = call({
+      connectionId: CAL,
+      operation: 'event_types',
+      input: { userUri: { en: 'https://api.calendly.com/users/A' } },
+    });
+    expect(f.now()).toEqual(expected);
+    valid(bodyOf(step), expected);
+  });
+
+  it('does not show the value of a stored input that is a secret', async () => {
+    const f = await open(
+      call({
+        connectionId: CAL,
+        operation: 'webhook_subscribe',
+        input: { signingKey: { en: 'hush' } },
+      }),
+    );
+    expect(slot(f.host, 'other-input')?.textContent).toBe('signingKey: ••••');
+    expect(f.host.innerHTML).not.toContain('hush');
+  });
+
+  it('turns a choice stored as a formula into a choice, and the switch stays', async () => {
+    const step = call({
+      connectionId: CAL,
+      operation: 'event_types',
+      input: { scope: { formula: 'title' } },
+    });
+    const f = await open(step);
+    expect(input(f.host, 'scope').querySelector('select')).toBeNull();
+    await toggle(f.host, 'scope');
+    await setValue(input(f.host, 'scope').querySelector('select'), 'b');
+    expect(f.now()).toEqual({ ...step, input: { scope: { en: 'b' } } });
+    expect(input(f.host, 'scope').querySelector('[role="switch"]')).toBeTruthy();
+  });
+
+  it('says at a choice that it is missing, and names the text a value goes into', async () => {
+    const f = await open(call());
+    const method = select(f.host, 'Method *');
+    expect(method.getAttribute('aria-invalid')).toBe('true');
+    const said = method.getAttribute('aria-describedby') ?? '';
+    expect(document.getElementById(said)?.textContent).toBe('Fill this in.');
+    expect(
+      input(f.host, 'path').querySelector('[data-slot="insert-value"]')?.getAttribute('aria-label'),
+    ).toBe('Insert a value into the text (Path)');
   });
 
   it('writes a number and a yes/no as formulas', async () => {
@@ -294,7 +385,8 @@ describe('Call a connected system', () => {
       input(f.host, 'path').querySelector('[role="switch"]')?.getAttribute('aria-checked'),
     ).toBe('true');
     // Other languages of a stored text are shown with their languages.
-    expect(input(f.host, 'body').querySelectorAll('[data-slot="language-text"]')).toHaveLength(2);
+    const languages = input(f.host, 'body').querySelectorAll('[data-slot="language-text"]');
+    expect([...languages].map((l) => l.querySelector('label')?.textContent)).toEqual(['en', 'sv']);
     expect(slot(f.host, 'other-input')?.textContent).toContain('old: kept');
     expect(f.changes).toEqual([]);
     await click(f.host.querySelector('[aria-label="Remove the input old"]'));
@@ -323,6 +415,24 @@ describe('Call a connected system', () => {
     // Back at the stored connection it is the stored call again.
     await setValue(select(f.host, 'Connection'), HTTP);
     expect(f.now()).toEqual(STORED);
+  });
+
+  it('asks before rows of the answer are lost, also without inputs', async () => {
+    const step = call({
+      saveAs: 'shop',
+      outputs: [{ name: 'ref', pointer: '/ref', type: 'text' }],
+    });
+    const f = await open(step);
+    await setValue(select(f.host, 'Connection'), CAL);
+    expect(f.changes).toEqual([]);
+    await click(document.body.querySelector('[data-slot="call-change-confirm"]'));
+    expect(f.now()).toEqual(call({ connectionId: CAL, operation: '', saveAs: 'shop' }));
+    // A list an operation fixed is nobody's writing: no question.
+    await setValue(select(f.host, 'Operation'), 'current_user');
+    await setValue(select(f.host, 'Operation'), 'scheduling_link');
+    expect(f.now()).toEqual(
+      call({ connectionId: CAL, operation: 'scheduling_link', saveAs: 'shop' }),
+    );
   });
 
   it('keeps a removed connection and its operation, and says so', async () => {
