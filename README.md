@@ -1072,6 +1072,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TIMPC: chain d, since 2026-12-29T21:31Z
 - TIMPS: chain d, since 2026-12-29T21:31Z
 - TIMPS2: chain d, since 2026-12-29T21:31Z
+- TIMPU: chain d, since 2026-12-29T21:31Z
 - TIMPU3: chain d, since 2026-12-29T21:31Z
 - TIMPVG: chain d, since 2026-12-22T21:21Z
 - TIMPVM: chain d, since 2026-12-22T22:22Z
