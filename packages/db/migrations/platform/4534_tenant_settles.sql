@@ -1,5 +1,5 @@
 -- A closed workspace settles its payments until its deletion began to remove rows (TWS9-F1,
--- autobuild/archive/TWS9F1/SPEC.md Q45.913, Q45.914). erp_client may not read
+-- autobuild/specs/TWS9F1/SPEC.md Q45.913, Q45.914). erp_client may not read
 -- `platform.tenant_operations`; it asks through these two functions, which answer one yes or no,
 -- and ids: nothing of the deletion itself (docs/HOWTO.md, "How to add a definer function").
 --
