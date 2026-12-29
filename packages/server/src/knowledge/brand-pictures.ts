@@ -16,8 +16,13 @@
 //
 // Locks are taken in the order of the extraction (./extract.ts): the source, the pages, then the
 // tenant's knowledge lock.
+//
+// Its file has a row of `tenant.file_objects` of its own (./pictures.ts), written in the same change,
+// so it counts as stored bytes. A picture a person hid or removed stays so whatever a reading finds.
+// When every place is taken, one that the site dropped goes for the new one, and only then.
 import { createHash } from 'node:crypto';
 import type { Change, Json, TenantDb, TenantReadTx, TenantWriteTx } from '@erp/db';
+import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { EgressError, type EgressPolicy } from '@erp/egress';
 import type { JobContext, JobResult } from '@erp/jobs';
@@ -26,19 +31,28 @@ import { egress } from '../adapters/egress.ts';
 import { type ObjectStore, objectKey, objectStore } from '../adapters/object-store.ts';
 import { MAX_PICTURE_BYTES } from '../images/header.ts';
 import { safePicture } from '../images/safe.ts';
+import { storageLeft } from '../kept-files/storage.ts';
+import { tenantAllowance } from '../middleware/allowance.ts';
 import type { PictureCandidate } from './brand.ts';
 import { askRobots, MAX_REDIRECT_HOPS, nextHop, REDIRECTS, type RobotsVerdict } from './crawl.ts';
 import { commitOf, crawlUserAgent, holdSource, readSourceRow, sourceIdOf } from './crawl-job.ts';
 import { KnowledgeNotFoundError } from './errors.ts';
 import { lockActiveItems } from './items.ts';
+import {
+  clearEvents,
+  clearPicture,
+  droppedPicture,
+  MAX_WEBSITE_PICTURES,
+  PICTURE_FILE_KIND,
+  PICTURE_FILE_NAME,
+  shownPictures,
+} from './pictures.ts';
 import { readProfile, saveProfile } from './profile.ts';
 import { type Site, siteOf, sitePolicy } from './site.ts';
 
 /** One event per change of a website's pictures: `{ sourceId }`. */
 export const KNOWLEDGE_PICTURES_UPDATED = 'knowledge.pictures.updated';
 
-/** A tenant shows at most this many pictures of its website. */
-export const MAX_WEBSITE_PICTURES = 60;
 /**
  * How many may be shown before one more is taken: the last place is kept for a logo, so a website
  * with many photos can still get the new one it has later.
@@ -75,6 +89,13 @@ interface Candidate {
   tries: number;
   busy: number;
   image: string | null;
+}
+
+/** What the tenant shows of its website, and whether one of those can go for a new one. */
+interface Places {
+  shown: number;
+  /** One that the site dropped, once a reading is whole. */
+  canClear: boolean;
 }
 
 type PageRow = { address: string; pictures: PictureCandidate[] };
@@ -119,25 +140,36 @@ function candidatesOf(pages: readonly PageRow[]): Candidate[] {
   return [...out.values()];
 }
 
-const isStoredLogo = ({ role, image }: Candidate): boolean => role === 'logo' && image !== null;
+/** A logo that is stored and shown: one that a person hid or removed is none. */
+const isShownLogo =
+  (visible: ReadonlySet<string>) =>
+  ({ role, image }: Candidate): boolean =>
+    role === 'logo' && image !== null && visible.has(image);
 
 /**
  * The candidate that is next: untried ones first, while the reading may ask for more of them. While
- * `shown` leaves the last place only, that is a logo better than the one that is stored.
+ * `shown` leaves the last place only, that is a logo better than the one that is stored; without a
+ * place there is none, unless one of the pictures can go for it.
  */
-function nextOf(candidates: readonly Candidate[], shown: number): Candidate | undefined {
+function nextOf(
+  candidates: readonly Candidate[],
+  visible: ReadonlySet<string>,
+  { shown, canClear }: Places,
+): Candidate | undefined {
   const isTried = ({ tries, busy }: Candidate) => tries > 0 || busy > 0;
-  const logoAt = candidates.findIndex(isStoredLogo);
-  const wanted = shown < PLACES.photo || logoAt === -1 ? candidates : candidates.slice(0, logoAt);
+  const logoAt = candidates.findIndex(isShownLogo(visible));
+  const isRoomy = shown < PLACES.photo || canClear;
+  const wanted = isRoomy || logoAt === -1 ? candidates : candidates.slice(0, logoAt);
   const open = wanted.filter(
-    ({ role, state, busy }) => state === 'new' && busy < MAX_BUSY && shown < PLACES[role],
+    ({ role, state, busy }) =>
+      state === 'new' && busy < MAX_BUSY && (canClear || shown < PLACES[role]),
   );
   const mayStart = candidates.filter(isTried).length < MAX_CANDIDATES;
   return (mayStart ? open.find((one) => !isTried(one)) : undefined) ?? open.find(isTried);
 }
 
 /** Whether the last reading is over and went well: its pages are all there. */
-async function isReadWhole(tx: TenantReadTx, sourceId: string): Promise<boolean> {
+async function isReadWhole(tx: TenantReadTx | TenantWriteTx, sourceId: string): Promise<boolean> {
   const rows = await tx.query(
     `select id from tenant.knowledge_sources
       where tenant_id = $1::uuid and id = $2::uuid and status = 'ready'`,
@@ -146,14 +178,18 @@ async function isReadWhole(tx: TenantReadTx, sourceId: string): Promise<boolean>
   return rows.length > 0;
 }
 
-/** The pictures of its website the tenant shows. */
-async function shownPictures(tx: TenantReadTx | TenantWriteTx): Promise<number> {
-  const [row] = await tx.query<{ n: number }>(
-    `select count(*)::int as n from tenant.knowledge_images
-      where tenant_id = $1::uuid and source = 'website' and not hidden`,
-    [tx.tenantId],
+/** Of the pictures the candidates name, those a reader gets. */
+async function visibleOf(
+  tx: TenantReadTx,
+  candidates: readonly Candidate[],
+): Promise<ReadonlySet<string>> {
+  const images = candidates.flatMap(({ image }) => (image === null ? [] : [image]));
+  const rows = await tx.query<{ id: string }>(
+    `select id::text from tenant.knowledge_images
+      where tenant_id = $1::uuid and id::text = any($2::text[]) and not hidden`,
+    [tx.tenantId, images],
   );
-  return Number(row?.n ?? 0);
+  return new Set(rows.map(({ id }) => id));
 }
 
 // ---------- the changes ----------
@@ -272,25 +308,21 @@ interface StoredFile {
   height: number;
 }
 
-type KnownRow = { id: string; source: string; hidden: boolean };
-
-/** The tenant's row of a file with these bytes. */
-async function knownRow(tx: TenantWriteTx, sha256: string): Promise<KnownRow | undefined> {
-  const [row] = await tx.query<KnownRow>(
-    `select id::text, source, hidden from tenant.knowledge_images
+/** The tenant's picture with these bytes, also one that a person hid or removed. */
+async function knownId(tx: TenantWriteTx, sha256: string): Promise<string | undefined> {
+  const [row] = await tx.query<{ id: string }>(
+    `select id::text from tenant.knowledge_images
       where tenant_id = $1::uuid and sha256 = $2 for update`,
     [tx.tenantId, sha256],
   );
-  return row;
+  return row?.id;
 }
 
-/** Whether removing the website hid it: what else is hidden stays so. */
-const isWithdrawn = ({ source, hidden }: KnownRow): boolean => hidden && source === 'website';
-
 /**
- * The change that gives the written object `fileId` its row and marks the candidate as stored; `Full`
- * at the limit. Bytes the tenant has already get no second row: resolves to the id of the row that
- * holds them.
+ * The change that gives the written object `fileId` its two rows and marks the candidate as stored;
+ * `Full` when every place is taken and the site shows all it had. Else the one it dropped first goes
+ * for it. Bytes the tenant has already get no second row and need no place: resolves to the id of
+ * the row that holds them, and what a person hid or removed stays so.
  */
 function storedChange(
   ctx: JobContext,
@@ -301,7 +333,8 @@ function storedChange(
 ): Change<string> {
   const { src, alt, role, page } = candidate;
   const sha256 = createHash('sha256').update(file.bytes).digest('hex');
-  let known: KnownRow | undefined;
+  let known: string | undefined;
+  let cleared: string | null = null;
   return {
     actor: ctx.actor,
     action: 'knowledge.pictures.store',
@@ -310,9 +343,11 @@ function storedChange(
     validate: async (tx) => {
       await holdCandidate(tx, sourceId, src);
       await lockActiveItems(tx);
-      known = await knownRow(tx, sha256);
-      if (known !== undefined && !isWithdrawn(known)) return;
-      if ((await shownPictures(tx)) >= PLACES[role]) throw new Full();
+      known = await knownId(tx, sha256);
+      if (known !== undefined || (await shownPictures(tx)) < PLACES[role]) return;
+      // `holdCandidate` holds the source, so no new reading begins before the end of this change.
+      cleared = (await isReadWhole(tx, sourceId)) ? await droppedPicture(tx, sourceId) : null;
+      if (cleared === null) throw new Full();
     },
     apply: async (tx) => {
       if (known === undefined) {
@@ -335,17 +370,26 @@ function storedChange(
           ],
         );
         // Nothing added: a writer without the lock (an uploaded file) came first.
-        if (added.length === 0) known = await knownRow(tx, sha256);
+        if (added.length === 0) known = await knownId(tx, sha256);
+        else {
+          await tx.query(
+            `insert into tenant.file_objects (tenant_id, id, kind, name, content_type, size, sha256,
+               status, uploaded_by)
+             values ($1::uuid, $2::uuid, $3, $4, 'image/webp', $5::bigint, $6, 'clean', null)`,
+            [
+              tx.tenantId,
+              fileId,
+              PICTURE_FILE_KIND,
+              PICTURE_FILE_NAME,
+              file.bytes.byteLength,
+              sha256,
+            ],
+          );
+        }
       }
-      if (known !== undefined && isWithdrawn(known)) {
-        await tx.query(
-          `update tenant.knowledge_images
-              set hidden = false, version = version + 1, updated_at = now()
-            where tenant_id = $1::uuid and id = $2::uuid`,
-          [tx.tenantId, known.id],
-        );
-      }
-      const image = known?.id ?? fileId;
+      if (known !== undefined) cleared = null;
+      if (cleared !== null) await clearPicture(tx, cleared);
+      const image = known ?? fileId;
       // A refusal another run wrote meanwhile is out of date: the picture is there.
       await writeOutcome(tx, sourceId, src, ['new', 'refused'], {
         state: 'stored',
@@ -354,8 +398,18 @@ function storedChange(
       });
       return image;
     },
-    audit: (image) => ({ picture: nameOf(src), image, sha256, role, added: image === fileId }),
-    events: () => [{ topic: KNOWLEDGE_PICTURES_UPDATED, payload: { sourceId } }],
+    audit: (image) => ({
+      picture: nameOf(src),
+      image,
+      sha256,
+      role,
+      added: image === fileId,
+      ...(cleared === null ? {} : { cleared }),
+    }),
+    events: () => [
+      { topic: KNOWLEDGE_PICTURES_UPDATED, payload: { sourceId } },
+      ...(cleared === null ? [] : clearEvents([cleared])),
+    ],
   };
 }
 
@@ -374,25 +428,7 @@ async function hasRow(db: TenantDb, id: string): Promise<boolean> {
   return rows.length > 0;
 }
 
-/**
- * The ids of the tenant's stored pictures after `after`, hidden ones too, in id order: for the staff
- * export, which copies each one's file. Ids alone, never a picture's facts or its key.
- */
-export async function storedPictureIds(
-  tx: TenantReadTx,
-  after: string | null,
-  limit: number,
-): Promise<string[]> {
-  const rows = await tx.query<{ id: string }>(
-    `select id::text as id from tenant.knowledge_images
-      where tenant_id = $1::uuid and ($2::uuid is null or id > $2::uuid)
-      order by id limit $3`,
-    [tx.tenantId, after, limit],
-  );
-  return rows.map((row) => row.id);
-}
-
-/** Writes the file and then its row. The object goes again when no row names it. */
+/** Writes the file and then its rows. The object goes again when no row names it. */
 async function storePicture(
   ctx: JobContext,
   store: ObjectStore,
@@ -504,7 +540,8 @@ async function fileOf(
 }
 
 /**
- * The best stored logo becomes the profile's, unless a person or an answer gave one. A stored
+ * The best shown logo becomes the profile's, unless a person or an answer gave one; so another takes
+ * the place of one that a person hid or removed. A stored
  * address is not asked for again, so another picture here is one of another address. While the
  * website is read again (`isRead` false) not all of its pages are among the candidates: then one
  * that is there stays, since no job comes after a reading that finds nothing new.
@@ -512,9 +549,10 @@ async function fileOf(
 async function chooseLogo(
   ctx: JobContext,
   candidates: readonly Candidate[],
+  visible: ReadonlySet<string>,
   isRead: boolean,
 ): Promise<void> {
-  const best = candidates.find(isStoredLogo);
+  const best = candidates.find(isShownLogo(visible));
   if (best === undefined || ctx.signal.aborted) return;
   const { profile } = await readProfile(ctx.db);
   if (profile.logoId?.value === best.image) return;
@@ -522,6 +560,17 @@ async function chooseLogo(
   await saveProfile(ctx.db, ctx.actor, {
     logoId: { value: best.image, from: 'website', url: best.page },
   });
+}
+
+/** The code of a run that ended because the tenant may store no more. */
+const STORAGE_FULL = 'storage_full';
+
+/** Whether `bytes` more would pass the tenant's limit of stored bytes, by the sum of this moment. */
+async function isStorageFull(ctx: JobContext, bytes: number): Promise<boolean> {
+  const runtime = await platformApi().tenant_runtime(ctx.tenantId);
+  if (!runtime) return false;
+  const { limits } = await tenantAllowance(ctx.tenantId, runtime);
+  return (await storageLeft({ tenantId: ctx.tenantId, limits }, ctx.db, bytes)) !== null;
 }
 
 // ---------- the job ----------
@@ -536,17 +585,24 @@ async function loadPictures(
   const ask = askerOf(site);
   let isLogoChosen = false;
   for (let step = 0; ; step += 1) {
-    const { candidates, shown, isRead } = await ctx.db.read(async (tx) => ({
-      candidates: candidatesOf(await pagesOf(tx, sourceId)),
+    const { candidates, visible, places, isRead } = await ctx.db.read(async (tx) => {
+      const found = candidatesOf(await pagesOf(tx, sourceId));
       // After the pages: a new reading that begins between the two is seen here.
-      isRead: await isReadWhole(tx, sourceId),
-      shown: await shownPictures(tx),
-    }));
-    const next = nextOf(candidates, shown);
+      const isWhole = await isReadWhole(tx, sourceId);
+      const shown = await shownPictures(tx);
+      const isTight = isWhole && shown >= PLACES.photo;
+      return {
+        candidates: found,
+        isRead: isWhole,
+        visible: await visibleOf(tx, found),
+        places: { shown, canClear: isTight && (await droppedPicture(tx, sourceId)) !== null },
+      };
+    });
+    const next = nextOf(candidates, visible, places);
     const isOver = next === undefined;
     // Once the untried logos are through, and again at the end: one tried twice may have come last.
     if (isOver || (next.role === 'photo' && !isLogoChosen)) {
-      await chooseLogo(ctx, candidates, isRead);
+      await chooseLogo(ctx, candidates, visible, isRead);
       isLogoChosen = true;
     }
     if (isOver) return;
@@ -569,6 +625,10 @@ async function loadPictures(
       await commit(stopped(ctx, sourceId, 'no_store'));
       return;
     }
+    if (await isStorageFull(ctx, 1)) {
+      await commit(stopped(ctx, sourceId, STORAGE_FULL));
+      return;
+    }
     try {
       if (next.tries >= MAX_TRIES) {
         await refuse('cut_off', next);
@@ -586,6 +646,10 @@ async function loadPictures(
     const answer = await ask(next.src);
     const file = 'code' in answer ? answer : await fileOf(answer, next.role);
     if (!('code' in file)) {
+      if (await isStorageFull(ctx, file.bytes.byteLength)) {
+        await commit(stopped(ctx, sourceId, STORAGE_FULL));
+        return;
+      }
       try {
         await storePicture(ctx, store, sourceId, next, file);
       } catch (error) {
@@ -612,8 +676,8 @@ async function loadPictures(
 /**
  * The handler of `knowledge.pictures`: as many pictures as fit into a run, then `{ again: {} }` while
  * candidates remain. Ends without a request for a source that is gone, not confirmed or no website,
- * and with an audit row of the source without an object store (`no_store`) or picture maker
- * (`picture_unavailable`).
+ * and with an audit row of the source without an object store (`no_store`), a picture maker
+ * (`picture_unavailable`) or room for more stored bytes (`storage_full`).
  */
 export async function runKnowledgePictures(ctx: JobContext): Promise<JobResult> {
   const started = performance.now();

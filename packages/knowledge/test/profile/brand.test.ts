@@ -560,6 +560,25 @@ describe('logos', () => {
     expect(addresses(`<header>${picture(0)}${html}</header>`)).toHaveLength(6);
     expect(addresses(`<header>${picture(0)}${picture(0)}</header>`)).toHaveLength(1);
   });
+  // TWS11-S07b-8: the text of a picture is a text about people too.
+  it.each([
+    ['a name and a role stay', 'Anna Berg, owner', 'Anna Berg, owner'],
+    ['the work stays', 'Dr Berg treats dogs with cancer', 'Dr Berg treats dogs with cancer'],
+    ['a telephone number', 'Anna Berg, 070-174 06 05', null],
+    ['a mail address', 'Anna Berg anna.berg@summit.example', null],
+    ['an illness', 'Anna Berg, on sick leave', null],
+    ['a personal number', 'Anna Berg 987-65-4321 (SSN)', null],
+    ['a number the end of the text cuts in two', `${'x '.repeat(146)}070-174 06 05`, null],
+  ])('keep no private detail of a person in the text alternative: %s', (_, alt, expected) => {
+    const [logo] = logos(`<header><img src="/a.png" alt="${alt}"></header>`);
+    expect(logo?.value).toMatch(/a\.png$/);
+    expect(logo?.alt).toBe(expected);
+    const picture = `<main><img src="/b.jpg" alt="${alt}"></main>`;
+    expect(picturesOf(picture, URL_)).toEqual([
+      { src: 'https://www.bjorkdala.example/b.jpg', alt: expected },
+    ]);
+  });
+
   it('have a text alternative of 300 characters on one line', () => {
     const alt = (text: string) =>
       logos(`<header><img src="/a.png" alt="${text}"></header>`)[0]?.alt;

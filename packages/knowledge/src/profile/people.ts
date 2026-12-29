@@ -11,15 +11,19 @@
 //   (Swedish ones start with 0): such a number counts with its label or in the writing of a
 //   personal number, with the date apart from the last four.
 // - `team_elsewhere`: a fact of category `team` from a page that is not the business's own.
-// - `private_details`, category `team`: a mail address that is no role, a telephone number, or a
-//   street with its postal code.
+// - `private_details`: a mail address that is no role, a telephone number, or a street with its
+//   postal code.
 // - `sensitive`: a word of the lists below in a sentence that names a person, unless the sentence
 //   says it of the work ("Dr Berg treats diabetes") or of others ("helps people with dementia").
+// The last two count in every category, because the model chooses the category (TWS11-S07b-9). A
+// fact of the team is about people; in any other one `person-names.ts` says whether it names one,
+// so the business's own telephone number, address and work stay.
 //
 // Bounds: no loop reads the text more than once a pattern, every repeat in a pattern is bounded.
 import type { ExtractedFact, VerifiedFacts } from '../extract.ts';
 import { ROLES } from './details.ts';
 import { clean } from './details-text.ts';
+import { isCommonWord, type Person, peopleIn } from './person-names.ts';
 import { personalNumber, personalVatNumber } from './personal-number.ts';
 
 export type PersonalReason = 'personal_number' | 'team_elsewhere' | 'private_details' | 'sensitive';
@@ -407,12 +411,76 @@ function holdsAddress(text: string, small: string): boolean {
   return nearCode(HOUSE_BEHIND, small) || nearCode(HOUSE_FIRST, text);
 }
 
-function holdsPrivateDetails(text: string, small: string): boolean {
-  const open = /[([]/.test(text) ? text.replace(AT_SIGN, '@').replace(DOT_SIGN, '.') : text;
-  const mail =
+/** The text with its mail addresses as they are meant: "anna (at) example.com". */
+const opened = (text: string): string =>
+  /[([]/.test(text) ? text.replace(AT_SIGN, '@').replace(DOT_SIGN, '.') : text;
+
+function holdsMail(text: string): boolean {
+  if (!/[@([]/.test(text)) return false;
+  const open = opened(text);
+  return (
     open.includes('@') &&
-    some(MAIL, open, ([, domain = '', local = '']) => !isRoleMail(local, domain));
-  return mail || holdsPhone(text, small) || holdsAddress(text, small);
+    some(MAIL, open, ([, domain = '', local = '']) => !isRoleMail(local, domain))
+  );
+}
+
+/** Two words of letters before the `@`: "anna.berg@". */
+const NAME_MAIL =
+  /(?<=(?<![\p{L}\p{N}._%+'-])(\p{L}{2,30})[._-](\p{L}{2,30}))@(?=[\p{L}\p{N}-]{1,63}\.\p{L}{2})/gu;
+
+/** Does a mail address itself name a person: "anna.berg@", not "city.dental@" or "anna.sales@"? */
+function holdsNameMail(text: string): boolean {
+  return some(NAME_MAIL, opened(text), ([, ...words]) =>
+    words.every((word) => {
+      const small = word.toLowerCase();
+      return !isCommonWord(small) && !ROLES.has(small) && !MORE_ROLES.test(small);
+    }),
+  );
+}
+
+function holdsPrivateDetails(text: string, small: string): boolean {
+  return holdsMail(text) || holdsPhone(text, small) || holdsAddress(text, small);
+}
+
+/** "Louis Poulsen lamps", "Land Rover and Carl Hansen service": goods, not who answers. */
+const GOODS_BEHIND =
+  /^(?:(?:,| and| och| &) \p{Lu}[\p{L}'-]*(?: \p{Lu}[\p{L}'-]*){0,2}){0,4} (?!(?:is|are|was|has|have|will|can|är|var|har|kan|nås|svarar|tar|tel|telefon|mobil|mobile|mobilnummer|cell|phone|direct|direkt|e?-?mail|mejl|e-post|at|on|på|via|and|och|or|eller|lives|bor|answers|takes|handles|hanterar|ansvarar|sköter|privat|private|home|hem|hemma|adress|address|hat|unter|au|al|en)(?!\p{L}))\p{Ll}/u;
+
+/** The most characters between a name of which only the form speaks and the detail. */
+const NEAR = 100;
+
+/** Are the details of a text that holds some those of a person it names, not of the business? */
+function namesTheirOwner(text: string, small: string, people: readonly Person[]): boolean {
+  if (people.some(({ kind }) => kind === 'sure') || holdsNameMail(text)) return true;
+  // Two words with a capital can be a firm no list knows: only with the detail beside them.
+  const domains = domainsIn(small);
+  let from = 0;
+  let to = 0;
+  // The whole text holds some already; only a part of it is looked at again.
+  const holds = () =>
+    to - from >= text.length ||
+    (to > from && holdsPrivateDetails(text.slice(from, to), small.slice(from, to)));
+  for (const { start, end, kind } of people) {
+    if (kind !== 'form' || GOODS_BEHIND.test(text.slice(end, end + 120))) continue;
+    // "Bella Napoli" beside "bellanapoli.example": the name of the business.
+    const joined = small
+      .slice(start, end)
+      .normalize('NFD')
+      .replace(/[^\p{L}]/gu, '');
+    if (domains.has(joined)) continue;
+    if (start - NEAR > to) {
+      if (holds()) return true;
+      from = Math.max(0, start - NEAR);
+    }
+    to = end + NEAR;
+  }
+  return holds();
+}
+
+/** The names of the domains in a text, letters only: "bellanapoli" of "info@bella-napoli.example". */
+function domainsIn(small: string): ReadonlySet<string> {
+  const names = all(/(?<=[@./])([\p{L}\p{N}-]{1,63})(?=\.\p{L}{2})/gu, small);
+  return new Set(names.map(({ 1: name = '' }) => name.replace(/[^\p{L}]/gu, '')));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -537,6 +605,48 @@ function aboutWork(
   return !BACK.test(between) && !BACK_FROM_WORK.test(between);
 }
 
+/** Words of the lists that say themselves what the person before them does or did. */
+const SAYS_ITSELF =
+  /^(?:suffer|lider|drabba|diagnosed|had |fick |haft |döm|häktades|is |uses |är |served|begått)/u;
+/** "Anna has", "she was", "Anna and Erik are", "Anna, our nurse, is". */
+const SAID_OF =
+  /^(?:(?:,[^,.\n]{1,40},| \([^)\n]{1,40}\)| (?:and|och|&) \p{Lu}\p{L}*(?: \p{Lu}\p{L}*)?),?)? (?:also |now |själv |också )?(?:has|had|have|is|was|are|were|got|gets|became|becomes|went|lives?|lived|survived|beat|battles|battled|fights|fought|har|hade|är|var|blev|blivit|fick|lever|levde|överlevde|kämpar|tillhör|belongs)(?= )/iu;
+/** Between that and the word: it is said of something else, or of the thing itself. */
+const NOT_SAID_OF =
+  /(?<!\p{L})(?:for|against|to(?! the)|during|about|than|no|not|never|mot|för|till|under|om|inte|ingen|aldrig|reduced|helped|caused|linked|open|öppet|öppen)(?!\p{L})/iu;
+/** "Lupus is a disease": what a word means. */
+const MEANS =
+  /^ (?:is|är) (?:an?|en|ett) (?:\p{L}+ ){0,3}(?:disease|illness|religion|sjukdom|medical condition|disability|religion|political party)$/iu;
+/** The person of a sentence without a name: "she", "our founder", "ägaren". */
+const TOLD =
+  /(?<!\p{L})(?:(?:our|the|my|his|her|vår|min|hans|hennes) (?:late |former |new |own |co-)?(?:owner|founder|ceo|managing director|manager|boss|president|husband|wife|grundare|ägare|vd|chef)|ägaren|grundaren|innehavaren|vd:n|chefen|platschefen|he|she|han|hon)(?![\p{L}'-])/gu;
+/** "If your child has asthma, she ...": nobody the business names. */
+const ANYBODY =
+  /(?<!\p{L})(?:if|when|whether|any|your|every|someone|anyone|om|när|din|ditt|någon|varje)(?!\p{L})/u;
+/** "if you are allergic", "om du har astma": the reader, whoever it is. */
+const OF_THE_READER = /(?<!\p{L})(?:you|du|ni) (?:(?:are|have|är|har) )?(?:an? |en |ett )?$/iu;
+/** "made for diabetics", "för allergiker": those who may be a guest, not "medicine for depression". */
+const FOR_THEM = /(?<!\p{L})(?:for|för) $/iu;
+const OF_MANY = /^(?:\p{L}+(?:iker|iska|ics)|alcoholics?|missbrukare|muslims)$/u;
+/** "cancer cover", "pregnancy awareness". */
+const OF_THINGS =
+  /^[ -](?:cover|coverage|awareness|insurance|research|fund|ward|unit|cent(?:er|re)|menus?|options?|friendly|museum)(?!\p{L})/iu;
+/** A word of a sentence beside the names in it; a line of capital words is a heading. */
+const PLAIN_WORD =
+  /(?<![\p{L}'-])(?!(?:and|the|for|with|from|och|för|med|till|från|som|har|är)(?!\p{L}))\p{Ll}{3,}/u;
+
+/** Is what stands from `start` to `end` said of what is named right before `between`? */
+function isSaidOf(text: string, from: number, start: number, end: number): boolean {
+  if (start - from > MAX_BETWEEN + 40 || start < from) return false;
+  const between = text.slice(from, start);
+  if (/^(?:[,:( -]+| (?:who|som) )$/.test(between)) {
+    return SAYS_ITSELF.test(text.slice(start, end).toLowerCase());
+  }
+  const said = SAID_OF.exec(between)?.[0];
+  if (said === undefined || NOT_SAID_OF.test(between.slice(said.length))) return false;
+  return !MEANS.test(text.slice(from, end));
+}
+
 function holdsSensitive(text: string, small: string, team: boolean): boolean {
   const found = [all(SENSITIVE, small), all(SENSITIVE_AS_WRITTEN, text)];
   if (found.every((matches) => matches.length === 0)) return false;
@@ -544,21 +654,97 @@ function holdsSensitive(text: string, small: string, team: boolean): boolean {
   const ends = all(SENTENCE_END, text).map((match) => match.index);
   const work = all(BEFORE_WORD, small);
   const starts = [0, ...ends.map((end) => end + 1)];
-  const titles = team ? [] : all(ADDRESSED, text);
+  const named = team ? null : namedIn(text, small, starts, ends);
   return found.some((matches) => {
     let at = 0;
     let next = 0;
-    let title = 0;
     return matches.some((match) => {
       while ((ends[at] ?? text.length) < match.index) at += 1;
       while (next < work.length && endOf(work[next]) <= match.index) next += 1;
-      while (title < titles.length && (titles[title]?.index ?? 0) < (starts[at] ?? 0)) title += 1;
-      const named = title < titles.length && endOf(titles[title]) <= (ends[at] ?? text.length);
-      if (!team && !named) return false;
       const near = (work[next - 1]?.index ?? -1) >= (starts[at] ?? 0) ? work[next - 1] : undefined;
-      return !aboutWork(text, match.index, match.index + match[0].length, near);
+      const end = match.index + match[0].length;
+      if (aboutWork(text, match.index, end, near)) return false;
+      return named === null || named(at, match.index, end);
     });
   });
+}
+
+/**
+ * Outside the team: does the sentence `at` name a person of whom the word from `start` to `end` is
+ * said? Called with the words in the order of the text, once for each list.
+ */
+function namedIn(
+  text: string,
+  small: string,
+  starts: readonly number[],
+  ends: readonly number[],
+): (at: number, start: number, end: number) => boolean {
+  const titles = all(ADDRESSED, text);
+  const people = peopleIn(text);
+  const told = all(TOLD, small);
+  const places = [
+    ...people.map(({ start, end, kind }) => ({ start, end, kind })),
+    ...titles.map((match) => ({ start: match.index, end: endOf(match), kind: 'sure' as const })),
+    ...told.map((match) => ({ start: match.index, end: endOf(match), kind: 'told' as const })),
+  ].sort((a, b) => a.start - b.start || a.end - b.end);
+  // "Anna Berg" as the title: a sentence that begins with "Has" or "Was" goes on about her.
+  const isTitle = places.some(
+    ({ start, end, kind }) => start === 0 && end === ends[0] && kind !== 'maybe' && kind !== 'told',
+  );
+  /** The first of the places at which `isBehind` holds; it holds for all behind it. */
+  const firstPlace = (isBehind: (place: (typeof places)[number]) => boolean): number => {
+    let [low, high] = [0, places.length];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      const place = places[middle];
+      if (place !== undefined && !isBehind(place)) low = middle + 1;
+      else high = middle;
+    }
+    return low;
+  };
+  const sentences = new Map<number, { named: boolean; anybody: boolean; from: number }>();
+  /** What a sentence says, looked at once. */
+  const sentence = (at: number) => {
+    const known = sentences.get(at);
+    if (known !== undefined) return known;
+    const [start, end] = [starts[at] ?? 0, ends[at] ?? text.length];
+    const from = firstPlace((place) => place.start >= start);
+    let to = from;
+    let sure = false;
+    let form = false;
+    for (; to < places.length && (places[to]?.end ?? 0) <= end; to += 1) {
+      if (places[to]?.kind === 'sure') sure = true;
+      if (places[to]?.kind === 'form') form = true;
+    }
+    const made = {
+      named: sure || (form && PLAIN_WORD.test(text.slice(start, end))),
+      anybody: ANYBODY.test(small.slice(start, end)),
+      from,
+    };
+    sentences.set(at, made);
+    return made;
+  };
+  return (at, start, end) => {
+    const { named, anybody, from } = sentence(at);
+    const last = firstPlace((place) => place.start >= start) - 1;
+    if (!named && !isTitle && last < from) return false;
+    const before = text.slice(Math.max(0, start - 24), start);
+    if (OF_THE_READER.test(before)) return false;
+    if (FOR_THEM.test(before) && OF_MANY.test(small.slice(start, end))) return false;
+    if (OF_THINGS.test(text.slice(end, end + 14))) return false;
+    if (named) return true;
+    // The nearest names before the word; a sentence with more of them is a list.
+    for (let i = last; i >= from && i > last - 4; i -= 1) {
+      const place = places[i];
+      if (place === undefined || (place.kind === 'told' && anybody)) continue;
+      if (isSaidOf(text, place.end, start, end)) return true;
+    }
+    const begin = starts[at] ?? 0;
+    if (isTitle && start - begin <= MAX_BETWEEN) {
+      return isSaidOf(` ${text.slice(begin, end)}`, 0, start - begin + 1, end - begin + 1);
+    }
+    return false;
+  };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -573,7 +759,9 @@ export function personalFact(
   const team = fact.category === 'team';
   if (holdsPersonalNumber(small)) return 'personal_number';
   if (team && from === 'public') return 'team_elsewhere';
-  if (team && holdsPrivateDetails(text, small)) return 'private_details';
+  if (holdsPrivateDetails(text, small) && (team || namesTheirOwner(text, small, peopleIn(text)))) {
+    return 'private_details';
+  }
   return holdsSensitive(text, small, team) ? 'sensitive' : null;
 }
 

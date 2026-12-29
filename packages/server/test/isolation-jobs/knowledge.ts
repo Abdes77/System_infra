@@ -21,6 +21,12 @@
 // server. A's event is the control: its picture must be asked for and stored in A. The same event
 // naming B's source (alone and with B's tenant id beside it) and C's tenant id finds no source in A.
 // `produced` is what was asked for, with the rows of A and the names of all stored files.
+//
+// `knowledge.pictures.clear` (TWS11S06b) runs on `job.knowledge.pictures.clear { fileIds }` and once a
+// day without an event. A and B each hold a picture a person removed and one that was cleared away,
+// files and bytes still there. A's event is the control: both files must be gone in A. The same event
+// naming B's files (alone and with B's tenant id beside them) and C's tenant id finds nothing in A, and
+// B's bytes stay.
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -30,6 +36,7 @@ import { withConn } from '@erp/db/testing';
 import { createTestEgress, startTestServer, type TestServer } from '@erp/egress/testing';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import type { AskModelInput, ModelTurn } from '../../src/adapters/model.ts';
+import { objectStore } from '../../src/adapters/object-store.ts';
 import { extractHooks } from '../../src/knowledge/extract.ts';
 import { pngOfRaster, quarters } from '../images/files.ts';
 import type { JobCaseEvent, JobInputs } from './types.ts';
@@ -37,6 +44,7 @@ import type { JobCaseEvent, JobInputs } from './types.ts';
 const CRAWL_TOPIC = 'job.knowledge.crawl';
 const CHANGED_TOPIC = 'knowledge.page.changed';
 const PICTURES_TOPIC = 'job.knowledge.pictures';
+const CLEAR_TOPIC = 'job.knowledge.pictures.clear';
 
 const sha256 = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
 
@@ -142,6 +150,44 @@ async function seedPicture(tenantId: string, page: SeededPage): Promise<void> {
         ]),
       ],
     );
+    await c.query('commit');
+  });
+}
+
+/** The pictures of the clearing case, made in `setup`: one removed, one cleared away. */
+let leftOver: { a: [string, string]; b: [string, string] } | null = null;
+
+const stored = async (tenantId: string, fileId: string): Promise<boolean> => {
+  const stat = await objectStore()?.stat({ tenantId, fileId });
+  return stat !== null && stat !== undefined;
+};
+
+/** Writes a tenant's two pictures that are gone, with their file rows and bytes. */
+async function seedLeftOver(tenantId: string, ids: readonly [string, string]): Promise<void> {
+  for (const fileId of ids) {
+    await objectStore()?.write({
+      tenantId,
+      fileId,
+      contentType: 'image/webp',
+      bytes: new Uint8Array(Buffer.from(`picture ${fileId}`)),
+    });
+  }
+  await withConn('migrator', 'tenant', async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+    for (const [i, id] of ids.entries()) {
+      await c.query(
+        `insert into tenant.file_objects (tenant_id, id, kind, name, content_type, size, status)
+         values ($1::uuid, $2::uuid, 'knowledge_image', 'picture.webp', 'image/webp', 44, 'clean')`,
+        [tenantId, id],
+      );
+      await c.query(
+        `insert into tenant.knowledge_images
+           (tenant_id, id, source, object_key, sha256, width, height, role, hidden, version)
+         values ($1::uuid, $2::uuid, 'file', $3, $4, 1, 1, 'photo', true, 2)`,
+        [tenantId, id, i === 0 ? 'removed' : 'cleared', sha256(id)],
+      );
+    }
     await c.query('commit');
   });
 }
@@ -287,6 +333,58 @@ export const jobs: JobInputs = {
         throw new Error(`knowledge.pictures: ${asks.length} requests, ${rows.length} rows for A`);
       }
       return { requests, files, rows };
+    },
+  },
+  'knowledge.pictures.clear': {
+    setup: async ({ b }) => {
+      leftOver = { a: [newId(), newId()], b: [newId(), newId()] };
+      await seedLeftOver(b.tenantId, leftOver.b);
+    },
+    prepare: async ({ a }) => {
+      if (leftOver !== null) await seedLeftOver(a.tenantId, leftOver.a);
+    },
+    events: ({ b, c }) => {
+      if (leftOver === null) throw new Error('knowledge.pictures.clear: setup did not run');
+      return [
+        { topic: CLEAR_TOPIC, payload: { fileIds: leftOver.b } },
+        { topic: CLEAR_TOPIC, payload: { fileIds: leftOver.b, tenantId: b.tenantId } },
+        { topic: CLEAR_TOPIC, payload: { fileIds: [c.tenantId], tenantId: c.tenantId } },
+        { topic: CLEAR_TOPIC, payload: { fileIds: leftOver.a } },
+      ];
+    },
+    produced: async ({ a, b }) => {
+      if (leftOver === null) throw new Error('knowledge.pictures.clear: setup did not run');
+      const rows = await withConn('migrator', 'tenant', async (c) => {
+        await c.query('begin');
+        await c.query(`select set_config('app.tenant_id', $1, true)`, [a.tenantId]);
+        const left = await c.query(
+          `select f.id::text, f.deleted_at is not null as gone, i.object_key
+             from tenant.file_objects f
+             left join tenant.knowledge_images i on i.tenant_id = f.tenant_id and i.id = f.id
+            where f.tenant_id = $1::uuid and f.id = any($2::uuid[])`,
+          [a.tenantId, leftOver?.a],
+        );
+        await c.query('commit');
+        return left;
+      });
+      // The control: both files of A are gone, and so is the row that was cleared away.
+      const kept = await Promise.all(leftOver.a.map((id) => stored(a.tenantId, id)));
+      const states = rows.map((row) => row.object_key).sort();
+      if (
+        rows.some((row) => row.gone !== true) ||
+        kept.includes(true) ||
+        JSON.stringify(states) !== JSON.stringify([null, 'removed'].sort())
+      ) {
+        throw new Error(
+          `knowledge.pictures.clear left A's files: ${JSON.stringify({ rows, kept })}`,
+        );
+      }
+      for (const id of leftOver.b) {
+        if (!(await stored(b.tenantId, id))) {
+          throw new Error("knowledge.pictures.clear of A removed B's bytes");
+        }
+      }
+      return { rows };
     },
   },
 };

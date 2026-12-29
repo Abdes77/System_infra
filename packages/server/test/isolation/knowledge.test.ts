@@ -1043,6 +1043,8 @@ describe('K1 knowledge: attacks of tenant A', () => {
                    from tenant.knowledge_sources where tenant_id = $1::uuid) as sources,
                 (select string_agg(id::text || ':' || version, ',' order by id)
                    from tenant.knowledge_items where tenant_id = $1::uuid) as items,
+                (select string_agg(id::text || ':' || version || ':' || hidden, ',' order by id)
+                   from tenant.knowledge_images where tenant_id = $1::uuid) as images,
                 (select version || ':' || fields::text
                    from tenant.knowledge_profile where tenant_id = $1::uuid) as profile`,
       );
@@ -1054,6 +1056,9 @@ describe('K1 knowledge: attacks of tenant A', () => {
       'knowledge.sources.crawl': { id: sourceId },
       'knowledge.profile.get': undefined,
       'knowledge.profile.update': { expectedVersion: null, fields: { phone: '+1 555 010 0199' } },
+      'knowledge.images.list': undefined,
+      'knowledge.images.hide': { id: a.ids.knowledgePictureId, expectedVersion: 1, hidden: true },
+      'knowledge.images.remove': { id: a.ids.knowledgePictureId, expectedVersion: 1 },
       'knowledge.items.list': {},
       'knowledge.items.create': { category: 'faq', title: 'K1 spare', content: 'K1 spare.' },
       'knowledge.items.update': { id: a.ids.knowledgeItemId, expectedVersion: 1, title: 'K1' },

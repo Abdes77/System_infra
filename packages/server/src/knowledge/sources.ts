@@ -11,8 +11,8 @@
 // (Q45.1107); `confirmed_at` and `confirmed_by` keep that for as long as the source is there.
 // The table also holds public pages about the business (`public_page`): every function here is for
 // one kind, the website unless told otherwise, and a source of the other kind is not there.
-// Removing a source deletes its pages, archives the website facts no person edited and hides the
-// website's pictures but the logo a person chose.
+// Removing a source deletes its pages, archives the website facts no person edited and clears the
+// website's pictures away but the logo a person chose (./pictures.ts).
 // Adapted from `requestWebsiteCrawl` of packages/knowledge/src/crawl/job.ts of the owner's
 // repository (THIRD_PARTY.md): the open-run check reads the source row, not an import run.
 import {
@@ -26,7 +26,8 @@ import { newId } from '@erp/db/id';
 import { jobEvent } from '@erp/jobs';
 import { egress } from '../adapters/egress.ts';
 import { KnowledgeConflictError, KnowledgeNotFoundError } from './errors.ts';
-import { KNOWLEDGE_ITEM_CHANGED } from './items.ts';
+import { KNOWLEDGE_ITEM_CHANGED, lockActiveItems } from './items.ts';
+import { clearEvents, dropWebsitePictures } from './pictures.ts';
 import { siteOf, sitePolicy } from './site.ts';
 
 /** The topic of every change of a source; its payload is `{ id }` only. */
@@ -318,22 +319,6 @@ export async function requestCrawl(
 
 // ---------- remove ----------
 
-/** Hides the website's pictures but the one a person chose as the logo; resolves to their number. */
-async function hidePictures(tx: TenantWriteTx): Promise<number> {
-  const rows = await tx.query(
-    `update tenant.knowledge_images i
-        set hidden = true, version = i.version + 1, updated_at = now()
-      where i.tenant_id = $1::uuid and i.source = 'website' and not i.hidden
-        and not exists (select 1 from tenant.knowledge_profile p
-                         where p.tenant_id = i.tenant_id
-                           and p.fields #>> '{logoId,from}' = 'person'
-                           and lower(p.fields #>> '{logoId,value}') = i.id::text)
-      returning i.id`,
-    [tx.tenantId],
-  );
-  return rows.length;
-}
-
 /**
  * Removes the source at its expected version: its pages are deleted and the facts read there that
  * no person edited (`edited_by is null`) are archived; facts a person edited stay as they are. The
@@ -349,7 +334,7 @@ export async function removeSource(
   const id = idOf(input?.id);
   const kind = input.kind ?? 'website';
   let archived: string[] = [];
-  let hidden = 0;
+  let pictures: { cleared: string[]; removed: string[] } = { cleared: [], removed: [] };
   return commitChange(db, {
     actor,
     action: 'knowledge.source.remove',
@@ -364,6 +349,11 @@ export async function removeSource(
         `delete from tenant.knowledge_crawl_pages where tenant_id = $1::uuid and source_id = $2::uuid`,
         [tx.tenantId, id],
       );
+      // Under the knowledge lock, which is taken before a fact's row (./items.ts).
+      if (kind === 'website') {
+        await lockActiveItems(tx);
+        pictures = await dropWebsitePictures(tx);
+      }
       const items = await tx.query<{ id: string }>(
         `update tenant.knowledge_items
             set archived_at = now(), version = version + 1, updated_at = now()
@@ -373,7 +363,6 @@ export async function removeSource(
         [tx.tenantId, id, kind === 'public_page' ? 'public' : 'website'],
       );
       archived = items.map((r) => r.id);
-      if (kind === 'website') hidden = await hidePictures(tx);
       await tx.query(
         `delete from tenant.knowledge_sources where tenant_id = $1::uuid and id = $2::uuid`,
         [tx.tenantId, id],
@@ -385,11 +374,13 @@ export async function removeSource(
     audit: (result) => ({
       archivedItems: result.archivedItems,
       version: input.expectedVersion,
-      ...(hidden > 0 ? { hiddenPictures: hidden } : {}),
+      ...(pictures.cleared.length > 0 ? { clearedPictures: pictures.cleared.length } : {}),
+      ...(pictures.removed.length > 0 ? { removedPictures: pictures.removed.length } : {}),
     }),
     events: () => [
       { topic: KNOWLEDGE_SOURCE_UPDATED, payload: { id } },
       ...archived.map((itemId) => ({ topic: KNOWLEDGE_ITEM_CHANGED, payload: { id: itemId } })),
+      ...clearEvents([...pictures.cleared, ...pictures.removed]),
     ],
   });
 }

@@ -13,6 +13,7 @@ import {
   wordsOf,
 } from './brand-page.ts';
 import type { Sure } from './found.ts';
+import { personalFact } from './people.ts';
 
 /** Pictures of a page that are looked at. */
 export const MAX_PICTURES_READ = 2_000;
@@ -68,14 +69,29 @@ const SECTIONS = new Set([
   'body',
 ]);
 
-/** At most `MAX_ALT` characters, on one line; null when nothing is left. */
+/** Characters behind the kept ones that are judged with them: a number that the end cuts in two. */
+const MAX_CUT = 40;
+
+/**
+ * At most `MAX_ALT` characters, on one line; null when nothing is left. It is a text about people
+ * too (TWS11-S07b-8): "Anna Berg, 070-..." is judged like a fact of the team, and a picture whose
+ * text is refused has none.
+ */
 export function altOf(raw: string | undefined): string | null {
   if (raw === undefined) return null;
-  const text = cleanLine(raw.slice(0, MAX_RAW_ALT))
+  const line = cleanLine(raw.slice(0, MAX_RAW_ALT));
+  const text = line
     .slice(0, MAX_ALT)
     .replace(/[\ud800-\udbff]$/, '')
     .trim();
-  return text.length > 0 ? text : null;
+  if (text.length === 0) return null;
+  const said = {
+    category: 'team',
+    title: '',
+    content: line.slice(0, MAX_ALT + MAX_CUT),
+    quote: '',
+  };
+  return personalFact(said, 'website') === null ? text : null;
 }
 
 /** The last part of an address' path. */

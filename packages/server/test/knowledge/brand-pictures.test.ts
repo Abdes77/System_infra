@@ -9,9 +9,11 @@ import https from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { FAIR_USE } from '@erp/config';
 import type * as Db from '@erp/db';
 import { type Change, commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
 import { createTestEgress } from '@erp/egress/testing';
 import type { JobContext, JobResult } from '@erp/jobs';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -19,16 +21,21 @@ import { setEgressForTests } from '../../src/adapters/egress.ts';
 import type * as ObjectStoreModule from '../../src/adapters/object-store.ts';
 import type * as Safe from '../../src/images/safe.ts';
 import { onPageRead, type PictureCandidate } from '../../src/knowledge/brand.ts';
-import {
-  MAX_CANDIDATES,
-  MAX_WEBSITE_PICTURES,
-  runKnowledgePictures,
-} from '../../src/knowledge/brand-pictures.ts';
+import { MAX_CANDIDATES, runKnowledgePictures } from '../../src/knowledge/brand-pictures.ts';
 import { runKnowledgeCrawl } from '../../src/knowledge/crawl-job.ts';
+import {
+  clearPictures,
+  hidePicture,
+  type ListedPicture,
+  listPictures,
+  MAX_WEBSITE_PICTURES,
+  removePicture,
+} from '../../src/knowledge/pictures.ts';
 import { readProfile, saveProfile } from '../../src/knowledge/profile.ts';
 import { readKnowledge } from '../../src/knowledge/read.ts';
 import { websiteReader } from '../../src/knowledge/readers.ts';
 import { addSource, readSource, removeSource, requestCrawl } from '../../src/knowledge/sources.ts';
+import { measureTenantUsage } from '../../src/usage-sweep.ts';
 import {
   exif,
   gradient,
@@ -370,17 +377,30 @@ const queuedJobs = async (t: KnowledgeTenant) =>
       where tenant_id = $1::uuid and topic = 'job.knowledge.pictures'`,
   );
 
-/** Rows of pictures the tenant has from its website already. */
-const addImages = (t: KnowledgeTenant, count: number) =>
-  inChange(t.db, (tx) =>
-    tx.query(
+/** Rows of pictures the tenant has from its website already; the pages of `source` name them. */
+async function addImages(t: KnowledgeTenant, source: string, count: number) {
+  const ids = await inChange(t.db, (tx) =>
+    tx.query<{ id: string }>(
       `insert into tenant.knowledge_images (tenant_id, id, source, object_key, sha256, width, height, role)
        select $1::uuid, gen_random_uuid(), 'website', 'images/' || n, lpad(to_hex(n), 64, '0'), n, 1,
               'photo'
-         from generate_series(1, $2::int) as n`,
+         from generate_series(1, $2::int) as n
+       returning id::text`,
       [tx.tenantId, count],
     ),
   );
+  const pictures = ids.map(({ id }, i) =>
+    candidate(at(`/known${i}`), { state: 'stored', image: id }),
+  );
+  for (let i = 0; i < pictures.length; i += 20) {
+    await addPages(t, source, [{ url: at(`/known-${i}`), pictures: pictures.slice(i, i + 20) }]);
+  }
+}
+/** What became of these paths, over all pages. */
+const outcomeOf = async (t: KnowledgeTenant, paths: readonly string[]) => {
+  const states = await statesOf(t);
+  return paths.map((path) => states[path]?.[0]?.[0]);
+};
 
 const photo = (seed = 0, width = 420, height = 400) => pngOfRaster(quarters(width + seed, height));
 
@@ -681,7 +701,6 @@ describe('what is not stored', () => {
   it('a 60th photo, also when two runs come to it at once, and a 61st picture', async () => {
     const t = await tenant();
     await patientMaker();
-    await addImages(t, MAX_WEBSITE_PICTURES - 2);
     const paths = ['/a.png', '/b.png', '/c.png'];
     paths.forEach((path, i) => {
       site[path] = photo(i);
@@ -690,12 +709,12 @@ describe('what is not stored', () => {
       t,
       paths.map((path) => candidate(at(path))),
     );
+    await addImages(t, source, MAX_WEBSITE_PICTURES - 2);
     await Promise.all([load(t, source), load(t, source)]);
     const stored = await imagesOf(t);
     expect(stored).toHaveLength(MAX_WEBSITE_PICTURES - 1);
     expect(objectsOf(t)).toEqual([stored.at(-1)?.id]);
-    const states = Object.values(await statesOf(t)).map(([one]) => one?.[0]);
-    expect(states.sort()).toEqual(['new', 'new', 'stored']);
+    expect((await outcomeOf(t, paths)).sort()).toEqual(['new', 'new', 'stored']);
     // At the limit a job asks for no photo.
     asked = [];
     await load(t, source);
@@ -723,7 +742,7 @@ describe('what is not stored', () => {
     site = { '/a.png': photo(), '/b.png': photo(1), '/c.png': photo(2) };
     const source = await website(t, [logo(at('/a.png'))]);
     await load(t, source);
-    await addImages(t, MAX_WEBSITE_PICTURES - 2);
+    await addImages(t, source, MAX_WEBSITE_PICTURES - 2);
     await addPages(t, source, [
       { url: at('/b'), pictures: [candidate(at('/x')), logo(at('/b.png'))] },
     ]);
@@ -1266,71 +1285,497 @@ describe('runs that are cut off, fail or meet', () => {
   });
 });
 
-describe('removing the website', () => {
-  it('hides its pictures but the logo a person chose, and reading it again shows them', async () => {
+/** What the tenant stores by the daily count of the usage sweep. */
+const storedBytes = async (t: KnowledgeTenant) =>
+  (await measureTenantUsage(t.tenantId, { seatsOf: async () => 0 })).storageBytes;
+const sizeOf = (row: ImageRow | undefined) => bytesOf(row as ImageRow).byteLength;
+
+/** The files the changes since `from` asked the clearing job to remove, one entry an event. */
+const clearsOf = async (t: KnowledgeTenant) =>
+  (
+    await asMigrator<{ payload: { fileIds: string[] } }>(
+      t,
+      `select payload from tenant.outbox
+        where tenant_id = $1::uuid and topic = 'job.knowledge.pictures.clear' order by id`,
+    )
+  ).map(({ payload }) => payload.fileIds);
+/** Runs the clearing job for every event that is written so far. */
+async function clear(t: KnowledgeTenant) {
+  for (const fileIds of await clearsOf(t)) {
+    const ctx = jobContext(t, newId());
+    const event = { ...(ctx.event as NonNullable<JobContext['event']>), payload: { fileIds } };
+    expect(await clearPictures({ ...ctx, job: 'knowledge.pictures.clear', event })).toBe(undefined);
+  }
+}
+/** Each picture's file row: its state and size. */
+const filesOf = (t: KnowledgeTenant) =>
+  rows<{ id: string; kind: string; name: string; status: string; size: number; gone: boolean }>(
+    t,
+    `select id::text, kind, name, status, size::int, deleted_at is not null as gone
+       from tenant.file_objects where tenant_id = $1::uuid order by created_at, id`,
+  );
+/** Reads a page anew: it names these pictures, those it named before keep what became of them. */
+const readAgain = (t: KnowledgeTenant, source: string, pictures: readonly PictureCandidate[]) =>
+  inChange(t.db, async (tx) => {
+    const [page] = await tx.query<{ pictures: PictureCandidate[] }>(
+      `select pictures from tenant.knowledge_crawl_pages
+        where tenant_id = $1::uuid and source_id = $2::uuid and url = $3`,
+      [tx.tenantId, source, SITE_URL],
+    );
+    const known = new Map(page?.pictures.map((one) => [one.src, one]));
+    await tx.query(
+      `update tenant.knowledge_crawl_pages set pictures = $4::jsonb
+        where tenant_id = $1::uuid and source_id = $2::uuid and url = $3`,
+      [
+        tx.tenantId,
+        source,
+        SITE_URL,
+        JSON.stringify(pictures.map((one) => known.get(one.src) ?? one)),
+      ],
+    );
+  });
+
+describe('the file of a picture', () => {
+  it('has one row that counts as stored bytes, also when the picture comes twice or fails', async () => {
     const t = await tenant();
-    site = { '/logo.png': photo(), '/a.png': photo(1), '/b.png': photo(2) };
-    const candidates = [logo(at('/logo.png')), candidate(at('/a.png')), candidate(at('/b.png'))];
-    const first = await website(t, candidates);
-    await load(t, first);
-    const [mark, a] = await imagesOf(t);
-    await saveProfile(t.db, t.actor(), { logoId: { value: a?.id as string, from: 'person' } });
-    await removeSource(t.db, t.actor(), { id: first, expectedVersion: 1 });
-    expect((await imagesOf(t)).map((i) => i.hidden)).toEqual([true, false, true]);
+    site = { '/a.png': photo(), '/b.png': photo(), '/c.png': photo(1), '/d.png': photo(2) };
+    expect(await storedBytes(t)).toBe(0);
+    const source = await website(t, [candidate(at('/a.png'))]);
+    await load(t, source);
+    const [first] = await imagesOf(t);
+    const [file] = await filesOf(t);
+    expect(file).toEqual({
+      id: first?.id,
+      kind: 'knowledge_image',
+      name: 'picture.webp',
+      status: 'clean',
+      size: sizeOf(first),
+      gone: false,
+    });
+    const one = await storedBytes(t);
+    expect(one).toBe(sizeOf(first));
+    // The same bytes at another address, and a picture whose change fails: nothing is added.
+    await readAgain(t, source, [candidate(at('/a.png')), candidate(at('/b.png'))]);
+    await load(t, source);
+    expect([await storedBytes(t), (await filesOf(t)).length]).toEqual([one, 1]);
+    instead.commit = (change) =>
+      change.action === 'knowledge.pictures.store' ? Promise.reject(new Error('no')) : undefined;
+    await readAgain(t, source, [candidate(at('/a.png')), candidate(at('/c.png'))]);
+    await expect(runKnowledgePictures(jobContext(t, source))).rejects.toThrow('no');
+    instead.commit = null;
+    expect([await storedBytes(t), objectsOf(t)]).toEqual([one, [first?.id]]);
+    await load(t, source);
+    const [, second] = await imagesOf(t);
+    expect(await storedBytes(t)).toBe(one + sizeOf(second));
+    // Hidden it still counts; removed it goes once the job has run.
+    const [a, c] = (await listPictures(t.db)) as [ListedPicture, ListedPicture];
+    await hidePicture(t.db, t.actor(), { id: a.id, expectedVersion: 1, hidden: true });
+    expect(await storedBytes(t)).toBe(one + sizeOf(second));
+    const size = sizeOf(second);
+    await removePicture(t.db, t.actor(), { id: c.id, expectedVersion: 1 });
+    expect(await storedBytes(t)).toBe(one + size);
+    await clear(t);
+    expect(await storedBytes(t)).toBe(one);
+    expect(objectsOf(t)).toEqual([a.id]);
+  });
+
+  it.each([
+    ['nothing more', 1],
+    ['less than the next picture', 200],
+  ])('is not made for a tenant with room for %s: the run says so and ends', async (_name, room) => {
+    const t = await tenant();
+    site = { '/a.png': photo(), '/b.png': photo(1), '/c.png': photo(2) };
+    const source = await website(t, [candidate(at('/a.png'))]);
+    await load(t, source);
+    const used = await storedBytes(t);
+    await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `update platform.tenant_overrides set limits = limits || $2::jsonb where tenant_id = $1`,
+        [
+          t.tenantId,
+          JSON.stringify({ 'storage.bytes': used + room - 1, [FAIR_USE.limitsEnforce.key]: 1 }),
+        ],
+      ),
+    );
+    await readAgain(t, source, [candidate(at('/a.png')), candidate(at('/b.png'))]);
+    asked = [];
+    expect(await load(t, source)).toHaveLength(1);
+    // Without any room the site is not even asked.
+    expect(asked).toEqual(room === 1 ? [] : ['/b.png']);
+    expect(await imagesOf(t)).toHaveLength(1);
+    expect(objectsOf(t)).toHaveLength(1);
+    expect(await storedBytes(t)).toBe(used);
+    expect((await auditOf(t, 'knowledge.pictures.stop')).map(({ detail }) => detail)).toEqual([
+      { code: 'storage_full' },
+    ]);
+    expect(await outcomeOf(t, ['/b.png'])).toEqual(['new']);
+  });
+});
+
+describe('what a person hid or removed', () => {
+  const paths = ['/shown.png', '/hidden.png', '/removed.png'];
+
+  /** A read website with one picture shown, one hidden and one removed by a person. */
+  async function threeStates() {
+    const t = await tenant();
+    paths.forEach((path, i) => {
+      site[path] = photo(i);
+      // The same bytes at another address, for a later reading.
+      site[`/other${path}`] = photo(i);
+    });
+    const all = paths.map((path) => candidate(at(path), { alt: `Bild ${path}` }));
+    const source = await website(t, all);
+    await load(t, source);
+    const [shown, hidden, removed] = (await imagesOf(t)) as [ImageRow, ImageRow, ImageRow];
+    await hidePicture(t.db, t.actor(), { id: hidden.id, expectedVersion: 1, hidden: true });
+    await removePicture(t.db, t.actor(), { id: removed.id, expectedVersion: 1 });
+    await clear(t);
+    return { t, source, all, shown, hidden, removed };
+  }
+  const stateOf = async (t: KnowledgeTenant) => {
+    const files = new Map((await filesOf(t)).map((file) => [file.id, file.gone]));
+    return (await imagesOf(t)).map((i) => [i.sha256, i.hidden, files.get(i.id), i.alt, i.page_url]);
+  };
+  const others = paths.map((path) => candidate(at(`/other${path}`), { alt: 'Ny' }));
+
+  it('stays so when the website is read again, also with the same bytes at another address', async () => {
+    const { t, source, all, shown, hidden, removed } = await threeStates();
+    const before = [
+      [shown.sha256, false, false, 'Bild /shown.png', SITE_URL],
+      [hidden.sha256, true, false, 'Bild /hidden.png', SITE_URL],
+      [removed.sha256, true, true, null, null],
+    ];
+    expect(await stateOf(t)).toEqual(before);
+    expect(objectsOf(t).sort()).toEqual([shown.id, hidden.id].sort());
+    asked = [];
+    await load(t, source);
+    expect(asked).toEqual([]);
+    await readAgain(t, source, [...all, ...others]);
+    await load(t, source);
+    expect(asked).toEqual(others.map(({ src }) => new URL(src).pathname));
+    expect(await stateOf(t)).toEqual(before);
+    expect(objectsOf(t).sort()).toEqual([shown.id, hidden.id].sort());
+    expect((await readKnowledge(t.db, websiteReader, { images: true })).images).toHaveLength(1);
+  });
+
+  it.each([
+    ['the same website', (all: PictureCandidate[]) => all],
+    ['another one with the same bytes', () => others],
+  ])('stays gone when the website is removed and %s is added', async (_name, next) => {
+    const { t, source, all, shown, hidden, removed } = await threeStates();
+    await removeSource(t.db, t.actor(), { id: source, expectedVersion: 1 });
     expect((await auditOf(t, 'knowledge.source.remove')).at(-1)?.detail).toEqual({
       archivedItems: 0,
-      // The restore reads it (docs/DECISIONS.md KR3-18).
       version: 1,
-      hiddenPictures: 2,
+      clearedPictures: 1,
+      removedPictures: 1,
     });
-    expect(
-      await rows(t, 'select 1 from tenant.knowledge_crawl_pages where tenant_id = $1'),
-    ).toEqual([]);
-
-    const before = objectsOf(t);
-    await load(t, await website(t, candidates));
-    const again = await imagesOf(t);
-    expect(again.map((i) => [i.id === mark?.id, i.hidden])).toEqual([
-      [true, false],
-      [false, false],
-      [false, false],
-    ]);
-    expect(objectsOf(t)).toEqual(before);
+    await clear(t);
+    // The shown one is cleared away; of those a person hid or removed only the hash stays.
+    const gone = [
+      [hidden.sha256, true, true, null, null],
+      [removed.sha256, true, true, null, null],
+    ];
+    expect(await stateOf(t)).toEqual(gone);
+    expect([objectsOf(t), await storedBytes(t)]).toEqual([[], 0]);
+    await load(t, await website(t, next(all)));
+    const after = await imagesOf(t);
+    expect(after.filter((i) => !i.hidden).map((i) => i.sha256)).toEqual([shown.sha256]);
+    expect(after.some((i) => i.id === shown.id)).toBe(false);
+    expect(after).toHaveLength(3);
+    expect(objectsOf(t)).toEqual(after.filter((i) => !i.hidden).map((i) => i.id));
   });
 
-  it('a logo the website gave is hidden with it; removing a public page hides nothing', async () => {
+  it('removing the website keeps the logo a person chose; removing a public page changes nothing', async () => {
     const t = await tenant();
-    site = { '/logo.png': photo() };
-    const source = await website(t, [logo(at('/logo.png'))]);
+    site = { '/logo.png': photo(), '/a.png': photo(1) };
+    const source = await website(t, [logo(at('/logo.png')), candidate(at('/a.png'))]);
     await load(t, source);
+    const [mark, a] = (await imagesOf(t)) as [ImageRow, ImageRow];
     const other = await website(t, [], { kind: 'public_page' });
     await removeSource(t.db, t.actor(), { id: other, expectedVersion: 1, kind: 'public_page' });
-    expect((await imagesOf(t)).map((i) => i.hidden)).toEqual([false]);
+    expect((await imagesOf(t)).map((i) => i.hidden)).toEqual([false, false]);
+    expect(await clearsOf(t)).toEqual([]);
+    await saveProfile(t.db, t.actor(), { logoId: { value: a.id, from: 'person' } });
     await removeSource(t.db, t.actor(), { id: source, expectedVersion: 1 });
-    expect((await imagesOf(t)).map((i) => i.hidden)).toEqual([true]);
-    // The profile still names it, no reader gets it, and the next website's logo takes its place.
-    const given = () => readKnowledge(t.db, websiteReader, { profile: true, images: true });
-    expect((await logoOf(t))?.value).toBe((await imagesOf(t))[0]?.id);
-    expect(await given()).toMatchObject({ images: [], profile: {} });
-    expect((await given()).profile).not.toHaveProperty('logoId');
-    site = { '/new.png': photo(1) };
-    await load(t, await website(t, [logo(at('/new.png'))]));
-    const shown = (await imagesOf(t)).filter((i) => !i.hidden);
-    expect(shown).toHaveLength(1);
-    expect((await given()).profile?.logoId?.value).toBe(shown[0]?.id);
+    expect(await clearsOf(t)).toEqual([[mark.id]]);
+    await clear(t);
+    expect((await imagesOf(t)).map((i) => [i.id, i.hidden])).toEqual([[a.id, false]]);
+    expect(objectsOf(t)).toEqual([a.id]);
+    const { profile } = await readKnowledge(t.db, websiteReader, { profile: true });
+    expect(profile?.logoId?.value).toBe(a.id);
   });
 
-  it('counts what is shown: hidden pictures leave room, and none comes back over the limit', async () => {
+  it('a website read again right after it was removed gets its pictures, before the old files are gone', async () => {
     const t = await tenant();
-    site = { '/a.png': photo(), '/b.png': photo(1) };
-    const first = await website(t, [candidate(at('/a.png'))]);
-    await load(t, first);
-    await removeSource(t.db, t.actor(), { id: first, expectedVersion: 1 });
-    await addImages(t, MAX_WEBSITE_PICTURES - 2);
-    await load(t, await website(t, [candidate(at('/b.png')), candidate(at('/a.png'))]));
-    const all = await imagesOf(t);
-    expect(all.filter((i) => !i.hidden)).toHaveLength(MAX_WEBSITE_PICTURES - 1);
-    expect(all).toHaveLength(MAX_WEBSITE_PICTURES);
+    site = { '/logo.png': photo() };
+    const pictures = [logo(at('/logo.png'))];
+    const source = await website(t, pictures);
+    await load(t, source);
+    const [old] = (await imagesOf(t)) as [ImageRow];
+    await removeSource(t.db, t.actor(), { id: source, expectedVersion: 1 });
+    // The profile still names it, and no reader gets it.
+    const given = () => readKnowledge(t.db, websiteReader, { profile: true, images: true });
+    expect((await logoOf(t))?.value).toBe(old.id);
+    expect(await given()).toMatchObject({ images: [] });
+    expect((await given()).profile).not.toHaveProperty('logoId');
+    await load(t, await website(t, pictures));
+    const [now] = (await imagesOf(t)).filter((i) => !i.hidden);
+    expect(now?.id).not.toBe(old.id);
+    expect(now?.sha256).toBe(old.sha256);
+    expect((await given()).profile?.logoId?.value).toBe(now?.id);
+    await clear(t);
+    expect((await imagesOf(t)).map((i) => i.id)).toEqual([now?.id]);
+    expect(objectsOf(t)).toEqual([now?.id]);
+  });
+});
+
+describe('the logo a person hid or removed', () => {
+  it.each(['hide', 'remove'])(
+    'gives its place to the best one that is shown (%s)',
+    async (action) => {
+      const t = await tenant();
+      site = { '/a.png': photo(1), '/b.png': photo(2) };
+      const source = await website(t, [logo(at('/a.png')), logo(at('/b.png'))]);
+      await load(t, source);
+      const [a, b] = (await imagesOf(t)) as [ImageRow, ImageRow];
+      expect((await logoOf(t))?.value).toBe(a.id);
+      const given = async () =>
+        (await readKnowledge(t.db, websiteReader, { profile: true })).profile;
+      if (action === 'hide') {
+        await hidePicture(t.db, t.actor(), { id: a.id, expectedVersion: 1, hidden: true });
+      } else await removePicture(t.db, t.actor(), { id: a.id, expectedVersion: 1 });
+      // Until the next run readers get none.
+      expect(await given()).not.toHaveProperty('logoId');
+      await load(t, source);
+      expect((await given())?.logoId?.value).toBe(b.id);
+      // With none left the profile has none.
+      await hidePicture(t.db, t.actor(), { id: b.id, expectedVersion: 1, hidden: true });
+      await load(t, source);
+      expect(await given()).not.toHaveProperty('logoId');
+    },
+  );
+
+  it('stays none when a person had chosen it', async () => {
+    const t = await tenant();
+    site = { '/a.png': photo(1), '/b.png': photo(2) };
+    const source = await website(t, [logo(at('/a.png')), logo(at('/b.png'))]);
+    await load(t, source);
+    const [a] = (await imagesOf(t)) as [ImageRow];
+    await saveProfile(t.db, t.actor(), { logoId: { value: a.id, from: 'person' } });
+    await hidePicture(t.db, t.actor(), { id: a.id, expectedVersion: 1, hidden: true });
+    await load(t, source);
+    expect(await logoOf(t)).toMatchObject({ value: a.id, from: 'person' });
+    const { profile } = await readKnowledge(t.db, websiteReader, { profile: true });
+    expect(profile).not.toHaveProperty('logoId');
+  });
+});
+
+describe('room for a new picture', () => {
+  /** A read website with every place taken: its logo and 59 photos, and a new photo on a page. */
+  async function full() {
+    const t = await tenant();
+    site = { '/logo.png': photo(), '/new.png': photo(1), '/new2.png': photo(2) };
+    const source = await website(t, [logo(at('/logo.png'))]);
+    await load(t, source);
+    await addImages(t, source, MAX_WEBSITE_PICTURES - 1);
+    await addPages(t, source, [{ url: at('/ny'), pictures: [candidate(at('/new.png'))] }]);
+    asked = [];
+    return { t, source, before: await imagesOf(t) };
+  }
+  /** The page that named these pictures names them no longer. */
+  const drop = (t: KnowledgeTenant, ids: readonly string[]) =>
+    inChange(t.db, (tx) =>
+      tx.query(
+        `update tenant.knowledge_crawl_pages
+            set pictures = (select coalesce(jsonb_agg(e), '[]') from jsonb_array_elements(pictures) e
+                             where not coalesce(e->>'image' = any($2::text[]), false))
+          where tenant_id = $1::uuid`,
+        [tx.tenantId, [...ids]],
+      ),
+    );
+  const setAt = (t: KnowledgeTenant, id: string, created: string) =>
+    inChange(t.db, (tx) =>
+      tx.query(
+        `update tenant.knowledge_images set created_at = $3::timestamptz
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [tx.tenantId, id, created],
+      ),
+    );
+  const shownOf = async (t: KnowledgeTenant) =>
+    (await imagesOf(t)).filter((i) => !i.hidden).map((i) => i.id);
+  const newOnes = (all: readonly string[], before: readonly ImageRow[]) =>
+    all.filter((id) => !before.some((row) => row.id === id));
+
+  it('comes from the one that the site dropped, and from no other', async () => {
+    const { t, source, before } = await full();
+    const dropped = before[30]?.id as string;
+    await drop(t, [dropped]);
+    await load(t, source);
+    expect(asked).toEqual(['/new.png']);
+    const after = await shownOf(t);
+    expect(after).toHaveLength(MAX_WEBSITE_PICTURES);
+    expect(before.filter((row) => !after.includes(row.id)).map((row) => row.id)).toEqual([dropped]);
+    expect(newOnes(after, before)).toHaveLength(1);
+    expect((await auditOf(t, 'knowledge.pictures.store')).at(-1)?.detail).toMatchObject({
+      image: newOnes(after, before)[0],
+      cleared: dropped,
+      added: true,
+    });
+    expect(await clearsOf(t)).toEqual([[dropped]]);
+    await clear(t);
+    expect((await imagesOf(t)).map((i) => i.id)).not.toContain(dropped);
+    // A further one finds nothing dropped any more.
+    await addPages(t, source, [{ url: at('/ny2'), pictures: [candidate(at('/new2.png'))] }]);
+    asked = [];
+    await load(t, source);
+    expect(asked).toEqual([]);
+    expect(await shownOf(t)).toEqual(after);
+  });
+
+  it('is not made while the site shows them all: nothing is asked for', async () => {
+    const { t, source, before } = await full();
+    await load(t, source);
+    expect(asked).toEqual([]);
+    expect(await imagesOf(t)).toEqual(before);
+    expect(await outcomeOf(t, ['/new.png'])).toEqual(['new']);
+  });
+
+  it('is not made for a page that only failed, nor before the reading is whole', async () => {
+    const { t, source, before } = await full();
+    await inChange(t.db, (tx) =>
+      tx.query(
+        `update tenant.knowledge_crawl_pages set state = 'failed'
+          where tenant_id = $1::uuid and url like '%/known-%'`,
+        [tx.tenantId],
+      ),
+    );
+    await load(t, source);
+    expect([asked, await imagesOf(t)]).toEqual([[], before]);
+    await drop(t, [before[5]?.id as string]);
+    for (const status of ['queued', 'crawling', 'failed']) {
+      await inChange(t.db, (tx) =>
+        tx.query(`update tenant.knowledge_sources set status = $2 where tenant_id = $1::uuid`, [
+          tx.tenantId,
+          status,
+        ]),
+      );
+      await load(t, source);
+      expect([status, asked, await imagesOf(t)]).toEqual([status, [], before]);
+    }
+  });
+
+  it('a reading that begins while the picture is on its way takes none of the old ones', async () => {
+    const { t, source, before } = await full();
+    await drop(t, [before[5]?.id as string]);
+    const { safePicture } = await vi.importActual<typeof Safe>('../../src/images/safe.ts');
+    instead.safePicture = async (bytes, options) => {
+      await inChange(t.db, (tx) =>
+        tx.query(
+          `update tenant.knowledge_sources set status = 'queued' where tenant_id = $1::uuid`,
+          [tx.tenantId],
+        ),
+      );
+      return safePicture(bytes, options);
+    };
+    await load(t, source);
+    expect(asked).toEqual(['/new.png']);
+    expect(await imagesOf(t)).toEqual(before);
+    expect(objectsOf(t)).toHaveLength(1);
+  });
+
+  it('photos go before logos, the longest there first; never the profile logo or a file', async () => {
+    const { t, source, before } = await full();
+    const [mark, ...photos] = before.map((row) => row.id) as [string, ...string[]];
+    const [oldest, old, late, second, uploaded] = photos as [
+      string,
+      string,
+      string,
+      string,
+      string,
+    ];
+    await setAt(t, oldest, '2020-01-01');
+    await setAt(t, old, '2021-01-01');
+    await setAt(t, second, '2019-01-01');
+    await setAt(t, uploaded, '2018-01-01');
+    await setAt(t, mark, '2017-01-01');
+    await inChange(t.db, (tx) =>
+      tx.query(
+        `update tenant.knowledge_images
+            set role = case when id = $2::uuid then 'logo' else role end,
+                source = case when id = $3::uuid then 'file' else source end
+          where tenant_id = $1::uuid`,
+        [tx.tenantId, second, uploaded],
+      ),
+    );
+    // Everything is dropped; the uploaded one leaves a place of its own.
+    await drop(t, [mark, oldest, old, late, second, uploaded]);
+    const next = Array.from({ length: 6 }, (_, i) => `/n${i}.png`);
+    next.forEach((path, i) => {
+      site[path] = photo(20 + i);
+    });
+    await addPages(t, source, [{ url: at('/n'), pictures: next.map((p) => candidate(at(p))) }]);
+    await load(t, source);
+    const cleared = (await auditOf(t, 'knowledge.pictures.store')).flatMap(({ detail }) =>
+      detail.cleared === undefined ? [] : [detail.cleared],
+    );
+    // `late` and the rest of them have the same time as the others of `addImages`.
+    expect(cleared).toEqual([oldest, old, late, second]);
+    expect(await shownOf(t)).toEqual(expect.arrayContaining([mark, uploaded]));
+    expect((await imagesOf(t)).filter((i) => !i.hidden && i.source === 'website')).toHaveLength(59);
+  });
+
+  it('a new logo takes the 60th place first, and a dropped one only when that is taken', async () => {
+    const { t, source, before } = await full();
+    const dropped = before[7]?.id as string;
+    await hidePicture(t.db, t.actor(), {
+      id: before[8]?.id as string,
+      expectedVersion: 1,
+      hidden: true,
+    });
+    await drop(t, [dropped, before[8]?.id as string]);
+    site['/logo2.png'] = photo(5);
+    site['/logo3.png'] = photo(6);
+    await readAgain(t, source, [
+      logo(at('/logo2.png')),
+      logo(at('/logo3.png')),
+      logo(at('/logo.png')),
+    ]);
+    await load(t, source);
+    // The first logo has the free place; the second one that of the dropped photo; the new photo none.
+    expect(asked).toEqual(['/logo2.png', '/logo3.png']);
+    expect(await clearsOf(t)).toEqual([[dropped]]);
+    expect(await shownOf(t)).toHaveLength(MAX_WEBSITE_PICTURES);
+  });
+
+  it('never more than 60 beside a person who shows a hidden one again', async () => {
+    for (let round = 0; round < 3; round += 1) {
+      const { t, source, before } = await full();
+      const [hidden, dropped] = [before[8]?.id as string, before[9]?.id as string];
+      await hidePicture(t.db, t.actor(), { id: hidden, expectedVersion: 1, hidden: true });
+      await drop(t, [dropped]);
+      const show = () =>
+        hidePicture(t.db, t.actor(), { id: hidden, expectedVersion: 2, hidden: false });
+      instead.afterWrite = () => {
+        instead.afterWrite = null;
+        shown = show().then(
+          () => 'shown',
+          (error: { issues?: unknown }) => error.issues,
+        );
+      };
+      let shown: Promise<unknown> = Promise.resolve('never asked');
+      await load(t, source);
+      const became = await shown;
+      const all = await shownOf(t);
+      expect(all.length).toBeLessThanOrEqual(MAX_WEBSITE_PICTURES);
+      expect(all.length).toBe(MAX_WEBSITE_PICTURES);
+      // The place is one: whoever came first has it, and the other had the dropped one's or none.
+      expect(['shown', [{ path: 'hidden', code: 'knowledge_picture_limit' }]]).toContainEqual(
+        became,
+      );
+      expect(newOnes(all, before)).toHaveLength(1);
+      expect(all.includes(hidden)).toBe(became === 'shown');
+    }
   });
 });
 

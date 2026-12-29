@@ -2969,6 +2969,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `schedule.bookings` (feature `schedule.core`, no grant) | `upcoming` (track TSCH, `docs/design/part-37.md` §4: `limit?` 1 to 100, default 20; `{ rows }`, the held and confirmed bookings the caller may read from now on, by start) |
 | `knowledge.sources` (feature `knowledge.crawl`, grant `customize`) | `list`, `add`, `remove`, `crawl` (track TKNW, design part 37 §4, `packages/server/src/procedures/knowledge.ts`: one website source per workspace, its address checked by the gate on `add`; `add` and `crawl` are `spend` and queue the job `knowledge.crawl`, at most 3 crawls of one site per UTC day counted with `countRequest` keyed by tenant, bare host and day, so `remove` and `add` again do not reset it; `remove` deletes the pages and archives the website facts no person edited; a source answers no person id and no page text) |
 | `knowledge.profile` (feature `knowledge.core`, grant `customize`) | `get`, `update` (track TWS5, design part 45 §6: the business profile field by field, each as `{ value, from, url, at }`, with its `version` (null before the first write); an update gives values only, null clears a field, and the server records them as a person's; a wrong value is `VALIDATION` at `fields.<name>`, a stale `expectedVersion` `CONFLICT`; no answer names a person) |
+| `knowledge.images` (feature `knowledge.profile`, grant `customize`) | `list`, `hide`, `remove` (track TWS11, design part 45 §6: the pictures of the own website, shown ones first, at most 200, each with a link that ends after a minute and never its key or hash; `hide` also shows one again, `VALIDATION` `knowledge_picture_limit` at `hidden` when 60 of the website are shown; `remove` is final; an unknown or removed one `NOT_FOUND`, a stale `expectedVersion` `CONFLICT`) |
 | `knowledge.items` (feature `knowledge.core`, grant `customize`) | `list`, `create`, `update`, `archive`, `pin` (TKNW: the facts in display order, at most 500 not archived (`knowledge_item_limit`), a person's change marks the fact `edited`, a boolean, never who) |
 | `knowledge.playbook` (feature `knowledge.playbooks`, grant `customize`) | `get`, `override`, `reset` (track TKNW2, design part 37 §4: the published playbook of the workspace's trade, the AI setting `playbook.trade`, with the sections the workspace replaced; no input names a segment, a version or a tenant; `override` checks the section's content and refuses by path and code; the inbox's reply reads the same playbook with `playbookFor`) |
 | `knowledge` (feature `knowledge.core`, any member) | `search` (TKNW: `retrieveKnowledge` in the caller's workspace, `{ facts: { id, category, title, content }[] }`, no archived fact) |
@@ -5423,8 +5424,8 @@ no store.
 **Metering, export, deletion.** The daily usage sweep (`packages/server/src/usage-sweep.ts`) writes
 the metric `storage_bytes` per tenant: the size of the live `file_objects` rows (`deleted_at` null)
 whose status is neither `uploading` nor `failed`. The staff export (`tenants.export`) holds the bytes
-of every stored file as `file_objects/<id>`, those of the website's pictures as
-`knowledge_images/<id>` (hidden ones too), and the count of each in `entries` of `manifest.json`;
+of every stored file as `file_objects/<id>`, those of the website's pictures too (kind
+`knowledge_image`, "Knowledge base"), and their count in `entries` of `manifest.json`;
 a live row whose object is missing gets no entry. Tenant deletion removes every object of the tenant from
 the store before the purge; `deleteTenant` run again succeeds.
 
@@ -7840,6 +7841,9 @@ On robots.txt, precisely: only the start host's robots.txt that cannot be read (
 | `knowledge.sources.add` | `knowledge.crawl` | `customize` | spend (queues the first crawl) |
 | `knowledge.sources.remove` | `knowledge.crawl` | `customize` | change (deletes the pages, archives the website facts no person edited) |
 | `knowledge.sources.crawl` | `knowledge.crawl` | `customize` | spend (3 crawls of a site per UTC day, counted with `countRequest` by tenant, bare host and day) |
+| `knowledge.images.list` | `knowledge.profile` | `customize` | read |
+| `knowledge.images.hide` | `knowledge.profile` | `customize` | change |
+| `knowledge.images.remove` | `knowledge.profile` | `customize` | change (the file goes by a job) |
 | `knowledge.items.list` | `knowledge.core` | `customize` | read |
 | `knowledge.items.create` | `knowledge.core` | `customize` | change |
 | `knowledge.items.update` | `knowledge.core` | `customize` | change (marks the fact edited) |
@@ -7848,6 +7852,17 @@ On robots.txt, precisely: only the start host's robots.txt that cannot be read (
 | `knowledge.search` | `knowledge.core` | any member | read |
 
 An id of another workspace answers `NOT_FOUND`, a stale `expectedVersion` `CONFLICT`. No answer holds a person's id, a job payload or a page's text. Both feature keys start off.
+
+**Pictures of the website** (track TWS11; `packages/server/src/knowledge/brand-pictures.ts` brings them in, `pictures.ts` hides, removes and clears them). A picture is a row of `tenant.knowledge_images` and, with the same id, a file of kind `knowledge_image` in the object store with its row of `tenant.file_objects`; so the stored bytes (`storage_bytes`, the quota `storage.bytes`), the staff export and the tenant's deletion cover it. No reader of files gives one out by its id.
+
+| State | `hidden` | File | One of the 60 | Counts in storage |
+| --- | --- | --- | --- | --- |
+| shown | false | there | yes | yes |
+| hidden by a person | true | there | no | yes |
+| removed by a person | true, `object_key` `removed`, no text and address | gone | no | no |
+| cleared away | no row (until the job ran: `object_key` `cleared`) | gone | no | no |
+
+Only a person hides, shows again or removes one. No reading, no other address of the same bytes and no removed and added website brings back what a person hid or removed: the row stays for its `sha256`. When every place is taken, a new picture takes that of one the website dropped (named by no page after a whole reading; photos first, the longest there first), never of one still on the site, an uploaded one or the logo. Removing the website clears its shown pictures away, except the logo a person chose, and makes the hidden ones removed. Files go by the job `knowledge.pictures.clear { fileIds }` (queue `bulk`, feature `core`): the object first, then `deleted_at`, then the rows that were cleared away. Its own daily run finds those whose event was lost.
 
 **Model adapter.** `AskModelInput` of `packages/server/src/adapters/model.ts` gained the optional members `toolChoice` (`{ tool }`, forces one tool), `maxOutputTokens` (capped), `abortSignal`, `timeoutMs` and `maxRetries`; a caller that sets none behaves as before. Since the merge with main (TEVLS01b), `maxOutputTokens` is one member for both tracks, capped at 16,000 (the largest limit a caller asks for, the evaluation judge), and main's `signal` is combined with `abortSignal` and `timeoutMs` into the one signal `generateText` gets.
 

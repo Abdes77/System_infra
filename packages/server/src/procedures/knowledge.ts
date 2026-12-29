@@ -1,9 +1,11 @@
 // `knowledge`: the knowledge base's procedures (docs/design/part-37.md section 4; autobuild/SPEC.md
 // Q37.8). The request path has checked the procedure's feature key (`knowledge.crawl` for the
-// source, `knowledge.playbooks` for the playbook, `knowledge.core` for the facts, the profile and
+// source, `knowledge.playbooks` for the playbook, `knowledge.profile` for the pictures,
+// `knowledge.core` for the facts, the profile and
 // the search) and, for every procedure but `knowledge.search`, the grant `customize` before a
 // handler runs. The handlers are thin: the source store (`../knowledge/sources.ts`), the fact store
-// (`../knowledge/items.ts`), the profile store (`../knowledge/profile.ts`) and the one way to read
+// (`../knowledge/items.ts`), the profile store (`../knowledge/profile.ts`), the picture store
+// (`../knowledge/pictures.ts`) and the one way to read
 // (`../knowledge/read.ts`) do the work in the caller's tenant only, so an id of another tenant is
 // `NOT_FOUND` and changes nothing.
 //
@@ -39,6 +41,7 @@ import {
   pinItem,
   updateItem,
 } from '../knowledge/items.ts';
+import { hidePicture, listPictures, removePicture } from '../knowledge/pictures.ts';
 import {
   publishedPlaybook,
   readOverrides,
@@ -264,6 +267,26 @@ export const knowledge = {
           throw underFields(error);
         });
         return { version, fields: profile };
+      });
+    }),
+  },
+
+  images: {
+    list: impl.knowledge.images.list.handler(async ({ context }) => {
+      const t = tenantContext(context);
+      return { images: await listPictures(t.db) };
+    }),
+
+    hide: impl.knowledge.images.hide.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, () => hidePicture(t.db, t.actor, input));
+    }),
+
+    remove: impl.knowledge.images.remove.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, async () => {
+        await removePicture(t.db, t.actor, input);
+        return { removed: true as const };
       });
     }),
   },

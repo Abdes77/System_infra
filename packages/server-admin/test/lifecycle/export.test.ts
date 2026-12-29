@@ -177,12 +177,17 @@ describe('the export operation (T11FS07)', () => {
     expect(bytes.equals(expected)).toBe(true);
   });
 
-  it('writes each picture of the website once when a slice is cut off in their part', async () => {
+  it('writes each picture of the website once when a slice is cut off among them', async () => {
     const d = await newTenant('exd', 'active');
     const object = await plantObject(d.tenantId, Buffer.from('object of D'));
     const pictures = Array.from({ length: 3 }, () => newId()).sort();
     await inTenant(d.tenantId, async (q) => {
       for (const id of pictures) {
+        await q(
+          `insert into tenant.file_objects (tenant_id, id, kind, name, content_type, size, status)
+           values ($1, $2, 'knowledge_image', 'picture.webp', 'image/webp', 44, 'clean')`,
+          [d.tenantId, id],
+        );
         await q(
           `insert into tenant.knowledge_images
              (tenant_id, id, source, object_key, sha256, width, height, role)
@@ -200,11 +205,11 @@ describe('the export operation (T11FS07)', () => {
         bytes,
       });
     }
-    // The stored files are the first unit of the phase in a slice, the pictures the second.
+    // Since TWS11S06b they are stored files like any other: the first unit of the phase has them all.
     let cuts = 0;
     const cutRunner = runner({
       afterAppend: (phase, unit) => {
-        if (phase === 'files' && unit === 2 && cuts === 0) {
+        if (phase === 'files' && unit === 1 && cuts === 0) {
           cuts += 1;
           throw new Error('cut in the pictures');
         }
@@ -218,12 +223,12 @@ describe('the export operation (T11FS07)', () => {
     const archive = readArchive(await exportedFile(op.id, store));
     expect(archive.names.filter((n) => /^(file_objects|knowledge_images)\//.test(n))).toEqual([
       `file_objects/${object}`,
-      ...pictures.map((id) => `knowledge_images/${id}`),
+      ...pictures.map((id) => `file_objects/${id}`),
     ]);
     for (const id of pictures) {
-      expect(archive.entries.get(`knowledge_images/${id}`)?.toString('utf8')).toBe(`picture ${id}`);
+      expect(archive.entries.get(`file_objects/${id}`)?.toString('utf8')).toBe(`picture ${id}`);
     }
-    expect(archive.manifest.entries).toMatchObject({ file_objects: 1, knowledge_images: 3 });
+    expect(archive.manifest.entries).toMatchObject({ file_objects: 4 });
     expect((await operationRow(op.id))?.progress).toMatchObject({ files: 4 });
   });
 

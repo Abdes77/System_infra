@@ -5,7 +5,7 @@
 // United States with 987-65-4320 to 4329, which were never given to anybody.
 import { describe, expect, it } from 'vitest';
 import type { ExtractedFact } from '../../src/index.ts';
-import { personalFact, withoutPersonal } from '../../src/index.ts';
+import { KNOWLEDGE_CATEGORIES, personalFact, withoutPersonal } from '../../src/index.ts';
 
 type From = 'website' | 'public' | 'file';
 
@@ -186,8 +186,16 @@ describe('private_details', () => {
     ['a Danish address', 'Anna Berg, Havnegade 5, 2100 København'],
   ])('refuses %s in a fact of the team', (_, content) => {
     expect(reason('team', content)).toBe('private_details');
-    // The same of the business itself is its address and telephone.
-    expect(reason('other', content)).toBeNull();
+    // The same of the business itself is its address and telephone. Until 25 December 2026 this
+    // line said so of the person too; the ruling of that day (TWS11-S07b-9) refuses her details in
+    // every category, but for the three texts that name nobody by their form.
+    const business = content.replace(
+      /^Anna Berg|Anna$|(?<= )Anna(?=[: ])|^Anna(?= )/,
+      'Summit Roofing',
+    );
+    if (!/anna[.\d]/.test(content)) expect(reason('other', business)).toBeNull();
+    const isFound = !/^(?:Anna 08\.00|anna\.sales|Ring Anna:)/.test(content);
+    expect(reason('other', content)).toBe(isFound ? 'private_details' : null);
   });
 
   it.each([
@@ -255,7 +263,11 @@ describe('sensitive', () => {
     ['a faith she follows', 'Anna Berg follows the Muslim faith.'],
     ['a trait before a trade', 'Anna Berg is a Muslim doctor.'],
     ['a word written with a separate accent', 'Erik Lund är döv.'.normalize('NFD')],
-  ])('refuses %s: %s', (_, content) => expect(reason('team', content)).toBe('sensitive'));
+  ])('refuses %s: %s', (_, content) => {
+    expect(reason('team', content)).toBe('sensitive');
+    // The category is the model's choice (TWS11-S07b-9).
+    expect(reason('other', content)).toBe('sensitive');
+  });
 
   it.each([
     'Dr. Berg has diabetes.',
@@ -326,6 +338,7 @@ describe('sensitive', () => {
     'Erik Lund is a Christian counsellor.',
   ])('keeps what is said of the work: %s', (content) => {
     expect(reason('team', content)).toBeNull();
+    expect(reason('other', content)).toBeNull();
   });
 
   it.each([
@@ -341,6 +354,175 @@ describe('sensitive', () => {
     'Anna Berg drives a wheelchair accessible van.',
   ])('reads whole words and no names: %s', (content) => {
     expect(reason('team', content)).toBeNull();
+  });
+});
+
+// The ruling of 25 December 2026 (TWS11-S07b-9): the model chooses the category, so the category
+// decides nothing but `team_elsewhere`.
+describe('a private fact in every category', () => {
+  const others = KNOWLEDGE_CATEGORIES.filter((category) => category !== 'team');
+  const reasons = (content: string) => [...new Set(others.map((c) => reason(c, content)))];
+
+  it('knows every category but the team', () => expect(others.length).toBeGreaterThan(8));
+
+  it.each([
+    // What is said of the person, then a fact of the business that looks like it.
+    ['English', 'Anna Berg has diabetes.', 'Our clinic has diabetes nurses.'],
+    ['Swedish', 'Åsa Öberg är sjukskriven.', 'Kyrkan är luthersk.'],
+    ['Spanish', 'José García is Muslim.', 'San José is a Catholic parish.'],
+    ['Danish', 'Søren Kjær has cancer.', 'Søren Kjær Klinik has cancer screening.'],
+    [
+      'Vietnamese',
+      'Nguyễn Thị Hoa has epilepsy.',
+      'Hoa Sen Restaurant has religious holidays off.',
+    ],
+    ['Russian', 'Иван Петров was convicted of theft.', 'The film is about a convicted thief.'],
+    [
+      'Dutch, with small words',
+      'Ludwig van Dijk is deaf.',
+      'The Van Dijk Museum is open to deaf guests.',
+    ],
+    ['Arabic', 'Mohammed al-Rashid is a devout Muslim.', 'The Al-Rashid Mosque is a Muslim place.'],
+    ['Irish', "Sean O'Brien is an alcoholic.", "O'Brien's Pub sells non-alcoholic beer."],
+    ['with a hyphen', 'Anna-Lena Berg is pregnant.', 'Anna-Lena Yoga is made for pregnant women.'],
+    [
+      'with initials',
+      'J. R. Smith was arrested in 2011.',
+      'J. R. Smith Ltd was arrested by no delay.',
+    ],
+    ['one word', 'Anna has diabetes.', 'Massage has no effect on diabetes.'],
+    ['ett ord', 'Erik är med i facket.', 'Kliniken är ansluten till facket.'],
+    ['two of one word', 'Anna and Erik are deaf.', 'Dogs and cats are religious subjects here.'],
+    ['one word with a role', 'Our nurse Fatima is Muslim.', 'Our nurse visits Muslim patients.'],
+    [
+      'one word, the role behind',
+      'Fatima, our nurse, is Muslim.',
+      'Lund, our town, has a Lutheran church.',
+    ],
+    ['a title', 'Prof. Lund has epilepsy.', 'Prof. Lund treats epilepsy.'],
+    ['capitals', 'ANNA BERG HAS DIABETES.', 'WE TREAT DIABETES.'],
+    ['one word in capitals', 'ANNA IS PREGNANT.', 'DRINK NO WINE DURING PREGNANCY.'],
+    ['the word before the name', 'Cancer survivor Anna Berg runs it.', 'Cancer survivors run it.'],
+    ['a role without a name', 'Our founder is a cancer survivor.', 'Our founder treats cancer.'],
+    ['ägaren', 'Ägaren är politiskt aktiv.', 'Föreningen är politiskt aktiv.'],
+    ['a word for her', 'She has diabetes.', 'If your child has asthma, she can bring medicine.'],
+    [
+      'four words',
+      'Maria del Carmen García López is Jewish.',
+      'Santa Maria del Mar is a Catholic church.',
+    ],
+    [
+      'a last name that is a word',
+      'Robert House has epilepsy.',
+      'Harbour House has disability access.',
+    ],
+    [
+      'a first name that is a word',
+      'Hans Will has epilepsy.',
+      'Will and Way has disability access.',
+    ],
+    ['a medicine', 'Anna Berg takes medicine for depression.', 'Pad Thai is made for diabetics.'],
+    ['free of it', 'Mrs Berg is cancer free.', 'Mrs Berg wrote a cancer awareness guide.'],
+    ['a list', 'Anna Berg (sick leave until May)', 'Berg & Lund (closed for sick leave until May)'],
+  ])('%s: refuses what is said of a person, keeps the business', (_, person, business) => {
+    expect(reasons(person), person).toEqual(['sensitive']);
+    expect(reason('team', person)).toBe('sensitive');
+    expect(reasons(business), business).toEqual([null]);
+  });
+
+  it.each([
+    ['English', 'Anna Berg, 070-174 06 05', 'Anna Berg Dental AB, 070-174 06 05'],
+    ['below each other', 'Anna Berg\n070-174 06 05', 'Summit Roofing\n070-174 06 05'],
+    ['Swedish', 'Åsa Öberg nås på 070-174 06 05.', 'Öbergs Bageri nås på 070-174 06 05.'],
+    ['French', 'Jean-Luc Moreau: (303) 555-0142', 'Moreau Plumbing: (303) 555-0142'],
+    ['Greek', 'Γιώργος Παππάς, 070-174 06 05', 'Ταβέρνα, 070-174 06 05'],
+    ['Arabic with a title', 'الدكتور أحمد 070-174 06 05', 'رقم الهاتف 070-174 06 05'],
+    ['a title', 'Mrs Berg, 070-174 06 05', 'The practice of Mrs Berg, 08-465 004 00'],
+    ['a role', 'Owner: Anna, 070-174 06 05', 'Reception: 08-465 004 00'],
+    ['a role behind it', 'Anna (owner) 070-174 06 05', 'Lund (city centre) 046-465 00 40'],
+    [
+      'one word one asks for',
+      'Ask for Anna on 070-174 06 05.',
+      'Ask for a quote on 08-465 004 00.',
+    ],
+    ['capitals', 'ANNA BERG, 070-174 06 05', 'BERG & LUND, 08-465 004 00'],
+    [
+      'her address',
+      'Anna Berg lives at 12 Elm Street, Denver, CO 80202.',
+      'St. Mary Hospital, 12 Elm Street, Denver, CO 80202',
+    ],
+    [
+      'hennes adress',
+      'Anna Berg, Storgatan 5, 123 45 Lund',
+      'Hotel Kristina, Storgatan 5, 123 45 Lund',
+    ],
+    [
+      'a mail address that names her',
+      'Write to anna.berg@summit.example.',
+      'Write to lund.dental@summit.example.',
+    ],
+  ])('%s: refuses the details of a person, keeps those of the business', (_, person, business) => {
+    expect(reasons(person), person).toEqual(['private_details']);
+    expect(reason('team', person)).toBe('private_details');
+    expect(reasons(business), business).toEqual([null]);
+  });
+
+  it.each([
+    'Call Summit Roofing on 08-465 004 00.',
+    'Our offices: Stora Södergatan 12, 222 23 Lund, 046-465 00 40',
+    'Visit us at Norra Hamnen 5, 211 19 Malmö, 040-465 00 40.',
+    'Anna Lindhs plats 4, 211 19 Malmö, 040-465 00 40',
+    'New York: (303) 555-0142. Grand Rapids, MI 49503, 12 Harbour Road.',
+    'Book Your Free Estimate Today: (303) 555-0142',
+    'Opening Hours 08.00-17.00, Phone 08-465 004 00',
+    'Bella Napoli, 08-465 004 00, info@bellanapoli.example',
+    'Bella Napoli is open every day, 08-465 004 00',
+    'Berg & Lund, 08-465 004 00',
+    'Lund: 046-465 00 40',
+    'The Blue Lagoon, 5 Harbour Street, Bondi NSW 2026',
+    'PayPal Checkout and Apple Pay, questions to 08-465 004 00',
+    'We help people with dementia.',
+    'St. Mary Hospital is a Catholic hospital.',
+    'Lupus is a disease that we treat.',
+    'Yoga is safe during pregnancy.',
+    'Healthy Minds Against Depression',
+    'Tell us if you are allergic.',
+    'Volvo XC60 has disability access.',
+    'We sell Louis Poulsen lamps and Fritz Hansen chairs, order on 08-465 004 00.',
+    'Mercedes Benz and Land Rover service, 08-465 004 00',
+    'Serving Denver, Boulder and Colorado Springs. Call (303) 555-0142.',
+    'Call Summit at (303) 555-0142.',
+    'Pad Thai kan göras för allergiker. Säg till om du är allergisk.',
+    'Caesar Salad contains fish; tell us if you are allergic.',
+    'Medicare has cancer cover for all.',
+    'Peter Pan Preschool: (303) 555-0142',
+  ])('keeps what a business says of itself: %s', (content) => {
+    expect(reasons(content)).toEqual([null]);
+  });
+
+  it("refuses a person's membership of a union, keeps the firm's of its guild", () => {
+    const person = "Anna Berg is a member of the plumbers' union.";
+    const firm = "The firm is a member of the plumbers' guild.";
+    expect(reasons(person)).toEqual(['sensitive']);
+    expect(reason('team', person)).toBe('sensitive');
+    expect(reasons(firm)).toEqual([null]);
+    expect(reason('team', firm)).toBeNull();
+    // Of the firm the word "union" stays too: nobody is named.
+    expect(reasons(firm.replace('guild', 'union'))).toEqual([null]);
+  });
+
+  it('goes on about the person a title names', () => {
+    const fact = { category: 'other', title: 'Anna Berg', content: 'Has diabetes.', quote: '-' };
+    expect(personalFact(fact, 'website')).toBe('sensitive');
+    expect(personalFact({ ...fact, title: 'Summit Clinic' }, 'website')).toBeNull();
+    const phone = { ...fact, content: '070-174 06 05' };
+    expect(personalFact(phone, 'website')).toBe('private_details');
+    expect(personalFact({ ...phone, title: 'Summit Clinic' }, 'website')).toBeNull();
+  });
+
+  it('leaves what a public page says of people to the team alone', () => {
+    expect(reason('other', 'Anna Berg founded the firm in 1998.', 'public')).toBeNull();
+    expect(reason('team', 'Anna Berg founded the firm in 1998.', 'public')).toBe('team_elsewhere');
   });
 });
 
@@ -841,6 +1023,11 @@ describe('long input', () => {
     ['a short word of the lists', 'union. '],
     ['the same behind a title', 'fru convict '],
     ['digits, signs and letters', '0707@Stär 08'],
+    ['names', 'Anna Berg, '],
+    ['names in one sentence with a word of the lists', 'Anna is cancer '],
+    ['names with a number', 'Anna Berg 08-4650040 '],
+    ['words for her', 'she has cancer '],
+    ['names with small words between', 'Anna van der Berg '],
   ];
   it.each(pieces)('takes at most 5 ms for 4,000 characters each: %s', (_, piece) => {
     const text = { title: 'About us', content: fill(piece), quote: fill(piece) };

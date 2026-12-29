@@ -20,7 +20,6 @@
     "./print": "./src/print/index.ts",
     "./domain": "./src/domain.ts",
     "./experiments": "./src/experiments/index.ts",
-    "./knowledge/brand-pictures": "./src/knowledge/brand-pictures.ts",
     "./knowledge/restore": "./src/knowledge/restore.ts",
     "./portal": "./src/portal/index.ts",
     "./shutdown": "./src/shutdown.ts",

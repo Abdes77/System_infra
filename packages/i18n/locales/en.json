@@ -3377,6 +3377,7 @@
       "knowledge_invalid_flag": "Choose yes or no.",
       "knowledge_invalid_audience": "Choose who may know this fact: everyone or members only.",
       "knowledge_profile_invalid": "This detail of the business is not valid. Check what you entered.",
+      "knowledge_picture_limit": "The workspace shows its most pictures of the website (60). Hide or remove another one first.",
       "robots_unavailable": "The website's robots.txt could not be read.",
       "http_error": "The website answered with an error.",
       "not_html": "The page is not a web page.",

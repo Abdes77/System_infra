@@ -41,6 +41,10 @@
       "reason": "The pictures job: reads the candidates of the website's pages, writes what became of them and the rows of the stored pictures."
     },
     {
+      "file": "packages/server/src/knowledge/pictures.ts",
+      "reason": "What a person does with the pictures (list, hide, remove), how one gives its place to another and how its rows and files go."
+    },
+    {
       "file": "packages/server/src/knowledge/extract.ts",
       "reason": "The extraction job: reads the source, its pages and the facts it already holds, and writes website facts."
     },

@@ -24,9 +24,7 @@
 //   files     the bytes of `tenant.files` as `files/<id>`, then those of the object store (T03)
 //             of every `tenant.file_objects` row not deleted as `file_objects/<id>` (read after
 //             the read transaction of their ids, under this tenant's prefix only; a missing object
-//             has no entry; without an object store the rows are in and the bytes are not), then
-//             in the same way those of every `tenant.knowledge_images` row, hidden or not, as
-//             `knowledge_images/<id>`.
+//             has no entry; without an object store the rows are in and the bytes are not).
 //   platform  the tenant's platform rows (`PLATFORM_TABLES`) and sign-in rows (`exportAuthRows`),
 //             one entry per table, read live (small).
 //   manifest  `manifest.json`: `{ format: 2, tenantId, exportedAt, snapshot, counts, entries }`
@@ -41,7 +39,6 @@
 // ran through. The hourly part `exportExpiry` removes export files 7 days after they finished.
 import { authDb, getTenantDb, type TenantDb, type TenantReadTx, TRANSIENT_TABLES } from '@erp/db';
 import { type ObjectStore, objectStore } from '@erp/server/adapters';
-import { storedPictureIds } from '@erp/server/knowledge/brand-pictures';
 import { exportAuthRows } from '../auth/tenant-data.ts';
 import { exportSource } from './branch.ts';
 import { jsonLines, LineBuffer } from './jsonl.ts';
@@ -111,20 +108,6 @@ function unusedRecordTable(storage: TenantReadTx['storage']): string {
 }
 
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
-
-/** The parts of the files phase in the object store: the table whose ids name the files. */
-const STORED_FILES = { objects: 'file_objects', pictures: 'knowledge_images' } as const;
-
-/** The ids of a unit of `tenant.file_objects`, those not deleted. */
-async function fileObjectIds(tx: TenantReadTx, after: string | null): Promise<string[]> {
-  const rows = await tx.query<{ id: string }>(
-    `select id::text as id from tenant.file_objects
-      where deleted_at is null and ($1::uuid is null or id > $1::uuid)
-      order by id limit $2`,
-    [after, EXPORT_FILES_PER_UNIT],
-  );
-  return rows.map((row) => row.id);
-}
 
 /** The tenant's own tables the archive holds, from the catalog, in name order. */
 export async function exportTableNames(tx: TenantReadTx): Promise<string[]> {
@@ -243,11 +226,11 @@ interface ExportCursor {
   after: string[] | null;
   /** The number of that table's next entry, from 1. */
   entry: number;
-  /** The files phase: `tenant.files` first, then the object store's files, then its pictures. */
-  files: { part: 'files' | 'objects' | 'pictures'; after: string | null };
+  /** The files phase: `tenant.files` first, then the object store's files. */
+  files: { part: 'files' | 'objects'; after: string | null };
   /** Rows per table: `tenant.<t>`, `platform.<t>`, `auth.<n>`. */
   counts: Record<string, number>;
-  /** Tar entries per table, and `files`, `file_objects` and `knowledge_images` (one per file). */
+  /** Tar entries per table, and `files` and `file_objects` (one entry per file). */
   entries: Record<string, number>;
 }
 
@@ -292,8 +275,7 @@ function progressOf(c: ExportCursor): Record<string, unknown> {
     tables: c.tables.length,
     tablesDone: Math.min(c.table, c.tables.length),
     rows: sumOf(tenantRows.map(([, n]) => n)),
-    files:
-      (c.entries.files ?? 0) + (c.entries.file_objects ?? 0) + (c.entries.knowledge_images ?? 0),
+    files: (c.entries.files ?? 0) + (c.entries.file_objects ?? 0),
     bytes: c.writer?.bytes ?? 0,
   };
 }
@@ -488,7 +470,6 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
         case 'files': {
           c.entries.files ??= 0;
           c.entries.file_objects ??= 0;
-          c.entries.knowledge_images ??= 0;
           if (c.files.part === 'files') {
             const after = c.files.after;
             const ids = await db().read((tx) =>
@@ -534,41 +515,37 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
             await save();
             break;
           }
-          const part = c.files.part;
-          const table = STORED_FILES[part];
           const after = c.files.after;
           const ids = await db().read((tx) =>
-            part === 'objects'
-              ? fileObjectIds(tx, after)
-              : storedPictureIds(tx, after, EXPORT_FILES_PER_UNIT),
+            tx.query<{ id: string }>(
+              `select id::text as id from tenant.file_objects
+                where deleted_at is null and ($1::uuid is null or id > $1::uuid)
+                order by id limit $2`,
+              [after, EXPORT_FILES_PER_UNIT],
+            ),
           );
           if (ids.length === 0) {
-            if (part === 'objects' && c.tables.includes(STORED_FILES.pictures)) {
-              c.files = { part: 'pictures', after: null };
-            } else {
-              c.phase = 'platform';
-            }
+            c.phase = 'platform';
             await save();
             break;
           }
           // Read after the read transaction, so a slow store holds no database connection; only
-          // the exported tenant's objects: the key is `t/<this tenant>/<file>`, never what a row
-          // names (`knowledge_images.object_key`).
+          // the exported tenant's objects: the key is `t/<this tenant>/<file>`.
           const owner = tenantId.toLowerCase();
           let size = 0;
           let last = after;
-          for (const id of ids) {
+          for (const { id } of ids) {
             const bytes = await objects.read({ tenantId: owner, fileId: id });
             last = id;
             if (bytes !== null) {
               const data = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-              await append(tarEntry(`${table}/${id}`, data, mtime()));
-              c.entries[table] = (c.entries[table] ?? 0) + 1;
+              await append(tarEntry(`file_objects/${id}`, data, mtime()));
+              c.entries.file_objects += 1;
               size += data.byteLength;
             }
             if (size >= EXPORT_UNIT_BYTES) break;
           }
-          c.files = { part, after: last };
+          c.files = { part: 'objects', after: last };
           await commit('files');
           break;
         }

@@ -927,7 +927,9 @@ field; fix it before you publish.
 
 A later part that stores its own files (generated documents, exports) uses `tenant.file_objects`
 and the object store, and adds a new `kind` of its own. Attachments (`kind = 'attachment'`) and
-logos (`logo`) are the two that exist.
+logos (`logo`) are the two of the files module; the pictures of a workspace's website
+(`knowledge_image`, `packages/server/src/knowledge/pictures.ts`) are an example of a kind with rows,
+access rules and a clearing job of its own.
 
 1. Choose the `kind` name and write down who may read a file of it. Add the kind to
    `OBJECT_FILE_KINDS` in `packages/server/src/adapters/files.ts` if it is a small image written
@@ -942,7 +944,8 @@ logos (`logo`) are the two that exist.
    a file whose status allows it (a scanned kind: `clean`). Never hand out a key or the bucket's
    address in any other way.
 4. The sweep `files.sweep` asks for `kind = 'attachment'`, so a new kind is not cleaned up: write
-   its own rule if its files can be abandoned. The daily metric `storage_bytes`, the staff export
+   its own rule if its files can be abandoned (`knowledge.pictures.clear` runs for its events and once a
+   day for what was left over; remove the object first, then set `deleted_at`). The daily metric `storage_bytes`, the staff export
    and tenant deletion already cover every kind.
 5. Add an entry to `packages/server/test/isolation-inputs/files.ts` (or a case in
    `packages/server/test/isolation-jobs/files.ts` for a job) with an input that names B's ids as
@@ -1598,7 +1601,7 @@ Staff then choose the pack as the platform default with `design.platformSet` (pe
 4. Re-crawl with `knowledge.sources.crawl` (`knowledge_crawl_running` while one is queued or under way). A page whose text did not change is not read by the model again. A fact a person edited or archived is never changed by a crawl.
 5. Limits: 3 crawls of one site per UTC day (the first, by `add`, counts; `knowledge_crawl_limit`); each extraction costs one request of the tenant's daily AI allowance (the same counter as `ai.ask`), and a page that finds the allowance used up is marked `knowledge_ai_limit` (`knowledge_ai_month_limit` when the AI tokens of the month are used up) and read again by the next crawl.
 6. `KNOWLEDGE_CRAWL_INFO_URL` (optional): a public page that describes the crawler; when set, the user agent becomes `VanyreBot/1.0 (+<url>)`. The crawl works without it (`docs/HUMAN_TODO.md`, section 5).
-7. With the feature `knowledge.profile` the website must be confirmed as the business's own, and its pictures are kept too: the end of a reading queues `knowledge.pictures` (`packages/server/src/knowledge/brand-pictures.ts`), which stores at most 60 (the last place is kept for a logo) as new WebP files with a row in `tenant.knowledge_images`. It needs the object store; the codes are in `docs/RUNBOOK.md`, "Knowledge: a picture of the website is missing".
+7. With the feature `knowledge.profile` the website must be confirmed as the business's own, and its pictures are kept too: the end of a reading queues `knowledge.pictures` (`packages/server/src/knowledge/brand-pictures.ts`), which stores at most 60 (the last place is kept for a logo) as new WebP files with a row in `tenant.knowledge_images` and one in `tenant.file_objects`. `knowledge.images.list`, `.hide` and `.remove` are for the person who tidies them up (`docs/ARCHITECTURE.md`, "Pictures of the website"). It needs the object store; the codes are in `docs/RUNBOOK.md`, "Knowledge: a picture of the website is missing".
 
 ## Read the knowledge base
 

@@ -1,6 +1,7 @@
 // `knowledge`: the knowledge base of a workspace (docs/design/part-37.md section 4; autobuild/SPEC.md
 // Q37.8). Administrators (grant `customize`) keep its facts (`knowledge.items.*`, feature
 // `knowledge.core`), its business profile (`knowledge.profile.*`, docs/design/part-45.md section 6)
+// with the pictures of its website (`knowledge.images.*`, feature `knowledge.profile`)
 // and its website source (`knowledge.sources.*`, feature `knowledge.crawl`); any member of a
 // workspace with `knowledge.core` may try what the AI would find (`knowledge.search`).
 // They also replace sections of the playbook of their trade (`knowledge.playbook.*`, feature
@@ -16,6 +17,8 @@ import { procedure } from '../meta.ts';
 const sourceAdmin = { feature: 'knowledge.crawl', scope: 'tenant', grant: 'customize' } as const;
 /** The facts and the profile: feature `knowledge.core`, administrators only. */
 const itemAdmin = { feature: 'knowledge.core', scope: 'tenant', grant: 'customize' } as const;
+/** The pictures of the website: feature `knowledge.profile`, administrators only. */
+const imageAdmin = { feature: 'knowledge.profile', scope: 'tenant', grant: 'customize' } as const;
 /** The playbook of the workspace's trade: feature `knowledge.playbooks`, administrators only. */
 const playbookAdmin = {
   feature: 'knowledge.playbooks',
@@ -200,6 +203,24 @@ export const knowledgeProfileUpdateSchema = z.object({
   }),
 });
 
+/** A picture of the business as an administrator sees it: never where its file lies. */
+export const knowledgeImageSchema = z.object({
+  id: z.string(),
+  source: z.enum(['website', 'file']),
+  /** What it is used for: `logo` or `photo`. */
+  role: z.string(),
+  alt: z.string().nullable(),
+  width: z.number().int(),
+  height: z.number().int(),
+  /** The page it was found on. */
+  pageUrl: z.string().nullable(),
+  /** Hidden by a person: no reader gets it, its file stays. */
+  hidden: z.boolean(),
+  version: z.number().int(),
+  /** A link to the picture that ends soon; null while the server keeps no files. */
+  url: z.string().nullable(),
+});
+
 /**
  * The sections of a playbook a workspace can replace, in document order: every one but the sources
  * (`OVERRIDABLE_SECTIONS` of `@erp/knowledge/playbooks`, which the server checks again).
@@ -285,6 +306,23 @@ export const knowledge = {
     update: procedure({ ...itemAdmin, effect: 'change' })
       .input(knowledgeProfileUpdateSchema)
       .output(knowledgeProfileSchema),
+  },
+  images: {
+    /** The pictures, those shown first, then the hidden ones, oldest first; at most 200. */
+    list: procedure({ ...imageAdmin, effect: 'read' }).output(
+      z.object({ images: z.array(knowledgeImageSchema) }),
+    ),
+    /**
+     * Hides a picture from every reader, or shows it again. `VALIDATION` (path `hidden`):
+     * `knowledge_picture_limit` when 60 pictures of the website are shown already.
+     */
+    hide: procedure({ ...imageAdmin, effect: 'change' })
+      .input(idVersion.extend({ hidden: z.boolean() }))
+      .output(z.object({ id: z.string(), hidden: z.boolean(), version: z.number().int() })),
+    /** Removes a picture and its file for good, the logo too; no reading brings it back. */
+    remove: procedure({ ...imageAdmin, effect: 'change' })
+      .input(idVersion)
+      .output(z.object({ removed: z.literal(true) })),
   },
   items: {
     /** The facts in display order; the archived ones only with `includeArchived`. */
