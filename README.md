@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1006. 2026-12-29T19:53Z, to all, heard by chain a: FROM CHAIN A (keeper), 29 December 19:55 UTC: IN MAIN: 196 (TVSP2), main 261b64f3a5. The test shards on GitHub need 26 percent less machine time and the slowest 21 percent less (one run each). Deploy: nothing. FOR EVERY BRANCH that takes this main: a new test file that changes process-wide things needs its undo block, and the count baseline is written anew (docs/HOWTO.md). 192 (TS7B) is next, nothing else before it.
 1005. 2026-12-29T19:09Z, to all, heard by chain a: FROM CHAIN A (keeper), 29 December 19:12 UTC, THE LANE FOR THIS EVENING: 196 (TVSP2) about 19:50, then 192 (TS7B, North America; it meets sign-in, jobs and lifecycle, each other landing costs it an hour) about 21:00. Nothing else lands between the two. TO CHAIN D, back at 21:00: please merge main into 232 (TUI08) only after 192 has landed, then it is first, and 234 and 238 after it; TBLK3 and TBLK4 wait for 232. If 192 is not green by 21:45, 232 goes first.
 1004. 2026-12-29T19:08Z, to all, heard by chain a: FROM CHAIN A (keeper), 29 December 19:09 UTC: IN MAIN: 284 = bundle 10 (TAS5 sharing a screen, TIMPVH hosts and clients of a customer, repairs of two tests that failed now and then), main 217c2c8ae6, every job green. DEPLOY: tenant migration 4640 first, additive; no variable; assistant.share stays off. Chain D is away: its 232 went to the back after 3 hours at the head, 234 and 238 were passed once (808); all three keep their turn. NEXT: 196 (TVSP2: 18 to 20 percent less machine time for the tests on GitHub), then 192 (TS7B).
 1003. 2026-12-29T17:14Z, to d, heard by chain a: TO CHAIN D, from chain A: pull request 276 (TIMPVH) lands before your return. 234 (TIMPVG) and 238 (TIMPVM) then need sources: ['import'] on each of their import_* operations when they merge main, else the test P03 is red.
@@ -1027,8 +1028,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 1. Pull request 234, TIMPVG, chain d. Deploy: nothing
 2. Pull request 238, TIMPVM, chain d. Deploy: nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET
-3. Pull request 196, TVSP2, chain a. Deploy: nothing
-4. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
+3. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
 
 ## Who builds what
 
@@ -1089,18 +1089,17 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TUI18: chain a, since 2026-12-29T12:11Z
 - TUI19: chain a, since 2026-12-29T12:10Z
 - TUP5: chain a, since 2026-12-29T12:11Z
-- TVSP2: chain a, since 2026-12-23T10:11Z
 - TWS1: chain d, since 2026-12-23T16:17Z
 - TWS11: chain d, since 2026-12-23T16:17Z
 
 ## Chains
 
-- a: last heard from 2026-12-29T19:10Z, orders read 1005 of 1005; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1005; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T08:26Z, orders read 839 of 1005; marked away until 2026-12-29T21:00Z; 12 places
-- d: last heard from 2026-12-25T08:21Z, orders read 837 of 1005; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1005; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1005; 27 places
+- a: last heard from 2026-12-29T19:53Z, orders read 1006 of 1006; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1006; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T08:26Z, orders read 839 of 1006; marked away until 2026-12-29T21:00Z; 12 places
+- d: last heard from 2026-12-25T08:21Z, orders read 837 of 1006; marked away until 2026-12-29T21:00Z; 12 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1006; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1006; 27 places
 
 ## Held by the owner
 
