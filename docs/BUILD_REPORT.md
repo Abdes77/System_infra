@@ -8875,3 +8875,18 @@ passed alone and in the next full run. Neither was tried on `origin/main`.
 - For TIMPVW: ask `fields` anew in every run, compare the account before each slice, bound restarts and pages.
 - No screen: the list is in `autobuild/archive/TIMPVJ/reports/TIMPVJS10.md`.
 
+## Final build, track TUI05
+
+The screens of part 59 for calculated values, saved views and AI help while building.
+`docs/ARCHITECTURE.md`, "The builder screens for formulas, views and AI help (track TUI05)", describes
+them. No migration, no online step, no new feature key, no new variable.
+
+- With `records.formulas`: computed value, default, "show when", number pattern and rules in the
+  builder; computed values, rule messages and defaults in the app's forms, lists, boards and record pages.
+- With `views.core`: the builder's section "Views", and a saved view in `list`, `board`, `chart` and
+  `figure` (version 2).
+- With `ai.builder`: "Describe it" in the builder, the proposal with its preview, "Apply to the draft".
+
+The three features stay off and are in no plan. At the release: `MIN_CLIENT_BUILD`
+(`docs/HUMAN_TODO.md` 5.TUI05-1). Not solved: the hosted function's time limit of 30 seconds can cut a
+long question to the AI; a view or a block over an unpublished record type has no preview.

@@ -14544,3 +14544,46 @@ the product behind a quote line are not read and not counted.
   number field of the same name and unit.
 - When Jobber's pool holds a client but not one note, every client is counted as `parent_cut`, those without a note
   too, with no other sign of the cause.
+
+## The builder screens for formulas, views and AI help (track TUI05)
+
+The logic of all three was already there (tracks T07D, T09B, T13E). This track built the screens,
+so the sentences of those sections that call them deferred or not built no longer hold. It adds no
+migration, no online step, no feature key, no variable and no new procedure.
+
+**Formulas.** The editor is the subpath `@erp/ui/formula-editor` (`FormulaEditor`); the builder loads
+it through `packages/builder/src/formulas/LazyFormulaEditor.tsx`, so none of it is in the first load.
+`FormulaToolsProvider` and `useFormulaTools` (`formulas/tools.tsx`) give the check, the function list
+and the state of stored calculations from the `formulas` procedures; `useFormulaTools`
+answers null without the feature `records.formulas`, without the grant `config.edit.data` or without
+`api.formulas` (both editors of the staff app). The field form
+(`schema-editor/FormulaSection.tsx`), `RulesEditor` and `forms/ExprWithFormula.tsx` use them. In the
+client, the blocks show computed values as BLOCKS.md says ("Computed values in blocks"), with
+`ComputedValue`.
+
+**Saved views.** The builder's section "Views" (`views-editor/`, feature `views.core`, grant
+`config.edit.pages`) is loaded when first opened. Its filter is the shared `ConditionEditor`
+(`condition/`, track TUI02). `ViewPreview` draws the view in the page runtime over the builder's
+preview client, whose writes are never sent (`readingApi`, `views-editor/preview-config.ts`).
+`lookupsOf` (`page-editor/lookups.ts`) gives the block settings the views and field modes;
+`BuilderProps.viewsNote` is the line the staff template editor shows under the pickers. How a block
+reads a view is in "Views in the configuration (track T09B)" and BLOCKS.md; `expandView` now also
+sends the view's `thenBy`.
+
+**AI help.** "Describe it" in the builder's header (`assist/entry.tsx`, `AssistPanel`) asks
+`aiBuilder.propose` (staff: `templates.aiPropose`); `ProposalView` lists what would change and its
+problems; `ProposedPage` shows the proposed pages, read-only. `resolveProposed` of `@erp/config`
+(`resolve.ts`) works out what this person would see of the proposal from the server's own preview
+answer (`assist/proposed-api.ts`). "Apply to the draft" (`assist/apply.tsx`) sends the operations
+through `builder.draftApply` (staff: `templates.draftApply`) in one call, only on the draft the
+proposal was made on, with each block it adds or changes raised to that block's current version
+(`raise-ops.ts`); publishing stays a separate act.
+
+**Server changes.** `formulas.check` and `workflows.check` judge a draft with `draftPolicy`
+(`packages/server/src/workflows/draft-policy.ts`, described above for `workflows.check`). The
+assistant's screens take version 1 of the four blocks with a view beside version 2
+(`assistant/screen-versions.ts`) and refuse `viewId` (`assistant/screen-refs.ts`).
+
+**Shell.** The builder's menu entry is registered by `registerShellEntries` in
+`procedures/builder.ts` (track TUI01). "Views" is a section inside the builder
+(`builder/src/sections.ts`) and "Describe it" a button in it, so this track adds no entry.

@@ -1359,6 +1359,26 @@ A view is a saved query of the configuration (ARCHITECTURE.md, "Views in the con
 - `useTotals({ viewId, filter? })` gives the view's totals: its grouping and measures, with your `filter` joined by `and`.
 - `useView(viewId)` gives the resolved view (`columns`, `groupBy`, `thenBy`, `measures`, `name`, `typeId`) or null. Take the columns, grouping and measures from it; the hooks do not repeat them.
 
+To make a view in the builder (grant `config.edit.pages`, feature `views.core`):
+
+1. Section "Views", "New view": name, short key and record type, then "Create view". The key and the
+   record type cannot be changed later.
+2. In the editor that opens: columns (at most 50), filter, sort (at most 3), "Group by" and "Then by",
+   measures (at most 10; a grouping needs one) and "Only for these roles". Press "Save". It is off
+   while something is not valid or a line of the filter is unfinished. The builder asks before another
+   view is opened over unsaved changes; opening another section drops them without a question.
+3. Section "Pages": in the settings of a `list`, `board`, `chart` or `figure` block choose the view
+   under "Saved view". The draft's views of the block's record type are offered. A chart needs a view
+   with a grouping and a measure, a figure one with a measure, or settings of its own for them.
+4. "Publish" (grant `config.publish`): the view and the block together.
+
+The preview under the editor shows the first 10 records and the totals, with the rights of the person
+who edits. It answers from the published record types, so a view over an unpublished type or field has
+no preview until that is published. In the staff app it shows no records. With 50,000 records or more
+of a type, filter and sort need fields marked `indexed`: the builder has a switch for that on reference
+fields only ("Index this field", with `records.formulas`); any other field is marked through the
+configuration (RUNBOOK.md, "A large list cannot be loaded (QUERY_LIMIT)").
+
 The block binds its own filter first (`bindScope`, `page.<name>` and `vars.<name>`); the view's filter is already bound and is never edited by the block. When the view is not given to the user (removed, limited to other roles, naming a field hidden from them, or `views.core` off), the hook answers the error `NOT_FOUND` with `reason: 'view_unavailable'`: show an empty or "not available" state, never fall back to an unfiltered query. Test it with a fake `views` list on the runtime, as `packages/runtime/test/data/views-provider.test.tsx` does.
 
 ## Keep pnpm verify under its limit
@@ -1630,8 +1650,26 @@ Three traps the flow test (`packages/server/test/background/records-formula-flow
   because the value comes after the save, so a new record would be refused otherwise.
 - A rollup's type is named by its key: `SUM(x_invoice_line.x_amount)`, over an `indexed` reference.
 
-The builder forms for these members are not built yet (`autobuild/UI_DEFERRED.md`); until then they
-are edited through the configuration draft API (`builder.draftApply`, then publish).
+In the builder (someone with the grant `config.edit.data`, in a tenant with `records.formulas`; the
+builder in the staff app, for a template or a customer, has no formula controls):
+
+- Section "Data", choose the record type, press "Change" at a field or "Add a field". The form has the
+  sections "Computed value" (text, number, money, yes or no, date, date and time), "Default value" (the
+  same and long text, email, phone, URL, choice, user, legal entity), "Show when" (every type) and
+  "Number pattern" (text). They write the members above. "Store the result" appears once the formula
+  is found to read other records, the time or the user, and asks before it is switched on; it is
+  refused for the time and the user. A reference field has "Index this field", which step 3 asks for.
+- Under the fields, "Rules" adds, changes and removes the rules of the type, at most 50.
+- A formula is checked while it is typed; the field or rule cannot be saved while it is unchecked or
+  refused. An option of a choice field is named by its id, not its label.
+- Press "Publish" (grant `config.publish`). Then a stored calculation shows "Being calculated" under
+  the field's name, or the failure with a button "Calculate <name> again".
+- In the settings of a block, a condition has the tabs "Rules" and "Formula". The formula is stored as
+  a condition and its text is not kept, so the tab opens empty. Only a formula that compares fields
+  with fixed values can become a condition.
+
+The same members can still be written through the configuration draft API (`builder.draftApply`, then
+publish).
 
 ## How to read a computed value in a block
 

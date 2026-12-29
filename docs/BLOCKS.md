@@ -343,3 +343,14 @@ A screen (`ScreenDoc`, `docs/ARCHITECTURE.md`, "Screens made of blocks") holds o
 - At most 12 blocks in all, depth 4 (the root is depth 1), 32 kB of JSON (32,768 bytes), a title of at most 120 characters.
 
 Inside `AnswerScreen` a block behaves as for a person who may read and change nothing: it offers no new record, import, edit, move or print, and nothing it emits runs. Reading stays: loading more rows, sorting, the filter and, with the feature `records.csv`, the export. A text shows links, italic and code as plain words. Tabs neither read nor write the browser's address, and an empty tab label shows as "Part 1", "Part 2".
+
+## Computed values in blocks (track TUI05)
+
+`form`, `detail`, `list` and `board` show computed fields read-only; a value that is partial, being
+calculated again or in error carries a mark (`ComputedValue`, `ComputedNotes`, `Filling` in
+`fields/ComputedValue.tsx`). They read the values of the rows shown with `useRowComputed`
+(`fields/computed.ts`); `fields/modes.ts` says which fields may be sorted, filtered, grouped or
+totalled (`queryable`: not those calculated when read). `form` also shows live values, fields hidden
+by "show when", formula defaults and rule messages (`blocks/form/live.tsx` and `formula.ts`, whose
+evaluation is loaded only when the record type has formulas). The blocks `list`, `board`, `chart` and
+`figure` are at version 2 (the setting `viewId`, "Data needs" above).

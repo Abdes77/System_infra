@@ -405,6 +405,17 @@ explains each one in one line. Make each secret fresh, for example with
    that does not know modal windows.
    - Confirm: an app tab opened before the release shows the refresh prompt and works after it.
 
+5.TUI05-1 (from TUI05S29, track TUI05; Claude at the release, not owner work) **`MIN_CLIENT_BUILD`
+   with the release of the builder screens.** The blocks `list`, `board`, `chart` and `figure` are at
+   version 2. When the build is deployed, set `MIN_CLIENT_BUILD` in the client project to its build id
+   and redeploy the client project once (`docs/RUNBOOK.md`, "Release a new build and require clients
+   to refresh"). The three features `records.formulas`, `views.core` and `ai.builder` stay off and in
+   no plan. Before `ai.builder` goes into a plan, try it online: `aiBuilder.propose` runs up to 8 model
+   steps and the hosted function is cut at 30 seconds (`maxDuration` in `tools/build/functions.mjs`); a
+   larger limit for the client and admin functions is work of the hosting track. The builder forms
+   for formulas that item 12.T07D-1 calls not built are built.
+   - Confirm: an app tab opened before the release shows the refresh prompt and works after it.
+
 5.6b (from T08AS15) Create TENANT_SECRETS_KEYS with pnpm secrets:key (prints k1:<base64>) and set it in the client API and worker projects only, never in the admin project. Keep a copy in the password manager: without it no connection secret can be read.
    - Confirm: saving a secret in Settings, Connections works; the admin project has no such variable.
 
