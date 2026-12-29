@@ -13,7 +13,7 @@ index 07b40f220c..efdf365b22 100644
      "value": 100,
 diff --git a/autobuild/reports/TINB4S08g.md b/autobuild/reports/TINB4S08g.md
 new file mode 100644
-index 0000000000..71dfeb355e
+index 0000000000..15fd9ce796
 --- /dev/null
 +++ b/autobuild/reports/TINB4S08g.md
 @@ -0,0 +1,51 @@
@@ -25,31 +25,31 @@ index 0000000000..71dfeb355e
 +
 +- `packages/server/src/inbox/storage.ts` (new, small): `inboundRoom` (the attachments of messages) and `visitorRoom` (a visitor's upload). Both ask `storageLeft`; neither has a rule of its own.
 +- **Every place of `packages/server/src/inbox/**` that stores a file** (searched: writers of `tenant.file_objects`, callers of `storeSystemAttachment`, `keepAttachments`, the object store): `inbox/widget/service.ts` `startUpload`; `inbox/media.ts` `fetchMedia` (WhatsApp, Messenger and Instagram: pictures, stickers, voice messages, documents); `inbox/email/normalize.ts` `keepAttachments` (called by `processEmail` of `inbox/email/poll.ts` only). There is no other. `inbox/meta/media.ts` stores nothing and is unchanged: the size it checks is the declared one, and the limit is asked with the bytes that came.
-+- **The bound for visitors.** A start asks inside the change that writes its row, under a lock of the workspace, and counts the unsent uploads of all visitors in, so starts never pass the limit together, from one session or many. What can still pass it: an upload started while there was room and sent after others filled it, at most the 3 unsent ones of a session (25 MiB each). It is not asked again when it is sent, because a refusal there would lose its message.
++- **The bound for visitors.** A start asks inside the change that writes its row, under a lock of the workspace, and counts the unsent uploads of all visitors in, so starts never pass the limit together, from one session or many. What can still pass it: uploads started while there was room and sent after attachments of messages or members' files filled it. That is at most the unsent uploads of ALL visitors together, which had room when the last of them started (corrected by the review: this said the 3 of one session). They are not asked again when they are sent, because a refusal there would lose the message. An upload never sent holds its room for other visitors until the sweep ends it, after more than 24 hours. Where the limits only observe, no lock is taken and the count is written after the change (review).
 +- **The bound for messages.** The poll of a workspace takes its files one after the other. Runs of `inbox.media.fetch` at the same moment can see the same room and pass the limit together, each by one file of at most 25 MiB; the next question reads the real sum. The brief asks no bound here; it is in `docs/ARCHITECTURE.md`.
-+- **A later attempt.** As a file that failed for good today: it is not tried again when there is room later. Only a run cut off before the note was written asks anew. In a probe the event of a finished message was run again with room: the message stayed as it was, and the stored file, which no record holds, is one `files.sweep` removes after 24 hours, as before this step.
++- **A later attempt.** As a file that failed for good today: it is not tried again when there is room later. Since the review a refused file ends its run while others of the message are still to fetch, so a later attempt does not download it again; a run cut off before that mark or the note was written asks anew. When the limits cannot be read, the run is tried again, and on the last attempt of the media job the file is a note (review). In a probe the event of a finished message was run again with room: the message stayed as it was, and the stored file, which no record holds, is one `files.sweep` removes after 24 hours, as before this step.
 +- **The note** is the existing `message.attachmentNotStored`, once per file; no notification is sent, so nobody is flooded. It names no reason on purpose: the AI answers the customer from that body, and a visitor reads theirs back. So `inbox/locales/en.json` did not change.
 +- Outcome 3 (`records.count`): the line in `docs/DECISIONS.md` and in `docs/ARCHITECTURE.md`; no code.
-+- Outcome 6: `inbox.handoff.title.other_sender`, `.title.other_sender.noRecord`, `.body.other_sender`; `strangerText` of `notifications/kinds.ts`. Who is told, when and how often is unchanged.
++- Outcome 6 (the title reworded by the review to "Urgent message from an unconfirmed sender in {record}"): `inbox.handoff.title.other_sender`, `.title.other_sender.noRecord`, `.body.other_sender`; `strangerText` of `notifications/kinds.ts`. Who is told, when and how often is unchanged.
 +
 +## Done when
 +
-+1. **Outcomes 1 and 2, red before the repair.** `packages/server/test/inbox/inbound-storage.test.ts` ran with the five changed source files as they are at `HEAD`: `14 failed | 20 passed (34)`; now `34 passed (34)`.
++1. **Outcomes 1 and 2, red before the repair.** `packages/server/test/inbox/inbound-storage.test.ts` ran with the five changed source files as they are at `HEAD`: `14 failed | 20 passed (34)`; then `34 passed (34)`. The review added ten cases: `44 passed (44)`.
 +   - The widget, through `POST /api/inbox/widget/session` and `/messages`: `one byte past the limit`, `past a limit of 0`: `expected 200 to be 401`; five visitors at one moment with room for three: `expected [ 200, 200, 200, 200, 200 ] to deeply equal [ 200, 200, 200, 401, 401 ]`.
 +   - Email, through `pollEmail`: `expected { body: 'The roof', files: 1 } to deeply equal { …(2) }`; three files with room for two: the same with `files: 3`.
 +   - WhatsApp, through the signed webhook, the ingest and the media job: `expected { body: 'The ceiling', files: 1 } to deeply equal { …(2) }`; also with a declared size of 1 byte.
 +   - Green from the start, because they say what must not change: under and at the limit, without a limit, only observing, at most 3 unsent uploads a session, the two "the customer is answered, and nobody gets a notice of it" (the message was answered before too, with its file), the texts of every other `inbox.handoff`.
-+2. **Also shown**, in the same file: just under, at and one byte past the limit, a limit of 0, no limit and observe, for each of the three ways; the message with a refused file is stored with its note and `runReply` answers it; the refusal equals the one for a token that is none, and holds no number but its status, and the visitor's text after it is taken; the media job run twice writes one note, and a second poll stages nothing twice; a mail without a file never asks for the limits, one with three asks once.
++2. **Also shown**, in the same file: just under, at and one byte past the limit, a limit of 0, no limit and observe, for each of the three ways; the message with a refused file is stored with its note and `runReply` answers it; the refusal equals the one for a token that is none, and holds no number but its status, and the visitor's text after it is taken; the media job run twice writes one note, and a second poll stages nothing twice; a mail without a file never asks for the limits, one with three asks once. Added by the review: the message is assessed; a refused file is not fetched when there is room later (the earlier case ran nothing after the limit was lifted); one run of the media job reads the limits once; what happens when they cannot be read; the bound of the unsent uploads; the observe case.
 +   The limits of A never read for B: `packages/server/test/isolation/inbox.test.ts`, "TINB4S08g: the storage limit and the files of A are never read for a file from outside of B, nor B's for A" (both directions, visitor's upload and attachment). Written after the repair and not run on the old code.
 +3. **Outcome 6**: `inbound-storage.test.ts`, `inbox.handoff`: title and body of the new notice, with and without the label; a handover, a customer's own emergency, a `marked` notice and the notice of a meeting keep theirs. `calendars-flow.test.ts`, "an emergency in a mail that proves nobody is read, …", names the new body; red with the old `kinds.ts`: `expected 'The AI stopped answering this custome…' to be 'An urgent message came into this conv…'`. The other uses of `BODY` there are untouched.
-+4. **Guards taken out once each**, the tests that failed: the lock (1, the starts at one moment), the unsent uploads in the sum (1, the same), the offer's limits of a trial (2), the question in the two jobs (7). The question at the widget: the red run above.
++4. **Guards taken out once each**, the tests that failed: the lock (1, the starts at one moment), the unsent uploads in the sum (1, the same), the offer's limits of a trial (2), the question in the two jobs (7). The question at the widget: the red run above. The review took 21 out or changed them, each red (`autobuild/reports/TINB4S08g.review.md`).
 +5. **Checks of `autobuild/plan.json`**
-+   - The new file: 34 passed, 0 failed, 0 skipped, 5.4 s (at most 20).
++   - As the review left it: 44 passed, 0 failed, 0 skipped, 9.9 s (at most 20); before it 34 passed, 5.4 s.
 +   - The existing suites, with the new file and `packages/server/test/kept-files`: `Test Files 141 passed (141)`, `Tests 2800 passed (2800)`, exit 0.
 +   - `pnpm kpi:k1 --gate`: exit 0, `K1: 0 leaks (4593 cases, 0 failed; tenant tables covered 158 of 158; tenant procedures covered 358 of 358; tenant jobs covered 79 of 79)`; it wrote `autobuild/kpi.json`.
-+   - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each. After the suites, K1 and the check only one comment of `inbox/media.ts` was wrapped; the new file, typecheck and lint ran again after it.
++   - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each. After the suites, K1 and the check only one comment of `inbox/media.ts` was wrapped; the new file, typecheck and lint ran again after it. After the repairs of the review all of these ran again, exit 0 each (its report).
 +
-+Verify runs: .tmp/tinb4-verify-TINB4S08g.log
++The full verify is run once on the final tree by the session, after the review; the run started before the review was stopped and proves nothing.
 +
 +## Jobs and billing stages
 +
@@ -63,11 +63,94 @@ index 0000000000..71dfeb355e
 +
 +- **The limits are the runtime row's with the billing state applied** (`tenantAllowance`), not the bare row the brief names. The storage limit of a trial is in its offer and not in the row, so with the bare row a trial's member would be refused where a stranger is not. It costs one more read (`billing_state`), only when there is a file; a case covers it.
 +- `inbox/storage.ts` is a new file outside "Owns": the widget, the media job and the email code share it.
-+- `storageLeft` is called inside the change of an upload start, over a handle that reads in that change. `docs/HOWTO.md` says to call it with no transaction open; its reason (a second connection) does not hold here, and the lock is worth nothing without it. Where the limits only observe, the count of `over.storage.bytes` is written while that lock is held.
++- `storageLeft` is called inside the change of an upload start, over a handle that reads in that change. `docs/HOWTO.md` says to call it with no transaction open; its reason (a second connection) does not hold here, and the lock is worth nothing without it. The count of `over.storage.bytes` where the limits only observe was written while that lock was held; the review moved it behind the change.
 +
 +FINDINGS: none.
 +
 +Skipped: none.
+diff --git a/autobuild/reports/TINB4S08g.review.md b/autobuild/reports/TINB4S08g.review.md
+new file mode 100644
+index 0000000000..9632d2fc51
+--- /dev/null
++++ b/autobuild/reports/TINB4S08g.review.md
+@@ -0,0 +1,77 @@
++# Review of TINB4S08g (files from outside stop at the storage limit, and no customer's message is lost for it)
++
++**Verdict: the step may ship with the repairs of this review, once the full verify is green on the final tree.** I changed product code, so that run is still owed. I did not run it: the session runs it once, after this review. No customer's message is lost, nothing crosses tenants, and a refusal tells an outsider nothing but yes or no.
++
++Part one was blind: findings 1 to 10 were written from the brief, `TINB4-common.md`, `CLAUDE.md` and the diff, before `autobuild/reports/TINB4S08g.md` was opened. `autobuild/FINDINGS.md` and `autobuild/handoff/` were never opened. The builder's report then changed one thing: it names finding 1 itself, as a deviation. I judged it worth a repair. It also states the wrong bound of finding 4.
++
++## Findings and repairs
++
++Red lines are from the new cases run against the code before the repair. All cases are in `packages/server/test/inbox/inbound-storage.test.ts`.
++
++| | Severity | What was wrong | Repair | Case, and how it was red |
++| --- | --- | --- | --- | --- |
++| 1 | medium | Where the limit only observes and is passed, a visitor's upload start took the workspace's lock and wrote its count over a second connection inside the locked change. A slow platform pool would have queued all starts | `inbox/storage.ts`, `inbox/widget/service.ts`: the lock only where the limit enforces, the count written after the change | "past a limit that only observes waits for no other start, and is counted once it is written": `expected 'waited' to be 200` |
++| 2 | medium | A file refused for room was not marked until the whole message was done. A full workspace downloaded up to 10 files of 25 MiB in one run of 20 s; if that failed, each attempt began again, and after the last one the members had no note | `inbox/media.ts`: a refused file ends its run while others are still to fetch, as a stored one does (new audit action `inbox.media.no_room`) | "a run that fails on a later picture of a message fetches none again that there was no room for": `expected [ 2, 2, 1 ] to deeply equal [ 1, 2, 1 ]` |
++| 3 | low | The media job read the limits again for each file | `inbox/media.ts`: once a run | "one run of the media job reads the limits once, whatever it looks at": `called 1 times, but got 2 times` |
++| 4 | medium, documents | The stated bound was wrong: the unsent uploads of all visitors can pass the limit, not those of one session. The brief's own bound, for starts at the same moment, holds | `docs/ARCHITECTURE.md`, `docs/DECISIONS.md` | "started while there was room is sent when other files took it since: ..." shows the figure; green from the start, no code changed |
++| 5 | low to medium, by design | An upload that is never sent holds its room for other visitors until the sweep ends it | named in `docs/ARCHITECTURE.md` and `docs/DECISIONS.md`, no code | none |
++| 6 | low | When the limits could not be read on the last attempt of the media job, the file was gone and the members were not told | `inbox/media.ts`: on the last attempt it is a note; before that the run is tried again, as it was | "on the last attempt of the media job the message says that its file was not kept": `Error: no answer` |
++| 7 | low, test | "Not fetched when there is room again" ran nothing after the limit was lifted | the case is two now; the second runs what the job left and another poll, and counts the requests | green before and after; red when a refused file is left to be tried again (mutation n) |
++| 8 | low, test | Nothing showed that a message with a refused file is assessed | a case with the assess job | green from the start |
++| 9 | low | The title "from somebody else" said more than is known: the mail may be the customer's, unproven | "Urgent message from an unconfirmed sender in {record}", and without the record's name | the title case |
++| 10 | note | By trying sizes a visitor can learn the room left when it is under 25 MiB | none: any limit with a yes or no says this | none |
++
++On 6, the email side needs no repair: the poll ends at that mail with its place kept, and the next poll takes it with its file, once, and the mail behind it ("an email waits in the mailbox, and the next poll takes it with its file, once", green from the start). Mail is late while the limits cannot be read, not lost.
++
++## Mutations
++
++Each was put in alone and taken out again; the files' checksums were compared afterwards. Every one turned at least one case red. The counts are failed cases of 44, but for the three marked, which ran one case.
++
++| Changed | Failed |
++| --- | --- |
++| a. a visitor always has room | 7 |
++| b. no lock, 10 runs | 1 in each of the 10 |
++| b2. the lock also where the limits only observe | 1 |
++| c. the unsent uploads left out of the sum | 1 |
++| d. the bare runtime row for messages; for visitors | 5; 1 |
++| e. the media job never refuses; the email code never refuses | 9; 4 |
++| f. one byte asked for in place of the bytes that came | 6 |
++| g. the limits read for a mail without a file | 1 |
++| h. the first tenant's limits for all, in the jobs; for visitors (`isolation/inbox.test.ts`, its one case) | red; red |
++| i. no text of its own; the text for any cause; none, in `calendars-flow.test.ts` (its one case) | 1; 1; red |
++| j. a refused file does not end its run | 1 |
++| k. the limits read for each file | 1 |
++| l. the last attempt throws | 1 |
++| m. a refused start is counted; an observed one is not | 1; 1 |
++| n. a refused file is tried again for ever | 11 |
++
++The isolation case had not been run against broken code by the builder; h does that.
++
++## Commands, all on the final code
++
++| Command | Exit | Result |
++| --- | --- | --- |
++| the new file, as the plan runs it | 0 | 44 passed, 0 failed, 0 skipped |
++| its time | 0 | 9.9 s (at most 20), measured alone, not in a full verify |
++| the existing suites of the plan | 0 | 136 files, 2,555 tests passed, 527 s |
++| `pnpm kpi:k1 --gate` | 0 | 0 leaks, 4,593 cases, 0 failed; wrote `autobuild/kpi.json` |
++| `node tools/verify.mjs --only typecheck` | 0 | 42 s |
++| `node tools/verify.mjs --only lint` | 0 | 17 s |
++| `node tools/verify.mjs --only check` | 0 | 100 s |
++| `pnpm test packages/server/test/kept-files packages/server/test/limits` | 0 | 19 files, 453 tests passed |
++
++The plan's last check, the `Verify:` line in the builder's report, fails until the session's full run has ended.
++
++## Also checked
++
++- Every writer of files under `packages/server/src/inbox/**`: the widget, the media job, the email poll. None is missed.
++- A declared size smaller than what is sent: the signed link fixes the length and `completeUpload` compares it.
++- No inverse order of locks found by reading.
++- `calendars-flow.test.ts`: one expectation names the new body; nothing was loosened. Nothing on the brief's "Do not change" list and no frozen contract file changed. No file was copied from elsewhere. No job's `account` changed.
++- `autobuild/reports/TINB4S08g.md` is corrected where the repairs made it untrue.
++
++## Open
++
++- The full verify on the final tree.
++- Findings 5 and 10 stay as they are, by design.
++- That a full workspace really reaches the 20 s of a run with 10 large files (finding 2) was not measured; the repair is shown with a failed download in its place.
 diff --git a/autobuild/state.json b/autobuild/state.json
 index f7ff297bde..7471ac7c61 100644
 --- a/autobuild/state.json
@@ -109,7 +192,7 @@ index f7ff297bde..7471ac7c61 100644
    },
    "known": [
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index 8010f966bd..67f81d4705 100644
+index 8010f966bd..60addddabc 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
 @@ -5823,6 +5823,7 @@ person and the kind in its changes, and what each promises is:
@@ -125,7 +208,7 @@ index 8010f966bd..67f81d4705 100644
  The ingest writes `job.inbox.media.fetch` in the change that stores the message. `inbox.media.fetch` (`inbox/media.ts`, queue `bulk`, feature `inbox.core`) downloads at most 10 items through the channel's connection (25 MiB each), writes each with `storeSystemAttachment` (`files/system-file.ts`: type judged from the bytes, row `uploaded_by` null, `files.scan` queued) and attaches them to the message record's `attachments` (an optional binding key). What cannot be stored or attached becomes a note in the message body. The email poll writes its attachments the same way. Such files may be claimed only by a system write (`docs/contracts/records.md` 1.8 and the attachment clause of 6.8).
  
 +**The storage limit of files from outside** (TINB4S08g, `inbox/storage.ts`). Every file that comes from outside asks the workspace's limit `storage.bytes` before it is stored, by `storageLeft` with the real sum of its files. The limits are those of the runtime row with the billing state applied (`tenantAllowance`), as a member's own upload is asked: a trial has the storage limit of its offer. Without the key, and where the limits only observe, nothing is refused; a limit of 0 allows no file.
-+- An attachment of a message (`inbox.media.fetch` for WhatsApp, Messenger and Instagram, `keepAttachments` for the email poll) is asked with the bytes that came, never with a declared size. Past the limit the message is stored, assessed and answered as always; the file is not kept, and the message's body has the same note as for any file that could not be stored (`message.attachmentNotStored`). The note names no reason, because the AI answers from that body, and a website visitor reads theirs. No notification is sent. The file is not asked for again when there is room later, as any other that failed for good; only a run cut off before the note was written asks anew. A job's context has no limits: they are read when there is a file to store, never for a message without one.
++- An attachment of a message (`inbox.media.fetch` for WhatsApp, Messenger and Instagram, `keepAttachments` for the email poll) is asked with the bytes that came, never with a declared size. Past the limit the message is stored, assessed and answered as always; the file is not kept, and the message's body has the same note as for any file that could not be stored (`message.attachmentNotStored`). The note names no reason, because the AI answers from that body, and a website visitor reads theirs. No notification is sent. The file is not asked for again when there is room later, as any other that failed for good. `inbox.media.fetch` ends its run with each file it refuses while others are still to fetch (audit `inbox.media.no_room`), as with each it stores, so an attempt that fails later downloads none of them again. A job's context has no limits: they are read once a run when there is a file to store, never for a message without one. When they cannot be read the run fails and is tried again: an email waits in its mailbox for the next poll, and on the last attempt of `inbox.media.fetch` the file is not kept and the message has the note.
 +- The two jobs ask and then store, and reserve nothing: files that several runs of `inbox.media.fetch` take at the same moment can pass the limit together, each by at most 25 MiB. One poll runs per workspace and takes its files one after the other.
 +- A visitor's upload is asked at its start (next section).
 +- A customer's message, conversation and lead are never refused for a full `records.count`: a customer who writes is not lost because the plan is full. The members' own ways of creating records ask that limit as before.
@@ -138,7 +221,7 @@ index 8010f966bd..67f81d4705 100644
  The token is a domain-separated HMAC of the session, channel, tenant and expiry (24 hours, `inbox/widget/token.ts`). Every call re-reads the session row (not revoked, not expired, same origin), checks the channel's allowed origins and that the route of the key still names that tenant and channel. Limits: 10 new sessions an hour per client address and widget key (a request with no client address is not counted), 30 messages a minute per session. Bodies are capped at 2 MB. Preflights are answered for any origin without credentials; a real answer carries CORS headers only after the origin was found allowed. The two `POST` paths, exactly, are exempt from the app's own-host origin guard (F-08, `ORIGIN_CHECKED_ROUTES` of `app.ts`), because the service checks the origin itself and no cookie is read or set. The widget has no window, no realtime push (the page polls) and no file or image replies from members. There is no embed script yet.
  
 -An upload start counts as one of the 30 messages. In front of these database counters the open-route limiter (`middleware/route-limiter.ts`) allows 20 session calls a minute per address.
-+An upload start counts as one of the 30 messages. It is refused, with the one refusal of these routes, when the workspace has no room for it under its storage limit (`visitorRoom` of `inbox/storage.ts`, TINB4S08g): asked in the change that writes the file's row, before the row and the link, under a lock of the workspace, with the uploads of all visitors that were started and not sent counted in. So visitors never pass the limit together. What can still pass it is an upload that was started while there was room and is sent after others filled it: at most the 3 unsent ones of a session, of 25 MiB each; a message is never refused for that. In front of these database counters the open-route limiter (`middleware/route-limiter.ts`) allows 20 session calls a minute per address.
++An upload start counts as one of the 30 messages. It is refused, with the one refusal of these routes, when the workspace has no room for it under its storage limit (`visitorRoom` of `inbox/storage.ts`, TINB4S08g): asked in the change that writes the file's row, before the row and the link, under a lock of the workspace, with the uploads of all visitors that were started and not sent counted in. So starts never pass the limit together. Where the limits only observe there is no lock, and what they observe is counted after the change. The attachments of messages do not count unsent uploads, and an upload is not asked for again when it is sent, because a message is never refused for that: so the limit can be passed by at most the unsent uploads of all visitors together, which had room when the last of them started. An upload that is never sent holds its room for other visitors' uploads until `files.sweep` ends it, more than 24 hours after its start; visitors can write all the while, and the attachments of messages are not affected. In front of these database counters the open-route limiter (`middleware/route-limiter.ts`) allows 20 session calls a minute per address.
  
  ### Proof of ownership and the refusal floor
  
@@ -151,7 +234,7 @@ index 8010f966bd..67f81d4705 100644
  - What waits is counted from the `handled_through_seq` that `claimTurn` reads under its lock, not from the gate's earlier reading (TINB4S08i). The turn is told the customer's waiting messages also when a hundred others of the lead say they are later: the timeline's page is by the time a sender chose, so what waits beside a full page is read by its place in the thread (`waitingBeside` of `reply/generate.ts`).
  
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index b524b5382c..bf07ae60f8 100644
+index b524b5382c..ae63d6c3fd 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
 @@ -16104,3 +16104,8 @@ The corrections of the payment events after their required review (R14c), decide
@@ -161,7 +244,7 @@ index b524b5382c..bf07ae60f8 100644
 +- TINB4S08g, records: a customer's message, and the lead and conversation it makes, are never refused for a full `records.count`. That is a decision and not a gap: a customer who writes must not be lost because the plan is full. Members' own ways of creating records (`records.create`, the import, a workflow's step) keep asking.
 +- TINB4S08g, the note: a file from outside that the storage limit keeps out leaves the same note as any file that could not be stored (`message.attachmentNotStored`), without the reason. The AI answers the customer from the message's body, and a website visitor reads their own messages back, so a text that says the storage is full would tell an outsider. The media job's failure code is the existing `store`: a new code in the event would make a worker of the version before drop the event during a release, and with it the message's other files.
 +- TINB4S08g, whose limits: the runtime row's with the billing state applied (`tenantAllowance`), one read more than the brief names and only when there is a file. The storage limit of a trial is in its offer and not in the runtime row, so without it a member of a trial workspace would be refused where a stranger is not.
-+- TINB4S08g, a visitor's upload: the unsent uploads of all visitors count at a start, under a lock of the workspace, because the stored sum leaves them out and anybody can open many sessions. They do not count for the attachments of messages: a visitor who starts uploads and sends none would keep the files of other customers out. An upload that was started with room is not asked again when it is sent, because a refusal there would lose the message it belongs to.
++- TINB4S08g, a visitor's upload: the unsent uploads of all visitors count at a start, under a lock of the workspace, because the stored sum leaves them out and anybody can open many sessions. They do not count for the attachments of messages: a visitor who starts uploads and sends none would keep the files of other customers out. An upload that was started with room is not asked again when it is sent, because a refusal there would lose the message it belongs to. So the limit can be passed by the unsent uploads of all visitors together, not only by those of one session, and an upload never sent holds its room for other visitors' uploads until the sweep ends it after 24 hours (review).
 +- TINB4 (29 December 2026), step TINB4S08g: reuse existing `storageLeft` (`kept-files/storage.ts`), `quotaLimit` and `tenantAllowance` instead of port; no second sum, no own rule of the modes.
 diff --git a/packages/server/src/inbox/email/normalize.ts b/packages/server/src/inbox/email/normalize.ts
 index 4aa5249a2a..40703ac728 100644
@@ -215,7 +298,7 @@ index 4aa5249a2a..40703ac728 100644
    /** When the provider received it; used when the Date header is missing or unreadable. */
    readonly receivedAt: Date;
 diff --git a/packages/server/src/inbox/media.ts b/packages/server/src/inbox/media.ts
-index cfccab1afa..94f05f1ba4 100644
+index cfccab1afa..ea61b8f4fe 100644
 --- a/packages/server/src/inbox/media.ts
 +++ b/packages/server/src/inbox/media.ts
 @@ -14,7 +14,9 @@
@@ -229,17 +312,19 @@ index cfccab1afa..94f05f1ba4 100644
  //      and the run ends with one `ctx.commit` that writes the same event again with that item
  //      stored: the run's "done" mark and the reference to the file commit together, so a retry
  //      never downloads or stores an item that was stored and checkpointed.
-@@ -27,7 +29,8 @@
+@@ -27,7 +29,10 @@
  //      A stored file the record cannot claim (one the scan found `infected` before the update, or
  //      a file swept before the ingest) is a note too; the message's other files are attached.
  // A transient download failure (a timeout, a 5xx or 429 answer) fails the run, so the runner tries
 -// the event again; on the last attempt it is a note.
-+// the event again; on the last attempt it is a note. A file there was no room for is not tried again,
-+// as any other that failed: only a run cut off before the record's update asks anew.
++// the event again; on the last attempt it is a note, and so is a file for which the limits could not be
++// read then. A file there was no room for is not tried again, as any other that failed: its mark is
++// written with the run's end while others are still to fetch, else with the record's update, and only a
++// run cut off before that asks anew.
  import type { Json, OutboxEvent, TenantDb } from '@erp/db';
  import { ValidationError } from '@erp/db';
  import { newId } from '@erp/db/id';
-@@ -47,6 +50,7 @@ import {
+@@ -47,6 +52,7 @@ import {
  import { checkDeclaredSize, mediaTypeOf } from './meta/media.ts';
  import { inboxRecords } from './records.ts';
  import { tenantFeatures } from './send/job.ts';
@@ -247,7 +332,7 @@ index cfccab1afa..94f05f1ba4 100644
  import { inboxText } from './text.ts';
  
  export const INBOX_MEDIA_FETCH_JOB = 'inbox.media.fetch';
-@@ -54,7 +58,10 @@ export const INBOX_MEDIA_FETCH_JOB = 'inbox.media.fetch';
+@@ -54,7 +60,10 @@ export const INBOX_MEDIA_FETCH_JOB = 'inbox.media.fetch';
  export const INBOX_MEDIA_ATTACHED = 'inbox.media.attached';
  /** The most attachments of one message the job stores. */
  export const MEDIA_MAX_ITEMS = 10;
@@ -259,23 +344,77 @@ index cfccab1afa..94f05f1ba4 100644
  export const MEDIA_FAILURES = ['too_large', 'type', 'download', 'store', 'unbound'] as const;
  export type MediaFailure = (typeof MEDIA_FAILURES)[number];
  
-@@ -166,6 +173,10 @@ export async function fetchMedia(ctx: JobContext): Promise<JobResult> {
+@@ -157,15 +166,44 @@ export async function fetchMedia(ctx: JobContext): Promise<JobResult> {
+   }
+ 
+   // 2. The first item still to fetch: downloaded, stored, and checkpointed with the run's end.
++  const toFetch = (item: MediaItem) => item.failed === undefined && item.source.type !== 'storage';
++  /** The run's end: the same event again with the items as they are now. */
++  const checkpoint = (action: string, detail: Json) => {
++    const next: MediaFetchPayload = { messageId, commandId, items };
++    return ctx.commit({
++      actor: ctx.actor,
++      action,
++      object: { kind: 'inbox_message', id: messageId },
++      authorize: async () => {},
++      validate: async () => {},
++      apply: async () => null,
++      audit: () => detail,
++      events: () => [jobEvent(INBOX_MEDIA_FETCH_JOB, next as unknown as Json)],
++    });
++  };
++  const hasRoom = inboundRoom(ctx.db);
+   let transport: ConnectorTransport | null | undefined;
+   for (const item of items) {
+-    if (item.failed !== undefined || item.source.type === 'storage') continue;
++    if (!toFetch(item)) continue;
+     if (transport === undefined) transport = await transportOf(ctx, row.channelId);
+     const got = transport ? await download(ctx, transport, messageId, item) : failed('download');
+     if ('failed' in got) {
        item.failed = got.failed;
        continue;
      }
-+    if (!(await inboundRoom(ctx.db)(got.bytes.byteLength))) {
++    const room = await hasRoom(got.bytes.byteLength).catch((error: unknown) => {
++      // The limits cannot be read: the next attempt asks again. After the last one nobody would
++      // tell the members of the file, so there it counts as one there is no room for.
++      if (!ctx.lastAttempt) throw error;
++      return false;
++    });
++    if (!room) {
 +      item.failed = 'store';
-+      continue;
++      // A run for each, as for a stored one: a full workspace never downloads all in one run's time.
++      if (!items.some(toFetch)) continue;
++      await checkpoint('inbox.media.no_room', { index: item.index });
++      return;
 +    }
      const stored = await storeSystemAttachment(ctx.db, ctx.actor, {
        bytes: got.bytes,
        name: item.name ?? '',
+@@ -177,17 +215,7 @@ export async function fetchMedia(ctx: JobContext): Promise<JobResult> {
+     }
+     const fileId = stored.fileId;
+     item.source = { type: 'storage', fileId };
+-    const next: MediaFetchPayload = { messageId, commandId, items };
+-    await ctx.commit({
+-      actor: ctx.actor,
+-      action: 'inbox.media.store',
+-      object: { kind: 'inbox_message', id: messageId },
+-      authorize: async () => {},
+-      validate: async () => {},
+-      apply: async () => null,
+-      audit: () => ({ index: item.index, fileId }),
+-      events: () => [jobEvent(INBOX_MEDIA_FETCH_JOB, next as unknown as Json)],
+-    });
++    await checkpoint('inbox.media.store', { index: item.index, fileId });
+     return;
+   }
+ 
 diff --git a/packages/server/src/inbox/storage.ts b/packages/server/src/inbox/storage.ts
 new file mode 100644
-index 0000000000..0651cd08fd
+index 0000000000..1c851a755a
 --- /dev/null
 +++ b/packages/server/src/inbox/storage.ts
-@@ -0,0 +1,68 @@
+@@ -0,0 +1,73 @@
 +// The workspace's storage limit (`storage.bytes`) for files from outside (TINB4S08g): an attachment
 +// that comes with a message, and a website visitor's upload. Nobody who sends one can be shown a
 +// limit, so a refusal says yes or no here and nothing more: the visitor gets the widget's one
@@ -288,8 +427,10 @@ index 0000000000..0651cd08fd
 +// state applied (`tenantAllowance`), because the storage limit of a trial is in its offer only.
 +import { platformApi, type TenantDb, type TenantRuntime, type TenantWriteTx } from '@erp/db';
 +import { storageLeft } from '../kept-files/storage.ts';
++import { limitsMode } from '../limits/mode.ts';
 +import { quotaLimit, STORAGE_BYTES } from '../limits/quota.ts';
 +import { tenantAllowance } from '../middleware/allowance.ts';
++import type { UsageCounters } from '../usage.ts';
 +import { lockAll } from './leads-resolve.ts';
 +
 +/** What a workspace's limits are worked out from: its runtime row. */
@@ -323,32 +464,35 @@ index 0000000000..0651cd08fd
 + * Whether a visitor may start an upload of `bytes` bytes, asked inside the change that writes its
 + * row, before the row. The stored sum leaves out an upload that was not sent yet, so all of them of
 + * all visitors are added, and a lock of the workspace lets one start at a time ask and write: visitors
-+ * never pass the limit together. It is held to the end of the change; without a limit it is not taken.
++ * never pass the limit together. It is held to the end of the change; without a limit, and where the
++ * limits only observe, it is not taken. What they observe is added to `usage`, for the caller to write
++ * after the change: written here it would be waited for on a second connection with this one held.
 + */
 +export async function visitorRoom(
 +  tx: TenantWriteTx,
 +  limits: Readonly<Record<string, number>>,
 +  bytes: number,
++  usage: UsageCounters,
 +): Promise<boolean> {
 +  if (quotaLimit(limits, STORAGE_BYTES.key) === null) return true;
 +  const { tenantId } = tx;
-+  await lockAll(tx, [`inbox.widget.upload:${tenantId}`]);
++  if (limitsMode(limits) === 'enforce') await lockAll(tx, [`inbox.widget.upload:${tenantId}`]);
 +  const [unsent] = await tx.query<{ bytes: string | number }>(
 +    `select coalesce(sum(size), 0)::bigint as bytes from tenant.file_objects
 +      where tenant_id = $1::uuid and kind = 'attachment' and uploaded_by is null
 +        and status = 'uploading' and deleted_at is null`,
 +    [tenantId],
 +  );
-+  // The sum is read in this change: a second connection would be waited for with this one held.
++  // The sum is read in this change, for the same reason.
 +  const here: TenantDb = { tenantId, read: (fn) => fn(tx) };
 +  const add = bytes + Number(unsent?.bytes ?? 0);
-+  return (await storageLeft({ tenantId, limits }, here, add)) === null;
++  return (await storageLeft({ tenantId, limits, usage }, here, add)) === null;
 +}
 diff --git a/packages/server/src/inbox/widget/service.ts b/packages/server/src/inbox/widget/service.ts
-index a69117e8f0..22379aa412 100644
+index a69117e8f0..d8cada939f 100644
 --- a/packages/server/src/inbox/widget/service.ts
 +++ b/packages/server/src/inbox/widget/service.ts
-@@ -42,7 +42,8 @@
+@@ -42,18 +42,21 @@
  // `completeUpload` (size, hash and first bytes, then `scanning` with `files.scan` queued in one
  // change, or `failed` with the bytes removed) only for a file of the session's `pending_files`, and
  // stages the message with the file as a `storage` attachment, which `inbox.media.fetch` attaches.
@@ -358,7 +502,12 @@ index a69117e8f0..22379aa412 100644
  import { randomBytes } from 'node:crypto';
  import { type Actor, commitChange, getTenantDb, platformApi, type TenantDb } from '@erp/db';
  import { newId } from '@erp/db/id';
-@@ -54,6 +55,7 @@ import { type ChannelRow, readChannel } from '../channels/store.ts';
+ import { type ObjectStore, objectStore } from '../../adapters/object-store.ts';
+ import { checkUploadStart, completeUpload } from '../../files/complete.ts';
+ import { UPLOAD_LINK_SECONDS } from '../../procedures/files.ts';
++import { defaultUsageWriter, UsageCounters, writeUsage } from '../../usage.ts';
+ import type { InboundAttachment, NormalizedInbound } from '../channels/contract.ts';
+ import { type ChannelRow, readChannel } from '../channels/store.ts';
  import { InboxBindingError, inboxRecords } from '../records.ts';
  import { checkSignature, DUMMY_SIGNING_SECRET, openInboxBox } from '../refusal.ts';
  import { stageInbound } from '../stage.ts';
@@ -366,7 +515,7 @@ index a69117e8f0..22379aa412 100644
  import {
    isWidgetKey,
    readWidgetSettings,
-@@ -162,6 +164,8 @@ interface FoundChannel {
+@@ -162,6 +165,8 @@ interface FoundChannel {
    db: TenantDb;
    channel: ChannelRow;
    settings: WidgetChannelSettings;
@@ -375,7 +524,7 @@ index a69117e8f0..22379aa412 100644
  }
  
  type SessionRow = {
-@@ -226,7 +230,7 @@ export function createWidgetService(options: WidgetServiceOptions = {}): WidgetS
+@@ -226,7 +231,7 @@ export function createWidgetService(options: WidgetServiceOptions = {}): WidgetS
      const db = getTenantDb(tenantId);
      const channel = await readChannel(db, channelId);
      if (channel?.kind !== 'widget' || channel.status !== 'active') return null;
@@ -384,11 +533,12 @@ index a69117e8f0..22379aa412 100644
    }
  
    /** The channel's signing secret, opening exactly one box (the dummy one when none is known). */
-@@ -569,13 +573,16 @@ export function createWidgetService(options: WidgetServiceOptions = {}): WidgetS
+@@ -569,13 +574,17 @@ export function createWidgetService(options: WidgetServiceOptions = {}): WidgetS
      const sha256 = upload.sha256.toLowerCase();
      const sessionId = auth.session.id;
      const fileId = newId();
 +    const limits = await visitorLimits(auth.tenantId, auth.runtime);
++    const usage = new UsageCounters();
      try {
        await commitChange(auth.db, {
          actor: actorOf('inbox.widget.upload'),
@@ -397,11 +547,20 @@ index a69117e8f0..22379aa412 100644
          authorize: async () => {},
 -        validate: async () => {},
 +        validate: async (tx) => {
-+          if (!(await visitorRoom(tx, limits, upload.size))) throw new Unchanged();
++          if (!(await visitorRoom(tx, limits, upload.size, usage))) throw new Unchanged();
 +        },
          apply: async (tx) => {
            // The live session holds at most `WIDGET_MAX_PENDING_FILES` started uploads.
            const held = await tx.query(
+@@ -610,6 +619,8 @@ export function createWidgetService(options: WidgetServiceOptions = {}): WidgetS
+       if (error instanceof Unchanged) return REFUSED;
+       throw error;
+     }
++    // What the limits only observed; a failed write is logged and refuses nothing.
++    await writeUsage(defaultUsageWriter, auth.tenantId, usage);
+     const signed = await store.signUpload({
+       tenantId: auth.tenantId,
+       fileId,
 diff --git a/packages/server/src/notifications/kinds.ts b/packages/server/src/notifications/kinds.ts
 index 955b353463..9c5ad9bf02 100644
 --- a/packages/server/src/notifications/kinds.ts
@@ -442,25 +601,25 @@ index 955b353463..9c5ad9bf02 100644
  });
  
 diff --git a/packages/server/src/notifications/locales/en.json b/packages/server/src/notifications/locales/en.json
-index 42c4709f43..a9252df892 100644
+index 42c4709f43..8d6d79d48a 100644
 --- a/packages/server/src/notifications/locales/en.json
 +++ b/packages/server/src/notifications/locales/en.json
 @@ -35,6 +35,9 @@
    "inbox.handoff.title.meeting_cancelled": "The meeting of {record} is off",
    "inbox.handoff.title.meeting_cancelled.noRecord": "A customer's meeting is off",
    "inbox.handoff.body.meeting_cancelled": "This customer asked the AI to cancel their meeting, and it is cancelled, but the AI's answer was not sent. Please confirm it to them, above all if somebody wrote meanwhile that the meeting stands.",
-+  "inbox.handoff.title.other_sender": "Urgent message from somebody else in {record}",
-+  "inbox.handoff.title.other_sender.noRecord": "Urgent message from somebody else in a conversation",
++  "inbox.handoff.title.other_sender": "Urgent message from an unconfirmed sender in {record}",
++  "inbox.handoff.title.other_sender.noRecord": "Urgent message from an unconfirmed sender",
 +  "inbox.handoff.body.other_sender": "An urgent message came into this conversation from somebody who is not proven to be the customer. The AI does not act on it and goes on answering the customer. Please read it now and act yourself.",
    "inbox.handoff.label": "AI handed a conversation over",
    "inbox.unanswered.title": "A customer is waiting for an answer in {record}",
    "inbox.unanswered.title.noRecord": "A customer is waiting for an answer",
 diff --git a/packages/server/test/inbox/inbound-storage.test.ts b/packages/server/test/inbox/inbound-storage.test.ts
 new file mode 100644
-index 0000000000..e0ec5f9145
+index 0000000000..37c7fe95d4
 --- /dev/null
 +++ b/packages/server/test/inbox/inbound-storage.test.ts
-@@ -0,0 +1,552 @@
+@@ -0,0 +1,796 @@
 +// Files from outside stop at the workspace's storage limit, and no customer's message is lost for it
 +// (TINB4S08g; QINB.70). A website visitor's upload goes through the widget's public routes, an email
 +// through `pollEmail`, a WhatsApp picture through Meta's webhook, the ingest and `inbox.media.fetch`.
@@ -469,6 +628,8 @@ index 0000000000..e0ec5f9145
 +// of `SIZE` bytes. Also here: the text of the notice about a stranger's emergency (F-TINB4-S08f-6).
 +//
 +// That the limits of one workspace are never read for another is a case of `isolation/inbox.test.ts`.
++import { readFileSync } from 'node:fs';
++import { join } from 'node:path';
 +import { commitChange, type Json } from '@erp/db';
 +import { newId } from '@erp/db/id';
 +import { withConn } from '@erp/db/testing';
@@ -482,6 +643,7 @@ index 0000000000..e0ec5f9145
 +import type { JobContext } from '@erp/jobs';
 +import { MockLanguageModelV4 } from 'ai/test';
 +import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { templatesDir } from '../../../../tools/seed/templates.mjs';
 +import { setEgressForTests } from '../../src/adapters/egress.ts';
 +import { modelHooks } from '../../src/adapters/model.ts';
 +import { WHATSAPP_MEDIA_HOST } from '../../src/connectors/index.ts';
@@ -491,6 +653,10 @@ index 0000000000..e0ec5f9145
 +import { setMailTransportForTests } from '../../src/inbox/email/mailbox.ts';
 +import { INBOX_EMAIL_POLL_JOB, pollEmail } from '../../src/inbox/email/poll.ts';
 +import { INBOX_MESSAGE_STORED, ingestStaged } from '../../src/inbox/ingest.ts';
++import { bindLeads, type LeadMap } from '../../src/inbox/leads/binding.ts';
++import { assessAsked } from '../../src/inbox/leads/job.ts';
++import { INBOX_LEADS_ASSESS_JOB } from '../../src/inbox/leads/match.ts';
++import { lockAll } from '../../src/inbox/leads-resolve.ts';
 +import { fetchMedia, INBOX_MEDIA_FETCH_JOB } from '../../src/inbox/media.ts';
 +import { GRAPH_HOST } from '../../src/inbox/meta/graph.ts';
 +import { metaSignature } from '../../src/inbox/meta/signature.ts';
@@ -503,7 +669,7 @@ index 0000000000..e0ec5f9145
 +import { INBOX_META_HOOK_PATH } from '../../src/routes/inbox-hooks.ts';
 +import type { TestApp } from '../../src/testing.ts';
 +import { sha256Hex, useLocalStore } from '../files/support.ts';
-+import { say } from './ai/conversations.ts';
++import { callTools, say } from './ai/conversations.ts';
 +import { TEST_BUSINESS } from './ai/fixtures.ts';
 +import {
 +  CUSTOMER,
@@ -514,6 +680,7 @@ index 0000000000..e0ec5f9145
 +  SMTP_HOST,
 +} from './email/fixtures.ts';
 +import { createFakeMailTransport, type FakeMailTransport } from './email/mail-server.ts';
++import { mid, inboundMessage as pageMessage } from './messenger/fixtures.ts';
 +import {
 +  addVerifiedEmailChannel,
 +  grantFeatures,
@@ -558,6 +725,10 @@ index 0000000000..e0ec5f9145
 +  ...[0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1f, 0x15, 0xc4, 0x89],
 +]);
 +const SIZE = PNG.byteLength;
++/** A host of Meta's CDN, from which the pictures of a Messenger message are downloaded. */
++const CDN_HOST = 'scontent.xx.fbcdn.net';
++/** The start of a Windows program: a type the inbox does not keep. */
++const PROGRAM = new Uint8Array([0x4d, 0x5a, 0x90, 0, 3, 0, 0, 0, 4, 0, 0, 0, 0xff, 0xff, 0, 0]);
 +const NOTE = inboxText('message.attachmentNotStored');
 +const ANSWER = 'We will have a look at your roof tomorrow.';
 +const APP_SECRET = `meta-app-secret-${newId()}`;
@@ -569,22 +740,30 @@ index 0000000000..e0ec5f9145
 +let host: string;
 +let widget: WidgetChannel;
 +let whatsapp: MetaChannel;
++let messenger: MetaChannel;
 +let mailbox: FakeMailTransport;
 +let meta: TestServer;
 +/** The size `media_info` declares of the next picture. */
 +let declared = SIZE;
++/** What the CDN answers next for a path, before the picture it has for every path. */
++const cdnFirst = new Map<string, TestReply>();
 +
 +beforeAll(async () => {
 +  useLocalStore();
 +  process.env.META_APP_SECRET = APP_SECRET;
 +  const graph = createFakeGraph({ mediaBytes: PNG });
 +  meta = await startTestServer((req: RecordedRequest): TestReply => {
++    if (req.path.startsWith('/v/')) {
++      const first = cdnFirst.get(req.path);
++      cdnFirst.delete(req.path);
++      return first ?? { status: 200, headers: { 'content-type': 'image/png' }, body: PNG };
++    }
 +    const reply = graph.handle(req);
 +    if (!/^\/v\d+\.\d+\/\d+$/.test(req.path)) return reply;
 +    const info = { ...JSON.parse(String(reply.body)), file_size: declared };
 +    return { ...reply, body: JSON.stringify(info) };
 +  });
-+  const hosts = [GRAPH_HOST, WHATSAPP_MEDIA_HOST];
++  const hosts = [GRAPH_HOST, WHATSAPP_MEDIA_HOST, CDN_HOST];
 +  const target = { address: '127.0.0.1', port: meta.port };
 +  setEgressForTests(
 +    createTestEgress({
@@ -602,6 +781,7 @@ index 0000000000..e0ec5f9145
 +  app = widgetApp();
 +  widget = await widgetChannel(t);
 +  whatsapp = await metaChannel(t, 'whatsapp', { externalId: uniqueGraphId() });
++  messenger = await metaChannel(t, 'messenger', { externalId: uniqueGraphId() });
 +  await addVerifiedEmailChannel(t, {
 +    address: `${unique('office-')}@${INBOX.split('@')[1]}`,
 +    settings: {
@@ -749,6 +929,65 @@ index 0000000000..e0ec5f9145
 +    expect(await statuses(starts)).toEqual([200, 200, 200, 401, 401]);
 +  });
 +
++  it('past a limit that only observes waits for no other start, and is counted once it is written', async () => {
++    const counted = async () => {
++      const [found] = await platform(
++        `select coalesce(sum(value), 0)::int as n from platform.usage_daily
++          where tenant_id = $1::uuid and metric = 'over.storage.bytes'`,
++        [t.tenantId],
++      );
++      return Number(found?.n);
++    };
++    await setLimits(observed(1));
++    const token = await visitor();
++    const before = await counted();
++    // Another start holds the workspace's lock to the end of its change.
++    const during = await inChange(t.db, async (tx) => {
++      await lockAll(tx, [`inbox.widget.upload:${tx.tenantId}`]);
++      return Promise.race([
++        startUpload(token).then((res) => res.status),
++        new Promise((resolve) => setTimeout(() => resolve('waited'), 1_500)),
++      ]);
++    });
++    expect(during).toBe(200);
++    expect(await counted()).toBe(before + 1);
++    await startUpload(token);
++    await startUpload(token);
++    expect(await counted()).toBe(before + WIDGET_MAX_PENDING_FILES);
++    // A start that is refused for the session's own three writes nothing, and counts nothing.
++    expect((await startUpload(token)).status).toBe(401);
++    expect(await counted()).toBe(before + WIDGET_MAX_PENDING_FILES);
++  });
++
++  it('started while there was room is sent when other files took it since: at most what was unsent passes the limit', async () => {
++    await setLimits(enforced(2 * SIZE));
++    const started = await Promise.all(
++      Array.from({ length: 2 }, async () => {
++        const token = await visitor();
++        const res = await startUpload(token);
++        expect(res.status).toBe(200);
++        const { fileId, upload } = (await res.json()) as {
++          fileId: string;
++          upload: { url: string; method: string; headers: Record<string, string> };
++        };
++        const { method, headers } = upload;
++        const link = new URL(upload.url, `https://${host}`);
++        const put = await app.fetch(new Request(link, { method, headers, body: PNG as BodyInit }));
++        expect(put.status).toBe(200);
++        return { token, fileId };
++      }),
++    );
++    // The attachments of messages do not count what visitors have not sent.
++    for (let i = 0; i < 2; i += 1) expect((await shown(await picture())).files).toBe(1);
++    expect((await shown(await picture())).files).toBe(0);
++    for (const { token, fileId } of started) {
++      const sent = await postMessages(app, host, token, { text: 'My roof', fileId });
++      expect(sent.status).toBe(200);
++    }
++    expect((await files()).map((file) => file.status)).toEqual(Array(4).fill('scanning'));
++    expect((await startUpload(await visitor(), 1)).status).toBe(401);
++  });
++
 +  it('a trial has the storage limit of its offer', async () => {
 +    const offer = newId();
 +    await platform(
@@ -788,7 +1027,14 @@ index 0000000000..e0ec5f9145
 +  return { body: values?.[fields.body], files: Array.isArray(held) ? held.length : 0 };
 +}
 +
-+function contextOf(job: string, event?: JobContext['event']): JobContext {
++/** The events a run finished (the runner's "done" mark of `ctx.commit`). */
++const done = new Set<string>();
++
++function contextOf(
++  job: string,
++  event?: JobContext['event'],
++  over: Partial<JobContext> = {},
++): JobContext {
 +  const id = event?.id ?? newId();
 +  return {
 +    job,
@@ -800,7 +1046,12 @@ index 0000000000..e0ec5f9145
 +    actor: { userId: null, staffId: null, requestId: `job:${id}` },
 +    ...(event ? { event } : {}),
 +    idempotencyKey: `${job}:${id}`,
-+    commit: (change) => commitChange(t.db, change),
++    commit: async (change) => {
++      const out = await commitChange(t.db, change);
++      done.add(id);
++      return out;
++    },
++    ...over,
 +  };
 +}
 +
@@ -819,19 +1070,28 @@ index 0000000000..e0ec5f9145
 +    payload,
 +    createdAt: at,
 +  }));
-+/** The media job for each event of the message, until it writes no new one. */
++/** One run of the media job for the message's oldest event that is not finished; false without one. */
++async function mediaRun(messageId: string, over: Partial<JobContext> = {}): Promise<boolean> {
++  const event = (await mediaEvents(messageId)).find((e) => !done.has(e.id));
++  if (!event) return false;
++  // Nothing of this job waits for a later run of the same event.
++  expect(await fetchMedia(contextOf(INBOX_MEDIA_FETCH_JOB, event, over))).toBeUndefined();
++  done.add(event.id);
++  return true;
++}
++/** The media job as the worker runs it, until no event of the message is left. */
 +async function runMedia(messageId: string): Promise<void> {
-+  for (let at = 0; ; at += 1) {
-+    const event = (await mediaEvents(messageId))[at];
-+    if (!event) return;
-+    await fetchMedia(contextOf(INBOX_MEDIA_FETCH_JOB, event));
-+  }
++  while (await mediaRun(messageId));
++}
++/** The staged message stored as the ingest does it, its files not fetched yet. */
++async function ingest(messageId: string): Promise<string> {
++  await ingestStaged(jobContext(t, messageId));
++  expect((await messageRow(t, messageId))?.state).toBe('stored');
++  return messageId;
 +}
 +/** The staged message stored as the jobs do it, with its files. */
 +async function store(messageId: string): Promise<string> {
-+  await ingestStaged(jobContext(t, messageId));
-+  expect((await messageRow(t, messageId))?.state).toBe('stored');
-+  await runMedia(messageId);
++  await runMedia(await ingest(messageId));
 +  return messageId;
 +}
 +const stagedAs = async (externalId: string) => {
@@ -845,13 +1105,8 @@ index 0000000000..e0ec5f9145
 +  return found[0]?.id as string;
 +};
 +
-+/** A picture a customer sends on WhatsApp, through Meta's webhook and the jobs. */
-+async function picture(): Promise<string> {
-+  const id = unique('wamid.');
-+  const image = { id: uniqueGraphId(), mime_type: 'image/png', caption: 'The ceiling' };
-+  const from = `1650${Math.floor(1e6 + Math.random() * 8e6)}`;
-+  const options = { phoneNumberId: whatsapp.externalId, from, fromUserId: null, id };
-+  const raw = JSON.stringify(whatsappMessage('image', { image }, options));
++/** A body Meta signs, sent to the webhook. */
++async function hook(raw: string): Promise<void> {
 +  const res = await app.fetch(
 +    new Request(`https://app.erp.test${INBOX_META_HOOK_PATH}`, {
 +      method: 'POST',
@@ -863,12 +1118,48 @@ index 0000000000..e0ec5f9145
 +    }),
 +  );
 +  expect(res.status).toBe(200);
-+  return store(await stagedAs(id));
 +}
 +
++/** A picture a customer sends on WhatsApp, through Meta's webhook; nothing fetched yet. */
++async function pictureArrives(): Promise<string> {
++  const id = unique('wamid.');
++  const image = { id: uniqueGraphId(), mime_type: 'image/png', caption: 'The ceiling' };
++  const from = `1650${Math.floor(1e6 + Math.random() * 8e6)}`;
++  const options = { phoneNumberId: whatsapp.externalId, from, fromUserId: null, id };
++  await hook(JSON.stringify(whatsappMessage('image', { image }, options)));
++  return ingest(await stagedAs(id));
++}
++/** The same, with the jobs that fetch it. */
++const picture = async () => {
++  const message = await pictureArrives();
++  await runMedia(message);
++  return message;
++};
++
++/** A Messenger message with a picture at each of `paths`; nothing fetched yet. */
++async function pageMessageArrives(paths: string[]): Promise<string> {
++  const id = mid();
++  const attachments = paths.map((path) => ({
++    type: 'image',
++    payload: { url: `https://${CDN_HOST}${path}` },
++  }));
++  const options = { accountId: messenger.externalId, from: uniqueGraphId() };
++  await hook(JSON.stringify(pageMessage({ mid: id, text: 'Three', attachments }, options)));
++  return ingest(await stagedAs(id));
++}
++/** Paths of pictures no other case has, and how often each was downloaded. */
++const paths = (count: number) => Array.from({ length: count }, () => `/v/${unique('p')}.png`);
++const downloads = (of: string[]) =>
++  of.map((path) => meta.requests.filter((req) => req.path === path).length);
++
 +const poll = () => pollEmail(contextOf(INBOX_EMAIL_POLL_JOB));
-+/** An email with `count` pictures, through the poll and the jobs; its text is "The roof". */
-+async function email(count: number): Promise<string> {
++/** The mail of a provider id, staged by a poll. */
++const polled = async (id: string) => {
++  await poll();
++  return stagedAs(id);
++};
++/** An email with `count` pictures comes into the mailbox; its message id. */
++function mailArrives(count: number): string {
 +  const id = `<${unique('mail')}@example.com>`;
 +  const uid = (mailbox.folder.messages.at(-1)?.uid ?? 0) + 1;
 +  const attachments = Array.from({ length: count }, (_, i) => ({
@@ -879,6 +1170,11 @@ index 0000000000..e0ec5f9145
 +  const from = `${unique('c')}.${CUSTOMER}`;
 +  const raw = rawEmail({ messageId: id, from, text: 'The roof', attachments });
 +  mailbox.folder.messages.push({ uid, raw });
++  return id;
++}
++/** An email with `count` pictures, through the poll and the jobs; its text is "The roof". */
++async function email(count: number): Promise<string> {
++  const id = mailArrives(count);
 +  await poll();
 +  await poll(); // a second run finds nothing new
 +  return store(await stagedAs(id));
@@ -947,17 +1243,59 @@ index 0000000000..e0ec5f9145
 +    expect(await files()).toHaveLength(2);
 +  });
 +
-+  it('a job that runs twice writes one note, and a file once refused is not fetched when there is room again', async () => {
++  it('a job that runs twice writes one note', async () => {
 +    await setLimits(enforced(SIZE - 1));
 +    const message = await picture();
 +    const refused = { body: withNotes('The ceiling', 1), files: 0 };
 +    expect(await shown(message)).toEqual(refused);
-+    await runMedia(message);
++    const events = await mediaEvents(message);
++    expect(events).toHaveLength(1);
++    for (const event of events) await fetchMedia(contextOf(INBOX_MEDIA_FETCH_JOB, event));
 +    expect(await shown(message)).toEqual(refused);
-+    // Nothing is left that would run again: the one event is the one that ran.
-+    expect(await mediaEvents(message)).toHaveLength(1);
++  });
++
++  it('a file once refused is not fetched again when there is room', async () => {
++    await setLimits(enforced(SIZE - 1));
++    const [sent, mailed] = [await picture(), await email(1)];
 +    await setLimits(NO_LIMIT);
-+    expect(await shown(message)).toEqual(refused);
++    const before = meta.requests.length;
++    // Whatever the job left to do, and the next poll.
++    await runMedia(sent);
++    await poll();
++    await runMedia(mailed);
++    expect(meta.requests).toHaveLength(before);
++    expect(await shown(sent)).toEqual({ body: withNotes('The ceiling', 1), files: 0 });
++    expect(await shown(mailed)).toEqual({ body: withNotes('The roof', 1), files: 0 });
++    expect(await files()).toEqual([]);
++  });
++
++  it('a run that fails on a later picture of a message fetches none again that there was no room for', async () => {
++    await setLimits(enforced(SIZE - 1));
++    const three = paths(3);
++    cdnFirst.set(three[1] as string, { status: 503 });
++    const message = await pageMessageArrives(three);
++    await expect(runMedia(message)).rejects.toThrow('the download failed for now');
++    await runMedia(message);
++    expect(await shown(message)).toEqual({ body: withNotes('Three', 3), files: 0 });
++    expect(downloads(three)).toEqual([1, 2, 1]);
++  });
++
++  it('a picture that fits is kept beside those there was no room for', async () => {
++    await setLimits(enforced(2 * SIZE - 1));
++    const message = await pageMessageArrives(paths(3));
++    await runMedia(message);
++    expect(await shown(message)).toEqual({ body: withNotes('Three', 2), files: 1 });
++  });
++
++  it('one run of the media job reads the limits once, whatever it looks at', async () => {
++    await setLimits(enforced(100 * SIZE));
++    const two = paths(2);
++    cdnFirst.set(two[0] as string, { status: 200, body: PROGRAM });
++    const message = await pageMessageArrives(two);
++    vi.mocked(tenantAllowance).mockClear();
++    expect(await mediaRun(message)).toBe(true);
++    expect(downloads(two)).toEqual([1, 1]);
++    expect(tenantAllowance).toHaveBeenCalledTimes(1);
 +  });
 +
 +  it('a message without a file never asks for the limits, one with files asks once', async () => {
@@ -966,6 +1304,71 @@ index 0000000000..e0ec5f9145
 +    expect(tenantAllowance).not.toHaveBeenCalled();
 +    await email(3);
 +    expect(tenantAllowance).toHaveBeenCalledTimes(1);
++  });
++
++  it('the message of a file that was not kept is assessed like any other', async () => {
++    await grantFeatures(t.tenantId, ['inbox.ai.leads']);
++    const map = readFileSync(join(templatesDir, 'crm', 'inbox', 'lead-map.json'), 'utf8');
++    const actor = { userId: null, staffId: null, requestId: 'inbound-storage-test' };
++    await bindLeads(t.db, actor, t.schema, JSON.parse(map) as LeadMap);
++    await setLimits(enforced(SIZE - 1));
++    const messageId = await picture();
++    const conversationId = (await messageRow(t, messageId))?.conversation_id as string;
++    const nothing = callTools({ name: 'record_lead_facts', input: { facts: [] } });
++    const model = new MockLanguageModelV4({ doGenerate: async () => nothing });
++    const was = modelHooks.languageModel;
++    modelHooks.languageModel = model;
++    try {
++      const payload = { conversationId, messageId, direction: 'in' };
++      const event = { id: newId(), topic: INBOX_MESSAGE_STORED, payload, createdAt: new Date() };
++      await assessAsked(contextOf(INBOX_LEADS_ASSESS_JOB, event));
++    } finally {
++      modelHooks.languageModel = was;
++    }
++    expect(JSON.stringify(model.doGenerateCalls.at(-1)?.prompt)).toContain('The ceiling');
++    const turns = await rows<{ outcome: string }>(
++      t,
++      `select outcome from tenant.inbox_ai_turns
++        where tenant_id = $1::uuid and conversation_id = $2::uuid and task = 'inbox.leads'`,
++      [conversationId],
++    );
++    expect(turns).toHaveLength(1);
++  });
++});
++
++describe('when the limits cannot be read', () => {
++  const unreadable = () => vi.mocked(tenantAllowance).mockRejectedValueOnce(new Error('no answer'));
++
++  it('an email waits in the mailbox, and the next poll takes it with its file, once', async () => {
++    await setLimits(enforced(SIZE));
++    const [id, behind] = [mailArrives(1), mailArrives(0)];
++    unreadable();
++    await expect(poll()).rejects.toThrow('no answer');
++    expect(await files()).toEqual([]);
++    const message = await store(await polled(id));
++    expect(await shown(message)).toEqual({ body: 'The roof', files: 1 });
++    expect(await shown(await store(await stagedAs(behind)))).toEqual({
++      body: 'The roof',
++      files: 0,
++    });
++  });
++
++  it('the next attempt of the media job keeps the file', async () => {
++    await setLimits(enforced(SIZE));
++    const message = await pictureArrives();
++    unreadable();
++    await expect(runMedia(message)).rejects.toThrow('no answer');
++    await runMedia(message);
++    expect(await shown(message)).toEqual({ body: 'The ceiling', files: 1 });
++  });
++
++  it('on the last attempt of the media job the message says that its file was not kept', async () => {
++    await setLimits(enforced(SIZE));
++    const message = await pictureArrives();
++    unreadable();
++    await mediaRun(message, { attempt: 5, lastAttempt: true });
++    expect(await shown(message)).toEqual({ body: withNotes('The ceiling', 1), files: 0 });
++    expect(await files()).toEqual([]);
 +  });
 +});
 +
@@ -989,11 +1392,11 @@ index 0000000000..e0ec5f9145
 +    const body =
 +      'An urgent message came into this conversation from somebody who is not proven to be the customer. The AI does not act on it and goes on answering the customer. Please read it now and act yourself.';
 +    expect(read(subject)).toEqual({
-+      title: 'Urgent message from somebody else in Roof leak',
++      title: 'Urgent message from an unconfirmed sender in Roof leak',
 +      body,
 +    });
 +    expect(read(subject, '')).toEqual({
-+      title: 'Urgent message from somebody else in a conversation',
++      title: 'Urgent message from an unconfirmed sender',
 +      body,
 +    });
 +  });
