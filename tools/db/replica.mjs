@@ -17,11 +17,15 @@
 //   local server has it off (throwaway.mjs): a commit then returns before its record is in the log,
 //   and a standby that lacks the row is taken for caught up. At the end, in every case, the database
 //   gets back what it had itself before (normally nothing); an error there is reported and gives a
-//   non-zero exit code. A run that was killed hard (SIGKILL) leaves the setting and the file
-//   BEFORE_FILE, which says what was there before: the next run reads it and takes the setting back.
+//   non-zero exit code. Two things can leave the setting on: a hard kill (SIGKILL), and a signal
+//   (Ctrl-C) that ends `psql` while it makes the setting or takes it back, such as a second one. The
+//   file BEFORE_FILE then stays and says what was there before: the next run of this checkout reads
+//   it and takes the setting back.
 //   By hand: `alter database erp_test reset synchronous_commit`.
 //   The run also holds the lock of the test databases (rebuild-grown.mjs) from before the setting to
 //   its end: a grown database is made anew first, and not in between, which would lose the setting.
+//   It refuses (exit 1), before it changes anything, when PGHOST, PGHOSTADDR, PGPORT or PGSERVICE
+//   may lead `psql` to another server than the local one.
 // Exit codes: 0 done; 1 an error or a bad command line; 3 the operating system or the permission
 // system refused `runuser`, `pg_basebackup` or the standby's `pg_ctl start` itself
 // (`replica: refused: <reason>`).
@@ -41,6 +45,7 @@ import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 import { answers, asPostgres, hasCommand, literal, psql, root } from './lib.mjs';
 import { rebuildGrown, useTestDatabases } from './rebuild-grown.mjs';
+import { whyNotThrowaway } from './throwaway.mjs';
 
 export const PORT = 5434;
 export const DIR = join(root, '.tmp', 'replica');
@@ -427,6 +432,13 @@ export function testDatabase(envFile) {
 
 // ---------- synchronous_commit of the test database ----------
 
+/** Throws when `env` may lead `psql` to another server than the one of this machine, port 5432. */
+export function assertLocalServer(env = process.env) {
+  // The databases of the server do not matter here: only the test database is changed.
+  const why = whyNotThrowaway({ env, databases: [] });
+  if (why !== null) throw new Error(`the test database is not touched: ${why}`);
+}
+
 /** The `synchronous_commit` set for the database itself (`alter database ... set`), or null. */
 export function ownCommitSetting(database) {
   const value = psql(
@@ -452,6 +464,7 @@ function leftBehind(database, file) {
  * function that takes it back to what the database had itself before, and throws when it cannot.
  */
 export function commitsOn(database, file = BEFORE_FILE) {
+  assertLocalServer();
   const now = ownCommitSetting(database);
   // An `on` beside the file of a killed run is that run's, not the database's own.
   const left = now === 'on' ? leftBehind(database, file) : null;
@@ -536,6 +549,7 @@ export async function testReplica(vitestArgs) {
   let code = 1;
   const ends = [() => stop()];
   try {
+    assertLocalServer();
     ends.push(await claimTestDatabases());
     stopIfInterrupted();
     // Taken back first, before the lock is given back.

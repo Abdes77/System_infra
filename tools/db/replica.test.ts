@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { dropDatabase, psql } from './lib.mjs';
 import {
   APPLICATION_NAME,
+  assertLocalServer,
   commitsOn,
   finish,
   NOT_RUNNING,
@@ -230,6 +231,37 @@ describe('synchronous_commit of the test database (TS9C-M3)', () => {
     commitsOn(database, file)();
     expect(ownCommitSetting(database)).toBe('local');
     resetOwn();
+  });
+
+  it('touches nothing when psql may reach a server other than the local one', async () => {
+    const refused: [string, string, RegExp][] = [
+      // The first host answers here: without the refusal the setting would be made.
+      ['PGHOST', '/var/run/postgresql,db.example.test', /not a local host/],
+      ['PGHOSTADDR', '192.0.2.7', /not a local host/],
+      ['PGPORT', '5433', /not 5432/],
+      ['PGSERVICE', 'other', /PGSERVICE is set/],
+    ];
+    for (const [name, value, why] of refused) {
+      vi.stubEnv(name, value);
+      try {
+        expect(() => commitsOn(database, file), name).toThrow(why);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+      expect(ownCommitSetting(database), name).toBeNull();
+      expect(existsSync(file), name).toBe(false);
+    }
+  });
+
+  it('is made on the local server as GitHub names it', () => {
+    vi.stubEnv('PGHOST', process.env.PGHOST || '/var/run/postgresql');
+    vi.stubEnv('PGPORT', '5432');
+    try {
+      commitsOn(database, file)();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(() => assertLocalServer({ PGHOST: 'localhost', PGUSER: 'postgres' })).not.toThrow();
   });
 
   it('says so when it cannot be taken back, and keeps the file for the next run', () => {
