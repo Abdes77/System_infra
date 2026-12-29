@@ -31,6 +31,7 @@ import {
   extractHooks,
   runKnowledgeExtract,
 } from '../../src/knowledge/extract.ts';
+import { AI_OFF, runKnowledgeExtractIfAllowed } from '../../src/knowledge/extract-gate.ts';
 import { archiveItem, updateItem } from '../../src/knowledge/items.ts';
 import { registerKnowledgeJobs } from '../../src/knowledge/jobs.ts';
 import { type ExtractionInput, extractionInput } from '../../src/knowledge/model.ts';
@@ -43,6 +44,7 @@ import {
   type KnowledgeTenant,
   knowledgeTenant,
   rows,
+  setAiSends,
 } from '../knowledge/support.ts';
 import { requestText } from './request-text.ts';
 import {
@@ -214,7 +216,12 @@ async function crawled(
 }
 
 /** One run of the job for a page. `tenantId`: a runner that mixes up two tenants. */
-function extract(t: KnowledgeTenant, page: ChangedPage, tenantId = t.tenantId) {
+function extract(
+  t: KnowledgeTenant,
+  page: ChangedPage,
+  tenantId = t.tenantId,
+  handler = runKnowledgeExtract,
+) {
   const id = newId();
   const ctx: JobContext = {
     job: key,
@@ -233,7 +240,7 @@ function extract(t: KnowledgeTenant, page: ChangedPage, tenantId = t.tenantId) {
     idempotencyKey: `${key}:${id}`,
     commit: (change) => commitChange(t.db, change),
   };
-  return runKnowledgeExtract(ctx);
+  return handler(ctx);
 }
 
 /** A page of a new site and one run whose model proposes these facts. */
@@ -540,6 +547,34 @@ describe('the facts of a page', () => {
       }
     },
   );
+
+  it('a page that the setting `ai.sends` keeps back is no run of a version, and no failure', async () => {
+    const s = await site();
+    const page = await crawled(s);
+    const picked = vi.fn(standIn(ONE).automation_state);
+    automationHooks.platform = { ...standIn(ONE), automation_state: picked };
+    proposes([good(1)]);
+    const run = (of: ChangedPage) => extract(s.t, of, s.t.tenantId, runKnowledgeExtractIfAllowed);
+    await setAiSends(s.t, 'off');
+    await run(page);
+    const [row] = await rows<{ error_code: string | null }>(
+      s.t,
+      `select error_code from tenant.knowledge_crawl_pages
+        where tenant_id = $1::uuid and url_hash = $2`,
+      [page.urlHash],
+    );
+    expect(row?.error_code).toBe(AI_OFF);
+    expect(asked).toEqual([]);
+    expect(picked).not.toHaveBeenCalled();
+    expect(await unitsOf(key, s.t.tenantId)).toEqual([]);
+    expect(await ownRecords(s.t.tenantId)).toEqual([]);
+    expect(totals).toBe(0);
+
+    await setAiSends(s.t, 'public');
+    await run(await crawled(s));
+    expect(picked).toHaveBeenCalledTimes(1);
+    expect(await unitsOf(key, s.t.tenantId)).toMatchObject([{ number: 1, runs: 1, failures: 0 }]);
+  });
 
   it('stores nothing in another tenant than the one of the run, and keeps the touch', async () => {
     const s = await site();

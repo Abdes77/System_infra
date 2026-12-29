@@ -497,6 +497,7 @@ describe('no Stripe, no claim', () => {
       'rules',
       'experiments',
       'credits',
+      'automations',
       'revenue',
       'health',
       'sweep',
