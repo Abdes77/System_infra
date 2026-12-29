@@ -707,6 +707,86 @@
       "skip_verify": true
     },
     {
+      "id": "TUI01S14c",
+      "title": "The sign-in suite runs its files side by side",
+      "milestone": "B3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "After S14 the suite takes 344 s of its 420 s and five more steps add tests to it. Running files side by side on one stack is concurrency (shared limits, mails, workspaces), so opus at high; an opus review looks for lost assertions and hidden dependence between files. Test code only. Verify group: the full run after the review of TUI01S15 proves it.",
+      "depends_on": [
+        "TUI01S14",
+        "TUI01S14b"
+      ],
+      "covers": [
+        "QU01.21"
+      ],
+      "checks": [
+        "node autobuild/steps/tui01-checks.mjs report TUI01S14c TUI01S15",
+        {
+          "cmd": "node autobuild/steps/tui01-checks.mjs light",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tui01-checks.mjs signin-suite TUI01S14c 3",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/kpi",
+        "tools/checks",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "autobuild/steps",
+        "e2e/signin.spec.ts",
+        "tools/accept",
+        "apps/admin",
+        "packages/server",
+        "packages/server-admin",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "templates",
+        "packages/blocks",
+        "packages/ui",
+        "packages/runtime/src/data",
+        "apps",
+        "packages",
+        "tools",
+        ".env.e2e",
+        "e2e/ui.ts"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TUI01S15",
       "title": "Account page: how one signs in, where one is signed in, and the way to it",
       "milestone": "B3",
@@ -717,7 +797,8 @@
       "depends_on": [
         "TUI01S12",
         "TUI01S13",
-        "TUI01S14"
+        "TUI01S14",
+        "TUI01S14c"
       ],
       "covers": [
         "QU01.12",
@@ -1183,7 +1264,8 @@
         "TUI01S17",
         "TUI01S18",
         "TUI01S19",
-        "TUI01S20"
+        "TUI01S20",
+        "TUI01S14c"
       ],
       "covers": [
         "QU01.9",

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-25T18:25:42Z",
   "runner": "016VpDmnFsUEMx5GCniGwUhX",
   "lean": true,
@@ -103,6 +103,7 @@
     "TUI01S13",
     "TUI01S14",
     "TUI01S14b",
+    "TUI01S14c",
     "TUI01S15",
     "TUI01S17",
     "TUI01S18",
@@ -115,6 +116,5 @@
   "watchdog": "trig_016UauMjikffgSsYmzWJvVLb",
   "runner_started_at": "2026-12-25T19:30:23Z",
   "push_failures": 0,
-  "taken_over_at": "2026-12-29T12:21:53Z",
-  "reason": "S14c goes into the plan between two steps"
+  "taken_over_at": "2026-12-29T12:21:53Z"
 }
