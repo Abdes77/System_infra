@@ -3,7 +3,7 @@
   "status": "paused",
   "started_at": "2026-12-23T00:09:29Z",
   "runner": "016VpDmjwb5yH8whsiYYDi6r",
-  "lean": false,
+  "lean": true,
   "current": {
     "id": "TS10BS16a",
     "phase": "build",
@@ -325,7 +325,7 @@
     "TS10BS35",
     "TS10BS36"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01EPMYqr8wErAmThHeipVgPJ",
   "runner_started_at": "2026-12-23T00:09:32Z",
   "taken_over_at": "2026-12-29T16:07:44Z",
   "reason": "parked by the chain session until the weekly reset, 31 December 21:10 UTC; read autobuild/handoff/TS10B/HANDOVER.md"
