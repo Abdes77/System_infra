@@ -1,1 +1,0 @@
-joined.bundle: both merges of main and S26, S27, S19 on them. Work built ahead by chain F's session, not gated. <worktree>.patch: local commits of that step only ('git am -3'); <worktree>.open.patch: uncommitted on top ('git apply -3'). State: autobuild/handoff/TUI05/HANDOVER.md. Goes before the track closes.

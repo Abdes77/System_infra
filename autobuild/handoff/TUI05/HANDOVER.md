@@ -20,6 +20,8 @@ Part 59 (formulas, rules, saved views, AI help in the builder). Branch `claude/f
 
 - 29 December: the merge of 5067f0a71 and the four steps on it are in autobuild/ahead/joined.bundle (HEAD; old bundle is replaced), reviewed; the merge itself is on this branch, the four steps are the bundle. Runs: full verify V16 (scripts/verify-and-close.sh V16 wt-m S19= S26= S27= S29=), then the gates by itself.
 
+- 29 December, 17:50 UTC: 34 of 35 closed on V16 (exit 0 in 8,073 s, 145,692 tests). The last-column assertion is in, its spec green. Now: merge of the newest main before S28, reviewed, so that S28's one full verify is also the closing's. Then S28, closing.
+
 ### Next step
 1. `git fetch`, `git log`, `node autobuild/ab.mjs status`. 34 of 35 done: V14 went through, go to 3. Still 30: go to 2. In between: go on with the first step not closed.
 2. If the scratchpad is alive, read V14.log there (red: mend, run again). If the container is new: fetch the bundle, worktree `wt-V14` at its HEAD in the scratchpad, copy scripts/ into the scratchpad (their paths name it), `pnpm install`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, `pnpm db:migrate`, then `verify-and-close.sh V14 wt-V14 S19=<commit> S26=<commit> S27=<commit> S29=<commit>`.
