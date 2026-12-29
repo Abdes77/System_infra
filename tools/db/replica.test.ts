@@ -4,17 +4,24 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { dropDatabase, psql } from './lib.mjs';
 import {
   APPLICATION_NAME,
+  commitsOn,
+  finish,
   NOT_RUNNING,
+  ownCommitSetting,
   PORT,
+  passOn,
   RUNNING,
   refusalOf,
+  run,
   runInOrder,
   standbyConf,
   standbyUrl,
   TEST_FILES,
+  testDatabase,
 } from './replica.mjs';
 
 const result = (over: Record<string, unknown>) => ({
@@ -53,6 +60,19 @@ describe('refusalOf: exit 3 only for a denial of the tool itself', () => {
     ).toBeNull();
     expect(refusalOf('pg_basebackup', result({ code: null, signal: 'SIGINT' }))).toBeNull();
     expect(refusalOf('pg_basebackup', result({ code: 0 }))).toBeNull();
+  });
+});
+
+describe('a signal passed on to a child process', () => {
+  it('ends what the child started as well, as the log streamer of pg_basebackup', async () => {
+    // The started one keeps the output open: left behind, it would hold up `run` for its 60 s.
+    const child = run('sh', ['-c', 'sleep 60 & exec sleep 60'], { group: true });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const sent = Date.now();
+    passOn('SIGTERM');
+    expect((await child).signal).toBe('SIGTERM');
+    expect(Date.now() - sent).toBeLessThan(5_000);
+    passOn('SIGTERM'); // nothing runs: nothing happens
   });
 });
 
@@ -148,5 +168,97 @@ describe('the standby', () => {
     const env = join(dir, 'empty.env');
     writeFileSync(env, 'OTHER=1\n');
     expect(() => standbyUrl(env)).toThrow(/CLIENT_TENANT_DATABASE_URL/);
+  });
+});
+
+describe('synchronous_commit of the test database (TS9C-M3)', () => {
+  const database = `erp_replica_unit_${process.pid}`;
+  const dir = mkdtempSync(join(tmpdir(), 'replica-commit-'));
+  const file = join(dir, 'made', 'before.json');
+  const newSession = () => psql('show synchronous_commit', { db: database });
+  const setOwn = (value: string) =>
+    psql(`alter database ${database} set synchronous_commit = '${value}'`);
+  const resetOwn = () => psql(`alter database ${database} reset synchronous_commit`);
+
+  beforeAll(() => {
+    psql(`create database ${database}`);
+  });
+  afterAll(async () => {
+    rmSync(dir, { recursive: true, force: true });
+    await dropDatabase(database);
+  });
+
+  it('is the one database every URL of .env.test names', () => {
+    const urls = readFileSync('.env.test', 'utf8').match(/^\w+_DATABASE_URL=.+$/gm) ?? [];
+    const names = urls.map((line) => new URL(line.slice(line.indexOf('=') + 1)).pathname.slice(1));
+    expect(names.length).toBeGreaterThan(0);
+    expect(new Set(names)).toEqual(new Set([testDatabase()]));
+  });
+
+  it('is on for new sessions and gone again after, the server setting untouched', () => {
+    const server = psql('show synchronous_commit');
+    const takeBack = commitsOn(database, file);
+    expect(ownCommitSetting(database)).toBe('on');
+    expect(newSession()).toBe('on');
+    expect(psql('show synchronous_commit')).toBe(server);
+    takeBack();
+    expect(ownCommitSetting(database)).toBeNull();
+    expect(newSession()).toBe(server);
+    expect(existsSync(file)).toBe(false);
+  });
+
+  it('goes back to the value the database had itself, an own `on` too', () => {
+    for (const own of ['local', 'on']) {
+      setOwn(own);
+      const takeBack = commitsOn(database, file);
+      expect(newSession()).toBe('on');
+      takeBack();
+      expect(ownCommitSetting(database)).toBe(own);
+    }
+    resetOwn();
+  });
+
+  it('takes back what a killed run left, not the leftover itself', () => {
+    commitsOn(database, file); // killed: never taken back
+    commitsOn(database, file); // and once more
+    commitsOn(database, file)();
+    expect(ownCommitSetting(database)).toBeNull();
+
+    // Changed by hand since the kill: that value counts, not the file.
+    commitsOn(database, file);
+    setOwn('local');
+    commitsOn(database, file)();
+    expect(ownCommitSetting(database)).toBe('local');
+    resetOwn();
+  });
+
+  it('says so when it cannot be taken back, and keeps the file for the next run', () => {
+    const other = `${database}_gone`;
+    psql(`create database ${other}`);
+    const takeBack = commitsOn(other, file);
+    psql(`drop database ${other}`);
+    expect(takeBack).toThrow(/does not exist/);
+    expect(existsSync(file)).toBe(true);
+    rmSync(file);
+  });
+
+  it('an error at the end is reported, fails a green run and does not keep the rest from ending', async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const ended: string[] = [];
+      const good = (name: string) => () => {
+        ended.push(name);
+      };
+      const bad = () => {
+        throw new Error('not taken back');
+      };
+      expect(await finish(0, [bad, good('stop'), good('lock')])).toBe(1);
+      expect(ended).toEqual(['stop', 'lock']);
+      expect(said).toHaveBeenCalledWith('replica: not taken back');
+      expect(await finish(3, [bad])).toBe(3);
+      expect(await finish(0, [good('all')])).toBe(0);
+    } finally {
+      said.mockRestore();
+    }
   });
 });
