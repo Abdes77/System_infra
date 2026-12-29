@@ -2,8 +2,8 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T02:41:33Z",
-  "runner": "01Mqro97PYaRb1cbhuSYupgT",
-  "lean": true,
+  "runner": "01Mqro97bVgFszEXjvfxTy61",
+  "lean": false,
   "current": null,
   "steps": {
     "T16CS02a": {
@@ -181,7 +181,7 @@
     "T16CS21",
     "T16CS22"
   ],
-  "watchdog": "trig_01PdekcvQ5WVxaoYovuowFse",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T02:41:36Z",
   "last_failure": {
     "id": "T16CS04",
@@ -191,5 +191,6 @@
     "log": null,
     "at": "2026-12-23T12:48:21Z"
   },
-  "reason": "parked by the chain session (order 317); see autobuild/steps/WAITS.md"
+  "reason": "parked by the chain session (order 317); see autobuild/steps/WAITS.md",
+  "taken_over_at": "2026-12-29T23:22:01Z"
 }
