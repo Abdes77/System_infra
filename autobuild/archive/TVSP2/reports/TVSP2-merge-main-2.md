@@ -86,7 +86,17 @@ What this cannot repair: the same shard took 846 s in one run of main and 624 s 
 
 Two causes found by running the files together:
 1. **A worker with fresh modules got slower with every file** (step 06's design, unnoticed with 228 files). The first try was stopped after 41 minutes, unfinished, with 4 GB in one worker; a profile showed 41 % of the time in Node's list of `AsyncLocalStorage` objects and 28 % in garbage collection. `closeConnections` ends both causes now, with two new cases. The same run then took 22 minutes and printed no listener warning.
-2. **`api-keys/usage.test.ts`** counted one use over `db.concurrent`: our `crmWorkspace` signed five members in at once, more than main's cap of 4 on a tenant's work at the same time. Two at a time now.
+2. **`api-keys/usage.test.ts`** counted one use over `db.concurrent`: our `crmWorkspace` signed five members in at once, more than main's cap of 4 on a tenant's work at the same time. Two at a time now. The same cause made three files red on GitHub's runs of f20875b39 and 1e19d166a (`voice/recordings`, `voice/recordings-late`, `limits/main-paths`); all three pass here since the repair (34 tests).
+3. **`settings-module/registry.test.ts`** was red on GitHub once (1e19d166a): it counts the registered modules, and a file before it in the worker had loaded `isolation-inputs/settings.ts`, which registers one. It starts with fresh modules now. Main has the same gap.
+
+### GitHub's runs so far (none green yet)
+
+| Commit | Shards | Red |
+| --- | --- | --- |
+| f20875b39, the merge, Vitest's split | 560 to 942 s a job, mean 767 s | the three files of cause 2 |
+| 1e19d166a, blocks and balanced shards | 599 to 841 s a job, mean 684 s | the same three and `settings-module/registry` |
+
+One run each, on machines of different speed; main's own two runs had shards of 624 to 1,125 s.
 
 ## Counts
 
