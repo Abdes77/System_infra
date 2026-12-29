@@ -22,6 +22,8 @@ Part 59 (formulas, rules, saved views, AI help in the builder). Branch `claude/f
 
 - 29 December, 17:50 UTC: 34 of 35 closed on V16 (exit 0 in 8,073 s, 145,692 tests). The last-column assertion is in, its spec green. Now: merge of the newest main before S28, reviewed, so that S28's one full verify is also the closing's. Then S28, closing.
 
+- 29 December, 22:20 UTC: S28's readings and report are in S28-open.patch beside this file (`git apply`), not gated. First full verify red on three tests of main's (time limits, see the report), second one runs since 22:14 (this machine: about 2 h 35 min; do not let door/counters.test.ts, about 70 minutes in, fall between 22:30 and 23:00 UTC). The track's own navigation bound (99.5 ms) is NOT MET and `tui05-checks.mjs` is not to be changed (chain A): S28 is blocked with the figures (`ab.mjs block`), then closing by CHAIN.md step 7; whether it lands so is the coordinator's. BLANK_PAGE.md: a fault of main's service worker, reported to chain A.
+
 ### Next step
 1. `git fetch`, `git log`, `node autobuild/ab.mjs status`. 34 of 35 done: V14 went through, go to 3. Still 30: go to 2. In between: go on with the first step not closed.
 2. If the scratchpad is alive, read V14.log there (red: mend, run again). If the container is new: fetch the bundle, worktree `wt-V14` at its HEAD in the scratchpad, copy scripts/ into the scratchpad (their paths name it), `pnpm install`, `pg_ctlcluster 16 main start`, `pnpm db:setup`, `pnpm db:migrate`, then `verify-and-close.sh V14 wt-V14 S19=<commit> S26=<commit> S27=<commit> S29=<commit>`.
