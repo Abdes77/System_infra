@@ -562,3 +562,5 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-29 16:08 UTC: the week is new. 280 LANDED (reviewed, green), main 7215d8ee0 was green. 238 (chain D) to the back after 3.7 h at the head. Free places: TS7E (session_016VpDmoyR56qxuJvPdT16kR, claude/final-build-ts7e-a), TS10B (session_016VpDmjwb5yH8whsiYYDi6r, claude/final-build-ts10b-e-a). The others stopped at the limit between 15:14 and 15:36 and wake by their check-ins at 16:12 to 16:16.
 - 2026-12-29 16:11 UTC: TS7E parks: its corrected plan needs state.json set back, a permission check refused that on 25 December; question for the owner = order 1000 (default: stays parked). Nobody does it another way. Its place: TSI1 (session_016VpDmpFH49ueTdCnm3v6Zt, claude/final-build-tsi1-a-e-a).
 - 2026-12-29 16:25 UTC: every session woke after the reset (seen in the session list); board line written.
+- 2026-12-29 17:02 UTC: 282 (TWS9-F1) LANDED.
+- 2026-12-29 17:04 UTC: TAB3 (session_016VpDmjo2t7epCjgsbtcwwR, claude/final-build-tab3-e-f-a) in the place of TWS9-F1. 232 was passed once for 282: nobody passes it again.
