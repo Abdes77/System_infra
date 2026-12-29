@@ -25,6 +25,7 @@ import { finance } from './finance.ts';
 import { formulas } from './formulas.ts';
 import { importSchedules } from './import-schedules.ts';
 import { inbox } from './inbox.ts';
+import { intake } from './intake/index.ts';
 import { invoicing } from './invoicing.ts';
 import { knowledge } from './knowledge.ts';
 import { limits } from './limits.ts';
@@ -99,6 +100,7 @@ export const procedures = {
   limits,
   schedule,
   knowledge,
+  intake,
   records: { ...records, ...csvProcedures, ...searchProcedures, ...uniqueProcedures },
   members,
   money,

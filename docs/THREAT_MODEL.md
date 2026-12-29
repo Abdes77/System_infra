@@ -1527,10 +1527,9 @@ about 24 hours, and one read waits a week in all. No page starts that could end 
 
 1. **A vendor could send the token back split in pieces or in another encoding (base64), and the gate would not
    clean it**: it would stand in a page, which the customer's staff could read.
-2. The same for a token sent back in JSON `\u` escapes (the gate cleans the bytes, before the JSON is read) or
-   with U+0000 inside (our own cleaning then joins it). Open at medium; the place to close it is the cleaning of
-   what an operation read, in `connectors/call.ts`, for every connector. Only the vendor can do any of these, and
-   it has the token already.
+2. The same for a token sent back with U+0000 inside (our own cleaning then joins it). In JSON `\u` escapes it is
+   cleaned since repairs 26: `connectors/call.ts` cleans what an operation read of every secret the request
+   carried. Only the vendor can do any of these, and it has the token already.
 3. Features are read once for each slice, so switching one off acts at the next slice (at most 15 s later).
 4. An `onPage` that always fails answers `again` each time; TIMPVW has to bound it.
 5. `fields`, `users`, `pipelines` and `files` are asked page by page by the caller, so TIMPVW must bound their
@@ -1542,6 +1541,17 @@ about 24 hours, and one read waits a week in all. No page starts that could end 
 9. About 200 pipelines or more with long names would not fit into the cursor and give `bad_answer` (an estimate,
    not a test).
 
+**Jobber (track TIMPVJ).** A customer signs in at Jobber (OAuth), and the refresh tokens reportedly rotate. The
+scopes are ticked on the app at Jobber and may include writing, so reading only is held by our code: constant queries and one
+POST path. No revoke address is known (the vendor notes name an `appDisconnect`, from memory a mutation; that would
+be a request that writes, so it is not sent), so removing a connection leaves the grant at Jobber until the customer
+disconnects the app there. The JSON `\u` form of known limit 2 holds here too, medium, until TIMPVGS10a. Cells,
+labels and columns are untrusted text (formulas, markup, direction marks, a `javascript:` address in
+`jobberWebUri`). TIMPVW has to bound the restarts of a read. `intake.jobber` is granted to nobody before TIMPVH and
+TIMPVGS10a are in main, and before every row that TIMPVJS08 names under `Open at high in shared code:` is repaired
+in main: TIMPVJ-P1 (one odd answer of the token address marks a connection as signed out until somebody
+signs in again).
+
 **The workflow gap, until TIMPVH.** A person with the right to build workflows can, where the feature is on, make a
 step call an `import_*` operation and keep a page in the run. The `http` connector gives that person the same
 ability today. TIMPVH closes it. A data source and a scheduled import (part 9) cannot call one: they refuse an
@@ -1552,6 +1562,22 @@ person's right to use the connection and the project at the start of a read and 
 
 Proof: `packages/server/test/intake/sources/harden.test.ts`, the kit (`kit.ts`, `cases.ts`, `cases-extra.ts`),
 `run.test.ts`, `pipedrive-connector.test.ts`; all against a made-up vendor.
+
+**Airtable (track TIMPVA).** A token sees every base it was given, so a read can bring in more than a person meant
+to move. A sign-in is one person's grant, and until TIMPVH whoever may build workflows can call it through a step.
+With `intake.airtable_token` alone a token connection works for a direct call although the source is off. A grant wider
+than asked is stored as it comes; only the test of the connection fails. A refresh ends the previous tokens, so a wrong
+refresh can end the grant, and so does a refresh whose answer is lost: the used token is sent again, is refused and the
+connection is marked. The line on OAuth refresh above says that a rotated token is always stored; that does not hold
+there (it is another track's line, so it is said here). A wrong client secret on our side pauses the refresh and tells
+staff; no connection is marked, and all go on once it is right (G3, closed). A read whose token was refreshed under way
+is sent once more with the new one, only a read and only once (G1, closed). A page through a sign-in holds the server's
+one thread for seconds (G7, open here: repaired on claude/final-build-timpvg, which is not merged). A pasted token that can write is not noticed: reading only is then held by our code alone. No revoke
+address is named. Our own client secret holds for every customer. It is cleaned from what Airtable writes back through a
+sign-in, as it is and as a token request carries it. Through a pasted token it is not cleaned: nothing we send by that
+connection holds it, but Airtable knows it (TIMPVAS04-F3, the rest open, low). Of limit 2 above the
+`\u` escapes are closed for Airtable (such an answer is refused as a whole); U+0000 inside a token, and its `/` written as
+`\/`, are not.
 
 ### Notion (track TIMPVN)
 
@@ -1684,14 +1710,18 @@ kept. Nothing brings it back except a backup.
 | The clock of one server | a server with a wrong clock mails a wrong day to every closed account, or deletes early | the days are judged on the database's clock; more than 5 minutes apart, the hourly job makes, mails and dates nothing | `packages/server-admin/test/lifecycle/auto-switch.test.ts`, `packages/server-admin/test/lifecycle/line.test.ts` |
 | Nobody was told | an account is deleted although no email could be sent | no notice, no automatic deletion; the alert `deletion_untold` tells staff once the day has passed | `packages/server-admin/test/lifecycle/auto-switch.test.ts`, `packages/server-admin/test/lifecycle/alert-rules.test.ts` |
 | Documents the law makes the customer keep | an account with a posted invoice is deleted by the job, or while its database does not answer | the job asks the account's own database before it makes a deletion, before the notice and at every look, and a last time in the transaction that ends the account's writes, where nobody can post any more; one posted document stops it with a hold and undoes that closing, and no answer is never a yes | `packages/server-admin/test/lifecycle/line.test.ts` ("posted financial documents"), `packages/server-admin/test/lifecycle/auto-switch.test.ts` |
+| The same documents, when staff delete by hand | a deletion removes posted invoices or their files, or claims to have kept what it did not write | the deletion writes them to the ops store first, compares every stored file with its size and hash, and compares what it wrote with the database in the transaction in which nobody can write for the account any more; anything missing or different ends it with nothing removed; staff confirm the number | `packages/server-admin/test/lifecycle/documents.test.ts` |
 | The key seen by customers | a customer reads that its account is marked for deletion | `me.get` and `billing.plans` leave the key out | `packages/server/test/device/open.test.ts`, `packages/server/test/billing/self-service.test.ts` |
 
 What remains:
 
 - **Invoices a customer keeps as ordinary records of a type of its own are deleted with the account**, although they
-  must be kept for at least 7 years: the app does not recognise them. A deletion by staff's hand removes posted invoices
-  too (`RETAINED_ON_DELETION` is empty). Only a person's check before either prevents it (`docs/RUNBOOK.md`,
+  must be kept for at least 7 years: the app does not recognise them. Only a person's check before a deletion prevents it (`docs/RUNBOOK.md`,
   "Automatic deletion of closed tenants, and how to hold it"; `docs/OPEN_QUESTIONS.md`, C11F-1).
+- **Copies of posted documents outlive a deletion that does not end.** One that is cancelled, fails before its line or
+  writes the documents a second time leaves whole copies, with the names of buyers, in the storage for retained files
+  until their years are over (up to 9 years after the posting), also when the account is reopened. They are registered,
+  and only staff reach them.
 - A deletion staff asked for while the account had no closing date cannot tell "dated since" from "reopened and closed
   again since", and goes on in both cases.
 - The Stripe subscriptions are cancelled before the line: an account reopened after that is open without them, and staff

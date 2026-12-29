@@ -4,8 +4,10 @@ import '../../connectors/types/index.ts';
 
 // Sources, one import line per source: a track adds its own below this line.
 import './pipedrive.ts';
+import './airtable.ts';
 import './monday.ts';
 import './notion.ts';
+import './jobber.ts';
 
 export { readAnswer } from './answer.ts';
 export { cellOf, choiceCell, cleanText, isoTime, joinFields, uniqueColumns } from './cells.ts';

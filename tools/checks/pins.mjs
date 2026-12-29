@@ -212,7 +212,7 @@ const allowedMajor = {
   '@jsquash/png': '3',
   '@jsquash/resize': '2',
   '@jsquash/webp': '1',
-  // Checks the query texts of the monday.com fake against a schema (TIMPVDS01b; MIT, development only).
+  // Checks the query texts of the monday.com and Jobber fakes against a schema (TIMPVDS01b, TIMPVJS02; MIT, development only).
   graphql: '17',
 };
 

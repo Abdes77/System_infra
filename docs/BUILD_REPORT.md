@@ -7983,6 +7983,96 @@ Open:
 - The staff app does not offer the limits `datasources.calls_month` and `imports.schedules` by name; that is TUI08's.
 - Connecting an outside account was not tried with a real vendor (`docs/HUMAN_TODO.md`, 11.TUI06-1).
 
+## Final build, track TIMPS1
+
+The core of importing from an old system: a person makes an import project, uploads export files, the server scans
+and reads them into staging, fixed rules (and, where the workspace allows it, one question to a model) propose a plan
+of what goes where, and the person saves it. It writes no record yet: preview, load and undo are the tracks TIMPS and
+TIMPS2. Nine tenant tables (migrations `4000` to `4006`), three jobs, two optional variables, no screen, and the
+feature `intake.core`, off and in no plan. Described in `docs/ARCHITECTURE.md`, "Intake core (track TIMPS1)", and two sections of `docs/HOWTO.md`.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TIMPS1S01 | What exists, the feature key, the limits and the AI setting | done |
+| TIMPS1S02 | The nine tables: migrations 4000 to 4003 | done |
+| TIMPS1S03 | The attack cases first, for the part without packages | done |
+| TIMPS1S04 | Projects and runs | done |
+| TIMPS1S05 | Uploads of source files | done |
+| TIMPS1S06a | The collect job: collectors, scanning, slices, pausing and going on | done |
+| TIMPS1S06b | Wire the two packages in | done |
+| TIMPS1S06c | Writing staging | done |
+| TIMPS1S06d | Collecting files, and looking at a table | done |
+| TIMPS1S06e | Two tables of one name are not one table | done |
+| TIMPS1S07 | Targets, and checking and saving a plan | done |
+| TIMPS1S08a | The rules propose a plan, in a job | done |
+| TIMPS1S08 | The model settles what the rules left open | done |
+| TIMPS1S08b | What a person settled, the model leaves alone | done |
+| TIMPS1S09a | The import mark | done |
+| TIMPS1S09b | What a write became, and one end for every run | done |
+| TIMPS1S10a | The daily clean-up | done |
+| TIMPS1S10b | What a restore does with imports | done |
+| TIMPS1S10c | The whole path, and no value beside staging | done |
+| TIMPS1S11 | The independent review | done, review passed |
+| TIMPS1S11b | What a restore does to the versions an import remembers | done, review passed |
+| TIMPS1S12, confirmed by TIMPS1S12a | Acceptance and documents, with two repairs | this section |
+
+**Repaired by the reviews at the end.**
+
+- S11: a type a person may update but neither read nor create was offered as a target of an import. The audit log told
+  a reader how many records an import wrote, whatever types they may read. Ten conditions that were right but that no
+  test held have a test now.
+- S11b: the ledger's column is `written_version`, since a restore gives records new versions and must not raise this one;
+  the link of a record nobody changed since its import follows a restore. Its review closed a race: a restore that
+  committed while an import was being settled could be answered with a write it had just taken back.
+- S12, from the independent isolation review ("safe to merge", no must): a page opened before a restore could save its
+  plan over one it never saw; and a restore could loosen `ai.sends`, what an import may send to the AI provider. Both were
+  shown by a failing test first. Four further points of that review are open: TIMPS1-F3 to F6 in `autobuild/FINDINGS.md`.
+
+| Command (TIMPS1S12, 25 December 2026, on main 1d977f9e2 merged) | Result |
+| --- | --- |
+| `pnpm verify`, whole, its own run | exit 0 in 3,105 s: 2,711 test files and 116,559 tests passed, 34 files and 63 tests skipped |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0 (3 of 3 suites pass) |
+| `tools/verify.mjs --only typecheck`, `lint`, `check` | exit 0 each |
+
+| KPI | Target | Reading | At the start of the branch |
+| --- | --- | --- | --- |
+| K1 tenant leaks | 0 | 0 of 4,169 cases, 214 s (its suite may take 240 s) | 0 of 3,992 |
+| K2 permission cases | 100 % | 24,015 of 24,015 | 23,864 of 23,864 |
+| K3 list p95 / grouped total | 300 / 1,000 ms | 35.2 / 547.9 ms | 50.6 / 821.5 ms |
+| K4 failed requests, jobs lost or twice | 0 | 0 of 5,103; 0 of 1,531 jobs, with `4000` to `4006` applied under load | 0 of 5,591; 0 of 1,678 |
+| K5 signup / provisioning | 60 / 5 s | 7.38 / 1.14 s | 7.27 / 1.43 s |
+| K6 navigation p95 / shell | 150 ms / 350 kB | 62.3, 65.7 and 69.4 ms in three runs / 326.92 kB | 56.6 ms / 325.57 kB |
+| K7 | 100 % | 70 of 70 | 70 of 70 |
+| KIMP17 workflow runs set off by 1,000 imported records | 0 | 0; 1,000 with `setsOff` `workflows`, 1,000 made by hand | - |
+| Staging of 250,000 rows of 10 columns | 600 s of job time | 16.5 s (TIMPS1S06d; not measured again) | - |
+
+K6 is at its target, and worse than at the start of the branch: all three readings lie 10 to 23 % above 56.6 ms. The track
+changes no screen, and the log's other readings of the same day run from 56 to 123 ms, so it may be noise; main and the
+branch were not measured side by side. The shell grew by 1.35 kB (0.4 %).
+
+**Memory.** The process that runs the import job needs about 1 GB of memory free for the largest file. That is the worker,
+and the client API too, whose cron runs the job while no worker is alive. On a smaller worker lower
+`INTAKE_FILE_MAX_CELLS` to 500,000 and `INTAKE_FILE_MAX_ROWS` to 100,000, in both. What was measured is the peak of the
+whole test process (936 MB in S06d, 820 MB after the merge of 24 December), not of a worker.
+
+Not verified:
+
+- Nothing was tried on a hosted system, with a real bucket, a real scanner or a real AI provider.
+- A machine with one core, and the memory of a worker as it runs in production.
+- How long the swap of a restore takes for a workspace with very many staged tables.
+- `pnpm test:e2e` was not run in this step: the orchestrating session runs it.
+- Nothing in the server writes the ledger yet, so the mark, settling and the links were tested with rows the tests made.
+
+Known limits, all to be read before the load is built:
+
+- A file larger than the two limits is refused whole; the person splits it.
+- After a restore to a much older point the uploaded files may be gone sooner than 30 days later; they are uploaded again.
+- The staff archive of a workspace holds the bytes of its source files until the sweep removes them.
+- In two cases a column stays left out that the person did not mean to leave out. `plan.save` and `plan.get` name it in
+  `issues` as `column_not_used`; the screen and the start of an import have to show it (`docs/DECISIONS.md`, TIMPS1S12).
+
+What changes for people using the app: nothing yet.
+
 ## Keeper's repairs 10: two people in one browser, and the names in an import's errors (25 December 2026)
 
 What was wrong, the repair and the rulings: `docs/DECISIONS.md`, "Keeper's repairs 10"; the state:
@@ -8650,3 +8740,138 @@ recorded as failed over their time limits in `docs/acceptance/suites.json`. K4 h
 speed; its latency was p50 21.6 s and p95 23.9 s, the highest of `docs/KPI_LOG.md`, close to a reading
 of `main` on 22 December (21.5 s and 22.7 s). The readings vary from under 0.1 s to this; the cause was
 not looked for in this step.
+
+## Final build, track TIMPVA
+
+Airtable as the second source: two connectors (`airtable_signin`, `airtable`), the source `airtable`, its columns and
+cells, its files and a live check (`docs/ARCHITECTURE.md`, "Reading from Airtable (track TIMPVA)"). Nothing changes for
+people using the app: `intake.airtable` and `intake.airtable_token` are off and nothing starts a read. No screen. No
+answer of Airtable's service was ever seen.
+
+| Step | What | State | Full `pnpm verify` of the step |
+| --- | --- | --- | --- |
+| TIMPVAS01 | Facts of the vendor, `SourceFake.cursorNames`, the made-up Airtable | done | not run, the gate's phases |
+| TIMPVAS02 | The two connectors and their keys | done | exit 0, 3970 s, 97,002 tests (second run; the first was red in four files outside the track) |
+| TIMPVAS03a | Columns and cells | done | not run, covered by TIMPVAS04 |
+| TIMPVAS03 | The source `airtable` | done | not run, covered by TIMPVAS04 |
+| TIMPVAS03b | The list of files | done | not run, covered by TIMPVAS04 |
+| TIMPVAS04a | Harden: signing in, refreshing, switches, tenants, the direct call | done | not run, covered by TIMPVAS04 |
+| TIMPVAS04 | Harden: requests, answers, cursors, limits, secrets | done | exit 0, 4550 s, 97,468 tests (repeated after its review) |
+| TIMPVAS05 | Acceptance and documents, the live check file | done | exit 0, 4263 s, 97,469 tests (repeated after its review) |
+
+| Command (TIMPVAS05) | Result |
+| --- | --- |
+| `env -u INTAKE_AIRTABLE_TOKEN pnpm test:live intake-airtable` | exit 0 in 13 s, skipped with one line: no token |
+| `pnpm test packages/server/test/intake/sources` | exit 0 in 109 s: 18 files, 1,323 tests |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0 in 25 s |
+| `K6_STEP=TIMPVAS05 pnpm kpi:k6 --gate` | exit 0 in 159 s: navigation p95 90.1 ms, shell 319.87 kB gzip |
+| `taskset -c 0-2 pnpm verify`, after the step's own tests and the three phases | exit 0 in 4263 s (after the review; 4291 s before it): 97,469 tests, 97,405 passed, 0 failed, 64 skipped |
+| `tsc --noEmit` over the live test file | exit 0 (not run in the first attempt, which the gate turned down for two type errors in that file) |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KIMP20: complete reading, stopped after every page | 100 % of the fake's rows, each once | 100 %: 485 rows, 0 missing, 0 repeated; 8 pages, 16 stops (fake only) | target met |
+| KIMP21: only reading | 0 requests other than reading; 0 `import_*` operations that build another | 0 and 0, of 581 requests (fake only) | target met |
+| KIMP22: secrets | 0 planted secrets in pages, codes, call records and audit rows | 0 of 3 planted (fake only) | target met; the client secret written by the vendor into a cell is not cleaned (TIMPVAS04-F3, open) |
+| K6 bundle | at most 320.0 kB (319.8 kB at `b069e2035`) | 319.87 kB; navigation p95 90.1 ms | target met |
+
+After the merge of main (`55ff2d86d`), on `b036ef924`:
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify`, on a fresh `erp_test` | exit 0 in 6206 s: 132,901 tests, 132,818 passed, 0 failed, 83 skipped |
+| `pnpm test:e2e` | exit 0 in 2450 s: 221 passed |
+| `K6_STEP=TIMPVAmerge pnpm kpi:k6 --gate` | exit 0: navigation p95 117.1 ms, shell 344.24 kB gzip. `main` alone, built the same way, has 344.16 kB, so the track adds 0.08 kB; the limit is 350 |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0 |
+| KIMP20, KIMP21, KIMP22, written again by the full run | unchanged: 485 rows, 0 missing, 0 repeated; 0 of 581 requests; 0 of 3 secrets |
+
+Not verified:
+
+- **No live answer of Airtable was ever seen.** The live check has not been run with a token; what it must settle is
+  `docs/HUMAN_TODO.md`, 12.TIMPVA-3. It may not be run before the terms are answered (12.TIMPVA-1). Its code was tried
+  in a temporary copy against the made-up Airtable only.
+- The terms of Airtable were read as a web page; its general terms of service were not read.
+- The faults of shared code are in "Known gaps" of the architecture; the join below closed some.
+
+Deploy: nothing to migrate, two optional variables (`OAUTH_AIRTABLE_CLIENT_ID`, `OAUTH_AIRTABLE_CLIENT_SECRET`).
+
+Frozen clauses changed: none.
+
+**The join with main 44bf6a0d1, T15D and TIMPVJ** (merges `fb52f37eb` and `28314f454`). Main had repaired shared code
+that eight Airtable tests pinned or relied on. Seven of the changes are right and their tests now expect them: a month that is
+spent ends a read or a list at once with `quota_spent`, the place kept (TIMPVAS03 and TIMPVAS04 had a day of tries);
+our client secret comes out as `[secret]` through a sign-in (TIMPVAS04-F3); a refusal that says nothing of the grant
+pauses a connection and does not end it (G3). One was a fault of ours and is repaired in `intake/sources/airtable.ts`:
+a list asked without an offset could answer `cursor_expired`, which tells a caller to start again. New tests hold G1,
+N1, N2 and the `Retry-After` of a refusal for Airtable. Open: G2, G4, G5, G6, G7 and the rest of F3 (a pasted token).
+
+| Command | Result |
+| --- | --- |
+| `vitest run packages/server/test/intake/sources` | 40 files, 3,751 tests, all passed |
+| `vitest run packages/server/test/connectors` | 23 files, 755 tests, all passed |
+| `vitest run` of `isolation/oauth.test.ts`, `packages/api-contract/test`, `packages/egress` | 22 files, 698 tests: 695 passed, 3 skipped |
+| `verify --only` typecheck, lint, check; `frozen --reviewed`; `e2e-gate --reviewed` | exit 0 each |
+
+No full `pnpm verify` was run for this repair.
+
+## Final build, track TIMPVJ
+
+Reading from Jobber: the connector `jobber` and the source `jobber`
+(`docs/ARCHITECTURE.md`, "Reading from Jobber (track TIMPVJ)"). Nothing changes for people using the app:
+`intake.jobber` is off and nothing starts a read. No migration, no procedure, no job, no screen. No file was
+copied; one development dependency, `graphql` (MIT), for the made-up Jobber and its checker.
+
+| Step | What | Result |
+| --- | --- | --- |
+| TIMPVJS01 | What exists, the facts of Jobber and where each comes from | done, reviewed |
+| TIMPVJS02 | The documents as text, their cost, a schema that refuses a wrong name | done, reviewed |
+| TIMPVJS03 | The made-up Jobber | done, reviewed |
+| TIMPVJS04 | Fields, cells and notices | done, reviewed |
+| TIMPVJS05 | The connector, the feature key, the texts | done, reviewed |
+| TIMPVJS05b | Repairs of fields and cells (added) | done, reviewed |
+| TIMPVJS06 | The source: plain lists, users, fields, failures, waits | done, reviewed |
+| TIMPVJS07a | The source: quote lines and client notes | done, reviewed |
+| TIMPVJS07b | The source: what changed, and the kit | done, reviewed; full `pnpm verify` exit 0 in 3648 s |
+| TIMPVJS08 | Harden | done, independently reviewed; full `pnpm verify` exit 0 in 2945 s; TIMPVJ-P1 open at high in shared code |
+| TIMPVJS09 | Acceptance and the live test file | done, reviewed; full `pnpm verify` exit 0 in 3897 s |
+| TIMPVJS10 | Documents | this section |
+
+| Measure | Target | Reading (TIMPVJS09, against the made-up Jobber only) | Verdict |
+| --- | --- | --- | --- |
+| KIMP20: complete reading, stopped after every page | 100 % of the fake's rows, each once | 100 %: 915 rows, 0 missing, 0 repeated; 34 pages, 34 stops | target met |
+| KIMP21: only reading | 0 requests other than GET or an allowed constant POST; 0 `import_*` operations that build another | 0 and 0 (1,633 requests) | target met |
+| KIMP22: secrets | 0 planted secrets in pages, codes, call records and audit rows | 0 of 2 planted; the JSON `\u` form not covered | target met, see "Open" |
+| K6 bundle | not worse than at the start | start: shell 321.44 kB, navigation p95 60.8 ms (the last row before the track); merge base b069e2035: shell 319.8 kB; end: shell 319.83 kB, navigation p95 94.4, 86.6 and 82 ms in three runs | target met for the bundle. The navigation is under its limit of 150 ms but slower than the row at the start; the cause was not looked into (the track changes no screen) |
+
+Commands that prove it: `pnpm verify`; `pnpm test packages/server/test/intake/sources`;
+`pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict`; `pnpm kpi:k6 --gate`;
+`pnpm test:live intake-jobber` (skipped: no token).
+
+**Not verified.** Nothing was checked against Jobber. Open facts, above all: every name of a field, type and
+argument; whether an unfiltered list holds archived rows and leads; whether the filter and the sort by
+`updatedAt` work as written; the scope names; the form of ids and cursors; the words for a hidden object and the
+codes of errors; the token answer and its rotation.
+
+**Q40.237 narrowed:** notes are read on clients only; the others are only counted, as an upper bound.
+
+Deploy: nothing to migrate, two optional variables (`OAUTH_JOBBER_CLIENT_ID`, `OAUTH_JOBBER_CLIENT_SECRET`);
+intake.jobber is granted to no workspace before the terms are answered and TIMPVH and TIMPVGS10a are in main, and
+TIMPVJ-P1 is repaired there.
+
+Frozen clauses changed: none
+
+**Tests that failed once, outside the track.** `packages/server-admin/test/audit-usage/audit-usage.test.ts`
+(TIMPVJS07b) and `packages/server/test/background/totals-plan.test.ts` (TIMPVJS09) each failed in one full run and
+passed alone and in the next full run. Neither was tried on `origin/main`.
+
+**Open:**
+
+- TIMPVJ-P1, high, shared code: one odd answer of a token address, or a wrong client secret of ours, marks
+  connections as signed out until each customer signs in again (`autobuild/FINDINGS.md`, with TIMPVJ-P3 to
+  P15 at medium and low).
+- The JSON `\u` form of a token, medium (TIMPVGS10a). The workflow gap (TIMPVH).
+- The terms of Jobber, the developer app, the test account and the live check: `docs/HUMAN_TODO.md`, 12.TIMPVJ-1
+  to 12.TIMPVJ-7.
+- For TIMPVW: ask `fields` anew in every run, compare the account before each slice, bound restarts and pages.
+- No screen: the list is in `autobuild/archive/TIMPVJ/reports/TIMPVJS10.md`.
+

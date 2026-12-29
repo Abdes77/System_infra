@@ -1926,7 +1926,14 @@
       "confirm": "Delete tenant",
       "mismatch": "The subdomain does not match.",
       "failed": "The tenant was not deleted.",
+      "posted": {
+        "found_one": "Nothing was deleted yet: this tenant has {{count}} posted financial document. It is written to the storage for retained files before anything is removed, with its lines and files.",
+        "found_other": "Nothing was deleted yet: this tenant has {{count}} posted financial documents. They are written to the storage for retained files before anything is removed, with their lines and files.",
+        "confirm_one": "I know that this tenant has {{count}} posted document.",
+        "confirm_other": "I know that this tenant has {{count}} posted documents."
+      },
       "refused": {
+        "posted_unreadable": "The tenant was not deleted: its database did not say whether it has posted financial documents. Try again later.",
         "no_store": "The tenant was not deleted: the storage that keeps its audit log is not set up. Ask the platform's owner to set it up, then delete the tenant again."
       }
     },
@@ -3126,7 +3133,8 @@
         "since": "Connected since {{day}}. Renewed by itself.",
         "sinceRefused": "Connected since {{day}}.",
         "until": "Access until {{time}}",
-        "lost": "The connection to {{vendor}} was lost"
+        "lost": "The connection to {{vendor}} was lost",
+        "unreachable": "{{vendor}} has not been reachable since {{day}}. We keep trying. You do not have to do anything."
       },
       "reason": {
         "oauth_no_refresh_token": "{{vendor}} gave no way to renew the access.",
@@ -3164,6 +3172,69 @@
         "oauth_vendor_error": "The other system answered with an error. Connect again.",
         "oauth_error": "The sign-in could not be finished. Connect again.",
         "oauth_access_denied": "You did not allow the access"
+      }
+    },
+    "airtable_signin": {
+      "name": "Airtable (sign in)"
+    },
+    "airtable": {
+      "name": "Airtable (access token)",
+      "secrets": {
+        "token": "Personal access token (only if Airtable has allowed it)"
+      },
+      "operations": {
+        "import_account": {
+          "label": "Read the account for an import"
+        },
+        "import_bases": {
+          "label": "Read the list of bases"
+        },
+        "import_tables": {
+          "label": "Read the tables of a base"
+        },
+        "import_page": {
+          "label": "Read a page of records"
+        },
+        "current_user": {
+          "label": "Read the connected account"
+        },
+        "fields": {
+          "base": "Base id",
+          "table": "Table id",
+          "size": "Records per page",
+          "offset": "Next page mark"
+        }
+      }
+    },
+    "jobber": {
+      "name": "Jobber",
+      "operations": {
+        "import_page": {
+          "label": "Read a page of a list"
+        },
+        "import_rest": {
+          "label": "Read the lines of a quote or the notes of a client"
+        },
+        "import_fields": {
+          "label": "Read the custom fields of a list"
+        },
+        "import_account": {
+          "label": "Read the account for an import"
+        },
+        "current_account": {
+          "label": "Read the connected account"
+        },
+        "fields": {
+          "list": "List",
+          "id": "Quote or client id",
+          "object": "Fields of",
+          "kind": "Kind of field",
+          "first": "Rows per page",
+          "cursor": "Next page mark",
+          "updated_since": "Changed since",
+          "newest_first": "Last changed first",
+          "ids_only": "Only ids"
+        }
       }
     }
   },
@@ -3837,6 +3908,18 @@
       "old": "Too old to send safely. Send it again or discard it.",
       "dependsOnRefused": "Depends on a change that was not sent.",
       "idTaken": "A record with this id already exists, so this new record was not saved."
+    }
+  },
+  "intake": {
+    "ai": {
+      "sends": "What an import may send to the AI provider",
+      "sendsHelp": "Nothing: nothing is sent, and only the built-in rules propose a plan. Names: the names of tables and columns and the kind of each column. Examples: the same, and at most 5 values of each column, 80 characters each. Whole rows: the same, and at most 20 whole rows of each table. Text or pictures of a document are sent only with Examples or Whole rows.",
+      "options": {
+        "off": "Nothing",
+        "names": "Names",
+        "examples": "Examples",
+        "rows": "Whole rows"
+      }
     }
   },
   "offline": {
@@ -4649,6 +4732,7 @@
       "part": "{{label}}: {{text}}",
       "settingModules": {
         "assistant": "Voice",
+        "intake": "Import",
         "knowledge": "Knowledge base",
         "shell": "Navigation"
       },
@@ -4656,6 +4740,17 @@
         "assistant": {
           "voice": {
             "keepRecordings": "Keep voice recordings"
+          }
+        },
+        "intake": {
+          "ai": {
+            "sends": "What an import may send to the AI provider",
+            "options": {
+              "off": "Nothing",
+              "names": "Names",
+              "examples": "Examples",
+              "rows": "Whole rows"
+            }
           }
         },
         "knowledge": {
@@ -4686,6 +4781,13 @@
       "area": "Area",
       "through": "Closed up to and including",
       "reason": "Reason",
+      "areaSales": "sales",
+      "areaPurchases": "purchases",
+      "areaInventory": "inventory",
+      "areaLedger": "general ledger",
+      "areaAll": "all areas",
+      "periodCloses": "Nothing dated up to that day can be posted in this area any more",
+      "periodOpens": "This lock no longer stops what is dated after that day",
       "invoice": "Invoice",
       "expectedTotal": "Total",
       "amount": "Amount",

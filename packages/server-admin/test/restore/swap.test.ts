@@ -1056,7 +1056,7 @@ describe('A run stopped after every step', () => {
 
 describe('the built-in import step', () => {
   it('runs with no hook registered: R’s imports of the point are failed, their chunks gone', async () => {
-    // R's run above registered no replay hook: the last one is the product's own.
+    // R's run above registered no replay hook: the last two are the product's own.
     const { details, imports, chunks } = await onTenant(r.tenantId, async (qr) => ({
       details: await qr(
         `select detail from tenant.audit_log
@@ -1083,6 +1083,7 @@ describe('the built-in import step', () => {
       'records.totals.rebuild',
       'notifications.sent.keep',
       'inbox.takeover.keep',
+      'intake.stop',
       'knowledge.audience',
     ]);
     expect(Number((detail.imports as JsonObject).stopped)).toBeGreaterThanOrEqual(2);
