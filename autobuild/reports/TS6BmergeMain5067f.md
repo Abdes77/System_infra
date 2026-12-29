@@ -118,3 +118,49 @@ Corrected since in the briefs themselves (commit `TS6B: the briefs follow the jo
 - **TS6BS15.** The sums are unchanged: core 12,596 of 12,600 s, all 15,851 of 16,200 s, 112 suites. `minPassed` is 217 (`test:e2e`) and 34 (`test:a11y`). The baseline of "not worse than before" is main's `kpi.json` of 5067f0a71 (K1 there: 4280 cases, 141 tables, 331 procedures, 74 jobs), not that of b069e2035.
 - **TS6BS16.** `OPENING_WAITS_FOR` has five names, `TS6B-F15` is new: its sentence "Still in ..." and `briefs-6.patch`, which names four, follow it. The CI job as the brief describes it lacks main's question before the migration (`release.mjs ask`, `RELEASE_ROLLBACK_TO`). A role other than the known ones is kept out by the standby's fence now. Chain F's repairs of C12, C17, C19 and C21 are in main: no line for them in FINDINGS, or as closed. New finding ids start at `TS6B-F17`.
 - **Closing.** `autobuild/archive/TS7B` is in main, so this track no longer waits for it.
+
+## Tests on the joined tree
+
+29 December 2026, 15:00 to 20:15 UTC, 4 cores, the only agent on the machine. The groups ran on 3f7cd69b6; the one repair (5382251293) changes one slow test file and a line of FINDINGS, no product code.
+
+| Group | Result | Time |
+| --- | --- | --- |
+| The files to look at first, with those of the review's repairs | 21 files, 494 passed | 56 s |
+| 1 hardly any database | 28 files, 995 passed | 23 s |
+| 2 database package | 213 files, 5,045 passed; 1 file, 1 test skipped | about 4 min |
+| 3 jobs and staff | 241 files, 3,465 passed; 4 files, 11 tests skipped | 1,063 s |
+| 4 isolation and regions | 164 files, 5,643 passed | 762 s |
+| 5 rest of the server, tools | 195 files, 4,463 passed | 700 s |
+| 6a slow: migrate, hosts, registry | 32 files, 480 passed | not noted |
+| 6b slow: fleet, databases, lifecycle, `tools/db` | 60 files, 855 passed; **1 file, 2 tests failed**, repaired below | 212 s |
+| 6c slow: `regions-signup`, standby | 27 files, 415 passed | not noted |
+| `pnpm kpi:k1 --gate` (5382251293) | exit 0: 0 leaks, 4,569 cases; tables 155 of 155, procedures 350 of 350, jobs 77 of 77 | 322 s |
+| `pnpm kpi:k2 --gate` (5382251293) | exit 0: 100 %, 24,383 of 24,383 | 120 s |
+| `pnpm check` whole, with `deploy-build` (5382251293) | exit 0; self-test 263 fixtures of 46 checks | 110 s |
+
+Groups 2 and 3, then 3 and 4, ran beside each other for a part of their time. After the repair only its file and `stack.slow.test.ts` ran again (30 passed), not the whole of 6b.
+
+**The red.** `packages/server-admin/test/fleet/registry-rows.slow.test.ts`, two cases: "worker_down opens for main and for an active row without a dispatch URL ..." and "worker_down and jobs_failing still open for main ...". Cause: the join. The file is this track's and runs every alert rule; main's new rule `signin_rule_unmet` asks the client's deployment for its sign-in methods, and no client runs beside the test (`fetch failed`). The rule is right to fail then: silence is not "no methods". The test now lets the client's own app (`createApp`) answer that one address, and every other call goes out as before. No expectation changed.
+
+**Expected red that did not come.** TS6B-F9 (`lifecycle/stack.slow.test.ts`): green in the last week of the month; main repaired it in ebd081779a, and FINDINGS says so. No new finding.
+
+**Files changed here that touch isolation, sign-in, permissions or roles:** none in the product. The changed test runs the sign-in rule, with the client's real answer. `autobuild/kpi.json` has the readings of K1 and K2 of this tree instead of main's (c6c77e3361); a comparison with main takes that file from 5067f0a71.
+
+### Verify
+
+**No whole `pnpm verify` has run to its end on this tree.** The one that was started, on c6c77e3361, was stopped from outside after 7,197 s: a background command here may run two hours at most. At that point its three other phases had passed and no completed test file was red. Set against the list of files, the log lacked three of the six `node-alone` files; the other files without a line are live and KPI files. It gave no exit 0 and no totals. The tree has 3,259 test files; the last whole run recorded here (TS6BmergeTS7B) had 2,442 and took 3,097 s. Why the time grew by more than the number of files was not looked into.
+
+So its phases stand one by one, the tests as verify's own two shards:
+
+| Phase of `pnpm verify` | Commit | Result |
+| --- | --- | --- |
+| `node tools/db/ensure.mjs` | c6c77e3361 | ok, 0.2 s |
+| `pnpm typecheck` | c6c77e3361 | ok, 129.5 s, in the run that was cut |
+| `pnpm lint` | c6c77e3361 | ok, 30.1 s, in the run that was cut |
+| `pnpm check` | c6c77e3361 | ok, 111.9 s, in the run that was cut |
+| `node tools/verify.mjs --only test --shard 1/2` | c6c77e3361 | exit 0, `verify: ok in 3077.7 s`: 1,611 files, 77,328 tests passed, 0 failed; 19 files, 33 tests skipped |
+| `node tools/verify.mjs --only test --shard 2/2` | started on c6c77e3361 | runs, the orchestrator fills it in (`.tmp/ts6bmerge/v2.log`) |
+
+The commit of this section came while shard 2/2 ran; it changes this report only.
+
+**Not run:** a whole verify to its end; the browser suites (`test:e2e`, `test:a11y`); the live tests (no keys); the other KPI commands; slow tests outside group 6. The independent review of the merge stays as "Repairs of the review" says; the repair here has not been reviewed.
