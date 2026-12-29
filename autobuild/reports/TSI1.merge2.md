@@ -66,6 +66,7 @@ Frozen files changed: none (`pnpm contract:record`: nothing to record, so no mer
 - `packages/server-admin/test/trials/lock-order.test.ts`, "a staff change that waits for a pass of the meter ... a saved subscription", failed once (422 for 200),
   passed alone (15 of 15) and in the later run. **In main, not of this track.** Likely cause, by reading: the test sends the extension and the
   payment event at the same moment, and an extension is rightly refused once a subscription is stored; whoever comes first decides. For the keeper.
-- Skips of main that run only with split databases: 4 in `packages/server-admin/test/jobs.test.ts`, 1 in `packages/jobs/test/schedules.test.ts`.
-  The wrapper answers "failed" for them, because both files differ from the track's start.
+- Skips, all main's: 4 in `packages/server-admin/test/jobs.test.ts`; 4 in the second mixed run (`schedules.test.ts` and `split.test.ts` of packages/jobs,
+  split databases only; `api-keys/latency.test.ts`, a measurement behind a variable). The wrapper answers "failed" for a skip in a file that
+  differs from the track's start (`jobs.test.ts`, `schedules.test.ts`).
 - Not run: `packages/server-admin/test/live` (needs real keys), the `*.slow.test.ts`, the split run, full `pnpm verify`, K1, K2, the browser suite.
