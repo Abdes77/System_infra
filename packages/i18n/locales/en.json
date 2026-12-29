@@ -453,6 +453,18 @@
         "shell": {
           "title": "Navigation",
           "about": "Where the menu stands on a computer and on a phone, and who has a choice of their own."
+        },
+        "assistant": {
+          "title": "Voice",
+          "about": "Whether recordings of what is said to the assistant are kept."
+        },
+        "intake": {
+          "title": "Import",
+          "about": "What an import may send to the AI provider."
+        },
+        "knowledge": {
+          "title": "Knowledge base",
+          "about": "What of the knowledge base may be sent to the AI provider."
         }
       },
       "all": "All module settings",
@@ -5480,6 +5492,7 @@
       "settings": {
         "module": {
           "get": "Show module settings",
+          "list": "List the modules with settings",
           "reset": "Reset a module setting",
           "set": "Change a module setting"
         }

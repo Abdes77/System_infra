@@ -8,7 +8,7 @@ of it (a name ending -b, -e or -f) holds commits that are not this session's: do
 Track "Plans, trials, billing, limits and module settings". Branch `claude/final-build-tui08`; chain session D
 gives the word for merging main at the end and for the pull request. Rules: `autobuild/CHAIN.md`, `CHAIN_D.md`.
 
-## Where it stands (29 December 2026, 23:10 UTC)
+## Where it stands (29 December 2026, 23:00 UTC)
 - S01 to S05 are closed by their gates. S06 to S16 and S16b are built; S18 (documents) is written; **not done: S16c (pictures), S17 (acceptance).** Their gates have not run and the
   run is PAUSED (plan: 5 of 28). The branch lands AS ONE pull request, 232; its text is `PR_BODY.md` beside this file. Reports to chain D's chain session session_01Mqro99bdfY6PbkSeyZdbo5.
 - Merged with main 4117a99956 (93286a7dd0) and ddccbcf63d (f0cb8465d5). What was decided: docs/DECISIONS.md, last section.
