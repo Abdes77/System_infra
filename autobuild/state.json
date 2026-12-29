@@ -4,7 +4,14 @@
   "started_at": "2026-12-25T02:14:57Z",
   "runner": "01Mqro97TBcawWycJcLUFwe1",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADRS02a",
+    "phase": "build",
+    "attempt": 1,
+    "base": "97a1470ff099c5ea5488df1ea165f6c252d49a54",
+    "issued": true,
+    "issued_at": "2026-12-29T21:42:18Z"
+  },
   "steps": {
     "TADRS01a": {
       "status": "done",
@@ -48,7 +55,7 @@
     },
     "TADRS02a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TADRS02b": {
       "status": "todo",

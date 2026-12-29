@@ -30,6 +30,7 @@ The database gives out the places of a platform one at a time, to the oldest fir
 - `ads_routes` is read through its primary key or the index it has for `platform` and `kind`; when neither serves, a partial index on live routes is part of 4196 (that is allowed: additive, no other table's column changes).
 - `RESTORE_OUTSIDE`: `keep`, because a restore must not give away a place that is taken today. `deleteTenant` removes the rows.
 - Additive; no backfill; safe while the old code runs. Number 4196; 4197 stays free.
+- From the review of TADRS01d (`autobuild/reports/TADRS01d.review.md`): no case answers two questions of turn order, two callers that ask at the same instant, and the turn of a caller whose hold ended. Settle both from Q41.2210, write each choice in `docs/DECISIONS.md`, and test it.
 
 ## Done when
 
