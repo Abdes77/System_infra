@@ -1,0 +1,12 @@
+BEGIN:VCARD
+VERSION:3.0
+N:Doe;Jane;;;
+FN:Jane
+  Doe
+NOTE:This is a lo
+ ng note
+	 with a tab fold
+TEL;TYPE=WO
+ RK;TYPE=VOICE:+1 5
+ 55 0100
+END:VCARD

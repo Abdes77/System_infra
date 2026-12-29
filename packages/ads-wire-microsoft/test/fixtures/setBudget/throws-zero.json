@@ -1,0 +1,14 @@
+{
+  "operation": "setBudget",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/campaign?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "A rule of this package, no shape of Microsoft's.",
+  "input": {
+    "kind": "campaign",
+    "id": "9000000301",
+    "dailyMinor": 0
+  },
+  "code": "bad_amount",
+  "field": "dailyMinor"
+}

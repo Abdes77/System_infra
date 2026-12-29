@@ -123,6 +123,15 @@ describe('F-03: sign-in codes are rate limited across instances', () => {
 
   it('F-03: requests without x-forwarded-for are not counted', async () => {
     const email = newEmail('f03local');
+    // The count hosted requests without an address share; another file may be adding to it.
+    const shared = async (): Promise<number> => {
+      const [row] = await sql(
+        'select value::int as n from auth.verification where id = $1::uuid and expires_at > now()',
+        [keyUuid('rate-limit:no-trusted-ip|/email-otp/send-verification-otp')],
+      );
+      return Number(row?.n ?? 0);
+    };
+    const before = await shared();
     for (let i = 0; i < 7; i++) {
       expect((await routerA.fetch(sendCode(email))).status).toBe(200);
     }
@@ -130,12 +139,12 @@ describe('F-03: sign-in codes are rate limited across instances', () => {
     const identifiers = [
       `rate-limit:otp-email:${email}`,
       'rate-limit:127.0.0.1|/email-otp/send-verification-otp',
-      'rate-limit:no-trusted-ip|/email-otp/send-verification-otp',
     ];
     const rows = await sql('select identifier from auth.verification where id = any($1::uuid[])', [
       identifiers.map(keyUuid),
     ]);
     expect(rows).toEqual([]);
+    expect((await shared()) - before).toBeLessThan(7);
   });
 });
 

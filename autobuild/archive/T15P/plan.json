@@ -1,0 +1,877 @@
+{
+  "version": 1,
+  "project": "erp-final-T15P",
+  "branch": "claude/final-build-t15p",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro951rogCHmjbbaViqK8",
+  "requirements": {
+    "Q15.120": "packages/server/src/adapters/tax-provider.ts holds TaxProvider, TaxCalcRequest, TaxCalcAnswer and TaxProviderFailure exactly as design part 15 R4 (amounts in minor units, rates as decimal percent texts)",
+    "Q15.121": "tax-provider-fake.ts answers from an invented fixture table by state and postal-code prefix, rounds each jurisdiction's tax half away from zero, has the switches unavailable, unavailable_n and the postal code 00000, and keeps transactions in memory per account with repeat-safe references",
+    "Q15.122": "tax-provider-stripe.ts sends the Stripe Tax requests through egress() with the Bearer key, the Stripe-Account header, an Idempotency-Key from the reference and a 10 s timeout, maps 5xx, 429, 401, timeouts and network errors to unavailable, an address error to invalid_address, not_collecting or Stripe Tax inactive to not_registered and other 4xx to rejected, and never logs the key, an address or the account",
+    "Q15.123": "taxProviderAdapter() chooses by TAX_PROVIDER (stripe or fake; unset: fake only with APP_ENV development or test); assertTaxProviderConfig() refuses a start without STRIPE_TAX_API_KEY where assertEgressConfig() is called and in the hosted functions and the worker; .env.example names both variables; setTaxProviderForTests exists",
+    "Q15.124": "tax-provider.test.ts runs the same shared cases on both drivers and tax-provider-stripe.test.ts proves the request encoding byte for byte, the mapping of each answer and that no secret or address reaches a log",
+    "Q15.125": "docs/ARCHITECTURE.md, docs/HUMAN_TODO.md (design R8 lines), docs/RUNBOOK.md (the provider is down) and docs/BUILD_REPORT.md describe the adapter as built"
+  },
+  "kpis": [
+    {
+      "id": "KTP1",
+      "name": "Tax-provider adapter: shared cases on both drivers, no secret or address in logs",
+      "target": "100 % of shared cases on both drivers; 0 secrets or addresses in logs",
+      "how": "pnpm test packages/server/test/adapters/tax-provider.test.ts packages/server/test/adapters/tax-provider-stripe.test.ts, counted per driver by node autobuild/steps/t15p-cases.mjs ktp1 (written to autobuild/kpi.json)",
+      "step": "T15PS07a"
+    },
+    {
+      "id": "K1",
+      "name": "Isolation leaks",
+      "target": "0 (no tenant data; the account id is passed by the caller)",
+      "how": "pnpm accept:run --only verify,check:selftest,kpi:k1 --strict (pnpm kpi:k1)",
+      "step": "T15PS07a"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "The contract and the fake, with the shared cases"
+    },
+    {
+      "id": "M2",
+      "title": "The Stripe Tax driver and the choice of provider"
+    },
+    {
+      "id": "M3",
+      "title": "Hardening, acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "T15PS01a",
+      "title": "Tax-provider interface, input checks and the provider choice rule",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "The types are given word for word by design R4 and the brief fixes every check, the reversal arithmetic and the choice rule, so sonnet at high can type them; the review is opus at high because the fail-safe choice rule decides whether production could ever compute invented tax (a Fable review in the guide's terms, owed per PLAN_REVIEW.md). Replaced by T15PS01a after the rescue of 21 December 2026: the work of T15PS01 passed every test but its gate ran out of the 1,000 s limit on time only (docs/DECISIONS.md, T15P verify time); T15PS01a re-applies that work from autobuild/failed/T15PS01.patch.",
+      "depends_on": [],
+      "covers": [
+        "Q15.120",
+        "Q15.123"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=1/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=2/2",
+          "timeout_s": 1000
+        },
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm exec vitest run packages/server/test/adapters/tax-provider.test.ts",
+        "test \"$(grep -c '@ts-expect-error' packages/server/src/adapters/tax-provider.type-cases.ts)\" -ge 6",
+        "node tools/checks/env-example.mjs && grep -qx 'TAX_PROVIDER=' .env.example && grep -qx 'STRIPE_TAX_API_KEY=' .env.example",
+        "! grep -nE \"@erp/db|@erp/records|getTenantDb|tenantId\" packages/server/src/adapters/tax-provider*.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/t15p-cases.mjs",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/egress",
+        "packages/server/src/auth",
+        "packages/server/src/middleware",
+        "packages/server/src/procedures",
+        "packages/server/test/contract",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "CLAUDE.md",
+        "tools",
+        "e2e",
+        "templates",
+        ".github",
+        "vitest.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/FINDINGS.md",
+        "autobuild/FABLE_OWED.md",
+        "autobuild/UI_DEFERRED.md",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/RUNBOOK.md",
+        "docs/HUMAN_TODO.md",
+        "docs/HOWTO.md",
+        "docs/KPI_LOG.md",
+        "docs/acceptance",
+        "docs/THREAT_MODEL.md",
+        "docs/security",
+        "apps"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T15PS02",
+      "title": "Fake tax provider on files, its invented fixture and the shared cases",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The fake defines the behaviour both drivers are held to (rounding per jurisdiction, registrations per account, repeat-safe references across processes, partial reversals) and the shared cases and their runner are the specification of the Stripe steps, which takes judgment; the case script checks the case data and the runs, and the review is opus at high because every later step is judged by these cases.",
+      "depends_on": [
+        "T15PS01a"
+      ],
+      "covers": [
+        "Q15.121",
+        "Q15.124"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=1/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=2/2",
+          "timeout_s": 1000
+        },
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t15p-cases.mjs fake",
+        "node -e \"const f=require('./packages/server/src/adapters/fixtures/tax-provider-fake.json');if(f.invented!==true||typeof f.note!=='string'||!/invented/i.test(f.note)){console.error('the fixture must say it is invented (invented: true and a note)');process.exit(1)}if(!f.accounts||typeof f.accounts!=='object'){console.error('the fixture has no accounts map');process.exit(1)}if((f.exemptTaxCodes||[]).includes('txcd_00000000')){console.error('txcd_00000000 is the nontaxable code, not an exempt class');process.exit(1)}\"",
+        "node tools/checks/env-example.mjs && grep -qx 'FAKE_TAX_DIR=' .env.example",
+        "! grep -nE \"@erp/db|@erp/records|getTenantDb|tenantId\" packages/server/src/adapters/tax-provider*.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/t15p-cases.mjs",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/egress",
+        "packages/server/src/auth",
+        "packages/server/src/middleware",
+        "packages/server/src/procedures",
+        "packages/server/test/contract",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "CLAUDE.md",
+        "tools",
+        "e2e",
+        "templates",
+        ".github",
+        "vitest.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/FINDINGS.md",
+        "autobuild/FABLE_OWED.md",
+        "autobuild/UI_DEFERRED.md",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/RUNBOOK.md",
+        "docs/HUMAN_TODO.md",
+        "docs/HOWTO.md",
+        "docs/KPI_LOG.md",
+        "docs/acceptance",
+        "docs/THREAT_MODEL.md",
+        "docs/security",
+        "packages/server/src/adapters/tax-provider.ts",
+        "packages/server/src/adapters/tax-provider.type-cases.ts",
+        "apps"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T15PS03",
+      "title": "Stripe Tax driver: calculations through the outgoing-call gate",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The first integration with a vendor API, with a secret key, an exact form encoding and an error mapping that decides whether an invoice waits or fails, so opus at high; the shared cases and their runner from T15PS02 are frozen for it, and the review is opus at high because the step handles the key (a Fable review in the guide's terms, owed per PLAN_REVIEW.md).",
+      "depends_on": [
+        "T15PS01a",
+        "T15PS02"
+      ],
+      "covers": [
+        "Q15.122",
+        "Q15.124"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=1/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=2/2",
+          "timeout_s": 1000
+        },
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm exec vitest run packages/server/test/adapters/tax-provider-stripe.test.ts",
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t15p-cases.mjs stripe-calc",
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm --dir packages/server exec tsc --noEmit -p test/adapters/fixtures/stripe-tax/tsconfig.json",
+        "node autobuild/steps/t15p-cases.mjs kept T15PS02 packages/server/test/adapters/tax-provider.test.ts",
+        "! grep -nE \"from '(stripe|stripe/[^']*)'|require\\\\(['\\\"]stripe\" packages/server/src/adapters/tax-provider*.ts",
+        "! grep -nE \"@erp/db|@erp/records|getTenantDb|tenantId\" packages/server/src/adapters/tax-provider*.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/t15p-cases.mjs",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/egress",
+        "packages/server/src/auth",
+        "packages/server/src/middleware",
+        "packages/server/src/procedures",
+        "packages/server/test/contract",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "CLAUDE.md",
+        "tools",
+        "e2e",
+        "templates",
+        ".github",
+        "vitest.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/FINDINGS.md",
+        "autobuild/FABLE_OWED.md",
+        "autobuild/UI_DEFERRED.md",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/RUNBOOK.md",
+        "docs/HUMAN_TODO.md",
+        "docs/HOWTO.md",
+        "docs/KPI_LOG.md",
+        "docs/acceptance",
+        "docs/THREAT_MODEL.md",
+        "docs/security",
+        "packages/server/src/adapters/tax-provider.ts",
+        "packages/server/src/adapters/tax-provider.type-cases.ts",
+        "packages/server/src/adapters/tax-provider-fake.ts",
+        "packages/server/src/adapters/fixtures",
+        "packages/server/test/adapters/tax-provider-cases.ts",
+        "apps"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T15PS04",
+      "title": "Stripe Tax driver: transactions and reversals",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Partial reversals need the original transaction's line items and the shared reversed-tax rule, and repeats must be safe, so opus at high; the frozen shared cases and the case script prove it, and the review is opus at high because the step carries the key and records money with the provider (a Fable review in the guide's terms, owed per PLAN_REVIEW.md).",
+      "depends_on": [
+        "T15PS03"
+      ],
+      "covers": [
+        "Q15.120",
+        "Q15.121",
+        "Q15.122",
+        "Q15.124"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=1/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=2/2",
+          "timeout_s": 1000
+        },
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t15p-cases.mjs both",
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm --dir packages/server exec tsc --noEmit -p test/adapters/fixtures/stripe-tax/tsconfig.json",
+        "node autobuild/steps/t15p-cases.mjs kept T15PS02 packages/server/test/adapters/tax-provider.test.ts",
+        "! grep -nE \"from '(stripe|stripe/[^']*)'|require\\\\(['\\\"]stripe\" packages/server/src/adapters/tax-provider*.ts",
+        "! grep -nE \"@erp/db|@erp/records|getTenantDb|tenantId\" packages/server/src/adapters/tax-provider*.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/t15p-cases.mjs",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/egress",
+        "packages/server/src/auth",
+        "packages/server/src/middleware",
+        "packages/server/src/procedures",
+        "packages/server/test/contract",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "CLAUDE.md",
+        "tools",
+        "e2e",
+        "templates",
+        ".github",
+        "vitest.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/FINDINGS.md",
+        "autobuild/FABLE_OWED.md",
+        "autobuild/UI_DEFERRED.md",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/RUNBOOK.md",
+        "docs/HUMAN_TODO.md",
+        "docs/HOWTO.md",
+        "docs/KPI_LOG.md",
+        "docs/acceptance",
+        "docs/THREAT_MODEL.md",
+        "docs/security",
+        "packages/server/src/adapters/tax-provider.ts",
+        "packages/server/src/adapters/tax-provider.type-cases.ts",
+        "packages/server/src/adapters/tax-provider-fake.ts",
+        "packages/server/src/adapters/fixtures",
+        "packages/server/test/adapters/tax-provider-cases.ts",
+        "apps"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T15PS05",
+      "title": "Provider choice, start-up checks, test seam and the live check",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "The brief fixes the choice matrix, the refusals, the five places in the entries (with line-order checks) and the live test, so sonnet at high builds it against the existing fx and egress patterns; an opus review at high checks the fail-safe because a wrong default would compute invented tax in production or let a server start without its key (owed per PLAN_REVIEW.md).",
+      "depends_on": [
+        "T15PS02",
+        "T15PS04"
+      ],
+      "covers": [
+        "Q15.123"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=1/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=2/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm exec vitest run packages/server/test/adapters",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm exec vitest run packages/server/test/auth/signin-methods.test.ts packages/server/test/request-path/request-path.test.ts packages/server/test/request-path/one-reporter.test.ts",
+          "timeout_s": 900
+        },
+        "node tools/checks/env-example.mjs && grep -qx 'STRIPE_TAX_LIVE_ACCOUNT=' .env.example",
+        "after(){ la=$(grep -nF -- \"$2\" \"$1\" | head -1 | cut -d: -f1); lb=$(grep -nF -- \"$3\" \"$1\" | head -1 | cut -d: -f1); test -n \"$la\" && test -n \"$lb\" && test \"$la\" -lt \"$lb\" || { echo \"$1: '$3' must come after '$2'\"; exit 1; }; }; after apps/client/server/index.ts 'assertSigninConfig()' 'assertTaxProviderConfig()' && after apps/portal/server/index.ts 'portalDomainProblem()' 'assertTaxProviderConfig()' && after apps/client/server/hosted.ts 'assertSigninConfig()' 'assertTaxProviderConfig()' && after apps/client/server/hosted.ts 'assertTaxProviderConfig()' 'export default' && after apps/portal/server/hosted.ts 'assertTaxProviderConfig()' 'export default' && after apps/worker/src/main.ts 'assertDispatchConfigured()' 'assertTaxProviderConfig()' && after apps/worker/src/main.ts 'assertTaxProviderConfig()' 'registerServerJobs()'",
+        "f=packages/server/test/live/tax-provider.live.test.ts; grep -qF 'setEgressForTests(egressFromEnv(process.env))' $f && grep -qF 'setEgressForTests(null)' $f || { echo \"$f: beforeAll must call setEgressForTests(egressFromEnv(process.env)) and afterAll setEgressForTests(null)\"; exit 1; }",
+        "node autobuild/steps/t15p-cases.mjs kept T15PS04 packages/server/test/adapters/tax-provider-stripe.test.ts packages/server/test/adapters/tax-provider.test.ts",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; env -u STRIPE_TAX_API_KEY -u STRIPE_TAX_LIVE_ACCOUNT pnpm test:live tax-provider",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; TAX_PROVIDER=stripe pnpm test:live tax-provider",
+          "needs_env": [
+            "STRIPE_TAX_API_KEY",
+            "STRIPE_TAX_LIVE_ACCOUNT"
+          ],
+          "timeout_s": 300
+        },
+        "! grep -nE \"@erp/db|@erp/records|getTenantDb|tenantId\" packages/server/src/adapters/tax-provider*.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/t15p-cases.mjs",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/egress",
+        "packages/server/src/auth",
+        "packages/server/src/middleware",
+        "packages/server/src/procedures",
+        "packages/server/test/contract",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "CLAUDE.md",
+        "tools",
+        "e2e",
+        "templates",
+        ".github",
+        "vitest.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/FINDINGS.md",
+        "autobuild/FABLE_OWED.md",
+        "autobuild/UI_DEFERRED.md",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/RUNBOOK.md",
+        "docs/HUMAN_TODO.md",
+        "docs/HOWTO.md",
+        "docs/KPI_LOG.md",
+        "docs/acceptance",
+        "docs/THREAT_MODEL.md",
+        "docs/security",
+        "packages/server/src/adapters/tax-provider.ts",
+        "packages/server/src/adapters/tax-provider.type-cases.ts",
+        "packages/server/src/adapters/tax-provider-fake.ts",
+        "packages/server/src/adapters/fixtures",
+        "packages/server/test/adapters/tax-provider-cases.ts",
+        "packages/server/src/adapters/tax-provider-stripe.ts",
+        "packages/server/test/adapters/tax-provider.test.ts",
+        "packages/server/test/adapters/tax-provider-stripe.test.ts",
+        "packages/server/test/adapters/fixtures/stripe-tax",
+        "packages/server/test/auth",
+        "packages/server/test/request-path",
+        "apps/admin",
+        "apps/worker/package.json",
+        "apps/worker/tsconfig.json",
+        "apps/client/src",
+        "apps/client/test"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T15PS06",
+      "title": "Harden the adapter: open review notes, security pass, vendor shape check",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "The security pass over a secret-carrying vendor client plus an independent vendor recording run through the driver needs judgment, so opus at high; the review is opus at high because this is the step where a missed leak or a wrong mapping would ship (a Fable review in the guide's terms, owed per PLAN_REVIEW.md).",
+      "depends_on": [
+        "T15PS05"
+      ],
+      "covers": [
+        "Q15.120",
+        "Q15.121",
+        "Q15.122",
+        "Q15.123",
+        "Q15.124"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=1/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=2/2",
+          "timeout_s": 1000
+        },
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t15p-cases.mjs both",
+        "node tools/checks/findings.mjs --schema && n=$(awk '/^## Boundaries$/{s=1;next} /^## /{s=0} s && /^\\| / && /\\(track T15P\\)/' docs/THREAT_MODEL.md | wc -l); test \"$n\" -ge 2 || { echo \"docs/THREAT_MODEL.md: $n rows with (track T15P) in section Boundaries, at least 2 needed\"; exit 1; }",
+        "grep -E '^- T15PS06: ' docs/DECISIONS.md | grep -q '23.2.0' || { echo 'docs/DECISIONS.md: the T15PS06 vendor check line naming the stripe package 23.2.0 is missing'; exit 1; }",
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm --dir packages/server exec tsc --noEmit -p test/adapters/fixtures/stripe-tax/tsconfig.json",
+        "grep -E '^- T15PS06: ' docs/DECISIONS.md | grep -q 'txcd_00000000' || { echo 'docs/DECISIONS.md: the T15PS06 vendor check does not say how txcd_00000000 is answered'; exit 1; }",
+        "! grep -nE \"from '(stripe|stripe/[^']*)'|require\\\\(['\\\"]stripe\" packages/server/src/adapters/tax-provider*.ts",
+        "! grep -nE \"@erp/db|@erp/records|getTenantDb|tenantId\" packages/server/src/adapters/tax-provider*.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/t15p-cases.mjs",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/egress",
+        "packages/server/src/auth",
+        "packages/server/src/middleware",
+        "packages/server/src/procedures",
+        "packages/server/test/contract",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "CLAUDE.md",
+        "tools",
+        "e2e",
+        "templates",
+        ".github",
+        "vitest.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/FINDINGS.md",
+        "autobuild/FABLE_OWED.md",
+        "autobuild/UI_DEFERRED.md",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/RUNBOOK.md",
+        "docs/HUMAN_TODO.md",
+        "docs/HOWTO.md",
+        "docs/KPI_LOG.md",
+        "docs/acceptance",
+        "apps/admin",
+        "apps/client/src",
+        "apps/client/test"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T15PS07a",
+      "title": "Acceptance run of track T15P",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs the acceptance commands and writes the KTP1 reading and the KPI log rows; every code path is protected so nothing can be repaired or weakened here, the accept:run suite already runs pnpm verify (so the gate's own verify is skipped), and the gate re-runs the strict suites, the case script, the browser suite and the review checks, so sonnet at medium without a review. Corrected to T15PS07a before its first agent ran (21 December 2026): accept:run runs pnpm verify under its own fixed 1,000 s limit, which this container exceeds on time only; the whole suite runs here in the two shards instead (docs/DECISIONS.md, T15P verify time) and the full pnpm verify runs again at closing.",
+      "depends_on": [
+        "T15PS01a",
+        "T15PS02",
+        "T15PS03",
+        "T15PS04",
+        "T15PS05",
+        "T15PS06"
+      ],
+      "covers": [
+        "Q15.120",
+        "Q15.121",
+        "Q15.122",
+        "Q15.123",
+        "Q15.124"
+      ],
+      "skip_verify": true,
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=1/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=2/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only check:selftest,kpi:k1 --strict",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/adapters/tax-provider.test.ts packages/server/test/adapters/tax-provider-stripe.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t15p-cases.mjs ktp1",
+          "timeout_s": 600
+        },
+        "node -e \"const k=require('./autobuild/kpi.json');for(const id of ['KTP1','K1']){if(!k[id]||k[id].pass!==true){console.error(id+' is not a passing reading in autobuild/kpi.json');process.exit(1)}}const v=k.KTP1.value||{};if(!(v.cases>=17&&v.fake===v.cases&&v.stripe_tax===v.cases&&v.failed===0&&v.leakTest==='passed')){console.error('KTP1 value '+JSON.stringify(v)+' is not 100 % of at least 17 cases on both drivers with the leak test passed');process.exit(1)}\" && ! git diff --quiet HEAD -- autobuild/kpi.json || { echo 'autobuild/kpi.json: KTP1 and K1 must be passing readings written in this step'; exit 1; }",
+        "node tools/checks/kpi-log.mjs KTP1 && grep -qE '^\\| [0-9-]+ \\| T15PS07 \\| KTP1 \\|' docs/KPI_LOG.md && grep -qE '^\\| [0-9-]+ \\| T15PS07 \\| K1 \\|' docs/KPI_LOG.md || { echo 'docs/KPI_LOG.md: rows | <date> | T15PS07 | KTP1 | and | <date> | T15PS07 | K1 | are needed'; exit 1; }",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e",
+          "timeout_s": 3000
+        },
+        "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
+        "base=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-T15P' | head -1); base=${base:-HEAD}; test -z \"$(git diff --name-only $base -- packages/db/migrations packages/db/online docs/contracts packages/*/test/contract; git status --porcelain -- packages/db/migrations packages/db/online docs/contracts packages/*/test/contract)\" || { echo 'track T15P changed a migration, an online step or a frozen contract file'; exit 1; }"
+      ],
+      "review": null,
+      "protect": [
+        "autobuild/steps/t15p-cases.mjs",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/egress",
+        "packages/server/src/auth",
+        "packages/server/src/middleware",
+        "packages/server/src/procedures",
+        "packages/server/test/contract",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "CLAUDE.md",
+        "tools",
+        "e2e",
+        "templates",
+        ".github",
+        "vitest.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/FINDINGS.md",
+        "autobuild/FABLE_OWED.md",
+        "autobuild/UI_DEFERRED.md",
+        "packages",
+        "apps",
+        "tools",
+        "e2e",
+        "templates",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/RUNBOOK.md",
+        "docs/HUMAN_TODO.md",
+        "docs/HOWTO.md",
+        "docs/THREAT_MODEL.md",
+        "docs/security",
+        ".env.example",
+        "THIRD_PARTY.md"
+      ]
+    },
+    {
+      "id": "T15PS08",
+      "title": "Documents: architecture, launch checklist, runbook and build report of track T15P",
+      "milestone": "M3",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added sections and lines whose facts come from the code, the step reports and the acceptance readings named in the brief; the checks prove nothing was removed and every name is present, and an opus review at medium compares the text with the code (a stronger reviewer than the builder).",
+      "depends_on": [
+        "T15PS07a"
+      ],
+      "covers": [
+        "Q15.125"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only typecheck",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only lint",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/verify.mjs --only check",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=1/2",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/db/ensure.mjs && pnpm test --shard=2/2",
+          "timeout_s": 1000
+        },
+        "node autobuild/steps/t15p-cases.mjs doc-lines",
+        "h='## Tax-provider adapter (track T15P)'; grep -qxF \"$h\" docs/ARCHITECTURE.md && for w in TaxProvider TaxCalcRequest TaxCalcAnswer TaxProviderFailure reversedLineTax taxProviderAdapter assertTaxProviderConfig setTaxProviderForTests fakeTaxProvider FAKE_TAX_DIR stripeTaxProvider TAX_PROVIDER STRIPE_TAX_API_KEY VERCEL_ENV Stripe-Account Idempotency-Key egress unavailable invalid_address not_registered rejected unreadable_answer txcd_00000000 hosted.ts apps/worker/src/main.ts tax-provider-fake.json; do awk -v h=\"$h\" '$0==h{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -qF -e \"$w\" || { echo \"ARCHITECTURE section lacks $w\"; exit 1; }; done",
+        "mkdir -p .tmp && awk '/^## 9\\. /{in9=1;next} /^## /{in9=0} in9 && /^9\\.T15P-/{s=1} in9 && /^9\\./ && !/^9\\.T15P-/{s=0} in9 && s' docs/HUMAN_TODO.md > .tmp/t15p-todo.txt && test \"$(grep -c '^9\\.T15P-' .tmp/t15p-todo.txt)\" -ge 3 && for w in 'TAX_PROVIDER=stripe pnpm test:live tax-provider' STRIPE_TAX_API_KEY STRIPE_TAX_LIVE_ACCOUNT 'Connect' 'platform profile' 'docs/ACCOUNTS.md' 'Owner' 'Claude'; do grep -qF -e \"$w\" .tmp/t15p-todo.txt || { echo \"HUMAN_TODO items 9.T15P- lack $w\"; exit 1; }; done",
+        "awk '/^## 5\\. /{s=1;next} /^## /{s=0} s' docs/HUMAN_TODO.md | grep -A6 -F '(from T15PS05, track T15P)' > .tmp/t15p-todo5.txt; for w in STRIPE_TAX_API_KEY TAX_PROVIDER 'docs/ACCOUNTS.md' 'before the next deployment'; do grep -qF -e \"$w\" .tmp/t15p-todo5.txt || { echo \"HUMAN_TODO section 5 sub-line (from T15PS05, track T15P) lacks $w\"; exit 1; }; done",
+        "grep -qE '^## .*track T15P' docs/RUNBOOK.md && awk '/^## .*track T15P/{s=1;next} /^## /{s=0} s' docs/RUNBOOK.md | grep -qi 'draft'",
+        "test \"$(grep '^## ' docs/BUILD_REPORT.md | tail -n 1)\" = '## Final build, track T15P' && for w in KTP1 K1 Q15.120 Q15.121 Q15.122 Q15.123 Q15.124 Q15.125 T15PS07 'pnpm test:e2e' 'Not verified' 'stripe/openapi'; do awk '/^## Final build, track T15P$/{s=1} s' docs/BUILD_REPORT.md | grep -qF -e \"$w\" || { echo \"BUILD_REPORT section lacks $w\"; exit 1; }; done",
+        "node tools/checks/report.mjs && node tools/checks/findings.mjs --report && node tools/checks/runbook.mjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "protect": [
+        "autobuild/steps/t15p-cases.mjs",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/egress",
+        "packages/server/src/auth",
+        "packages/server/src/middleware",
+        "packages/server/src/procedures",
+        "packages/server/test/contract",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "CLAUDE.md",
+        "tools",
+        "e2e",
+        "templates",
+        ".github",
+        "vitest.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "packages/server/package.json",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/FINDINGS.md",
+        "autobuild/FABLE_OWED.md",
+        "autobuild/UI_DEFERRED.md",
+        "packages",
+        "apps",
+        "tools",
+        "e2e",
+        "templates",
+        "docs/acceptance",
+        "docs/KPI_LOG.md",
+        "docs/security",
+        ".env.example",
+        "THIRD_PARTY.md",
+        "docs/HOWTO.md"
+      ],
+      "skip_verify": true
+    }
+  ]
+}

@@ -6,8 +6,9 @@ import type { TenantContract } from '@erp/api-contract';
 import type { PrintOutputInfo, PrintRuntime } from '@erp/blocks';
 import { useTranslation } from '@erp/i18n';
 import type { ContractRouterClient } from '@orpc/contract';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type MutableRefObject, useEffect, useState } from 'react';
+import { pollEvery } from './cache.ts';
 import { RuntimeDataError, toDataError } from './errors.ts';
 import { printEmailKey, printOutputKey, printPreviewKey, printTemplatesKey } from './keys.ts';
 
@@ -107,6 +108,7 @@ export function createPrintRuntime(print: PrintApi, options: PrintRuntimeOptions
       }
     },
     useOutput(outputId) {
+      const client = useQueryClient();
       const tenantId = useTenantId();
       // The wait of the id shown now: each time an id is shown its two minutes start again, so
       // an id that timed out before and is shown again is polled anew.
@@ -125,7 +127,7 @@ export function createPrintRuntime(print: PrintApi, options: PrintRuntimeOptions
         refetchOnWindowFocus: false,
         refetchInterval: (query) =>
           !timedOut && query.state.status === 'success' && isWorking(query.state.data)
-            ? PRINT_POLL_MS
+            ? pollEvery(client, PRINT_POLL_MS)
             : false,
       });
       if (outputId === null) return { status: 'success', output: null, error: null };

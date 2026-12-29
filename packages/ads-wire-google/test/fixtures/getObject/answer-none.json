@@ -1,0 +1,24 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/concepts/retrieving-objects",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "A number that does not exist is an empty answer: null, never `removed`. That an answer without rows has no `results` is not shown on a page (research, section 7).",
+  "context": {},
+  "input": {
+    "kind": "campaign",
+    "id": "111~777~S",
+    "parentId": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00059"
+  },
+  "body": {
+    "fieldMask": "campaign.id,campaign.campaignBudget,campaign.advertisingChannelType,campaign.name,campaign.status,campaign.endDateTime,campaignBudget.amountMicros,campaignBudget.totalAmountMicros,campaignBudget.period,campaignBudget.explicitlyShared,campaignBudget.referenceCount"
+  },
+  "answer": {
+    "ok": true,
+    "value": null
+  }
+}

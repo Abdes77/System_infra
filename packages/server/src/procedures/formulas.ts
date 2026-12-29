@@ -7,23 +7,24 @@
 //   published configuration (as `workflows.check` reads them, never `ctx.policy`, which a preview
 //   header replaces): a record type the caller cannot read and a field hidden from them (a computed
 //   field over a hidden input included, `effectivePolicy`) are taken out of the draft schema
-//   first, so each is answered exactly like one that does not exist. Staff's work is checked
-//   against the whole draft. It writes nothing.
+//   first, so each is answered exactly like one that does not exist, also where the draft moved
+//   such a field to a type they read (`draftPolicy`). A record type that stands only
+//   in the draft has no published rights: it is shown to a holder of `config.edit.data` where the
+//   feature `builder` is on, as `builder.draftGet` shows it (`draftPolicy`; step TUI05S11b).
+//   Staff's work is checked against the whole draft. It writes nothing.
 // - `functions` is the function list of the language.
 // - `plans` sends plans to the browser: per record type the caller may read, only the plans whose
 //   every input (own fields, `via` hops and targets, rollup sources, measures and conditions) the
 //   caller's effective policy shows, and rule messages only of readable types. Never the text.
 // - `status` reads `tenant.computed_fields`; `retry` restarts a `failed` field in one
 //   `commitChange` that also queues `formula.recalc` for its type.
-import { type ConfigStack, type EffectiveConfig, effectiveConfig, toSchemaView } from '@erp/config';
-import { holderAttributes, loadConfigInput } from '@erp/config/server';
+import { type ConfigStack, effectiveConfig, toSchemaView } from '@erp/config';
+import { loadConfigInput } from '@erp/config/server';
 import { type Change, commitChange, ValidationError } from '@erp/db';
 import type { FormulaIssue, FType, Node, Plan } from '@erp/formula';
 import { toExpr } from '@erp/formula/expr';
 import { functionList } from '@erp/formula/functions';
 import { jobEvent } from '@erp/jobs';
-import { grantsOf } from '@erp/permissions';
-import { getUserRoleIds } from '@erp/permissions/server';
 import { NotFoundError } from '@erp/records';
 import {
   COMPUTED_FIELD_TYPES,
@@ -31,6 +32,7 @@ import {
   formulaMode,
   planFormula,
   plansOf,
+  postingRule,
 } from '@erp/records/formula/server';
 import {
   type AccessPolicy,
@@ -40,20 +42,23 @@ import {
 } from '@erp/records/model';
 import { FORMULA_RECALC_JOB } from '../jobs/formula-recalc.ts';
 import { tenantContext } from '../middleware/context.ts';
-import { hiddenFor, type PublishHolder, publishedHolder } from '../workflows/publish-check.ts';
+import { callerHolder } from '../workflows/caller-holder.ts';
+import { draftPolicy } from '../workflows/draft-policy.ts';
+import { hiddenFor } from '../workflows/publish-check.ts';
 import { impl } from './base.ts';
-import { draftWithLayers } from './builder.ts';
+import { draftStackOf } from './builder.ts';
 import { mapped } from './records.ts';
 import { visibleSchema } from './workflows.ts';
+
+export { draftPolicy };
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 type Hidden = (typeId: string, fieldId: string) => boolean;
 
-/** The rights of nobody: every type unreadable, every field hidden. */
-const NOBODY: PublishHolder = { policy: { types: {} }, grants: grantsOf([]) };
-
 /** Not a field id: `hidden(typeId, NO_FIELD)` is true exactly when the type cannot be read. */
 const NO_FIELD = '';
+/** The feature that shows a member the draft (`builder.draftGet`). */
+const BUILDER_FEATURE = 'builder';
 
 /**
  * The formula type a default of a field of this type must have; a type that is absent (a
@@ -151,7 +156,8 @@ const whole = (code: 'invalid_setting', formula: string): CheckIssue => ({
  */
 export function formulaCheck(schema: SchemaView, input: FormulaCheckInput): FormulaCheckAnswer {
   const { typeId, formula, purpose, fieldType } = input;
-  if (!schema.types.some((t) => t.id === typeId)) throw new NotFoundError('unknown record type');
+  const type = schema.types.find((t) => t.id === typeId);
+  if (!type) throw new NotFoundError('unknown record type');
   let expect: FType | undefined;
   if (purpose === 'computed' && fieldType !== undefined) {
     // Design 2.20: a computed field's type is its result type, one of six.
@@ -177,10 +183,13 @@ export function formulaCheck(schema: SchemaView, input: FormulaCheckInput): Form
     for (const typePlans of plansOf(schema).types.values()) {
       for (const [fieldId, c] of typePlans.computed) modes.set(fieldId, c.mode);
     }
-    const readsReadField = [...fieldsRead(plan)].some((id) => modes.get(id) === 'read');
+    const reads = [...fieldsRead(plan)];
+    const posting = postingRule(type, reads);
+    const readsReadField = posting.readsLater || reads.some((id) => modes.get(id) === 'read');
     const mode = formulaMode(plan, {
       ...(input.stored === undefined ? {} : { stored: input.stored }),
       readsReadField,
+      neverStored: posting.neverStored,
     });
     if (mode === null)
       return { ok: false, resultType: plan.type, issues: [whole('invalid_setting', formula)] };
@@ -191,28 +200,6 @@ export function formulaCheck(schema: SchemaView, input: FormulaCheckInput): Form
     if (translated.ok) out.expr = translated.expr;
   }
   return out;
-}
-
-/** The caller's rights in the published configuration; null for staff (their work is not
- * checked against rights, as publishing does not). */
-async function callerHolder(t: ReturnType<typeof tenantContext>): Promise<PublishHolder | null> {
-  const staff = t.actor.staffId !== null && t.actor.staffId !== undefined;
-  if (staff) return null;
-  const userId = t.actor.userId;
-  if (userId === null || userId === undefined) return NOBODY;
-  const published = await loadConfigInput(t.db.tenantId);
-  const stack: ConfigStack = { layers: published.layers, doc: published.doc };
-  // The holder's attributes, only when a live role of the published configuration names a role
-  // variable (design part 12, 2.8), as `workflows.check` reads them.
-  const attributes = await holderAttributes(published, t.db, userId);
-  return publishedHolder(stack, await getUserRoleIds(t.db, userId), userId, attributes);
-}
-
-/** The draft schema as the holder may see it (the whole one for staff). */
-function draftSchemaFor(effective: EffectiveConfig, holder: PublishHolder | null): SchemaView {
-  const all = toSchemaView(effective);
-  if (holder === null) return all;
-  return visibleSchema(all, hiddenFor({ policy: effectivePolicy(holder.policy, all) }));
 }
 
 export interface TypePlansOut {
@@ -359,15 +346,27 @@ interface StateRow {
 }
 
 export const formulas = {
-  // Reads the draft through the caller's tenant handle and the published stack of the same
+  // Reads the draft (`draftStackOf`) and the published stack, both by the id of the caller's
   // tenant; nothing of another tenant is read, whatever ids the input carries.
   check: impl.formulas.check.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
       const t = tenantContext(context);
-      const found = await draftWithLayers(t.db);
+      const found = await draftStackOf(t.db);
       if (!found) throw (errors as unknown as Raise).NOT_FOUND?.();
       const draft: ConfigStack = { layers: found.layers, doc: found.draft.doc };
-      const schema = draftSchemaFor(effectiveConfig(draft), await callerHolder(t));
+      const holder = await callerHolder(t);
+      const all = toSchemaView(effectiveConfig(draft));
+      // Staff's work is checked against the whole draft.
+      if (holder === null) return formulaCheck(all, input);
+      // Kept per version by the loader, so this and the read of `callerHolder` give one object.
+      const published = await loadConfigInput(t.db.tenantId);
+      const policy = draftPolicy(published, all, holder, {
+        builder: t.features.includes(BUILDER_FEATURE),
+        // A version published since the request began could make what the draft had taken from the
+        // published configuration look like something that was never in it.
+        settled: published.version === t.configVersion,
+      });
+      const schema = visibleSchema(all, hiddenFor({ policy: effectivePolicy(policy, all) }));
       return formulaCheck(schema, input);
     }),
   ),

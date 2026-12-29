@@ -1,0 +1,119 @@
+{
+  "id": "text-02",
+  "group": "text",
+  "language": "en",
+  "format": "pdf",
+  "producer": "chromium",
+  "features": [
+    "menu with section headings that are the category",
+    "a value that repeats",
+    "numbers that are no prices"
+  ],
+  "style": {
+    "look": "plain",
+    "size": "10.5pt",
+    "centred": true
+  },
+  "tables": [
+    {
+      "name": "Lunch menu",
+      "columns": {
+        "cat": "Category",
+        "dish": "Dish",
+        "about": "Description",
+        "price": "Price"
+      },
+      "chosen": ["Category", "Dish", "Description", "Price"],
+      "rule": "The section heading is the category. The line under a dish is its description, without the full stop. The charge for large tables and the year are no values."
+    }
+  ],
+  "content": [
+    {
+      "title": "The Tin Kettle"
+    },
+    {
+      "text": "Lunch menu, served from 12 to 3",
+      "align": "center"
+    },
+    {
+      "heading": "{cat>|Starters}"
+    },
+    {
+      "priced": [
+        [
+          "{+dish|Soup of the day}",
+          "{price|6.50}",
+          "{about|Ask us what is in the pot; always with bread and butter}"
+        ],
+        ["{+dish|Smoked mackerel pâté}", "{price|7.50}", "{about|Pickled cucumber, toasted rye}"],
+        [
+          "{+dish|Beetroot and goat’s cheese}",
+          "{price|7.50}",
+          "{about|Roasted beetroot, soft cheese, walnuts, a little honey}"
+        ]
+      ]
+    },
+    {
+      "heading": "{cat>|Mains}"
+    },
+    {
+      "priced": [
+        [
+          "{+dish|Fish pie}",
+          "{price|14.00}",
+          "{about|Cod, smoked haddock and prawns under mashed potato, with buttered peas}"
+        ],
+        [
+          "{+dish|Ham, egg and chips}",
+          "{price|12.50}",
+          "{about|Thick ham from Oakley’s farm, two eggs, chips cut and fried twice in our own kitchen}"
+        ],
+        [
+          "{+dish|Mushroom and barley risotto}",
+          "{price|12.50}",
+          "{about|Chestnut mushrooms, thyme, hard cheese}"
+        ],
+        [
+          "{+dish|Steak sandwich}",
+          "{price|14.00}",
+          "{about|Rump steak, fried onions and mustard in a white loaf}"
+        ],
+        [
+          "{+dish|Kettle salad}",
+          "{price|11.00}",
+          "{about|Leaves, new potatoes, green beans, a soft egg and anchovies; leave out the fish if you like}"
+        ]
+      ]
+    },
+    {
+      "heading": "{cat>|Something sweet}"
+    },
+    {
+      "priced": [
+        ["{+dish|Sticky toffee pudding}", "{price|6.50}", "{about|With custard or cream}"],
+        ["{+dish|Lemon posset}", "{price|6.50}"],
+        [
+          "{+dish|Two scoops of ice cream}",
+          "{price|4.80}",
+          "{about|Vanilla, blackcurrant, brown bread}"
+        ]
+      ]
+    },
+    {
+      "heading": "{cat>|Hot drinks}"
+    },
+    {
+      "priced": [
+        ["{+dish|Pot of tea}", "{price|3.20}"],
+        ["{+dish|Filter coffee}", "{price|3.20}", "{about|One refill on the house}"],
+        ["{+dish|Hot chocolate with cream}", "{price|3.90}"]
+      ]
+    },
+    {
+      "small": [
+        "Allergies? Tell us before you order. Tables of 8 or more pay 10 % for service.",
+        "The Tin Kettle, 41 Weir Street, ZZ3 7TK Marlbridge. Pouring tea since 1987."
+      ]
+    }
+  ]
+}

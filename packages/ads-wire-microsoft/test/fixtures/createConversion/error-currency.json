@@ -1,0 +1,46 @@
+{
+  "operation": "createConversion",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/addconversiongoals?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "ctx": {
+    "currency": "EUR"
+  },
+  "input": {
+    "name": "Won deals",
+    "kind": "won"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "ConversionGoalIds": [null],
+      "PartialErrors": [
+        {
+          "Index": 0,
+          "Code": 5352,
+          "ErrorCode": "GoalCurrencyCodeNotSupported",
+          "Message": "The currency code is not supported for this goal type.",
+          "Details": null,
+          "FieldPath": null,
+          "ForwardCompatibilityMap": null,
+          "Type": "BatchError"
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "5352",
+      "message": "The currency code is not supported for this goal type.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

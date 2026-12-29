@@ -1,6 +1,8 @@
 // The run that measures KAD14: every fixture against the operation it describes. Pure functions:
 // operations, files and `open.json` come in, problems and the KAD14 line go out.
 // A fixture is one JSON file `<operation>/<build|answer|error>[-<case>].json`.
+
+import { isUrl } from '../../src/url.ts';
 import type { WireContext, WireRequest, WireResponse } from '../../src/wire.ts';
 import { defaultContext } from './context.ts';
 
@@ -189,7 +191,7 @@ function readAddress(raw: unknown): Address {
   if (typeof raw !== 'string') throw new Error('no text');
   if (!/^[\x21-\x7e]+$/.test(raw)) throw new Error('holds a character that must be encoded');
   const m = /^(https:\/\/[^/?#]+)(\/[^?#]*)(?:\?([^#]*))?$/.exec(raw);
-  if (!m || !URL.canParse(raw)) throw new Error(`${raw} is no plain https address`);
+  if (!m || !isUrl(raw)) throw new Error(`${raw} is no plain https address`);
   const [, origin = '', path = '', search] = m;
   const parts = search === undefined ? [] : search.split('&');
   if (parts.filter((part) => part === PROOF).length !== 1) {

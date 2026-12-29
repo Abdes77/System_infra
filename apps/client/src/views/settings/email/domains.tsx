@@ -160,10 +160,9 @@ export function DomainsTab() {
     mutationFn: (domain: string) => api.emailDomains.remove({ domain }),
     onSuccess: (_r, domain) => setNotice(t('domains.removed', { domain })),
     onError: setFailure,
-    onSettled: () => {
-      refresh();
-      runtime.invalidateQueries({ queryKey: ['email', 'senders'] });
-    },
+    // Awaited like the other two, so the buttons stay off until the list is read again.
+    onSettled: () =>
+      Promise.all([refresh(), runtime.invalidateQueries({ queryKey: ['email', 'senders'] })]),
   });
   const busy = add.isPending || check.isPending || remove.isPending;
   const data = listing.data;

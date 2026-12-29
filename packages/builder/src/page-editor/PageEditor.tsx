@@ -43,7 +43,8 @@ export const VISUAL_FEATURE = 'editor.visual';
 
 export function PageEditor() {
   const { t, i18n } = useTranslation('builder');
-  const { store, registry, features, pageId, setPageId } = useBuilder();
+  const { store, registry, features, pageId, setPageId, newBlockType, setNewBlockType } =
+    useBuilder();
   const limits = limitsOf(store.state);
   const page = store.pages.find((p) => p.id === pageId);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -194,7 +195,7 @@ export function PageEditor() {
   const nameOf = (n: BlockNode) => t(`pages.block.${n.type}`, { defaultValue: n.type });
 
   return (
-    <div data-slot="page-editor" className="grid gap-4 md:grid-cols-[14rem_1fr]">
+    <div data-slot="page-editor" className="grid gap-4 lg:grid-cols-[14rem_1fr]">
       <nav aria-label={t('pages.list')} data-slot="page-list" className="flex flex-col gap-1">
         <h2 className="m-0 text-base font-medium">{t('pages.list')}</h2>
         {pages.length === 0 ? (
@@ -271,6 +272,8 @@ export function PageEditor() {
                 <h3 className="m-0 text-base font-medium">{t('pages.blocks')}</h3>
                 <AddBlock
                   defs={defs}
+                  type={newBlockType}
+                  onType={setNewBlockType}
                   target={{
                     id: target.id,
                     name: target.id === root.id ? t('pages.root') : nameOf(target),

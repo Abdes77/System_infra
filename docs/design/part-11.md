@@ -33,7 +33,7 @@ markers are swept. Audit months older than 13 are archived to object storage and
 the database, kept 7 years. Deleting a tenant runs in small batches in the background, keeps its
 audit log as retained data and ends with a deletion certificate. A closed account is deleted by
 itself 30 days after closing (staff can extend), with an email to the person responsible for
-payment 7 days before. A tenant export is read from a temporary copy of the database (a Neon
+payment 7 days before; since chain-f-lifecycle-1 only where staff have switched it on (2.12). A tenant export is read from a temporary copy of the database (a Neon
 branch) and written as a file to download.
 
 **S8.** A staff tenant list built for thousands (keyset paging, search, filters). Two more usage
@@ -173,6 +173,12 @@ table, by primary key, and returns how many). The function accepts only a table 
 `tenant` found in the catalog (`relkind` in `r`, `p`), quotes every name with `format('%I')`, and
 sets and restores `app.tenant_id` as `purge_tenant` does. `purge_tenant` stays (frozen §2.5) and
 runs last as a safety net, now on empty tables.
+Past its line (`beginRemoval`, before the tail of the audit log is written) a deletion sets the
+tenant's row of `hosting.tenants` to `read_only` with `tenant_fn.close_tenant_writes(p_tenant_id
+uuid) returns boolean` (`erp_admin` only): no write enters through `hosting.enter` any more. The row
+stays, whether the deletion ends or fails. A move between databases uses the same state (part 30,
+2.21): it refuses a tenant for which `removalBegun` holds and never sets `active` over a `read_only`
+that it did not set.
 
 **2.11 What a deletion keeps (B4).** The owner decided the audit log is kept 7 years after an
 account closes; today's `tenants.delete` deletes it. A deletion therefore writes every audit row
@@ -191,6 +197,22 @@ operation's `not_before` moves) or cancel the operation. A tenant that is no lon
 when the operation starts ends it as `cancelled`. Only status `closed` starts this: non-payment
 never deletes data (`docs/REQUIREMENTS.md` section 9), and T06B's `restricted` and `shut` states
 are not `closed`.
+
+Changed by chain-f-lifecycle-1 (`docs/DECISIONS.md`):
+
+- **A switch.** Nothing of this runs for a tenant without the key `lifecycle.auto_delete`, off
+  everywhere. It is given to no tenant until the question about posted financial documents is
+  connected (after T15D), then to single tenants staff have checked, never to a plan: a customer's
+  invoice is a record of its own type, which 2.11 cannot name, and it goes with the tenant.
+- **Off** pauses a waiting deletion; **on again** replaces it by a new one with a new notice and 7
+  full days, also when both came within an hour.
+- **Nobody told, nothing deleted.** Without a person responsible for payment who has a usable address
+  no automatic deletion is made; staff get an alert once the day has passed.
+- **The clock.** Days are judged on the database's clock. A server clock more than 5 minutes away makes,
+  mails and dates nothing.
+- **The line.** Right before the first removal the deletion locks the tenant's row, asks everything
+  once more and writes a mark in the same transaction. A reopening, a longer retention or the switch
+  counts before that mark and not after it. A deletion belongs to the closing it was asked for.
 
 **2.13 Export from a branch.** Fork: read the live database or a copy. Choice: a Neon branch
 (a copy of the database made in seconds by the host, `docs/plan/STACK.md`) with a read-only
@@ -274,7 +296,8 @@ shown. Alert text comes from the catalog by code with parameters, never from dat
 T11D: `tenant_bad`, `worker_down` (a worker heartbeat was seen in the last 24 hours and none for 5
 minutes), `jobs_failing` (20 or more open failures across the platform), `isolation_defect`,
 `credits_pending`. Later tracks add their rules (T11E: `rollout_paused`; T11F:
-`lifecycle_failed`, `archive_refused`, `partitions_short`, `default_rows`, `deletion_due`).
+`lifecycle_failed`, `archive_refused`, `partitions_short`, `default_rows`, `deletion_due`;
+chain-f-lifecycle-1: `deletion_untold`).
 
 **2.22 The hourly isolation check.** `probeIsolation()` (T11B, in `@erp/db`) reads the catalog of
 every tenant database and probes with live reads: every relation of `tenant`, `tenant_part`,
@@ -685,8 +708,8 @@ part's rows, or the drop's count check refuses; the `log-tables` check keeps tab
 `packages/db`).
 
 **Deletion phases** (`cursor.phase`): `check` (status `closed`, else `cancelled` with
-`not_closed`) → `retain` (2.11) → `objects` (`objectStore()?.removeTenant`, the tenant's
-`exports/` keys) → `purge` (each table of `purge_order`, `purge_tenant_batch(…, 1000)` until 0;
+`not_closed`) → `retain` (2.11) → `objects` (first the last look and its mark, 2.12, "The line"; then
+`objectStore()?.removeTenant`, the tenant's `exports/` keys) → `purge` (each table of `purge_order`, `purge_tenant_batch(…, 1000)` until 0;
 rows counted per table) → `platform` (`deleteTenant(tenantId, beforeCommit)` of today, which T06B
 makes cancel Stripe subscriptions; `beforeCommit` writes the certificate and the staff audit
 row). **Export phases:** `source` (branch or live) → `tables` (catalog order, keyset pages,
@@ -825,7 +848,7 @@ it is changed under its own record line in that step.
   next invoice.
 - **T11F:** the person responsible for payment of a closed workspace gets an email 7 days before
   its data is deleted, and the workspace is deleted 30 days after closing unless staff extended
-  it. Staff exports and deletions run in the background: an export becomes a download link after
+  it. Since chain-f-lifecycle-1 both happen only for a workspace staff switched it on for; for now that is none (2.12). Staff exports and deletions run in the background: an export becomes a download link after
   minutes. Kept small: deletion and archiving work in batches of 1,000 rows, so other workspaces
   do not slow down (KL3).
 

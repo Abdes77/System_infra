@@ -1,0 +1,98 @@
+{
+  "operation": "findByMarker",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/getadsbyadgroupid?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Only the first landing address counts, and the marker as it is written. Equal ads are allowed in one ad group: both are found.",
+  "input": {
+    "cursor": null,
+    "kind": "ad",
+    "parentId": "9000000401",
+    "marker": "AB12CD34EF56"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "Ads": [
+        {
+          "Id": "9000000501",
+          "Type": "ResponsiveSearch",
+          "Status": "Active",
+          "EditorialStatus": "Active",
+          "FinalUrls": ["https://www.example.com/repairs?m=AB12CD34EF56"]
+        },
+        {
+          "Id": "9000000502",
+          "Type": "ResponsiveSearch",
+          "Status": "Active",
+          "EditorialStatus": "Active",
+          "FinalUrls": ["https://www.example.com/repairs?m=ab12cd34ef56"]
+        },
+        {
+          "Id": "9000000503",
+          "Type": "ResponsiveSearch",
+          "Status": "Active",
+          "EditorialStatus": "Active",
+          "FinalUrls": [
+            "https://www.example.com/",
+            "https://www.example.com/repairs?m=AB12CD34EF56"
+          ]
+        },
+        {
+          "Id": "9000000504",
+          "Type": "ResponsiveSearch",
+          "Status": "Active",
+          "EditorialStatus": "Active",
+          "FinalUrls": null
+        },
+        {
+          "Id": "9000000505",
+          "Type": "ResponsiveSearch",
+          "Status": "Paused",
+          "EditorialStatus": "Active",
+          "FinalUrls": ["https://www.example.com/repairs?m=AB12CD34EF56"]
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "ad",
+          "id": "9000000501",
+          "parentId": "9000000401",
+          "name": "",
+          "status": "active",
+          "review": "approved",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://www.example.com/repairs?m=AB12CD34EF56"
+        },
+        {
+          "kind": "ad",
+          "id": "9000000505",
+          "parentId": "9000000401",
+          "name": "",
+          "status": "paused",
+          "review": "approved",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://www.example.com/repairs?m=AB12CD34EF56"
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

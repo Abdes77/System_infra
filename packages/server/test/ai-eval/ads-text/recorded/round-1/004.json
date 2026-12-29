@@ -1,0 +1,66 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Hobbins Appliance Repair",
+        "Refrigerator repair",
+        "Washer and dryer repair",
+        "Oven not heating?",
+        "Dishwasher repair",
+        "Repairs in your home",
+        "Appliance repair in Duluth",
+        "Call Hobbins today"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Refrigerators, washers, dryers, ovens and dishwashers, repaired in your home.",
+        "Diagnostic fee waived with repair. Call and tell us what broke.",
+        "90-day warranty on parts and labor. Serving Duluth, Minnesota."
+      ],
+      "primaryTexts": [],
+      "paths": ["repair", "duluth"],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Fix it or let it go?",
+        "Honest appliance repair",
+        "Is it worth fixing?",
+        "A straight answer",
+        "Fridge running warm?",
+        "Dryer gone quiet?",
+        "Call before you replace it"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Some machines are not worth fixing. If yours is one of them, we say so.",
+        "We look at the machine, tell you what is wrong, and you decide what happens next.",
+        "Not sure about a repair? Diagnostic fee waived with repair."
+      ],
+      "primaryTexts": [],
+      "paths": ["appliances", "repair"],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Washer won't drain?",
+        "Frostmark repair",
+        "Ovella repair",
+        "We come to your kitchen",
+        "Talk to a repair person",
+        "Leaking dishwasher?",
+        "Duluth appliance service",
+        "Call and describe the noise"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Call, describe the problem, and we set up a visit to your home in Duluth.",
+        "No need to haul the washer anywhere. We bring the tools to you.",
+        "Repairs come with a 90-day warranty on parts and labor."
+      ],
+      "primaryTexts": [],
+      "paths": ["home-repair", "call"],
+      "businessName": ""
+    }
+  ]
+}

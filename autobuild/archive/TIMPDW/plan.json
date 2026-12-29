@@ -1,0 +1,767 @@
+{
+  "version": 1,
+  "project": "erp-final-TIMPDW",
+  "branch": "claude/final-build-timpdw",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro97ViAArSpaZ2HRMQeo",
+  "requirements": {
+    "Q40.600": "A stored import line may carry a whole number version of 1 or more; anything else in its place, or a version without an id or in mode create, is invalid_row; the job passes it as expectedVersion; importStart never writes it",
+    "Q40.601": "With a version: update at that version, merged by the store or refused as conflict; id unreadable or deleted is not_found, never a create; the same command id again writes nothing",
+    "Q40.602": "Without a version nothing changes: today's code path, every test of T06C unedited",
+    "Q40.603": "connectors/uses.ts: defineConnectionUse and connectionUses answer kinds and counts above 0 for workflow (published, draft and, by default, open runs), schedule and inbox, no names, ids or texts; the same kind twice fails at start",
+    "Q40.603b": "A catalog test: every tenant table with a column connection_id is registered or an exception (connector_calls, integration_oauth)",
+    "Q40.604": "connections.remove keeps its behaviour and its answer"
+  },
+  "kpis": [
+    {
+      "id": "KLOST",
+      "name": "No lost edit",
+      "target": "500 seeded cases of an edit between decision and write: 0 edits lost, 0 records created from a line with a version",
+      "how": "pnpm test packages/server/test/csv/import-version.test.ts (case IV-10; timpdw-checks.mjs version green reads its KLOST line)",
+      "step": "TIMPDWS02a"
+    },
+    {
+      "id": "K1",
+      "name": "Tenant isolation",
+      "target": "0 leaks, every tenant table, procedure and job covered; not fewer cases than at the start (2,375)",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TIMPDWS04"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %; not fewer cases than at the start (12,974)",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TIMPDWS04"
+    },
+    {
+      "id": "K3",
+      "name": "Speed at volume",
+      "target": "list p95 at most 300 ms, grouped total at most 1,000 ms, with a ready record index; not worse than at the start",
+      "how": "pnpm kpi:k3 --gate, run with nothing beside it",
+      "step": "TIMPDWS04"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "The version on a line"
+    },
+    {
+      "id": "M2",
+      "title": "Who uses a connection"
+    },
+    {
+      "id": "M3",
+      "title": "Independent review, acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TIMPDWS01",
+      "title": "What exists, and its tests first",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The tests are the specification of a change that decides whether a person's edit survives; the gate proves each new case fails by its own assertion, and an opus review reads whether the cases say what the spec says.",
+      "depends_on": [],
+      "covers": [
+        "Q40.600",
+        "Q40.601"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timpdw-checks.mjs untouched",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/timpdw-checks.mjs report TIMPDWS01",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpdw-checks.mjs version red",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "tools",
+        "contracts",
+        "patches",
+        ".github",
+        ".claude",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "autobuild/steps/timpdw-checks.mjs",
+        ".env.example",
+        ".env.test",
+        "packages/ai-evals",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/blocks",
+        "packages/blocks-staff",
+        "packages/builder",
+        "packages/config",
+        "packages/country-packs",
+        "packages/db",
+        "packages/egress",
+        "packages/einvoice",
+        "packages/formula",
+        "packages/i18n",
+        "packages/jobs",
+        "packages/knowledge",
+        "packages/ledger",
+        "packages/money",
+        "packages/permissions",
+        "packages/print",
+        "packages/purchasing",
+        "packages/records",
+        "packages/regions",
+        "packages/runtime",
+        "packages/scheduling",
+        "packages/script-sandbox",
+        "packages/script-sdk",
+        "packages/server-admin",
+        "packages/settings-registry",
+        "packages/stock",
+        "packages/tax",
+        "packages/ui",
+        "packages/workflow",
+        "packages/server/package.json",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/THREAT_MODEL.md",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "packages/server/src",
+        "packages/server/test/limits",
+        "packages/server/test/procedures",
+        "packages/server/test/isolation/limits.test.ts",
+        "packages/server/test/isolation/connectors.test.ts",
+        "packages/server/test/isolation/world.ts",
+        "packages/server/test/isolation-jobs",
+        "packages/server/test/isolation-inputs",
+        "packages/server/test/csv/csv-attachments.test.ts",
+        "packages/server/test/csv/csv-dry-numbered.test.ts",
+        "packages/server/test/csv/csv-import-computed.test.ts",
+        "packages/server/test/csv/csv-multi-reference.test.ts",
+        "packages/server/test/csv/csv-org-unit.test.ts",
+        "packages/server/test/csv/csv-record-index.test.ts",
+        "packages/server/test/csv/csv.test.ts",
+        "docs/ARCHITECTURE.md",
+        "docs/HOWTO.md",
+        "docs/BUILD_REPORT.md"
+      ]
+    },
+    {
+      "id": "TIMPDWS02a",
+      "title": "The version on a line",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Replaces TIMPDWS02, whose finished work is saved and applied again. Few lines, but in the writer of every import and beside lines another track is about to change; the tests of S01 and all of T06C decide, and an opus review reads the path without a version.",
+      "depends_on": [
+        "TIMPDWS01"
+      ],
+      "covers": [
+        "Q40.600",
+        "Q40.601",
+        "Q40.602"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timpdw-checks.mjs untouched",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/timpdw-checks.mjs small",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpdw-checks.mjs report TIMPDWS02a",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpdw-checks.mjs version green",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/csv packages/server/test/limits packages/server/test/procedures/csv-audit.test.ts packages/server/test/procedures/reports.test.ts",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/server/test/limits/import-job.slow.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/isolation/jobs.test.ts packages/server/test/isolation/limits.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "tools",
+        "contracts",
+        "patches",
+        ".github",
+        ".claude",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "autobuild/steps/timpdw-checks.mjs",
+        ".env.example",
+        ".env.test",
+        "packages/ai-evals",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/blocks",
+        "packages/blocks-staff",
+        "packages/builder",
+        "packages/config",
+        "packages/country-packs",
+        "packages/db",
+        "packages/egress",
+        "packages/einvoice",
+        "packages/formula",
+        "packages/i18n",
+        "packages/jobs",
+        "packages/knowledge",
+        "packages/ledger",
+        "packages/money",
+        "packages/permissions",
+        "packages/print",
+        "packages/purchasing",
+        "packages/records",
+        "packages/regions",
+        "packages/runtime",
+        "packages/scheduling",
+        "packages/script-sandbox",
+        "packages/script-sdk",
+        "packages/server-admin",
+        "packages/settings-registry",
+        "packages/stock",
+        "packages/tax",
+        "packages/ui",
+        "packages/workflow",
+        "packages/server/package.json",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/THREAT_MODEL.md",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "packages/server/src/procedures/csv.ts",
+        "packages/server/src/procedures/connections.ts",
+        "packages/server/test/limits",
+        "packages/server/test/procedures",
+        "packages/server/test/isolation/limits.test.ts",
+        "packages/server/test/isolation/connectors.test.ts",
+        "packages/server/test/isolation/world.ts",
+        "packages/server/test/isolation-jobs",
+        "packages/server/test/isolation-inputs",
+        "packages/server/test/csv/csv-attachments.test.ts",
+        "packages/server/test/csv/csv-dry-numbered.test.ts",
+        "packages/server/test/csv/csv-import-computed.test.ts",
+        "packages/server/test/csv/csv-multi-reference.test.ts",
+        "packages/server/test/csv/csv-org-unit.test.ts",
+        "packages/server/test/csv/csv-record-index.test.ts",
+        "packages/server/test/csv/csv.test.ts",
+        "packages/server/test/csv/import-version.test.ts",
+        "packages/server/test/isolation/import-version.test.ts",
+        "packages/server/src/connectors",
+        "docs/ARCHITECTURE.md",
+        "docs/HOWTO.md",
+        "docs/BUILD_REPORT.md"
+      ]
+    },
+    {
+      "id": "TIMPDWS03",
+      "title": "Who uses a connection",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "One new module fully described by the brief with every case named; an opus review at high reads the counting, the tenant boundary and what the answer tells.",
+      "depends_on": [
+        "TIMPDWS02a"
+      ],
+      "covers": [
+        "Q40.603",
+        "Q40.603b",
+        "Q40.604"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timpdw-checks.mjs untouched",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/timpdw-checks.mjs report TIMPDWS03",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpdw-checks.mjs uses",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/server/test/connectors packages/server/test/procedures/connections.test.ts",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "tools",
+        "contracts",
+        "patches",
+        ".github",
+        ".claude",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "autobuild/steps/timpdw-checks.mjs",
+        ".env.example",
+        ".env.test",
+        "packages/ai-evals",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/blocks",
+        "packages/blocks-staff",
+        "packages/builder",
+        "packages/config",
+        "packages/country-packs",
+        "packages/db",
+        "packages/egress",
+        "packages/einvoice",
+        "packages/formula",
+        "packages/i18n",
+        "packages/jobs",
+        "packages/knowledge",
+        "packages/ledger",
+        "packages/money",
+        "packages/permissions",
+        "packages/print",
+        "packages/purchasing",
+        "packages/records",
+        "packages/regions",
+        "packages/runtime",
+        "packages/scheduling",
+        "packages/script-sandbox",
+        "packages/script-sdk",
+        "packages/server-admin",
+        "packages/settings-registry",
+        "packages/stock",
+        "packages/tax",
+        "packages/ui",
+        "packages/workflow",
+        "packages/server/package.json",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/THREAT_MODEL.md",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "packages/server/src/procedures/csv.ts",
+        "packages/server/src/procedures/connections.ts",
+        "packages/server/src/jobs/records-import.ts",
+        "packages/server/src/procedures/csv-import.ts",
+        "packages/server/test/limits",
+        "packages/server/test/procedures",
+        "packages/server/test/isolation/limits.test.ts",
+        "packages/server/test/isolation/connectors.test.ts",
+        "packages/server/test/isolation/world.ts",
+        "packages/server/test/isolation-jobs",
+        "packages/server/test/isolation-inputs",
+        "packages/server/test/csv/csv-attachments.test.ts",
+        "packages/server/test/csv/csv-dry-numbered.test.ts",
+        "packages/server/test/csv/csv-import-computed.test.ts",
+        "packages/server/test/csv/csv-multi-reference.test.ts",
+        "packages/server/test/csv/csv-org-unit.test.ts",
+        "packages/server/test/csv/csv-record-index.test.ts",
+        "packages/server/test/csv/csv.test.ts",
+        "packages/server/test/csv/import-version.test.ts",
+        "packages/server/test/isolation/import-version.test.ts",
+        "docs/ARCHITECTURE.md",
+        "docs/HOWTO.md",
+        "docs/BUILD_REPORT.md"
+      ]
+    },
+    {
+      "id": "TIMPDWS04",
+      "title": "Harden: independent review",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "The review docs/REQUIREMENTS.md section 12 asks for, by an agent that did not see the work; opus at high in place of Fable (owed line in FABLE_OWED.md), its own repairs read once more by a second opus.",
+      "depends_on": [
+        "TIMPDWS02a",
+        "TIMPDWS03"
+      ],
+      "covers": [
+        "Q40.600",
+        "Q40.601",
+        "Q40.602",
+        "Q40.603",
+        "Q40.603b",
+        "Q40.604"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timpdw-checks.mjs untouched",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/timpdw-checks.mjs small",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpdw-checks.mjs report TIMPDWS04",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpdw-checks.mjs version green",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/timpdw-checks.mjs uses kept",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/server/test/csv packages/server/test/connectors packages/server/test/limits",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "K3_STEP=TIMPDWS04 pnpm kpi:k3 --gate && node tools/kpi/k3-ready.mjs",
+          "timeout_s": 5400
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "tools",
+        "contracts",
+        "patches",
+        ".github",
+        ".claude",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "autobuild/steps/timpdw-checks.mjs",
+        ".env.example",
+        ".env.test",
+        "packages/ai-evals",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/blocks",
+        "packages/blocks-staff",
+        "packages/builder",
+        "packages/config",
+        "packages/country-packs",
+        "packages/db",
+        "packages/egress",
+        "packages/einvoice",
+        "packages/formula",
+        "packages/i18n",
+        "packages/jobs",
+        "packages/knowledge",
+        "packages/ledger",
+        "packages/money",
+        "packages/permissions",
+        "packages/print",
+        "packages/purchasing",
+        "packages/records",
+        "packages/regions",
+        "packages/runtime",
+        "packages/scheduling",
+        "packages/script-sandbox",
+        "packages/script-sdk",
+        "packages/server-admin",
+        "packages/settings-registry",
+        "packages/stock",
+        "packages/tax",
+        "packages/ui",
+        "packages/workflow",
+        "packages/server/package.json",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/THREAT_MODEL.md",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "packages/server/src/procedures/csv.ts",
+        "packages/server/src/procedures/connections.ts",
+        "packages/server/test/limits",
+        "packages/server/test/procedures",
+        "packages/server/test/isolation/limits.test.ts",
+        "packages/server/test/isolation/connectors.test.ts",
+        "packages/server/test/isolation/world.ts",
+        "packages/server/test/isolation-jobs",
+        "packages/server/test/isolation-inputs",
+        "packages/server/test/csv/csv-attachments.test.ts",
+        "packages/server/test/csv/csv-dry-numbered.test.ts",
+        "packages/server/test/csv/csv-import-computed.test.ts",
+        "packages/server/test/csv/csv-multi-reference.test.ts",
+        "packages/server/test/csv/csv-org-unit.test.ts",
+        "packages/server/test/csv/csv-record-index.test.ts",
+        "packages/server/test/csv/csv.test.ts",
+        "docs/ARCHITECTURE.md",
+        "docs/HOWTO.md",
+        "docs/BUILD_REPORT.md"
+      ]
+    },
+    {
+      "id": "TIMPDWS05",
+      "title": "Acceptance and documents",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs the acceptance commands and writes short sections whose content the brief names; the gate pins results and headings, an opus review at medium compares the text with the code.",
+      "depends_on": [
+        "TIMPDWS04"
+      ],
+      "covers": [
+        "Q40.600",
+        "Q40.601",
+        "Q40.602",
+        "Q40.603",
+        "Q40.603b",
+        "Q40.604"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timpdw-checks.mjs untouched",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/timpdw-checks.mjs report TIMPDWS05",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpdw-checks.mjs accepted",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpdw-checks.mjs docs",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpdw-checks.mjs version green",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K3",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/checks/findings.mjs --report",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "if [ \"$(git rev-parse --is-shallow-repository)\" = true ]; then git fetch --unshallow origin; fi; node tools/checks/frozen.mjs --reviewed",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "skip_verify": true,
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        "tools",
+        "contracts",
+        "patches",
+        ".github",
+        ".claude",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "autobuild/steps/timpdw-checks.mjs",
+        ".env.example",
+        ".env.test",
+        "packages/ai-evals",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/blocks",
+        "packages/blocks-staff",
+        "packages/builder",
+        "packages/config",
+        "packages/country-packs",
+        "packages/db",
+        "packages/egress",
+        "packages/einvoice",
+        "packages/formula",
+        "packages/i18n",
+        "packages/jobs",
+        "packages/knowledge",
+        "packages/ledger",
+        "packages/money",
+        "packages/permissions",
+        "packages/print",
+        "packages/purchasing",
+        "packages/records",
+        "packages/regions",
+        "packages/runtime",
+        "packages/scheduling",
+        "packages/script-sandbox",
+        "packages/script-sdk",
+        "packages/server-admin",
+        "packages/settings-registry",
+        "packages/stock",
+        "packages/tax",
+        "packages/ui",
+        "packages/workflow",
+        "packages/server/package.json",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/THREAT_MODEL.md",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "packages/server"
+      ]
+    }
+  ]
+}

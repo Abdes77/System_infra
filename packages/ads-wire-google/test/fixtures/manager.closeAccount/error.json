@@ -1,0 +1,36 @@
+{
+  "page": "https://support.google.com/google-ads/answer/2424604",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The refusal, although the read failed. Closing is work of a person in Google's web interface. The body is invented.",
+  "context": {
+    "accountId": "9876543210",
+    "managerId": null
+  },
+  "input": {
+    "accountId": "1234567890"
+  },
+  "status": 503,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00280"
+  },
+  "body": {
+    "error": {
+      "code": 503,
+      "message": "The service is currently unavailable.",
+      "status": "UNAVAILABLE"
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "not_supported",
+      "message": "Google lets nobody close an account through its API.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

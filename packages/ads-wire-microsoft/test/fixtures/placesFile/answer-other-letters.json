@@ -1,0 +1,30 @@
+{
+  "operation": "placesFile",
+  "page": "https://learn.microsoft.com/en-us/advertising/guides/geographical-location-codes?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The page: UTF-8. The file has no column for the country. It is read from the last part of the English name, which the page advises against (Open: places file).",
+  "input": {
+    "url": "https://example0001.blob.core.windows.net/geo/en.csv.gz?sig=example",
+    "country": null,
+    "text": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/x-gzip"
+    },
+    "base64": "H4sIAAAAAAAAA/PJT04syczPU/BM0XHKzEtXcMksLshJrFTwS8xN1YHLhlQWpOoEpQJlklOLdYJLEktKi3UcU8Lzi1KKFZDM4LI0AAFDI53gw4vzFQISS3Pya5yKEqsyc3ScM0sqdXQck0syy1J1DCHKuABjsU7+gAAAAA=="
+  },
+  "result": {
+    "ok": true,
+    "value": [
+      {
+        "id": "90000012",
+        "label": "São Paulo, Brazil",
+        "kind": "City",
+        "country": "BR"
+      }
+    ]
+  }
+}

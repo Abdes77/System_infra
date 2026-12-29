@@ -1,0 +1,68 @@
+{
+  "page": "https://datamanager.googleapis.com/$discovery/rest?version=v1",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The first result was refused before sending, the second was sent. Code, field and message are the wire's own.",
+  "context": {},
+  "input": {
+    "conversionId": "888",
+    "results": [
+      {
+        "key": "result-0001",
+        "kind": "qualified",
+        "at": "2026-12-20T09:30:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {
+          "gclid": "ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+          "gbraid": "ExampleGbraid0001"
+        },
+        "platformLeadId": null,
+        "email": "jane@example.com",
+        "phone": null,
+        "consent": "unknown"
+      },
+      {
+        "key": "result-0002",
+        "kind": "qualified",
+        "at": "2026-12-20T09:30:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {
+          "gclid": "ExampleGclid-result-0002"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "unknown"
+      }
+    ]
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8"
+  },
+  "body": {
+    "requestId": "t-00000000-0000-4000-8000-000000000011"
+  },
+  "answer": {
+    "ok": true,
+    "value": [
+      {
+        "key": "result-0001",
+        "error": {
+          "class": "invalid",
+          "code": "click_id_too_long",
+          "message": "A click id has at most 200 characters.",
+          "retryAfterMs": null,
+          "field": "clickIds.gclid",
+          "outcome": "not_applied"
+        }
+      },
+      {
+        "key": "result-0002",
+        "error": null
+      }
+    ]
+  }
+}

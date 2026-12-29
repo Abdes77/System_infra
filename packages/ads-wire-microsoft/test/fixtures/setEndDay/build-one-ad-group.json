@@ -1,0 +1,37 @@
+{
+  "operation": "setEndDay",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/updateadgroups?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "input": {
+    "campaignId": "9000000301",
+    "adGroupIds": ["9000000401"],
+    "endDay": "2027-02-28"
+  },
+  "request": {
+    "method": "PUT",
+    "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/AdGroups",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "DeveloperToken": "{{secret:developerToken}}",
+      "Content-Type": "application/json",
+      "CustomerId": "9000000201",
+      "CustomerAccountId": "9000000101"
+    },
+    "json": {
+      "CampaignId": "9000000301",
+      "AdGroups": [
+        {
+          "Id": "9000000401",
+          "EndDate": {
+            "Day": 28,
+            "Month": 2,
+            "Year": 2027
+          }
+        }
+      ]
+    },
+    "secrets": ["oauthAccessToken", "developerToken"]
+  },
+  "account": "9000000101"
+}

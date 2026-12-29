@@ -1,0 +1,1537 @@
+{
+  "about": "What splitLeast, tenantsOnNew, armOfTenant, stageMost, burstLeast, harm and harmOfTenants answer (Q44.106 to Q44.110). A case with near compares numbers by distance.",
+  "cases": [
+    {
+      "id": "number-001",
+      "clause": "Q44.108, table of design 5.4",
+      "say": "Share 0.05, 0 old failures: the table says 3. 0.05 to the third is 0.000125; two would be 0.0025, and the least is three in any case.",
+      "in": { "fn": "splitLeast", "args": { "share": 0.05, "index": 0 } },
+      "out": 3
+    },
+    {
+      "id": "number-002",
+      "clause": "Q44.108, table of design 5.4",
+      "say": "Share 0.05, 1 old failures: the table says 3. A fixed point of the spec.",
+      "in": { "fn": "splitLeast", "args": { "share": 0.05, "index": 1 } },
+      "out": 3
+    },
+    {
+      "id": "number-003",
+      "clause": "Q44.108, table of design 5.4",
+      "say": "Share 0.05, 5 old failures: the table says 4. A fixed point of the spec.",
+      "in": { "fn": "splitLeast", "args": { "share": 0.05, "index": 5 } },
+      "out": 4
+    },
+    {
+      "id": "number-004",
+      "clause": "Q44.108, table of design 5.4",
+      "say": "Share 0.05, 20 old failures: the table says 7. A fixed point of the spec.",
+      "in": { "fn": "splitLeast", "args": { "share": 0.05, "index": 20 } },
+      "out": 7
+    },
+    {
+      "id": "number-005",
+      "clause": "Q44.108, table of design 5.4",
+      "say": "Share 0.15, 0 old failures: the table says 4. 0.15 to the fourth is 0.00051, to the third 0.0034.",
+      "in": { "fn": "splitLeast", "args": { "share": 0.15, "index": 0 } },
+      "out": 4
+    },
+    {
+      "id": "number-006",
+      "clause": "Q44.108, table of design 5.4",
+      "say": "Share 0.15, 1 old failures: the table says 5. Five of six: 6 * 0.15^5 * 0.85 + 0.15^6 = 0.00040; four of five: 5 * 0.15^4 * 0.85 + 0.15^5 = 0.0022.",
+      "in": { "fn": "splitLeast", "args": { "share": 0.15, "index": 1 } },
+      "out": 5
+    },
+    {
+      "id": "number-007",
+      "clause": "Q44.108, table of design 5.4",
+      "say": "Share 0.15, 5 old failures: the table says 7. A fixed point of the spec.",
+      "in": { "fn": "splitLeast", "args": { "share": 0.15, "index": 5 } },
+      "out": 7
+    },
+    {
+      "id": "number-008",
+      "clause": "Q44.108, table of design 5.4",
+      "say": "Share 0.15, 20 old failures: the table says 13. A fixed point of the spec.",
+      "in": { "fn": "splitLeast", "args": { "share": 0.15, "index": 20 } },
+      "out": 13
+    },
+    {
+      "id": "number-009",
+      "clause": "Q44.108, table of design 5.4",
+      "say": "Share 0.5, 0 old failures: the table says 10. 0.5 to the tenth is 1 / 1,024 = 0.00098, to the ninth 1 / 512 = 0.00195.",
+      "in": { "fn": "splitLeast", "args": { "share": 0.5, "index": 0 } },
+      "out": 10
+    },
+    {
+      "id": "number-010",
+      "clause": "Q44.108, table of design 5.4",
+      "say": "Share 0.5, 1 old failures: the table says 13. Thirteen of fourteen: (14 + 1) / 16,384 = 0.00092; twelve of thirteen: (13 + 1) / 8,192 = 0.0017.",
+      "in": { "fn": "splitLeast", "args": { "share": 0.5, "index": 1 } },
+      "out": 13
+    },
+    {
+      "id": "number-011",
+      "clause": "Q44.108, table of design 5.4",
+      "say": "Share 0.5, 5 old failures: the table says 22. A fixed point of the spec.",
+      "in": { "fn": "splitLeast", "args": { "share": 0.5, "index": 5 } },
+      "out": 22
+    },
+    {
+      "id": "number-012",
+      "clause": "Q44.108, table of design 5.4",
+      "say": "Share 0.5, 20 old failures: the table says 46. A fixed point of the spec.",
+      "in": { "fn": "splitLeast", "args": { "share": 0.5, "index": 20 } },
+      "out": 46
+    },
+    {
+      "id": "number-013",
+      "clause": "Q44.108, table of design 5.4",
+      "say": "Share 0.9, 0 old failures: the table says 66. 0.9 to the 66th is 0.00095, to the 65th 0.00106.",
+      "in": { "fn": "splitLeast", "args": { "share": 0.9, "index": 0 } },
+      "out": 66
+    },
+    {
+      "id": "number-014",
+      "clause": "Q44.108, table of design 5.4",
+      "say": "Share 0.9, 1 old failures: the table says 88. A fixed point of the spec.",
+      "in": { "fn": "splitLeast", "args": { "share": 0.9, "index": 1 } },
+      "out": 88
+    },
+    {
+      "id": "number-015",
+      "clause": "Q44.108, table of design 5.4",
+      "say": "Share 0.9, 5 old failures: the table says 154. A fixed point of the spec.",
+      "in": { "fn": "splitLeast", "args": { "share": 0.9, "index": 5 } },
+      "out": 154
+    },
+    {
+      "id": "number-016",
+      "clause": "Q44.108, table of design 5.4",
+      "say": "Share 0.9, 20 old failures: the table says 352. A fixed point of the spec.",
+      "in": { "fn": "splitLeast", "args": { "share": 0.9, "index": 20 } },
+      "out": 352
+    },
+    {
+      "id": "number-017",
+      "clause": "Q44.108",
+      "say": "A share of 0 is no draw: nothing could fall on the new version.",
+      "in": { "fn": "splitLeast", "args": { "share": 0, "index": 0 } },
+      "out": "throws"
+    },
+    {
+      "id": "number-018",
+      "clause": "Q44.108",
+      "say": "A share of 1 is no draw: there is no old version.",
+      "in": { "fn": "splitLeast", "args": { "share": 1, "index": 0 } },
+      "out": "throws"
+    },
+    {
+      "id": "number-019",
+      "clause": "Q44.107, plan P16",
+      "say": "Stage 1: the first five, whatever their number.",
+      "in": { "fn": "tenantsOnNew", "args": { "stage": 1, "total": 134 } },
+      "out": 5
+    },
+    {
+      "id": "number-020",
+      "clause": "Q44.107, plan P16",
+      "say": "Stage 1 with 5,000 tenants: five too.",
+      "in": { "fn": "tenantsOnNew", "args": { "stage": 1, "total": 5000 } },
+      "out": 5
+    },
+    {
+      "id": "number-021",
+      "clause": "Q44.107, plan P16",
+      "say": "There are only three: never more than there are.",
+      "in": { "fn": "tenantsOnNew", "args": { "stage": 1, "total": 3 } },
+      "out": 3
+    },
+    {
+      "id": "number-022",
+      "clause": "Q44.107, plan P16",
+      "say": "15 % of 134 are 20.1, rounded up.",
+      "in": { "fn": "tenantsOnNew", "args": { "stage": 2, "total": 134 } },
+      "out": 21
+    },
+    {
+      "id": "number-023",
+      "clause": "Q44.107, plan P16",
+      "say": "15 % of 133 are 19.95, rounded up.",
+      "in": { "fn": "tenantsOnNew", "args": { "stage": 2, "total": 133 } },
+      "out": 20
+    },
+    {
+      "id": "number-024",
+      "clause": "Q44.107, plan P16",
+      "say": "15 % of 140 are exactly 21; a computer that takes 0.15 * 140 gets a little more and says 22.",
+      "in": { "fn": "tenantsOnNew", "args": { "stage": 2, "total": 140 } },
+      "out": 21
+    },
+    {
+      "id": "number-025",
+      "clause": "Q44.107, plan P16",
+      "say": "15 % of 200 are exactly 30.",
+      "in": { "fn": "tenantsOnNew", "args": { "stage": 2, "total": 200 } },
+      "out": 30
+    },
+    {
+      "id": "number-026",
+      "clause": "Q44.107, plan P16",
+      "say": "Half of 134.",
+      "in": { "fn": "tenantsOnNew", "args": { "stage": 3, "total": 134 } },
+      "out": 67
+    },
+    {
+      "id": "number-027",
+      "clause": "Q44.107, plan P16",
+      "say": "Half of 135 is 67.5; an odd number is rounded down.",
+      "in": { "fn": "tenantsOnNew", "args": { "stage": 3, "total": 135 } },
+      "out": 67
+    },
+    {
+      "id": "number-028",
+      "clause": "Q44.107, plan P16",
+      "say": "10 % of 134 are 14, fewer than 20: all but 20.",
+      "in": { "fn": "tenantsOnNew", "args": { "stage": 4, "total": 134 } },
+      "out": 114
+    },
+    {
+      "id": "number-029",
+      "clause": "Q44.107, plan P16",
+      "say": "10 % of 200 are 20: all but 20.",
+      "in": { "fn": "tenantsOnNew", "args": { "stage": 4, "total": 200 } },
+      "out": 180
+    },
+    {
+      "id": "number-030",
+      "clause": "Q44.107, plan P16",
+      "say": "10 % of 201 are 20.1, rounded up 21: all but 21.",
+      "in": { "fn": "tenantsOnNew", "args": { "stage": 4, "total": 201 } },
+      "out": 180
+    },
+    {
+      "id": "number-031",
+      "clause": "Q44.107, plan P16",
+      "say": "10 % of 1,000 are 100: all but 100.",
+      "in": { "fn": "tenantsOnNew", "args": { "stage": 4, "total": 1000 } },
+      "out": 900
+    },
+    {
+      "id": "number-032",
+      "clause": "Q44.107, plan P16",
+      "say": "All but 20 of 15 would be less than none: 0.",
+      "in": { "fn": "tenantsOnNew", "args": { "stage": 4, "total": 15 } },
+      "out": 0
+    },
+    {
+      "id": "number-033",
+      "clause": "Q44.107 the arm",
+      "say": "Places count from 0, and tenant number one has it.",
+      "in": { "fn": "armOfTenant", "args": { "place": 0, "stage": 1, "tenants": 134 } },
+      "out": "new"
+    },
+    {
+      "id": "number-034",
+      "clause": "Q44.107 the arm",
+      "say": "Place 4 is the fifth and last on the new version in stage 1.",
+      "in": { "fn": "armOfTenant", "args": { "place": 4, "stage": 1, "tenants": 134 } },
+      "out": "new"
+    },
+    {
+      "id": "number-035",
+      "clause": "Q44.107 the arm",
+      "say": "Place 5 is the first on the old version in stage 1.",
+      "in": { "fn": "armOfTenant", "args": { "place": 5, "stage": 1, "tenants": 134 } },
+      "out": "old"
+    },
+    {
+      "id": "number-036",
+      "clause": "Q44.107 the arm",
+      "say": "The same tenant moves to the new version in stage 2.",
+      "in": { "fn": "armOfTenant", "args": { "place": 5, "stage": 2, "tenants": 134 } },
+      "out": "new"
+    },
+    {
+      "id": "number-037",
+      "clause": "Q44.107 the arm",
+      "say": "21 tenants are on the new version, places 0 to 20.",
+      "in": { "fn": "armOfTenant", "args": { "place": 20, "stage": 2, "tenants": 134 } },
+      "out": "new"
+    },
+    {
+      "id": "number-038",
+      "clause": "Q44.107 the arm",
+      "say": "Place 21 is the first on the old version in stage 2.",
+      "in": { "fn": "armOfTenant", "args": { "place": 21, "stage": 2, "tenants": 134 } },
+      "out": "old"
+    },
+    {
+      "id": "number-039",
+      "clause": "Q44.107 the arm",
+      "say": "67 tenants are on the new version, places 0 to 66.",
+      "in": { "fn": "armOfTenant", "args": { "place": 66, "stage": 3, "tenants": 134 } },
+      "out": "new"
+    },
+    {
+      "id": "number-040",
+      "clause": "Q44.107 the arm",
+      "say": "Place 67 is the first on the old version in stage 3.",
+      "in": { "fn": "armOfTenant", "args": { "place": 67, "stage": 3, "tenants": 134 } },
+      "out": "old"
+    },
+    {
+      "id": "number-041",
+      "clause": "Q44.107 the arm",
+      "say": "114 tenants are on the new version, places 0 to 113.",
+      "in": { "fn": "armOfTenant", "args": { "place": 113, "stage": 4, "tenants": 134 } },
+      "out": "new"
+    },
+    {
+      "id": "number-042",
+      "clause": "Q44.107 the arm",
+      "say": "Place 114 is the first of the last 20.",
+      "in": { "fn": "armOfTenant", "args": { "place": 114, "stage": 4, "tenants": 134 } },
+      "out": "old"
+    },
+    {
+      "id": "number-043",
+      "clause": "Q44.110 stageMost, 5.5 table row 1",
+      "say": "36 / 0.5 = 72.",
+      "in": {
+        "fn": "stageMost",
+        "args": {
+          "early": {
+            "key": "early",
+            "type": "share",
+            "better": "more",
+            "after": 48,
+            "early": true
+          },
+          "before": { "mean": 0.5, "notZero": 0.5 }
+        }
+      },
+      "out": 72
+    },
+    {
+      "id": "number-044",
+      "clause": "Q44.110 stageMost, 5.5 table row 1",
+      "say": "36 / 0.2 = 180.",
+      "in": {
+        "fn": "stageMost",
+        "args": {
+          "early": {
+            "key": "early",
+            "type": "share",
+            "better": "more",
+            "after": 48,
+            "early": true
+          },
+          "before": { "mean": 0.2, "notZero": 0.2 }
+        }
+      },
+      "out": 180
+    },
+    {
+      "id": "number-045",
+      "clause": "Q44.110 stageMost, 5.5 table row 1",
+      "say": "The rarer outcome of 80 % is 20 %: 180, and not 181 by what a computer makes of 1 - 0.8.",
+      "in": {
+        "fn": "stageMost",
+        "args": {
+          "early": {
+            "key": "early",
+            "type": "share",
+            "better": "more",
+            "after": 48,
+            "early": true
+          },
+          "before": { "mean": 0.8, "notZero": 0.8 }
+        }
+      },
+      "out": 180
+    },
+    {
+      "id": "number-046",
+      "clause": "Q44.110 stageMost, 5.5 table row 1",
+      "say": "36 / 0.35 = 102.86, rounded up.",
+      "in": {
+        "fn": "stageMost",
+        "args": {
+          "early": {
+            "key": "early",
+            "type": "share",
+            "better": "more",
+            "after": 48,
+            "early": true
+          },
+          "before": { "mean": 0.35, "notZero": 0.35 }
+        }
+      },
+      "out": 103
+    },
+    {
+      "id": "number-047",
+      "clause": "Q44.110 stageMost, 5.5 table row 1",
+      "say": "36 / 0.1 = 360, the most that is allowed.",
+      "in": {
+        "fn": "stageMost",
+        "args": {
+          "early": {
+            "key": "early",
+            "type": "share",
+            "better": "more",
+            "after": 48,
+            "early": true
+          },
+          "before": { "mean": 0.1, "notZero": 0.1 }
+        }
+      },
+      "out": 360
+    },
+    {
+      "id": "number-048",
+      "clause": "Q44.110 stageMost, 5.5 table row 1",
+      "say": "The rarer outcome of 90 % is 10 %: 360.",
+      "in": {
+        "fn": "stageMost",
+        "args": {
+          "early": {
+            "key": "early",
+            "type": "share",
+            "better": "more",
+            "after": 48,
+            "early": true
+          },
+          "before": { "mean": 0.9, "notZero": 0.9 }
+        }
+      },
+      "out": 360
+    },
+    {
+      "id": "number-049",
+      "clause": "Q44.110 stageMost, 5.5 table row 1",
+      "say": "36 / 0.09 = 400, above 360: no trial begins.",
+      "in": {
+        "fn": "stageMost",
+        "args": {
+          "early": {
+            "key": "early",
+            "type": "share",
+            "better": "more",
+            "after": 48,
+            "early": true
+          },
+          "before": { "mean": 0.09, "notZero": 0.09 }
+        }
+      },
+      "out": null
+    },
+    {
+      "id": "number-050",
+      "clause": "Q44.110 stageMost, 5.5 table row 1",
+      "say": "Without a single yes before, no number of units is enough.",
+      "in": {
+        "fn": "stageMost",
+        "args": {
+          "early": {
+            "key": "early",
+            "type": "share",
+            "better": "more",
+            "after": 48,
+            "early": true
+          },
+          "before": { "mean": 0, "notZero": 0 }
+        }
+      },
+      "out": null
+    },
+    {
+      "id": "number-051",
+      "clause": "Q44.110 stageMost, 5.5 table row 1",
+      "say": "Without a single no before, no number of units is enough.",
+      "in": {
+        "fn": "stageMost",
+        "args": {
+          "early": {
+            "key": "early",
+            "type": "share",
+            "better": "more",
+            "after": 48,
+            "early": true
+          },
+          "before": { "mean": 1, "notZero": 1 }
+        }
+      },
+      "out": null
+    },
+    {
+      "id": "number-052",
+      "clause": "Q44.110 stageMost, 5.5 table row 1",
+      "say": "36 / 1 = 36, and the least is 60.",
+      "in": {
+        "fn": "stageMost",
+        "args": {
+          "early": {
+            "key": "early",
+            "type": "ratio",
+            "better": "more",
+            "after": 48,
+            "early": true
+          },
+          "before": { "mean": 1, "notZero": 1 }
+        }
+      },
+      "out": 60
+    },
+    {
+      "id": "number-053",
+      "clause": "Q44.110 stageMost, 5.5 table row 1",
+      "say": "36 / 0.6 = 60, exactly the least.",
+      "in": {
+        "fn": "stageMost",
+        "args": {
+          "early": {
+            "key": "early",
+            "type": "ratio",
+            "better": "more",
+            "after": 48,
+            "early": true
+          },
+          "before": { "mean": 1, "notZero": 0.6 }
+        }
+      },
+      "out": 60
+    },
+    {
+      "id": "number-054",
+      "clause": "Q44.110 stageMost, 5.5 table row 1",
+      "say": "36 / 0.5 = 72; for a ratio the part that is not zero counts, not the mean.",
+      "in": {
+        "fn": "stageMost",
+        "args": {
+          "early": {
+            "key": "early",
+            "type": "ratio",
+            "better": "more",
+            "after": 48,
+            "early": true
+          },
+          "before": { "mean": 1, "notZero": 0.5 }
+        }
+      },
+      "out": 72
+    },
+    {
+      "id": "number-055",
+      "clause": "Q44.110 stageMost, 5.5 table row 1",
+      "say": "36 / 0.4 = 90; a mean of 0.05 does not matter.",
+      "in": {
+        "fn": "stageMost",
+        "args": {
+          "early": {
+            "key": "early",
+            "type": "ratio",
+            "better": "more",
+            "after": 48,
+            "early": true
+          },
+          "before": { "mean": 0.05, "notZero": 0.4 }
+        }
+      },
+      "out": 90
+    },
+    {
+      "id": "number-056",
+      "clause": "Q44.110 stageMost, 5.5 table row 1",
+      "say": "36 / 0.1 = 360.",
+      "in": {
+        "fn": "stageMost",
+        "args": {
+          "early": {
+            "key": "early",
+            "type": "ratio",
+            "better": "more",
+            "after": 48,
+            "early": true
+          },
+          "before": { "mean": 1, "notZero": 0.1 }
+        }
+      },
+      "out": 360
+    },
+    {
+      "id": "number-057",
+      "clause": "Q44.110 stageMost, 5.5 table row 1",
+      "say": "36 / 0.09 = 400, above 360.",
+      "in": {
+        "fn": "stageMost",
+        "args": {
+          "early": {
+            "key": "early",
+            "type": "ratio",
+            "better": "more",
+            "after": 48,
+            "early": true
+          },
+          "before": { "mean": 1, "notZero": 0.09 }
+        }
+      },
+      "out": null
+    },
+    {
+      "id": "number-058",
+      "clause": "Q44.110 stageMost, 5.5 table row 1",
+      "say": "All ratios were zero.",
+      "in": {
+        "fn": "stageMost",
+        "args": {
+          "early": {
+            "key": "early",
+            "type": "ratio",
+            "better": "more",
+            "after": 48,
+            "early": true
+          },
+          "before": { "mean": 1, "notZero": 0 }
+        }
+      },
+      "out": null
+    },
+    {
+      "id": "number-059",
+      "clause": "Q44.110 stageMost, 5.5 table row 1",
+      "say": "A grade: at most 360 units; the caller closes the draw earlier, at 60 pairs.",
+      "in": {
+        "fn": "stageMost",
+        "args": {
+          "early": {
+            "key": "early",
+            "type": "grade",
+            "better": "more",
+            "after": 48,
+            "early": true
+          },
+          "before": { "mean": 4, "notZero": 1 }
+        }
+      },
+      "out": 360
+    },
+    {
+      "id": "number-060",
+      "clause": "Q44.109 burstLeast, 5.4 worst 10 minutes",
+      "say": "Never a failure in 7 days: the least is 10.",
+      "in": { "fn": "burstLeast", "args": { "highest": 0, "daysOfHistory": 7, "yesterday": null } },
+      "out": 10
+    },
+    {
+      "id": "number-061",
+      "clause": "Q44.109 burstLeast, 5.4 worst 10 minutes",
+      "say": "3 * 3 = 9, below 10.",
+      "in": { "fn": "burstLeast", "args": { "highest": 3, "daysOfHistory": 7, "yesterday": null } },
+      "out": 10
+    },
+    {
+      "id": "number-062",
+      "clause": "Q44.109 burstLeast, 5.4 worst 10 minutes",
+      "say": "3 * 4 = 12, above 10.",
+      "in": { "fn": "burstLeast", "args": { "highest": 4, "daysOfHistory": 7, "yesterday": null } },
+      "out": 12
+    },
+    {
+      "id": "number-063",
+      "clause": "Q44.109 burstLeast, 5.4 worst 10 minutes",
+      "say": "6 days are not 7: no least yet.",
+      "in": {
+        "fn": "burstLeast",
+        "args": { "highest": 100, "daysOfHistory": 6, "yesterday": null }
+      },
+      "out": null
+    },
+    {
+      "id": "number-064",
+      "clause": "Q44.109 burstLeast, 5.4 worst 10 minutes",
+      "say": "6 days are not 7, whatever was stored.",
+      "in": { "fn": "burstLeast", "args": { "highest": 100, "daysOfHistory": 6, "yesterday": 30 } },
+      "out": null
+    },
+    {
+      "id": "number-065",
+      "clause": "Q44.109 burstLeast, 5.4 worst 10 minutes",
+      "say": "The first day.",
+      "in": {
+        "fn": "burstLeast",
+        "args": { "highest": 100, "daysOfHistory": 0, "yesterday": null }
+      },
+      "out": null
+    },
+    {
+      "id": "number-066",
+      "clause": "Q44.109 burstLeast, 5.4 worst 10 minutes",
+      "say": "Nothing stored for yesterday: no limit to the rise.",
+      "in": {
+        "fn": "burstLeast",
+        "args": { "highest": 100, "daysOfHistory": 30, "yesterday": null }
+      },
+      "out": 300
+    },
+    {
+      "id": "number-067",
+      "clause": "Q44.109 burstLeast, 5.4 worst 10 minutes",
+      "say": "At most half as much again as yesterday: 15, not 300.",
+      "in": {
+        "fn": "burstLeast",
+        "args": { "highest": 100, "daysOfHistory": 30, "yesterday": 10 }
+      },
+      "out": 15
+    },
+    {
+      "id": "number-068",
+      "clause": "Q44.109 burstLeast, 5.4 worst 10 minutes",
+      "say": "1.5 * 11 = 16.5, rounded up.",
+      "in": {
+        "fn": "burstLeast",
+        "args": { "highest": 100, "daysOfHistory": 30, "yesterday": 11 }
+      },
+      "out": 17
+    },
+    {
+      "id": "number-069",
+      "clause": "Q44.109 burstLeast, 5.4 worst 10 minutes",
+      "say": "3 * 8 = 24 and 1.5 * 16 = 24: exactly at the limit.",
+      "in": { "fn": "burstLeast", "args": { "highest": 8, "daysOfHistory": 30, "yesterday": 16 } },
+      "out": 24
+    },
+    {
+      "id": "number-070",
+      "clause": "Q44.109 burstLeast, 5.4 worst 10 minutes",
+      "say": "3 * 9 = 27, but at most 24.",
+      "in": { "fn": "burstLeast", "args": { "highest": 9, "daysOfHistory": 30, "yesterday": 16 } },
+      "out": 24
+    },
+    {
+      "id": "number-071",
+      "clause": "Q44.109 burstLeast, 5.4 worst 10 minutes",
+      "say": "It falls without a limit: from 100 to 10.",
+      "in": { "fn": "burstLeast", "args": { "highest": 2, "daysOfHistory": 30, "yesterday": 100 } },
+      "out": 10
+    },
+    {
+      "id": "number-072",
+      "clause": "Q44.109 burstLeast, 5.4 worst 10 minutes",
+      "say": "It falls from 100 to 60.",
+      "in": {
+        "fn": "burstLeast",
+        "args": { "highest": 20, "daysOfHistory": 30, "yesterday": 100 }
+      },
+      "out": 60
+    },
+    {
+      "id": "number-073",
+      "clause": "Q44.109 burstLeast, 5.4 worst 10 minutes",
+      "say": "1.5 * 4 = 6 would be below 10, and it is never below 10.",
+      "in": { "fn": "burstLeast", "args": { "highest": 100, "daysOfHistory": 30, "yesterday": 4 } },
+      "out": 10
+    },
+    {
+      "id": "number-074",
+      "clause": "Q44.109 burstLeast, 5.4 worst 10 minutes",
+      "say": "Units are whole numbers.",
+      "in": {
+        "fn": "burstLeast",
+        "args": { "highest": 1.5, "daysOfHistory": 30, "yesterday": null }
+      },
+      "out": "throws"
+    },
+    {
+      "id": "number-075",
+      "clause": "Q44.109 burstLeast, 5.4 worst 10 minutes",
+      "say": "Units count from 0.",
+      "in": {
+        "fn": "burstLeast",
+        "args": { "highest": -1, "daysOfHistory": 30, "yesterday": null }
+      },
+      "out": "throws"
+    },
+    {
+      "id": "number-076",
+      "clause": "Q44.109 burstLeast, 5.4 worst 10 minutes",
+      "say": "Calendar days are whole numbers.",
+      "in": {
+        "fn": "burstLeast",
+        "args": { "highest": 4, "daysOfHistory": 6.5, "yesterday": null }
+      },
+      "out": "throws"
+    },
+    {
+      "id": "number-077",
+      "clause": "Q44.109 burstLeast, 5.4 worst 10 minutes",
+      "say": "The stored least is a whole number.",
+      "in": {
+        "fn": "burstLeast",
+        "args": { "highest": 4, "daysOfHistory": 30, "yesterday": 10.5 }
+      },
+      "out": "throws"
+    },
+    {
+      "id": "number-078",
+      "clause": "Q44.106",
+      "say": "100 new grades of 3, 100 old ones of 4, mean 4, w = 1: h is 2 * (4 - 3) = 2 for each new and 0 for each old one. H = 200 / 200 = 1, the mean of h^2 is 400 / 200 = 2, s^2 = 2 - 1 = 1. With 2a = 0.025 and r^2 = 0.0190067, 200 r^2 + 1 = 4.801336, the root is sqrt(2 * 4.801336 / 760.2671 * ln(1 + 2.191195 / 0.025)) = 0.238001. L = 1 - 0.238001.",
+      "in": {
+        "fn": "harm",
+        "args": {
+          "stages": [
+            {
+              "share": 0.5,
+              "new": { "n": 100, "sum": 300, "squares": 900 },
+              "old": { "n": 100, "sum": 400, "squares": 1600 }
+            }
+          ],
+          "p": { "mean": 4, "type": "grade", "better": "more" }
+        }
+      },
+      "out": { "enough": true, "harm": 1, "lower": 0.761999303, "worse": true },
+      "near": 0.000001
+    },
+    {
+      "id": "number-079",
+      "clause": "Q44.106 the sign for less",
+      "say": "The same totals of a figure where less is better: every h turns its sign. H = -1, s = 1, L = -1 - 0.238001.",
+      "in": {
+        "fn": "harm",
+        "args": {
+          "stages": [
+            {
+              "share": 0.5,
+              "new": { "n": 100, "sum": 300, "squares": 900 },
+              "old": { "n": 100, "sum": 400, "squares": 1600 }
+            }
+          ],
+          "p": { "mean": 4, "type": "grade", "better": "less" }
+        }
+      },
+      "out": { "enough": true, "harm": -1, "lower": -1.238000697, "worse": false },
+      "near": 0.000001
+    },
+    {
+      "id": "number-080",
+      "clause": "Q44.106",
+      "say": "Share 0.5, mean 0.5: 30 of 100 new units and 50 of 100 old ones. New: 70 * 1 - 30 * 1 = 40, old: 50 - 50 = 0, every h^2 is 1. H = 40 / 200 = 0.2, s = sqrt(1 - 0.04) = 0.979796, L = 0.2 - 0.979796 * 0.238001 = -0.033192: worse to look at, but not beyond chance.",
+      "in": {
+        "fn": "harm",
+        "args": {
+          "stages": [
+            {
+              "share": 0.5,
+              "new": { "n": 100, "sum": 30, "squares": 30 },
+              "old": { "n": 100, "sum": 50, "squares": 50 }
+            }
+          ],
+          "p": { "mean": 0.5, "type": "share", "better": "more" }
+        }
+      },
+      "out": { "enough": true, "harm": 0.2, "lower": -0.033192106, "worse": false },
+      "near": 0.000001
+    },
+    {
+      "id": "number-081",
+      "clause": "Q44.106",
+      "say": "Share 0.15, mean 0.2, w = 0.51, w / p = 3.4, w / (1 - p) = 0.6. New: 30 * -2.72 + 270 * 0.68 = 102, squares 221.952 + 124.848 = 346.8. Old: 340 * 0.48 - 1,360 * 0.12 = 0, squares 78.336 + 19.584 = 97.92. H = 102 / 2,000 = 0.051, s^2 = 444.72 / 2,000 - 0.002601 = 0.219759, s = 0.468785, the root for 2,000 is 0.0753005, L = 0.051 - 0.0353.",
+      "in": {
+        "fn": "harm",
+        "args": {
+          "stages": [
+            {
+              "share": 0.15,
+              "new": { "n": 300, "sum": 30, "squares": 30 },
+              "old": { "n": 1700, "sum": 340, "squares": 340 }
+            }
+          ],
+          "p": { "mean": 0.2, "type": "share", "better": "more" }
+        }
+      },
+      "out": { "enough": true, "harm": 0.051, "lower": 0.015700286, "worse": true },
+      "near": 0.000001
+    },
+    {
+      "id": "number-082",
+      "clause": "Q44.106 the sign for less",
+      "say": "The same totals of a figure where less is better: H = -0.051, L = -0.051 - 0.0353.",
+      "in": {
+        "fn": "harm",
+        "args": {
+          "stages": [
+            {
+              "share": 0.15,
+              "new": { "n": 300, "sum": 30, "squares": 30 },
+              "old": { "n": 1700, "sum": 340, "squares": 340 }
+            }
+          ],
+          "p": { "mean": 0.2, "type": "share", "better": "less" }
+        }
+      },
+      "out": { "enough": true, "harm": -0.051, "lower": -0.086299714, "worse": false },
+      "near": 0.000001
+    },
+    {
+      "id": "number-083",
+      "clause": "Q44.106 the sign for less",
+      "say": "Share 0.5, mean 0.1, less is better: 80 of 400 new units and 40 of 400 old ones. New: 80 * 1.8 - 320 * 0.2 = 80, squares 259.2 + 12.8 = 272. Old: -40 * 1.8 + 360 * 0.2 = 0, squares 129.6 + 14.4 = 144. H = 80 / 800 = 0.1, s^2 = 0.52 - 0.01 = 0.51, s = 0.714143, the root for 800 is 0.116430, L = 0.1 - 0.083147.",
+      "in": {
+        "fn": "harm",
+        "args": {
+          "stages": [
+            {
+              "share": 0.5,
+              "new": { "n": 400, "sum": 80, "squares": 80 },
+              "old": { "n": 400, "sum": 40, "squares": 40 }
+            }
+          ],
+          "p": { "mean": 0.1, "type": "share", "better": "less" }
+        }
+      },
+      "out": { "enough": true, "harm": 0.1, "lower": 0.016852615, "worse": true },
+      "near": 0.000001
+    },
+    {
+      "id": "number-084",
+      "clause": "Q44.106 several stages",
+      "say": "Mean 0.5. Stage 1, share 0.05, w / p = 3.8, w / (1 - p) = 0.2: new 3.8 * (20 - 10) = 38, old 0, squares 40 * 3.61 + 760 * 0.01 = 152. Stage 2, share 0.15, 3.4 and 0.6: new 3.4 * (24 - 12) = 40.8, old 0, squares 48 * 2.89 + 340 * 0.09 = 169.32. H = 78.8 / 1,188 = 0.0663300, s^2 = 321.32 / 1,188 - 0.0043997 = 0.2660717, s = 0.515821, the root for 1,188 is 0.0962932. Neither stage has 50 new units, together there are 88.",
+      "in": {
+        "fn": "harm",
+        "args": {
+          "stages": [
+            {
+              "share": 0.05,
+              "new": { "n": 40, "sum": 10, "squares": 10 },
+              "old": { "n": 760, "sum": 380, "squares": 380 }
+            },
+            {
+              "share": 0.15,
+              "new": { "n": 48, "sum": 12, "squares": 12 },
+              "old": { "n": 340, "sum": 170, "squares": 170 }
+            }
+          ],
+          "p": { "mean": 0.5, "type": "share", "better": "more" }
+        }
+      },
+      "out": { "enough": true, "harm": 0.066329966, "lower": 0.016659881, "worse": true },
+      "near": 0.000001
+    },
+    {
+      "id": "number-085",
+      "clause": "Q44.106 ratio",
+      "say": "Ratios, share 0.5, mean 1. New: 60 of 1 and 40 of 0: 2 * (100 - 60) = 80, squares 40 * 4 = 160. Old: 60 of 1, 20 of 2 and 20 of 0: 0, squares 40 * 4 = 160. H = 80 / 200 = 0.4, s^2 = 1.6 - 0.16 = 1.44, s = 1.2, L = 0.4 - 1.2 * 0.238001.",
+      "in": {
+        "fn": "harm",
+        "args": {
+          "stages": [
+            {
+              "share": 0.5,
+              "new": { "n": 100, "sum": 60, "squares": 60 },
+              "old": { "n": 100, "sum": 100, "squares": 140 }
+            }
+          ],
+          "p": { "mean": 1, "type": "ratio", "better": "more", "nonZero": { "new": 60, "old": 80 } }
+        }
+      },
+      "out": { "enough": true, "harm": 0.4, "lower": 0.114399164, "worse": true },
+      "near": 0.000001
+    },
+    {
+      "id": "number-086",
+      "clause": "Q44.106 enough, ratio",
+      "say": "The new version has 30 ratios of 1 and 70 of 0, just enough that are not zero. New: 140, squares 280, old 0 and 160. H = 0.7, s^2 = 2.2 - 0.49 = 1.71, s = 1.307670, L = 0.7 - 0.311226.",
+      "in": {
+        "fn": "harm",
+        "args": {
+          "stages": [
+            {
+              "share": 0.5,
+              "new": { "n": 100, "sum": 30, "squares": 30 },
+              "old": { "n": 100, "sum": 100, "squares": 140 }
+            }
+          ],
+          "p": { "mean": 1, "type": "ratio", "better": "more", "nonZero": { "new": 30, "old": 80 } }
+        }
+      },
+      "out": { "enough": true, "harm": 0.7, "lower": 0.388773704, "worse": true },
+      "near": 0.000001
+    },
+    {
+      "id": "number-087",
+      "clause": "Q44.106 enough, ratio",
+      "say": "29 ratios that are not zero are one too few, so it is not worse, although the bound is above zero. New: 142, squares 284. H = 0.71, s^2 = 2.22 - 0.5041 = 1.7159, s = 1.309924, L = 0.71 - 0.311763.",
+      "in": {
+        "fn": "harm",
+        "args": {
+          "stages": [
+            {
+              "share": 0.5,
+              "new": { "n": 100, "sum": 29, "squares": 29 },
+              "old": { "n": 100, "sum": 100, "squares": 140 }
+            }
+          ],
+          "p": { "mean": 1, "type": "ratio", "better": "more", "nonZero": { "new": 29, "old": 80 } }
+        }
+      },
+      "out": { "enough": false, "harm": 0.71, "lower": 0.398237255, "worse": false },
+      "near": 0.000001
+    },
+    {
+      "id": "number-088",
+      "clause": "Q44.106 enough, 50 units",
+      "say": "50 grades on each side are just enough: H = 1, s = 1, the root for 100 is 0.359571, L = 1 - 0.359571.",
+      "in": {
+        "fn": "harm",
+        "args": {
+          "stages": [
+            {
+              "share": 0.5,
+              "new": { "n": 50, "sum": 150, "squares": 450 },
+              "old": { "n": 50, "sum": 200, "squares": 800 }
+            }
+          ],
+          "p": { "mean": 4, "type": "grade", "better": "more" }
+        }
+      },
+      "out": { "enough": true, "harm": 1, "lower": 0.640428829, "worse": true },
+      "near": 0.000001
+    },
+    {
+      "id": "number-089",
+      "clause": "Q44.106 enough, 50 units",
+      "say": "49 new grades are one too few: H = 98 / 99 = 0.989899, s^2 = 196 / 99 - 0.979900 = 0.999898, the root for 99 is 0.361873, L = 0.628045, and still not worse.",
+      "in": {
+        "fn": "harm",
+        "args": {
+          "stages": [
+            {
+              "share": 0.5,
+              "new": { "n": 49, "sum": 147, "squares": 441 },
+              "old": { "n": 50, "sum": 200, "squares": 800 }
+            }
+          ],
+          "p": { "mean": 4, "type": "grade", "better": "more" }
+        }
+      },
+      "out": { "enough": false, "harm": 0.98989899, "lower": 0.628044602, "worse": false },
+      "near": 0.000001
+    },
+    {
+      "id": "number-090",
+      "clause": "Q44.106 enough, plan P14",
+      "say": "150 units on each side with a mean of 80 %: 150 * 0.2 = 30 of the rarer outcome, although 1 - 0.8 is a little less than 0.2 in a computer. Each side: -120 * 0.4 + 30 * 1.6 = 0, squares 19.2 + 76.8 = 96. H = 0, s = sqrt(192 / 300) = 0.8, the root for 300 is 0.190878, L = -0.152702.",
+      "in": {
+        "fn": "harm",
+        "args": {
+          "stages": [
+            {
+              "share": 0.5,
+              "new": { "n": 150, "sum": 120, "squares": 120 },
+              "old": { "n": 150, "sum": 120, "squares": 120 }
+            }
+          ],
+          "p": { "mean": 0.8, "type": "share", "better": "more" }
+        }
+      },
+      "out": { "enough": true, "harm": 0, "lower": -0.15270213, "worse": false },
+      "near": 0.000001
+    },
+    {
+      "id": "number-091",
+      "clause": "Q44.106 enough",
+      "say": "149 new units: 29.8 of the rarer outcome are too few. New: -119 * 0.4 + 30 * 1.6 = 0.4, squares 19.04 + 76.8 = 95.84. H = 0.4 / 299 = 0.00133779, s^2 = 191.84 / 299 - 0.00000179 = 0.641604, s = 0.801002, the root for 299 is 0.191215, L = -0.151826.",
+      "in": {
+        "fn": "harm",
+        "args": {
+          "stages": [
+            {
+              "share": 0.5,
+              "new": { "n": 149, "sum": 119, "squares": 119 },
+              "old": { "n": 150, "sum": 120, "squares": 120 }
+            }
+          ],
+          "p": { "mean": 0.8, "type": "share", "better": "more" }
+        }
+      },
+      "out": { "enough": false, "harm": 0.001337793, "lower": -0.15182602, "worse": false },
+      "near": 0.000001
+    },
+    {
+      "id": "number-092",
+      "clause": "Q44.106 enough",
+      "say": "What is expected counts, not what came: none of 150 new units, 30 of 150 old ones, mean 0.2. New: 150 * 0.4 = 60, squares 24. Old: 30 * 1.6 - 120 * 0.4 = 0, squares 76.8 + 19.2 = 96. H = 60 / 300 = 0.2, s^2 = 0.4 - 0.04 = 0.36, s = 0.6, L = 0.2 - 0.6 * 0.190878.",
+      "in": {
+        "fn": "harm",
+        "args": {
+          "stages": [
+            {
+              "share": 0.5,
+              "new": { "n": 150, "sum": 0, "squares": 0 },
+              "old": { "n": 150, "sum": 30, "squares": 30 }
+            }
+          ],
+          "p": { "mean": 0.2, "type": "share", "better": "more" }
+        }
+      },
+      "out": { "enough": true, "harm": 0.2, "lower": 0.085473402, "worse": true },
+      "near": 0.000001
+    },
+    {
+      "id": "number-093",
+      "clause": "Q44.106",
+      "say": "All 200 grades are 4 like the mean: H = 0, s = 0, L = 0, and worse needs more than zero.",
+      "in": {
+        "fn": "harm",
+        "args": {
+          "stages": [
+            {
+              "share": 0.5,
+              "new": { "n": 100, "sum": 400, "squares": 1600 },
+              "old": { "n": 100, "sum": 400, "squares": 1600 }
+            }
+          ],
+          "p": { "mean": 4, "type": "grade", "better": "more" }
+        }
+      },
+      "out": { "enough": true, "harm": 0, "lower": 0, "worse": false },
+      "near": 0.000001
+    },
+    {
+      "id": "number-094",
+      "clause": "Q44.106 no unit",
+      "say": "No stage yet: no harm, and a bound that says nothing.",
+      "in": {
+        "fn": "harm",
+        "args": { "stages": [], "p": { "mean": 4, "type": "grade", "better": "more" } }
+      },
+      "out": { "enough": false, "harm": 0, "lower": { "$number": "-Infinity" }, "worse": false },
+      "near": 0.000001
+    },
+    {
+      "id": "number-095",
+      "clause": "Q44.106 no unit",
+      "say": "A stage without a finished unit: the same.",
+      "in": {
+        "fn": "harm",
+        "args": {
+          "stages": [
+            {
+              "share": 0.05,
+              "new": { "n": 0, "sum": 0, "squares": 0 },
+              "old": { "n": 0, "sum": 0, "squares": 0 }
+            }
+          ],
+          "p": { "mean": 0.5, "type": "share", "better": "more" }
+        }
+      },
+      "out": { "enough": false, "harm": 0, "lower": { "$number": "-Infinity" }, "worse": false },
+      "near": 0.000001
+    },
+    {
+      "id": "number-096",
+      "clause": "Q44.106 TypeError",
+      "say": "A stage with a share of 0: the formula would divide by it.",
+      "in": {
+        "fn": "harm",
+        "args": {
+          "stages": [
+            {
+              "share": 0,
+              "new": { "n": 100, "sum": 50, "squares": 50 },
+              "old": { "n": 100, "sum": 50, "squares": 50 }
+            }
+          ],
+          "p": { "mean": 0.5, "type": "share", "better": "more" }
+        }
+      },
+      "out": "throws"
+    },
+    {
+      "id": "number-097",
+      "clause": "Q44.106 TypeError",
+      "say": "A stage with a share of 1: the formula would divide by 1 - 1.",
+      "in": {
+        "fn": "harm",
+        "args": {
+          "stages": [
+            {
+              "share": 1,
+              "new": { "n": 100, "sum": 50, "squares": 50 },
+              "old": { "n": 100, "sum": 50, "squares": 50 }
+            }
+          ],
+          "p": { "mean": 0.5, "type": "share", "better": "more" }
+        }
+      },
+      "out": "throws"
+    },
+    {
+      "id": "number-098",
+      "clause": "Q44.106 TypeError",
+      "say": "The second stage has a share of 1: every stage is looked at.",
+      "in": {
+        "fn": "harm",
+        "args": {
+          "stages": [
+            {
+              "share": 0.5,
+              "new": { "n": 100, "sum": 50, "squares": 50 },
+              "old": { "n": 100, "sum": 50, "squares": 50 }
+            },
+            {
+              "share": 1,
+              "new": { "n": 100, "sum": 50, "squares": 50 },
+              "old": { "n": 100, "sum": 50, "squares": 50 }
+            }
+          ],
+          "p": { "mean": 0.5, "type": "share", "better": "more" }
+        }
+      },
+      "out": "throws"
+    },
+    {
+      "id": "number-099",
+      "clause": "Plan P13",
+      "say": "Grades come in pairs, so their share is 0.5 and never that of the draw.",
+      "in": {
+        "fn": "harm",
+        "args": {
+          "stages": [
+            {
+              "share": 0.15,
+              "new": { "n": 100, "sum": 400, "squares": 1600 },
+              "old": { "n": 100, "sum": 400, "squares": 1600 }
+            }
+          ],
+          "p": { "mean": 4, "type": "grade", "better": "more" }
+        }
+      },
+      "out": "throws"
+    },
+    {
+      "id": "number-100",
+      "clause": "Plan P13",
+      "say": "A ratio without the numbers that are not zero could never be judged.",
+      "in": {
+        "fn": "harm",
+        "args": {
+          "stages": [
+            {
+              "share": 0.5,
+              "new": { "n": 100, "sum": 60, "squares": 60 },
+              "old": { "n": 100, "sum": 100, "squares": 140 }
+            }
+          ],
+          "p": { "mean": 1, "type": "ratio", "better": "more" }
+        }
+      },
+      "out": "throws"
+    },
+    {
+      "id": "number-101",
+      "clause": "Q44.106 TypeError",
+      "say": "A sum that is no number.",
+      "in": {
+        "fn": "harm",
+        "args": {
+          "stages": [
+            {
+              "share": 0.5,
+              "new": { "n": 100, "sum": { "$number": "NaN" }, "squares": 50 },
+              "old": { "n": 100, "sum": 50, "squares": 50 }
+            }
+          ],
+          "p": { "mean": 0.5, "type": "share", "better": "more" }
+        }
+      },
+      "out": "throws"
+    },
+    {
+      "id": "number-102",
+      "clause": "Q44.106 TypeError",
+      "say": "Half a unit.",
+      "in": {
+        "fn": "harm",
+        "args": {
+          "stages": [
+            {
+              "share": 0.5,
+              "new": { "n": 100.5, "sum": 50, "squares": 50 },
+              "old": { "n": 100, "sum": 50, "squares": 50 }
+            }
+          ],
+          "p": { "mean": 0.5, "type": "share", "better": "more" }
+        }
+      },
+      "out": "throws"
+    },
+    {
+      "id": "number-103",
+      "clause": "Q44.106 TypeError",
+      "say": "Fewer units than none.",
+      "in": {
+        "fn": "harm",
+        "args": {
+          "stages": [
+            {
+              "share": 0.5,
+              "new": { "n": 100, "sum": 50, "squares": 50 },
+              "old": { "n": -1, "sum": 0, "squares": 0 }
+            }
+          ],
+          "p": { "mean": 0.5, "type": "share", "better": "more" }
+        }
+      },
+      "out": "throws"
+    },
+    {
+      "id": "number-104",
+      "clause": "Q44.106 TypeError",
+      "say": "A mean that is not finite.",
+      "in": {
+        "fn": "harm",
+        "args": {
+          "stages": [
+            {
+              "share": 0.5,
+              "new": { "n": 100, "sum": 50, "squares": 50 },
+              "old": { "n": 100, "sum": 50, "squares": 50 }
+            }
+          ],
+          "p": { "mean": { "$number": "Infinity" }, "type": "share", "better": "more" }
+        }
+      },
+      "out": "throws"
+    },
+    {
+      "id": "number-105",
+      "clause": "Q44.107",
+      "say": "Each side: 15 tenants, squares around the mean 10 * 0.01 = 0.1, variance 0.1 / 14 = 0.00714286; the error of the difference is sqrt(2 * 0.00714286 / 15) = 0.0308607, with 28 degrees of freedom the printed 1 % point is 2.467. The means are -0.1 and 0.1: t = 0.2 / 0.0308607 = 6.48.",
+      "in": {
+        "fn": "harmOfTenants",
+        "args": {
+          "changes": {
+            "new": [-0.2, -0.2, -0.2, -0.2, -0.2, -0.1, -0.1, -0.1, -0.1, -0.1, 0, 0, 0, 0, 0],
+            "old": [0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.2, 0.2, 0.2]
+          },
+          "better": "more"
+        }
+      },
+      "out": { "enough": true, "worse": true }
+    },
+    {
+      "id": "number-106",
+      "clause": "Q44.107",
+      "say": "The same changes where less is better: the new version is better.",
+      "in": {
+        "fn": "harmOfTenants",
+        "args": {
+          "changes": {
+            "new": [-0.2, -0.2, -0.2, -0.2, -0.2, -0.1, -0.1, -0.1, -0.1, -0.1, 0, 0, 0, 0, 0],
+            "old": [0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.2, 0.2, 0.2]
+          },
+          "better": "less"
+        }
+      },
+      "out": { "enough": true, "worse": false }
+    },
+    {
+      "id": "number-107",
+      "clause": "Q44.107",
+      "say": "The changes turned round where less is better: the new version is worse, t = 6.48.",
+      "in": {
+        "fn": "harmOfTenants",
+        "args": {
+          "changes": {
+            "new": [0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.2, 0.2, 0.2],
+            "old": [-0.2, -0.2, -0.2, -0.2, -0.2, -0.1, -0.1, -0.1, -0.1, -0.1, 0, 0, 0, 0, 0]
+          },
+          "better": "less"
+        }
+      },
+      "out": { "enough": true, "worse": true }
+    },
+    {
+      "id": "number-108",
+      "clause": "Q44.107",
+      "say": "Equal changes: t = 0.",
+      "in": {
+        "fn": "harmOfTenants",
+        "args": {
+          "changes": {
+            "new": [0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.2, 0.2, 0.2],
+            "old": [0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.2, 0.2, 0.2]
+          },
+          "better": "more"
+        }
+      },
+      "out": { "enough": true, "worse": false }
+    },
+    {
+      "id": "number-109",
+      "clause": "Q44.107 one-sided 0.01",
+      "say": "The new mean is lower by 0.077: t = 0.077 / 0.0308607 = 2.495, just over 2.467.",
+      "in": {
+        "fn": "harmOfTenants",
+        "args": {
+          "changes": {
+            "new": [
+              -0.077, -0.077, -0.077, -0.077, -0.077, 0.023, 0.023, 0.023, 0.023, 0.023, 0.123,
+              0.123, 0.123, 0.123, 0.123
+            ],
+            "old": [0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.2, 0.2, 0.2]
+          },
+          "better": "more"
+        }
+      },
+      "out": { "enough": true, "worse": true }
+    },
+    {
+      "id": "number-110",
+      "clause": "Q44.107 one-sided 0.01",
+      "say": "The new mean is lower by 0.076: t = 0.076 / 0.0308607 = 2.463, just under 2.467. A two-sided test or one at 0.05 would draw the line elsewhere.",
+      "in": {
+        "fn": "harmOfTenants",
+        "args": {
+          "changes": {
+            "new": [
+              -0.076, -0.076, -0.076, -0.076, -0.076, 0.024, 0.024, 0.024, 0.024, 0.024, 0.124,
+              0.124, 0.124, 0.124, 0.124
+            ],
+            "old": [0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.2, 0.2, 0.2]
+          },
+          "better": "more"
+        }
+      },
+      "out": { "enough": true, "worse": false }
+    },
+    {
+      "id": "number-111",
+      "clause": "Q44.107 enough",
+      "say": "14 tenants on the new version are one too few, however bad they are.",
+      "in": {
+        "fn": "harmOfTenants",
+        "args": {
+          "changes": {
+            "new": [-0.2, -0.2, -0.2, -0.2, -0.2, -0.1, -0.1, -0.1, -0.1, -0.1, 0, 0, 0, 0],
+            "old": [0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.2, 0.2, 0.2]
+          },
+          "better": "more"
+        }
+      },
+      "out": { "enough": false, "worse": false }
+    },
+    {
+      "id": "number-112",
+      "clause": "Q44.107 enough",
+      "say": "14 tenants on the old version are one too few.",
+      "in": {
+        "fn": "harmOfTenants",
+        "args": {
+          "changes": {
+            "new": [-0.2, -0.2, -0.2, -0.2, -0.2, -0.1, -0.1, -0.1, -0.1, -0.1, 0, 0, 0, 0, 0],
+            "old": [0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.2, 0.2]
+          },
+          "better": "more"
+        }
+      },
+      "out": { "enough": false, "worse": false }
+    },
+    {
+      "id": "number-113",
+      "clause": "Q44.107 enough",
+      "say": "Before the stage has ended both lists are empty.",
+      "in": {
+        "fn": "harmOfTenants",
+        "args": { "changes": { "new": [], "old": [] }, "better": "more" }
+      },
+      "out": { "enough": false, "worse": false }
+    },
+    {
+      "id": "number-114",
+      "clause": "Q44.107 no spread",
+      "say": "Every new tenant fell by 0.1, every old one stayed: without any spread the means decide.",
+      "in": {
+        "fn": "harmOfTenants",
+        "args": {
+          "changes": {
+            "new": [
+              -0.1, -0.1, -0.1, -0.1, -0.1, -0.1, -0.1, -0.1, -0.1, -0.1, -0.1, -0.1, -0.1, -0.1,
+              -0.1
+            ],
+            "old": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+          },
+          "better": "more"
+        }
+      },
+      "out": { "enough": true, "worse": true }
+    },
+    {
+      "id": "number-115",
+      "clause": "Q44.107 no spread",
+      "say": "No spread and equal means: not worse.",
+      "in": {
+        "fn": "harmOfTenants",
+        "args": {
+          "changes": {
+            "new": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            "old": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+          },
+          "better": "more"
+        }
+      },
+      "out": { "enough": true, "worse": false }
+    },
+    {
+      "id": "number-116",
+      "clause": "Q44.107 no spread",
+      "say": "No spread, and the new version rose: not worse.",
+      "in": {
+        "fn": "harmOfTenants",
+        "args": {
+          "changes": {
+            "new": [0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1],
+            "old": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+          },
+          "better": "more"
+        }
+      },
+      "out": { "enough": true, "worse": false }
+    },
+    {
+      "id": "number-117",
+      "clause": "5.4 a tenant that leaves",
+      "say": "Five of 15 tenants left the new version and count with -1, the rest stayed as they were: mean -0.3333, squares 5 * 0.4444 + 10 * 0.1111 = 3.3333, variance 0.238095, error sqrt(0.238095 / 15) = 0.125988. t = 0.3333 / 0.125988 = 2.65, over the 2.624 printed for 14 degrees of freedom.",
+      "in": {
+        "fn": "harmOfTenants",
+        "args": {
+          "changes": {
+            "new": [-1, -1, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            "old": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+          },
+          "better": "more"
+        }
+      },
+      "out": { "enough": true, "worse": true }
+    },
+    {
+      "id": "number-118",
+      "clause": "5.4 a tenant that leaves",
+      "say": "Four of 15 left: mean -0.2667, squares 4 * 0.5378 + 11 * 0.0711 = 2.9333, variance 0.209524, error 0.118187, t = 2.26, under 2.624.",
+      "in": {
+        "fn": "harmOfTenants",
+        "args": {
+          "changes": {
+            "new": [-1, -1, -1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            "old": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+          },
+          "better": "more"
+        }
+      },
+      "out": { "enough": true, "worse": false }
+    }
+  ]
+}

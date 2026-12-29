@@ -6,6 +6,7 @@
 // concurrent calls; a unique refusal that still comes (another writer that does not take the lock)
 // becomes a `CONFLICT`, never a 500. An unknown, malformed or other tenant's id is the same
 // `NOT_FOUND`. Server only; the procedures of `money.entities.*` call these (T14ES05).
+import { limitOr } from '@erp/config';
 import {
   type Actor,
   commitChange,
@@ -22,6 +23,7 @@ import { getEntity, type LegalEntity, listEntities } from '@erp/records/entities
 // Only these two of `../packs/`: `index.ts` and `apply.ts` import this file.
 import { appliedPackIn } from '../packs/applied.ts';
 import { packRegistry } from '../packs/registry.ts';
+import { entityName } from './entity-names.ts';
 
 /** The limits key of the number of entities not archived (plan limits with tenant overrides). */
 export const MONEY_ENTITIES_LIMIT_KEY = 'money.entities';
@@ -230,7 +232,7 @@ function refuse(issues: ValidationIssue[]): void {
 }
 
 const limitOf = (ctx: MoneyCallContext): number =>
-  ctx.limits[MONEY_ENTITIES_LIMIT_KEY] ?? MONEY_ENTITIES_LIMIT_DEFAULT;
+  limitOr(ctx.limits[MONEY_ENTITIES_LIMIT_KEY], MONEY_ENTITIES_LIMIT_DEFAULT);
 
 /** True when `error` is the unique refusal (SQLSTATE 23505) of `constraint`. */
 function isUniqueViolation(error: unknown, constraint: string): boolean {
@@ -332,6 +334,20 @@ async function hasDefault(tx: SqlRunner): Promise<boolean> {
   return rows.length > 0;
 }
 
+/**
+ * Whether a number was taken, or a counter set, in a fiscal year of the entity (Q14.52). Asked
+ * under the entity's row lock: who inserts such a counter holds the row `for key share` first
+ * (`lockEntitiesIn`), so a counter still open is waited for and then seen.
+ */
+async function hasFiscalCounter(tx: SqlRunner, id: string): Promise<boolean> {
+  const rows = await tx.query(
+    `select 1 from tenant.record_counter_scopes
+      where tenant_id = $1::uuid and scope like 'FY%|' || $2::text limit 1`,
+    [tx.tenantId, id],
+  );
+  return rows.length > 0;
+}
+
 /** The members of `entity` an audit compares, as JSON. */
 const valuesOf = (entity: LegalEntity): Values => {
   const out = {} as Record<Member, unknown>;
@@ -362,8 +378,10 @@ function changesOf(before: Partial<LegalEntity>, after: Partial<LegalEntity>): J
 }
 
 /** The entity as a caller sees it: an empty stored name is the workspace's name (D5). */
-const shown = (ctx: MoneyCallContext, entity: LegalEntity): LegalEntity =>
-  entity.name === '' ? { ...entity, name: ctx.tenant.name } : entity;
+const shown = (ctx: MoneyCallContext, entity: LegalEntity): LegalEntity => ({
+  ...entity,
+  name: entityName(entity, ctx.tenant.name),
+});
 
 /** Writes `values` (stored form) and the given flags to the row, raising `version`. */
 async function writeRow(
@@ -547,6 +565,13 @@ export async function updateEntity(
           before.currencyLockedAt !== null
         ) {
           issues.push({ path: 'baseCurrency', code: 'locked' });
+        }
+        if (
+          given.fiscalYearStartMonth !== undefined &&
+          given.fiscalYearStartMonth !== before.fiscalYearStartMonth &&
+          (await hasFiscalCounter(tx, before.id))
+        ) {
+          issues.push({ path: 'fiscalYearStartMonth', code: 'locked' });
         }
         issues.push(...(await packIssues(tx, before, given)));
         refuse(issues);

@@ -4,14 +4,21 @@
 // platform's, and `workspace` names a workspace whose accepted methods are listed beside it (an
 // unknown or closed one: null). Dormant and not, and the session state of the browser.
 import { resolveTenant } from '@erp/db';
-import { createTestTenant, type TestTenant, withConn } from '@erp/db/testing';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections, createTestTenant, type TestTenant, withConn } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createAuth } from '../../src/auth/index.ts';
 import { platformOrigin } from '../../src/auth/instance.ts';
 import { platformAppHost } from '../../src/domain.ts';
 import { SIGNIN_OPTIONS_PATH } from '../../src/routes/signin.ts';
 import { signInAs, type TestApp, testApp } from '../../src/testing.ts';
 import { sql, unique } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const BUILT = ['password', 'passkey', 'totp'];
 const KEYS = ['signin.methods', 'signin.policy'];
@@ -26,6 +33,7 @@ interface Options {
   platformDomain: string;
   workspace: { tenantId: string; host: string; name: string } | null;
   session: 'none' | 'pending' | 'full';
+  sso: { id: string; name: string; protocol: string }[];
 }
 
 /** A has both keys and no row; B has neither (legacy); `closed` is closed. */
@@ -99,6 +107,7 @@ describe('on a tenant host', () => {
       ...common(),
       workspace: { tenantId: a.tenantId, host: a.host, name: nameOfA },
       session: 'none',
+      sso: [],
     });
     expect(await options(a.host, asked(b.host))).toEqual(own);
     // B has neither key: the legacy policy offers no "Stay signed in".
@@ -147,6 +156,7 @@ describe('on the platform address', () => {
       ...common(),
       workspace: null,
       session: 'none',
+      sso: [],
     });
     expect(await options(platform, asked(a.host))).toMatchObject({
       methods: ['email-code'],
@@ -213,7 +223,7 @@ describe('the session of the browser', () => {
     expect((await options(a.host, '', onA.cookie)).session).toBe('pending');
   });
 
-  it('answers exactly the keys of design 4.5', async () => {
+  it('answers exactly the keys of design 4.5, and `sso` of design part 12, 4.3', async () => {
     expect(Object.keys(await options(a.host)).sort()).toEqual(
       [
         'authenticator',
@@ -223,6 +233,7 @@ describe('the session of the browser', () => {
         'remember',
         'secondFactor',
         'session',
+        'sso',
         'workspace',
         'workspaceMethods',
       ].sort(),

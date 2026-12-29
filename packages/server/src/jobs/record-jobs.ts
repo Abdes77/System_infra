@@ -26,6 +26,7 @@ import {
   type SchemaView,
   UNIQUE_BUILD_JOB,
 } from '@erp/records';
+import { registerRecordReaction } from '../assistant/reactions.ts';
 import { defaultSchemaOf } from '../usage-sweep.ts';
 
 export const COMMANDS_SWEEP_JOB = 'records.commands.sweep';
@@ -42,6 +43,9 @@ export async function sweepCommandLog(ctx: JobContext): Promise<void> {
 }
 
 export const LINKS_APPLY_JOB = 'records.links.apply';
+// Never a reason to ask before a save: the job applies the delete rules and takes
+// `record.deleted` only, which no save writes.
+registerRecordReaction(LINKS_APPLY_JOB, async () => false);
 /** The pointing records handled per call of `applyDeleteRules`. */
 export const LINKS_APPLY_PAGE = 200;
 /** The work of one run: well within the runner's time limit of 20 seconds. */
@@ -60,15 +64,22 @@ export interface LinksApplyOptions {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/** The deleted record an event names: `{ typeId, id }` (`record.deleted`) or `{ typeId, recordId }`. */
-function deletedOf(ctx: JobContext): { typeId: string; recordId: string } | null {
+/**
+ * The deleted record an event names: `{ typeId, id }` (`record.deleted`) or `{ typeId, recordId }`.
+ * A tenant restore adds `cascade`, the only records the rule may still delete (F12-18).
+ */
+function deletedOf(
+  ctx: JobContext,
+): { typeId: string; recordId: string; cascade?: string[] } | null {
   const payload = ctx.event?.payload;
   if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return null;
-  const { typeId, id, recordId } = payload as Record<string, unknown>;
+  const { typeId, id, recordId, cascade } = payload as Record<string, unknown>;
   const record = id ?? recordId;
   if (typeof typeId !== 'string' || !UUID.test(typeId)) return null;
   if (typeof record !== 'string' || !UUID.test(record)) return null;
-  return { typeId, recordId: record };
+  if (!Array.isArray(cascade)) return { typeId, recordId: record };
+  const only = cascade.filter((v): v is string => typeof v === 'string' && UUID.test(v));
+  return { typeId, recordId: record, cascade: only };
 }
 
 /**
@@ -218,6 +229,9 @@ export interface NumberFillOptions {
  * within the slice. Each number is one system write with the request id
  * `records.number.fill:<event id>`, committed with `commitChange(ctx.db, …)` for the reason given
  * at `applyLinkRules`. A second run of the same event finds nothing left to do.
+ *
+ * Records the pattern cannot number (no legal entity, or a day at the edge of the calendar) stay
+ * without a number: the last page counts them and one log line names the field and the count.
  */
 export async function fillNumberField(
   ctx: JobContext,
@@ -237,11 +251,14 @@ export async function fillNumberField(
     return commitChange(ctx.db, change);
   };
   for (;;) {
-    const { more } = await fillNumbers(
+    const { more, unnumbered = 0 } = await fillNumbers(
       { db: ctx.db, schema, commit, requestId: ctx.idempotencyKey },
       { fieldId, limit: page },
     );
-    if (!more) return;
+    if (!more) {
+      if (unnumbered > 0) console.info(NUMBER_FILL_JOB, { fieldId, unnumbered });
+      return;
+    }
     const now = clock();
     longestPage = Math.max(longestPage, now - pageStarted);
     pageStarted = now;

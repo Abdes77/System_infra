@@ -1,0 +1,63 @@
+{
+  "id": "border-02",
+  "group": "clean",
+  "language": "sv",
+  "format": "pdf",
+  "producer": "chromium",
+  "features": [
+    "the header and the first data row are the last two rows of page 25",
+    "the header is not repeated"
+  ],
+  "style": {
+    "look": "ruled",
+    "size": "10pt"
+  },
+  "content": [
+    {
+      "sheets": 24,
+      "text": "Blad {n} i pärmen är tomt och används för anteckningar."
+    },
+    {
+      "heading": "Priser för trädgårdsarbete"
+    },
+    {
+      "space": "205mm"
+    },
+    {
+      "table": {
+        "name": "Priser för trädgårdsarbete",
+        "columns": [
+          {
+            "name": "Arbete",
+            "width": "50%"
+          },
+          {
+            "name": "Enhet",
+            "width": "25%"
+          },
+          {
+            "name": "Pris",
+            "width": "25%",
+            "align": "end"
+          }
+        ],
+        "rows": [
+          ["Vårstädning av trädgård", "timme", "420,00"],
+          ["Häckklippning", "timme", "480,00"],
+          ["Gräsklippning, liten tomt", "gång", "350,00"],
+          ["Gräsklippning, stor tomt", "gång", "590,00"],
+          ["Beskärning av fruktträd", "träd", "750,00"],
+          ["Stubbfräsning", "stubbe", "1 100,00"],
+          ["Lövräfsning", "timme", "420,00"],
+          ["Bortforsling av ris", "lass", "690,00"],
+          ["Plantering av buskar", "buske", "95,00"],
+          ["Snöskottning", "timme", "460,00"],
+          ["Sandning av uppfart", "gång", "280,00"]
+        ],
+        "pages": [25, 26],
+        "breakAfterRow": 1,
+        "repeatHeader": false
+      }
+    }
+  ]
+}

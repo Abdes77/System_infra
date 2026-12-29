@@ -1,0 +1,87 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The letter is D.",
+  "context": {},
+  "input": {
+    "name": "Spring stories [abcdefghijkl]",
+    "marker": "abcdefghijkl",
+    "kind": "demand_gen",
+    "goal": "visits",
+    "status": "paused",
+    "dailyMinor": 5000,
+    "startDay": "2027-01-05",
+    "endDay": "2027-02-05",
+    "bid": {
+      "strategy": "max_clicks",
+      "targetMinor": null,
+      "maxClickMinor": 120
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "9040011",
+          "label": "Lyon,Auvergne-Rhone-Alpes,France"
+        }
+      ],
+      "excludedPlaces": [
+        {
+          "kind": "platform",
+          "id": "9040012",
+          "label": "Lyon Airport,Auvergne-Rhone-Alpes,France"
+        }
+      ],
+      "languages": ["de"],
+      "ageMin": 25,
+      "ageMax": 54,
+      "gender": "female",
+      "targets": []
+    },
+    "categories": [],
+    "negativeKeywords": [],
+    "localServices": false,
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00103"
+  },
+  "body": {
+    "mutateOperationResponses": [
+      {
+        "campaignBudgetResult": {
+          "resourceName": "customers/1234567890/campaignBudgets/779"
+        }
+      },
+      {
+        "campaignResult": {
+          "resourceName": "customers/1234567890/campaigns/113"
+        }
+      },
+      {
+        "campaignCriterionResult": {
+          "resourceName": "customers/1234567890/campaignCriteria/113~9040011"
+        }
+      },
+      {
+        "campaignCriterionResult": {
+          "resourceName": "customers/1234567890/campaignCriteria/113~9040012"
+        }
+      },
+      {
+        "campaignCriterionResult": {
+          "resourceName": "customers/1234567890/campaignCriteria/113~1001"
+        }
+      }
+    ]
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "id": "113~779~D"
+    }
+  }
+}

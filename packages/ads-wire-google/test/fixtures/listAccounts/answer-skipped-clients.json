@@ -1,0 +1,53 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/best-practices/common-errors",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The clients of a manager may not be read: the manager is left out and the next id follows. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": {
+    "cursor": {
+      "$cursor": {
+        "stage": "clients",
+        "token": "9876543210:0:1234567890"
+      }
+    }
+  },
+  "status": 403,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00019"
+  },
+  "body": {
+    "error": {
+      "code": 403,
+      "message": "The caller does not have permission",
+      "status": "PERMISSION_DENIED",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "authorizationError": "USER_PERMISSION_DENIED"
+              },
+              "message": "User doesn't have permission to access customer. Note: If you're accessing a client customer, the manager's customer ID must be set in the `login-customer-id` header. Learn more at https://developers.google.com/google-ads/api/docs/concepts/call-structure#cid"
+            }
+          ],
+          "requestId": "exampleRequestId00019"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [],
+      "nextCursor": {
+        "$cursor": {
+          "stage": "account",
+          "token": "1234567890"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,595 @@
+{
+  "version": 1,
+  "project": "erp-final-TSI0",
+  "branch": "claude/final-build-tsi0-c",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro98bKnaMzMzcPfVzQPJ",
+  "requirements": {
+    "Q44.101": "The exports, names and types are those of design 7.1; ReturnFacts, StageFacts and StageRule are written here",
+    "Q44.102": "defineAutomation throws on every bad definition and returns a frozen object",
+    "Q44.103": "checkContent takes anything, never throws, and answers every problem with its own code",
+    "Q44.104": "mayAct looks at every limit of an act; an act that breaks one is refused",
+    "Q44.105": "drawOpen is the one question before a draw; choose answers with a version that may run and can be read",
+    "Q44.106": "harm is the formula of design 5.4 word for word, computed from totals",
+    "Q44.107": "harmOfTenants, tenantOrder and tenantsOnNew: tenants as units",
+    "Q44.108": "splitByChance and splitLeast: failures compared between new and old",
+    "Q44.109": "shouldReturn is the table of design 5.4; burstLeast is the measure of a burst",
+    "Q44.110": "nextStep is the table of design 5.5; stageMost gives the most units of stage 1"
+  },
+  "kpis": [
+    {
+      "id": "KSI1",
+      "name": "KSI 1: the eight rules of design 5.7 in generated histories, pure",
+      "target": "0 broken in 100,000 histories; each of 8 planted faults found; under 60 s",
+      "how": "node tools/kpi/automations-kernel.mjs --only KSI1 --gate; node tools/kpi/automations-kernel.mjs --plant all --gate",
+      "step": "TSI0S07"
+    },
+    {
+      "id": "KSI2",
+      "name": "KSI 2: equal versions sent back by any cause; halved result found",
+      "target": "per base rate 2, 5, 10, 20, 50, 80, 95 % and offset 0, +2 and -2 points, caps reached with 20 times the units, grades in pairs, traffic in working hours or with an hour of four times the mean, weekends at a fifth: four figures <= 5 %, each count <= 3.5 %, all causes <= 15 %; halved result found in >= 95 % at 5, 20, 80 %; in 14 days after the trial, means 0.1 to 50 and 1, 2, 5, 20 and 200 tenants: a burst sends back <= 1 %, after failures 3, 5 and 10 times as many for good <= 1 % a week from the third week on, one tenant with 60 failing units <= 2 % from 5 tenants on, a breakdown sent back within 15 minutes (median) from a mean of 1 on; under 60 s",
+      "how": "node tools/kpi/automations-kernel.mjs --only KSI2 --gate (strict); the gates use --gate-known, which accepts only misses recorded with their number in misses.json",
+      "step": "TSI0S07"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Package, contract and cases"
+    },
+    {
+      "id": "M2",
+      "title": "The functions"
+    },
+    {
+      "id": "M3",
+      "title": "Proof and acceptance"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TSI0S01",
+      "title": "Package and contract",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "The contract is given letter for letter by the design and the brief, so sonnet writes it down; the surface and purity tests check it and S02, which writes every case against it, uses it at once.",
+      "depends_on": [],
+      "covers": [
+        "Q44.101"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm install --frozen-lockfile",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tsi0-checks.mjs tests surface pure",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node -e \"import('./packages/automations/src/index.ts').then(m=>process.exit(Object.keys(m).length===17?0:1))\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": null,
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tsi0-checks.mjs"
+      ]
+    },
+    {
+      "id": "TSI0S02",
+      "title": "Cases first",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Working out the expected answers by hand from the design is the judgment on which every builder and guard rests; a second opus agent works a sample out again.",
+      "depends_on": [
+        "TSI0S01"
+      ],
+      "covers": [
+        "Q44.102",
+        "Q44.103",
+        "Q44.104",
+        "Q44.105",
+        "Q44.106",
+        "Q44.107",
+        "Q44.108",
+        "Q44.109",
+        "Q44.110"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tsi0-checks.mjs tests cases/shape",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tsi0-checks.mjs runners-red",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tsi0-checks.mjs",
+        "packages/automations/src/index.ts",
+        "packages/automations/src/define.ts",
+        "packages/automations/src/content.ts",
+        "packages/automations/src/limits.ts",
+        "packages/automations/src/choose.ts",
+        "packages/automations/src/harm.ts",
+        "packages/automations/src/tenants.ts",
+        "packages/automations/src/split.ts",
+        "packages/automations/src/return.ts",
+        "packages/automations/src/stages.ts",
+        "packages/automations/src/order.ts",
+        "packages/automations/test/pure.test.ts",
+        "packages/automations/test/surface.test.ts"
+      ]
+    },
+    {
+      "id": "TSI0S03",
+      "title": "Definitions, contents, limits",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Every code and order is in the brief and the frozen cases decide, so sonnet builds it; these are the hard limits, so opus reads them, because a gap in a text check passes every case.",
+      "depends_on": [
+        "TSI0S02"
+      ],
+      "covers": [
+        "Q44.102",
+        "Q44.103",
+        "Q44.104"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tsi0-checks.mjs tests cases/define.run cases/content.run cases/limits.run define content limits pure surface",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tsi0-checks.mjs exists src/text.ts src/currencies.ts",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tsi0-checks.mjs",
+        "packages/automations/test/cases",
+        "packages/automations/src/contract.ts",
+        "packages/automations/src/index.ts",
+        "packages/automations/test/pure.test.ts",
+        "packages/automations/test/surface.test.ts"
+      ]
+    },
+    {
+      "id": "TSI0S04",
+      "title": "The draw and choosing",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "One order of conditions decides which version reaches a customer. These are the guards, and only the review of S06 stands behind this step.",
+      "depends_on": [
+        "TSI0S03"
+      ],
+      "covers": [
+        "Q44.105"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tsi0-checks.mjs tests cases/choose.run choose cases/define.run cases/content.run cases/limits.run define content limits pure surface",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": null,
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tsi0-checks.mjs",
+        "packages/automations/test/cases",
+        "packages/automations/src/contract.ts",
+        "packages/automations/src/index.ts",
+        "packages/automations/test/pure.test.ts",
+        "packages/automations/src/define.ts",
+        "packages/automations/src/content.ts",
+        "packages/automations/src/limits.ts",
+        "packages/automations/src/text.ts",
+        "packages/automations/src/currencies.ts",
+        "packages/automations/test/define.test.ts",
+        "packages/automations/test/content.test.ts",
+        "packages/automations/test/limits.test.ts",
+        "packages/automations/test/surface.test.ts"
+      ]
+    },
+    {
+      "id": "TSI0S05",
+      "title": "Harm, tenants, failures",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The derivation of the bound, Student's t and the sum in logarithms are left to the builder, and a wrong digit looks right; an independent calculation in the tests checks it. These are the guards, and only the review of S06 stands behind this step.",
+      "depends_on": [
+        "TSI0S02"
+      ],
+      "covers": [
+        "Q44.106",
+        "Q44.107",
+        "Q44.108"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tsi0-checks.mjs tests cases/harm.run cases/tenants.run cases/split.run harm tenants split cases/define.run cases/content.run cases/limits.run cases/choose.run define content limits choose pure surface",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tsi0-checks.mjs exists src/student.ts test/reference.ts",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": null,
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tsi0-checks.mjs",
+        "packages/automations/test/cases",
+        "packages/automations/src/contract.ts",
+        "packages/automations/src/index.ts",
+        "packages/automations/test/pure.test.ts",
+        "packages/automations/src/define.ts",
+        "packages/automations/src/content.ts",
+        "packages/automations/src/limits.ts",
+        "packages/automations/src/text.ts",
+        "packages/automations/src/currencies.ts",
+        "packages/automations/test/define.test.ts",
+        "packages/automations/test/content.test.ts",
+        "packages/automations/test/limits.test.ts",
+        "packages/automations/test/surface.test.ts",
+        "packages/automations/src/choose.ts",
+        "packages/automations/test/choose.test.ts"
+      ]
+    },
+    {
+      "id": "TSI0S06",
+      "title": "Going back, going on",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Two decision tables with many orders and boundaries, against frozen cases: this is the automatic return itself, a guard, so fable reviews it before the merge together with all of src (S03 to S06), where S04 and S05 have no other review.",
+      "depends_on": [
+        "TSI0S04",
+        "TSI0S05"
+      ],
+      "covers": [
+        "Q44.107",
+        "Q44.109",
+        "Q44.110"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm exec vitest run packages/automations",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tsi0-checks.mjs exists test/return.test.ts test/stages.test.ts test/order.test.ts test/whole.test.ts",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tsi0-checks.mjs",
+        "packages/automations/test/cases",
+        "packages/automations/src/contract.ts",
+        "packages/automations/src/index.ts",
+        "packages/automations/test/pure.test.ts",
+        "packages/automations/src/define.ts",
+        "packages/automations/src/content.ts",
+        "packages/automations/src/limits.ts",
+        "packages/automations/src/text.ts",
+        "packages/automations/src/currencies.ts",
+        "packages/automations/test/define.test.ts",
+        "packages/automations/test/content.test.ts",
+        "packages/automations/test/limits.test.ts",
+        "packages/automations/test/surface.test.ts",
+        "packages/automations/src/choose.ts",
+        "packages/automations/test/choose.test.ts",
+        "packages/automations/src/harm.ts",
+        "packages/automations/src/tenants.ts",
+        "packages/automations/src/split.ts",
+        "packages/automations/src/student.ts",
+        "packages/automations/test/harm.test.ts",
+        "packages/automations/test/tenants.test.ts",
+        "packages/automations/test/split.test.ts",
+        "packages/automations/test/reference.ts"
+      ]
+    },
+    {
+      "id": "TSI0S07",
+      "title": "The proof",
+      "milestone": "M3",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "A simulation that is right and fast needs judgment; the guards rest on it and its targets were relaxed after the design review, so fable judges it, its recorded misses and every change of a guard, with histories of its own.",
+      "depends_on": [
+        "TSI0S06"
+      ],
+      "covers": [
+        "Q44.102",
+        "Q44.103",
+        "Q44.104",
+        "Q44.105",
+        "Q44.106",
+        "Q44.107",
+        "Q44.108",
+        "Q44.109",
+        "Q44.110"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/kpi/automations-kernel.mjs --only KSI1 --gate",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/kpi/automations-kernel.mjs --only KSI2 --gate-known",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/kpi/automations-kernel.mjs --plant all --gate",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pnpm exec vitest run packages/automations tools/kpi/test/automations-kernel.test.ts",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tsi0-checks.mjs src-changes",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "git diff --exit-code HEAD -- autobuild/kpi.json docs/KPI_LOG.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tsi0-checks.mjs",
+        "packages/automations/test/cases",
+        "packages/automations/src/contract.ts",
+        "packages/automations/src/index.ts",
+        "packages/automations/test/pure.test.ts",
+        "packages/automations/test/surface.test.ts",
+        "packages/automations/test/define.test.ts",
+        "packages/automations/test/content.test.ts",
+        "packages/automations/test/limits.test.ts",
+        "packages/automations/test/choose.test.ts",
+        "packages/automations/test/harm.test.ts",
+        "packages/automations/test/tenants.test.ts",
+        "packages/automations/test/split.test.ts",
+        "packages/automations/test/reference.ts",
+        "packages/automations/test/return.test.ts",
+        "packages/automations/test/stages.test.ts",
+        "packages/automations/test/order.test.ts",
+        "packages/automations/test/whole.test.ts"
+      ]
+    },
+    {
+      "id": "TSI0S08a",
+      "title": "Licences and acceptance",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Replaces TSI0S08, whose gate stopped pnpm verify at 1,000 s with every test passing. Runs one command that measures and records; the full pnpm verify ran to its end (exit 0) before it and its line is required in the report.",
+      "depends_on": [
+        "TSI0S07"
+      ],
+      "covers": [
+        "Q44.101",
+        "Q44.102",
+        "Q44.103",
+        "Q44.104",
+        "Q44.105",
+        "Q44.106",
+        "Q44.107",
+        "Q44.108",
+        "Q44.109",
+        "Q44.110"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tsi0-checks.mjs readings",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm check:licences",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TSI0S08a.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": null,
+      "protect": [
+        "autobuild/steps/tsi0-checks.mjs",
+        "packages",
+        "tools",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TSI0S09",
+      "title": "Documents",
+      "milestone": "M3",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Writes down what the code and the reports say; the check holds the 17 exports and the 33 decisions, and nothing but documents changes.",
+      "depends_on": [
+        "TSI0S08a"
+      ],
+      "covers": [
+        "Q44.101",
+        "Q44.102",
+        "Q44.103",
+        "Q44.104",
+        "Q44.105",
+        "Q44.106",
+        "Q44.107",
+        "Q44.108",
+        "Q44.109",
+        "Q44.110"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tsi0-checks.mjs docs",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": null,
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tsi0-checks.mjs",
+        "packages",
+        "tools",
+        "autobuild/kpi.json",
+        "docs/KPI_LOG.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md"
+      ]
+    }
+  ]
+}

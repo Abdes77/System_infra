@@ -28,9 +28,10 @@ const schemaOf = (f: FieldDef): SchemaView => ({
 });
 
 describe('the type table (§2.1)', () => {
-  it('lists orgUnit last, stored as a uuid of the class id, eq ne in, groupable only', () => {
-    expect(FIELD_TYPE_KEYS.at(-1)).toBe('orgUnit');
-    expect(FIELD_TYPE_KEYS).toHaveLength(17);
+  it('lists orgUnit before legalEntity, stored as a uuid of the class id, eq ne in, groupable only', () => {
+    expect(FIELD_TYPE_KEYS.at(-2)).toBe('orgUnit');
+    expect(FIELD_TYPE_KEYS.at(-1)).toBe('legalEntity');
+    expect(FIELD_TYPE_KEYS).toHaveLength(18);
     expect(FIELD_TYPES.orgUnit).toEqual({
       kind: 'uuid',
       class: 'id',

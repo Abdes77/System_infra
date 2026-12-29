@@ -362,7 +362,9 @@ export const tenantsClose = impl.tenants.close.handler(async ({ input, context, 
   const row = await authDb('admin').transaction(async (tx) => {
     const [found] = await tx.query<TenantRow>(
       `update platform.tenants
-          set status = 'closed', closed_at = coalesce(closed_at, now())
+          set status = 'closed',
+              -- "closed since" (T11FS06): kept while already closed, else now.
+              closed_at = case when status = 'closed' then coalesce(closed_at, now()) else now() end
         where id = $1::uuid
       returning id::text as id, name, subdomain, status, plan_key`,
       [input.tenantId],

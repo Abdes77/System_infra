@@ -1,0 +1,73 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Yard design",
+        "Patio plans",
+        "Free design consultation",
+        "The drawing comes before",
+        "A patio, thought through",
+        "Every stone has its place",
+        "Design for a new yard"
+      ],
+      "longHeadlines": [
+        "Look at the drawing, move a wall, then let the digging begin",
+        "We put your patio on paper so you can walk through it in your mind"
+      ],
+      "descriptions": [
+        "Free design consultation. Ask for a date.",
+        "We draw the patio, the beds and the paths, and you tell us what to change.",
+        "A clear plan makes for calm building days. Send us a photo of your yard."
+      ],
+      "primaryTexts": [],
+      "paths": ["design", "patio-plans"],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Stonework",
+        "Paver work",
+        "Retaining walls",
+        "Drainage under the stone",
+        "Built by our own crews",
+        "Straight lines, level stone",
+        "Stonewick at work"
+      ],
+      "longHeadlines": [
+        "Crews on staff, no subcontractors",
+        "The base, the slope and the drainage matter as much as the stone on top"
+      ],
+      "descriptions": [
+        "3-year warranty on hardscapes. Ask us what it covers.",
+        "Our crews set the base, lay the pavers and sweep up behind them.",
+        "Retaining walls and patios for yards in Boise and Meridian."
+      ],
+      "primaryTexts": [],
+      "paths": ["stonework", "walls"],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Yard lighting",
+        "New planting",
+        "Light along the path",
+        "Plants that suit Idaho",
+        "Dinner out on the patio",
+        "Shade, stone and grass",
+        "Tell us about your yard"
+      ],
+      "longHeadlines": [
+        "Low light on the stone, grass underfoot and a chair in the shade",
+        "Planting, sod and outdoor lighting for homes in Meridian and Boise"
+      ],
+      "descriptions": [
+        "Outdoor lighting, planting and sod, planned together.",
+        "Send a few photos and a rough idea. We come by, look and listen.",
+        "A quiet corner, a path to the gate, a lamp by the steps. Where shall we begin?"
+      ],
+      "primaryTexts": [],
+      "paths": ["lighting", "planting"],
+      "businessName": ""
+    }
+  ]
+}

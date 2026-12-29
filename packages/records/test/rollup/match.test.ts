@@ -8,9 +8,11 @@ import {
   type Advice,
   type Constraints,
   defHash,
+  definitionAllowed,
   type GroupKey,
   type MatchInput,
   matchRollup,
+  mayBeStored,
   type RollupDef,
   type RollupPlan,
 } from '../../src/rollup/index.ts';
@@ -581,5 +583,61 @@ describe('the choice among usable rollups', () => {
     const small = rollup({ dims: [], state: 'building' });
     const big = rollup({ dims: [CHOICE, TEXT] });
     expect(planOf(match([small, big])).rollup).toBe(big);
+  });
+});
+
+describe('a computed field is in no stored totals', () => {
+  /** TYPE while the fields of `ids` have a formula; the hash of a definition stays the same. */
+  const computedType = (...ids: string[]): RecordTypeDef => ({
+    ...TYPE,
+    fields: TYPE.fields.map((f) =>
+      ids.includes(f.id) ? { ...f, computed: { formula: '1', stored: true } } : f,
+    ),
+  });
+  const cases: [string, string, () => RollupDef, Advice][] = [
+    ['dimension', CHOICE, () => rollup({ dims: [CHOICE] }), 'group'],
+    ['date field of days', DATE, () => dayRollup(), 'group'],
+    ['date field of hours', DT, () => hourRollup(), 'group'],
+    ['measured field', NUMBER, () => rollup({ measures: [NUMBER] }), 'measure'],
+    ['measured money field', MONEY, () => rollup({ measures: [MONEY] }), 'measure'],
+  ];
+  for (const [name, ref, build, advice] of cases) {
+    it(`computed-refused: as ${name}: ${advice}, never a plan, and not allowed`, () => {
+      const r = build();
+      const type = computedType(ref);
+      expect(defHash(r, type)).toBe(r.defHash);
+      expect(adviceOf(match([r]))).toBe('plan');
+      expect(definitionAllowed(r, TYPE)).toBe(true);
+      expect(match([r], { type })).toEqual({ advice });
+      expect(definitionAllowed(r, type)).toBe(false);
+    });
+  }
+
+  it('computed-refused: as scope field of the read rule: group with it, scope without it', () => {
+    const type = computedType(CHOICE);
+    const read = on(CHOICE, set('a'));
+    const withIt = rollup({ dims: [CHOICE] });
+    const without = rollup({ dims: [TEXT] });
+    expect(adviceOf(match([withIt], { read }))).toBe('plan');
+    expect(match([withIt], { type, read })).toEqual({ advice: 'group' });
+    expect(match([without], { type, read })).toEqual({ advice: 'scope' });
+  });
+
+  it('computed-refused: as filter field: group with it, filter without it', () => {
+    const type = computedType(CHOICE);
+    const filter = on(CHOICE, set('a'));
+    const withIt = rollup({ dims: [CHOICE] });
+    const without = rollup({ dims: [TEXT] });
+    expect(adviceOf(match([withIt], { filter }))).toBe('plan');
+    expect(match([withIt], { type, filter })).toEqual({ advice: 'group' });
+    expect(match([without], { type, filter })).toEqual({ advice: 'filter' });
+  });
+
+  it('a system field and a plain field may be stored; a computed or unknown one may not', () => {
+    const type = computedType(NUMBER);
+    expect(
+      ['id', 'ownerId', 'createdAt', 'version', TEXT].map((f) => mayBeStored(type, f)),
+    ).toEqual([true, true, true, true, true]);
+    expect([NUMBER, 'nope'].map((f) => mayBeStored(type, f))).toEqual([false, false]);
   });
 });

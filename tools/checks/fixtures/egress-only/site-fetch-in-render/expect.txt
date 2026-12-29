@@ -1,0 +1,1 @@
+packages/site/src/render/page.tsx:2: call of the global fetch(

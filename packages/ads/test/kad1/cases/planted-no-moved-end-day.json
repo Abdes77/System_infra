@@ -1,0 +1,238 @@
+{
+  "name": "planted fault no_moved_end_day: a moved end day at Google begins no new month",
+  "wrong": "The rule of 22 December 2026 is missing: `since` stays as it was before an end day moved, at Google. Without the fault all seven properties hold.",
+  "plant": "no_moved_end_day",
+  "history": {
+    "seed": 0,
+    "greed": "max",
+    "startAt": "2026-12-20T06:00:00.000Z",
+    "endAt": "2027-02-03T06:00:00.000Z",
+    "hasWatchdog": true,
+    "widerDays": 0,
+    "readEveryMinutes": 480,
+    "approveMinutes": 5,
+    "total": {
+      "currency": "USD",
+      "limitMinor": 134520
+    },
+    "funds": {
+      "currency": "USD",
+      "receivedMinor": 211630
+    },
+    "rates": {},
+    "usdRates": {
+      "EUR": "0.92592593",
+      "JPY": "149.25373134",
+      "KWD": "0.30769231",
+      "GBP": "0.78740157"
+    },
+    "accounts": [
+      {
+        "id": "a1",
+        "platform": "google",
+        "origin": "connected",
+        "currency": "USD",
+        "timeZone": "Europe/Amsterdam",
+        "mode": "automatic",
+        "limitMinor": 5320,
+        "joinsAt": "2026-12-20T06:00:00.000Z",
+        "firstReadMinutes": 0,
+        "dailyMinute": 1290,
+        "aheadDays": 18,
+        "whenRefused": "lower",
+        "people": []
+      },
+      {
+        "id": "a2",
+        "platform": "google",
+        "origin": "managed",
+        "currency": "USD",
+        "timeZone": "America/New_York",
+        "mode": "automatic",
+        "limitMinor": 129200,
+        "joinsAt": "2026-12-20T06:00:00.000Z",
+        "firstReadMinutes": 0,
+        "dailyMinute": 1350,
+        "aheadDays": 18,
+        "whenRefused": "lower",
+        "people": []
+      }
+    ],
+    "fates": [
+      {
+        "way": 0,
+        "lateWay": 0,
+        "isGone": false,
+        "answer": 0,
+        "kind": "answer",
+        "readAfter": 0
+      },
+      {
+        "way": 60,
+        "lateWay": 0,
+        "isGone": false,
+        "answer": 0,
+        "kind": "answer",
+        "readAfter": 0
+      },
+      {
+        "way": 0,
+        "lateWay": 59,
+        "isGone": false,
+        "answer": 1,
+        "kind": "answer",
+        "readAfter": 0
+      },
+      {
+        "way": 0,
+        "lateWay": 59,
+        "isGone": false,
+        "answer": 0,
+        "kind": "answer",
+        "readAfter": 0
+      },
+      {
+        "way": 0,
+        "lateWay": 59,
+        "isGone": false,
+        "answer": 0,
+        "kind": "answer",
+        "readAfter": 0
+      },
+      {
+        "way": 0,
+        "lateWay": 61,
+        "isGone": false,
+        "answer": 0,
+        "kind": "answer",
+        "readAfter": 0
+      },
+      {
+        "way": 0,
+        "lateWay": 60,
+        "isGone": false,
+        "answer": 0,
+        "kind": "answer",
+        "readAfter": 0
+      },
+      {
+        "way": 59,
+        "lateWay": 0,
+        "isGone": false,
+        "answer": 1,
+        "kind": "answer",
+        "readAfter": 0
+      }
+    ],
+    "events": [
+      {
+        "at": "2026-12-20T06:05:00.000Z",
+        "kind": "plan",
+        "planId": "p1",
+        "goal": "visits",
+        "lines": [
+          {
+            "key": "c1",
+            "accountId": "a1",
+            "budget": {
+              "of": "largest",
+              "perMille": 200
+            },
+            "startDay": "2027-01-08",
+            "startAt": "2027-01-08T19:00:00.000Z",
+            "endDay": null,
+            "maxClickMinor": null
+          }
+        ]
+      },
+      {
+        "at": "2026-12-20T06:05:00.000Z",
+        "kind": "plan",
+        "planId": "p1",
+        "goal": "visits",
+        "lines": [
+          {
+            "key": "c1",
+            "accountId": "a1",
+            "budget": {
+              "of": "now",
+              "perMille": 1000
+            },
+            "startDay": "2027-01-08",
+            "startAt": "2027-01-08T19:00:00.000Z",
+            "endDay": null,
+            "maxClickMinor": null
+          },
+          {
+            "key": "c2",
+            "accountId": "a2",
+            "budget": {
+              "of": "movable",
+              "perMille": 500
+            },
+            "startDay": "2026-12-26",
+            "startAt": "2026-12-26T05:42:44.100Z",
+            "endDay": null,
+            "maxClickMinor": null
+          },
+          {
+            "key": "c3",
+            "accountId": "a2",
+            "budget": {
+              "of": "largest",
+              "perMille": 500
+            },
+            "startDay": "2026-12-20",
+            "startAt": "2026-12-20T06:05:00.000Z",
+            "endDay": "2027-01-21",
+            "maxClickMinor": null
+          }
+        ]
+      },
+      {
+        "at": "2026-12-20T19:00:00.000Z",
+        "kind": "dead",
+        "days": 1
+      },
+      {
+        "at": "2026-12-20T20:30:00.000Z",
+        "kind": "limit",
+        "accountId": "a1",
+        "limitMinor": null
+      },
+      {
+        "at": "2026-12-20T21:30:00.000Z",
+        "kind": "limit",
+        "accountId": "a1",
+        "limitMinor": 5320
+      },
+      {
+        "at": "2026-12-26T20:30:00.000Z",
+        "kind": "budget",
+        "by": "policy",
+        "accountId": "a1",
+        "campaign": 0,
+        "perMille": null
+      },
+      {
+        "at": "2026-12-26T20:30:00.000Z",
+        "kind": "no_figures",
+        "accountId": "a1",
+        "hours": 1
+      },
+      {
+        "at": "2026-12-31T20:30:00.000Z",
+        "kind": "dead",
+        "days": 2
+      },
+      {
+        "at": "2026-12-31T23:00:00.000Z",
+        "kind": "budget",
+        "by": "staff",
+        "accountId": "a2",
+        "campaign": 3,
+        "perMille": 1200
+      }
+    ]
+  }
+}

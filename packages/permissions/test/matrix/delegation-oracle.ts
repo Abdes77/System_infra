@@ -51,6 +51,12 @@ const namesVariable = (x: unknown): boolean =>
   typeof x === 'object' &&
   x !== null &&
   ('var' in x || Object.values(x).some((member) => namesVariable(member)));
+/**
+ * Design part 20, 2.11: the condition speaks of the record a portal user stands for. No member
+ * stands for one, so a member who holds the same rule holds nothing by it.
+ */
+const namesPortalRecord = (x: unknown): boolean =>
+  canon(x ?? null).includes('{"var":"user.portalRecord"}');
 
 // ---------- one role's rules ----------
 
@@ -162,8 +168,17 @@ function holdsGrant(roles: RoleDef[], key: GrantKey): boolean {
   return own(key) || (BUILDER_GRANTS.includes(key) && own('customize'));
 }
 
-/** Whether the holder of `actorRoles` may hand out or take away `target`, and why not. */
-export function delegationOracle(actorRoles: readonly RoleDef[], target: RoleDef): Verdict {
+/**
+ * Whether the holder of `actorRoles` may hand out or take away `target`, and why not. `linked`:
+ * the target is for somebody whose other roles may open what a link leads to by the record they
+ * stand for, so a link rule of the target may show more than the same link rule of the actor. They
+ * are no member either: whatever a variable stands for, it is something else for them.
+ */
+export function delegationOracle(
+  actorRoles: readonly RoleDef[],
+  target: RoleDef,
+  linked = false,
+): Verdict {
   // Tag rules that were not turned into field entries: nobody can say what the target shows.
   if (hasTagRules(target)) return { paths: ['tagRules'], together: [] };
 
@@ -173,6 +188,20 @@ export function delegationOracle(actorRoles: readonly RoleDef[], target: RoleDef
     .sort((a, b) => (a.id < b.id ? -1 : 1));
   // Holding the target role itself, with this very body, always covers it.
   if (actors.some((role) => canon(role) === canon(target))) return { paths: [], together: [] };
+
+  // Does a link of the target perhaps lead to records opened by the record the user stands for?
+  const linksOpen =
+    linked ||
+    Object.values(target.rules).some((rule) =>
+      [...ACTIONS.map((action) => rule[action]), ...Object.values(rule.actions ?? {})].some(
+        (one) => one?.allow === true && namesPortalRecord(one.when),
+      ),
+    );
+  /** The same words give the actor less than the person who gets the role. */
+  const givesMore = (rule: AccessRule): boolean =>
+    namesPortalRecord(rule.when) ||
+    (linked && namesVariable(rule.when)) ||
+    (linksOpen && rule.via !== undefined);
 
   const paths: string[] = [];
   const together: string[] = [];
@@ -189,6 +218,10 @@ export function delegationOracle(actorRoles: readonly RoleDef[], target: RoleDef
       const rule = pick(wanted);
       if (rule === undefined) return;
       const held = mine.map(pick).filter((r) => r !== undefined);
+      if (givesMore(rule)) {
+        if (!held.some(free)) paths.push(path);
+        return;
+      }
       if (heldByOneRole(held, rule)) return;
       (heldTogether(held, rule) ? together : paths).push(path);
     };

@@ -7,12 +7,20 @@ import en from '../../src/print/locales/en.json' with { type: 'json' };
 
 describe('printText', () => {
   it('has every paper text the print blocks and the formatter use', () => {
-    for (const key of ['pageNumber', 'empty', 'yes', 'no', 'logo', 'filesOne', 'filesOther']) {
+    const keys = [
+      'pageNumber',
+      'empty',
+      'yes',
+      'no',
+      'logo',
+      'filesOne',
+      'filesOther',
+      'unknownEntity',
+    ];
+    for (const key of keys) {
       expect(typeof printText(`print:${key}`), key).toBe('string');
     }
-    expect(Object.keys(en.print).sort()).toEqual(
-      ['empty', 'filesOne', 'filesOther', 'logo', 'no', 'pageNumber', 'yes'].sort(),
-    );
+    expect(Object.keys(en.print).sort()).toEqual([...keys].sort());
   });
 
   it('keeps the placeholders the renderer and the formatter fill', () => {

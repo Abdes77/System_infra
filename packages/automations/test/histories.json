@@ -1,0 +1,342 @@
+[
+  {
+    "name": "returned-picked: rule 1, version 3 was refused (candidate)",
+    "fault": "returned-picked",
+    "rule": 1,
+    "seed": 20261214,
+    "index": 13,
+    "setup": {
+      "staff": {
+        "prices": ["a", "b"],
+        "per_day": 3
+      },
+      "complete": true,
+      "unit": "case",
+      "text": false,
+      "inUse": "improver",
+      "total": 138,
+      "places": [10, 23, null]
+    },
+    "events": [
+      {
+        "do": "write",
+        "after": 11,
+        "wide": false
+      },
+      {
+        "do": "check",
+        "after": 6,
+        "pick": 6,
+        "result": "ok"
+      },
+      {
+        "do": "begin",
+        "after": 383,
+        "pick": 2
+      },
+      {
+        "do": "limits",
+        "after": 3,
+        "staff": {
+          "prices": [],
+          "per_day": 0
+        },
+        "complete": true
+      },
+      {
+        "do": "check",
+        "after": 471,
+        "pick": 4,
+        "result": "refused"
+      }
+    ]
+  },
+  {
+    "name": "returned-picked: rule 4, version 2 was returned (in_use)",
+    "fault": "returned-picked",
+    "rule": 4,
+    "seed": 20261214,
+    "index": 1,
+    "setup": {
+      "staff": {},
+      "complete": false,
+      "unit": "case",
+      "text": false,
+      "inUse": "improver",
+      "total": 140,
+      "places": [10, 86, null]
+    },
+    "events": [
+      {
+        "do": "return",
+        "after": 6,
+        "role": "candidate",
+        "later": true,
+        "torn": "candidate"
+      }
+    ]
+  },
+  {
+    "name": "first-limit-only: rule 2, send passes prices, per_day",
+    "fault": "first-limit-only",
+    "rule": 2,
+    "seed": 20261214,
+    "index": 0,
+    "setup": {
+      "staff": {
+        "prices": [],
+        "per_day": 0
+      },
+      "complete": true,
+      "unit": "case",
+      "text": true,
+      "inUse": null,
+      "total": 332,
+      "places": [4, 60, null]
+    },
+    "events": [
+      {
+        "do": "unit",
+        "after": 882,
+        "tenant": 2,
+        "process": 0,
+        "roll": 0.249,
+        "unread": false
+      },
+      {
+        "do": "act",
+        "after": 829,
+        "unit": 0,
+        "process": 0,
+        "name": "send",
+        "facts": {
+          "discount": 10,
+          "own": true,
+          "prices": ["a", "z"],
+          "today": 1
+        },
+        "first": true,
+        "torn": null
+      }
+    ]
+  },
+  {
+    "name": "unread-content: rule 3, version 2 cannot be read by this process",
+    "fault": "unread-content",
+    "rule": 3,
+    "seed": 20261214,
+    "index": 23,
+    "setup": {
+      "staff": {
+        "prices": [],
+        "per_day": 0
+      },
+      "complete": true,
+      "unit": "case",
+      "text": false,
+      "inUse": "improver",
+      "total": 326,
+      "places": [2, 80, null]
+    },
+    "events": [
+      {
+        "do": "code",
+        "after": 7,
+        "process": 1,
+        "back": false,
+        "format": true,
+        "strict": false,
+        "carry": true
+      }
+    ]
+  },
+  {
+    "name": "silent-watcher: rule 5, the draw is open while frozen or silent",
+    "fault": "silent-watcher",
+    "rule": 5,
+    "seed": 20261214,
+    "index": 4,
+    "setup": {
+      "staff": {
+        "prices": "a",
+        "per_day": "3"
+      },
+      "complete": true,
+      "unit": "tenant",
+      "text": false,
+      "inUse": "code",
+      "total": 170,
+      "places": [7, 119, null]
+    },
+    "events": [
+      {
+        "do": "write",
+        "after": 6,
+        "wide": false
+      },
+      {
+        "do": "check",
+        "after": 0,
+        "pick": 4,
+        "result": "ok"
+      },
+      {
+        "do": "freeze",
+        "after": 8,
+        "tenant": null,
+        "on": true
+      },
+      {
+        "do": "begin",
+        "after": 8,
+        "pick": 3
+      }
+    ]
+  },
+  {
+    "name": "tick-twice: rule 6, a second tick moves again: forward, then forward",
+    "fault": "tick-twice",
+    "rule": 6,
+    "seed": 20261214,
+    "index": 2,
+    "setup": {
+      "staff": {
+        "prices": ["a", "b"],
+        "per_day": 3
+      },
+      "complete": true,
+      "unit": "case",
+      "text": false,
+      "inUse": "improver",
+      "total": 158,
+      "places": [10, 116, null]
+    },
+    "events": [
+      {
+        "do": "write",
+        "after": 1,
+        "wide": false
+      },
+      {
+        "do": "check",
+        "after": 1,
+        "pick": 0,
+        "result": "ok"
+      },
+      {
+        "do": "begin",
+        "after": 1,
+        "pick": 0
+      },
+      {
+        "do": "result",
+        "after": 5,
+        "units": 8000,
+        "worse": false,
+        "spread": 0.5
+      },
+      {
+        "do": "tick",
+        "after": 20220,
+        "stale": 3,
+        "unitsOpen": 0,
+        "mode": "apply",
+        "verdict": "new"
+      }
+    ]
+  },
+  {
+    "name": "burst-swings: rule 7, a second burst within 96 hours sends a version back",
+    "fault": "burst-swings",
+    "rule": 7,
+    "seed": 20261214,
+    "index": 621,
+    "setup": {
+      "staff": {
+        "prices": [],
+        "per_day": 0
+      },
+      "complete": true,
+      "unit": "case",
+      "text": false,
+      "inUse": "improver",
+      "total": 225,
+      "places": [10, 116, null]
+    },
+    "events": [
+      {
+        "do": "code",
+        "after": 7,
+        "process": null,
+        "back": false,
+        "format": false,
+        "strict": false,
+        "carry": false
+      },
+      {
+        "do": "burst",
+        "after": 312,
+        "units": 10,
+        "highest": 3,
+        "days": 7,
+        "yesterday": null,
+        "switched": null,
+        "first": false,
+        "torn": "inUse"
+      },
+      {
+        "do": "tick",
+        "after": 4,
+        "stale": 18,
+        "unitsOpen": 3,
+        "mode": "show",
+        "verdict": "new"
+      },
+      {
+        "do": "burst",
+        "after": 3097,
+        "units": 40,
+        "highest": 1,
+        "days": 18,
+        "yesterday": null,
+        "switched": null,
+        "first": true,
+        "torn": "against"
+      }
+    ]
+  },
+  {
+    "name": "old-side-counted: rule 8, version 2 is counted for a unit not drawn",
+    "fault": "old-side-counted",
+    "rule": 8,
+    "seed": 20261214,
+    "index": 1,
+    "setup": {
+      "staff": {},
+      "complete": false,
+      "unit": "case",
+      "text": false,
+      "inUse": "improver",
+      "total": 140,
+      "places": [10, 86, null]
+    },
+    "events": [
+      {
+        "do": "write",
+        "after": 1,
+        "wide": false
+      },
+      {
+        "do": "check",
+        "after": 1,
+        "pick": 0,
+        "result": "ok"
+      },
+      {
+        "do": "begin",
+        "after": 1,
+        "pick": 0
+      }
+    ]
+  }
+]

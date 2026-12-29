@@ -8,7 +8,7 @@ import type { ConfigObject } from '@erp/config';
 import { getDraft, getPublished } from '@erp/config/server';
 import type { UsageItem, UsageNow } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -34,6 +34,14 @@ import {
 } from '../procedures/support.ts';
 import { seedPlan } from '../request-path/support.ts';
 import { grant } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 // Every run of the builder help goes through this spy: a test may make the next run fail as an
 // unreachable provider does, after the steps it names were counted.

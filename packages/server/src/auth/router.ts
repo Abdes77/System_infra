@@ -62,9 +62,10 @@ async function methodOpen(route: string, request: Request, auth: ClientAuth): Pr
   if (on.length === 0) return false;
   const first = on.filter((m) => FIRST_FACTORS.includes(m));
   if (first.length === 0) return true;
-  // While no other first factor is switched on, every policy accepts exactly the emailed code
+  // While no other first factor is switched on, every policy accepts the emailed code
   // (`effectivePolicy` keeps `email-code` plus the deployed first factors, never none): today's
-  // code routes are decided without reading anything.
+  // code routes are decided without reading anything. The one exception, a stored policy of `sso`
+  // alone, is left to the session hook, which refuses the session (`method_not_allowed`).
   if (first.every((m) => m === 'email-code') && !deployed.some((m) => FIRST_FACTORS.includes(m))) {
     return true;
   }

@@ -39,9 +39,8 @@ import {
   LOCAL_PATH_MAX_LENGTH,
   localPath,
   supportSessionEnd,
-  tenantFeaturesOf,
 } from '../auth/index.ts';
-import { depsOf, instanceOf } from '../auth/instance.ts';
+import { instanceOf } from '../auth/instance.ts';
 import { hasAuthenticator } from '../auth/signin-hooks.ts';
 import { sessionState } from '../auth/signin-session.ts';
 import { afterSpent } from '../auth/unavailable.ts';
@@ -108,8 +107,7 @@ async function redeemSelf(
   if (handoff.tenantId !== tenant.id) return fail(c, 'NOT_FOUND');
   // From outside the tenant's allow-list nobody gets a session, member or not. Checked here: the
   // session hook sees no address in the server call below.
-  const features = await tenantFeaturesOf(tenant.id, depsOf(auth ?? createAuth()));
-  if (await networkRefuses({ tenantId: tenant.id, features, request: c.req.raw })) {
+  if (await networkRefuses({ tenantId: tenant.id, request: c.req.raw })) {
     return fail(c, 'NETWORK_NOT_ALLOWED');
   }
   const proof = await platformApi().signin_handoff_proof(handoff.id);
@@ -132,8 +130,13 @@ async function redeemSelf(
     { twoFactorEnabled: await hasAuthenticator(internalAdapter, handoff.userId) },
   );
   if (state !== 'full') return fail(c, 'FORBIDDEN');
-  const { policy } = await handoffPolicy(tenant.id, auth, features);
-  if (handoffRefusal(policy, carried) !== null) return fail(c, 'FORBIDDEN');
+  const { policy } = await handoffPolicy(tenant.id, auth);
+  // The address is read only where the policy asks for it (company sign-on by verified domain).
+  const person = policy.ssoRequired
+    ? ((await internalAdapter.findUserById(handoff.userId)) as { email?: string | null } | null)
+    : null;
+  const user = { id: handoff.userId, email: person?.email ?? null };
+  if (handoffRefusal(policy, carried, new Date(), user) !== null) return fail(c, 'FORBIDDEN');
   let session: Awaited<ReturnType<typeof createHandoffSession>>;
   try {
     session = await createHandoffSession(

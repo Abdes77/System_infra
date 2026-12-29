@@ -1,0 +1,40 @@
+{
+  "page": "https://developers.google.com/data-manager/api/devguides/concepts/understand-errors",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Without a violation the code is the reason of the `ErrorInfo` and the message that of the error. The page shows an `INVALID_ARGUMENT` only with violations.",
+  "context": {},
+  "input": null,
+  "status": 400,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8"
+  },
+  "body": {
+    "error": {
+      "code": 400,
+      "message": "There was a problem with the request.",
+      "status": "INVALID_ARGUMENT",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+          "reason": "INVALID_ARGUMENT",
+          "domain": "datamanager.googleapis.com",
+          "metadata": {
+            "requestId": "t-00000000-0000-4000-8000-000000000003"
+          }
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "INVALID_ARGUMENT",
+      "message": "There was a problem with the request.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

@@ -1,1 +1,0 @@
-has no "MIGRATOR_PLATFORM_DATABASE_URL" in its own "env:"

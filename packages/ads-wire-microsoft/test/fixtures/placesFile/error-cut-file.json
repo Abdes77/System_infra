@@ -1,0 +1,29 @@
+{
+  "operation": "placesFile",
+  "page": "https://learn.microsoft.com/en-us/advertising/guides/geographical-location-codes?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The first half of a file, as after a broken transfer. A rule of this package, no shape of Microsoft's.",
+  "input": {
+    "url": "https://example0001.blob.core.windows.net/geo/en.csv.gz?sig=example",
+    "country": null,
+    "text": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/x-gzip"
+    },
+    "base64": "H4sIAAAAAAAAA12NzQ6CMBCE7zxFH2APYDzIEfFigiaKxvPartoEW8JuSUj68KLG37nON99UXqNY79TSwNy6s1pYbhsc1BqvBO92N7QEWxobTQy1oAQ="
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "unknown",
+      "code": "places_unreadable",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  }
+}

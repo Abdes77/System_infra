@@ -3,7 +3,9 @@
 // from. Every read goes through the person's own record store: records by `get`, lists by `list`
 // in pages of 200, totals by `totals`, reference labels by `labels`, formulas by `planFormula`
 // with the person's hidden fields and `evalOnRecords` over the same store; people by `listPeople`
-// (the member list every member may read) and images by `loadImage` (the checks of a download).
+// (the member list every member may read), company names by `entityNames` (only of ids the store
+// returned: values of rows, report keys and formula values) and images by `loadImage` (the checks
+// of a download).
 // A field the person may not see is absent from the rows the store returns and prints empty; a
 // formula that names one does not plan and prints empty.
 //
@@ -19,6 +21,10 @@
 // Print templates never set the flag and load as before. `deadline` stops a load before the next
 // store call (`PrintDeadlineError`), and `empty` says why lists and totals came back empty. The
 // people named by a report's person variables (`personVars`) are named as the others are.
+//
+// A read can also fail with neither a limit nor a refusal: the database is busy, a connection
+// broke. A list, record, label or formula then prints empty, unless `failOnReadError` is set: then
+// the load fails with that error, so that a document nobody can call back is not made without it.
 import type { ResolvedRecordType } from '@erp/config';
 import type { TenantDb } from '@erp/db';
 import { type ImageData, textDir } from '@erp/print';
@@ -56,6 +62,7 @@ import {
   planFormula,
   type RecordResult,
 } from '@erp/records/formula/server';
+import { entityNames } from '../money/entity-names.ts';
 import { listPeople, PEOPLE_IDS_MAX } from '../notifications/people.ts';
 import { hiddenFor } from '../workflows/publish-check.ts';
 import { imageBudget, loadImage } from './images.ts';
@@ -144,6 +151,11 @@ export interface LoadPrintInput {
    * kind `user`): those people are named with the others, so a parameter prints a name.
    */
   personVars?: readonly string[] | undefined;
+  /**
+   * Throw the error of a list, record, label or formula that could not be read, unchanged, instead
+   * of printing it empty. A limit or a refusal of the store is no such error. Off by default.
+   */
+  failOnReadError?: boolean | undefined;
 }
 
 /** Why lists and totals came back empty (`null`), and totals that were cut. */
@@ -426,7 +438,10 @@ function queryScope(scope: Scope): QueryScope {
   return out;
 }
 
-/** Reads a list in pages of `PRINT_LIST_PAGE` until `max`; `cut` when more rows exist. */
+/**
+ * Reads a list in pages of `PRINT_LIST_PAGE` until `max`; `cut` when more rows exist. Each page is
+ * a transaction of its own, so a record written meanwhile can come up on two: the first one stays.
+ */
 async function readList(
   store: RecordStore,
   need: PrintListNeed,
@@ -434,6 +449,7 @@ async function readList(
   inTime: () => void,
 ): Promise<{ rows: RecordRow[]; cut: boolean }> {
   const rows: RecordRow[] = [];
+  const seen = new Set<string>();
   let cursor: string | null = null;
   const max = Math.max(0, Math.floor(need.max));
   while (rows.length < max) {
@@ -446,7 +462,11 @@ async function readList(
       ...(cursor ? { cursor } : {}),
       scope,
     });
-    rows.push(...page.rows);
+    for (const row of page.rows) {
+      if (seen.has(row.id)) continue;
+      seen.add(row.id);
+      rows.push(row);
+    }
     cursor = page.nextCursor;
     if (cursor === null) return { rows: rows.slice(0, max), cut: rows.length > max };
   }
@@ -457,7 +477,7 @@ async function readList(
  * Why a store call failed, for `empty`: the guard (`tooSlow`), a refusal (`refused`), or `null`
  * for any other error. A passed deadline is never a reason: it is thrown again.
  */
-function whyEmpty(error: unknown): 'tooSlow' | 'refused' | null {
+export function whyEmpty(error: unknown): 'tooSlow' | 'refused' | null {
   if (error instanceof PrintDeadlineError) throw error;
   if (error instanceof QueryLimitError) return 'tooSlow';
   if (
@@ -468,6 +488,29 @@ function whyEmpty(error: unknown): 'tooSlow' | 'refused' | null {
     return 'refused';
   }
   return null;
+}
+
+/** `store` for `evalOnRecords`, and the errors its reads threw: any other error is a formula's own. */
+function watchReads(store: RecordStore): { store: RecordStore; failed: ReadonlySet<unknown> } {
+  const failed = new Set<unknown>();
+  const watch =
+    <A extends unknown[], R>(read: (...args: A) => Promise<R>) =>
+    async (...args: A): Promise<R> => {
+      try {
+        return await read(...args);
+      } catch (error) {
+        failed.add(error);
+        throw error;
+      }
+    };
+  const watched: RecordStore = {
+    ...store,
+    get: watch((typeId, id) => store.get(typeId, id)),
+    getMany: watch((typeId, ids) => store.getMany(typeId, ids)),
+    list: watch((q) => store.list(q)),
+    totals: watch((q, options) => store.totals(q, options)),
+  };
+  return { store: watched, failed };
 }
 
 /** The type a field of `typeId` behaves as: a system field's (§2.5) or the schema field's. */
@@ -555,6 +598,10 @@ export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> 
   const inTime = () => {
     if (deadline !== undefined && Date.now() > deadline) throw new PrintDeadlineError();
   };
+  /** With `failOnReadError`, throws the error of a read on, unless it is a limit or a refusal. */
+  const failOn = (error: unknown) => {
+    if (input.failOnReadError && whyEmpty(error) === null) throw error;
+  };
   const empty: PrintEmpty = { tooSlow: 0, refused: 0, groupsTruncated: 0 };
   const storeScope = queryScope(scope);
   const records = new Map<string, RecordRow | null>();
@@ -565,7 +612,8 @@ export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> 
     let row: RecordRow | null = null;
     try {
       row = await store.get(typeId, id);
-    } catch {
+    } catch (error) {
+      failOn(error);
       row = null;
     }
     records.set(key, row);
@@ -599,6 +647,7 @@ export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> 
         lists.set(needKey(need), rows);
         if (cut) truncated += 1;
       } catch (error) {
+        failOn(error);
         const why = whyEmpty(error);
         if (why) empty[why] += 1;
         lists.set(needKey(need), null);
@@ -681,6 +730,7 @@ export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> 
     currencyDigits,
   };
   const formulas = new Map<string, { type: FType; stored: unknown }>();
+  const reads = watchReads(store);
   for (const entry of wanted.values()) {
     let planned: PlanFormulaResult;
     try {
@@ -693,11 +743,12 @@ export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> 
     let results: RecordResult[];
     inTime();
     try {
-      results = await evalOnRecords(store, entry.typeId, rows, planned.plan, base, {
+      results = await evalOnRecords(reads.store, entry.typeId, rows, planned.plan, base, {
         schema,
         policy,
       });
-    } catch {
+    } catch (error) {
+      if (reads.failed.has(error)) failOn(error);
       continue;
     }
     rows.forEach((row, i) => {
@@ -712,9 +763,10 @@ export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> 
     });
   }
 
-  // Labels of every reference value loaded, names of every person.
+  // Labels of every reference value loaded, names of every person and company.
   const labelIds = new Map<string, Set<string>>();
   const peopleIds = new Set<string>();
+  const entityIds = new Set<string>();
   const loadedRows: RecordRow[] = [
     ...[...records.values()].filter((r): r is RecordRow => r !== null),
     ...[...lists.values()].flatMap((rows) => rows ?? []),
@@ -730,10 +782,15 @@ export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> 
         for (const id of value) if (typeof id === 'string') addTo(labelIds, field.targetTypeId, id);
       } else if (field.type === 'user' && typeof value === 'string') {
         peopleIds.add(value);
+      } else if (field.type === 'legalEntity' && typeof value === 'string') {
+        entityIds.add(value);
       }
     }
   }
-  for (const f of formulas.values()) idsOfValue(f.type, f.stored, labelIds, peopleIds);
+  // A formula's `user` value may be a person or a company (the type of a `legalEntity` field).
+  const formulaPeople = new Set<string>();
+  for (const f of formulas.values()) idsOfValue(f.type, f.stored, labelIds, formulaPeople);
+  for (const id of formulaPeople) peopleIds.add(id);
   // The people the page's person variables name (a report's `user` parameter).
   for (const name of input.personVars ?? []) {
     const vars = scope.vars ?? {};
@@ -753,11 +810,12 @@ export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> 
       const field = fieldTypeOf(schema, need.typeId, g.field);
       const target = field?.targetTypeId;
       const isRef = (field?.type === 'reference' || field?.type === 'multiReference') && target;
-      if (!isRef && field?.type !== 'user') continue;
+      if (!isRef && field?.type !== 'user' && field?.type !== 'legalEntity') continue;
       for (const group of result.groups) {
         const id = group[side];
         if (typeof id !== 'string' || id === '') continue;
         if (isRef) addTo(labelIds, target, id);
+        else if (field?.type === 'legalEntity') entityIds.add(id);
         else peopleIds.add(id);
       }
     }
@@ -769,7 +827,8 @@ export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> 
       inTime();
       try {
         Object.assign(found, await store.labels(typeId, part));
-      } catch {
+      } catch (error) {
+        failOn(error);
         // a type whose labels the person may not read prints the ids' fallback
       }
     }
@@ -780,6 +839,10 @@ export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> 
     inTime();
     for (const p of await listPeople(input.tenantId, { ids: part })) people.set(p.id, p.name);
   }
+  // A formula value that is no person is looked up as a company.
+  for (const id of formulaPeople) if (!people.has(id)) entityIds.add(id);
+  if (entityIds.size > 0) inTime();
+  const named = await entityNames(input.db, input.tenantId, entityIds);
 
   // Images, after the strict check of the fields: one budget for the whole document.
   const images = new Map<string, ImageData | null>();
@@ -818,14 +881,19 @@ export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> 
     no: t('print:no'),
     filesOne: t('print:filesOne'),
     filesOther: t('print:filesOther'),
+    unknownEntity: t('print:unknownEntity'),
   };
   const label = (typeId: string, id: string): string | undefined => {
     const found = labels.get(typeId);
     return found && Object.hasOwn(found, id) ? found[id] : undefined;
   };
   const person = (userId: string): string | undefined => people.get(userId) || undefined;
-  const format = (field: FormatField, value: unknown): string =>
-    formatValue(field, value, { lang, timeZone, ...texts, label, person });
+  const entity = (id: string): string | undefined => named.get(id.toLowerCase());
+  const options = { lang, timeZone, ...texts, label, person, entity };
+  const format = (field: FormatField, value: unknown): string => formatValue(field, value, options);
+  // As `format`, for formula values: an id that names no person may name a company.
+  const formatFormula = (field: FormatField, value: unknown): string =>
+    formatValue(field, value, { ...options, person: (id) => person(id) ?? entity(id) });
 
   const ctx: PrintCtx = {
     lang,
@@ -842,7 +910,7 @@ export async function loadPrintCtx(input: LoadPrintInput): Promise<LoadedPrint> 
       const found = formulas.get(formulaKey(typeId, id, formula));
       if (!found) return null;
       return {
-        text: formulaText(found.type, found.stored, format, recordTypes),
+        text: formulaText(found.type, found.stored, formatFormula, recordTypes),
         value: found.stored,
       };
     },

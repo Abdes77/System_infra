@@ -1,0 +1,60 @@
+{
+  "operation": "setTargets",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/addcampaigncriterions?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Unknown also when every row was refused. A rule of this package, no shape of Microsoft's.",
+  "input": {
+    "campaignId": "9000000301",
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "43000001",
+          "label": "Springfield, Massachusetts, United States"
+        }
+      ],
+      "excludedPlaces": [],
+      "languages": [],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "hasPlace": false
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "CampaignCriterionIds": [null],
+      "NestedPartialErrors": [
+        {
+          "Index": 0,
+          "Code": 1464,
+          "ErrorCode": "CampaignServiceInvalidLocationId",
+          "Message": "The location identifier is not valid.",
+          "Details": null,
+          "FieldPath": null,
+          "ForwardCompatibilityMap": null,
+          "Type": "BatchErrorCollection",
+          "BatchErrors": []
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "1464",
+      "message": "The location identifier is not valid.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  }
+}

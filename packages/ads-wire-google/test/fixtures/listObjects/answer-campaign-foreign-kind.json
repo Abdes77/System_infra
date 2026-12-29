@@ -1,0 +1,92 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Kinds we never make cost money too: letter `O`, also for a kind newer than v26, which Google gives as `UNKNOWN`.",
+  "context": {},
+  "input": {
+    "kind": "campaign",
+    "parentId": null,
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00028"
+  },
+  "body": {
+    "results": [
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/114",
+          "id": "114",
+          "campaignBudget": "customers/1234567890/campaignBudgets/780",
+          "advertisingChannelType": "DISPLAY",
+          "name": "Old banners",
+          "status": "ENABLED"
+        },
+        "campaignBudget": {
+          "resourceName": "customers/1234567890/campaignBudgets/780",
+          "amountMicros": "50000000",
+          "period": "DAILY",
+          "explicitlyShared": false,
+          "referenceCount": "1"
+        }
+      },
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/115",
+          "id": "115",
+          "campaignBudget": "customers/1234567890/campaignBudgets/781",
+          "advertisingChannelType": "UNKNOWN",
+          "name": "New kind",
+          "status": "ENABLED"
+        },
+        "campaignBudget": {
+          "resourceName": "customers/1234567890/campaignBudgets/781",
+          "amountMicros": "50000000",
+          "period": "DAILY",
+          "explicitlyShared": false,
+          "referenceCount": "1"
+        }
+      }
+    ],
+    "fieldMask": "campaign.id,campaign.campaignBudget,campaign.advertisingChannelType,campaign.name,campaign.status,campaign.endDateTime,campaignBudget.amountMicros,campaignBudget.totalAmountMicros,campaignBudget.period,campaignBudget.explicitlyShared,campaignBudget.referenceCount"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "campaign",
+          "id": "114~780~O",
+          "parentId": null,
+          "name": "Old banners",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": 5000,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "campaign",
+          "id": "115~781~O",
+          "parentId": null,
+          "name": "New kind",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": 5000,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

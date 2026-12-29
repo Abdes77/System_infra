@@ -1,0 +1,63 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The id is `<ad group>~<criterion>`, as in the resource name.",
+  "context": {},
+  "input": {
+    "campaignId": "111~777~S",
+    "adGroupId": "222",
+    "keywords": [
+      {
+        "text": "roof repair",
+        "match": "exact"
+      },
+      {
+        "text": "roof repair near me",
+        "match": "phrase"
+      },
+      {
+        "text": "new roof",
+        "match": "broad"
+      }
+    ]
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00166"
+  },
+  "body": {
+    "results": [
+      {
+        "resourceName": "customers/1234567890/adGroupCriteria/222~555"
+      },
+      {
+        "resourceName": "customers/1234567890/adGroupCriteria/222~556"
+      },
+      {
+        "resourceName": "customers/1234567890/adGroupCriteria/222~557"
+      }
+    ]
+  },
+  "answer": {
+    "ok": true,
+    "value": [
+      {
+        "text": "roof repair",
+        "id": "222~555",
+        "error": null
+      },
+      {
+        "text": "roof repair near me",
+        "id": "222~556",
+        "error": null
+      },
+      {
+        "text": "new roof",
+        "id": "222~557",
+        "error": null
+      }
+    ]
+  }
+}

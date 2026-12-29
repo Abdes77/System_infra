@@ -1,0 +1,1 @@
+packages/db/src/pool.ts:6: sets a json type of its own

@@ -41,7 +41,11 @@ describe('nothing is persisted', () => {
 
   it('has no persistence plug-in or browser storage in its source', () => {
     const dir = 'packages/runtime/src/data/';
-    for (const name of readdirSync(dir)) {
+    const files = readdirSync(dir, { recursive: true, encoding: 'utf8' });
+    const sources = files.filter((name) => /\.tsx?$/.test(name));
+    // The folders of a layer too, where what a member typed is kept.
+    expect(sources).toContain('live/memory.ts');
+    for (const name of sources) {
       const code = readFileSync(dir + name, 'utf8')
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/^\s*\/\/.*$/gm, '');

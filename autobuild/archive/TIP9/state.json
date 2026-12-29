@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-24T23:43:16Z",
+  "runner": "016RdqYmReipPofJEnw5SeBq",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TIP9S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T00:48:27Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIP9S02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T01:47:25Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TIP9S03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T03:39:29Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TIP9S04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T05:29:27Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TIP9S06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T08:41:16Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TIP9S07a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T09:54:26Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TIP9S07b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T11:17:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIP9S08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T14:40:46Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TIP9S07c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T12:21:12Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TIP9S01",
+    "TIP9S02",
+    "TIP9S03",
+    "TIP9S04",
+    "TIP9S06",
+    "TIP9S07a",
+    "TIP9S07b",
+    "TIP9S07c",
+    "TIP9S08"
+  ],
+  "watchdog": "trig_01WWUYRLLoLHGaHu6gUYDNxW",
+  "runner_started_at": "2026-12-24T23:43:19Z",
+  "finished_at": "2026-12-25T14:40:53Z"
+}

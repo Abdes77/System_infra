@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { literal, psql, superuser } from '../../db/lib.mjs';
+import { dropDatabase, literal, psql, superuser } from '../../db/lib.mjs';
 
 export const HOST = 'localhost:5432';
 export const superUrl = (db: string) =>
@@ -37,10 +37,6 @@ export function assertPgDumpMatchesServer(): void {
 
 const quoteIdent = (name: string) => `"${name.replaceAll('"', '""')}"`;
 
-export function dropDatabase(db: string): void {
-  psql(`drop database if exists ${quoteIdent(db)} with (force)`);
-}
-
 // A few small tables: an ordinary one, a partitioned one, and `app.items`, owned by erp_migrator
 // with forced row-level security (a policy erp_migrator never passes: it would see no rows).
 const SCRATCH_TABLES = `
@@ -66,18 +62,18 @@ export function scratch(file: string) {
   return {
     prefix,
     /** Drops the databases an earlier run of this file left behind (never another file's). */
-    dropLeftovers(): void {
+    async dropLeftovers(): Promise<void> {
       const left = psql(
         `select datname from pg_database where starts_with(datname, ${literal(prefix)})`,
       )
         .split('\n')
         .filter(Boolean);
-      for (const db of left) dropDatabase(db);
+      for (const db of left) await dropDatabase(db);
     },
     /** A new database `<prefix><suffix>`, with the scratch tables unless `empty`. */
-    create(suffix: string, { empty = false } = {}): string {
+    async create(suffix: string, { empty = false } = {}): Promise<string> {
       const db = `${prefix}${suffix}`;
-      dropDatabase(db);
+      await dropDatabase(db);
       psql(`create database ${quoteIdent(db)}`);
       if (!empty) psql(SCRATCH_TABLES, { db });
       return db;

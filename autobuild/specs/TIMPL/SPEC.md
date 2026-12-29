@@ -104,3 +104,20 @@ What proves each step, beside the gates below (`T` is `packages/server/test`):
 Order: as numbered; S05 needs only S01 and may run beside S03 and S04. The gates of the build steps are the step's own
 checks plus `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and the report
 line `Verify: exit 0` (`autobuild/CHAIN_C.md`, difference 8).
+
+## What only this track can prove (added by TIMPL1R1, 24 December 2026)
+
+The four platform functions of TIMPL1 have no caller in product code until this track. They trust their caller in five things, so each needs
+a test here, in step S04:
+
+1. **The tenant is the session's own.** The tenant id given to `intake_profile_offer`, `intake_profile_offers_of` and
+   `intake_profile_withdraw` comes from the session or the job's own tenant, never from an input.
+2. **No offer in a support session.** `actor.staffId` is set: `FORBIDDEN` (L1), before anything is queued.
+3. **The header is checked as the file has it.** `headerIssue` gets the text of the file, for every column of the table, before
+   `normalizeHeader`; the platform sees only the stored form, in which an e-mail address is three harmless words (L4).
+4. **The sharing setting is obeyed**, when the offer is made and again in the job; withdrawing works with it off.
+5. **The offer id comes from `newId()`** on the server, never from an input: an id that is taken answers like a new one and stores nothing.
+
+Two answers to handle: `SHELF_BUSY` of a withdrawal means that nothing was changed, so the job sends it again; and
+`intake_profiles_by_signature` finds nothing, without an error, when it is asked with more than 20 signatures, so a project with more tables asks
+in parts of 20.

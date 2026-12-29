@@ -1,0 +1,28 @@
+{
+  "texts": [
+    {
+      "headlines": ["Hello, sparkling sinks!", "We bring all supplies", "Deep cleans in Franklin"],
+      "longHeadlines": [],
+      "descriptions": ["Dust off, daisies on", "Ask for a quote"],
+      "primaryTexts": [
+        "Crumbs, soap scum and mystery smudges, meet Dust & Daisies. We scrub, shine and leave the kitchen smiling. Send us a message.",
+        "A deep clean gets into the corners, under the cushions and behind the faucet. Tell us which rooms need some love.",
+        "We bring all supplies, so the mop bucket can stay in the closet. Message us and we will talk about your home."
+      ],
+      "paths": [],
+      "businessName": ""
+    },
+    {
+      "headlines": ["Weekly home cleaning", "Fresh floors, happy rooms", "Cleaning in Brentwood"],
+      "longHeadlines": [],
+      "descriptions": ["Nolensville too", "Pick your cleaning day"],
+      "primaryTexts": [
+        "Background-checked cleaners with a sunny mood and a serious mop. Weekly or every other week, you pick the rhythm.",
+        "Dust bunnies out, daisies in. We clean homes in Franklin, Brentwood and Nolensville. Message us for a quote.",
+        "Picture the couch without crumbs and the shower with a shine. Tell us about your place and we will plan the visit."
+      ],
+      "paths": [],
+      "businessName": ""
+    }
+  ]
+}

@@ -12,9 +12,10 @@
 // the environment and the features the request path already read: it sends no statement.
 import { createHash, randomBytes } from 'node:crypto';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startIdpMock } from '../../../../tools/idp-mock/server.mjs';
+import { afterAnswerDone } from '../../src/auth/after-answer.ts';
 import {
   type AuthDeps,
   authRouter,
@@ -30,6 +31,13 @@ import { removeSupportStaff, supportStaffMember } from '../support/staff-member.
 import { features } from './passkey-support.ts';
 import { appHost, type IdpMock, Jar, socialSetup } from './social-support.ts';
 import { codeBox, cookieOf, post, sql, unique } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterAll(removeSupportStaff);
 
@@ -125,6 +133,7 @@ async function signInByPassword(
   const { router, box } = s;
   await findOrCreateUser(email, s.auth);
   const asked = await router.fetch(post(host, '/email-otp/request-password-reset', { email }));
+  await afterAnswerDone();
   expect(asked.status).toBe(200);
   const otp = box.codes.get(email);
   const set = await router.fetch(

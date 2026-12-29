@@ -1,0 +1,365 @@
+{
+  "name": "planted fault forget_in_flight: changes under way are forgotten",
+  "wrong": "The guard is not told what is under way. A change whose answer was lost works all the same. Without the fault all seven properties hold.",
+  "plant": "forget_in_flight",
+  "history": {
+    "seed": 0,
+    "greed": "max",
+    "startAt": "2027-06-03T06:00:00.000Z",
+    "endAt": "2027-07-13T06:00:00.000Z",
+    "hasWatchdog": false,
+    "widerDays": 1,
+    "readEveryMinutes": 480,
+    "approveMinutes": 5,
+    "total": {
+      "currency": "USD",
+      "limitMinor": 72580
+    },
+    "funds": {
+      "currency": "USD",
+      "receivedMinor": 129200
+    },
+    "rates": {},
+    "usdRates": {
+      "EUR": "0.92592593",
+      "JPY": "149.25373134",
+      "KWD": "0.30769231",
+      "GBP": "0.78740157"
+    },
+    "accounts": [
+      {
+        "id": "a1",
+        "platform": "google",
+        "origin": "managed",
+        "currency": "USD",
+        "timeZone": "Europe/Amsterdam",
+        "mode": "automatic",
+        "limitMinor": 129200,
+        "joinsAt": "2027-06-03T06:00:00.000Z",
+        "firstReadMinutes": 0,
+        "dailyMinute": 0,
+        "aheadDays": 35,
+        "whenRefused": "lower",
+        "people": []
+      },
+      {
+        "id": "a2",
+        "platform": "google",
+        "origin": "connected",
+        "currency": "USD",
+        "timeZone": "America/New_York",
+        "mode": "automatic",
+        "limitMinor": 5320,
+        "joinsAt": "2027-06-03T06:00:00.000Z",
+        "firstReadMinutes": 0,
+        "dailyMinute": 0,
+        "aheadDays": 35,
+        "whenRefused": "lower",
+        "people": []
+      },
+      {
+        "id": "a3",
+        "platform": "google",
+        "origin": "connected",
+        "currency": "USD",
+        "timeZone": "Europe/Amsterdam",
+        "mode": "automatic",
+        "limitMinor": 10640,
+        "joinsAt": "2027-06-03T06:00:00.000Z",
+        "firstReadMinutes": 240,
+        "dailyMinute": 0,
+        "aheadDays": 35,
+        "whenRefused": "lower",
+        "people": []
+      }
+    ],
+    "fates": [
+      {
+        "way": 0,
+        "lateWay": 60,
+        "isGone": false,
+        "answer": 0,
+        "kind": "answer",
+        "readAfter": 0
+      },
+      {
+        "way": 0,
+        "lateWay": 0,
+        "isGone": false,
+        "answer": 0,
+        "kind": "answer",
+        "readAfter": 0
+      },
+      {
+        "way": 0,
+        "lateWay": 60,
+        "isGone": false,
+        "answer": 0,
+        "kind": "answer",
+        "readAfter": 0
+      },
+      {
+        "way": 0,
+        "lateWay": 0,
+        "isGone": false,
+        "answer": 0,
+        "kind": "answer",
+        "readAfter": 0
+      },
+      {
+        "way": 0,
+        "lateWay": 0,
+        "isGone": false,
+        "answer": 0,
+        "kind": "answer",
+        "readAfter": 0
+      }
+    ],
+    "events": [
+      {
+        "at": "2027-06-03T06:00:00.000Z",
+        "kind": "crash",
+        "point": "before_claim",
+        "minutes": 0
+      },
+      {
+        "at": "2027-06-03T06:00:00.000Z",
+        "kind": "budget",
+        "by": "policy",
+        "accountId": "a1",
+        "campaign": 0,
+        "perMille": 300
+      },
+      {
+        "at": "2027-06-03T06:00:00.000Z",
+        "kind": "budget",
+        "by": "policy",
+        "accountId": "a1",
+        "campaign": 0,
+        "perMille": 1020
+      },
+      {
+        "at": "2027-06-03T06:05:00.000Z",
+        "kind": "plan",
+        "planId": "p1",
+        "goal": "visits",
+        "lines": [
+          {
+            "key": "c1",
+            "accountId": "a1",
+            "budget": {
+              "of": "largest",
+              "perMille": 100
+            },
+            "startDay": "2027-06-03",
+            "startAt": "2027-06-03T06:05:00.000Z",
+            "endDay": "2027-06-06",
+            "maxClickMinor": null
+          },
+          {
+            "key": "c2",
+            "accountId": "a1",
+            "budget": {
+              "of": "largest",
+              "perMille": 500
+            },
+            "startDay": "2027-06-03",
+            "startAt": "2027-06-03T06:05:00.000Z",
+            "endDay": null,
+            "maxClickMinor": null
+          }
+        ]
+      },
+      {
+        "at": "2027-06-03T06:05:00.000Z",
+        "kind": "plan",
+        "planId": "p1",
+        "goal": "visits",
+        "lines": [
+          {
+            "key": "c1",
+            "accountId": "a1",
+            "budget": {
+              "of": "now",
+              "perMille": 1000
+            },
+            "startDay": "2027-06-03",
+            "startAt": "2027-06-03T06:05:00.000Z",
+            "endDay": "2027-06-06",
+            "maxClickMinor": null
+          },
+          {
+            "key": "c2",
+            "accountId": "a1",
+            "budget": {
+              "of": "now",
+              "perMille": 1000
+            },
+            "startDay": "2027-06-03",
+            "startAt": "2027-06-03T06:05:00.000Z",
+            "endDay": null,
+            "maxClickMinor": null
+          },
+          {
+            "key": "c3",
+            "accountId": "a2",
+            "budget": {
+              "of": "largest",
+              "perMille": 200
+            },
+            "startDay": "2027-06-03",
+            "startAt": "2027-06-03T06:05:00.000Z",
+            "endDay": null,
+            "maxClickMinor": null
+          }
+        ]
+      },
+      {
+        "at": "2027-06-03T06:05:00.000Z",
+        "kind": "plan",
+        "planId": "p1",
+        "goal": "visits",
+        "lines": [
+          {
+            "key": "c1",
+            "accountId": "a1",
+            "budget": {
+              "of": "now",
+              "perMille": 1000
+            },
+            "startDay": "2027-06-03",
+            "startAt": "2027-06-03T06:05:00.000Z",
+            "endDay": "2027-06-06",
+            "maxClickMinor": null
+          },
+          {
+            "key": "c2",
+            "accountId": "a1",
+            "budget": {
+              "of": "now",
+              "perMille": 1000
+            },
+            "startDay": "2027-06-03",
+            "startAt": "2027-06-03T06:05:00.000Z",
+            "endDay": null,
+            "maxClickMinor": null
+          },
+          {
+            "key": "c3",
+            "accountId": "a2",
+            "budget": {
+              "of": "now",
+              "perMille": 1000
+            },
+            "startDay": "2027-06-03",
+            "startAt": "2027-06-03T06:05:00.000Z",
+            "endDay": null,
+            "maxClickMinor": null
+          },
+          {
+            "key": "c4",
+            "accountId": "a3",
+            "budget": {
+              "of": "largest",
+              "perMille": 425
+            },
+            "startDay": "2027-06-30",
+            "startAt": "2027-06-30T19:30:00.000Z",
+            "endDay": null,
+            "maxClickMinor": null
+          },
+          {
+            "key": "c5",
+            "accountId": "a3",
+            "budget": {
+              "of": "largest",
+              "perMille": 425
+            },
+            "startDay": "2027-06-03",
+            "startAt": "2027-06-03T06:05:00.000Z",
+            "endDay": "2027-06-06",
+            "maxClickMinor": null
+          }
+        ]
+      },
+      {
+        "at": "2027-06-03T19:30:00.000Z",
+        "kind": "plan",
+        "planId": "p1",
+        "goal": "visits",
+        "lines": [
+          {
+            "key": "c2",
+            "accountId": "a1",
+            "budget": {
+              "of": "now",
+              "perMille": 1000
+            },
+            "startDay": "2027-06-03",
+            "startAt": "2027-06-03T06:05:00.000Z",
+            "endDay": null,
+            "maxClickMinor": null
+          },
+          {
+            "key": "c3",
+            "accountId": "a2",
+            "budget": {
+              "of": "now",
+              "perMille": 1000
+            },
+            "startDay": "2027-06-03",
+            "startAt": "2027-06-03T06:05:00.000Z",
+            "endDay": null,
+            "maxClickMinor": null
+          },
+          {
+            "key": "c4",
+            "accountId": "a3",
+            "budget": {
+              "of": "now",
+              "perMille": 1000
+            },
+            "startDay": "2027-06-30",
+            "startAt": "2027-06-30T19:30:00.000Z",
+            "endDay": null,
+            "maxClickMinor": null
+          },
+          {
+            "key": "c5",
+            "accountId": "a3",
+            "budget": {
+              "of": "now",
+              "perMille": 1000
+            },
+            "startDay": "2027-06-03",
+            "startAt": "2027-06-03T06:05:00.000Z",
+            "endDay": "2027-06-06",
+            "maxClickMinor": null
+          }
+        ]
+      },
+      {
+        "at": "2027-06-30T19:30:00.000Z",
+        "kind": "budget",
+        "by": "policy",
+        "accountId": "a1",
+        "campaign": 0,
+        "perMille": 1020
+      },
+      {
+        "at": "2027-06-30T19:30:00.000Z",
+        "kind": "crash",
+        "point": "before_claim",
+        "minutes": 600
+      },
+      {
+        "at": "2027-06-30T22:00:00.000Z",
+        "kind": "budget",
+        "by": "staff",
+        "accountId": "a1",
+        "campaign": 0,
+        "perMille": 1010
+      }
+    ]
+  }
+}

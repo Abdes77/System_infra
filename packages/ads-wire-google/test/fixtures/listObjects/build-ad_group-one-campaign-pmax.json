@@ -1,0 +1,24 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/asset_group",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The letter `P` says that the campaign has asset groups only, so the first request reads those.",
+  "context": {},
+  "input": {
+    "kind": "ad_group",
+    "parentId": "112~778~P",
+    "cursor": null
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "query": "SELECT campaign.id, campaign.campaign_budget, campaign.advertising_channel_type, asset_group.id, asset_group.name, asset_group.status, asset_group.primary_status, asset_group.primary_status_reasons, asset_group.final_urls, asset_group.final_url_suffix FROM asset_group WHERE campaign.id = 112 AND asset_group.status != 'REMOVED' AND campaign.status != 'REMOVED' AND asset_group.id > 0 ORDER BY asset_group.id LIMIT 500"
+    }
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "id": "ads.text.food-truck-schedule",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "goal": "visits",
+    "business": {
+      "name": "Smoke Signal BBQ Truck",
+      "what": "Brisket, burnt ends, the 3-Alarm sandwich, mac and cheese. Downtown on weekdays, breweries on weekends. We sell out most days by 1:30.",
+      "where": "Kansas City, Missouri",
+      "tone": "funny, a bit smug about the brisket"
+    },
+    "offer": "Free side with any sandwich on Wednesdays",
+    "audience": "Office workers downtown, beer people",
+    "keywords": [],
+    "facts": {
+      "proven": ["Brisket smoked for 14 hours", "Free side on Wednesdays"],
+      "brands": ["Smoke Signal", "3-Alarm sandwich"],
+      "otherBrands": ["Gatesworth BBQ"]
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [],
+            "longHeadlines": [],
+            "descriptions": [],
+            "primaryTexts": [
+              "Brisket smoked for 14 hours. Yes, it knows it's good. Come say hi downtown.",
+              "The 3-Alarm sandwich is parked downtown. Bring napkins.",
+              "Burnt ends, mac and cheese, zero-regret napkins at the truck."
+            ],
+            "paths": [],
+            "businessName": ""
+          },
+          {
+            "headlines": [],
+            "longHeadlines": [],
+            "descriptions": [],
+            "primaryTexts": [
+              "Free side on Wednesdays. The brisket thinks it deserves the attention.",
+              "Weekends we park at Kansas City breweries. Beer, meet brisket.",
+              "Your desk lunch called. It wants to be burnt ends. Find the Smoke Signal truck."
+            ],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: food truck. A place that changes and a dish with a number in its name."
+}

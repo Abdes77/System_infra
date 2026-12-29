@@ -12,9 +12,9 @@ const total = fc
   .map(([n, percent]) => hitsOf(n, Math.floor((n * percent) / 100)));
 
 describe('verdictOfRates', () => {
-  it('says what compareRates says, in the words of a verdict', () => {
+  it('says what compareRates says, in the words of a verdict', async () => {
     const states = new Set<string>();
-    fc.assert(
+    await fc.assert(
       fc.property(
         total,
         total,

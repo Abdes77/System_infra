@@ -27,6 +27,8 @@ sections of the design and the files a step names (`autobuild/COORDINATION.md` s
   `client-role.extras.json`, and the restore kind of design section 4. The app's role gets every right on a new table by default: what it
   must not do is refused by a trigger (pattern: `tenant_fn.records_legacy_guard`, `0250`), because `docs/contracts/tenancy.md` 1.5 forbids the
   app's role any call into `tenant_fn` and any grant on single columns. `apps/site` runs with the role `client`, like `apps/portal`. Migrations are additive and use this track's numbers only.
+- **What a stranger causes leaves only ids and codes in the audit row and in the event**: never an answer, a name, an e-mail address, a phone number, a landing or
+  referring address, a visitor's id or a token. Audit rows cannot be deleted (`docs/contracts/tenancy.md` 5.3) and are kept seven years, so what stands there cannot be erased.
 - Jobs: `defineJob`, `enqueueJob(tx, job, payload)` inside the change that causes them, `ctx.idempotencyKey`. A job may be
   killed at any point and may run twice.
 - Built-in text comes from the catalog; a missing environment variable switches the feature off and says so, it never stops an app.
@@ -48,7 +50,9 @@ sections of the design and the files a step names (`autobuild/COORDINATION.md` s
   key (open point C45-5). Facts from there have origin `public`.
 - **Q45.1107 Whose website.** Before the first reading the admin confirms that the website and its pictures are the company's own; the confirmation is kept.
 - **Q45.1108 Questions.** 4545 `tenant.knowledge_questions`: `id`, `key`, `asked_for`, `state`, `answer`. `askTenant(tx, keys)`, `knowledge.questions.list|answer`. An answer becomes a profile field or a fact of origin `answer` and is a person's word.
-- **Q45.1109 Fresh.** Every 30 days a new reading, spread by tenant, never of a website that is one of ours (TWS1, Q45.114); only changed pages cost a model turn. What the website no longer says is archived unless a person changed it. A new value goes into the profile and never by itself onto a site.
+- **Q45.1109 Fresh.** Every 30 days a new reading, spread by tenant, never of a website that is one of ours (Q45.1114); only changed pages cost a model turn. What the website no longer says is archived unless a person changed it. A new value goes into the profile and never by itself onto a site.
+- **Q45.1114 Not our own pages.** Before a reading `requestCrawl` and the callers of `crawlSlice` (`knowledge/sources.ts`, `crawl-job.ts`) ask `isOwnSite(host)`: a website that is one of ours is not read, its facts stay, the source says `own_site`. Otherwise texts written by the automation would become facts that prove themselves. `SITES_DOMAIN` joins the names `packages/egress` refuses.
+  `isOwnSite` is TWS1's (`packages/server/src/sites/host.ts`). If TWS1 is not in `main`, this track asks through one function of its own, `knowledge/own-site.ts`, that knows `SITES_DOMAIN` only; whichever of the two is merged second puts in the call. TWS4, the first to write sites by itself, needs both and proves it with a test in its S01.
 - **Q45.1110 People.** Only the names and roles the website itself shows; no private address or phone, no fact about health, faith or the like.
 - **Q45.1111** Procedures `knowledge.publicPages.list|add|confirm|remove`, `knowledge.questions.*` (feature `knowledge.profile`, grant `customize`).
 
@@ -75,7 +79,7 @@ have it reviewed.
 
 ## Owns
 
-`packages/knowledge/src/profile/**`, `packages/server/src/knowledge/{brand,public-pages,questions,refresh}*.ts`, migrations 4545 to 4549, the 20 recorded websites (made for the test, no copies of real ones), `tools/kpi/knowledge/kws16.mjs`; additions in `crawl-job.ts`, `html.ts`, and the additive input of `extract.ts` (Q45.1112).
+`packages/knowledge/src/profile/**`, `packages/server/src/knowledge/{brand,public-pages,questions,refresh}*.ts`, migrations 4545 to 4549, the 20 recorded websites (made for the test, no copies of real ones), `tools/kpi/knowledge/kws16.mjs`; additions in `crawl-job.ts`, `sources.ts`, `html.ts`, one name in the refused hosts of `packages/egress` (Q45.1114), and the additive input of `extract.ts` (Q45.1112). TSI1 and TKNW2 work in that folder too: merge `main` before S05 and S09 and keep to these lines.
 
 ## Out of scope
 
@@ -100,6 +104,6 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | TWS11S06 | Pictures | build | hostile pictures | opus, high | opus, high | Q45.1105 |
 | TWS11S07 | Public pages | build | candidates, confirmation, the adapter | opus, high | opus, high | Q45.1106, Q45.1110 |
 | TWS11S08 | Questions | build | table, procedures | sonnet, medium | opus, high | Q45.1108, Q45.1111 |
-| TWS11S09 | Fresh | build | the job, spread | sonnet, medium | opus, high | Q45.1109 |
+| TWS11S09 | Fresh | build | the job, spread; never our own sites | sonnet, medium | opus, high | Q45.1109, Q45.1114 |
 | TWS11S10 | Measuring | test | KWS16, KWS19 | opus, high | opus, high | KPIs |
 | TWS11S11 | Independent review and acceptance | accept | findings repaired, documents | opus, high | opus, high | all |

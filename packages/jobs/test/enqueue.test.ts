@@ -1,10 +1,25 @@
 import type { Actor, Change, TenantWriteTx } from '@erp/db';
 import { commitChange, currentDbRole, getTenantDb, InvalidChangeError, setDbRole } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, type TestTenant, withConn } from '@erp/db/testing';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import {
+  closeConnections,
+  createTestTenant,
+  purgeTenant,
+  type TestTenant,
+  withConn,
+} from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cancelJob, defineJob, enqueueJob, jobEvent } from '../src/index.ts';
 import { resetJobs } from '../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  setDbRole('client');
+  resetJobs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const actor = (): Actor => ({ userId: null, staffId: newId(), requestId: newId() });
 const jobName = () => `j${newId().replaceAll('-', '')}`;

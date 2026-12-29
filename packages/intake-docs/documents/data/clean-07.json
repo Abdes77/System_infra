@@ -1,0 +1,111 @@
+{
+  "id": "clean-07",
+  "group": "clean",
+  "language": "en",
+  "format": "docx",
+  "features": ["merged cells"],
+  "style": {
+    "look": "grid",
+    "size": "11pt",
+    "font": "Calibri"
+  },
+  "content": [
+    {
+      "title": "Larkfield Nursery"
+    },
+    {
+      "heading": "Plant prices 2026"
+    },
+    {
+      "text": "Everything is grown on the farm. Prices are in pounds and include VAT."
+    },
+    {
+      "table": {
+        "name": "Plant prices 2026",
+        "columns": [
+          {
+            "name": "Group",
+            "width": "18%"
+          },
+          {
+            "name": "Plant or service",
+            "width": "36%"
+          },
+          {
+            "name": "Size",
+            "width": "26%"
+          },
+          {
+            "name": "Price",
+            "width": "20%",
+            "align": "end"
+          }
+        ],
+        "rows": [
+          [
+            {
+              "text": "Herbs",
+              "rows": 4
+            },
+            "Basil",
+            "9 cm pot",
+            "2.20"
+          ],
+          [null, "Rosemary", "9 cm pot", "2.60"],
+          [null, "Rosemary", "2 litre pot", "6.50"],
+          [null, "Thyme, lemon", "9 cm pot", "2.60"],
+          [
+            {
+              "text": "Shrubs",
+              "rows": 5
+            },
+            "Lavender, English",
+            "2 litre pot",
+            "7.95"
+          ],
+          [null, "Hydrangea, white", "3 litre pot", "14.50"],
+          [null, "Hydrangea, blue", "3 litre pot", "14.50"],
+          [null, "Box, ball", "30 cm across", "32.00"],
+          [null, "Dogwood, red stems", "3 litre pot", "12.75"],
+          [
+            {
+              "text": "Trees",
+              "rows": 3
+            },
+            "Apple, dwarf",
+            "10 litre pot",
+            "38.00"
+          ],
+          [null, "Plum, self-fertile", "10 litre pot", "41.00"],
+          [null, "Silver birch", "12 litre pot", "55.00"],
+          ["Soil", "Compost, peat-free", "50 litre bag", "8.40"],
+          [
+            {
+              "text": "Services",
+              "rows": 3
+            },
+            {
+              "text": "Delivery within ten miles",
+              "cols": 2
+            },
+            null,
+            "12.00"
+          ],
+          [
+            null,
+            {
+              "text": "Planting, for each tree",
+              "cols": 2
+            },
+            null,
+            "25.00"
+          ],
+          [null, "Garden plan", "one visit", "90.00"]
+        ]
+      }
+    },
+    {
+      "text": "Open from Tuesday to Sunday. Telephone 020 7946 0117."
+    }
+  ]
+}

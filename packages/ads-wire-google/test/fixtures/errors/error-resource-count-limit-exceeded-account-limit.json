@@ -1,0 +1,68 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The code and its text are in the definition. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": null,
+  "status": 400,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00019"
+  },
+  "body": {
+    "error": {
+      "code": 400,
+      "message": "Request contains an invalid argument.",
+      "status": "INVALID_ARGUMENT",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "resourceCountLimitExceededError": "ACCOUNT_LIMIT"
+              },
+              "message": "Indicates that this request would exceed the number of allowed resources for the Google Ads account. The exact resource type and limit being checked can be inferred from accountLimitType.",
+              "location": {
+                "fieldPathElements": [
+                  {
+                    "fieldName": "mutate_operations",
+                    "index": 0
+                  },
+                  {
+                    "fieldName": "campaign_operation"
+                  },
+                  {
+                    "fieldName": "create"
+                  }
+                ]
+              },
+              "details": {
+                "resourceCountDetails": {
+                  "enclosingId": "1234567890",
+                  "enclosingResource": "CUSTOMER",
+                  "limit": 10000,
+                  "limitType": "CAMPAIGNS_PER_CUSTOMER",
+                  "existingCount": 10000
+                }
+              }
+            }
+          ],
+          "requestId": "exampleRequestId00019"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "quota",
+      "code": "resourceCountLimitExceededError.ACCOUNT_LIMIT",
+      "message": "Indicates that this request would exceed the number of allowed resources for the Google Ads account. The exact resource type and limit being checked can be inferred from accountLimitType.",
+      "retryAfterMs": null,
+      "field": "mutate_operations[0].campaign_operation.create",
+      "outcome": "not_applied"
+    }
+  }
+}
