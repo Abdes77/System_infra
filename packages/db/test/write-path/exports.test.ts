@@ -204,11 +204,11 @@ const ENTRY_FUNCTIONS = [
   'sealSecret',
   // TWS1S03b (Q45.112): holds the process to a few connections and a time per statement; takes
   // numbers, answers nothing and opens nothing.
-  'setDbLimits',
   // TS7BS02 (part 31, 2.15): pure readings of `REGIONS` and `APP_REGION`; no database.
   'servedDatabaseRegions',
   'servesDatabase',
   'servingRegion',
+  'setDbLimits',
   'setDbRole',
   // T06CS03 (part 6, 2.9): the cap on database work per tenant. The setter of a tenant's cap and
   // the two readers of its counters change numbers in memory only; the pure helper reads limits.
