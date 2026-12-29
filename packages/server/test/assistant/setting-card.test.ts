@@ -137,6 +137,16 @@ describe('the card of a module setting', () => {
     expect(await setCard(MEMBERS, nobody)).toEqual(HIDDEN);
   });
 
+  it('names the members the personal layer is off for, and has no card for ids it cannot name', async () => {
+    const off = { module: 'personal', key: 'off_for' };
+    expect(read(await setCard(off, [t.members.sales.userId]))).toEqual([
+      ['Module', 'Personal changes'],
+      ['Members this is off for', [], ['"Ada, Phone: Both"']],
+    ]);
+    // A menu item or a block (docs/DECISIONS.md, TUP5, merge of main 5067f0a71).
+    expect(await setCard({ module: 'personal', key: 'keep_visible' }, [newId()])).toEqual(HIDDEN);
+  });
+
   it('is hidden for what the action refuses and for whoever may not read the settings', async () => {
     expect(await setCard(SENDS, 'everything')).toEqual(HIDDEN);
     expect(await setCard({ module: 'knowledge', key: 'ai.nothing' }, 'off')).toEqual(HIDDEN);
