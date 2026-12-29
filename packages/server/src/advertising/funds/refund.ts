@@ -210,15 +210,16 @@ async function paidRests(db: Reader): Promise<PaidRest[]> {
  * The media that could go back now: the lower of what is left and what the paid invoices still
  * hold, with what failed before. Money put in by staff is never paid out.
  */
-export async function refundableMinor(db: TenantDb): Promise<number> {
-  return db.read(async (tx) => {
-    const { leftMinor } = await ledgerOf(tx);
-    const rests = await paidRests(tx);
-    return Math.min(
-      leftMinor,
-      rests.reduce((sum, { mediaMinor }) => sum + mediaMinor, 0),
-    );
-  });
+export const refundableMinor = (db: TenantDb): Promise<number> => db.read(refundableOf);
+
+/** `refundableMinor` inside a transaction the caller has open. */
+export async function refundableOf(tx: Reader): Promise<number> {
+  const { leftMinor } = await ledgerOf(tx);
+  const rests = await paidRests(tx);
+  return Math.min(
+    leftMinor,
+    rests.reduce((sum, { mediaMinor }) => sum + mediaMinor, 0),
+  );
 }
 
 /** What of the plan is taken up. */

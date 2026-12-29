@@ -111,7 +111,7 @@ describe('the deletion dialog', () => {
   it('says that the advertising money is not settled yet and until when to wait', async () => {
     const alert = await refused(conflict('advertising_not_settled'));
     expect(alert.textContent).toBe(
-      'The advertising money is not settled yet. Collecting has been ended. Try again later, at the latest after 35 days. With many invoices you can try again at once: each try gets further.',
+      'The advertising money is not settled yet. Collecting has been ended, and nothing else was changed. The deletion stands: it asks again every hour and goes on by itself, at the latest after 35 days.',
     );
     expect(alert.querySelector('a')).toBeNull();
   });
@@ -133,5 +133,12 @@ describe('the deletion dialog', () => {
   it('says only that nothing was deleted for a conflict it has no text for', async () => {
     const alert = await refused(conflict('restore_open'));
     expect(alert.textContent).toBe('The tenant was not deleted.');
+  });
+
+  it.each([
+    ['no_store', 'the storage that keeps its audit log is not set up'],
+    ['posted_unreadable', 'did not say whether it has posted financial documents'],
+  ])('keeps the text for %s', async (reason, text) => {
+    expect((await refused(conflict(reason))).textContent).toContain(text);
   });
 });

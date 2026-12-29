@@ -1967,15 +1967,15 @@
     "delete": {
       "open": "Delete",
       "title": "Delete {{name}}?",
-      "description": "All data of this tenant, its sign-in rows and its platform rows are removed for good. Export it first. Its Stripe subscriptions are cancelled first; when Stripe does not cancel one, nothing is deleted.",
+      "description": "All data of this tenant, its sign-in rows and its platform rows are removed for good. Export it first. What it paid for advertising in advance is settled and paid back first, then its Stripe subscriptions are cancelled; when Stripe does not cancel one, nothing is deleted.",
       "closedFirst": "Close the tenant before it can be deleted.",
       "confirmLabel": "Type the subdomain {{subdomain}} to confirm",
       "cancel": "Cancel",
       "confirm": "Delete tenant",
       "mismatch": "The subdomain does not match.",
       "failed": "The tenant was not deleted.",
-      "advertisingOpen": "The advertising money is not settled yet. Collecting has been ended. Try again later, at the latest after 35 days. With many invoices you can try again at once: each try gets further.",
-      "advertisingRefund": "Advertising money is on its way back, or a refund failed.",
+      "advertisingOpen": "The advertising money is not settled yet. Collecting has been ended, and nothing else was changed. The deletion stands: it asks again every hour and goes on by itself, at the latest after 35 days.",
+      "advertisingRefund": "Advertising money is on its way back, or a refund failed. The deletion stands and goes on by itself once the money has arrived. A refund that failed you pay back again or book out on the page of its money.",
       "advertisingLink": "Open the money of this workspace",
       "posted": {
         "found_one": "Nothing was deleted yet: this tenant has {{count}} posted financial document. It is written to the storage for retained files before anything is removed, with its lines and files.",

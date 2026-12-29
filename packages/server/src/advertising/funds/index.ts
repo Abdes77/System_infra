@@ -11,6 +11,7 @@ export { paidDays } from './coverage.ts';
 export {
   FundsNotSettledError,
   type FundsNotSettledReason,
+  fundsUnsettled,
   settleFundsForDeletion,
 } from './deletion.ts';
 export { type FundsDeps, FundsError, type FundsErrorCode } from './deps.ts';

@@ -1155,9 +1155,18 @@ describe('advertising funds: dodges', () => {
     const using = (what: RegExp) =>
       files.filter((name) => what.test(readFileSync(new URL(name, root), 'utf8'))).sort();
     const funds = (...names: string[]) => names.map((name) => `advertising/funds/${name}.ts`);
-    expect(using(/\binvoices\s*\.pay\b|\bpaymentIntents\b|\bcharges\s*\.create\b/)).toEqual(
-      funds('invoice'),
+    // The other file reads payments at the account of a tenant (`Stripe-Account`), never ours: what
+    // its customers pay it.
+    expect(using(/\binvoices\s*\.pay\b|\bpaymentIntents\b|\bcharges\s*\.create\b/)).toEqual([
+      ...funds('invoice'),
+      'tenant-payments/provider/stripe.ts',
+    ]);
+    const payments = readFileSync(new URL('tenant-payments/provider/stripe.ts', root), 'utf8');
+    const intents = payments.match(
+      /\binvoices\s*\.pay\b|\bpaymentIntents\b.*|\bcharges\s*\.create\b/g,
     );
+    expect(intents).toHaveLength(2);
+    for (const call of intents ?? []) expect(call).toMatch(/^paymentIntents\.retrieve\(.*, on\);/);
     expect(using(/\bpayInvoice\(/)).toEqual(funds('attempt', 'invoice'));
     expect(using(/\battemptCharge\(/)).toEqual(funds('attempt', 'job', 'set-budget'));
     // `pay` is called once, with what the claim answered.

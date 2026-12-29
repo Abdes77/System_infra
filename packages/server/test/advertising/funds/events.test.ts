@@ -2,7 +2,7 @@
 
 import { platformApi } from '@erp/db';
 import type Stripe from 'stripe';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { buildEvent } from '../../../../../tools/stripe-mock/server.mjs';
 import { type FundsAlarm, setFundsAlarm } from '../../../src/advertising/funds/alarm.ts';
 import { chargeOf } from '../../../src/advertising/funds/charges.ts';
@@ -259,22 +259,17 @@ describe('funds events: not ours', () => {
   it('an invoice of a subscription: the old path runs, once per event', async () => {
     const { tenant, subscription } = await subscribed();
     const from = sent();
-    const invoices = vi.spyOn(rig.stripe.invoices, 'retrieve');
-    try {
-      await rig.control(`/mock/subscriptions/${subscription}/invoice`, { outcome: 'failed' });
-      const failed = rig.mock.state.events
-        .slice(from)
-        .find((e) => e.type === 'invoice.payment_failed');
-      expect(failed?.status).toBe(200);
-      expect(await recorded(failed?.id as string)).toBe(true);
-      expect((await subscriptionState(tenant.tenantId)).pastDueSince).toEqual(rig.now());
-      await rig.control(`/mock/subscriptions/${subscription}/invoice`, { outcome: 'paid' });
-      expect((await subscriptionState(tenant.tenantId)).pastDueSince).toBeNull();
-      // The branch asks Stripe nothing for them.
-      expect(invoices).not.toHaveBeenCalled();
-    } finally {
-      invoices.mockRestore();
-    }
+    await rig.control(`/mock/subscriptions/${subscription}/invoice`, { outcome: 'failed' });
+    const failed = rig.mock.state.events
+      .slice(from)
+      .find((e) => e.type === 'invoice.payment_failed');
+    expect(failed?.status).toBe(200);
+    expect(await recorded(failed?.id as string)).toBe(true);
+    expect((await subscriptionState(tenant.tenantId)).pastDueSince).toEqual(rig.now());
+    // The clock ends when what is owed is paid; the payment of a later invoice does not end it.
+    const [owed] = (await rig.stripe.invoices.list({ subscription, status: 'open' })).data;
+    await rig.control(`/mock/invoices/${owed?.id}/pay`);
+    expect((await subscriptionState(tenant.tenantId)).pastDueSince).toBeNull();
     expect(await ledgerRows(tenant.db)).toEqual([]);
     expect(alarms).toEqual([]);
   });
@@ -284,7 +279,26 @@ describe('funds events: not ours', () => {
     'invoice.payment_failed',
     'invoice.payment_action_required',
     'invoice.voided',
+    'invoice.marked_uncollectible',
+  ])('%s of a subscription: the branch asks Stripe nothing', async (type) => {
+    const { invoice } = await subscribed();
+    const stripe = new Proxy(rig.stripe, {
+      get(_client, name) {
+        throw new Error(`Stripe was called: ${String(name)}`);
+      },
+    });
+    const event = buildEvent(type, invoice) as Stripe.Event;
+    expect(await onFundsEvent(event, { ...rig.deps(), stripe })).toBeNull();
+  });
+
+  it.each([
+    'invoice.paid',
+    'invoice.payment_failed',
+    'invoice.payment_action_required',
+    'invoice.voided',
+    'invoice.marked_uncollectible',
     'credit_note.created',
+    'charge.refunded',
     'refund.created',
     'refund.updated',
     'refund.failed',
@@ -305,14 +319,19 @@ describe('funds events: not ours', () => {
     expect(alarms).toEqual([]);
   });
 
-  it('a refund and a dispute of a subscription go on to the old path, which ignores them', async () => {
-    const { intent } = await subscribed();
-    for (const type of ['refund.created', 'charge.dispute.created']) {
-      const event = buildEvent(type, { id: 'object_1', payment_intent: intent }) as Stripe.Event;
-      expect(await onBillingEvent(event, rig.deps())).toBe(false);
-      expect(await rig.deliver(event)).toBe(200);
-      expect(await recorded(event.id)).toBe(false);
-    }
+  it.each([
+    ['refund.created', true],
+    ['charge.refunded', true],
+    ['charge.dispute.funds_withdrawn', true],
+    // The billing of the platform has no use for this one, whoever paid.
+    ['charge.dispute.created', false],
+  ])('%s of a subscription goes on to the old path (kept there: %s)', async (type, isKept) => {
+    const { tenant, intent } = await subscribed();
+    const event = buildEvent(type, { id: 'object_1', payment_intent: intent }) as Stripe.Event;
+    expect(await onBillingEvent(event, rig.deps())).toBe(isKept);
+    expect(await rig.deliver(event)).toBe(200);
+    expect(await recorded(event.id)).toBe(isKept);
+    expect(await ledgerRows(tenant.db)).toEqual([]);
   });
 
   it('a refund, a dispute and a credit note that lead to no invoice', async () => {
@@ -401,5 +420,82 @@ describe('funds events: the subscription stays untouched', () => {
     await payOnPage(id);
     expect(await stateOf()).toBe('paid');
     expect(await subscriptionState(tenant.tenantId)).toEqual(before);
+  });
+
+  it.each(['paid', 'open', 'void', 'uncollectible'] as const)(
+    'an advertising invoice that is %s neither starts, keeps nor ends the clock of the subscription',
+    async (state) => {
+      const { tenant, id } = await invoiced({ card: 'subscription' });
+      const [row] = await subscriptionsOf(tenant.tenantId);
+      const subscription = String(row?.stripe_subscription_id);
+      const { tenantId } = tenant;
+      const clock = async () => (await subscriptionState(tenantId)).pastDueSince;
+      const calm = await subscriptionState(tenantId);
+      const held = () => rig.mock.state.invoices.get(id) as Stripe.Invoice;
+      const make = async () => {
+        if (state === 'paid') await payOnPage(id);
+        if (state === 'open') {
+          await rig.control(`/mock/customers/${tenant.customer}/next-payment`, {
+            fail: 'card_declined',
+          });
+          await expect(rig.stripe.invoices.pay(id)).rejects.toThrow();
+        }
+        if (state === 'void') await rig.stripe.invoices.voidInvoice(id);
+        if (state === 'uncollectible') {
+          // As Stripe writes it off by itself, which is a debt of a subscription.
+          const written = { ...held(), status: 'uncollectible' } as Stripe.Invoice;
+          rig.mock.state.invoices.set(id, written);
+          const event = buildEvent('invoice.marked_uncollectible', written) as Stripe.Event;
+          expect(await rig.deliver(event)).toBe(200);
+          expect(await recorded(event.id)).toBe(false);
+        }
+        expect((await rig.stripe.invoices.retrieve(id)).status).toBe(state);
+      };
+      await make();
+      expect(await subscriptionState(tenantId)).toEqual(calm);
+
+      // The clock runs for the subscription, and the same news of the advertising leaves it.
+      await rig.control(`/mock/subscriptions/${subscription}/invoice`, { outcome: 'failed' });
+      const since = await clock();
+      expect(since).toEqual(rig.now());
+      const invoice = held();
+      for (const type of [
+        'invoice.paid',
+        'invoice.payment_failed',
+        'invoice.voided',
+        'invoice.marked_uncollectible',
+      ]) {
+        expect(await rig.deliver(buildEvent(type, invoice) as Stripe.Event), type).toBe(200);
+      }
+      expect(await clock()).toEqual(since);
+
+      // Its own debt is paid: the clock ends, whatever the advertising invoice is.
+      const [owed] = (await rig.stripe.invoices.list({ subscription, status: 'open' })).data;
+      await rig.control(`/mock/invoices/${owed?.id}/pay`);
+      expect(await clock()).toBeNull();
+      const { row: rows, ...rest } = await subscriptionState(tenantId);
+      expect(rest).toMatchObject({ status: 'active', stage: 'ok' });
+      expect(rows).toHaveLength(1);
+    },
+  );
+
+  it('two runs of one event of the subscription: the second is told 409, one of ours never', async () => {
+    const { invoice } = await subscribed();
+    const event = buildEvent('invoice.paid', invoice) as Stripe.Event;
+    expect(
+      await platformApi().billing_event_begin(event.id, '01980000-0000-7000-8000-000000000001'),
+    ).toBe('run');
+    expect(await rig.deliver(event)).toBe(409);
+    expect(await recorded(event.id)).toBe(false);
+
+    const { db, id, received } = await invoiced();
+    await mode('hold');
+    await payOnPage(id);
+    const paid = await heldOf('invoice.paid');
+    expect(
+      await platformApi().billing_event_begin(paid.id, '01980000-0000-7000-8000-000000000001'),
+    ).toBe('run');
+    expect(await rig.deliver(paid)).toBe(200);
+    expect(await ledgerRows(db)).toEqual([received]);
   });
 });

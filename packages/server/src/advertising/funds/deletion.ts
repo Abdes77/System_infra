@@ -7,10 +7,13 @@
  * waits for ever: spending is open for 35 days after the stop at the most, lead finding too, and a
  * refund that failed is for staff, who pay it back again or book it out.
  *
- * A request ends after 30 seconds, and reading or paying back hundreds of invoices takes longer. So a
- * call begins nothing new after `SLICE_MS` and refuses; what it did stays done, and the next one goes
- * on where it stopped. No invoice stays unread: each has been read within `READ_DAYS` before the end,
+ * The deletion runs in slices, and reading or paying back hundreds of invoices takes longer than one.
+ * So a call begins nothing new after `sliceMs` (`SLICE_MS` at the most) and refuses; what it did stays
+ * done, and the next one goes on where it stopped. No invoice stays unread: each has been read within `READ_DAYS` before the end,
  * and the last call reads again as many as its time allows, the one read longest ago first.
+ *
+ * `fundsUnsettled` is the same question without Stripe and without a write, for the transaction that
+ * closes the tenant for good: what a webhook booked since the last call holds the deletion there.
  */
 import { getTenantDb, platformApi, type TenantDb } from '@erp/db';
 import Stripe from 'stripe';
@@ -26,6 +29,7 @@ import {
   REFUND_LANES,
   type RefundSlice,
   refundableMinor,
+  refundableOf,
   refundsUnderWay,
 } from './refund.ts';
 import { openRefunds } from './refund-rows.ts';
@@ -38,8 +42,8 @@ import { syncHeld } from './sync.ts';
 const SLICE_MS = 14_000;
 /**
  * An invoice read so short a time ago is not read again before everything else is done. Days and not
- * an hour, since staff may call once a day ("try again later"): what earlier calls read must still
- * count, or a tenant with more invoices than one call can read would never get through.
+ * an hour, since the deletion calls once an hour, and staff may stop it for some days: what earlier
+ * calls read must still count, or a tenant with more invoices than one call can read would never get through.
  */
 const READ_DAYS = 7;
 
@@ -137,8 +141,12 @@ async function lookAgain(call: Call): Promise<void> {
 }
 
 /** One step towards the end; answers why it is not reached yet, or null. */
-async function settle(db: TenantDb, deps: FundsDeps): Promise<FundsNotSettledReason | null> {
-  const goesOn = sliceOf(deps, SLICE_MS);
+async function settle(
+  db: TenantDb,
+  deps: FundsDeps,
+  sliceMs: number,
+): Promise<FundsNotSettledReason | null> {
+  const goesOn = sliceOf(deps, sliceMs);
   // First, since the 7 and the 35 days count from the stop.
   if (await db.read(isCollecting)) {
     await stopFunds(db, fundsActor(), { refundNow: true }, deps);
@@ -170,10 +178,14 @@ async function settle(db: TenantDb, deps: FundsDeps): Promise<FundsNotSettledRea
  * Safe to call any number of times; what one call has done stays done, and with many invoices it takes
  * several. A tenant that never had such money passes without a call to Stripe, and so does one that is
  * gone already: a deletion may be run again.
+ *
+ * `sliceMs`: a caller with less time than `SLICE_MS` says so; what is begun by then ends some seconds
+ * later.
  */
 export async function settleFundsForDeletion(
   tenantId: string,
   given: FundsDeps = {},
+  { sliceMs = SLICE_MS }: { sliceMs?: number } = {},
 ): Promise<void> {
   // As the database writes it: a refund keeps the id at Stripe.
   const id = tenantId.toLowerCase();
@@ -183,7 +195,7 @@ export async function settleFundsForDeletion(
   const deps = { ...given, stripe: given.stripe ?? createStripeClient() };
   let reason: FundsNotSettledReason | null;
   try {
-    reason = await settle(db, deps);
+    reason = await settle(db, deps, Math.min(sliceMs, SLICE_MS));
   } catch (error) {
     if (!isFailure(error)) throw error;
     const isUnderWay = await isRefundUnderWay(db);
@@ -193,4 +205,18 @@ export async function settleFundsForDeletion(
     );
   }
   if (reason) throw new FundsNotSettledError(reason);
+}
+
+/**
+ * Why the tenant's advertising money is not settled by what its database says, or null. It asks nobody
+ * and writes nothing, so it can be asked in the transaction that ends the tenant's writes: from there
+ * on no payment, refund or loss can be booked any more.
+ */
+export async function fundsUnsettled(tx: Reader, now: Date): Promise<FundsNotSettledReason | null> {
+  if (!(await hasMoney(tx))) return null;
+  if (await isCollecting(tx)) return 'advertising_not_settled';
+  if ((await unsettledVoids(tx)).length > 0) return 'advertising_not_settled';
+  if (await isSpendOpen(tx, now)) return 'advertising_not_settled';
+  const isOpen = (await openRefunds(tx)).length > 0 || (await refundableOf(tx)) > 0;
+  return isOpen ? 'advertising_refund_open' : null;
 }

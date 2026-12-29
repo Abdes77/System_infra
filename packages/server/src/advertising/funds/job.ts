@@ -13,12 +13,23 @@
  * what was synced a moment ago is not due again, so every phase is reached. An error in one item
  * does not stop the others; the run then fails with the class of the error, never its text.
  *
+ * An account that does not pay its subscription (`restricted`, `shut`) goes on here: what is unfinished
+ * at Stripe is finished, what is due goes back and what was paid is read (`account: 'records'`). Only
+ * nothing new is charged: no try and no renewal, until the account is open again.
+ *
  * Audit volume: one row per sync, try and renewal, and one per run while lead finding holds a refund
  * that is due; one when the key goes, comes back or ends collection; none for a tenant with nothing
  * to do.
  */
-import type { TenantDb } from '@erp/db';
-import { defineJob, defineSchedule, type JobContext, type JobResult, jobByName } from '@erp/jobs';
+import { platformApi, type TenantDb } from '@erp/db';
+import {
+  accountOpen,
+  defineJob,
+  defineSchedule,
+  type JobContext,
+  type JobResult,
+  jobByName,
+} from '@erp/jobs';
 import Stripe from 'stripe';
 import { DAY_MS } from './amounts.ts';
 import { attemptCharge } from './attempt.ts';
@@ -52,6 +63,8 @@ interface Run {
   db: TenantDb;
   deps: FundsDeps;
   now(): Date;
+  /** Whether the account may be charged: it pays its subscription (`accountOpen`). */
+  mayCharge: boolean;
   /** Whether something new may be started; when not, the run goes on in another one. */
   goesOn(): boolean;
   /** Says that something is left for another run. */
@@ -69,7 +82,7 @@ function classOf(error: unknown): string {
   return error instanceof Error ? error.name : 'Error';
 }
 
-function beginRun({ job, db, signal }: JobContext, deps: FundsDeps): Run {
+function beginRun({ job, db, signal }: JobContext, deps: FundsDeps, mayCharge: boolean): Run {
   const isInSlice = sliceOf(deps, SLICE_MS);
   let isLeft = false;
   let failure: string | null = null;
@@ -77,6 +90,7 @@ function beginRun({ job, db, signal }: JobContext, deps: FundsDeps): Run {
     db,
     deps,
     now: () => nowOf(deps),
+    mayCharge,
     goesOn() {
       if (!signal.aborted && isInSlice()) return true;
       isLeft = true;
@@ -231,6 +245,7 @@ async function tryDue(run: Run): Promise<void> {
   }));
   const isOver = !funding?.renew || unpaid.some((row) => isAbandoned(row, now));
   if (unpaid.length > 0 && isOver) return run.attempt(() => endUnpaid(run, unpaid));
+  if (!run.mayCharge) return;
   await run.each(
     unpaid.filter((row) => isDue(row, now)),
     ({ id }) => attemptCharge(db, id, deps),
@@ -277,6 +292,7 @@ async function beginNextBudget({ db, now }: Run): Promise<void> {
  */
 async function renew(run: Run): Promise<void> {
   await run.attempt(() => beginNextBudget(run));
+  if (!run.mayCharge) return;
   while (run.goesOn()) {
     const made = await makeRenewal(run.db, run.now(), run.deps);
     if (!made) return;
@@ -356,10 +372,20 @@ async function runPhases(
   ctx: JobContext,
   deps: FundsDeps,
   phases: readonly Phase[],
+  mayCharge: boolean,
 ): Promise<JobResult> {
-  const run = beginRun(ctx, deps);
+  const run = beginRun(ctx, deps, mayCharge);
   await run.each(phases, (phase) => phase(run));
   return run.end();
+}
+
+/** Whether the tenant pays its subscription now, as the runner asks it (`@erp/jobs`, `account.ts`). */
+async function isAccountOpen(tenantId: string, deps: FundsDeps): Promise<boolean> {
+  const platform = deps.platform ?? platformApi();
+  const runtime = await platform.tenant_runtime(tenantId);
+  if (!runtime) return false;
+  const { stage } = await platform.billing_state(tenantId);
+  return accountOpen({ status: runtime.status, stage });
 }
 
 /** One run for the tenant. One that never used advertising costs one read. */
@@ -367,7 +393,7 @@ export async function runFunds(ctx: JobContext, deps: FundsDeps = {}): Promise<J
   if (!(await ctx.db.read(readFunding))) return;
   // The runner asks too; nothing may be charged by a call that did not come from it.
   if (!(await fundsOn(ctx.tenantId, deps))) return;
-  return runPhases(ctx, deps, PHASES);
+  return runPhases(ctx, deps, PHASES, await isAccountOpen(ctx.tenantId, deps));
 }
 
 /**
@@ -377,7 +403,7 @@ export async function runFunds(ctx: JobContext, deps: FundsDeps = {}): Promise<J
 export async function runCloseout(ctx: JobContext, deps: FundsDeps = {}): Promise<JobResult> {
   if (!(await ctx.db.read(readFunding))) return;
   if (await fundsOn(ctx.tenantId, deps)) return;
-  return runPhases(ctx, deps, CLOSEOUT);
+  return runPhases(ctx, deps, CLOSEOUT, false);
 }
 
 /** Defines the jobs and their schedules, unless this process knows them already. */
@@ -389,6 +415,7 @@ export function registerFundsJobs(): void {
     name: FUNDS_JOB,
     queue: 'automation',
     feature: 'advertising.funds',
+    account: 'records',
     handler: (ctx) => runFunds(ctx),
   });
   defineSchedule({ name: FUNDS_JOB, job, everySeconds: EVERY_SECONDS });
@@ -397,6 +424,7 @@ export function registerFundsJobs(): void {
     queue: 'automation',
     // The runner skips a tenant without the job's feature, and these are the tenants meant here.
     feature: 'core',
+    account: 'records',
     handler: (ctx) => runCloseout(ctx),
   });
   defineSchedule({ name: CLOSEOUT_JOB, job: closeout, everySeconds: CLOSEOUT_EVERY_SECONDS });

@@ -40,12 +40,15 @@ async function invoicesOf(event: Stripe.Event, deps: BillingDeps): Promise<strin
     case 'invoice.payment_failed':
     case 'invoice.payment_action_required':
     case 'invoice.voided':
+    case 'invoice.marked_uncollectible':
       return isOurs(event.data.object) ? [event.data.object.id] : [];
     case 'credit_note.created': {
       const id = idOf(event.data.object.invoice);
       named = id === null ? [] : [id];
       break;
     }
+    // Next to our `refund.*` it tells nothing new, but it is ours alone: no other part reads it.
+    case 'charge.refunded':
     case 'refund.created':
     case 'refund.updated':
     case 'refund.failed':

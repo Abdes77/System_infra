@@ -1,6 +1,7 @@
 // Deleting a tenant settles its advertising money first (TADYS13b; autobuild/SPEC.md Q41.522):
-// `tenants.delete` answers `CONFLICT` with the reason until the money is settled, and a refusal has
-// cancelled and removed nothing. What settling does is proven by the engine's own tests
+// `tenants.delete` answers `CONFLICT` with the reason until the money is settled, and has cancelled
+// and removed nothing then. The deletion stands and goes on by itself, so each request is on record
+// (`packages/server-admin/test/lifecycle/advertising.test.ts` has the runner). What settling does is proven by the engine's own tests
 // (`packages/server/test/advertising/funds/deletion.test.ts`). The process runs as the role of the
 // hosted staff app, and Stripe is the stand-in.
 import { existsSync, mkdtempSync } from 'node:fs';
@@ -178,7 +179,15 @@ describe('tenants.delete: advertising', () => {
       await expectRefused(tenant, 'advertising_refund_open');
       expect(await stateOf(tenant)).toEqual({ ...THERE, ads_funds: 2, ads_refunds: 1 });
     }
-    expect(await staffLog(owner.staffId)).toEqual([]);
+    // Three were asked for, and one deletion stands.
+    const asked = { action: 'tenants.delete' };
+    expect(await staffLog(owner.staffId)).toMatchObject([asked, asked, asked]);
+    const open = await sql<{ state: string; waits: string }>(
+      `select state, progress->>'waitingFor' as waits from platform.tenant_operations
+        where tenant_id = $1::uuid and kind = 'delete'`,
+      [tenant.tenantId],
+    );
+    expect(open).toEqual([{ state: 'queued', waits: 'advertising' }]);
 
     const { data: notes } = await stripe.creditNotes.list({ invoice: invoiceId });
     expect(notes).toHaveLength(1);
@@ -188,7 +197,14 @@ describe('tenants.delete: advertising', () => {
     expect(res.status, JSON.stringify(res.data)).toBe(200);
     expect(await stateOf(tenant)).toEqual({ ...GONE, subscription: 'canceled' });
     expect((await stripe.creditNotes.list({ invoice: invoiceId })).data).toHaveLength(1);
-    expect(await staffLog(owner.staffId)).toMatchObject([{ action: 'tenants.delete' }]);
+    expect(await staffLog(owner.staffId)).toMatchObject([
+      asked,
+      asked,
+      asked,
+      // The deletion itself, by the runner.
+      { action: 'lifecycle.delete' },
+      asked,
+    ]);
     // The other tenant's money and subscription are as they were.
     expect(await stateOf(other)).toEqual(THERE);
   });

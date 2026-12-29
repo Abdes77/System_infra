@@ -319,7 +319,9 @@ describe('money page', () => {
     expect(parseAmount('-0', 'EUR', 'en')).toBeNull();
     expect(parseAmount('99999999999999999', 'EUR', 'en')).toBeNull();
     expect(readLines('t,a,2026-11,1,euro', 'en')).toEqual({ badLine: 1 });
-    expect(readLines('t\ta\t2026-11\t1,5\tEUR', 'en')).toMatchObject({ lines: [{ invoicedMinor: 150 }] });
+    expect(readLines('t\ta\t2026-11\t1,5\tEUR', 'en')).toMatchObject({
+      lines: [{ invoicedMinor: 150 }],
+    });
   });
 
   it('offers for a first correction exactly the currencies the server charges in', () => {

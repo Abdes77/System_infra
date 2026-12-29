@@ -21,6 +21,14 @@ export const EXPORT_RULE = 1;
 /** The columns of each table that an archive holds, separated by a space. One line a table. */
 export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   activity: 'tenant_id id type_id record_id kind actor_user_id at data',
+  ads_charges:
+    'tenant_id id purpose period through_month budget_minor media_minor fee_minor fee_bp tax_minor currency stripe_invoice_id state tries next_at lease_until synced_at error_code created_at updated_at paid_at',
+  ads_funding:
+    'tenant_id budget_minor wanted_minor currency next_budget_minor next_from renew refund_after stopped_at fee_bp_override agreed_at agreed_by agreed_fee_bp agreed_budget_minor created_at updated_at alarms',
+  ads_funds:
+    'tenant_id id source_key kind media_minor fee_minor tax_minor currency account_id day charge_id created_at updated_at',
+  ads_refunds:
+    'tenant_id id charge_id media_minor fee_minor tax_minor currency cause via refund_minor credit_minor state stripe_credit_note_id stripe_refund_id error_code next_at synced_at created_at updated_at',
   ai_conversations:
     'tenant_id id user_id title access_digest closed_at closed_reason message_count tokens created_at updated_at expires_at',
   ai_messages:
@@ -246,6 +254,8 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
 
 /** The columns that no archive holds, with the reason. */
 export const COLUMNS_LEFT_OUT: readonly { table: string; column: string; reason: string }[] = [
+  { table: 'ads_charges', column: 'payment_url', reason: 'who knows it can open the payment page' },
+  { table: 'ads_funds', column: 'note', reason: 'no secret: words of our staff for our own books' },
   { table: 'api_keys', column: 'secret_hash', reason: 'hash of the secret of an API key' },
   { table: 'files', column: 'bytes', reason: 'no secret: the bytes are the entries files/<id>' },
   { table: 'inbox_channels', column: 'secret_box', reason: 'sealed secrets of a channel' },

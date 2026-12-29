@@ -45,9 +45,7 @@ export function readLines(text: string, lang: string): Pasted {
     const parts = row.split(/[\t;]/.test(row) ? /[\t;]/ : ',').map((part) => part.trim());
     const [tenantId = '', accountId = '', month = '', amount = '', code = ''] = parts;
     const currency = code.toUpperCase();
-    const invoicedMinor = /^[A-Z]{3}$/.test(currency)
-      ? parseAmount(amount, currency, lang)
-      : null;
+    const invoicedMinor = /^[A-Z]{3}$/.test(currency) ? parseAmount(amount, currency, lang) : null;
     if (parts.length !== 5 || !tenantId || !accountId || !month || invoicedMinor === null) {
       return { badLine: index + 1 };
     }
