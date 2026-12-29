@@ -400,7 +400,8 @@ async function askTenant(tenantId: string, all: ProposalPass): Promise<Asked | n
   // The first look at its database: one that does not answer ends the turn here.
   const lastAsked = await answerOf(home.lastAsked());
   await caught(pass, 'tidy', where, () => tidy(home, pass));
-  if (!tenant.hasTests) return null;
+  // Tidying only ends things, so it goes on for whoever may be asked nothing.
+  if (!tenant.hasTests || !tenant.isAccountOpen) return null;
   await caught(pass, 'enter', where, () => enter(home, pass));
 
   if (signal?.aborted || !stepsModelReady(tenant.route)) return null;

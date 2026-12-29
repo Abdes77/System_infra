@@ -1,8 +1,8 @@
 // The tenants' turns in the loop that asks (TAB4S05b), always through `runProposalTick` on the real
 // databases: whose turn it is, on which route its question goes, and what is left of a tenant that
-// loses the feature, is closed, switched off or deleted while its turn runs. Other files share the
-// money, so this one works in 2006, with tenants, kinds and cursors of its own.
-import { authDb, registerPreCommitCheck, type TestTenant } from '@erp/db';
+// loses the feature, does not pay, is closed, switched off or deleted while its turn runs. Other files
+// share the money, so this one works in 2006, with tenants, kinds and cursors of its own.
+import { authDb, platformApi, registerPreCommitCheck, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { grantTenantFeature, withConn } from '@erp/db/testing';
 import type { Json } from '@erp/experiments';
@@ -24,10 +24,12 @@ import {
   answering,
   close,
   DAY,
+  DOLLAR,
   EU,
   fits,
   homeOf,
   newTenant,
+  overdue,
   proposalsOf,
   remove,
   removeKinds,
@@ -77,6 +79,7 @@ beforeEach(() => {
 afterEach(() => {
   modelHooks.languageModel = null;
   tenantFaults.runtime.clear();
+  tenantFaults.stage.clear();
   tenantFaults.silent.clear();
   removeKinds();
   vi.unstubAllEnvs();
@@ -375,11 +378,18 @@ describe('the route', () => {
 });
 
 describe('a tenant that may not be asked for', () => {
+  /** The payment is overdue for so many days, and the platform says that this is the stage. */
+  const unpaid = (days: number | null, stage: string) => async (id: string) => {
+    await overdue(id, days);
+    expect((await platformApi('admin').billing_stage(id)).stage).toBe(stage);
+  };
   const ENDS = [
     ['without the feature', (id: string) => takeFeature(id)],
     ['closed', close],
     ['switched off', switchOff],
     ['deleted', remove],
+    ['restricted', unpaid(20, 'restricted')],
+    ['shut', unpaid(40, 'shut')],
   ] as const;
 
   it.each(ENDS)('%s: nothing is asked', async (_what, end) => {
@@ -464,6 +474,80 @@ describe('a tenant that may not be asked for', () => {
     expect(model.doGenerateCalls).toHaveLength(0);
     expect(await home.of(key, 'lost')).toMatchObject([{ codes: ['lost'] }]);
     expect(await home.get(done.id)).toEqual(done);
+  });
+
+  it('shut: its lost question is closed and its written one stays; paid again, both kinds of work go on', async () => {
+    const tenant = await newTenant(TESTS);
+    const subjects = vi.fn(async () => ['s']);
+    const key = tenantKind({ subjects });
+    const home = homeOf(tenant);
+    await home.begin({ kind: key, subject: 'lost' }, newId(), t0);
+    const done = await writtenAt(tenant, key, 'done', t0);
+    const afterWritten = vi.fn(async () => {});
+    const model = answering();
+    await unpaid(40, 'shut')(tenant.tenantId);
+    // Its week of rest is over, so only the account keeps it from being asked for.
+    now = later(8 * DAY);
+    expect(await pass([tenant], { afterWritten })).toMatchObject({
+      lost: 1,
+      entered: 0,
+      failed: 0,
+      asked: null,
+    });
+    expect(afterWritten).not.toHaveBeenCalled();
+    // Not even looked for something to ask about.
+    expect(subjects).not.toHaveBeenCalled();
+    expect(model.doGenerateCalls).toHaveLength(0);
+    expect(await home.of(key, 'lost')).toMatchObject([
+      { state: 'refused', codes: ['lost'], costMicroUsd: DOLLAR },
+    ]);
+    expect(await home.get(done.id)).toEqual(done);
+    expect(await proposalsOf(tenant)).toHaveLength(2);
+
+    await unpaid(null, 'ok')(tenant.tenantId);
+    now = later(9 * DAY);
+    expect(await pass([tenant], { afterWritten })).toMatchObject({
+      lost: 0,
+      failed: 0,
+      asked: { scope: 'tenant', state: 'written' },
+    });
+    expect(afterWritten).toHaveBeenCalledWith(expect.anything(), done.id, now);
+    expect(model.doGenerateCalls).toHaveLength(1);
+    expect(await home.of(key, 's')).toMatchObject([{ state: 'written' }]);
+  });
+
+  it.each([
+    ['ok', null],
+    ['past_due', 5],
+  ])('%s: it is asked for, and what was written goes on', async (stage, days) => {
+    const tenant = await newTenant(TESTS);
+    const key = tenantKind();
+    const done = await writtenAt(tenant, key, 'done', t0);
+    await unpaid(days, stage)(tenant.tenantId);
+    const afterWritten = vi.fn(async () => {});
+    answering();
+    now = later(8 * DAY);
+    expect(await pass([tenant], { afterWritten })).toMatchObject({
+      failed: 0,
+      asked: { scope: 'tenant', state: 'written', requests: 1 },
+    });
+    expect(afterWritten).toHaveBeenCalledWith(expect.anything(), done.id, now);
+  });
+
+  it('whose billing stage cannot be read: the turn ends before anything is done', async () => {
+    const tenant = await newTenant(TESTS);
+    const key = tenantKind();
+    const home = homeOf(tenant);
+    const held = (await home.begin({ kind: key, subject: 'lost' }, newId(), t0)) as Held;
+    const model = answering();
+    tenantFaults.stage.set(tenant.tenantId, new TypeError(MARK));
+    now = later(8 * DAY);
+    expect(await pass([tenant])).toMatchObject({ failed: 1, lost: 0, asked: null });
+    expect(model.doGenerateCalls).toHaveLength(0);
+    expect(await proposalsOf(tenant)).toEqual([held.proposal]);
+    expect(errors()).toEqual([
+      `experiments tick: tenants failed for the tenant ${tenant.tenantId} (TypeError)`,
+    ]);
   });
 
   it('that loses the feature between two written ones: the second does not go on', async () => {

@@ -64,6 +64,15 @@ export const switchOff = (tenantId: string) =>
      values ('tenant:' || $1::uuid::text, $1::uuid, true, 'a test', $2::uuid)`,
     [tenantId, newId()],
   );
+/** Its payment is overdue for so many days, by the database's clock; null: it has paid. */
+export const overdue = (tenantId: string, days: number | null) =>
+  asPlatformOwner(
+    `insert into platform.tenant_billing (tenant_id, past_due_since)
+     values ($1::uuid, now() - $2::int * interval '1 day')
+     on conflict (tenant_id) do update
+       set past_due_since = excluded.past_due_since, updated_at = now()`,
+    [tenantId, days],
+  );
 export const remove = (tenantId: string) =>
   deleteTenant(tenantId, undefined, { cancelSubscriptions: false });
 
