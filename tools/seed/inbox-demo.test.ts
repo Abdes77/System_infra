@@ -302,9 +302,8 @@ describe('seeding again', () => {
     };
     // As `pnpm seed` does: the types on a typed table (the ledger's) get no generic record.
     const seeded = seededTypes(schema.types, policy);
-    expect(schema.types.filter((t) => !seeded.includes(t)).map((t) => t.key)).toEqual(
-      expect.arrayContaining(['ledger_account', 'ledger_entry', 'ledger_line']),
-    );
+    const left = schema.types.filter((t) => !seeded.includes(t)).map((t) => t.key);
+    expect(left.sort()).toEqual(['ledger_account', 'ledger_entry', 'ledger_line']);
     await fillRecords(store, seeded, options);
     expect(await seedInboxDemo({ tenantId, members, now: later })).toEqual({
       messages: 0,
