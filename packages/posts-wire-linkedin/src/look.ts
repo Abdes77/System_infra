@@ -134,8 +134,6 @@ function addressAt(text: string, from: number, known: number): string {
 
 /** Behind a scheme: a host and the sign that begins a path or a query. */
 const BEHIND_HOST = /^[^/?#]+[/?#]/;
-/** The end of a query's member that has its value still to come. */
-const VALUE_NEXT = /\?.*=$/;
 function hasOnlySigns(text: string): boolean {
   SIGNS.lastIndex = 0;
   return SIGNS.exec(text)?.[0].length === text.length;
@@ -155,7 +153,8 @@ function beginOf(run: string): number | undefined {
   for (const scheme of schemes.slice(0, -1).reverse()) {
     const between = run.slice(scheme.index + scheme[0].length, to);
     isPlain &&= hasOnlySigns(between);
-    const isValue = from === to && VALUE_NEXT.test(between);
+    // Two looks at the text and no pattern: `\?.*=$` would walk back from every `?`.
+    const isValue = from === to && between.includes('?') && between.endsWith('=');
     if (BEHIND_HOST.test(between) && (isPlain || isValue)) from = scheme.index;
     to = scheme.index;
   }

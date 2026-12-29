@@ -559,6 +559,8 @@ describe('the link of a post', () => {
     expect(linkOf({ commentary }, 'abc')).toBe('https://a.example/?c=abc');
     const nested = `${'https://a.example/'.repeat(10_000)}?c=abc`;
     expect(linkOf({ commentary: nested }, 'abc')).toBe(nested);
+    const marks = `https://a.example/${'?'.repeat(200_000)}https://b.example/?c=abc`;
+    expect(linkOf({ commentary: marks }, 'abc')).toBe(marks);
   });
 });
 

@@ -106,6 +106,22 @@ const UNREADABLE = [401, 403, 404, 409, 422, 429].flatMap((status) =>
 const READABLE = [404, 409, 422].flatMap((status) =>
   inBothWays(`a readable ${status}`, json(status, { status, message: 'Example message' })),
 );
+const HTML = '<!doctype html><title>Sorry</title>';
+/** What else says nothing of what was done: other statuses in LinkedIn's form, and pages of something between us. */
+const SAYS_NOTHING = [
+  ...[408, 412, 413, 414, 415, 502, 503, 504].flatMap((status) =>
+    inBothWays(`a readable ${status}`, json(status, { status, message: 'Example message' })),
+  ),
+  ...[200, 302, 400, 401, 403, 404, 409, 422, 429, 503].flatMap((status) =>
+    inBothWays(`${status} with a page`, bare(status, { 'retry-after': '1' }, HTML)),
+  ),
+];
+/** A success that does not name the post, or by a status that no page promises. */
+const NAMELESS = [
+  ...inBothWays('201 without an id', bare(201)),
+  ...inBothWays('201 with an id of something else', bare(201, { 'x-restli-id': '7000000000001' })),
+  ...inBothWays('202 with an id', bare(202, { 'x-restli-id': 'urn:li:share:7000000000001' })),
+];
 /** The answer is lost on our side; no fault of the front, which has none together with `failsAfterMs`. */
 const UNHEARD: Trouble = {
   name: 'the answer unheard',
@@ -481,7 +497,7 @@ describe('one trouble at every call, and a kill after every call: never two post
   });
 });
 
-describe('a sending that LinkedIn answers with a no it can be read by', () => {
+describe('a sending whose answer is a no, or says nothing', () => {
   // After the act: the request came twice and the answer is about the second. Before it: nothing stands there.
   it.each(byForm(READABLE))(
     '$form: $name: looked for, and never sent again',
@@ -491,6 +507,17 @@ describe('a sending that LinkedIn answers with a no it can be read by', () => {
         expect(there).toHaveLength(trouble.acts ? 1 : 0);
         expect(end.end).toBe(trouble.acts ? 'published' : 'unsure');
       });
+    },
+  );
+
+  it.each(byForm([...SAYS_NOTHING, ...NAMELESS]))(
+    '$form: $name, which says nothing: looked for, and never sent again',
+    ({ form, trouble }) => {
+      const told = history(form, { troubleFor: atFirstSending(trouble) });
+      agrees(told, PLANS[form], form);
+      expect(told.way.sendings).toBe(1);
+      expect(told.there).toHaveLength(trouble.acts ? 1 : 0);
+      expect(told.end.end).toBe(trouble.acts ? 'published' : 'unsure');
     },
   );
 
@@ -782,7 +809,7 @@ function publicOne(form: Form, options: Partial<FrontOptions> = {}) {
   const standing = () => stage.network.standing(FAR, ACCOUNT);
   return { ...told, stage, plan, id, one, ask, errorOf, standing, account: plan.account };
 }
-const TROUBLES = [...OF_NETWORK, ...UNREADABLE];
+const TROUBLES = [...OF_NETWORK, ...UNREADABLE, ...SAYS_NOTHING];
 
 describe('a change', () => {
   const NEW = 'Changed (now) #sea2027 {hashtag|x}';
