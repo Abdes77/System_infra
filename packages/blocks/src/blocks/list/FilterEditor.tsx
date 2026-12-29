@@ -3,7 +3,7 @@
 // (filter.ts) and handed on after a short pause, so typing does not send a request per key.
 import { text as pickText, useTranslation } from '@erp/i18n';
 import type { Expr } from '@erp/records/expr';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type ComponentType, useEffect, useMemo, useRef, useState } from 'react';
 import {
   type CombinatorSelectorProps,
   type Field,
@@ -30,21 +30,21 @@ export const FILTER_DELAY_MS = 300;
 
 const EMPTY_QUERY: RuleGroupType = { combinator: 'and', rules: [] };
 
-const NamedValue = named<ValueEditorProps>(ValueEditor);
-
-/** The value of a unit rule is chosen from the tree of units; every other value as before. */
-function FilterValue(props: ValueEditorProps) {
-  const widget = (props.fieldData as { unitField?: ListField['field'] }).unitField;
-  if (!widget) return <NamedValue {...props} />;
-  if (props.operator === 'empty' || props.operator === 'notEmpty') return null;
-  return (
-    <FieldInput
-      field={{ ...widget, readonly: false, required: false }}
-      value={typeof props.value === 'string' && props.value !== '' ? props.value : null}
-      onChange={(value) => props.handleOnChange(value ?? '')}
-      {...(props.title ? { label: props.title } : {})}
-    />
-  );
+/** The value of a unit rule is chosen from the tree of units; every other value by `Control`. */
+function valueWithUnits(Control: ComponentType<ValueEditorProps>) {
+  return function FilterValue(props: ValueEditorProps) {
+    const widget = (props.fieldData as { unitField?: ListField['field'] }).unitField;
+    if (!widget) return <Control {...props} />;
+    if (props.operator === 'empty' || props.operator === 'notEmpty') return null;
+    return (
+      <FieldInput
+        field={{ ...widget, readonly: false, required: false }}
+        value={typeof props.value === 'string' && props.value !== '' ? props.value : null}
+        onChange={(value) => props.handleOnChange(value ?? '')}
+        {...(props.title ? { label: props.title } : {})}
+      />
+    );
+  };
 }
 
 /** Every control says its name to a screen reader. */
@@ -52,7 +52,7 @@ const CONTROLS = {
   combinatorSelector: named<CombinatorSelectorProps>(ValueSelector),
   fieldSelector: named<FieldSelectorProps>(ValueSelector),
   operatorSelector: named<OperatorSelectorProps>(ValueSelector),
-  valueEditor: FilterValue,
+  valueEditor: valueWithUnits(named<ValueEditorProps>(ValueEditor)),
 };
 
 export interface FilterEditorProps {
