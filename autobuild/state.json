@@ -2,8 +2,8 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-24T08:20:16Z",
-  "runner": "016RdqYiYTuMBQvD7vyTe5LA",
-  "lean": true,
+  "runner": "016VpDmmUF5iWgtTYHNWcpMu",
+  "lean": false,
   "current": {
     "id": "TUP5S09",
     "phase": "review",
@@ -145,8 +145,8 @@
     "TUP5S09a",
     "TUP5S09b"
   ],
-  "watchdog": "trig_0199jgLXJqXHoMbtQaapZVNi",
+  "watchdog": null,
   "runner_started_at": "2026-12-24T08:20:25Z",
-  "taken_over_at": "2026-12-25T15:27:16Z",
+  "taken_over_at": "2026-12-29T12:16:57Z",
   "reason": "account at its weekly limit until 31 December 13:00 UTC; no new agent"
 }
