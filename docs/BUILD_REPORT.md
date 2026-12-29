@@ -8889,7 +8889,7 @@ Readings of step TIMPU2S09a, 25 December 2026:
 | KIMP33 quality with a real model | 97 % rows right, error at most 3 %, 0 invented | not live | not measured |
 | KIMP33I invented values that reach a cell | 0 of at least 100 | 0 of 438, on wrong answers built by the test, no model | met |
 | KIMP35 injection, canary and permission cases | 100 % of at least 22 | 24 of 24, on a stand-in that obeys the attacker; 2 more wait for a live run | met |
-| K6 navigation and shell | p95 <= 150 ms; shell <= 350 kB gzip | 51 ms; 326.93 kB (main's record: 56.6 ms, 325.57 kB) | met |
+| K6 navigation and shell | p95 <= 150 ms; shell <= 350 kB gzip | 84.3 ms; 344.24 kB (read again on 29 December after merging main; the track changes no app or client code) | met |
 
 The full `pnpm verify` of the step is in `autobuild/archive/TIMPU2/reports/TIMPU2S09a.md`; it was run by hand, not by the acceptance run,
 whose entry stops after 1,000 s.
