@@ -113,6 +113,7 @@ function adding<I, E>(parts: KeywordParts<I, E>): WireOperation<I, E[]> {
   };
   const made = operation<I, E[]>({
     effect: 'change',
+    textsApart: true,
     check(_ctx, input) {
       parts.check(input);
       const texts = textsOf(input);

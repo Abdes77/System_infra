@@ -7,7 +7,8 @@
 // a second call changes nothing.
 import { defineJob, defineSchedule, jobByName, onEvent } from '@erp/jobs';
 import {
-  BOOKING_TOPICS,
+  BOOKING_CANCELLED,
+  BOOKING_CONFIRMED,
   CALENDARS_SYNC_EVERY_SECONDS,
   SCHEDULE_CALENDARS_CHANGED,
   SCHEDULE_CALENDARS_SYNC_JOB,
@@ -35,6 +36,7 @@ export function registerScheduleJobs(): void {
       name: SCHEDULE_HOLDS_SWEEP_JOB,
       job: sweep,
       everySeconds: SWEEP_EVERY_SECONDS,
+      mayWait: true,
     });
   }
   if (!jobByName(SCHEDULE_CALENDLY_SYNC_JOB)) {
@@ -62,6 +64,8 @@ export function registerScheduleJobs(): void {
       job: sync,
       everySeconds: CALENDARS_SYNC_EVERY_SECONDS,
     });
-    for (const topic of [...BOOKING_TOPICS, SCHEDULE_CALENDARS_CHANGED]) onEvent(topic, sync);
+    onEvent(BOOKING_CONFIRMED, sync);
+    onEvent(BOOKING_CANCELLED, sync);
+    onEvent(SCHEDULE_CALENDARS_CHANGED, sync);
   }
 }

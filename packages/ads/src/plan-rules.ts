@@ -118,11 +118,12 @@ function checkUrl(
     return;
   }
   // From the text, because `URL` repairs a missing slash and drops `:443` and an empty user name.
-  const plain = /^https:\/\/[^\s/\\?#@:%]+(?:[/?#]|$)/iu.test(address);
+  // `https` in small letters and no half of an emoji (`\p{Cs}`): Meta's wire sends neither.
+  const plain = /^https:\/\/[^\s/\\?#@:%]+(?:[/?#]|$)/u.test(address);
   const longest = (platform && LONGEST_ADDRESS[platform]) ?? 1800;
   // As sent: `ä` is six there.
   const length = Math.max(address.length, url.href.length);
-  if (!plain || /[\s{}\\\p{Cc}]/u.test(address) || length > longest) report('url', at);
+  if (!plain || /[\s{}\\\p{Cc}\p{Cs}]/u.test(address) || length > longest) report('url', at);
   const host = url.hostname;
   if (host !== '' && !domains.some((d) => host === d || host.endsWith(`.${d}`))) {
     report('url_domain', at);

@@ -8,7 +8,7 @@
 //   9 usage: one usage_add call when a request of a tenant ends (after the host stage)
 // With the option `workspace` (the staff workspace's address, design part 19, 2.36) the app serves
 // that one hostname as an alias of one tenant's host: see middleware/workspace.ts.
-import { isDbUnavailable, TenantBusyError } from '@erp/db';
+import { isDbUnavailable } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
 import type { Router } from '@orpc/server';
@@ -27,6 +27,7 @@ import { workspaceResolver } from './domain.ts';
 import { type FrontDoor, frontDoor, frontDoorStage } from './limits/front-door.ts';
 import { bindRateStore, type RateStore } from './limits/rate.ts';
 import { buildCheck } from './middleware/build-check.ts';
+import { busySeconds } from './middleware/busy.ts';
 import {
   bodyLimitStage,
   ORIGIN_EXEMPT_ROUTES,
@@ -51,6 +52,7 @@ import {
   logDatabaseMismatch,
 } from './middleware/hosting.ts';
 import { networkGate } from './middleware/network.ts';
+import { PRIVATE_PATHS, privatePathStage } from './middleware/private-paths.ts';
 import { type ErrorReporter, reportError } from './middleware/report.ts';
 import {
   OPEN_ROUTE_LIMITS,
@@ -216,6 +218,7 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   // The public API answers plain JSON, also what the stages below refuse.
   app.use('/api/v1/*', plainAnswerStage());
   app.use('/api/*', securityHeadersStage());
+  for (const path of PRIVATE_PATHS) app.use(path, privatePathStage());
   // No answer of a procedure is ever cached (design part 13, 4.1; the device key travels in
   // one): also a refusal written before the procedure stage (foreign origin, body too large,
   // build check, unknown host) and a 500 of `onError` for an error thrown outside a handler.
@@ -241,10 +244,9 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   app.onError((error, c) => {
     const requestId = c.get('requestId') ?? newId();
     // The cap on database work refused a transaction of a route outside `/api/rpc` (design part
-    // 6, 2.9): an answer, not a failure.
-    if (error instanceof TenantBusyError) {
-      return tenantBusyResponse(error.retryAfterSeconds, requestId);
-    }
+    // 6, 2.9), or the swap of a restore held up its save: an answer, not a failure.
+    const busy = busySeconds(error);
+    if (busy !== null) return tenantBusyResponse(busy, requestId);
     // The tenant's database refuses the request (a move or restore): an answer to retry, not a failure.
     if (hostingRefusal(error)) return hostingRefusalResponse(requestId);
     logDatabaseMismatch(error);
@@ -305,7 +307,7 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   app.all('/api/auth/*', (c) => {
     // Work kept back until the answer has left (`afterAnswer`) waits for this response.
     bindAnswer(c.req.raw, c.env);
-    return authRouter(auth, networkGate({ runtime, auth }, c.get('host'))).fetch(c.req.raw);
+    return authRouter(auth, networkGate({ auth }, c.get('host'))).fetch(c.req.raw);
   });
 
   // 5 to 7. session, membership, tenant state, feature: one set of checks

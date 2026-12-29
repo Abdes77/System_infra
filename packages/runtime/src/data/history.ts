@@ -72,7 +72,7 @@ export function historyState(
     error: unknown;
     hasNextPage: boolean;
     isFetchingNextPage: boolean;
-    fetchNextPage(): Promise<unknown>;
+    fetchNextPage(): void;
     refetch(): Promise<unknown>;
   },
   entries: HistoryEntry[],
@@ -88,7 +88,7 @@ export function historyState(
     error: q.error ? toDataError(q.error) : null,
     hasMore: hasNextPage,
     loadMore: () => {
-      if (hasNextPage && !isFetchingNextPage) void fetchNextPage();
+      if (hasNextPage && !isFetchingNextPage) fetchNextPage();
     },
     refetch: () => void refetch(),
   };

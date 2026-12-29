@@ -44,6 +44,7 @@ export {
 } from './credits/index.ts';
 export {
   CREDITS_PENDING_RULE,
+  DATABASE_LAST_OPEN_RULE,
   FLEET_RULES,
   HEALTH_REASON_CODES,
   ISOLATION_DEFECT_RULE,

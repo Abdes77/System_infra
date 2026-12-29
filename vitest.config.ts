@@ -604,6 +604,17 @@ export const ALONE_FILES: Record<string, string> = {
   // (docs/DECISIONS.md, TIMPD1S04).
   'packages/server/test/intake/decide/speed.test.ts':
     'a speed measurement close to its target, kept from the load of a full run',
+  // Eight pictures of up to 40 million pixels, each in a process of its own whose memory (at most
+  // 512 MB) and time (under 10 s) are measured (TWS18S03): 2.7 to 6.0 s a test alone, the slowest
+  // ("progressive JPEG, turned") 9.0 to 9.6 s beside the whole suite, 0 of 5 under 5 s
+  // (`under-load.mjs --runs 5`). The file takes about 20 s alone, two pictures at a time.
+  'packages/server/test/images/memory.test.ts':
+    'measures time and memory, over 5 s a test in a full run',
+  // 500 hostile files, 70 of them in a process of its own each, four at a time, whose memory and
+  // time (under 10 s) are measured (TWS18S03b): 27 to 31 s alone, 120 to 125 s beside the whole
+  // suite, green but 0 of 5 under 5 s (`under-load.mjs --runs 5`).
+  'packages/server/test/images/hostile.test.ts':
+    'measures time and memory with four processes at once, over 5 s a test',
 };
 const aloneGlobs = Object.keys(ALONE_FILES).map(literalGlob);
 
@@ -680,13 +691,14 @@ export class SlowFirstSequencer implements TestSequencer {
 }
 
 /**
- * The test workers for a machine of `cpus` CPUs: one per CPU but one, which PostgreSQL (on the
- * same machine in `pnpm verify` and in CI) and Vitest's own process keep; at least one. With one
- * worker per CPU, GitHub's 4-vCPU runner failed a 5 s and a 10 s limit, and two CPUs ran a 5 s
- * case at 4.4 s (docs/DECISIONS.md, "TVSP close").
+ * The test workers for a machine of `cpus` CPUs: half of them; at least one. The other half stays
+ * with PostgreSQL (on the same machine in `pnpm verify` and in CI), which works in several
+ * processes for one worker, and with Vitest's own process. With one worker per CPU, and later with
+ * one CPU left free, cases on GitHub's 4-vCPU runner went over their 5 s limit that stay under it
+ * in a run with less beside them (docs/DECISIONS.md, "TVSP close" and "Half of the CPUs").
  */
 export function workersFor(cpus: number): number {
-  return Math.max(1, Math.floor(cpus) - 1);
+  return Math.max(1, Math.floor(cpus / 2));
 }
 
 export default defineConfig({
@@ -694,9 +706,8 @@ export default defineConfig({
     sequence: process.argv.some((a) => a.startsWith('--sequence.shuffle'))
       ? {}
       : { sequencer: SlowFirstSequencer },
-    // One CPU is left to PostgreSQL, which runs on the same machine in verify and in CI
-    // (`workersFor`; docs/DECISIONS.md, "TVSP close"). One worker per CPU passed here but failed
-    // on GitHub's 4-vCPU runner (5 s and 10 s limits).
+    // Half of the CPUs are left to PostgreSQL, which runs on the same machine in verify and in CI
+    // (`workersFor`; docs/DECISIONS.md, "Half of the CPUs").
     maxWorkers: workersFor(availableParallelism()),
     projects: [
       {

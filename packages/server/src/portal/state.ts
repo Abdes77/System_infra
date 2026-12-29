@@ -1,8 +1,13 @@
 // The portal's state gate (docs/design/part-20.md 2.8 and 4.2): it runs after the host stage and
 // before every route of a tenant. A tenant whose runtime row is missing or not `active`, that
 // lacks the feature `portal` (on a custom portal name also `portal.domains`, T20E), or whose `portal_settings` row is missing or not enabled is not
-// found (404) on every route, sign-in included. A tenant in the non-payment stage `shut` answers
-// `402 TENANT_LOCKED` on every route but `GET /api/portal/bootstrap`, which reports `locked`.
+// found (404) on every route, sign-in included; these answers are charged to nobody.
+// A tenant in the non-payment stage `shut` answers `402 TENANT_LOCKED` on every route but
+// `GET /api/portal/bootstrap`, which reports `locked`. That refusal is a stage of its own
+// (`portalShutStage`), after usage and the charge of the tenant's request bucket (`rate.ts`), as the
+// member API charges before it refuses for the stage. Only when the tenant's cap on database work
+// or the tenant's database (a move or restore, design part 30, 2.4) refuses the settings read does
+// the gate charge the tenant itself: no later stage runs then.
 // The member API enforces the stage and never `tenant_runtime.locked` (`middleware/rpc.ts`), so
 // the design's "locked" is the stage `shut` here; `restricted` is applied per procedure (`rpc.ts`).
 //
@@ -11,13 +16,15 @@
 // another process sees it within 30 s.
 import type { LocalizedText } from '@erp/config';
 import type { TenantDb } from '@erp/db';
-import { getTenantDb, setTenantWorkLimit, tenantWorkSettingsOf } from '@erp/db';
+import { getTenantDb, setTenantWorkLimit, TenantBusyError, tenantWorkSettingsOf } from '@erp/db';
 import type { MiddlewareHandler } from 'hono';
 import { type TtlCache, ttlCache } from '../middleware/cache.ts';
 import { errorResponse } from '../middleware/errors.ts';
+import { hostingRefusal } from '../middleware/hosting.ts';
 import type { RuntimeReader } from '../middleware/runtime.ts';
 import type { PortalEnv } from './context.ts';
 import { portalLabelOf } from './domain.ts';
+import { portalRateRefusal } from './rate.ts';
 
 /** The feature that opens the portal on the tenant's own names (design 4.1, T20E). */
 export const PORTAL_DOMAINS_FEATURE = 'portal.domains';
@@ -127,7 +134,8 @@ const isBootstrap = (method: string, path: string): boolean =>
 
 /**
  * The gate of every route of a portal host (after `portalHostStage`). It puts `runtime`,
- * `portalSettings` and `stage` on the context.
+ * `portalSettings` and `stage` on the context. It refuses with 404 only; the stage `shut` is
+ * `portalShutStage`'s.
  */
 export function portalStateStage(deps: PortalStateDeps): MiddlewareHandler<PortalEnv> {
   return async (c, next) => {
@@ -147,15 +155,35 @@ export function portalStateStage(deps: PortalStateDeps): MiddlewareHandler<Porta
       !runtime.features.includes(PORTAL_DOMAINS_FEATURE)
     )
       return errorResponse('NOT_FOUND', undefined, c.get('requestId'));
-    const settings = await deps.settings.get(tenant.id);
-    if (!settings?.enabled) return errorResponse('NOT_FOUND', undefined, c.get('requestId'));
-    const stage = runtime.billing.stage;
-    if (stage === 'shut' && !isBootstrap(c.req.method, c.req.path)) {
-      return errorResponse('TENANT_LOCKED', undefined, c.get('requestId'));
+    let settings: PortalSettings | null;
+    try {
+      settings = await deps.settings.get(tenant.id);
+    } catch (error) {
+      // The cap refused the read, or the tenant's database did (a move or restore): an answer about
+      // the tenant (`429 TENANT_BUSY`, `503 TENANT_MOVING`, `app.onError`), so it is charged here,
+      // before the rate stage could.
+      if (!(error instanceof TenantBusyError) && !hostingRefusal(error)) throw error;
+      const refused = await portalRateRefusal(c, { tenantId: tenant.id, limits: runtime.limits });
+      if (refused) return refused;
+      throw error;
     }
+    if (!settings?.enabled) return errorResponse('NOT_FOUND', undefined, c.get('requestId'));
     c.set('runtime', runtime);
     c.set('portalSettings', settings);
-    c.set('stage', stage);
+    c.set('stage', runtime.billing.stage);
+    return next();
+  };
+}
+
+/**
+ * The non-payment stage `shut`: `402 TENANT_LOCKED` on every route but the bootstrap. It runs after
+ * usage and `portalRateStage`, so a locked request is counted and charged as on the member API.
+ */
+export function portalShutStage(): MiddlewareHandler<PortalEnv> {
+  return async (c, next) => {
+    if (c.get('stage') === 'shut' && !isBootstrap(c.req.method, c.req.path)) {
+      return errorResponse('TENANT_LOCKED', undefined, c.get('requestId'));
+    }
     return next();
   };
 }

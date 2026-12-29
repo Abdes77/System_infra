@@ -42,6 +42,8 @@ interface Item {
   content: string;
   quote: string | null;
   pageUrl: string | null;
+  audience: string;
+  takenAt: string | null;
   pinned: boolean;
   archived: boolean;
   edited: boolean;
@@ -72,6 +74,7 @@ const SOURCE_KEYS = [
 ];
 const ITEM_KEYS = [
   'archived',
+  'audience',
   'category',
   'content',
   'createdAt',
@@ -83,6 +86,7 @@ const ITEM_KEYS = [
   'position',
   'quote',
   'sourceId',
+  'takenAt',
   'title',
   'updatedAt',
   'version',
@@ -92,6 +96,8 @@ const ADMIN_PROCEDURES = [
   'knowledge.sources.add',
   'knowledge.sources.remove',
   'knowledge.sources.crawl',
+  'knowledge.profile.get',
+  'knowledge.profile.update',
   'knowledge.items.list',
   'knowledge.items.create',
   'knowledge.items.update',
@@ -227,6 +233,8 @@ describe('who may call the procedures', () => {
       'knowledge.sources.add': { url: 'https://forbidden.example.com/' },
       'knowledge.sources.remove': { id: otherSourceId, expectedVersion: 1 },
       'knowledge.sources.crawl': { id: otherSourceId },
+      'knowledge.profile.get': undefined,
+      'knowledge.profile.update': { expectedVersion: null, fields: { phone: '+1 555 010 0100' } },
       'knowledge.items.list': {},
       'knowledge.items.create': { category: 'faq', title: 'Forbidden', content: 'Forbidden.' },
       'knowledge.items.update': { id: otherItemId, expectedVersion: 1, title: 'Forbidden' },
@@ -242,8 +250,13 @@ describe('who may call the procedures', () => {
       'select id from tenant.knowledge_sources where tenant_id = $1::uuid',
     );
     const items = await sql(ws, 'select id from tenant.knowledge_items where tenant_id = $1::uuid');
+    const profile = await sql(
+      ws,
+      'select version from tenant.knowledge_profile where tenant_id = $1::uuid',
+    );
     expect(sources).toEqual([]);
     expect(items).toEqual([]);
+    expect(profile).toEqual([]);
   });
 
   it('lets a member without customize call knowledge.search', async () => {
@@ -409,6 +422,8 @@ describe('knowledge.items', () => {
       title: 'Slate roofs',
       quote: null,
       pageUrl: null,
+      audience: 'public',
+      takenAt: null,
       pinned: false,
       archived: false,
       edited: false,
@@ -501,6 +516,53 @@ describe('knowledge.items', () => {
     expect(restored.status).toBe(200);
     expect(restored.data).toMatchObject({ archived: false, version: 5 });
     item = restored.data;
+  });
+
+  it('marks a fact as internal and as public again, and every answer says which it is', async () => {
+    const fact = { category: 'policies', title: 'Discounts', content: 'Ten percent at most.' };
+    const created = await call<Item>('knowledge.items.create', { ...fact, audience: 'internal' });
+    expect(created.status, JSON.stringify(created.data)).toBe(200);
+    expectItemShape(created.data);
+    expect(created.data).toMatchObject({ audience: 'internal', takenAt: null, version: 1 });
+    const { id } = created.data;
+    const change = (path: string, expectedVersion: number, input: object) =>
+      call<Item>(`knowledge.items.${path}`, { id, expectedVersion, ...input });
+
+    // A change that names no audience leaves it as it is.
+    const answers = [
+      await change('update', 1, { title: 'Discounts we give' }),
+      await change('pin', 2, { pinned: true }),
+      await change('archive', 3, { archived: true }),
+      await change('archive', 4, { archived: false }),
+    ];
+    expect(answers.map((a) => [a.status, a.data.audience])).toEqual(
+      answers.map(() => [200, 'internal']),
+    );
+    const list = await call<{ items: Item[] }>('knowledge.items.list', { category: 'policies' });
+    expect(list.data.items).toEqual([answers[3]?.data]);
+
+    // The search answers a member the fact with its four fields, as before.
+    const found = await call<{ facts: Fact[] }>('knowledge.search', { query: 'discounts' });
+    expect(found.data.facts).toContainEqual({ ...fact, id, title: 'Discounts we give' });
+
+    for (const audience of ['everyone', null]) {
+      expect((await change('update', 5, { audience })).status, String(audience)).toBe(400);
+      expect((await call('knowledge.items.create', { ...fact, audience })).status).toBe(400);
+    }
+    const opened = await change('update', 5, { audience: 'public' });
+    expect(opened.data).toMatchObject({ audience: 'public', version: 6 });
+    await sql(
+      ws,
+      `update tenant.knowledge_items set taken_at = '2026-12-01T08:00:00Z'
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [id],
+    );
+    const closed = await change('update', 6, { audience: 'internal' });
+    expect(closed.data).toMatchObject({
+      audience: 'internal',
+      takenAt: '2026-12-01T08:00:00.000Z',
+      version: 7,
+    });
   });
 
   it('answers NOT_FOUND for a fact of another workspace and changes nothing of it', async () => {

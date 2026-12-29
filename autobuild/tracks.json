@@ -1324,7 +1324,7 @@
         "T15I",
         "T10D"
       ],
-      "steps_estimate": 3,
+      "steps_estimate": 4,
       "state": "prepared",
       "branch": "claude/final-build-t15q",
       "session": null,
@@ -1452,7 +1452,7 @@
       "needs": [
         "T17O"
       ],
-      "steps_estimate": 24,
+      "steps_estimate": 25,
       "state": "prepared",
       "branch": "claude/final-build-t17i",
       "session": null,

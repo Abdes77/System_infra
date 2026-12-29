@@ -20,6 +20,7 @@ import {
 import { formBlock } from '../../src/blocks/form/definition.ts';
 import { readAgain } from '../../src/blocks/form/money.tsx';
 import type { FieldInputProps } from '../../src/fields/FieldInput.tsx';
+import type { majorToMinor } from '../../src/fields/index.ts';
 import { type Mounted, mount } from '../contract/helpers.tsx';
 import {
   click,
@@ -55,9 +56,7 @@ vi.mock('../../src/fields/index.ts', async (original) => {
  * reports USD until that is there, then reads the same text again in the base currency, and lets
  * the person choose a currency.
  */
-function RereadingInput(
-  props: FieldInputProps & { read(text: string, currency: string): number | null },
-) {
+function RereadingInput(props: FieldInputProps & { read: typeof majorToMinor }) {
   const { context } = useMoney();
   const [text, setText] = useState('');
   const [chosen, setChosen] = useState<string | null>(null);
@@ -65,7 +64,7 @@ function RereadingInput(
   const base = context?.baseCurrency;
   const currency = chosen ?? props.currency ?? base ?? 'USD';
   const report = (next: string, code: string) => {
-    const amount = props.read(next, code);
+    const amount = props.read(next, code, 'en');
     if (Number.isNaN(amount)) props.onIssue?.('invalid_type');
     else {
       props.onIssue?.(null);
@@ -317,7 +316,7 @@ describe('the base currency', () => {
     expect(sent(PRICE)).toEqual({ amount: 13, currency: 'JPY' });
   });
 
-  it('asks again for an amount refused in the guessed currency that it may have', async () => {
+  it('takes an amount refused in the guessed currency that it has', async () => {
     await show();
     await setValue(field(PRICE), '12.50');
     await setValue(field(PRICE), '12.505');
@@ -327,10 +326,10 @@ describe('the base currency', () => {
     expect(saves()).toBe(0);
     // The refused text is neither replaced by the amount before it nor dropped.
     expect(field(PRICE).value).toBe('12.505');
-    expect(again(PRICE)?.textContent).toContain('KWD');
-    await setValue(field(PRICE), '12.506');
+    // The input read its text again in the currency that has these decimals: nothing to ask.
+    expect(complaint(PRICE)).toBeNull();
     await press();
-    expect(sent(PRICE)).toEqual({ amount: 12506, currency: 'KWD' });
+    expect(sent(PRICE)).toEqual({ amount: 12505, currency: 'KWD' });
   });
 
   it('leaves the text alone when it arrives while the person types', async () => {

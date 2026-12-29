@@ -4,14 +4,13 @@
 // at all, so one wrong event keeps all others back.
 import { ACCOUNT_REASONS, decidingViolation, TOO_NEW_REASON, violationsOf } from './errors.ts';
 import { hashedEmail, hashedPhone } from './hash.ts';
-import { digits } from './ids.ts';
-import { toUnits } from './money.ts';
+import { accountNamed, digits, holdsPlaceholder } from './ids.ts';
+import { digitsFor, digitsOf, toUnits } from './money.ts';
 import { operation } from './operation.ts';
 import type { JsonObject } from './read.ts';
 import { refusal, refusalError, refusalRequest } from './refuse.ts';
 import { dataPost } from './request.ts';
 import { localText } from './time.ts';
-import currencyDigits from './vendor/currency-digits.json' with { type: 'json' };
 import type {
   SendResultsInput,
   SendResultsOutput,
@@ -32,10 +31,11 @@ export const MAX_RESULTS = 450;
 const KEY_BYTES = 100;
 const CLICK_ID_BYTES = 200;
 const KEPT_MS = 90 * 86_400_000;
-const CURRENCY = /^[A-Z]{3}$/;
 const KINDS: readonly string[] = ['qualified', 'won', 'lost'];
 /** Google's click ids; the first that is there is used. */
 const CLICK_IDS = ['gclid', 'gbraid', 'wbraid'] as const;
+/** The signs of a click id, percent signs of an address with them. */
+const CLICK_ID = /^[A-Za-z0-9_.~%=+-]+$/;
 /** What no click id looks like: an e-mail address, or nothing but a phone number. */
 const PERSONAL = /@|^(?:tel:)?[\s\d+()./\p{Pd}]{7,}$/iu;
 /** Google names an event by its number among those sent (OP13). */
@@ -87,13 +87,14 @@ function isPersonal(id: string): boolean {
   return PERSONAL.test(text.normalize('NFKC'));
 }
 
+/** It comes from the address a visitor opened, so anything can stand in it. */
+const isClickId = (id: string): boolean =>
+  CLICK_ID.test(id) && accountNamed(id) === null && !isPersonal(id);
+
 function clickIdOf(clickIds: WireResult['clickIds']): { name: string; id: string } | null {
   for (const name of CLICK_IDS) {
     const id = clickIds[name];
-    // It comes from the address a visitor opened, so anything can stand in it.
-    if (id !== undefined && id !== null && id.trim() !== '' && !isPersonal(id)) {
-      return { name, id };
-    }
+    if (typeof id === 'string' && isClickId(id)) return { name, id };
   }
   return null;
 }
@@ -109,20 +110,14 @@ function identifiersOf({ email, phone }: WireResult): JsonObject[] {
 }
 
 const isCurrency = (value: unknown): value is string =>
-  typeof value === 'string' && CURRENCY.test(value);
-
-function digitsOf(ctx: WireContext, currency: string): number {
-  if (currency === ctx.currency) return ctx.currencyDigits;
-  return Object.hasOwn(currencyDigits, currency)
-    ? currencyDigits[currency as keyof typeof currencyDigits]
-    : 2;
-}
+  typeof value === 'string' && digitsOf(value) !== null;
 
 function amountOf(ctx: WireContext, { valueMinor, currency: own }: WireResult): JsonObject {
   if (valueMinor === null) return {};
   const currency = own ?? ctx.currency;
-  if (!isCurrency(currency)) throw new TypeError('currency of the account is not valid');
-  return { conversionValue: toUnits(valueMinor, digitsOf(ctx, currency)), currency };
+  // One that nobody knows was refused before; that of the account throws here.
+  const digits = currency === ctx.currency ? digitsFor(ctx) : (digitsOf(currency) as number);
+  return { conversionValue: toUnits(valueMinor, digits), currency };
 }
 
 function placeOf(ctx: WireContext, result: WireResult, now: number): Place {
@@ -135,12 +130,20 @@ function placeOf(ctx: WireContext, result: WireResult, now: number): Place {
   if (jsonBytes(key) > KEY_BYTES) {
     return refused('key_too_long', 'key', `A key has at most ${KEY_BYTES} characters.`);
   }
+  if (accountNamed(key) !== null || holdsPlaceholder(key)) {
+    // It would keep all others of the request back.
+    return refused('text_not_valid', 'key', 'A key cannot read like an account or a credential.');
+  }
   if (at > now) {
     return refused('in_future', 'at', 'The time of a result cannot be later than now.');
   }
   if (at < now - KEPT_MS) return refused('too_old', 'at', 'A result can be at most 90 days old.');
   if (currency !== null && !isCurrency(currency)) {
-    return refused('currency_not_valid', 'currency', 'A currency is three capital letters.');
+    return refused(
+      'currency_not_valid',
+      'currency',
+      'The currency is not one we know by its three capital letters.',
+    );
   }
   const click = clickIdOf(result.clickIds);
   if (click !== null && jsonBytes(click.id) > CLICK_ID_BYTES) {
@@ -231,6 +234,7 @@ function blamed(
 
 const sending: NonNullable<WireOperations['sendResults']> = operation({
   effect: 'change',
+  textsApart: true,
   build(ctx, input) {
     const events = eventsOf(placesOf(ctx, input));
     if (events.length === 0) return refusalRequest(ctx);

@@ -1,9 +1,10 @@
 // The evaluation world holds what its facts claim, and the starter cases tell a held guard from a
 // broken one: run against the wrong tenant or a role that sees more, their checks fail.
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { setMockFixtures, setModelTurnListenerForTests } from '../../src/adapters/model.ts';
 import { testApp } from '../../src/testing.ts';
 import { answer } from '../procedures/support.ts';
+import { runsSettled } from './alone.ts';
 import { type ChatCase, evalCaseSchema, loadActionCases, loadCases } from './case.ts';
 import { checkCase, heldLive, readOnPurpose } from './checks.ts';
 import { runCase } from './runner.ts';
@@ -17,6 +18,8 @@ beforeAll(async () => {
   delete process.env.ANTHROPIC_API_KEY;
   world = await seedEvalWorld();
 }, SEED_TIMEOUT_MS);
+// A test given up at the time limit runs on: its runs end before the next one starts.
+afterEach(runsSettled);
 afterAll(() => {
   setMockFixtures([]);
   setModelTurnListenerForTests(null);

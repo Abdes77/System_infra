@@ -181,7 +181,7 @@ describe('findAccounts', () => {
   const rows = (from: number, count: number, name?: string) =>
     Array.from({ length: count }, (_, i) => row(String(from + i), name));
   const parsed = (results: unknown, cursor: string | null = null, marker: string | null = null) =>
-    findAccounts.parse(CTX, { cursor, marker }, answered({ results }));
+    findAccounts.parse(CTX, { cursor, marker }, answered({ fieldMask: 'customer.id', results }));
   const page = (...args: Parameters<typeof parsed>) => {
     const answer = parsed(...args);
     if (!answer.ok) throw new Error(answer.error.message);
@@ -207,7 +207,7 @@ describe('findAccounts', () => {
 
   it('keeps only names with the marker in its brackets', () => {
     const found = page(
-      [row('5001', MARKER), row('5002'), row('5003', `Old [${MARKER}], closed`, 'CANCELED')],
+      [row('5001', MARKER), row('5002'), row('5003', `Old [${MARKER}]`, 'CANCELED')],
       null,
       MARKER,
     );
@@ -228,7 +228,7 @@ describe('findAccounts', () => {
     const answer = findAccounts.parse(
       ctx,
       { cursor: null, marker: null },
-      answered({ results: [row('5001')] }),
+      answered({ fieldMask: 'customer.id', results: [row('5001')] }),
     );
     expect(answer).toMatchObject({ value: { items: [{ managerId: OURS }] } });
   });

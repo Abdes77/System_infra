@@ -643,15 +643,18 @@ describe('GET /api/handoff/redeem', () => {
 
   it('the session hook’s refusal (a policy that excludes the carried method when the hook reads it) is a 4xx', async () => {
     const t = await workspace();
-    await policyRow(t.tenantId, { methods: ['passkey'] });
     vi.stubEnv('SIGNIN_METHODS', 'passkey');
-    // The route reads the policy first (no key: the emailed code passes); by the time the session
-    // hook reads it, the workspace has both keys and its row accepts only passkeys.
+    // The route reads the policy first (no row: the emailed code passes); by the time the session
+    // hook reads it, the workspace has a row that accepts only passkeys.
     let reads = 0;
     const racing = createAuth({
       ...deps,
       builtMethods: ['passkey'],
-      tenantFeatures: async () => (++reads === 1 ? [] : ['signin.methods', 'signin.policy']),
+      tenantFeatures: async () => {
+        reads += 1;
+        if (reads === 2) await policyRow(t.tenantId, { methods: ['passkey'] });
+        return ['signin.methods', 'signin.policy'];
+      },
     });
     const racingApp = testApp({ auth: racing });
     const userId = Object.values(t.users)[0] as string;
