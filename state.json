@@ -25,7 +25,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-29T17:00:59.054Z",
+   "beat": "2026-12-29T17:01:10.643Z",
    "slots": 25,
    "read": 1002
   },
@@ -276,8 +276,8 @@
   "TAB3": {
    "chain": "a",
    "at": "2026-12-29T17:00:59.054Z",
-   "branch": "claude/final-build-tab3-e-f-a",
-   "from": "f"
+   "session": "session_016VpDmjo2t7epCjgsbtcwwR",
+   "branch": "claude/final-build-tab3-e-f-a"
   },
   "TAS5": {
    "chain": "a",
