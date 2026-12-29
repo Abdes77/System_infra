@@ -4,20 +4,15 @@
   "started_at": "2026-12-29T22:06:38Z",
   "runner": "01Mqro94x5LaWcbWrp9BeANg",
   "lean": true,
-  "current": {
-    "id": "TIMPSS01",
-    "phase": "review",
-    "attempt": 2,
-    "base": "f64e91f6eeab5b000181218501367ce688a81367",
-    "issued": false,
-    "issued_at": "2026-12-29T22:12:01Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPSS01": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-29T22:24:24Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPSS02": {
       "status": "todo",
@@ -114,13 +109,5 @@
     "TIMPSS13"
   ],
   "watchdog": "trig_01Qs526rWaqzk2uXKLfu5HGG",
-  "runner_started_at": "2026-12-29T22:06:47Z",
-  "last_failure": {
-    "id": "TIMPSS01",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"node autobuild/steps/timps-gate.mjs report TIMPSS01 \"## C3 table\" \"## Load path\" \"## Ends of an import\" \"## Noise\" \"## Account\" \"## Quota\" \"## Reused\" \"## For the briefs\"\" exited with code 1 (twice in a row). Last output:\nautobuild/reports/TIMPSS01.md lacks a line starting \"## C3 table\"\nautobuild/reports/TIMPSS01.md lacks a line starting \"## Load path\"\nautobuild/reports/TIMPSS01.md lacks a line starting \"## Ends of an import\"\nautobuild/reports/TIMPSS01.md lacks a line starting \"## Noise\"\nautobuild/reports/TIMPSS01.md lacks a line starting \"## Account\"\nautobuild/reports/TIMPSS01.md lacks a line starting \"## Quota\"\nautobuild/reports/TIMPSS01.md lacks a line starting \"## Reused\"\nautobuild/reports/TIMPSS01.md lacks a line starting \"## For the briefs\"",
-    "log": "autobuild/logs/TIMPSS01.build.1.log",
-    "at": "2026-12-29T22:12:01Z"
-  }
+  "runner_started_at": "2026-12-29T22:06:47Z"
 }
