@@ -139,7 +139,7 @@ export async function withRetry<T>(retry: WriteRetry, call: () => Promise<T>): P
 }
 
 /** Sends `call` once, unless somebody else is signed in by now. */
-const sendOnce = <T>(retry: WriteRetry, call: () => Promise<T>): Promise<T> =>
+export const sendOnce = <T>(retry: WriteRetry, call: () => Promise<T>): Promise<T> =>
   withRetry({ ...retry, shouldRetry: () => false }, call);
 
 type Saved = [QueryKey, TimelineData | undefined][];

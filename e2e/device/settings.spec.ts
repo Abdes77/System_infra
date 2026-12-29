@@ -4,7 +4,7 @@
 // reload nothing is written; then the admin chooses the copy again and the tenant is left as found.
 // A member without `customize` sees no menu line and gets the not-found page.
 import { expect, type Page, test } from '@playwright/test';
-import { apiSignIn, call, signIn } from '../helpers';
+import { apiSignIn, call, settingsNames, signIn } from '../helpers';
 import {
   ACME,
   configOf,
@@ -26,33 +26,12 @@ test.afterAll(async () => {
   await setDeviceCopy([ACME], false);
 });
 
-/** Opens the user menu and the line "Data on devices" with the keyboard only. */
+/** Opens `/settings` and follows the link "Data on devices" with the keyboard only. */
 async function openFromMenu(page: Page): Promise<void> {
-  await page.locator('[data-slot="user-menu"]').focus();
-  await page.keyboard.press('Enter');
-  const item = page.getByRole('menuitem', { name: 'Data on devices' });
-  await expect(item).toBeVisible();
-  // The menu moves its focus after a key press, not during it (Radix focuses the first line once
-  // the menu has mounted, and the next line in a `setTimeout` after ArrowDown). Reading the focus
-  // before it has moved, and pressing again, would step past the line to the end of the menu, which
-  // does not loop. So the focus must be on a line before the walk, and each press waits until the
-  // focus has left the line it was pressed on.
-  await page.waitForFunction(
-    () => document.activeElement?.getAttribute('role') === 'menuitem',
-    undefined,
-    { timeout: 5000 },
-  );
-  for (let i = 0; i < 10; i++) {
-    if (await item.evaluate((el) => el === document.activeElement)) break;
-    const from = await page.evaluateHandle(() => document.activeElement);
-    try {
-      await page.keyboard.press('ArrowDown');
-      await page.waitForFunction((el) => document.activeElement !== el, from, { timeout: 5000 });
-    } finally {
-      await from.dispose();
-    }
-  }
-  await expect(item).toBeFocused();
+  await page.goto(`http://${ACME}/settings`);
+  const link = page.getByRole('main').getByRole('link', { name: 'Data on devices', exact: true });
+  await link.focus();
+  await expect(link).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Data on devices', level: 1 })).toBeVisible();
 }
@@ -102,11 +81,7 @@ test('the admin keeps nothing on devices, and then the copy again', async ({ pag
 
 test('a member without customize sees no menu line and no page', async ({ page }) => {
   await signIn(page, 'viewer@acme.test', ACME);
-  await page.goto(`http://${ACME}/`);
-  await page.locator('[data-slot="user-menu"]').click();
-  await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: 'Data on devices' })).toHaveCount(0);
-  await page.keyboard.press('Escape');
+  expect(await settingsNames(page, ACME)).not.toContain('Data on devices');
 
   await page.goto(`http://${ACME}/settings/device`);
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();

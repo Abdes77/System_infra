@@ -114,9 +114,13 @@ it('what a deleted workspace or signup bought never becomes the subscription of 
   subscription.metadata = { signupId: newId() };
   expect(await updated(subscription.metadata)).toBe(200);
   expect(await subscriptionsOf(other.tenantId)).toEqual([]);
-  // One that staff made by hand for this customer is this workspace's, as ever.
+  // One that staff made by hand for this customer names nobody, so it is nobody's.
   subscription.metadata = {};
   expect(await updated({})).toBe(200);
+  expect(await subscriptionsOf(other.tenantId)).toEqual([]);
+  // Once staff write the workspace on it, it is this workspace's.
+  subscription.metadata = { tenantId: other.tenantId };
+  expect(await updated(subscription.metadata)).toBe(200);
   expect(await subscriptionsOf(other.tenantId)).toMatchObject([
     { stripe_subscription_id: subscription.id },
   ]);

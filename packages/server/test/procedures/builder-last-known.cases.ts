@@ -172,6 +172,12 @@ export const restore = (id: string): Op => ({ op: 'restore', id });
 /** The rule on the function, on targets built by hand: no database. */
 function onTheFunction(spec: GovernedKey): void {
   const off = GOVERNING_KEYS.filter((k) => k !== spec.feature);
+  /** The index `featureIssueWithHistory` refuses; what it refuses names the key that is off. */
+  const withHistory = async (stack: never, ops: Op[], features: string[]) => {
+    const found = await featureIssueWithHistory(stack, ops as never, features);
+    if (found !== null) expect(found.feature).toBe(spec.feature);
+    return found?.index ?? null;
+  };
   /** Whether the key governs access: then what a restore shows again is judged too. */
   const access = spec.feature !== ROLE_APPS_FEATURE;
   const TEMPLATE = newId();
@@ -451,7 +457,7 @@ function onTheFunction(spec: GovernedKey): void {
         return { stack: stack as never, lastHeld };
       };
       const judged = (t: ReturnType<typeof target>, ops: Op[], features: string[] = off) =>
-        featureIssueWithHistory(t.stack, ops as never, features);
+        withHistory(t.stack, ops, features);
 
       it('nothing with the keys on', async () => {
         const t = target([entry(unknown, o.kind, o.held)]);
@@ -470,8 +476,7 @@ function onTheFunction(spec: GovernedKey): void {
             return doc([entry(known, o.kind, o.held)]);
           },
         } as never;
-        const judgedOn = (ops: Op[], features: string[]) =>
-          featureIssueWithHistory(stack, ops as never, features);
+        const judgedOn = (ops: Op[], features: string[]) => withHistory(stack, ops, features);
         const every = [
           update(known, o.bare),
           remove(known),
@@ -520,7 +525,7 @@ function onTheFunction(spec: GovernedKey): void {
             lastHeld,
           } as never;
           const judgedOn = (ops: Op[], features: string[] = off) =>
-            featureIssueWithHistory(stack, ops as never, features);
+            withHistory(stack, ops, features);
           expect(await judgedOn([restore(covered), update(known, o.held)])).toBeNull();
           expect(await judgedOn([restore(removed)], [...off, spec.feature])).toBeNull();
           expect(lastHeld).not.toHaveBeenCalled();
@@ -597,13 +602,13 @@ function throughTheApi(spec: GovernedKey, storage: 1 | 2): void {
       const res = await apply(ops);
       expect(res.status, `${label} ${JSON.stringify(res.data)}`).toBe(200);
     };
-    /** Refused at one operation, with nothing but its place and the code, and nothing applied. */
+    /** Refused at one operation, with nothing but its place, the code and the key; nothing applied. */
     const refused = async (ops: Op[], index: number, label: string) => {
       const before = await draft();
       const res = await apply(ops);
       expect(res.status, `${label} ${JSON.stringify(res.data)}`).toBe(422);
       expect((res.data as { data?: unknown }).data, label).toEqual({
-        issues: [{ path: `ops.${index}`, code: 'feature_off' }],
+        issues: [{ path: `ops.${index}`, code: 'feature_off', message: spec.feature }],
       });
       expect(await draft(), `${label}: nothing applied`).toEqual(before);
     };

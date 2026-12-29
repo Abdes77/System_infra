@@ -11,8 +11,8 @@ import {
   contract,
 } from '@erp/api-contract';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { z } from 'zod';
 import { createSupportSession } from '../../src/auth/index.ts';
 import {
@@ -34,6 +34,17 @@ import {
   ROLE_NAMES,
   STAGE,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 interface CommentEntry {
   k: 'comment';

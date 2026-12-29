@@ -3,6 +3,15 @@
 // followed that is not a page of the web: a `javascript:` address would run in this page, and plain
 // `http:` would carry the one-time hand-off token in clear text.
 
+/** `URL.canParse` is younger than some browsers this app opens in; `@erp/egress` is for servers. */
+function parsed(address: string): URL | null {
+  try {
+    return new URL(address);
+  } catch {
+    return null;
+  }
+}
+
 /** Local stacks and the browser suites run on `http` and a port. */
 const isLocal = (hostname: string): boolean =>
   hostname === 'localhost' || hostname.endsWith('.localhost');
@@ -12,8 +21,8 @@ const isLocal = (hostname: string): boolean =>
  * and the names under it. Null for everything else, which the page says with its "Try again".
  */
 export function allowedAddress(address: unknown): string | null {
-  if (typeof address !== 'string' || !URL.canParse(address)) return null;
-  const url = new URL(address);
+  const url = typeof address === 'string' ? parsed(address) : null;
+  if (!url) return null;
   if (url.protocol === 'https:' || (url.protocol === 'http:' && isLocal(url.hostname))) {
     return url.href;
   }

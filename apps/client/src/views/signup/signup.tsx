@@ -4,8 +4,10 @@
 // (`offer-terms.tsx`), and a trial without a card is confirmed with a code (`trial-code.tsx`).
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
 import { AuthLayout, Button, Input, Label } from '@erp/ui';
+import { useRouter } from '@tanstack/react-router';
 import { type FormEvent, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
-import { api, emitAppEvent } from '../../api';
+import { api, emitAppEvent, needsSecondFactor } from '../../api';
+import { secondFactorHref } from '../../next-path';
 import { goTo } from '../../outgoing';
 import { showSwitch } from '../login';
 import { forgetFetched } from '../root';
@@ -21,6 +23,7 @@ import {
   type NextStep,
   nextStepOf,
   readAsked,
+  signupHref,
   subdomainProblem,
   suggestSubdomain,
 } from './rules';
@@ -107,9 +110,10 @@ function refusalOfStart(error: unknown, planAsked: boolean, offerAsked: boolean)
 /**
  * Whether a session exists. The answer comes from a plain request: a visitor who is not signed in
  * is expected here, and the API client would send them to `/login` for it. Null: no answer that
- * says it. A 403 is a session that must sign in again (`SIGNIN_REQUIRED`), so it is none here.
+ * says it. A 403 is a session that must sign in again (`SIGNIN_REQUIRED`), so it is none here; one
+ * that lacks only its second factor is `'second-factor'`: signing in here again would end the same.
  */
-async function signedIn(): Promise<boolean | null> {
+async function signedIn(): Promise<boolean | 'second-factor' | null> {
   try {
     const res = await fetch('/api/rpc/tenants/mine', {
       method: 'POST',
@@ -119,7 +123,13 @@ async function signedIn(): Promise<boolean | null> {
     if (res.ok) return true;
     // The build check: this page is too old, and only the refresh prompt helps.
     if (res.status === 409) emitAppEvent('refresh-required');
-    return res.status === 401 || res.status === 403 ? false : null;
+    if (res.status === 403) {
+      // The answer of the API as it is sent, without its client: the error stands under `json`.
+      const read = async () => (await res.json()) as { json?: unknown } | null;
+      const answer = await read().catch(() => null);
+      return needsSecondFactor(answer?.json) ? 'second-factor' : false;
+    }
+    return res.status === 401 ? false : null;
   } catch {
     return null;
   }
@@ -137,6 +147,7 @@ export function SignupPage({
   onVerified: (signupId: string) => void;
 }) {
   const { t } = useTranslation(['billing', 'auth']);
+  const router = useRouter();
   // The server's way back from payment names none of them: then what this user kept counts.
   const named = Object.keys(asked).length > 0;
   const [link, setLink] = useState<Asked>(asked);
@@ -158,6 +169,8 @@ export function SignupPage({
     seats: useRef<HTMLInputElement>(null),
   };
   const submit = useRef<HTMLButtonElement>(null);
+  /** Where a sign-in in two steps comes back to: this page, with what its address names. */
+  const here = signupHref(asked, cancelled);
   const reading = useRef<HTMLDivElement>(null);
   const returning = useRef(false);
   /** What takes the focus when the form is back: its button, or the field that was refused. */
@@ -173,8 +186,10 @@ export function SignupPage({
   const question = useRef(0);
   /** What the address names now; the callbacks below stay the same when it is drawn again. */
   const address = useRef(asked);
+  const way = useRef(here);
   useEffect(() => {
     address.current = asked;
+    way.current = here;
   });
 
   const fill = useCallback((values: Asked) => {
@@ -228,12 +243,13 @@ export function SignupPage({
     setStep('checking');
     // Neither rejects: a failed request is "nobody can say".
     void Promise.all([signedIn(), sessionAccount()]).then(([yes, user]) => {
+      if (yes === 'second-factor') return router.history.replace(secondFactorHref(way.current));
       if (yes) return enter(user);
       // Nobody is signed in: a copy kept in this tab is not shown. It stays until somebody is, for
       // the session of the one who paid may have ended meanwhile; `readAsked` gives it to nobody else.
       setStep(yes === null ? 'unreachable' : 'signin');
     });
-  }, [enter]);
+  }, [enter, router]);
   useEffect(check, [check]);
 
   // Somebody comes back to this tab, or the browser shows the page again as it was left: when
@@ -293,8 +309,10 @@ export function SignupPage({
     returning.current = true;
     returnTo.current = fields.name;
     setProblem(null);
+    const [yes, user] = await Promise.all([signedIn(), sessionAccount()]);
+    if (yes === 'second-factor') return router.history.replace(secondFactorHref(here));
     // What the address named stays in the form: from here on it is this user's.
-    enter(await sessionAccount());
+    enter(user);
   }
 
   /** Signed out by the button: another one may be next, so nothing of the form stays. */
@@ -351,6 +369,9 @@ export function SignupPage({
       .catch((error: unknown) => {
         // What was refused are the entries of the one before.
         if (owner.current !== mine) throw new UserChanged();
+        // Signed in, but not with the second factor that is asked for: signing in here again would
+        // end at the same refusal.
+        if (needsSecondFactor(error)) router.history.replace(secondFactorHref(here));
         throw mustSignIn(error) ? new SignedOut() : error;
       });
     if (owner.current !== mine) throw new UserChanged();
@@ -499,6 +520,7 @@ export function SignupPage({
       <AccountForm
         notice={problem === 'signedOut' ? t('billing:signup.signedOut') : undefined}
         takesFocus={problem === 'signedOut' || left}
+        here={here}
         onSignedIn={signedInHere}
       />
     );

@@ -23,21 +23,19 @@ import { api, meQuery, queryClient } from '../../api';
 import type { PageMe } from '../../page-chunk';
 import { loadFresh } from '../../page-data';
 import { billingStatusQuery } from '../billing/billing';
-import { PLAN_ENTRIES } from '../plan-pages/entries';
 import { PlanPage, Refused } from '../plan-pages/parts';
 
 type Status = Awaited<ReturnType<typeof api.limits.status>>;
 type Item = Status['items'][number];
 type Translate = ReturnType<typeof useTranslation>['t'];
 
-const ENTRY = PLAN_ENTRIES[1];
 const limitsQuery = () => ({
   queryKey: ['limits-status'] as const,
   queryFn: () => api.limits.status(),
 });
 
 /**
- * The route's data loader (`pageChunk` calls it once this chunk is in): fresh figures before the
+ * The data loader of the screen (`screens/settings.usage.tsx`; called once its chunk is in): fresh figures before the
  * page shows, for the user the page lets in (its check, copied) and nobody else.
  */
 export async function loadData(me: PageMe, client: QueryClient): Promise<void> {
@@ -182,7 +180,7 @@ export function UsagePage() {
       if (lost) retryButton.current?.focus();
     } else if (ready) {
       retried.current = false;
-      if (lost) document.getElementById(`${ENTRY.key}-title`)?.focus();
+      if (lost) document.getElementById('usage-title')?.focus();
     }
   }, [failed, ready]);
 
@@ -197,6 +195,10 @@ export function UsagePage() {
   const enforced = limits.data?.mode === 'enforce';
   const noteOf = (item: Item) => {
     const period = item.period === 'month' ? t('usage.periodMonth') : t('usage.periodNow');
+    // Such use is not refused: it goes on the bill, whatever the mode is.
+    if (item.billedBeyond && item.limit !== null) {
+      return t('usage.noteEnforced', { period, rule: t('usage.billedBeyond') });
+    }
     return enforced && item.limit !== null
       ? t('usage.noteEnforced', { period, rule: t(`usage.enforce.${item.period}`) })
       : period;
@@ -205,7 +207,7 @@ export function UsagePage() {
   const speed = limits.data?.items.filter(isSpeed) ?? [];
 
   return (
-    <PlanPage entry={ENTRY} intro={t('usage.intro')}>
+    <PlanPage page="usage" intro={t('usage.intro')}>
       {failed ? (
         <Alert variant="destructive">
           <AlertDescription className="flex flex-col items-start gap-2">

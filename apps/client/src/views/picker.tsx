@@ -4,7 +4,7 @@ import { AuthLayout, Button } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { useState } from 'react';
-import { api, myTenantsQuery, signOut } from '../api';
+import { api, myTenantsQuery, needsSecondFactor, signOut } from '../api';
 import { redeemUrl } from '../host';
 import { goTo } from '../outgoing';
 import { showSwitch } from './login';
@@ -16,14 +16,17 @@ export function TenantPicker() {
   const [failed, setFailed] = useState(false);
   const [opening, setOpening] = useState<string | null>(null);
 
-  async function open(tenantId: string) {
+  async function open(tenantId: string, host: string) {
     setOpening(tenantId);
     setFailed(false);
     try {
       const { url } = await api.tenants.handoff({ tenantId });
       if (goTo(redeemUrl(url))) return;
-    } catch {
-      // Said below, like an address the browser is not sent to.
+    } catch (error) {
+      // No hand-off carries a sign-in without the second factor the workspace, or the person's own
+      // authenticator, asks for: they sign in on the workspace's own address.
+      if (needsSecondFactor(error) && goTo(redeemUrl(`https://${host}/login`))) return;
+      // Any other failure is said below, like an address the browser is not sent to.
     }
     setFailed(true);
     setOpening(null);
@@ -42,7 +45,7 @@ export function TenantPicker() {
             variant="outline"
             className="h-auto justify-between py-3"
             disabled={opening !== null}
-            onClick={() => open(w.id)}
+            onClick={() => open(w.id, w.host)}
           >
             <span className="font-medium">{w.name}</span>
             <span className="text-xs text-muted-foreground">{w.host}</span>

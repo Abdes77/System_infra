@@ -132,7 +132,7 @@ export function NavigationSettingsPage() {
         <p className="text-sm text-muted-foreground">{t('navigation.intro')}</p>
         <p className="text-sm">
           <Link
-            to="/settings/modules"
+            to={'/settings/modules' as string}
             className="inline-flex items-center underline max-md:min-h-11"
           >
             {t('moduleSettings.all')}

@@ -7,10 +7,11 @@
 import { useTranslation } from '@erp/i18n';
 import { AuthLayout, Button } from '@erp/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
+import { Link, useRouter } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
-import { api, errorCode } from '../../api';
+import { api, errorCode, needsSecondFactor } from '../../api';
 import { redeemUrl } from '../../host';
+import { secondFactorHref } from '../../next-path';
 import { allowedAddress, goTo } from '../../outgoing';
 import { forgetFetched } from '../root';
 import { AccountForm } from './account-form';
@@ -23,11 +24,16 @@ const POLL_MS = 500;
 export function SignupDonePage({ signupId }: { signupId: string }) {
   const { t } = useTranslation(['billing', 'auth']);
   const client = useQueryClient();
+  const router = useRouter();
+  /** Where a sign-in in two steps comes back to. */
+  const here = `/signup/done?signupId=${encodeURIComponent(signupId)}`;
   const [signedOut, setSignedOut] = useState(false);
   /** Asks the server; nobody signed in is remembered here, for the query itself is then dropped. */
   const ask = () =>
     api.signup.status({ signupId }).catch((error: unknown) => {
       if (mustSignIn(error)) setSignedOut(true);
+      // Signed in, but not with the second factor that is asked for.
+      if (needsSecondFactor(error)) router.history.replace(secondFactorHref(here));
       throw error;
     });
   const status = useQuery({
@@ -140,6 +146,7 @@ export function SignupDonePage({ signupId }: { signupId: string }) {
       return (
         <AccountForm
           notice={t('signup.signInToGoOn')}
+          here={here}
           onSignedIn={async () => {
             turn.current += 1;
             forgetFetched();

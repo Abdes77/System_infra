@@ -1,0 +1,13 @@
+{
+  "outside": [
+    {
+      "file": "packages/server/src/procedures/knowledge.ts",
+      "names": [
+        "listItems",
+        "readSource"
+      ],
+      "reason": "An administrator edits them."
+    }
+  ],
+  "inside": []
+}

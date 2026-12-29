@@ -42,7 +42,11 @@
 // the commit that ends the import, `done` with the counts or `failed`, uses `ctx.commit`. The
 // progress commit stores `next_row`, `failed` and `errors` only when `next_row` is still what the
 // slice started from and the import is still active, so a cancel, or a second run of the same
-// import, is never overwritten and no failed row is counted twice. Every terminal commit deletes
+// import, is never overwritten and no failed row is counted twice. The commit that ends the import
+// has the same condition. A run that finds it broken was overtaken (`Overtaken`): it stood still past
+// its job's expiry and the queue gave the job to another worker. It writes nothing and, while the
+// import goes on, answers `again`: a run that ends is recorded done for the event, which would skip
+// the other run's continuation and leave the import `running` for ever. Every terminal commit deletes
 // the import's chunks: the raw cells are kept no longer than the import runs.
 import {
   type BillingStageName,
@@ -263,19 +267,22 @@ const deleteChunks = (tx: TenantWriteTx, importId: string) =>
     importId,
   ]);
 
-/** Locks the import and answers it when it is still active and at `nextRow`, else null. */
-async function lockActive(
-  tx: TenantWriteTx,
-  importId: string,
-  nextRow: number,
-): Promise<{ status: ImportStatus } | null> {
+/** Thrown inside a commit, which rolls back: the import ended or moved on without this run. */
+class Overtaken extends Error {
+  constructor() {
+    super('records.import: another run is ahead, or the import has ended');
+    this.name = 'Overtaken';
+  }
+}
+
+/** Locks the import; throws `Overtaken` unless it is still active and at `nextRow`. */
+async function lockActive(tx: TenantWriteTx, importId: string, nextRow: number): Promise<void> {
   const [now] = await tx.query<{ status: ImportStatus; next_row: number }>(
     `select status, next_row from tenant.imports
       where tenant_id = $1::uuid and id = $2::uuid for update`,
     [tx.tenantId, importId],
   );
-  if (!now || !ACTIVE.has(now.status) || now.next_row !== nextRow) return null;
-  return now;
+  if (!now || !ACTIVE.has(now.status) || now.next_row !== nextRow) throw new Overtaken();
 }
 
 /** A write of the job on the import, as the system actor of the run. */
@@ -303,7 +310,8 @@ function importChange<T>(
  * Ends the import `failed` with `errors` added (at most `IMPORT_MAX_ERRORS` kept) and `failed`
  * raised by `failedRows`, and deletes its chunks, in one `ctx.commit` (which records the event
  * done). The first of `errors` is why it ended: it is kept also when the rows before filled the
- * list, in the place of the last of theirs. Nothing is written when the import is no longer active or no longer at `nextRow`.
+ * list, in the place of the last of theirs. Throws `Overtaken`, nothing written, when the import is
+ * no longer active or no longer at `nextRow`.
  */
 async function endFailed(
   ctx: JobContext,
@@ -319,7 +327,7 @@ async function endFailed(
       row,
       'records.import.fail',
       async (tx) => {
-        if (!(await lockActive(tx, row.id, row.next_row))) return { status: 'unchanged' };
+        await lockActive(tx, row.id, row.next_row);
         await tx.query(
           `update tenant.imports
               set status = 'failed', finished_at = now(), failed = failed + $3,
@@ -350,6 +358,22 @@ export async function runImport(
 ): Promise<JobResult> {
   const importId = importIdOf(ctx);
   if (!importId) return;
+  try {
+    return await runSlice(ctx, importId, options);
+  } catch (error) {
+    if (!(error instanceof Overtaken)) throw error;
+    // Ends with the import: a run is overtaken only after another one moved `next_row`.
+    const now = await readImport(ctx.db, importId);
+    return now && ACTIVE.has(now.status) ? { again: { afterSeconds: 0 } } : undefined;
+  }
+}
+
+/** One slice of `runImport`; throws `Overtaken` when the import moved on without this run. */
+async function runSlice(
+  ctx: JobContext,
+  importId: string,
+  options: RecordsImportOptions,
+): Promise<JobResult> {
   const clock = options.clock ?? Date.now;
   const started = clock();
   const sliceMs = options.sliceMs ?? SLICE_MS;
@@ -536,7 +560,7 @@ export async function runImport(
         row,
         'records.import.done',
         async (tx): Promise<{ [key: string]: Json }> => {
-          if (!(await lockActive(tx, row.id, from))) return { status: 'unchanged' };
+          await lockActive(tx, row.id, from);
           const ids = await commandIdsOf(tx, row.id);
           const counts = await tx.query<{ action: string; n: number }>(
             `select action, count(*)::int as n from tenant.command_log
@@ -563,27 +587,25 @@ export async function runImport(
     return;
   }
 
-  const stored = await commitChange(
+  await commitChange(
     ctx.db,
     importChange(
       ctx,
       row,
       'records.import.progress',
       async (tx) => {
-        if (!(await lockActive(tx, row.id, from))) return false;
+        await lockActive(tx, row.id, from);
         await tx.query(
           `update tenant.imports
               set next_row = $3, failed = failed + $4, errors = $5::jsonb
             where tenant_id = $1::uuid and id = $2::uuid`,
           [tx.tenantId, row.id, position, failed, JSON.stringify(errors)],
         );
-        return true;
+        return null;
       },
-      (moved) => ({ nextRow: moved ? position : from }),
+      () => ({ nextRow: position }),
     ),
   );
-  // Cancelled meanwhile, or another run is ahead: this run stops.
-  if (!stored) return;
   return { again: { afterSeconds: 0 } };
 }
 

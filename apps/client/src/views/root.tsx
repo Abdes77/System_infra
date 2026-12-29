@@ -2,7 +2,15 @@
 // to sign-in.
 import { appliedDesign, DEFAULT_DESIGN_PACK_KEY, designPack } from '@erp/config/design';
 import { useTranslation } from '@erp/i18n';
-import { type AppliedDesign, directionOf, ThemeProvider, Toaster, toast } from '@erp/ui';
+import {
+  type AppliedDesign,
+  directionOf,
+  ThemeProvider,
+  Toaster,
+  type ToasterProps,
+  toast,
+  useIsMobile,
+} from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, useRouter } from '@tanstack/react-router';
 import { useEffect, useMemo, useState } from 'react';
@@ -16,6 +24,7 @@ import {
   queryClient,
 } from '../api';
 import { isAppHost } from '../host';
+import { loginHref, SECOND_FACTOR_PATH, sharedNext } from '../next-path';
 import { applyInstallMeta, RefreshPrompt } from '../pwa';
 import { billingStatusQuery } from './billing/billing';
 import { READ_ONLY_TEXT, type ReadOnlyStatus, readOnlyReasonOf } from './billing/read-only-reason';
@@ -38,12 +47,33 @@ export function forgetSession(): void {
  */
 const SIGN_IN_THERE = ['/signup', '/signup/done'];
 
-/** Toasts sit at the bottom end corner: sonner names physical corners, so it follows the language. */
-export function toastPlacement(lang: string): {
-  dir: 'ltr' | 'rtl';
-  position: 'bottom-left' | 'bottom-right';
-} {
+/**
+ * Signed in, and on to `next`: everything of the person before is dropped. On the way back to one of
+ * the pages above the kept entries stay, as they do for who signs in there in one step.
+ */
+export function forgetBefore(next: string | undefined): void {
+  const { pathname } = new URL(next ?? '/', window.location.origin);
+  if (isAppHost() && SIGN_IN_THERE.includes(pathname)) forgetFetched();
+  else forgetSession();
+}
+
+/** Under a notch, with the distance sonner keeps from the edge of a narrow window. */
+const BELOW_NOTCH = { top: 'calc(env(safe-area-inset-top, 0px) + 1rem)' };
+
+/**
+ * Toasts sit at the bottom end corner: sonner names physical corners, so it follows the language.
+ * On a phone, where the page's main button and the bottom bar are at the lower edge, they sit at
+ * the top.
+ */
+export function toastPlacement(
+  lang: string,
+  phone: boolean,
+): Pick<ToasterProps, 'position' | 'offset' | 'mobileOffset'> & { dir: 'ltr' | 'rtl' } {
   const dir = directionOf(lang);
+  if (phone) {
+    // `mobileOffset` counts under 600 px, `offset` above it; the shell's phone ends at 768 px.
+    return { dir, position: 'top-center', offset: BELOW_NOTCH, mobileOffset: BELOW_NOTCH };
+  }
   return { dir, position: dir === 'rtl' ? 'bottom-left' : 'bottom-right' };
 }
 
@@ -64,6 +94,7 @@ export function Root() {
   const { t, i18n } = useTranslation(['shell', 'billing', 'limits', 'common']);
   const defaultTitle = t('appTitle');
   const router = useRouter();
+  const phone = useIsMobile();
   const appHost = isAppHost();
   const branding = useQuery({ ...brandingQuery(), enabled: !appHost });
   // The app host shows no workspace's branding: its design pack is the platform default. So does
@@ -98,7 +129,9 @@ export function Root() {
         const { pathname } = router.state.location;
         if (appHost && SIGN_IN_THERE.includes(pathname)) return forgetFetched();
         forgetSession();
-        if (pathname !== '/login') void router.navigate({ to: '/login' });
+        if (pathname === '/login' || pathname === SECOND_FACTOR_PATH) return;
+        // The address asked for, also while its route still loads (`authRoute` goes there too).
+        void router.navigate({ href: loginHref(sharedNext(pathname)) });
       }),
     [router, appHost],
   );
@@ -142,7 +175,7 @@ export function Root() {
   return (
     <ThemeProvider colors={branding.data?.colors} design={design} lang={i18n.language}>
       <RefreshPrompt />
-      <Toaster {...toastPlacement(i18n.language)} />
+      <Toaster {...toastPlacement(i18n.language, phone)} />
       <Outlet />
     </ThemeProvider>
   );

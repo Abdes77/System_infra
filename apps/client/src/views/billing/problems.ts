@@ -19,6 +19,7 @@ const REFUSALS: Readonly<Record<string, string>> = {
   amount_changed: 'problems.amountChanged',
   changed_meanwhile: 'problems.changedMeanwhile',
   preview_unavailable: 'problems.previewUnavailable',
+  metered_interval: 'problems.meteredInterval',
 };
 
 interface ErrorData {

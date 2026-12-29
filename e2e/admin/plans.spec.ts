@@ -30,6 +30,7 @@ test('the owner changes a feature of a plan and sets it back', async ({ page }) 
       .click();
     await expect(page).toHaveURL(`http://${ADMIN}/plans`);
     await expect(page.getByRole('heading', { name: 'Plans', level: 1 })).toBeVisible();
+    await expect(page.locator(`[data-plan="${PLAN}"]`)).toBeVisible();
     await scanBoth(page, 'plans');
     await page.locator(`[data-plan="${PLAN}"]`).getByRole('link', { name }).click();
     await expect(page).toHaveURL(`http://${ADMIN}/plans/${PLAN}`);

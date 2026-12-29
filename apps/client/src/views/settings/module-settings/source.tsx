@@ -1,8 +1,8 @@
 // Where a setting's value comes from (TUI08, QU08.12): "Built in", "From your plan" or "Your
 // own", with the inherited value under an own one, written by the same field in read-only form.
 // Also the texts and the money digits the setting field is given.
-import { minorToMajor } from '@erp/blocks';
 import { useTranslation } from '@erp/i18n';
+import { currencyDigits } from '@erp/money';
 import { Badge, Label } from '@erp/ui';
 import {
   SettingField,
@@ -14,10 +14,6 @@ import type { api } from '../../../api';
 export type ModuleView = Awaited<ReturnType<typeof api.settings.module.get>>;
 export type Setting = ModuleView['settings'][number];
 export type Issue = ModuleView['issues'][number];
-
-/** Digits of a currency's minor unit, from the table the blocks use (never `Intl`). */
-export const currencyDigits = (currency: string): number =>
-  (minorToMajor(0, currency).split('.')[1] ?? '').length;
 
 export const fieldOf = (field: Setting['field']) => field as unknown as SettingFieldDescription;
 

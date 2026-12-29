@@ -13,6 +13,10 @@ const MIGRATION = readFileSync(
   new URL('../../migrations/platform/5984_trial_limits_repair.sql', import.meta.url),
   'utf8',
 );
+/** The statements of the file, one by one: a query of the pool takes one. */
+const statements = MIGRATION.replace(/^--.*$/gm, '')
+  .split(';')
+  .filter((text) => text.trim() !== '');
 const GUARDS = {
   'email.external': 0,
   'ai.tokens_month': 200_000,
@@ -102,9 +106,6 @@ it('5984 makes an object of what the old code stored, touches nothing else, and 
     expect(before.offers['some limits']).toBe('{"email.external":25,"records.count":7}');
     expect(before.plans['a map']).toBe(JSON.stringify(map));
 
-    const statements = MIGRATION.replace(/^--.*$/gm, '')
-      .split(';')
-      .filter((text) => text.trim() !== '');
     expect(statements).toHaveLength(2);
     const migrate = async () => {
       const changed: string[][] = [];
@@ -144,6 +145,32 @@ it('5984 makes an object of what the old code stored, touches nothing else, and 
     expect(after.offers['left out']).toEqual(GUARDS);
     expect(await migrate()).toEqual([[], []]);
     expect(await read()).toEqual(after);
+  });
+});
+
+it('5984 reads a 0 of the old code as "not set" for exactly the keys of 0646, any other 0 as none', async () => {
+  const keysOf = (sql: string) => {
+    const list = /array\[\s*('[a-zA-Z._']+(?:,\s*'[a-zA-Z._']+)*)\s*\]/.exec(sql)?.[1] ?? '';
+    return list.split(/,\s*/).map((key) => key.slice(1, -1));
+  };
+  const zeros = readFileSync(
+    new URL('../../migrations/platform/0646_limits_zero.sql', import.meta.url),
+    'utf8',
+  );
+  const keys = keysOf(zeros);
+  expect(keys.length).toBeGreaterThan(20);
+  expect(keysOf(MIGRATION).sort()).toEqual(keys.sort());
+  await onCopies(async (run) => {
+    const put = (name: string, limits: Record<string, number>) =>
+      run(OLD_OFFER, [uuid(), name, 'active', stored(JSON.stringify(limits))]);
+    await put('zeros', { ...Object.fromEntries(keys.map((key) => [key, 0])), seats: 0 });
+    await put('others', { 'records.count': 7, 'storage.bytes': 0, 'email.perDay': 0 });
+    for (const text of statements) await run(text);
+    const rows = await run('select code, limits from platform.trial_offers');
+    expect(Object.fromEntries(rows.map((r) => [r.code, r.limits]))).toEqual({
+      zeros: { ...GUARDS, seats: 0 },
+      others: { ...GUARDS, 'records.count': 7, 'email.perDay': 0 },
+    });
   });
 });
 

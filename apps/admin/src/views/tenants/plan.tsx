@@ -4,7 +4,7 @@
 // 30 s cache time. A change of the plan asks first. Switching the restore of a workspace off while a
 // restore of it runs asks too: its progress, cancel and undo would answer `feature_off`.
 import type { Overrides, Plan } from '@erp/api-contract-admin';
-import { CONFIG_LIMIT_KEYS, DEFAULT_CONFIG_LIMITS } from '@erp/config';
+import { CONFIG_LIMIT_KEYS, DEFAULT_CONFIG_LIMITS, isLimitValue } from '@erp/config';
 import { useTranslation } from '@erp/i18n';
 import {
   Button,
@@ -21,13 +21,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useRef, useState } from 'react';
 import { api, errorCode } from '../../api';
 import { policiesQuery } from '../../routes/billing-policies/queries';
-import {
-  limitDefault,
-  limitName,
-  zeroHelp,
-  zeroMeaning,
-  zeroValue,
-} from '../../routes/plans/limit-names';
+import { limitDefault, limitHelp, limitName, unsetValue } from '../../routes/plans/limit-names';
 import { plansListQuery, wholeNumber } from '../../routes/plans/queries';
 import {
   ConfirmDialog,
@@ -79,10 +73,8 @@ function withDefaults(limits: readonly Limit[]): Limit[] {
   const shown = limits.map((l) => {
     const fallback = defaultOf(l.key);
     const set = l.override ?? l.plan;
-    // A limit with a default that is not a positive whole number counts as unset.
-    return fallback !== null && !(Number.isInteger(set) && (set as number) > 0)
-      ? { ...l, effective: fallback }
-      : l;
+    // A limit that does not count is as good as unset (`isLimitValue`); 0 counts.
+    return fallback !== null && !isLimitValue(set) ? { ...l, effective: fallback } : l;
   });
   return [...shown, ...added].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
@@ -107,12 +99,8 @@ function planChanges(data: Overrides, target: Plan): PlanChanges {
   /** The value in force without an override; null: no limit, or no value that is known. */
   const inForce = (key: string, set: number | null): InForce => {
     const fallback = defaultOf(key);
-    if (fallback !== null && !(set !== null && set > 0)) {
-      return { value: fallback, byDefault: true };
-    }
-    // A quota at 0 is no limit, and a workflow limit at 0 the platform's own, as no value is.
-    const open = set === 0 && zeroMeaning(key) !== null;
-    return { value: open ? null : set, byDefault: false };
+    if (fallback !== null && !isLimitValue(set)) return { value: fallback, byDefault: true };
+    return { value: set, byDefault: false };
   };
   return {
     on: byPlan.filter((f) => !f.inPlan && has(f.key)).map((f) => f.key),
@@ -456,15 +444,14 @@ function PlanView({
   /** A value of the question before a plan change. */
   const amount = (key: string, { value, byDefault }: InForce) => {
     if (value !== null) return byDefault ? defaultText(value) : number.format(value);
-    // Without a value: what 0 does as well, where that is known.
-    return zeroValue(t, key, number) ?? t('planTab.ask.noValue');
+    // Without a value: what holds then, where that is known.
+    return unsetValue(t, key, number) ?? t('planTab.ask.noValue');
   };
   /** What a row says is in force. */
   const effective = (l: Limit) => {
     const set = l.override ?? l.plan;
     const fallback = defaultOf(l.key);
-    if (fallback !== null && !(set !== null && set > 0)) return defaultText(fallback);
-    return (set === 0 ? zeroValue(t, l.key, number) : null) ?? cell(l.effective);
+    return fallback !== null && !isLimitValue(set) ? defaultText(fallback) : cell(l.effective);
   };
   const changes = question?.changes;
   const policies = useQuery({ ...policiesQuery(), enabled: Boolean(changes?.policy) });
@@ -713,7 +700,7 @@ function PlanView({
             <Field
               id="limit-value"
               label={t('planTab.limitValue')}
-              help={zeroHelp(t, limitKey.trim(), number)}
+              help={limitHelp(t, limitKey.trim(), number)}
               error={fieldError('value')}
             >
               {(control) => (

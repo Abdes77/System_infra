@@ -8,10 +8,10 @@ import { useTranslation } from '@erp/i18n';
 import { Alert, AlertDescription, Button, Input, Label } from '@erp/ui';
 import { QueryClientProvider, useMutation, useQuery } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { api, errorCode, meQuery, queryClient } from '../../api';
+import { type api, errorCode, meQuery, queryClient } from '../../api';
 import { allowedAddress, goTo } from '../../outgoing';
+import { ownWork } from '../../own-api';
 import { cachedMe } from '../../page-data';
-import { PLAN_ENTRIES } from '../plan-pages/entries';
 import { PlanPage } from '../plan-pages/parts';
 import { billingStatusQuery } from './billing';
 import { billingPlansQuery, ChangePlan } from './change-plan';
@@ -23,7 +23,6 @@ type Status = Awaited<ReturnType<typeof api.billing.status>>;
 
 const POLL_MS = 5_000;
 const SEATS_MAX = 100_000;
-const ENTRY = PLAN_ENTRIES[0];
 /** The refusals that are about the number typed in the seats field. */
 const SEAT_PROBLEMS = new Set(['problems.seatsOutOfRange', 'problems.seatLimit']);
 
@@ -61,6 +60,8 @@ function Payment({
 }) {
   const { t } = useTranslation('billing');
   const me = useQuery(meQuery()).data;
+  // The addresses are made for the payer who asks: nobody after them is taken there.
+  const [work] = useState(ownWork);
   const [open, setOpen] = useState(false);
   const [seats, setSeats] = useState('');
   const [invalid, setInvalid] = useState<BillingProblem>();
@@ -104,7 +105,7 @@ function Payment({
   const leave = { onSuccess: ({ url }: { url: string }) => goTo(url) };
   const portal = useMutation({
     networkMode: 'always',
-    mutationFn: async () => payable(await api.billing.portal()),
+    mutationFn: async () => payable(await work.api.billing.portal()),
     onError: (error) => {
       // With the seats field already open, the focus goes there.
       const other = open ? 'seats' : 'add';
@@ -123,8 +124,8 @@ function Payment({
   useEffect(() => {
     if (seen.current === signature) return;
     seen.current = signature;
-    void queryClient.invalidateQueries({ queryKey: billingPlansQuery().queryKey });
-  }, [signature]);
+    void work.cache.invalidateQueries({ queryKey: billingPlansQuery().queryKey });
+  }, [signature, work]);
 
   // Back from the payment page (`?checkout=done`). The payment has arrived when the workspace no
   // longer waits for its first one and, where this tab kept how things stood, the status has moved. Until
@@ -163,7 +164,7 @@ function Payment({
   const checkout = useMutation({
     networkMode: 'always',
     mutationFn: async (asked: { planKey: string; seats: number }) =>
-      payable(await api.billing.checkout(asked)),
+      payable(await work.api.billing.checkout(asked)),
     onError: (error, asked) => {
       sending.current = false;
       const { key } = billingProblem(error);
@@ -172,14 +173,14 @@ function Payment({
       if (has) portal.reset();
       // What the plans said no longer holds.
       if (has || key === 'problems.planNotAvailable' || key === 'problems.noPrice') {
-        void queryClient.invalidateQueries({ queryKey: billingPlansQuery().queryKey });
+        void work.cache.invalidateQueries({ queryKey: billingPlansQuery().queryKey });
       }
       focusNext.current = has ? 'portal' : 'seats';
       if (key === 'problems.paymentProcessing') {
         focusNext.current = 'check';
         setWaiting({ ...asked, signature });
         setOpen(false);
-        void queryClient.invalidateQueries({ queryKey: billingStatusQuery().queryKey });
+        void work.cache.invalidateQueries({ queryKey: billingStatusQuery().queryKey });
       }
     },
   });
@@ -189,7 +190,7 @@ function Payment({
   const check = useMutation({
     networkMode: 'always',
     mutationFn: (same: Terms) =>
-      api.billing.checkout({
+      work.api.billing.checkout({
         planKey: same.planKey,
         // The same, unless more members have joined: the server refuses fewer seats than are in
         // use before it looks at any payment.
@@ -211,8 +212,8 @@ function Payment({
         setWaiting(undefined);
         checkout.reset();
         portal.reset();
-        void queryClient.invalidateQueries({ queryKey: billingStatusQuery().queryKey });
-        void queryClient.invalidateQueries({ queryKey: billingPlansQuery().queryKey });
+        void work.cache.invalidateQueries({ queryKey: billingStatusQuery().queryKey });
+        void work.cache.invalidateQueries({ queryKey: billingPlansQuery().queryKey });
       }
       focusNext.current = has ? 'portal' : 'check';
     },
@@ -228,12 +229,12 @@ function Payment({
       if (!event.persisted) return;
       sending.current = false;
       resetCheckout();
-      void queryClient.invalidateQueries({ queryKey: billingStatusQuery().queryKey });
-      void queryClient.invalidateQueries({ queryKey: billingPlansQuery().queryKey });
+      void work.cache.invalidateQueries({ queryKey: billingStatusQuery().queryKey });
+      void work.cache.invalidateQueries({ queryKey: billingPlansQuery().queryKey });
     };
     window.addEventListener('pageshow', shown);
     return () => window.removeEventListener('pageshow', shown);
-  }, [resetCheckout]);
+  }, [resetCheckout, work]);
 
   // The status moved while the payment was waited for: the page is the usual one again.
   useEffect(() => {
@@ -249,7 +250,7 @@ function Payment({
     if (!left) return;
     const active = document.activeElement;
     if (!active?.isConnected || active === document.body) {
-      document.getElementById(`${ENTRY.key}-title`)?.focus();
+      document.getElementById('billing-title')?.focus();
     }
   }, [checkable]);
 
@@ -509,7 +510,7 @@ function Billing({ checkoutDone }: { checkoutDone: boolean }) {
     retried.current = false;
     const active = document.activeElement;
     if (!active?.isConnected || active === document.body) {
-      document.getElementById(`${ENTRY.key}-title`)?.focus();
+      document.getElementById('billing-title')?.focus();
     }
   }, [loaded]);
 
@@ -579,7 +580,7 @@ function Billing({ checkoutDone }: { checkoutDone: boolean }) {
 
   return (
     <div data-slot="billing-page" className="max-w-xl">
-      <PlanPage entry={ENTRY}>
+      <PlanPage page="billing">
         <div className="flex flex-col gap-1 text-sm text-muted-foreground">
           <p className="m-0">{t('page.plan', { plan: data.plan.name })}</p>
           <p className="m-0" data-slot="seats">

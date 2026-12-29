@@ -12,6 +12,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 const fake = vi.hoisted(() => ({
   code: 'CONFLICT' as string | undefined,
   data: {} as Record<string, unknown> | undefined,
+  /** The input of each call of `tenants.delete`. */
+  deletions: [] as unknown[],
 }));
 
 vi.mock('@orpc/client', () => {
@@ -20,7 +22,13 @@ vi.mock('@orpc/client', () => {
   };
   return {
     createORPCClient: () => ({
-      tenants: { export: async () => ({ operationId: 'op1' }), delete: refuse },
+      tenants: {
+        export: async () => ({ operationId: 'op1' }),
+        delete: (input: unknown) => {
+          fake.deletions.push(input);
+          return refuse();
+        },
+      },
       lifecycle: { exportLink: refuse },
     }),
   };
@@ -40,6 +48,7 @@ type Texts = {
   unsure: string;
   confirm: string;
   refused: Record<string, string>;
+  posted: Record<'found_one' | 'found_other' | 'confirm_one' | 'confirm_other', string>;
 };
 const catalogs = Object.fromEntries(
   ['en', 'ar-XB'].map((lang) => [
@@ -181,6 +190,60 @@ describe.each(['en', 'ar-XB'])('the refusals of the Overview tab in %s', (lang) 
     expect(alertText()).toBeTruthy();
     expect(alertText()).toBe(texts().delete[words]);
   });
+
+  it('a database that does not say whether there are posted documents: said so, nothing to confirm', async () => {
+    fake.code = 'CONFLICT';
+    fake.data = { reason: 'posted_unreadable' };
+    await mount(lang);
+    await press(texts().delete.open);
+    await typeSubdomain();
+    await press(texts().delete.confirm);
+    expect(alertText()).toBe(texts().delete.refused.posted_unreadable);
+    expect(document.querySelector('#delete-posted')).toBeNull();
+  });
+
+  it.each([
+    [1, 'one'],
+    [12, 'other'],
+  ] as const)(
+    '%d posted documents: the number is shown, confirmed and sent',
+    async (count, form) => {
+      const said = (text: string) => text.replaceAll('{{count}}', String(count));
+      const button = () =>
+        [...document.querySelectorAll('button')].find(
+          (b) => b.textContent === texts().delete.confirm,
+        ) as HTMLButtonElement;
+      const box = () => document.querySelector<HTMLButtonElement>('#delete-posted');
+      fake.code = 'CONFLICT';
+      fake.data = { reason: 'posted_documents', fields: [String(count)] };
+      fake.deletions.length = 0;
+      await mount(lang);
+      await press(texts().delete.open);
+      await typeSubdomain();
+      expect(box()).toBeNull();
+      await press(texts().delete.confirm);
+      expect(fake.deletions).toEqual([{ tenantId: 't1', confirmSubdomain: 'globex' }]);
+      expect(alertText()).toBe(said(texts().delete.posted[`found_${form}`]));
+      expect(document.querySelector('label[for="delete-posted"]')?.textContent).toBe(
+        said(texts().delete.posted[`confirm_${form}`]),
+      );
+      // Not before the box is ticked.
+      expect(button().disabled).toBe(true);
+      await act(async () => box()?.click());
+      await settle();
+      expect(button().disabled).toBe(false);
+      // One more was posted meanwhile: the new number, not confirmed yet.
+      fake.data = { reason: 'posted_documents', fields: [String(count + 20)] };
+      await press(texts().delete.confirm);
+      expect(fake.deletions[1]).toEqual({
+        tenantId: 't1',
+        confirmSubdomain: 'globex',
+        confirmPostedDocuments: count,
+      });
+      expect(alertText()).toContain(String(count + 20));
+      expect(button().disabled).toBe(true);
+    },
+  );
 });
 
 describe('the confirmation of a deletion', () => {

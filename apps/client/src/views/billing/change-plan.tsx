@@ -10,6 +10,7 @@ import { Button, Input, Label } from '@erp/ui';
 import { type UseQueryResult, useMutation } from '@tanstack/react-query';
 import { type FormEvent, type RefObject, useEffect, useRef, useState } from 'react';
 import { api, errorCode, meQuery, queryClient } from '../../api';
+import { ownWork } from '../../own-api';
 import { billingStatusQuery } from './billing';
 import { ConfirmChange, type Preview, type Step, type Terms } from './confirm-change';
 import {
@@ -38,13 +39,6 @@ export const billingPlansQuery = () => ({
   queryKey: ['billing-plans'] as const,
   queryFn: askPlans,
 });
-
-/** The plans asked for now: never the answer of a question that was already on its way. */
-const readPlans = async (): Promise<Plans> => {
-  const now = await askPlans();
-  queryClient.setQueryData<Plans>(billingPlansQuery().queryKey, now);
-  return now;
-};
 
 /** What the figures of a preview rest on: plan and seats before it, the price of the plan after. */
 const basisOf = (plans: Plans, planKey: string): string =>
@@ -103,6 +97,8 @@ export function ChangePlan({
   heading: RefObject<HTMLHeadingElement | null>;
 }) {
   const { t } = useTranslation('billing');
+  // Of the person who opened the form: nothing is asked, sent or kept once somebody else is signed in.
+  const [work] = useState(ownWork);
   // Untouched fields follow the server.
   const [picked, setPicked] = useState<string>();
   const [typed, setTyped] = useState<string>();
@@ -129,23 +125,30 @@ export function ChangePlan({
     };
   }, []);
 
+  /** The plans asked for now: never the answer of a question that was already on its way. */
+  const readPlans = async (): Promise<Plans> => {
+    const now = await work.ask(askPlans);
+    work.cache.setQueryData<Plans>(billingPlansQuery().queryKey, now);
+    return now;
+  };
+
   // `always`: without a connection a call fails now and is said. By default TanStack Query would keep
   // it, and send it, a charge too, whenever the connection is back.
   const preview = useMutation({
     networkMode: 'always',
-    mutationFn: (terms: Terms) => api.billing.preview(terms),
+    mutationFn: (terms: Terms) => work.api.billing.preview(terms),
   });
   const change = useMutation({
     networkMode: 'always',
     mutationFn: (request: Terms & { prorationDate: number; dueNow: Preview['dueNow'] }) =>
-      api.billing.change(request),
+      work.api.billing.change(request),
     // Also when the user has left the page: what is kept of the workspace is old now.
     onSuccess: (answer) => {
-      queryClient.setQueryData<Plans>(billingPlansQuery().queryKey, (old) =>
+      work.cache.setQueryData<Plans>(billingPlansQuery().queryKey, (old) =>
         old ? { ...old, current: { ...old.current, ...answer } } : old,
       );
-      void queryClient.invalidateQueries({ queryKey: billingPlansQuery().queryKey });
-      void queryClient.invalidateQueries({ queryKey: billingStatusQuery().queryKey });
+      void work.cache.invalidateQueries({ queryKey: billingPlansQuery().queryKey });
+      void work.cache.invalidateQueries({ queryKey: billingStatusQuery().queryKey });
     },
   });
 
@@ -250,7 +253,7 @@ export function ChangePlan({
         setTyped(undefined);
       }
       setOutcome(arrived ? 'done' : 'notShown');
-      void queryClient.invalidateQueries({ queryKey: billingStatusQuery().queryKey });
+      void work.cache.invalidateQueries({ queryKey: billingStatusQuery().queryKey });
     } catch {
       setOutcome('unknown');
     } finally {
@@ -318,13 +321,13 @@ export function ChangePlan({
     // Another tab may have signed somebody else in: the confirmation was not theirs. Asked last, so
     // that nothing slow lies between this answer and the change (the server takes the change from the
     // billing user only).
-    const me = await api.me.get();
+    const me = await work.api.me.get();
     if (!alive.current) return;
     if (me.user.id !== userId) {
       setStep(undefined);
       // The page then becomes that of the user who is signed in.
-      void queryClient.invalidateQueries({ queryKey: billingStatusQuery().queryKey });
-      return void queryClient.invalidateQueries({ queryKey: meQuery().queryKey });
+      void work.cache.invalidateQueries({ queryKey: billingStatusQuery().queryKey });
+      return void work.cache.invalidateQueries({ queryKey: meQuery().queryKey });
     }
     if (basisOf(now, terms.planKey) !== shown.basis) return renew(terms, now);
     sent.current = terms;
@@ -341,7 +344,7 @@ export function ChangePlan({
       }
       if (key === 'problems.changedMeanwhile') {
         // The state of the payment may be another one too.
-        void queryClient.invalidateQueries({ queryKey: billingStatusQuery().queryKey });
+        void work.cache.invalidateQueries({ queryKey: billingStatusQuery().queryKey });
         try {
           return await renew(terms, await readPlans(), 'changedMeanwhile');
         } catch {

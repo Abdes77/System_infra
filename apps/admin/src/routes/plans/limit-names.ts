@@ -4,10 +4,12 @@
 import { QUOTA_KEYS } from '@erp/api-contract';
 import {
   CONFIG_LIMIT_KEYS,
-  configLimitsOf,
   DEFAULT_CONFIG_LIMITS,
   FAIR_USE,
-  fairUseOf,
+  INTAKE_LIMITS,
+  PORTAL_ROLES_PER_USER_DEFAULT,
+  PORTAL_ROLES_PER_USER_KEY,
+  VOICE_USER_DAY_SECONDS,
 } from '@erp/config';
 import type { useTranslation } from '@erp/i18n';
 
@@ -39,6 +41,9 @@ export const KNOWN_LIMIT_KEYS: readonly string[] = [
     ...QUOTA_KEYS,
     ...Object.values(CONFIG_LIMIT_KEYS),
     ...Object.values(FAIR_USE).map((limit) => limit.key),
+    ...Object.values(INTAKE_LIMITS).map((limit) => limit.key),
+    PORTAL_ROLES_PER_USER_KEY,
+    VOICE_USER_DAY_SECONDS.key,
     ...OTHER_KEYS,
   ]),
 ].sort();
@@ -55,73 +60,68 @@ const DEFAULTS = new Map<string, number | null>([
     (member) => [CONFIG_LIMIT_KEYS[member], DEFAULT_CONFIG_LIMITS[member]] as const,
   ),
   ...Object.values(FAIR_USE).map((limit) => [limit.key, limit.default] as const),
+  ...Object.values(INTAKE_LIMITS).map((limit) => [limit.key, limit.default] as const),
+  [PORTAL_ROLES_PER_USER_KEY, PORTAL_ROLES_PER_USER_DEFAULT],
+  [VOICE_USER_DAY_SECONDS.key, VOICE_USER_DAY_SECONDS.default],
   ['roles.perUser', ROLES_PER_USER],
 ]);
 
 /** What holds where neither the plan nor an override sets the limit; null: nothing to say. */
 export const limitDefault = (key: string): number | null => DEFAULTS.get(key) ?? null;
 
-/**
- * The limits only `@erp/server` reads (`workflowLimitsOf`) that count from 1 on, else the server's
- * own default holds; a test compares them with it. The other `OTHER_KEYS` but `roles.perUser` take
- * 0 as a value of its own ("none", or "held"), so nothing is said of it.
- */
-const FROM_ONE = new Set([
+/** The limits only `@erp/server` reads, with a default of its own (`workflowLimitsOf`). */
+const SERVER_DEFAULT = new Set([
   'workflows.runsPerMonth',
   'workflows.callsPerMonth',
   'workflows.emailsPerDay',
   'workflows.active',
 ]);
 
-/** What a limit of 0 does: it does not block. `platform`: a default whose figure is not known here. */
-export type Zero = { kind: 'noLimit' } | { kind: 'default'; value: number } | { kind: 'platform' };
+/** The quotas: without a value there is none. */
+const QUOTAS = new Set<string>(QUOTA_KEYS);
+
+/** 0 and 1 are the two states of these, not an amount. */
+const SWITCHES = new Set<string>([FAIR_USE.aiOverage.key, FAIR_USE.limitsEnforce.key]);
+
+/** What holds without a value. `platform`: a default whose figure is not known here. */
+export type Unset = { kind: 'noLimit' } | { kind: 'default'; value: number } | { kind: 'platform' };
 
 /**
- * What 0 does for a key, asked of the code that reads it; null where that is not known here (the
- * limit may well block at 0, so nothing is said). `limits.enforce` reads 0 as a value of its own.
+ * What holds for a limit neither the plan nor an override sets; null where that is not known here,
+ * and of a switch. A value of 0 is set: it allows none, for every key (`isLimitValue`).
  */
-export function zeroMeaning(key: string): Zero | null {
-  const zero = { [key]: 0 };
-  for (const member of Object.keys(FAIR_USE) as (keyof typeof FAIR_USE)[]) {
-    if (FAIR_USE[member].key !== key) continue;
-    const read = fairUseOf(zero)[member];
-    if (read === null) return { kind: 'noLimit' };
-    return read === 0 ? null : { kind: 'default', value: read };
-  }
-  for (const member of Object.keys(CONFIG_LIMIT_KEYS) as (keyof typeof CONFIG_LIMIT_KEYS)[]) {
-    if (CONFIG_LIMIT_KEYS[member] === key) {
-      return { kind: 'default', value: configLimitsOf(zero)[member] };
-    }
-  }
-  if (FROM_ONE.has(key)) return { kind: 'platform' };
-  // Read by `@erp/permissions`, which this app does not depend on: a positive number or this.
-  return key === 'roles.perUser' ? { kind: 'default', value: ROLES_PER_USER } : null;
+export function unsetMeaning(key: string): Unset | null {
+  if (SWITCHES.has(key)) return null;
+  const value = limitDefault(key);
+  if (value !== null) return { kind: 'default', value };
+  if (SERVER_DEFAULT.has(key)) return { kind: 'platform' };
+  return QUOTAS.has(key) ? { kind: 'noLimit' } : null;
 }
 
-/** The help line at the field of a limit's value; undefined where nothing is known of 0. */
-export function zeroHelp(
+/** The help line at the field of a limit's value: what 0 and what no value does, where known. */
+export function limitHelp(
   t: ReturnType<typeof useTranslation>['t'],
   key: string,
   number: Intl.NumberFormat,
 ): string | undefined {
-  const zero = zeroMeaning(key);
-  if (!zero) return undefined;
-  if (zero.kind === 'platform') return String(t('limitZero.helpPlatform'));
-  return zero.kind === 'noLimit'
+  const unset = unsetMeaning(key);
+  if (!unset) return undefined;
+  if (unset.kind === 'platform') return String(t('limitZero.helpPlatform'));
+  return unset.kind === 'noLimit'
     ? String(t('limitZero.helpNoLimit'))
-    : String(t('limitZero.helpDefault', { value: number.format(zero.value) }));
+    : String(t('limitZero.helpDefault', { value: number.format(unset.value) }));
 }
 
-/** What stands for a value of 0 in a row; null: the 0 itself. */
-export function zeroValue(
+/** What stands where a limit has no value; null: nothing is known of it. */
+export function unsetValue(
   t: ReturnType<typeof useTranslation>['t'],
   key: string,
   number: Intl.NumberFormat,
 ): string | null {
-  const zero = zeroMeaning(key);
-  if (!zero) return null;
-  if (zero.kind === 'platform') return String(t('limitZero.platform'));
-  return zero.kind === 'noLimit'
+  const unset = unsetMeaning(key);
+  if (!unset) return null;
+  if (unset.kind === 'platform') return String(t('limitZero.platform'));
+  return unset.kind === 'noLimit'
     ? String(t('limitZero.noLimit'))
-    : String(t('limitZero.default', { value: number.format(zero.value) }));
+    : String(t('limitZero.default', { value: number.format(unset.value) }));
 }

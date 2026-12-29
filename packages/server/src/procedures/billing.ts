@@ -52,7 +52,7 @@ const INTERVALS = ['month', 'year'] as const;
  * without a monthly or yearly price, or in a currency of which the amount cannot be said (logged
  * with the plan's key, so staff can tell it from a plan without a price).
  */
-function priceView(
+export function priceView(
   planKey: string,
   price: Awaited<ReturnType<typeof priceObjectOf>>,
 ): { unitAmount: number; currency: string; interval: 'month' | 'year' } | null {
@@ -87,6 +87,18 @@ async function presentPrice(tenantId: string) {
   }
 }
 
+/** The name and address of the workspace's billing user, whom to ask; null when nobody is known. */
+export async function payerOf(t: TenantContext): Promise<{ name: string; email: string } | null> {
+  if (!t.runtime.billingUserId) return null;
+  try {
+    const found = await findMember(t.headers, t.tenant.id, t.runtime.billingUserId, t.auth);
+    return found ? { name: found.name, email: found.email } : null;
+  } catch {
+    // Who to ask is a convenience: the answer is given without it.
+    return null;
+  }
+}
+
 const iso = (d: Date): string => d.toISOString();
 
 /** Where the billing portal sends the user back: the workspace they came from. */
@@ -102,15 +114,7 @@ export const billing = {
     const { runtime } = t;
     const { stage, restrictedAt, shutAt, state, trialEndsAt } = runtime.billing;
     const billingUser = runtime.billingUserId === t.user.id;
-    let payer: { name: string; email: string } | null = null;
-    if (!billingUser && runtime.billingUserId) {
-      try {
-        const found = await findMember(t.headers, t.tenant.id, runtime.billingUserId, t.auth);
-        if (found) payer = { name: found.name, email: found.email };
-      } catch {
-        // Who to ask is a convenience: the state of the payment is shown without it.
-      }
-    }
+    const payer = billingUser ? null : await payerOf(t);
     // The reads `billing.portal` and `billing.checkout` make, and our own rows; nothing is asked of the
     // payment service.
     const portal = (await customerOfTenant(t.tenant.id)) !== null;

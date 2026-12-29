@@ -1,5 +1,6 @@
 // The holder of a page that is a chunk of its own (TNAVS02; moved out of `router.tsx` so a page
 // can use it too: the router imports the pages, so a page cannot import the router).
+import { useTranslation } from '@erp/i18n';
 import type { QueryClient } from '@tanstack/react-query';
 import { type ComponentType, type ReactElement, use } from 'react';
 import { emitAppEvent, queryClient } from './api';
@@ -27,7 +28,10 @@ type DepsOf<M> = M extends { loadData: (me: PageMe, client: QueryClient, deps: i
 
 /** A page that is its own chunk; `load` is what its route's loader awaits. */
 export type PageChunk<P extends object, D = undefined> = ((props: P) => ReactElement | null) & {
-  load: (deps?: D) => Promise<void>;
+  /** With `allow`, the data is loaded only when it answers true, asked once the chunk is there. */
+  load: (deps?: D, allow?: () => Promise<boolean>) => Promise<void>;
+  /** For a component that needs the module's exports before it draws the page: suspends. */
+  ready: () => void;
 };
 
 /**
@@ -83,8 +87,9 @@ export function pageChunk<P extends object>(
     );
     return loading;
   };
-  const load = async (deps?: unknown): Promise<void> => {
+  const load = async (deps?: unknown, allow?: () => Promise<boolean>): Promise<void> => {
     await loadChunk();
+    if (allow && !(await allow())) return;
     if (!loadData) return;
     const me = cachedMe();
     if (me) await loadData(me, queryClient, deps);
@@ -93,5 +98,19 @@ export function pageChunk<P extends object>(
     if (!Loaded) use(loadChunk());
     return Loaded ? <Loaded {...props} /> : null;
   }
-  return Object.assign(ChunkPage, { load });
+  const ready = () => {
+    if (!Loaded) use(loadChunk());
+  };
+  return Object.assign(ChunkPage, { load, ready });
+}
+
+/**
+ * The loading text of a settings page that is its own chunk, as its route's pending view: the
+ * page's own catalog key, element and classes (the shell cannot import the page's chunk).
+ */
+export function chunkPending(namespace: string, key: string) {
+  return function ChunkPending() {
+    const { t } = useTranslation(namespace);
+    return <p className="text-sm text-muted-foreground">{t(key)}</p>;
+  };
 }

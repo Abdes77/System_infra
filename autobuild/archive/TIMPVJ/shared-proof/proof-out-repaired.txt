@@ -1,0 +1,19 @@
+PROOF P1 {"name":"403 HTML","job1":"done","asked1":1,"code1":null,"refreshTokenStillAlive":true,"callWhileValid":"ok","job2":"done","asked2":1,"callExpired":"ok","askedAfterMark":2,"statusConnected":true,"statusCode":null,"adminNotices":0,"callOnceUnmarked":"ok"}
+PROOF P1 {"name":"200 HTML","job1":"done","asked1":1,"code1":null,"refreshTokenStillAlive":true,"callWhileValid":"ok","job2":"done","asked2":1,"callExpired":"ok","askedAfterMark":2,"statusConnected":true,"statusCode":null,"adminNotices":0,"callOnceUnmarked":"ok"}
+PROOF P1 {"name":"404 empty","job1":"done","asked1":1,"code1":null,"refreshTokenStillAlive":true,"callWhileValid":"ok","job2":"done","asked2":1,"callExpired":"ok","askedAfterMark":2,"statusConnected":true,"statusCode":null,"adminNotices":0,"callOnceUnmarked":"ok"}
+PROOF P1 {"name":"408 empty","job1":"done","asked1":1,"code1":null,"refreshTokenStillAlive":true,"callWhileValid":"ok","job2":"done","asked2":1,"callExpired":"ok","askedAfterMark":2,"statusConnected":true,"statusCode":null,"adminNotices":0,"callOnceUnmarked":"ok"}
+PROOF P1 {"name":"400 temporarily_unavailable","job1":"done","asked1":1,"code1":null,"refreshTokenStillAlive":true,"callWhileValid":"ok","job2":"done","asked2":1,"callExpired":"ok","askedAfterMark":2,"statusConnected":true,"statusCode":null,"adminNotices":0,"callOnceUnmarked":"ok"}
+PROOF P1 {"name":"400 invalid_grant (control)","job1":"done","asked1":1,"code1":"oauth_invalid_grant","refreshTokenStillAlive":true,"callWhileValid":"ok","job2":"done","asked2":0,"callExpired":"oauth_refresh_failed","askedAfterMark":0,"statusConnected":true,"statusCode":"oauth_invalid_grant","adminNotices":1,"callOnceUnmarked":"ok"}
+PROOF P1 {"name":"503 HTML (control)","job1":"done","asked1":1,"code1":null,"refreshTokenStillAlive":true,"callWhileValid":"ok","job2":"done","asked2":1,"callExpired":"ok","askedAfterMark":2,"statusConnected":true,"statusCode":null,"adminNotices":0,"callOnceUnmarked":"ok"}
+PROOF P1-client {"run1":"done","codes":[null,null,null,"oauth_invalid_client"],"run2":"done","askedAfterRepair":3,"calls":["ok","ok","ok"],"run3_16minLater":"done","codeFlow":[null,null,null],"clientCredentials":null,"ccCall":"ok"}
+PROOF P5 sign-in 302 /settings/connections?oauth=ok {"oauth":{"access":false,"refresh":false},"audit":{"access":false,"refresh":false},"outbox":{"access":false,"refresh":false},"status":{"access":false,"refresh":false},"auditList":{"access":false,"refresh":false},"auditListHttp":200}
+PROOF P5 refresh http_401 {"oauth":{"access":false,"refresh":false},"audit":{"access":false,"refresh":false},"outbox":{"access":false,"refresh":false},"status":{"access":false,"refresh":false},"auditList":{"access":false,"refresh":false},"auditListHttp":200}
+PROOF P5 control http_401 {"oauth":{"access":false,"refresh":false},"audit":{"access":false,"refresh":false},"outbox":{"access":false,"refresh":false},"status":{"access":false,"refresh":false},"auditList":{"access":false,"refresh":false},"auditListHttp":200}
+PROOF P6 call {"n":100,"first":"ok","vendorKilledOld":true,"storedIsOld":false,"storedAlive":true,"lease":{"refresh_lease_id":null,"refresh_failed_code":null},"secondNormalAnswer":"n/a","code":null,"notices":0}
+PROOF P6 call {"n":101,"first":"ok","vendorKilledOld":true,"storedIsOld":false,"storedAlive":true,"lease":{"refresh_lease_id":null,"refresh_failed_code":null},"secondNormalAnswer":"ok","code":null,"notices":0}
+PROOF P6 job {"run1":"done","run2":"done","oldAlive":false,"first":null,"second":null}
+PROOF P6 sign-in 302 /settings/connections?oauth=ok
+PROOF P6 sibling {"name":"expires_in 0","call":"oauth_refresh_busy (transient)","stored":false,"code":null}
+PROOF P6 sibling {"name":"scope list","call":"oauth_refresh_busy (transient)","stored":false,"code":null}
+PROOF P6 sibling {"name":"scope over 4096","call":"oauth_refresh_busy (transient)","stored":false,"code":null}
+      Tests  15 passed (15)

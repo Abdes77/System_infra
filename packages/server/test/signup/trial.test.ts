@@ -5,12 +5,19 @@
 // trial's end paid makes it `active`, failed `past_due`. The plans and offers are this file's own,
 // so no signup of another file gets a trial; provisioning is the billing rig's short one.
 import { platformApi } from '@erp/db';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { findOrCreateUser } from '../../src/auth/index.ts';
 import { signInAs, type TestSession, testApp } from '../../src/testing.ts';
 import { type BillingRig, billingRig, DOMAIN, ensureStandardPlan } from '../billing/support.ts';
 import { APP_HOST, unique } from '../request-path/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const RUN = Math.random().toString(36).slice(2, 8);
 /** A plan with a plan offer (30 days), a campaign (14 days) and prospect offers. */

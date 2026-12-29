@@ -372,12 +372,12 @@ describe('one open session per workspace', () => {
     const subscription = await pay(id);
     stored(id).payment_status = 'unpaid';
     atStripe(subscription).status = 'incomplete';
-    // The customer is known by now, so this event alone writes the row.
+    // The customer is known by now; still a subscription whose first payment has not come gets no row.
     const event = buildEvent('customer.subscription.updated', atStripe(subscription));
     expect(await deliver(event)).toBe(200);
-    expect(await subscriptionsOf(t.tenantId)).toContainEqual(
-      expect.objectContaining({ stripe_subscription_id: subscription, status: 'incomplete' }),
-    );
+    expect(await subscriptionsOf(t.tenantId)).toEqual([
+      expect.objectContaining({ stripe_subscription_id: ended, status: 'canceled' }),
+    ]);
     expect(await refusal(checkout(t))).toBe('payment_processing');
     expect(await refusal(checkout(t, 2))).toBe('payment_processing');
     expect(payable(t.tenantId)).toEqual([]);
@@ -790,7 +790,9 @@ describe('the net: a second paid subscription', () => {
         [event.id],
       ),
     );
-    expect(await Promise.all([slow, deliver(event)])).toEqual([200, 200]);
+    // The first lost the event: it cannot say that it is done, so it is told to come again too.
+    expect(await Promise.all([slow, deliver(event)])).toEqual([409, 200]);
+    expect(await deliver(event)).toBe(200);
     expect(asked).toBe(2);
     expect(charging(t.tenantId)).toEqual([kept]);
     expect(await audits(t.tenantId)).toHaveLength(1);

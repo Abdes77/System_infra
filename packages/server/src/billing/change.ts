@@ -13,6 +13,7 @@ import { StripeCurrencyError } from '../adapters/stripe-decimals.ts';
 import { priceObjectOf } from './checkout.ts';
 import { keepSubscription, tokenOf } from './events.ts';
 import { noteBillingChange } from './grace.ts';
+import { idOf } from './revenue.ts';
 import { judgeSale, openedAsOwn } from './sale.ts';
 import { customerOfTenant, findSubscription, SEATED_STATUSES, subscriptionSeats } from './store.ts';
 import {
@@ -21,6 +22,8 @@ import {
   type Money,
   type ProrationBehavior,
   previewChange,
+  sameInterval,
+  seatItem,
   stripeClient,
   updateSubscription,
 } from './stripe.ts';
@@ -44,15 +47,12 @@ export class PlanChangeError extends Error {
   }
 }
 
-/** The tenant's current subscription at Stripe, with its one item and its customer. */
+/** The tenant's current subscription at Stripe, with its seat item and its customer. */
 export interface CurrentSubscription {
   subscription: Stripe.Subscription;
   item: Stripe.SubscriptionItem;
   customerId: string;
 }
-
-const idOf = (value: string | { id: string } | null | undefined): string | null =>
-  typeof value === 'string' ? value : (value?.id ?? null);
 
 const seated = (status: string): boolean => (SEATED_STATUSES as readonly string[]).includes(status);
 
@@ -71,15 +71,14 @@ export async function currentSubscription(
   const stripe = deps.stripe ?? stripeClient();
   const listed = await stripe.subscriptions.list({ customer: customerId, limit: 100 });
   const live = listed.data
-    .filter((sub) => seated(sub.status) && sub.items.data.length > 0)
+    .filter((sub) => seated(sub.status) && seatItem(sub) !== undefined)
     .sort(
-      (a, b) =>
-        (b.items.data[0]?.current_period_start ?? 0) - (a.items.data[0]?.current_period_start ?? 0),
+      (a, b) => (seatItem(b)?.current_period_start ?? 0) - (seatItem(a)?.current_period_start ?? 0),
     );
   for (const subscription of live) {
     if (idOf(subscription.customer) !== customerId) continue;
     const row = await findSubscription(subscription.id, deps.db);
-    const item = subscription.items.data[0];
+    const item = seatItem(subscription);
     if (row?.tenantId === tenantId && item) return { subscription, item, customerId };
   }
   return null;
@@ -142,6 +141,14 @@ export async function checkPlanChange(
   if (!sameCurrency(price, current.item.price)) {
     return refuse({ kind: 'validation', path: 'planKey', code: 'plan_not_available' });
   }
+  // From a monthly plan to a yearly one, say, while a metered item stays behind: its interval would
+  // no longer be the seats', which `ensureMeteredItem` refuses to make. Staff change both items.
+  const stays = current.subscription.items.data.some(
+    (i) => i.price.recurring?.usage_type === 'metered' && !sameInterval(i.price, price),
+  );
+  if (stays && !sameInterval(current.item.price, price)) {
+    return refuse({ kind: 'validation', path: 'planKey', code: 'metered_interval' });
+  }
   return { current, plan, price, seats };
 }
 
@@ -154,14 +161,12 @@ function prorationRefused(stripe: Stripe, error: unknown): boolean {
 }
 
 /** True when the new price is charged as often as the old one. */
-function sameInterval({ current, price }: CheckedChange): boolean {
-  const [before, after] = [current.item.price.recurring, price.recurring];
-  return before?.interval === after?.interval && before?.interval_count === after?.interval_count;
-}
+const keepsInterval = ({ current, price }: CheckedChange): boolean =>
+  sameInterval(current.item.price, price);
 
 /** True when the change keeps the current billing period; the end of a trial always stays. */
 const keepsPeriod = (change: CheckedChange): boolean =>
-  change.current.subscription.status === 'trialing' || sameInterval(change);
+  change.current.subscription.status === 'trialing' || keepsInterval(change);
 
 /** What Stripe is asked for: the same for the preview of a change and for the change itself. */
 const termsOf = (change: CheckedChange) => ({
@@ -258,7 +263,7 @@ export function yearlyAmount(price: Stripe.Price, quantity: number): number {
 export function prorationOf(change: CheckedChange): ProrationBehavior {
   const before = yearlyAmount(change.current.item.price, change.current.item.quantity ?? 1);
   const after = yearlyAmount(change.price, change.seats);
-  return !sameInterval(change) || after > before ? 'always_invoice' : 'create_prorations';
+  return !keepsInterval(change) || after > before ? 'always_invoice' : 'create_prorations';
 }
 
 /** A change Stripe made: the plan and seats before and after it, as its audit row holds them. */
@@ -272,7 +277,7 @@ export interface AppliedChange {
 
 /** What a change rests on, of a subscription as Stripe has it: another tells that Stripe changed. */
 function basisOf(sub: Stripe.Subscription): string {
-  const item = sub.items.data[0];
+  const item = seatItem(sub);
   return JSON.stringify([
     sub.status,
     sub.cancel_at,
@@ -286,7 +291,7 @@ function basisOf(sub: Stripe.Subscription): string {
 
 /** Whether the subscription is current and has the plan and the seats of the change. */
 function stands(sub: Stripe.Subscription, { price, seats }: CheckedChange): boolean {
-  const item = sub.items.data[0];
+  const item = seatItem(sub);
   return seated(sub.status) && item?.price.id === price.id && item?.quantity === seats;
 }
 

@@ -212,6 +212,19 @@ describe('the usage page', () => {
     }
   });
 
+  it('use that is billed beyond its allowance is said to be billed, not refused, in both modes', async () => {
+    const ai = { ...item('ai.tokens_month', 120, 100, 'month'), billedBeyond: true };
+    expect(i18n.exists('limits:usage.billedBeyond')).toBe(true);
+    for (const mode of ['enforce', 'observe'] as const) {
+      stub.status.mockResolvedValue(statusOf([ai], mode));
+      await open();
+      const note = card('ai.tokens_month').textContent;
+      expect(note, mode).toContain(i18n.t('limits:usage.billedBeyond'));
+      expect(note, mode).not.toContain('is refused');
+      page?.unmount();
+    }
+  });
+
   it('enforce: an amount without a limit is not said to be refused', async () => {
     stub.status.mockResolvedValue(
       statusOf(
@@ -382,9 +395,12 @@ describe('the names of the limits', () => {
     join(process.cwd(), 'packages/server/src/procedures/limits.ts'),
     'utf8',
   );
-  const sent = [...handler.matchAll(/key: '([^']+)'/g)].map((m) => m[1] as string);
+  // From the handler on: above it stands the page's menu entry, whose key names no limit.
+  const from = handler.indexOf('export const limits');
+  const sent = [...handler.slice(from).matchAll(/key: '([^']+)'/g)].map((m) => m[1] as string);
 
   it('has a name in en.json for every quota key and every key the handler names', () => {
+    expect(from).toBeGreaterThan(0);
     expect(sent).toEqual(expect.arrayContaining(['rate.tenant', 'rate.user', 'db.concurrent']));
     for (const key of [...QUOTA_KEYS, ...sent]) {
       const name = key.split('.').reduce((node, part) => node?.[part], en.limits.names);

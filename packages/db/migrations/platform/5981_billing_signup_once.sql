@@ -244,6 +244,11 @@ begin
   end if;
   perform pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended('auth.subscription:attach:' || v_tenant::pg_catalog.text, 0));
+  -- The rows of the tenant and of the plan before the subscription's: writing the latter takes the
+  -- lock of the AI meter where use is billed, which comes last (0670), and staff code that holds
+  -- one of the two rows waits for that lock.
+  perform 1 from platform.tenants t where t.id = v_tenant for no key update;
+  perform 1 from platform.plans p where p.key = p_plan_key for key share;
   -- The row lock: a writer that does not take the lock above (`auth_subscription_save`) waits.
   select s.reference_id, s.status into v_owner, v_was
     from auth.subscription s where s.stripe_subscription_id = v_sub for update;

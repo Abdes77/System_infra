@@ -19,7 +19,7 @@ import { api, issuesOf } from '../../api';
 import { sameSession } from '../../staff-session';
 import { EmptyBox, Field, issueKeys, TableBox } from '../../views/page-parts';
 import { useSameStaff } from '../../views/same-staff';
-import { KNOWN_LIMIT_KEYS, limitDefault, limitName, zeroHelp, zeroValue } from './limit-names';
+import { KNOWN_LIMIT_KEYS, limitDefault, limitHelp, limitName } from './limit-names';
 import { LiveQuestion } from './live-question';
 import { planScope, storePlan, wholeNumber } from './queries';
 
@@ -215,7 +215,7 @@ export function PlanLimits({
                           <Field
                             id="limit-edit-value"
                             label={t('plansPage.valueOf', { name })}
-                            help={zeroHelp(t, key, number)}
+                            help={limitHelp(t, key, number)}
                             error={said('row', 'value')}
                           >
                             {(control) => (
@@ -232,7 +232,7 @@ export function PlanLimits({
                           </Field>
                         </form>
                       ) : (
-                        ((amount === 0 ? zeroValue(t, key, number) : null) ?? number.format(amount))
+                        number.format(amount)
                       )}
                     </TableCell>
                     {canWrite ? (
@@ -350,7 +350,7 @@ export function PlanLimits({
           <Field
             id="limit-value"
             label={t('plansPage.value')}
-            help={zeroHelp(t, choice === OTHER ? typedKey.trim() : choice, number)}
+            help={limitHelp(t, choice === OTHER ? typedKey.trim() : choice, number)}
             error={said('add', 'value')}
           >
             {(control) => (

@@ -1,9 +1,12 @@
 // Signing in on the signup pages themselves: the email address, then the emailed code. The page
-// around it stays where it is, so nothing the visitor was doing there is lost on the way.
+// around it stays where it is, so nothing the visitor was doing there is lost on the way. Who has an
+// authenticator goes on to `/login/second-factor`, which comes back to the page.
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
 import { Button, Input, Label } from '@erp/ui';
+import { useRouter } from '@tanstack/react-router';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { sendCode, verifyCode } from '../../api';
+import { sendCode, signInWithCode } from '../../api';
+import { toChallenge } from '../../next-path';
 import { showSwitch } from '../login';
 
 type Problem = 'sendFailed' | 'codeRefused' | 'generic' | null;
@@ -11,15 +14,19 @@ type Problem = 'sendFailed' | 'codeRefused' | 'generic' | null;
 export function AccountForm({
   notice,
   takesFocus = notice !== undefined,
+  here,
   onSignedIn,
 }: {
   /** Why the visitor is asked to sign in; none when they have only just come. */
   notice?: string | undefined;
   /** Whether the first field has the focus when the form opens; with a notice it has. */
   takesFocus?: boolean;
+  /** The address of the page around the form, for the way back from the second factor. */
+  here: string;
   onSignedIn: () => Promise<void>;
 }) {
   const { t } = useTranslation(['billing', 'auth']);
+  const router = useRouter();
   const [step, setStep] = useState<'email' | 'code'>('email');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -45,10 +52,11 @@ export function AccountForm({
       if (step === 'email') {
         if (await sendCode(email.trim())) setStep('code');
         else setProblem('sendFailed');
-      } else if (await verifyCode(email.trim(), code.trim())) {
-        await onSignedIn();
       } else {
-        setProblem('codeRefused');
+        const result = await signInWithCode(email.trim(), code.trim());
+        if (result === 'refused') setProblem('codeRefused');
+        else if (result === 'challenge') toChallenge(router.history, here);
+        else await onSignedIn();
       }
     } catch {
       // No answer at all.

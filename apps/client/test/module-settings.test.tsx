@@ -1,11 +1,11 @@
 // `/settings/modules` and `/settings/modules/$module` (TUI08, QU08.12): the list, the one form,
-// where each value comes from, save and reset, refusals, the conflict, the read-only stage, the
-// stand-in without the feature, the states and the keyboard. The API is stubbed with a small
+// where each value comes from, save and reset, refusals, the conflict, the read-only stage,
+// without the feature, the states and the keyboard. The API is stubbed with a small
 // server that keeps versions; the catalog is the real English one.
 import { useRouterState } from '@tanstack/react-router';
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadData, ModuleSettingsPage } from '../src/views/settings/module-settings/list';
+import { loadData, ModulePage, ModulesPage } from '../src/views/settings/module-settings/list';
 import { NavigationSettingsPage } from '../src/views/settings/navigation';
 import { accessProblems, en, i18n, mount, settle } from './plan-page';
 
@@ -14,12 +14,12 @@ const stub = vi.hoisted(() => ({
     features: ['core', 'settings.module'] as string[],
     grants: {} as Record<string, boolean>,
     stage: 'ok',
+    user: { id: 'u-1' },
   },
   list: vi.fn(),
   get: vi.fn(),
   set: vi.fn(),
   reset: vi.fn(),
-  billing: vi.fn(),
   client: null as null | import('@tanstack/react-query').QueryClient,
 }));
 
@@ -36,7 +36,6 @@ vi.mock('../src/api', async () => {
     onAppEvent: () => () => {},
     api: {
       settings: { module: { list: stub.list, get: stub.get, set: stub.set, reset: stub.reset } },
-      billing: { status: stub.billing },
     },
   };
 });
@@ -49,6 +48,12 @@ const TEXT = {
   maxLength: 200,
 };
 const NUMBER = { kind: 'number', integer: true, min: 0, max: 5000, step: null, unitKey: null };
+
+const meOf = (
+  grants: Record<string, boolean>,
+  features = ['core', 'settings.module'],
+  stage = 'ok',
+) => ({ features, grants, stage, user: { id: 'u-1' } });
 
 type Row = Record<string, unknown> & { key: string };
 function row(key: string, labelKey: string, field: unknown, over: Record<string, unknown>): Row {
@@ -123,7 +128,7 @@ const serverReset = async ({ key, expectedVersion }: { key: string; expectedVers
 let page: Awaited<ReturnType<typeof mount>> | undefined;
 
 beforeEach(() => {
-  stub.me = { features: ['core', 'settings.module'], grants: { customize: true }, stage: 'ok' };
+  stub.me = meOf({ customize: true });
   rows = seed();
   issues = [];
   stub.list
@@ -136,7 +141,6 @@ beforeEach(() => {
     );
   stub.set.mockReset().mockImplementation(serverSet);
   stub.reset.mockReset().mockImplementation(serverReset);
-  stub.billing.mockReset().mockResolvedValue({ billingUser: false });
   stub.client?.clear();
 });
 afterEach(() => {
@@ -145,7 +149,10 @@ afterEach(() => {
 });
 
 async function open(module?: string) {
-  page = await mount(<ModuleSettingsPage module={module} />, stub.client ?? undefined);
+  page = await mount(
+    module === undefined ? <ModulesPage /> : <ModulePage module={module} />,
+    stub.client ?? undefined,
+  );
   await settle();
   return page;
 }
@@ -154,8 +161,8 @@ const form = () => open('shell');
 /** The list and the forms by address, as the routes of `router.tsx` draw them. */
 function ByAddress({ start }: { start: string }) {
   const path = useRouterState({ select: (s) => s.location.pathname });
-  if (path === '/settings/modules') return <ModuleSettingsPage />;
-  return <ModuleSettingsPage module={path === '/' ? start : path.split('/').at(-1)} />;
+  if (path === '/settings/modules') return <ModulesPage />;
+  return <ModulePage module={path === '/' ? start : (path.split('/').at(-1) as string)} />;
 }
 
 const host = () => page?.host as HTMLElement;
@@ -291,14 +298,13 @@ describe('the list of modules', () => {
   });
 
   it('no permission: not found, and no call, from the page and from its loader', async () => {
-    stub.me = { features: ['core', 'settings.module'], grants: {}, stage: 'ok' };
+    stub.me = meOf({});
     await open();
     await loadData(stub.me as never, stub.client as never);
     await loadData(stub.me as never, stub.client as never, 'shell');
     expect(host().textContent).toContain('Page not found');
     expect(stub.list).not.toHaveBeenCalled();
     expect(stub.get).not.toHaveBeenCalled();
-    expect(stub.billing).not.toHaveBeenCalled();
   });
 });
 
@@ -1026,13 +1032,13 @@ describe('the form of a module', () => {
     expect(page?.router.state.location.pathname).toBe('/settings/modules');
   });
 
-  it('a feature switched off meanwhile leads to the stand-in', async () => {
+  it('a feature switched off meanwhile takes the page away', async () => {
     stub.set.mockRejectedValue(fail('NOT_FOUND'));
     await form();
     await type(input('greeting'), 'Welcome');
     stub.me = { ...stub.me, features: ['core'] };
     await click(saveOf('greeting'));
-    expect(host().querySelector('[data-slot="modules-locked"]')).not.toBeNull();
+    expect(host().textContent).toContain('Page not found');
     expect(host().querySelector('[data-setting]')).toBeNull();
   });
 
@@ -1096,11 +1102,7 @@ describe('the form of a module', () => {
   it.each(['restricted', 'shut'])(
     'read-only (%s): every field is disabled and the reason is said',
     async (stage) => {
-      stub.me = {
-        features: ['core', 'settings.module'],
-        grants: { customize: true },
-        stage,
-      };
+      stub.me = meOf({ customize: true }, undefined, stage);
       await form();
       expect(host().textContent).toContain(READ_ONLY);
       for (const element of host().querySelectorAll('input')) expect(element.disabled).toBe(true);
@@ -1123,7 +1125,7 @@ describe('the form of a module', () => {
 
   it('follows the app when the page around it has a query client of its own', async () => {
     stub.set.mockRejectedValue(fail('TENANT_READ_ONLY'));
-    page = await mount(<ModuleSettingsPage module="shell" />);
+    page = await mount(<ModulePage module="shell" />);
     await settle();
     await type(input('greeting'), 'Welcome');
     stub.me = { ...stub.me, stage: 'restricted' };
@@ -1162,77 +1164,21 @@ describe('the form of a module', () => {
   });
 });
 
-describe('the stand-in without the feature', () => {
-  const off = (features: string[] = ['core']) => {
-    stub.me = { features, grants: { customize: true }, stage: 'ok' };
-  };
-  const noSettingsCall = () => {
-    for (const call of [stub.list, stub.get, stub.set, stub.reset]) {
-      expect(call).not.toHaveBeenCalled();
-    }
-  };
-
-  it('leads the billing user to billing, names no price and calls no module setting', async () => {
-    off(['core', 'billing.self_service']);
-    stub.billing.mockResolvedValue({ billingUser: true });
-    await open('shell');
-    await loadData(stub.me as never, stub.client as never, 'shell');
-    expect(host().querySelector('a[href="/billing"][data-slot="button"]')).not.toBeNull();
-    expect(host().textContent).toContain('Your plan does not include module settings.');
-    expect(host().textContent).toContain(en.shell.moduleSettings.locked.what);
-    expect(host().textContent).not.toMatch(/[€$£]|\d+[.,]\d\d|per month/);
-    expect(accessProblems(host())).toEqual([]);
-    noSettingsCall();
-  });
-
-  it('tells another admin whom to ask', async () => {
-    off(['core', 'billing.self_service']);
-    stub.billing.mockResolvedValue({
-      billingUser: false,
-      payer: { name: 'Ann', email: 'ann@acme.test' },
-    });
-    await open();
-    expect(host().textContent).toContain('ask Ann (ann@acme.test)');
-    expect(host().querySelector('[data-slot="modules-locked"] a')).toBeNull();
-    noSettingsCall();
-  });
-
-  it('names a payer without a name by the address, and is ready when the page opens', async () => {
-    off();
-    stub.billing.mockResolvedValue({
-      billingUser: false,
-      payer: { name: '', email: 'ann@acme.test' },
-    });
-    await loadData(stub.me as never, stub.client as never);
-    expect(stub.billing).toHaveBeenCalledTimes(1);
-    await open();
-    expect(stub.billing).toHaveBeenCalledTimes(1);
-    expect(host().textContent).toContain('ask ann@acme.test (ann@acme.test)');
-    noSettingsCall();
-  });
-
-  it('loading: says so while it is read whom to ask', async () => {
-    off();
-    stub.billing.mockReturnValue(new Promise(() => {}));
-    await open();
-    expect(host().querySelector('[data-slot="modules-locked"] [role="status"]')?.textContent).toBe(
-      en.shell.moduleSettings.locked.loading,
-    );
-  });
-
-  it('tells a billing user who cannot change the plan to ask us', async () => {
-    off();
-    stub.billing.mockResolvedValue({ billingUser: true });
-    await open();
-    expect(host().textContent).toContain('ask us');
-    noSettingsCall();
-  });
-
-  it('error: offers "Try again"', async () => {
-    off();
-    stub.billing.mockRejectedValueOnce(new Error('no'));
-    await open();
-    await click(button('Try again'));
-    expect(host().textContent).toContain('ask us');
-  });
+describe('without the feature', () => {
+  // Who could buy it gets the shell's page of the module in its place: plan-entries.test.tsx.
+  it.each([
+    ['the list', undefined],
+    ['a module', 'shell'],
+  ])(
+    '%s is not found and calls no module setting, from the page and its loader',
+    async (_, module) => {
+      stub.me = meOf({ customize: true }, ['core', 'billing.self_service']);
+      await open(module);
+      await loadData(stub.me as never, stub.client as never, module);
+      expect(host().textContent).toContain('Page not found');
+      for (const call of [stub.list, stub.get, stub.set, stub.reset]) {
+        expect(call).not.toHaveBeenCalled();
+      }
+    },
+  );
 });

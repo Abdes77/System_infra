@@ -15,7 +15,7 @@ vi.mock('@orpc/client/fetch', () => ({
       if (name === 'limits.status') {
         return {
           mode: 'observe',
-          items: [{ key: 'records.count', used: 3, limit: 10, period: 'now' }],
+          items: [{ key: 'records.count', used: 3, limit: 10, period: 'now', billedBeyond: false }],
         };
       }
       if (name === 'billing.status') return { seats: { used: 2, limit: 5 } };

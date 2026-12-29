@@ -308,6 +308,42 @@ describe('billing_subscription_save', () => {
       expect(await planOf()).toBe(plan);
     }
   });
+
+  // Only a workspace whose AI use is billed takes that lock.
+  it.each([
+    ['tenant', 'select 1 from platform.tenants where id = $1::uuid and $2::text <> $3 for update'],
+    [
+      'plan',
+      'select 1 from platform.plans where $1::uuid is not null and key in ($2, $3) for update',
+    ],
+  ])('waits for the row of the %s before it takes the lock of the AI meter', async (_row, hold) => {
+    const id = await tenant();
+    const sub = stripeId('sub');
+    const planKey = `once-${uuid().slice(-12)}`;
+    await sql('insert into platform.plans (key, name) values ($1, $1)', [planKey]);
+    await sql(
+      `insert into platform.tenant_overrides (tenant_id, limits)
+       values ($1::uuid, '{"ai.overage": 1, "ai.tokens_month": 1000}'::jsonb)`,
+      [id],
+    );
+    const token = await tokenOf(sub);
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      await c.query(hold, [id, planKey, '']);
+      const change = { planKey, token, asOf: null, beside: false };
+      const saved = api().billing_subscription_save(row(id, sub), change);
+      await new Promise((go) => setTimeout(go, 300));
+      // What staff code writes next takes this lock: the save that waits must not hold it.
+      await c.query("set local lock_timeout = '2s'");
+      await c.query(
+        `select pg_advisory_xact_lock(hashtextextended('platform.meter_reports:open', 0))`,
+      );
+      await c.query('commit');
+      expect(await saved).toBe('saved');
+    });
+    const [now] = await sql('select plan_key from platform.tenants where id = $1::uuid', [id]);
+    expect(now?.plan_key).toBe(planKey);
+  });
 });
 
 describe('billing_clock_at and billing_clock_save', () => {

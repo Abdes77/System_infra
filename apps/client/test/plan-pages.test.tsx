@@ -1,12 +1,12 @@
-// The parts the customer's plan pages share (TUI08): the entries, the head, the row of links by
-// feature and grant, the controls at phone width, the refusal and the access helper itself.
+// The parts the customer's plan pages share (TUI08): the head, the row of links from the server's
+// answer, the controls at phone width, the refusal and the access helper itself.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PLAN_ENTRIES } from '../src/views/plan-pages/entries';
-import { mayOpenEntry, PlanPage, Refused } from '../src/views/plan-pages/parts';
+import { PlanPage, Refused } from '../src/views/plan-pages/parts';
 import { accessProblems, mount } from './plan-page';
+import { shellFor } from './shell-of';
 
 const stub = vi.hoisted(() => ({
-  me: { features: [] as string[], grants: {} as Record<string, boolean>, locked: false },
+  me: null as unknown,
 }));
 
 vi.mock('../src/api', async () => {
@@ -20,7 +20,6 @@ afterEach(() => {
   page = undefined;
 });
 
-const [BILLING, USAGE, MODULES] = PLAN_ENTRIES;
 const links = () =>
   [...(page?.host.querySelectorAll('nav a') ?? [])].map((a) => a.getAttribute('href'));
 
@@ -28,12 +27,13 @@ async function open(
   grants: Record<string, boolean>,
   features = ['core', 'settings.module'],
   locked = false,
-  entry = BILLING,
+  entry: 'billing' | 'usage' | 'modules' = 'billing',
 ) {
   page?.unmount();
-  stub.me = { features, grants, locked };
+  // A locked workspace has no `shell`.
+  stub.me = { locked, ...(locked ? {} : { shell: shellFor({ features, grants }) }) };
   page = await mount(
-    <PlanPage entry={entry}>
+    <PlanPage page={entry}>
       <p>body</p>
     </PlanPage>,
   );
@@ -58,15 +58,25 @@ describe('the row of links', () => {
   it('shows no row to a holder of neither, and billing from another page', async () => {
     await open({});
     expect(page?.host.querySelector('nav')).toBeNull();
-    await open({}, ['core'], false, USAGE);
+    await open({}, ['core'], false, 'usage');
     expect(links()).toEqual(['/billing']);
   });
 
-  it('opens the module settings to a holder of customize, only with settings.module on', () => {
-    const me = { features: ['core', 'settings.module'], grants: { customize: true } };
-    expect(mayOpenEntry(MODULES, me)).toBe(true);
-    expect(mayOpenEntry(MODULES, { ...me, features: ['core'] })).toBe(false);
-    expect(mayOpenEntry(MODULES, { ...me, grants: {} })).toBe(false);
+  it('links to the module settings only while the answer opens them', async () => {
+    await open({ customize: true }, ['core']);
+    expect(links()).toEqual([]);
+    await open({}, ['core', 'settings.module']);
+    expect(links()).toEqual([]);
+    // Locked: its page sells the module, so no link of this row leads there.
+    const locked = { key: 'modules', labelKey: 'billing:links.modules', to: '/module/modules' };
+    const shell = {
+      ...shellFor({ features: [], grants: {} }),
+      settings: [{ ...locked, locked: 'plan' }],
+    };
+    page?.unmount();
+    stub.me = { locked: false, shell };
+    page = await mount(<PlanPage page="billing">body</PlanPage>);
+    expect(links()).toEqual([]);
   });
 
   it('has no links in a locked workspace', async () => {
@@ -77,9 +87,9 @@ describe('the row of links', () => {
 
 describe('the page parts', () => {
   it('has one head with the title, the intro and the one main button', async () => {
-    stub.me = { features: ['core'], grants: {}, locked: false };
+    stub.me = { locked: false, shell: shellFor({ features: ['core'], grants: {} }) };
     page = await mount(
-      <PlanPage entry={USAGE} intro="What it is" action={<button type="button">Act</button>}>
+      <PlanPage page="usage" intro="What it is" action={<button type="button">Act</button>}>
         <p>body</p>
       </PlanPage>,
     );

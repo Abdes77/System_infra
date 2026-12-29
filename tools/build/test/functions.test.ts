@@ -31,6 +31,7 @@ type Route = {
   dest?: string;
   handle?: string;
   headers?: Record<string, string>;
+  continue?: boolean;
 };
 type Cron = { path: string; schedule: string };
 type VercelJson = {
@@ -304,6 +305,30 @@ describe('the real hosting projects', () => {
       });
     });
   }
+
+  // Q45.908: the token of a pay address is in its path. The rules of `headers` become routes that go
+  // on (`continue`), in the order of the file, and of one header the last value stays.
+  it('the client sends no address of a pay page on, and every other path keeps its referrer rule', () => {
+    const { routes } = effective('client', '');
+    const referrerOf = (path: string) => {
+      const values: string[] = [];
+      for (const route of routes) {
+        if (route.handle !== undefined) break;
+        if (route.src === undefined || !new RegExp(route.src).test(path)) continue;
+        const value = route.headers?.['Referrer-Policy'];
+        if (value !== undefined) values.push(value);
+        if (route.continue !== true) break;
+      }
+      return values.at(-1);
+    };
+    expect(referrerOf(`/api/pay/${'aZ09_-'.repeat(8).slice(0, 43)}`)).toBe('no-referrer');
+    for (const path of [
+      ...['/', '/index.html', '/orders/7', '/sw.js', '/assets/app.js'],
+      ...['/api/health', '/api/rpc/me/get', '/api/pay', '/api/payments/x', '/x/api/pay/y'],
+    ]) {
+      expect(referrerOf(path), path).toBe('strict-origin-when-cross-origin');
+    }
+  });
 
   it('the client and the admin both have the every-minute cron by default', () => {
     for (const app of ['client', 'admin']) {

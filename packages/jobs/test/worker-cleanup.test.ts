@@ -4,9 +4,16 @@
 // opens is the real one on a scratch schema; only its `failures.deleteOlderThan` is replaced by a
 // counter, so no row of the shared table is deleted here.
 import { randomUUID } from 'node:crypto';
-import { type ScratchQueue, scratchQueue, withConn } from '@erp/db/testing';
+import { closeConnections, type ScratchQueue, scratchQueue, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { startWorker, type WorkerHandle } from '../src/index.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const cleaned = vi.hoisted(() => ({ days: [] as number[] }));
 

@@ -112,6 +112,8 @@ export const BILLING_CHANGE_REFUSALS = [
    * had made this one too.
    */
   'changed_meanwhile',
+  /** The plan is paid by another interval than the metered use of the subscription (T06D). */
+  'metered_interval',
 ] as const;
 export type BillingChangeRefusal = (typeof BILLING_CHANGE_REFUSALS)[number];
 

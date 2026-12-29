@@ -6,9 +6,9 @@
 import { join } from 'node:path';
 import { commitVersion } from '@erp/config/server';
 import { getTenantDb, platformApi, tenantWorkInUse } from '@erp/db';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
 import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import { memoryRateStore, rateKey } from '../../src/limits/rate.ts';
@@ -17,9 +17,23 @@ import { overrideFeatures } from '../permissions/support.ts';
 import { ROLE_IDS } from '../procedures/support.ts';
 import { unique } from '../request-path/support.ts';
 
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts). The
+// quotas come in the order their modules were loaded, which another file may have done otherwise.
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
+
 interface Status {
   mode: 'observe' | 'enforce';
-  items: { key: string; used: number | null; limit: number | null; period: string }[];
+  items: {
+    key: string;
+    used: number | null;
+    limit: number | null;
+    period: string;
+    billedBeyond: boolean;
+  }[];
 }
 
 const today = (): string => new Date().toISOString().slice(0, 10);
@@ -100,6 +114,7 @@ describe('limits.status', () => {
       ['storage.bytes', 'now'],
       ['ai.tokens_month', 'month'],
       ['datasources.calls_month', 'month'],
+      ['voice.seconds_month', 'month'],
       ['webhooks.deliveries_month', 'month'],
       ['portal.users', 'now'],
       ['portal.links', 'now'],
@@ -126,6 +141,7 @@ describe('limits.status', () => {
       'ai.tokens_month',
       'api.calls_month',
       'datasources.calls_month',
+      'voice.seconds_month',
       'webhooks.deliveries_month',
       'portal.users',
       'portal.links',
@@ -135,6 +151,7 @@ describe('limits.status', () => {
       used: 12,
       limit: 100_000,
       period: 'month',
+      billedBeyond: false,
     });
   });
 
@@ -154,6 +171,7 @@ describe('limits.status', () => {
       used: latest('records')?.latest,
       limit: 100,
       period: 'now',
+      billedBeyond: false,
     });
     expect(itemOf(status, 'records.count')?.used).toBe(42);
     expect(itemOf(status, 'storage.bytes')).toEqual({
@@ -161,6 +179,7 @@ describe('limits.status', () => {
       used: latest('storage_bytes')?.latest,
       limit: null,
       period: 'now',
+      billedBeyond: false,
     });
     expect(itemOf(status, 'storage.bytes')?.used).toBe(7000);
     expect(itemOf(status, 'ai.tokens_month')).toEqual({
@@ -168,6 +187,7 @@ describe('limits.status', () => {
       used: latest('ai_tokens')?.monthSum,
       limit: 900,
       period: 'month',
+      billedBeyond: false,
     });
     expect(itemOf(status, 'ai.tokens_month')?.used).toBe(300);
   });

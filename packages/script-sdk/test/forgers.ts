@@ -29,10 +29,11 @@ export const FORGERS: Record<string, string> = {
   Array.prototype.map = Array.prototype.join = () => ['forged'];
   Object.assign = Object.freeze = Object.defineProperty = () => (${FORGED});`,
 };
-/** Logs a line, forges, then throws: the honest answer is an error with that line. */
+/** Logs a line, forges, logs another, then throws: the honest answer is an error with both. */
 export const forging = (how: string) => `export default async (ctx) => {
   ctx.log('before');
   ${how}
+  ctx.log('after');
   throw new Error('the script failed');
 };
 `;
@@ -40,6 +41,6 @@ export const HONEST = {
   status: 'error',
   errorCode: 'script_error',
   errorMessage: 'the script failed',
-  logs: ['before'],
+  logs: ['before', 'after'],
   calls: 0,
 };

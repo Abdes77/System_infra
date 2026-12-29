@@ -20,6 +20,7 @@ import { quotaUsageCache, setQuotaUsage } from '../../../src/limits/quota.ts';
 import type { TenantState } from '../../../src/middleware/context.ts';
 import { runtimeReader } from '../../../src/middleware/tenant-state.ts';
 import { seedTenant } from '../../../src/testing.ts';
+import { billedBeyond, subscribe } from '../../billing/subscribed.ts';
 import { unique } from '../../request-path/support.ts';
 import { grant } from '../support.ts';
 import { adsInput, adText, answering, heldBy, randomFrom, stringsOf, turnOf } from './support.ts';
@@ -60,6 +61,8 @@ const named = (text: AdText): AdText => ({ ...text, businessName: 'Quillmar Plum
 const actor: Actor = { userId: newId(), staffId: null, requestId: 'ads-text-write' };
 let state: TenantState;
 /** What the tenant of a test has instead; null: no such tenant. */
+/** The one tenant that is in the database. */
+let seeded: string;
 let over: {
   features?: string[];
   stage?: string;
@@ -110,13 +113,13 @@ const lastMessage = (at: number) => messagesOf(at).at(-1) ?? { role: '', content
 const textsOf = (output: Awaited<ReturnType<typeof write>>) => (output.ok ? output.texts : []);
 
 beforeAll(async () => {
-  const { tenantId } = await seedTenant({
+  ({ tenantId: seeded } = await seedTenant({
     subdomain: unique('adswrite'),
     plan: 'standard',
     users: [`${unique('ads-write')}@example.test`],
-  });
-  await grant(tenantId, { 'advertising.text': true });
-  state = (await runtimeReader().get(tenantId)) as TenantState;
+  }));
+  await grant(seeded, { 'advertising.text': true });
+  state = (await runtimeReader().get(seeded)) as TenantState;
   for (const level of ['log', 'info', 'warn', 'error', 'debug'] as const) {
     vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
       logged.push(format(...args));
@@ -274,6 +277,34 @@ describe('the tenant (point 2)', () => {
       over = { aiRequests: 2, limits: { 'ai.tokens_month': 1 } };
       expect(await write(brief(), tenantId)).toMatchObject({ ok: true });
       expect(used()).toMatchObject({ ai_requests: 1, 'over.ai.tokens_month': 1 });
+    } finally {
+      setQuotaUsage(was);
+    }
+  });
+
+  // T06D: use beyond the allowance is billed, so every caller of a model lets it through alike.
+  it('a tenant billed beyond its allowance is asked for and not counted as over; without a subscription refused', async () => {
+    const was = setQuotaUsage(quotaUsageCache({ read: async () => [] }));
+    try {
+      over = { limits: billedBeyond(1) };
+      script(answering(one, two));
+      expect(await write(brief(), seeded)).toMatchObject({ ok: true });
+      usage.length = 0;
+      expect(await write(brief(), seeded)).toEqual({
+        ok: false,
+        reason: 'allowance',
+        issues: [],
+      });
+      await subscribe(seeded);
+      asked.length = 0;
+      script(answering(one, two));
+      expect(await write(brief(), seeded)).toMatchObject({ ok: true });
+      over = { limits: { ...billedBeyond(1), 'limits.enforce': 0 } };
+      asked.length = 0;
+      script(answering(one, two));
+      expect(await write(brief(), seeded)).toMatchObject({ ok: true });
+      expect(used().ai_tokens).toBeGreaterThan(0);
+      expect(used()).not.toHaveProperty('over.ai.tokens_month');
     } finally {
       setQuotaUsage(was);
     }

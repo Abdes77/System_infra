@@ -348,10 +348,6 @@ export const trialsExtend = impl.trials.extend.handler(async ({ input, context, 
     if (tenant.status === 'closed' || !trial?.trial_ends_at || !cardless) {
       refuse(errors, [{ path: 'tenantId', code: 'no_trial' }]);
     }
-    await tx.query(
-      'update platform.tenant_billing set trial_ends_at = $2::timestamptz where tenant_id = $1::uuid',
-      [input.tenantId, (until as Date).toISOString()],
-    );
     const [dates] = await tx.query<{ shut_until: Date | null }>(
       'select shut_until from platform.tenant_overrides where tenant_id = $1::uuid for update',
       [input.tenantId],
@@ -364,6 +360,11 @@ export const trialsExtend = impl.trials.extend.handler(async ({ input, context, 
               shut_until = case when $4::boolean then null else shut_until end
         where tenant_id = $1::uuid`,
       [input.tenantId, reason, context.staff.staffId, cleared !== null],
+    );
+    // Last: its trigger takes the lock of the AI meter (0670), after which no row is waited for.
+    await tx.query(
+      'update platform.tenant_billing set trial_ends_at = $2::timestamptz where tenant_id = $1::uuid',
+      [input.tenantId, (until as Date).toISOString()],
     );
     await context.audit.record(tx, {
       detail: {

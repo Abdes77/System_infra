@@ -7,8 +7,9 @@
 // CONFLICT, `reset` returns to the inherited value, and the audit rows and events of a sensitive
 // setting hold no value. `list` (TUI08S01) names exactly the modules `get` answers for.
 import { contract } from '@erp/api-contract';
+import { closeConnections } from '@erp/db/testing';
 import { KEY_PATTERN, MAX_VALUE_BYTES, MODULE_PATTERN } from '@erp/settings-registry';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { z } from 'zod';
 import { moduleSettingsRegistry, registerModuleSettings } from '../../src/settings-module/index.ts';
 import { type TestSession, testApp, unregisterModuleSettings } from '../../src/testing.ts';
@@ -26,6 +27,13 @@ import {
   storedRow,
 } from '../settings-module/fixtures.ts';
 import { answer, crmWorkspace, type Workspace } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 interface Issue {
   path: string;

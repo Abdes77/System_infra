@@ -12,17 +12,22 @@ import {
   FAIR_USE,
   type FairUse,
   fairUseOf,
+  INTAKE_LIMITS,
+  type IntakeLimits,
+  intakeLimitsOf,
+  portalRolesPerUserLimit,
+  voiceDaySecondsOf,
 } from '@erp/config';
 import { act, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import {
   KNOWN_LIMIT_KEYS,
   limitDefault,
+  limitHelp,
   limitName,
   limitNameKey,
-  zeroHelp,
-  zeroMeaning,
-  zeroValue,
+  unsetMeaning,
+  unsetValue,
 } from '../src/routes/plans/limit-names';
 import { planQuery } from '../src/routes/plans/queries';
 import {
@@ -634,7 +639,7 @@ describe('the limits and features of a plan', () => {
     expect(fake.setLimit).toHaveBeenCalledTimes(3);
   });
 
-  it('a 0 that the limit does not take as "none" is said, in the row and at the field', async () => {
+  it('a 0 is shown as 0 for every limit, and the field says what holds without a value', async () => {
     stored = [
       plan({
         limits: {
@@ -649,9 +654,8 @@ describe('the limits and features of a plan', () => {
     ];
     await drawPlan('standard');
     const shown = (key: string) => limitRow(key).querySelector('td')?.textContent;
-    expect(shown('ai.tokens_month')).toBe(tx('limitZero.noLimit'));
-    expect(shown('workflows.active')).toBe(tx('limitZero.platform'));
-    // Here 0 is "none", and of a key nobody knows nothing is claimed.
+    expect(shown('ai.tokens_month')).toBe('0');
+    expect(shown('workflows.active')).toBe('0');
     expect(shown('email.external')).toBe('0');
     expect(shown('made.up_key')).toBe('0');
     expect(shown('roles.perUser')).toBe('20');
@@ -664,7 +668,7 @@ describe('the limits and features of a plan', () => {
     expect(input().getAttribute('aria-describedby')).toContain(`${input().id}-help`);
     await type(input(), '0');
     await click(button(limitRow('roles.perUser'), 'Save'));
-    expect(shown('roles.perUser')).toBe(tx('limitZero.default', { value: '200' }));
+    expect(shown('roles.perUser')).toBe('0');
 
     await choose(field(page.host, label('newLimit')), 'workflows.runsPerMonth');
     expect(helpOf(field(page.host, label('value')))).toBe(tx('limitZero.helpPlatform'));
@@ -929,28 +933,41 @@ describe('the names of the limits', () => {
     expect(limitName(t, 'made.up_key')).toBe('made.up_key');
   });
 
-  it('what is said of 0 is what the platform reads', () => {
+  it('what is said of a limit without a value is what the platform reads', () => {
     const t = i18n.getFixedT(null, 'admin');
     const number = new Intl.NumberFormat('en');
     const says = (key: string, value: string | null, help: string | undefined) => {
-      expect(zeroValue(t, key, number), key).toBe(value);
-      expect(zeroHelp(t, key, number), key).toBe(help);
+      expect(unsetValue(t, key, number), key).toBe(value);
+      expect(limitHelp(t, key, number), key).toBe(help);
     };
     const read = (key: string, value: number | null) => {
       const shown = { value: number.format(value ?? 0) };
-      if (value === 0) says(key, null, undefined);
-      else if (value === null) says(key, tx('limitZero.noLimit'), tx('limitZero.helpNoLimit'));
+      if (value === null) says(key, tx('limitZero.noLimit'), tx('limitZero.helpNoLimit'));
       else says(key, tx('limitZero.default', shown), tx('limitZero.helpDefault', shown));
     };
+    const switches = ['ai.overage', 'limits.enforce'];
     for (const [member, { key }] of Object.entries(FAIR_USE)) {
-      read(key, fairUseOf({ [key]: 0 })[member as keyof FairUse]);
+      if (switches.includes(key)) says(key, null, undefined);
+      else {
+        read(key, fairUseOf({})[member as keyof FairUse]);
+        // 0 is a value like any other: it allows none.
+        expect(fairUseOf({ [key]: 0 })[member as keyof FairUse], key).toBe(0);
+      }
     }
     for (const [member, key] of Object.entries(CONFIG_LIMIT_KEYS)) {
-      read(key, configLimitsOf({ [key]: 0 })[member as keyof ConfigLimits]);
+      read(key, configLimitsOf({})[member as keyof ConfigLimits]);
+      expect(configLimitsOf({ [key]: 0 })[member as keyof ConfigLimits], key).toBe(0);
     }
-    // The server's own readers, which the app may not import: `workflowLimitsOf` counts from 1.
+    for (const [member, { key }] of Object.entries(INTAKE_LIMITS)) {
+      read(key, intakeLimitsOf({})[member as keyof IntakeLimits]);
+      expect(intakeLimitsOf({ [key]: 0 })[member as keyof IntakeLimits], key).toBe(0);
+    }
+    read('voice.user_day_seconds', voiceDaySecondsOf({}));
+    read('portal.rolesPerUser', portalRolesPerUserLimit({}));
+    read('voice.seconds_month', null);
+    // The server's own readers, which the app may not import: `workflowLimitsOf` reads as the others.
     const source = readFileSync('packages/server/src/workflows/limits.ts', 'utf8');
-    expect(source).toContain('Number.isInteger(v) && v > 0');
+    expect(source).toContain('return isLimitValue(v) ? v : DEFAULT_WORKFLOW_LIMITS[member];');
     const workflows = [...source.matchAll(/^ {2}\w+: '(workflows\.\w+)',$/gm)].map(
       ([, key]) => key,
     );
@@ -959,8 +976,9 @@ describe('the names of the limits', () => {
       says(key, tx('limitZero.platform'), tx('limitZero.helpPlatform'));
     }
     read('roles.perUser', limitDefault('roles.perUser'));
-    // These take 0 as it stands, so nothing is said; every other known key is one of those above.
-    const zeroCounts = [
+    // Of these it is not known here, so nothing is said; every other known key is one of those above.
+    const notKnown = [
+      'ai.overage',
       'aiRequests',
       'email.domains_max',
       'email.external',
@@ -973,8 +991,8 @@ describe('the names of the limits', () => {
       'seats',
       'webhooks.endpoints',
     ];
-    expect(KNOWN_LIMIT_KEYS.filter((key) => zeroMeaning(key) === null).sort()).toEqual(zeroCounts);
-    expect(zeroMeaning('made.up_key')).toBeNull();
+    expect(KNOWN_LIMIT_KEYS.filter((key) => unsetMeaning(key) === null).sort()).toEqual(notKnown);
+    expect(unsetMeaning('made.up_key')).toBeNull();
   });
 
   it('the default of roles per user is that of the permissions', () => {
@@ -986,12 +1004,12 @@ describe('the names of the limits', () => {
 });
 
 describe('a limit of 0', () => {
-  it('is said for a quota and a key with a default, and nothing for an unknown key', async () => {
+  it('is shown as 0 for every key; the field says what holds without a value', async () => {
     stored = [plan({ limits: { 'records.count': 0, 'import.rows': 0, 'made.up_key': 0 } })];
     await drawPlan('standard');
     const shown = (key: string) => limitRow(key).querySelector('td')?.textContent;
-    expect(shown('records.count')).toBe(tx('limitZero.noLimit'));
-    expect(shown('import.rows')).toBe(tx('limitZero.default', { value: '5,000' }));
+    expect(shown('records.count')).toBe('0');
+    expect(shown('import.rows')).toBe('0');
     expect(shown('made.up_key')).toBe('0');
     const help = () => document.getElementById('limit-edit-value-help')?.textContent ?? null;
     for (const [key, said] of [

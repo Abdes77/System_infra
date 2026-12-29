@@ -26,7 +26,7 @@ import {
   REFUSALS,
 } from '../../views/page-parts';
 import { useSameStaff } from '../../views/same-staff';
-import { KNOWN_LIMIT_KEYS, limitName, zeroHelp } from '../plans/limit-names';
+import { KNOWN_LIMIT_KEYS, limitHelp, limitName } from '../plans/limit-names';
 import { plansListQuery } from '../plans/queries';
 import {
   limitField,
@@ -487,7 +487,7 @@ function TrialLimits({
             <Field
               id={`offer-limit-${key}`}
               label={limitName(t, key)}
-              help={zeroHelp(t, key, number)}
+              help={limitHelp(t, key, number)}
               error={errorOf(key)}
             >
               {(control) => (

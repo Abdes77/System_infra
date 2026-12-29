@@ -4,6 +4,7 @@
 // An untouched value is not sent. Where nothing is stored that is the built-in one: stored, it would
 // no longer follow a later version. Who wants just that says so with the button beside the refusal.
 import { useTranslation } from '@erp/i18n';
+import { currencyDigits } from '@erp/money';
 import { Button, Label } from '@erp/ui';
 import { SettingField, type SettingProblem } from '@erp/ui/setting-field';
 import { useQueryClient } from '@tanstack/react-query';
@@ -12,7 +13,7 @@ import { api, errorCode, issuesOf, meQuery } from '../../api';
 import { sameSession } from '../../staff-session';
 import { FormDrawer, issueKeys, issueText, REFUSALS } from '../../views/page-parts';
 import { useSameStaff } from '../../views/same-staff';
-import { currencyDigits, fieldOf, shownAs, useFieldTexts } from './field';
+import { fieldOf, shownAs, useFieldTexts } from './field';
 import {
   type Declaration,
   outcomeOf,

@@ -154,10 +154,6 @@ export const tenantsReopen = impl.tenants.reopen.handler(async ({ input, context
     );
     let cleared: Date | null = null;
     if (trial) {
-      await tx.query(
-        'update platform.tenant_billing set trial_ends_at = $2::timestamptz where tenant_id = $1::uuid',
-        [input.tenantId, end],
-      );
       const [dates] = await tx.query<{ shut_until: Date | null }>(
         'select shut_until from platform.tenant_overrides where tenant_id = $1::uuid for update',
         [input.tenantId],
@@ -174,6 +170,14 @@ export const tenantsReopen = impl.tenants.reopen.handler(async ({ input, context
         where tenant_id = $1::uuid`,
       [input.tenantId, reason, context.staff.staffId, cleared !== null],
     );
+    // After the rows above: its trigger takes the lock of the AI meter (0670; tenant-lock.ts, 4.). Before
+    // the lock of `endDeletions`: a deletion takes the meter too before it writes its operation.
+    if (trial) {
+      await tx.query(
+        'update platform.tenant_billing set trial_ends_at = $2::timestamptz where tenant_id = $1::uuid',
+        [input.tenantId, end],
+      );
+    }
     // The stored state as the sweep would store it (`billing_advance`), at once: left at `closed`, a
     // tenant whose new end passes before the next sweep would keep it and never be closed.
     const [stored] = await tx.query<{ state: string }>(

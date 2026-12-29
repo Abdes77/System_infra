@@ -563,7 +563,7 @@ describe('a new offer', () => {
     expect(dialog().textContent).not.toContain(start);
   });
 
-  it('says at a limit what 0 does where 0 does not block, as the page of a plan does', async () => {
+  it('says at a limit what 0 and no value do where that is known, as the page of a plan does', async () => {
     await draw();
     await openOffer('spring-24');
     const helpOf = (key: string) => {
@@ -573,7 +573,7 @@ describe('a new offer', () => {
     expect(helpOf('records_count')).toBe(tx('limitZero.helpNoLimit'));
     await choose(field(dialog(), label('newLimit')), 'email.external');
     await click(button(dialog(), label('addLimit')));
-    // 0 is a value of its own here: it holds the mail.
+    // What holds without a value is not known here.
     expect(helpOf('email_external')).toBeUndefined();
   });
 

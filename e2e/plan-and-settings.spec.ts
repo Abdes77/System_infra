@@ -111,9 +111,11 @@ test('a new customer goes from an offer to a changed plan', async ({ page }) => 
     });
 
     await part(page, 'usage', async () => {
-      await page.locator('[data-slot="user-menu"]').click();
-      await page.getByRole('menuitem', { name: 'Members', exact: true }).click();
-      await page.getByRole('link', { name: 'Usage', exact: true }).click();
+      // The whole way through the menu: the company's "Settings" group holds "All settings".
+      const menu = page.locator('[data-slot="sidebar"]');
+      await menu.getByRole('button', { name: 'Settings', exact: true }).click();
+      await menu.getByRole('link', { name: 'All settings' }).click();
+      await page.getByRole('main').getByRole('link', { name: 'Usage', exact: true }).click();
       await expectSeen(page.getByRole('heading', { name: 'Usage', level: 1 }));
       // The founder is the one member; the plan has ten seats, the trial's offer 1 GiB of files.
       await expect(page.locator('[data-limit="seats"]')).toContainText('1 of 10');

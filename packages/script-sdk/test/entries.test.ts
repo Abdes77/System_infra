@@ -378,6 +378,126 @@ apply(then, worker.fetch(sent), [(res) => {
 }]);
 `;
 
+  // Requests 1 to 5 come in turn behind a run of 1,500 ms. Request 1 is cancelled while it waits, as
+  // the platform cancels one: its timers never fire again. Request 2 looks again late, after longer
+  // than a waiting request may be silent.
+  const LINE_RUNNER = `import process from 'node:process';
+import { AsyncLocalStorage } from 'node:async_hooks';
+const who = new AsyncLocalStorage();
+const timer = setTimeout;
+const looks = {};
+globalThis.setTimeout = (fn, ms) => {
+  const n = who.getStore();
+  if (ms !== 10 || n === undefined) return timer(fn, ms);
+  looks[n] = (looks[n] ?? 0) + 1;
+  if (n === 1 && looks[n] > 3) return undefined;
+  return timer(fn, n === 2 && looks[n] === 4 ? 600 : ms);
+};
+const { default: worker } = await import('./worker.mjs');
+const stringify = JSON.stringify;
+const body = JSON.parse(process.argv[2]);
+const sleep = (ms) => new Promise((resolve) => timer(resolve, ms));
+const send = (n) => who.run(n, async () => {
+  const input = { n, ms: n === 0 ? 1500 : 0 };
+  const res = await worker.fetch(new Request('https://runner.invalid/run', { method: 'POST', body: stringify({ ...body, input }) }));
+  return JSON.parse(await res.text()).output;
+});
+const runs = [];
+for (let n = 0; n <= 5; n++) {
+  const run = send(n);
+  if (n !== 1) runs.push(run);
+  await sleep(20);
+}
+await Promise.all(runs);
+const order = await send(6);
+process.stdout.write(stringify(order) + '\\n', () => process.exit(0));
+`;
+
+  it(
+    'keeps the order of the waiting requests, past one that was cancelled and for one that is late',
+    TIMEOUT,
+    async () => {
+      const dir = await folder(`export default async (ctx) => {
+  (globalThis.order ??= []).push(ctx.input.n);
+  if (ctx.input.ms) await new Promise((resolve) => setTimeout(resolve, ctx.input.ms));
+  return [...globalThis.order];
+};
+`);
+      await writeFile(join(dir, 'runner.mjs'), LINE_RUNNER);
+      const { stdout } = await execFileAsync(
+        process.execPath,
+        ['runner.mjs', JSON.stringify(requestFor(null))],
+        { cwd: dir, timeout: 20_000 },
+      );
+      expect(JSON.parse(stdout)).toEqual([0, 2, 3, 4, 5, 6]);
+    },
+  );
+
+  // A clock and looks moved by hand: a run keeps the isolate busy for 600 ms while 1 and 2 wait, 3
+  // comes right after it, and the later requests look before 1 had the time to.
+  const BUSY_RUNNER = `import process from 'node:process';
+import { AsyncLocalStorage } from 'node:async_hooks';
+const who = new AsyncLocalStorage();
+const timer = setTimeout;
+const looks = {};
+let now = 1_000_000;
+Date.now = () => now;
+globalThis.setTimeout = (fn, ms) => {
+  const n = who.getStore();
+  if (ms !== 10 || n === undefined) return timer(fn, ms);
+  looks[n] = fn;
+};
+const { default: worker } = await import('./worker.mjs');
+const stringify = JSON.stringify;
+const body = JSON.parse(process.argv[2]);
+const settle = () => new Promise((resolve) => timer(resolve, 50));
+const runs = [];
+const send = async (n) => {
+  runs.push(who.run(n, async () => {
+    const res = await worker.fetch(new Request('https://runner.invalid/run', { method: 'POST', body: stringify({ ...body, input: { n } }) }));
+    return JSON.parse(await res.text()).output;
+  }));
+  await settle();
+};
+const look = async (n) => {
+  const fn = looks[n];
+  delete looks[n];
+  fn?.();
+  await settle();
+};
+for (const n of [0, 1, 2]) await send(n);
+for (const n of [1, 2]) {
+  now += 10;
+  await look(n);
+}
+now += 600;
+globalThis.release();
+await settle();
+await send(3);
+for (const n of [2, 3, 1, 2, 3]) {
+  now += 1;
+  await look(n);
+}
+const order = (await Promise.all(runs)).at(-1);
+process.stdout.write(stringify(order) + '\\n', () => process.exit(0));
+`;
+
+  it('takes nobody for cancelled after a run that kept the isolate busy', TIMEOUT, async () => {
+    const dir = await folder(`export default async (ctx) => {
+  (globalThis.order ??= []).push(ctx.input.n);
+  if (ctx.input.n === 0) await new Promise((resolve) => { globalThis.release = resolve; });
+  return globalThis.order;
+};
+`);
+    await writeFile(join(dir, 'runner.mjs'), BUSY_RUNNER);
+    const { stdout } = await execFileAsync(
+      process.execPath,
+      ['runner.mjs', JSON.stringify(requestFor(null))],
+      { cwd: dir, timeout: 20_000 },
+    );
+    expect(JSON.parse(stdout)).toEqual([0, 1, 2, 3]);
+  });
+
   it('answers the summarise example as runOnce does in process', TIMEOUT, async () => {
     const request = requestFor('invoice');
     const dir = await folder(await exampleSource('summarise'));

@@ -4,9 +4,15 @@
 // serves nothing: every route answers 503 and `/api/health` gives the reason
 // `tenant-domain-invalid`. Outside production the same settings pass, and a valid production
 // setting serves. The settings are read per request, so one app is enough.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../src/app.ts';
 import { domainSettingsProblem, tenantDomain } from '../../src/domain.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+  vi.resetModules();
+});
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -152,7 +158,7 @@ describe('the client API with unfit domain settings in production', () => {
     expect(domainSettingsProblem()).toBeNull();
     const health = await app.fetch(request('app.example.com', 'GET', '/api/health'));
     expect(health.status).toBe(200);
-    expect(await health.json()).toEqual({ ok: true });
+    expect(await health.json()).toEqual({ ok: true, region: 'eu' });
     settings('example.com', 'example.com', ' Production ');
     expect(domainSettingsProblem()).toMatch(/equals/);
   });

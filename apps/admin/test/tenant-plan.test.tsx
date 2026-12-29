@@ -354,11 +354,11 @@ describe('the limits', () => {
     expect(limit('made.up_key').values).toEqual(['–', '–', '3', '3']);
   });
 
-  it('says what 0 does: a quota has no limit, another key its default, an unknown key stays 0', async () => {
+  it('a limit of 0 is 0 for every key; the field says what holds without a value', async () => {
     server.limits = { 'records.count': 0, 'import.rows': 0, 'made.up_key': 0 };
     await draw();
-    expect(limit('records.count').values[3]).toBe(tx('limitZero.noLimit'));
-    expect(limit('import.rows').values[3]).toBe(tx('limitZero.default', { value: '5,000' }));
+    expect(limit('records.count').values[3]).toBe('0');
+    expect(limit('import.rows').values[3]).toBe('0');
     expect(limit('made.up_key').values[3]).toBe('0');
     const value = () => field(host(), tx('planTab.limitValue'));
     const help = () => document.getElementById('limit-value-help')?.textContent ?? null;
@@ -371,10 +371,10 @@ describe('the limits', () => {
     expect(help()).toBeNull();
   });
 
-  it('a workflow limit at 0 is the limit of the platform, without a figure', async () => {
+  it('a workflow limit at 0 is 0; without a value the limit of the platform holds, without a figure', async () => {
     server.limits = { 'workflows.runsPerMonth': 0, aiRequests: 0 };
     await draw();
-    expect(limit('workflows.runsPerMonth').values[3]).toBe(tx('limitZero.platform'));
+    expect(limit('workflows.runsPerMonth').values[3]).toBe('0');
     expect(limit('aiRequests')).toMatchObject({
       name: tx('limitNames.aiRequests'),
       values: ['–', '–', '0', '0'],
@@ -682,7 +682,7 @@ describe('a change of the plan', () => {
     expect(dialog().textContent).toContain(tx('planTab.ask.nothing'));
   });
 
-  it('says "no limit" for a quota at 0 or unset, the default for a default key, else "no value"', async () => {
+  it('says "no limit" for an unset quota, 0 for one at 0, the default for a default key, else "no value"', async () => {
     const [pro, small] = PLANS as [(typeof PLANS)[number], (typeof PLANS)[number]];
     const held = [pro.limits, small.limits];
     pro.limits = {
@@ -702,7 +702,7 @@ describe('a change of the plan', () => {
       expect([...dialog().querySelectorAll('li')].map((li) => li.textContent)).toEqual([
         line(tx('limitNames.import_rows'), '100', tx('limitZero.default', { value: '5,000' })),
         line('made.up_key', '7', tx('planTab.ask.noValue')),
-        line(tx('limitNames.records_count'), '100', noLimit),
+        line(tx('limitNames.records_count'), '100', '0'),
         line(tx('limitNames.storage_bytes'), '100', noLimit),
       ]);
     } finally {
@@ -710,7 +710,7 @@ describe('a change of the plan', () => {
     }
   });
 
-  it('a workflow limit at 0 or unset is the limit of the platform, and no change between them', async () => {
+  it('an unset workflow limit is the limit of the platform, and 0 is another one', async () => {
     const [pro, small] = PLANS as [(typeof PLANS)[number], (typeof PLANS)[number]];
     const held = [pro.limits, small.limits];
     pro.limits = {
@@ -723,11 +723,13 @@ describe('a change of the plan', () => {
       await draw();
       await choose('small');
       await click(planButton());
-      const line = (name: string) =>
-        tx('planTab.ask.limit', { name, from: '9', to: tx('limitZero.platform') });
+      const line = (name: string, from: string, to: string) =>
+        tx('planTab.ask.limit', { name: tx(`limitNames.workflows_${name}`), from, to });
+      const platform = tx('limitZero.platform');
       expect([...dialog().querySelectorAll('li')].map((li) => li.textContent)).toEqual([
-        line(tx('limitNames.workflows_active')),
-        line(tx('limitNames.workflows_callsPerMonth')),
+        line('active', '9', '0'),
+        line('callsPerMonth', '9', platform),
+        line('emailsPerDay', '0', platform),
       ]);
     } finally {
       [pro.limits, small.limits] = held as [Plan['limits'], Plan['limits']];

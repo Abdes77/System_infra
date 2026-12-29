@@ -101,6 +101,8 @@ interface Kind {
   make(): Promise<Made>;
   /** The effect, by `shapeOf`. */
   effect: Record<string, unknown>;
+  /** Where the stored revenue comes from, for an event that stores only that. */
+  revenue?: string[];
 }
 
 const known = (event: Stripe.Event, tenantId: string): Made => ({
@@ -128,6 +130,45 @@ const session =
     await paySession(rig, id);
     return known(await sessionEvent(rig, id, type), workspace.tenantId);
   };
+
+/** An event of money that came back: a refund (`moved` to a status), or a dispute with its outcomes. */
+const returned = (
+  type: string,
+  revenue: string[],
+  what: { moved?: string } | { outcomes: string[] },
+): Kind => ({
+  name: type,
+  type,
+  effect: KEPT,
+  revenue,
+  make: async () => {
+    const { sub, tenantId } = await paidWorkspace();
+    const paid = (await renewal(sub, 'paid')).data.object as Stripe.Invoice;
+    const at = async (path: string, body: Record<string, unknown>) => {
+      const res = await fetch(`${rig.mock.url}/mock/${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ...body, notify: false }),
+      });
+      expect(res.status).toBe(200);
+      return (await res.json()) as Stripe.Refund;
+    };
+    if ('outcomes' in what) {
+      let dispute = {};
+      for (const outcome of what.outcomes) {
+        dispute = await at('disputes', { invoice: paid.id, outcome });
+      }
+      return known(buildEvent(type, dispute), tenantId);
+    }
+    let refund = await at('refunds', { invoice: paid.id });
+    if (what.moved) refund = await at(`refunds/${refund.id}`, { status: what.moved });
+    const charge = rig.mock.state.charges.get(refund.charge as string);
+    if (type === 'charge.refunded') return known(buildEvent(type, charge), tenantId);
+    // No event of `refund.created` was recorded; it carries the refund as `refund.updated` does.
+    const event = { ...buildEvent('refund.updated', refund), type };
+    return known(event as unknown as Stripe.Event, tenantId);
+  },
+});
 
 const COMPLETED = 'checkout.session.completed';
 const DELAYED = 'checkout.session.async_payment_succeeded';
@@ -226,7 +267,25 @@ const KINDS: Kind[] = [
     },
     effect: KEPT,
   },
+  returned('charge.refunded', ['invoice', 'refund'], {}),
+  returned('refund.created', ['invoice', 'refund'], {}),
+  returned('refund.updated', ['invoice', 'refund'], { moved: 'succeeded' }),
+  returned('refund.failed', ['invoice', 'refund', 'refund_failed'], { moved: 'failed' }),
+  returned('charge.dispute.funds_withdrawn', ['dispute', 'invoice'], { outcomes: ['withdrawn'] }),
+  returned('charge.dispute.funds_reinstated', ['dispute', 'dispute_won', 'invoice'], {
+    outcomes: ['withdrawn', 'reinstated'],
+  }),
 ];
+
+/** What is stored of the money the company paid and got back: the sources and the amounts. */
+const revenueOf = async (tenantId: string) =>
+  (
+    await platformSql(
+      `select source, amount_minor::int8::text as amount from platform.revenue_entries
+        where tenant_id = $1::uuid order by source, amount_minor`,
+      [tenantId],
+    )
+  ).map((row) => [row.source, row.amount]);
 
 type Everything = Awaited<ReturnType<typeof everythingOf>> & Record<string, unknown>;
 
@@ -248,6 +307,7 @@ async function shapeOf({ event, tenantId }: Made) {
     funnel: all.funnel,
     members: all.members,
     audit: all.audit.map((r) => r.action),
+    revenue: await revenueOf(await tenantId()),
   };
 }
 
@@ -287,7 +347,7 @@ describe('every kind of event', () => {
     expect([...new Set(KINDS.map((k) => k.type))].sort()).toEqual([...HANDLED_EVENTS].sort());
   });
 
-  describe.each(KINDS)('$name', ({ make, effect }) => {
+  describe.each(KINDS)('$name', ({ make, effect, revenue }) => {
     let clean: ReturnType<typeof shapeOf> | undefined;
     /** What one delivery, applied without a failure, leaves. */
     const once = () => {
@@ -302,7 +362,9 @@ describe('every kind of event', () => {
       const made = await make();
       expect(await recorded(made.event.id)).toBe(false);
       expect(await rig.post(made.event)).toBe(200);
-      expect((await shapeOf(made)).effect).toEqual(effect);
+      const shape = await shapeOf(made);
+      expect(shape.effect).toEqual(effect);
+      if (revenue) expect(shape.revenue.map(([source]) => source)).toEqual(revenue);
       expect(await recorded(made.event.id)).toBe(true);
       const before = await everythingOf(await made.tenantId());
       expect(await rig.post(made.event)).toBe(200);
@@ -317,7 +379,7 @@ describe('every kind of event', () => {
       ['before', false],
       ['right after', true],
     ])('the server dies %s any step: delivered again, it is applied, once', async (_, after) => {
-      const made = await make();
+      let made = await make();
       let step = 1;
       for (; ; step += 1) {
         expect(step, 'the event is never applied').toBeLessThan(80);
@@ -329,6 +391,12 @@ describe('every kind of event', () => {
         if (!died()) {
           expect(done, 'applied without a failure').toBe(true);
           break;
+        }
+        // Storing the revenue never keeps an event from its work (`keepRevenue`), so a death there ends
+        // it as done, without the rows: the steps after it are tried on another event.
+        if (done && (await recorded(made.event.id))) {
+          expect((await shapeOf(made)).effect).toEqual(effect);
+          made = await make();
         }
       }
       // The effect first: an event that was recorded and never applied fails here, not on a count.

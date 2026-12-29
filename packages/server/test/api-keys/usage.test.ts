@@ -4,9 +4,9 @@
 // `platformApi`, `noteKeyUse` and `withKeyAccess` are the real ones, watched.
 import { contract } from '@erp/api-contract';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { implement } from '@orpc/server';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { withKeyAccess } from '../../src/api-keys/access.ts';
 import { defineApiCredentialKind } from '../../src/api-keys/credentials.ts';
 import { mintApiKey } from '../../src/api-keys/format.ts';
@@ -18,6 +18,14 @@ import { testApp } from '../../src/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { crmWorkspace, DEAL, ROLE_IDS, type Workspace } from '../procedures/support.ts';
 import { keyFor, v1, v1Request } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Add = [
   tenantId: string,

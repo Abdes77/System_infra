@@ -3,6 +3,7 @@
 // saved, reset or given up, whatever is read again meanwhile; a change someone else made is
 // refused by the server and then shown beside the typed value.
 import { useTranslation } from '@erp/i18n';
+import { currencyDigits } from '@erp/money';
 import { Alert, AlertDescription, Button, Card, CardContent, Label } from '@erp/ui';
 import {
   SettingField,
@@ -13,8 +14,8 @@ import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import { api, errorCode, meQuery, queryClient } from '../../../api';
+import { type OwnWork, ownWork } from '../../../own-api';
 import {
-  currencyDigits,
   fieldOf,
   type Issue,
   type ModuleView,
@@ -96,13 +97,15 @@ function problemsOf(error: unknown): SettingProblem[] {
  * Reads the module again. A read that is on its way was asked before the write, so it is dropped
  * first; `patch` puts the answered write in the cache, so a failed read shows no old value.
  */
-async function reread(module: string, patch?: (view: ModuleView) => ModuleView): Promise<void> {
+async function reread(
+  cache: OwnWork['cache'],
+  module: string,
+  patch?: (view: ModuleView) => ModuleView,
+): Promise<void> {
   const { queryKey } = moduleQuery(module);
-  await queryClient.cancelQueries({ queryKey, exact: true });
-  if (patch) {
-    queryClient.setQueryData<ModuleView>(queryKey, (view) => (view ? patch(view) : view));
-  }
-  await queryClient.invalidateQueries({ queryKey, exact: true });
+  await cache.cancelQueries({ queryKey, exact: true });
+  if (patch) cache.setQueryData<ModuleView>(queryKey, (view) => (view ? patch(view) : view));
+  await cache.invalidateQueries({ queryKey, exact: true });
 }
 
 const patched = (key: string, change: (s: Setting) => Setting) => (view: ModuleView) => ({
@@ -135,12 +138,15 @@ type Note = 'saved' | 'resetDone' | 'notSaved' | 'refused' | 'readOnly' | 'confl
 const QUIET: ReadonlySet<Note> = new Set<Note>(['saved', 'resetDone', 'refused']);
 
 function SettingRow({
+  work,
   module,
   setting,
   issues,
   readOnly,
   onGone,
 }: {
+  /** Of the person who opened the page: a late answer changes nothing of somebody else's. */
+  work: OwnWork;
   module: string;
   setting: Setting;
   issues: readonly Issue[];
@@ -162,7 +168,6 @@ function SettingRow({
   const resetButton = useRef<HTMLButtonElement>(null);
 
   // A control that was used and then went away or was disabled hands the focus to its setting.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new note is a moment to look again.
   useEffect(() => {
     if (!acted.current || busy) return;
     acted.current = false;
@@ -192,7 +197,7 @@ function SettingRow({
   };
 
   const newest = () =>
-    queryClient
+    work.cache
       .getQueryData<ModuleView>(moduleQuery(module).queryKey)
       ?.settings.find((s) => s.key === setting.key);
 
@@ -220,7 +225,7 @@ function SettingRow({
       if (code === 'NOT_FOUND') {
         onGone();
       } else if (code === 'CONFLICT' && dataOf(error).reason === 'version') {
-        await reread(module);
+        await reread(work.cache, module);
         const now = newest();
         if (now && landed(now)) done();
         // With something typed there is a choice to make; without, the newest value is on screen.
@@ -234,10 +239,10 @@ function SettingRow({
         setNote(problems.length > 0 ? 'refused' : 'notSaved');
       } else if (code === 'TENANT_READ_ONLY') {
         setNote('readOnly');
-        void queryClient.invalidateQueries({ queryKey: meQuery().queryKey });
+        void work.cache.invalidateQueries({ queryKey: meQuery().queryKey });
       } else {
         // The write may have arrived all the same: then it is said, not "try again".
-        await reread(module);
+        await reread(work.cache, module);
         const now = newest();
         if (now && landed(now)) done();
         else setNote('notSaved');
@@ -254,13 +259,14 @@ function SettingRow({
     // "Use mine" was said about the version on screen: a next try stands on that one too.
     setEdit({ value, version: expectedVersion });
     const write = async () => {
-      const answer = await api.settings.module.set({
+      const answer = await work.api.settings.module.set({
         module,
         key: setting.key,
         value,
         expectedVersion,
       });
       await reread(
+        work.cache,
         module,
         patched(setting.key, (s) => ({
           ...s,
@@ -278,7 +284,7 @@ function SettingRow({
         now.tenant !== null &&
         same(trimmed(now.value), trimmed(value)),
       () => {
-        void queryClient.invalidateQueries({ queryKey: meQuery().queryKey });
+        void work.cache.invalidateQueries({ queryKey: meQuery().queryKey });
         setEdit(null);
         setShape([]);
         setNote('saved');
@@ -295,8 +301,9 @@ function SettingRow({
       return;
     }
     const write = async () => {
-      await api.settings.module.reset({ module, key: setting.key, expectedVersion });
+      await work.api.settings.module.reset({ module, key: setting.key, expectedVersion });
       await reread(
+        work.cache,
         module,
         patched(setting.key, (s) => ({
           ...s,
@@ -310,7 +317,7 @@ function SettingRow({
       write,
       (now) => now.tenant === null,
       () => {
-        void queryClient.invalidateQueries({ queryKey: meQuery().queryKey });
+        void work.cache.invalidateQueries({ queryKey: meQuery().queryKey });
         discard();
         setNote('resetDone');
       },
@@ -444,6 +451,7 @@ function SettingRow({
 export function ModuleForm({ module, readOnly }: { module: string; readOnly: boolean }) {
   const { t } = useTranslation('shell');
   const navigate = useNavigate();
+  const [work] = useState(ownWork);
   const view = useQuery({ ...moduleQuery(module), ...ONCE }, queryClient);
   const ready = view.data !== undefined;
   const retry = useRetry(view.isError, ready && !view.isError, 'modules-title');
@@ -460,12 +468,12 @@ export function ModuleForm({ module, readOnly }: { module: string; readOnly: boo
   }, []);
   const leave = () => {
     // An answer that comes after the page was left moves nobody.
-    if (!here.current) return;
-    void queryClient.invalidateQueries({ queryKey: LIST_KEY });
+    if (!here.current || !work.cache.mine()) return;
+    void work.cache.invalidateQueries({ queryKey: LIST_KEY });
     // A feature that was switched off answers "not found" too: `me` says which it is.
-    void queryClient.invalidateQueries({ queryKey: meQuery().queryKey });
+    void work.cache.invalidateQueries({ queryKey: meQuery().queryKey });
     void navigate({
-      to: '/settings/modules',
+      to: '/settings/modules' as string,
       replace: true,
       state: { moduleGone: true } as never,
     });
@@ -480,7 +488,10 @@ export function ModuleForm({ module, readOnly }: { module: string; readOnly: boo
   return (
     <>
       <p className="m-0 text-sm">
-        <Link to="/settings/modules" className="inline-flex items-center underline max-md:min-h-11">
+        <Link
+          to={'/settings/modules' as string}
+          className="inline-flex items-center underline max-md:min-h-11"
+        >
           {t('moduleSettings.all')}
         </Link>
       </p>
@@ -524,6 +535,7 @@ export function ModuleForm({ module, readOnly }: { module: string; readOnly: boo
           {view.data.settings.map((setting) => (
             <SettingRow
               key={setting.key}
+              work={work}
               module={module}
               setting={setting}
               issues={(view.data?.issues ?? []).filter(

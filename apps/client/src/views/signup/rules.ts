@@ -47,6 +47,14 @@ export function boundOf(issue: Issue): string | null {
 
 import { type Asked, askedOf } from './asked';
 
+/** The address of the signup that asks for `asked`, as `askedOf` reads it back. */
+export function signupHref(asked: Asked, cancelled: boolean): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(asked)) search.set(key, String(value));
+  if (cancelled) search.set('cancelled', '1');
+  return search.size > 0 ? `/signup?${search}` : '/signup';
+}
+
 const ASKED_KEY = 'signup.asked';
 
 /**

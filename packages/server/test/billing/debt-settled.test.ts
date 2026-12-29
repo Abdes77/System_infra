@@ -1,7 +1,7 @@
 // A paid invoice stops the clock of an overdue workspace only when nothing is owed any more
 // (`nothingOwed` of src/billing/events.ts; follow-up of TUI08S12c): an extra invoice of the same
-// subscription, or one made by hand without a subscription, does not; the payment of what is owed
-// does, however it was paid. Stripe is asked only while a clock runs, and when it does not answer the
+// subscription does not; the payment of what is owed does, however it was paid. An invoice made by hand
+// without a subscription changes and holds no clock (docs/DECISIONS.md, "Chain F repairs 24"). Stripe is asked only while a clock runs, and when it does not answer the
 // event comes again. Stripe is the stand-in, no live call.
 import { platformApi } from '@erp/db';
 import type Stripe from 'stripe';
@@ -72,7 +72,7 @@ const invoiceAt = (id: string): Stripe.Invoice => {
 /** An event of the invoice as it is now, `seconds` from now. */
 const eventOf = (
   id: string,
-  outcome: 'paid' | 'payment_failed' | 'voided',
+  outcome: 'paid' | 'payment_failed' | 'voided' | 'marked_uncollectible',
   seconds = 0,
 ): Stripe.Event =>
   ({
@@ -227,15 +227,18 @@ describe('nothing is owed any more', () => {
       const { tenantId, owed, since, ...of } = await overdue();
       if (active) says(of.sub, 'active');
       expect(await rig.post(pay(await invoice({ tenantId, ...of }, {}, null), -30))).toBe(200);
-      const oneOff = await invoice({ tenantId, ...of }, {}, null);
+      expect(await clockOf(tenantId)).toEqual(since);
+      const another = await invoice({ tenantId, ...of });
+      // Open still at the end, and no debt of the workspace.
+      await invoice({ tenantId, ...of }, {}, null);
       const voided = (id: string, seconds: number) => {
         Object.assign(invoiceAt(id), { status: 'void' });
         return { ...eventOf(id, 'paid', seconds), type: 'invoice.voided' };
       };
       expect(await rig.post(voided(owed, -25))).toBe(200);
-      expect(await clockOf(tenantId), 'the one made by hand is owed').toEqual(since);
+      expect(await clockOf(tenantId), 'another one is owed').toEqual(since);
       says(of.sub, 'active');
-      expect(await rig.post(voided(oneOff, -20))).toBe(200);
+      expect(await rig.post(voided(another, -20))).toBe(200);
       expect(await clockOf(tenantId)).toBeNull();
     },
   );
@@ -282,9 +285,9 @@ describe('nothing is owed any more', () => {
     }
   });
 
-  it('one written off before this debt began does not hold the clock', async () => {
-    const { tenantId, owed, sub, ...of } = await overdue();
-    await invoice(
+  it('one written off long before is owed all the same, until staff forgive it', async () => {
+    const { tenantId, owed, since, sub, ...of } = await overdue();
+    const old = await invoice(
       { tenantId, sub, ...of },
       {
         status: 'uncollectible',
@@ -293,6 +296,11 @@ describe('nothing is owed any more', () => {
     );
     says(sub, 'active');
     expect(await rig.post(pay(owed, -30))).toBe(200);
+    expect(await clockOf(tenantId)).toEqual(since);
+    Object.assign(invoiceAt(old), {
+      status_details: { uncollectible: { reason: 'user_forgiven' } },
+    });
+    expect(await rig.post(eventOf(old, 'marked_uncollectible', -20))).toBe(200);
     expect(await clockOf(tenantId)).toBeNull();
   });
 
@@ -308,11 +316,11 @@ describe('nothing is owed any more', () => {
     expect((await clockOf(tenantId)) !== null).toBe(runs);
   });
 
-  it('a one-off invoice that failed started the clock: its payment stops it', async () => {
+  it('a one-off invoice that failed starts no clock, and its payment changes none', async () => {
     const made = await paidWorkspace();
     const id = await invoice(made, {}, null);
     expect(await rig.post(eventOf(id, 'payment_failed', -60))).toBe(200);
-    expect(await clockOf(made.tenantId)).not.toBeNull();
+    expect(await clockOf(made.tenantId)).toBeNull();
     expect(await rig.post(pay(id, -30))).toBe(200);
     expect(await clockOf(made.tenantId)).toBeNull();
   });
@@ -347,20 +355,19 @@ describe('the subscription changes while the clock runs', () => {
     expect(await clockOf(tenantId)).toBeNull();
   });
 
-  it('something is owed still, of the subscription or by hand: the clock runs on', async () => {
+  it('something is owed still of the subscription: the clock runs on', async () => {
     const { tenantId, owed, since, ...of } = await overdue();
-    // Still past due, which needs no question; then active by a newer invoice, with the old one open.
-    const asked = reads();
+    // Still past due; then active by a newer invoice, with the old one open.
     expect(await rig.post(updated(of.sub, 1))).toBe(200);
-    expect(asked.invoices).not.toHaveBeenCalled();
+    expect(await clockOf(tenantId)).toEqual(since);
     says(of.sub, 'active');
     expect(await rig.post(updated(of.sub, 2))).toBe(200);
     expect(await clockOf(tenantId)).toEqual(since);
-    const oneOff = await invoice({ tenantId, ...of }, {}, null);
+    const another = await invoice({ tenantId, ...of });
     Object.assign(invoiceAt(owed), { status: 'void' });
     expect(await rig.post(updated(of.sub, 3))).toBe(200);
     expect(await clockOf(tenantId)).toEqual(since);
-    Object.assign(invoiceAt(oneOff), { status: 'void' });
+    Object.assign(invoiceAt(another), { status: 'void' });
     expect(await rig.post(updated(of.sub, 4))).toBe(200);
     expect(await clockOf(tenantId)).toBeNull();
   });
@@ -399,7 +406,7 @@ describe('the subscription changes while the clock runs', () => {
     const asked = reads();
     expect(await rig.post(updated(made.sub, 1))).toBe(200);
     expect(asked.invoices).not.toHaveBeenCalled();
-    const id = await invoice(made, {}, null);
+    const id = await invoice(made);
     expect(await rig.post(eventOf(id, 'payment_failed', -5))).toBe(200);
     expect(await clockOf(made.tenantId)).not.toBeNull();
   });
@@ -418,15 +425,16 @@ describe('the subscription has ended', () => {
     expect(await clockOf(tenantId)).toBeNull();
   });
 
-  it('and the workspace bought another: the old debt does not hold up a payment of the new one', async () => {
+  it('and the workspace bought another: from the attach on the old debt does not hold the clock', async () => {
     const { tenantId, owed, ...of } = await overdue();
     for (const event of await rig.hold(() => rig.mock.cancel(of.sub))) {
       expect(await rig.post(event)).toBe(200);
     }
+    expect(await clockOf(tenantId)).not.toBeNull();
     const session = await workspaceSession(rig, { tenantId, email: of.email }, of.customer);
     await paySession(rig, session);
     expect(await rig.post(await sessionEvent(rig, session))).toBe(200);
-    expect(await clockOf(tenantId)).not.toBeNull();
+    expect(await clockOf(tenantId)).toBeNull();
     const sub = sessionAt(rig, session).subscription as string;
     expect(await rig.post(pay(await invoice({ tenantId, ...of }, {}, sub), 30))).toBe(200);
     expect(await clockOf(tenantId)).toBeNull();
@@ -626,19 +634,27 @@ describe('the first payment of a new subscription is declined', () => {
     expect(await clockOf(tenantId)).toBeNull();
   });
 
-  it('nor when its row says that it never began', async () => {
-    const { tenantId, next, first } = await returning();
+  it('told by its own event it gets no row; nor does a clock start for one with a row of an older build', async () => {
+    const { tenantId, sub, next, first } = await returning();
     expect(await rig.post(told(next))).toBe(200);
-    const rows = (await everythingOf(tenantId)).subscriptions as Record<string, unknown>[];
-    expect(rows).toContainEqual(
-      expect.objectContaining({ stripe_subscription_id: next, status: 'incomplete' }),
-    );
+    const rowsOf = async () =>
+      ((await everythingOf(tenantId)).subscriptions as Record<string, unknown>[]).map((r) => [
+        r.stripe_subscription_id,
+        r.status,
+      ]);
+    expect(await rowsOf()).toEqual([[sub, 'canceled']]);
+    const { token } = await platformApi().billing_event_state('', next, new Date());
+    const fields = subscriptionFields(subscriptionAt(rig, next));
+    const row = subscriptionRow(tenantId, 'standard', fields);
+    const how = { planKey: null, token, asOf: null, beside: false };
+    expect(await platformApi().billing_subscription_save(row, how)).toBe('saved');
+    expect(await rowsOf()).toContainEqual([next, 'incomplete']);
     expect(await rig.post(eventOf(first, 'payment_failed', 2))).toBe(200);
     expect(await clockOf(tenantId)).toBeNull();
   });
 
   it('a later payment of it, or the first one of a subscription in use, still starts the clock', async () => {
-    const later = await returning();
+    const later = await returning('past_due');
     const renewal = await invoice(later, { billing_reason: 'subscription_cycle' }, later.next);
     expect(await rig.post(eventOf(renewal, 'payment_failed', 1))).toBe(200);
     expect(await clockOf(later.tenantId)).not.toBeNull();
@@ -704,18 +720,14 @@ describe('the reads at Stripe', () => {
     expect(await clockOf(made.tenantId)).toBeNull();
   });
 
-  it('three while it runs, each bounded: the subscription or the customer, open and written off', async () => {
+  it('three while it runs, each bounded: the subscription, its open and its written-off invoices; none for a one-off', async () => {
     const { tenantId, owed, ...of } = await overdue();
     const oneOff = await invoice({ tenantId, ...of }, {}, null);
     const asked = reads();
     const lists = (whose: object) =>
       ['open', 'uncollectible'].map((status) => [{ ...whose, status, limit: 100 }, EVENT_READ]);
     expect(await rig.post(pay(oneOff, -30))).toBe(200);
-    expect(asked.retrieve).not.toHaveBeenCalled();
-    expect(asked.list.mock.calls).toEqual([[{ customer: of.customer, limit: 100 }, EVENT_READ]]);
-    expect(asked.invoices.mock.calls).toEqual(lists({ customer: of.customer }));
-    asked.list.mockClear();
-    asked.invoices.mockClear();
+    for (const read of Object.values(asked)) expect(read).not.toHaveBeenCalled();
     expect(await rig.post(pay(owed, -20))).toBe(200);
     expect(asked.retrieve.mock.calls).toEqual([[of.sub, {}, EVENT_READ]]);
     expect(asked.list).not.toHaveBeenCalled();

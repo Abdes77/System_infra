@@ -5,7 +5,9 @@
 // that plan's features on the next request of the same app (its cached tenant state is dropped).
 // A lookup key no plan has leaves the plan as it is. The plugin's plan list is `plans_public`,
 // kept five minutes. The time across processes (a 30 s cache) is plan-follows.slow.test.ts.
+
 import type { PlatformApi, PublicPlan } from '@erp/db';
+import { closeConnections } from '@erp/db/testing';
 import type Stripe from 'stripe';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
@@ -28,6 +30,13 @@ import {
   testPlan,
   trialTenant,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let rig: BillingRig;
 let paid: PaidTenant;

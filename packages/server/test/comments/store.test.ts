@@ -6,8 +6,9 @@
 // tenant with their record store from `accessFor`; `people` is given by the test.
 import { ForbiddenError, getTenantDb, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
 import { NotFoundError } from '@erp/records';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { defineActivityKind } from '../../src/activity/log.ts';
 import {
   COMMENT_BODY_MAX,
@@ -33,6 +34,17 @@ import {
   peopleOf,
   rowsOf,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const NOTED = defineActivityKind({
   key: 'storetest.noted',

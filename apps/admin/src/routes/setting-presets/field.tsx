@@ -1,7 +1,7 @@
 // The shared setting field with the staff catalog's texts, and a value shown by it that cannot be
 // changed.
-import { minorToMajor } from '@erp/blocks';
 import { useTranslation } from '@erp/i18n';
+import { currencyDigits } from '@erp/money';
 import { Label } from '@erp/ui';
 import {
   draftOf,
@@ -12,10 +12,6 @@ import {
   type SettingFieldTexts,
 } from '@erp/ui/setting-field';
 import { type Declaration, sameValue } from './queries';
-
-/** Digits of a currency's minor unit, from the table the blocks use (never `Intl`). */
-export const currencyDigits = (currency: string): number =>
-  (minorToMajor(0, currency).split('.')[1] ?? '').length;
 
 export const fieldOf = (declaration: Declaration) =>
   declaration.field as unknown as SettingFieldDescription;

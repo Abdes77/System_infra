@@ -11,9 +11,9 @@
 // three daily send limits; a suppressed address gets nothing.
 import { commitChange, platformApi, registerPreCommitCheck } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import type { JobResult } from '@erp/jobs';
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { platformFrom } from '../../../src/adapters/email.ts';
 import { addressHash } from '../../../src/email/hash.ts';
 import {
@@ -50,6 +50,13 @@ import {
 } from '../support.ts';
 import { customerMail, IMAP_HOST, MAIL_PASSWORD, SMTP_HOST } from './fixtures.ts';
 import { createFakeMailTransport, type FakeMailTransport } from './mail-server.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const SQUAT_HOST = 'imap.squatter.example.test';
 const actor = { userId: null, staffId: null, requestId: 'inbox-ownership-test' };

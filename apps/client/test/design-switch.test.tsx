@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { act, createElement, useState } from 'react';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { compileAppFirst } from './compile-app.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -138,6 +139,8 @@ async function mountApp() {
   };
   return { host, shell, counter, refetchBranding };
 }
+
+compileAppFirst();
 
 beforeEach(() => {
   vi.resetModules();

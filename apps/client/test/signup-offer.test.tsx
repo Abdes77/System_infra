@@ -18,7 +18,7 @@ const stub = vi.hoisted(() => ({
   verify: vi.fn(),
   status: vi.fn(),
   sendCode: vi.fn(),
-  verifyCode: vi.fn(),
+  signInWithCode: vi.fn(),
   emitAppEvent: vi.fn(),
   signOut: vi.fn(),
 }));
@@ -26,10 +26,14 @@ const stub = vi.hoisted(() => ({
 vi.mock('../src/api', () => ({
   api: { signup: { start: stub.start, verify: stub.verify, status: stub.status } },
   sendCode: stub.sendCode,
-  verifyCode: stub.verifyCode,
+  signInWithCode: stub.signInWithCode,
   emitAppEvent: stub.emitAppEvent,
   signOut: stub.signOut,
   errorCode: (error: unknown) => (error as { code?: string } | null)?.code,
+  needsSecondFactor: (error: unknown) => {
+    const { code, data } = (error ?? {}) as { code?: string; data?: { reason?: string } };
+    return code === 'SIGNIN_REQUIRED' && data?.reason === 'second-factor';
+  },
 }));
 const app = vi.hoisted(() => ({ env: 'production', redeemable: true }));
 vi.mock('../src/views/login', () => ({
@@ -39,11 +43,17 @@ vi.mock('../src/views/login', () => ({
 }));
 vi.mock('../src/views/root', () => ({ forgetFetched: () => {} }));
 vi.mock('../src/host', () => ({
+  isAppHost: () => true,
   redeemUrl: (url: string) => (app.redeemable ? url : null),
 }));
-vi.mock('@tanstack/react-router', () => ({
-  Link: ({ children }: { children: ReactNode }) => <a href="/signup">{children}</a>,
-}));
+const replace = vi.hoisted(() => vi.fn());
+vi.mock('@tanstack/react-router', () => {
+  const router = { history: { replace } };
+  return {
+    useRouter: () => router,
+    Link: ({ children }: { children: ReactNode }) => <a href="/signup">{children}</a>,
+  };
+});
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -88,6 +98,7 @@ beforeEach(() => {
   root = createRoot(host);
   window.sessionStorage.clear();
   for (const fn of Object.values(stub)) fn.mockReset();
+  replace.mockReset();
   verified = vi.fn();
   assign = vi.fn();
   vi.spyOn(window.location, 'assign').mockImplementation(assign as never);
@@ -170,9 +181,9 @@ async function click(name: string) {
 /** Signs in on the page itself, as the user `id`. */
 const signIn = async (id: string) => {
   stub.sendCode.mockResolvedValue(true);
-  stub.verifyCode.mockImplementation(async () => {
+  stub.signInWithCode.mockImplementation(async () => {
     session.mockResolvedValue(signedInAs(id));
-    return true;
+    return 'session';
   });
   await type('email', 'a@b.test');
   await click(i18n.t('auth:sendCode'));
@@ -767,9 +778,9 @@ describe('the values of the link', () => {
   it('are kept through sign-in', async () => {
     session.mockResolvedValue({ ok: false, status: 401 });
     stub.sendCode.mockResolvedValue(true);
-    stub.verifyCode.mockImplementation(async () => {
+    stub.signInWithCode.mockImplementation(async () => {
       session.mockResolvedValue(signedInAs('u-new'));
-      return true;
+      return 'session';
     });
     stub.start.mockResolvedValue(withCard);
     await open(asked);
@@ -1595,16 +1606,18 @@ describe('states of /signup', () => {
     await byKeyboard(button(i18n.t('auth:sendCode')));
     expect(alerts()).toEqual([]);
     expect(document.activeElement).toBe(input('code'));
-    stub.verifyCode.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(false);
+    stub.signInWithCode
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce('refused');
     await type('code', '123456');
     await byKeyboard(button(tx('verify')));
     expect(alerts()).toEqual([tx('generic')]);
     await byKeyboard(button(tx('verify')));
     expect(alerts()).toEqual([tx('codeRefused')]);
     expect(document.activeElement).toBe(input('code'));
-    stub.verifyCode.mockImplementation(async () => {
+    stub.signInWithCode.mockImplementation(async () => {
       session.mockResolvedValue(signedInAs('u-a'));
-      return true;
+      return 'session';
     });
     await byKeyboard(button(tx('verify')));
     expect(document.activeElement).toBe(input('workspace-name'));
@@ -1615,6 +1628,65 @@ describe('states of /signup', () => {
     await open();
     expect(host.querySelector('#email')).not.toBeNull();
     expect(host.querySelector('#workspace-name')).toBeNull();
+  });
+
+  describe('with a second factor', () => {
+    const pending = {
+      ok: false,
+      status: 403,
+      json: async () => ({
+        json: { code: 'SIGNIN_REQUIRED', data: { reason: 'second-factor' } },
+        user: { id: 'u-a' },
+      }),
+    };
+    const signInTo = async (result: string) => {
+      stub.sendCode.mockResolvedValue(true);
+      stub.signInWithCode.mockResolvedValue(result);
+      await type('email', 'a@b.test');
+      await click(i18n.t('auth:sendCode'));
+      await type('code', '123456');
+      await click(tx('verify'));
+    };
+    const back = (next: string) => `/login/second-factor?next=${encodeURIComponent(next)}`;
+
+    it('a challenge leads to its page, which comes back with what the address names', async () => {
+      session.mockResolvedValue({ ok: false, status: 401 });
+      await open({ offer: 'sp 1', plan: 'pro', seats: 4 }, true);
+      await signInTo('challenge');
+      expect(replace.mock.calls).toEqual([
+        [back('/signup?offer=sp+1&plan=pro&seats=4&cancelled=1'), { secondFactor: 'challenge' }],
+      ]);
+      expect(host.querySelector('#workspace-name')).toBeNull();
+    });
+
+    it('a session without it goes there at once, before and after the sign-in here', async () => {
+      session.mockResolvedValue(pending);
+      await open();
+      expect(replace.mock.calls).toEqual([[back('/signup')]]);
+      replace.mockReset();
+      session.mockResolvedValue({ ok: false, status: 401 });
+      await reopen();
+      session.mockResolvedValue(pending);
+      await signInTo('session');
+      expect(replace.mock.calls).toEqual([[back('/signup')]]);
+      expect(host.querySelector('#workspace-name')).toBeNull();
+    });
+
+    it('/signup/done goes there too, and comes back to the same signup', async () => {
+      stub.status.mockRejectedValue(
+        Object.assign(new Error('no'), {
+          code: 'SIGNIN_REQUIRED',
+          data: { reason: 'second-factor' },
+        }),
+      );
+      await render(<SignupDonePage signupId="s 1" />);
+      expect(replace.mock.calls).toEqual([[back('/signup/done?signupId=s%201')]]);
+      replace.mockReset();
+      await signInTo('challenge');
+      expect(replace.mock.calls).toEqual([
+        [back('/signup/done?signupId=s%201'), { secondFactor: 'challenge' }],
+      ]);
+    });
   });
 
   it('a page older than the server accepts asks for the refresh', async () => {
