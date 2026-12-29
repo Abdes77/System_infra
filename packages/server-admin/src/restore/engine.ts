@@ -41,7 +41,10 @@ import {
   TENANT_TABLES,
   type TenantDb,
   TenantMovingError,
+  TenantReachOffError,
   type TenantTableInfo,
+  tenantReach,
+  withTickReach,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { rebuildPointers } from '@erp/jobs';
@@ -51,7 +54,7 @@ import { lifecycleOperationGuard, removalBegunSql } from '../lifecycle/operation
 import { lockTenant } from '../tenant-lock.ts';
 import { authPhase, noOwnerAfter } from './access.ts';
 import { COUNT_PAGE_KEYS, countingPhase } from './count.ts';
-import { type DeletedChoice, deletedChoice, dropDeletedIndex } from './deleted.ts';
+import { type DeletedChoice, deletedChoice } from './deleted.ts';
 import { failureCode, REFUSAL_CODE, RestoreError, RestoreRefusal } from './errors.ts';
 // Registers the replay hook `intake.stop`: every way into a restore passes this file.
 import './intake.ts';
@@ -273,11 +276,19 @@ export function reportTotals(report: JsonObject): JsonObject {
 /** Thrown inside a change whose entry is already there (a resumed end): nothing is written. */
 class AlreadyWritten extends Error {}
 
+/** Opens a tenant's database for one entry of its log. */
+type OpenTenant = (tenantId: string) => TenantDb;
+/** A run at work (`advanceRun`, `failRun`): by the reach of the database. */
+const byReach: OpenTenant = (tenantId) => getTenantDb(tenantId);
+/** A staff request (`requestRun`, `cancelRun`): as `erp_admin`, until T12HS09 takes it to the run. */
+const asRequest: OpenTenant = (tenantId) => getTenantDb(tenantId, 'admin');
+
 /**
- * One entry of the tenant's audit log about the run (and its event of the same topic), with the
- * admin role and a staff member as actor; written once per run and action.
+ * One entry of the tenant's audit log about the run (and its event of the same topic), with a staff
+ * member as actor, on the database `open` gives; written once per run and action.
  */
 async function tenantEntry(
+  open: OpenTenant,
   run: Pick<RestoreRun, 'id' | 'tenantId'>,
   action: string,
   detail: JsonObject,
@@ -285,7 +296,7 @@ async function tenantEntry(
   more: readonly OutboxEvent[] = [],
 ): Promise<void> {
   try {
-    await commitChange(getTenantDb(run.tenantId, 'admin'), {
+    await commitChange(open(run.tenantId), {
       actor,
       action,
       object: { kind: RUN_OBJECT, id: run.id },
@@ -534,6 +545,7 @@ export async function requestRun(
   const more = typeof opts.events === 'function' ? opts.events(runId) : (opts.events ?? []);
   try {
     await tenantEntry(
+      asRequest,
       { id: runId, tenantId: tenant.id },
       'tenant.restore.requested',
       detail,
@@ -562,9 +574,14 @@ export async function requestRun(
     // error the request answers with.
     if (ended) {
       const run = runOf(ended);
-      await tenantEntry(run, 'tenant.restore.failed', { runId, code }, requesterOf(run)).catch(
-        () => {},
+      const failed = tenantEntry(
+        asRequest,
+        run,
+        'tenant.restore.failed',
+        { runId, code },
+        requesterOf(run),
       );
+      await failed.catch(() => {});
       await finishedRow(run, newId(), 'failed', code).catch(() => {});
     }
     throw error;
@@ -625,7 +642,7 @@ const snapshotPhase: RestorePhase = async (ctx) => {
 };
 
 const checkingPhase: RestorePhase = async (ctx) => {
-  const live = getTenantDb(ctx.run.tenantId, 'admin');
+  const live = getTenantDb(ctx.run.tenantId);
   const refusals = await checkRestoreGuards(
     {
       runId: ctx.run.id,
@@ -665,8 +682,14 @@ const finishingPhase: RestorePhase = async (ctx) => {
     // The queue is rebuilt from the outbox for this tenant (design 2.6): pointers of the events
     // still pending, the tenant's and the staff jobs'. Repeatable: a pointer written twice is
     // harmless.
-    await rebuildPointers({ tenantId: run.tenantId, role: 'client' });
-    await rebuildPointers({ tenantId: run.tenantId, role: 'admin', topics: 'staff' });
+    for (const topics of ['tenant', 'staff'] as const) {
+      await rebuildPointers({
+        tenantId: run.tenantId,
+        role: 'admin',
+        tenantRole: 'reach',
+        topics,
+      });
+    }
     await ctx.saveCursor({ ...run.phaseCursor, pointers: true });
     if (ctx.outOfTime()) return { again: true };
   }
@@ -686,9 +709,9 @@ const finishingPhase: RestorePhase = async (ctx) => {
   }
   // The swap deleted the run's pages; a stage left by a stop is cleared all the same.
   if (!run.dryRun) await restoreStageClear(run.tenantId, run.id);
-  if (Number(run.report.keptDeleted) > 0) await dropDeletedIndex(run);
   if (run.dryRun) {
     await tenantEntry(
+      byReach,
       run,
       'tenant.restore.previewed',
       { runId: run.id, totals: reportTotals(run.report) },
@@ -923,7 +946,7 @@ class Worker {
     // stage.
     await this.closeSnapshot().catch(() => {});
     await restoreStageClear(r.tenantId, r.id).catch(() => {});
-    await tenantEntry(r, 'tenant.restore.failed', { runId: r.id, code }, requesterOf(r));
+    await tenantEntry(byReach, r, 'tenant.restore.failed', { runId: r.id, code }, requesterOf(r));
     await finishedRow(r, String(r.phaseCursor.staffAuditId), 'failed', code);
     const from = r.state;
     r.state = 'failed';
@@ -954,8 +977,18 @@ class Worker {
   }
 }
 
-/** Claims an open run's lease for `opts.leaseOwner`: the row, or null when it is ended or held. */
+/**
+ * Claims an open run's lease for `opts.leaseOwner`: the row, or null when it is ended or held. A run
+ * of a database this process does not reach is not claimed: a `TenantReachOffError`, which the runner
+ * of the staff job answers by queueing it again, no attempt used.
+ */
 async function claimRun(runId: string, opts: AdvanceOptions): Promise<Row | null> {
+  const open = await loadRestoreRun(runId);
+  const tenant = open && !TERMINAL.has(open.state) ? await tenantOf(open.tenantId) : null;
+  if (tenant) {
+    const { role, why } = await tenantReach(tenant.databaseId);
+    if (role === 'off') throw new TenantReachOffError(tenant.databaseId, why ?? 'missing');
+  }
   const leaseNow = opts.now ? opts.now().toISOString() : null;
   const [row] = await platform().query(
     `update platform.tenant_restore_runs
@@ -974,9 +1007,20 @@ async function claimRun(runId: string, opts: AdvanceOptions): Promise<Row | null
  * Claims the run's lease and moves it through its phases until it ends or the budget is spent
  * (at least one step). Another owner's live lease: nothing is done. Answers the run's state and
  * whether it has ended. Throws a `RestoreRefusal` (a code) only when a run past its swap stops,
- * which the engine does not end on its own.
+ * which the engine does not end on its own, and a `TenantReachOffError` when this process does not
+ * reach the tenant's database: the run then stays as it is, for a host that does.
+ *
+ * It opens the tenant by the reach of its database, whoever calls: the staff job (whose worker has set
+ * the scope already) or the command `pnpm tenant:restore`.
  */
-export async function advanceRun(
+export function advanceRun(
+  runId: string,
+  opts: AdvanceOptions,
+): Promise<{ state: RestoreRunState; done: boolean }> {
+  return withTickReach(() => advance(runId, opts));
+}
+
+async function advance(
   runId: string,
   opts: AdvanceOptions,
 ): Promise<{ state: RestoreRunState; done: boolean }> {
@@ -1016,7 +1060,8 @@ export async function advanceRun(
         if (!phase) throw new RestoreRefusal('phase_unavailable');
         result = await phase(ctx);
       } catch (error) {
-        if (error instanceof LeaseLost) throw error;
+        // Not reached any more: nothing of the opening ran, and the run goes on where it is reached.
+        if (error instanceof LeaseLost || error instanceof TenantReachOffError) throw error;
         if (!failable(error)) {
           throw error instanceof RestoreRefusal ? error : new RestoreRefusal(failureCode(error));
         }
@@ -1052,7 +1097,8 @@ export async function advanceRun(
     if (error instanceof LeaseLost) return worker.lost();
     // A stop the engine does not decide on: the lease ends, the caller gets a code only.
     await worker.release().catch(() => {});
-    throw error instanceof RestoreRefusal ? error : new RestoreRefusal(failureCode(error));
+    if (error instanceof RestoreRefusal || error instanceof TenantReachOffError) throw error;
+    throw new RestoreRefusal(failureCode(error));
   }
   return { state: worker.run.state, done: TERMINAL.has(worker.run.state) };
 }
@@ -1065,9 +1111,18 @@ export async function advanceRun(
  * failure would (snapshot closed, stage cleared, the tenant's and the staff log's rows). Only a
  * run that has changed nothing live is ended: a dry run, or a real run before its swap or waiting
  * in `needs_command` (its swap rolled back). A run past its swap, an ended run and one another
- * owner's live lease holds are left as they are; answers the run's state.
+ * owner's live lease holds are left as they are; answers the run's state. It opens the tenant as
+ * `advanceRun` does.
  */
-export async function failRun(
+export function failRun(
+  runId: string,
+  code: string,
+  opts: AdvanceOptions,
+): Promise<{ state: RestoreRunState; done: boolean }> {
+  return withTickReach(() => endFailed(runId, code, opts));
+}
+
+async function endFailed(
   runId: string,
   code: string,
   opts: AdvanceOptions,
@@ -1134,6 +1189,7 @@ async function finishCancel(run: RestoreRun, source: RestoreSource): Promise<voi
   await restoreStageClear(run.tenantId, run.id).catch(() => {});
   const c = run.phaseCursor;
   await tenantEntry(
+    asRequest,
     run,
     'tenant.restore.cancelled',
     { runId: run.id, code: 'cancelled' },

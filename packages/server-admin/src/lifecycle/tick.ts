@@ -29,11 +29,19 @@
 // the tick that ends it keeps its lease until the cleanup ran, and `cancelOperation` keeps (or
 // sets) one on a running operation. When nobody saw the end (a cancel between two slices, a
 // holder that died), step 0 claims it once that lease ended, runs the cleanup and clears it.
-import { authDb, type SqlRunner } from '@erp/db';
+//
+// The runners and the parts open tenant databases by the reach of each one (T12H; `withTickReach`, set
+// at the entry, `runLifecycleTick` or `runOperationInline`): they name no role. An operation whose
+// database this process does not reach is not claimed, so it loses no attempt and never stands before
+// the others; one whose database stops being reached after the claim gets its attempt back and its lease
+// is released, whatever step it was at. `unreached` of the summary names the databases left out. The
+// owed cleanup of step 0 opens no tenant database, so it runs for them too.
+import { authDb, type SqlRunner, TenantReachOffError, withTickReach } from '@erp/db';
 import { reportableError, throttledReport } from '@erp/jobs';
 import { reportError } from '@erp/server';
 import { claimSlot } from '../fleet/cursors.ts';
 import { fleetErrorCode } from '../fleet/tick.ts';
+import { type ReachOf, unreachedIn, unreachedOf } from '../fleet/unreached.ts';
 import { LIFECYCLE_HOURLY, LIFECYCLE_PER_TICK, LIFECYCLE_RUNNERS } from './index.ts';
 import {
   type ClaimedOperation,
@@ -88,6 +96,8 @@ export interface LifecycleSeams {
    * caller in code can give it, never the environment: it decides when a tenant is deleted.
    */
   databaseNow?: () => Promise<Date>;
+  /** As which role this process opens a tenant database; default `tenantReach`. */
+  reachOf?: ReachOf;
 }
 
 export interface LifecycleTickOptions {
@@ -99,7 +109,10 @@ export interface LifecycleTickOptions {
   seams?: LifecycleSeams;
 }
 
-/** How a slice of an operation ended for this holder. */
+/**
+ * How a slice of an operation ended for this holder; `unreached`: its database stopped being reached,
+ * and the operation waits for a host that reaches it, no attempt used.
+ */
 export type SliceOutcome =
   | 'more'
   | 'waiting'
@@ -108,6 +121,7 @@ export type SliceOutcome =
   | 'cancelled'
   | 'lease_lost'
   | 'retry'
+  | 'unreached'
   | 'stopped';
 
 export interface LifecycleTickSummary {
@@ -122,6 +136,8 @@ export interface LifecycleTickSummary {
   elapsedMs: number;
   /** Errors counted by code (never a message or a tenant value). */
   errors: Record<string, number>;
+  /** The ids of the tenant databases left out: this process does not reach them. Absent: none. */
+  unreached?: string[];
 }
 
 const STOPPED = { ran: false, units: 0, detail: { stopped: 'budget' } } as const;
@@ -141,6 +157,9 @@ interface Run {
   errors: Record<string, number>;
   /** The checkpoints kept by the slices of this run. */
   kept: { checkpoints: number };
+  reachOf: ReachOf | undefined;
+  /** The tenant databases left out. */
+  unreached: Set<string>;
 }
 
 function startRun(
@@ -163,6 +182,8 @@ function startRun(
     tenantIds: seams.tenantIds ? [...seams.tenantIds] : null,
     errors: {},
     kept: { checkpoints: 0 },
+    reachOf: seams.reachOf,
+    unreached: new Set(),
   };
 }
 
@@ -185,8 +206,9 @@ const leaseFrom = (t: Date): string => new Date(t.getTime() + LIFECYCLE_LEASE_MS
  * Claims one due operation in one statement (design 2.9): of the kinds with a runner, of the
  * seam's tenants, `queued` with `not_before` passed or `running` with no lease or an ended one,
  * never a waiting automatic deletion its switch holds (`switchedOffSql`), the oldest checkpoint
- * (else creation) first; `onlyId` claims that one only. The row lock of
- * `for update skip locked` and the repeated condition decide between two claimers.
+ * (else creation) first; `onlyId` claims that one only. None whose tenant lives in a database this
+ * process does not reach: only the databases with an operation to claim are asked, right before. The
+ * row lock of `for update skip locked` and the repeated condition decide between two claimers.
  */
 async function claimOperation(run: Run, onlyId: string | null): Promise<ClaimedOperation | null> {
   const kinds = Object.keys(run.runners).filter(
@@ -196,22 +218,37 @@ async function claimOperation(run: Run, onlyId: string | null): Promise<ClaimedO
   const now = run.at();
   const due = `((o.state = 'queued' and o.not_before <= $1::timestamptz and not ${switchedOffSql('o')})
       or (o.state = 'running' and (o.lease_until is null or o.lease_until < $1::timestamptz)))`;
+  const wanted = `o.kind = any($2::text[])
+                 and ($3::uuid[] is null or o.tenant_id = any($3::uuid[]))
+                 and ($4::uuid is null or o.id = $4::uuid)
+                 and ${due}`;
+  const databases = await run.db.query<{ id: string }>(
+    `select distinct lower(t.database_id) as id
+       from platform.tenant_operations o join platform.tenants t on t.id = o.tenant_id
+      where ${wanted}`,
+    [now.toISOString(), kinds, run.tenantIds, onlyId],
+  );
+  const off = await unreachedOf(
+    databases.map((d) => d.id),
+    run.reachOf,
+  );
+  for (const databaseId of off) run.unreached.add(databaseId);
   const rows = await run.db.query<OperationRow>(
     `update platform.tenant_operations o
-        set state = 'running', lease_until = $2::timestamptz, attempts = attempts + 1,
+        set state = 'running', lease_until = $5::timestamptz, attempts = attempts + 1,
             started_at = coalesce(started_at, $1::timestamptz)
       where o.id = (
               select o.id from platform.tenant_operations o
-               where o.kind = any($3::text[])
-                 and ($4::uuid[] is null or o.tenant_id = any($4::uuid[]))
-                 and ($5::uuid is null or o.id = $5::uuid)
-                 and ${due}
+               where ${wanted}
+                 and not exists (select 1 from platform.tenants t
+                                  where t.id = o.tenant_id
+                                    and lower(t.database_id) = any($6::text[]))
                order by coalesce(o.checkpoint_at, o.created_at), o.id
                limit 1
                for update skip locked)
         and ${due}
       returning ${OPERATION_COLUMNS}`,
-    [now.toISOString(), leaseFrom(now), kinds, run.tenantIds, onlyId],
+    [now.toISOString(), kinds, run.tenantIds, onlyId, leaseFrom(now), off],
   );
   const row = rows[0];
   return row ? claimedOf(row) : null;
@@ -369,6 +406,20 @@ async function runSlice(run: Run, claimed: ClaimedOperation): Promise<SliceOutco
         run.errors.lease_lost = (run.errors.lease_lost ?? 0) + 1;
         return 'lease_lost';
       }
+      if (error instanceof TenantReachOffError) {
+        run.unreached.add(error.databaseId);
+        // From its last checkpoint, by whoever reaches the database: the claim is no attempt.
+        const left = await fenced(
+          run,
+          held,
+          'lease_until = null, attempts = greatest(attempts - 1, 0)',
+          [],
+        );
+        if (left) return 'unreached';
+        const reason = await stopReason(run, held.id);
+        if (reason === 'cancelled') await cleanUp(run, runner, claimed);
+        return reason;
+      }
       countError(run, `operation.${claimed.kind}`, error);
       const code = fleetErrorCode(error);
       if (claimed.attempts >= LIFECYCLE_MAX_ATTEMPTS) {
@@ -420,9 +471,11 @@ async function runSlice(run: Run, claimed: ClaimedOperation): Promise<SliceOutco
 }
 
 /** One tick; see the top of this file. It never throws. */
-export async function runLifecycleTick(
-  options: LifecycleTickOptions,
-): Promise<LifecycleTickSummary> {
+export function runLifecycleTick(options: LifecycleTickOptions): Promise<LifecycleTickSummary> {
+  return withTickReach(() => lifecycleTick(options));
+}
+
+async function lifecycleTick(options: LifecycleTickOptions): Promise<LifecycleTickSummary> {
   const run = startRun(options.budgetMs, options);
   const seams = options.seams ?? {};
   const summary: LifecycleTickSummary = {
@@ -441,6 +494,7 @@ export async function runLifecycleTick(
     cursorPrefix: seams.cursorPrefix ?? 'lifecycle',
     ...(seams.tenantIds ? { tenantIds: seams.tenantIds } : {}),
     ...(seams.databaseIds ? { databaseIds: seams.databaseIds } : {}),
+    leftOut: (databaseId) => run.unreached.add(databaseId),
   };
 
   // 0. the owed cleanup of one ended operation
@@ -501,7 +555,7 @@ export async function runLifecycleTick(
   }
 
   summary.elapsedMs = run.elapsed();
-  return summary;
+  return { ...summary, ...unreachedIn(run.unreached) };
 }
 
 async function runPart(
@@ -522,12 +576,21 @@ async function runPart(
  * ends or the budget is spent (a slice that answers `more` releases its lease, so it is claimed
  * again for the next slice; one that kept no checkpoint found no room for a unit, so the rest is
  * the tick's). Answers its state then; null for an unknown id. It never throws for
- * a slice's error (counted like the tick's); a failed read of the row does throw.
+ * a slice's error (counted like the tick's); a failed read of the row does throw. An operation whose
+ * database is not reached from here stays as it is.
  */
-export async function runOperationInline(
+export function runOperationInline(
   operationId: string,
   budgetMs: number,
   options: Omit<LifecycleTickOptions, 'budgetMs'> = {},
+): Promise<OperationState | null> {
+  return withTickReach(() => operationInline(operationId, budgetMs, options));
+}
+
+async function operationInline(
+  operationId: string,
+  budgetMs: number,
+  options: Omit<LifecycleTickOptions, 'budgetMs'>,
 ): Promise<OperationState | null> {
   const run = startRun(budgetMs, options);
   while (run.left() >= LIFECYCLE_STOP_MARGIN_MS) {

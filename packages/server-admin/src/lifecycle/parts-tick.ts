@@ -2,13 +2,13 @@
 // T11AS08; docs/DECISIONS.md "T11A (orchestrator, rescue of T11AS02)"). Parts are made and old
 // outbox days dropped only by the database owner (`pnpm db:migrate`, `pnpm db:parts`); the route
 // only watches them. After its drain, once per hour per id of `platform.databases` (job cursor
-// `lifecycle.parts:<id>` holding the UTC hour), it reads `datedPartsStatus` as `erp_admin` (read
-// only: no DDL, no definer function of its own), writes one log line `lifecycle.parts` (the
-// database id, the ends, the estimates, the warnings; no tenant data) and reports each warning
+// `lifecycle.parts:<id>` holding the UTC hour), it reads `datedPartsStatus` as the role the database is
+// reached by (T12H; read only: no DDL, no definer function of its own), writes one log line
+// `lifecycle.parts` (the database id, the ends, the estimates, the warnings; no tenant data) and reports each warning
 // through `throttledReport` with the command to run. An error of one database is reported the
-// same way and its cursor is set anyway (retried next hour); an id without a configured admin
-// connection is skipped with a log line. When the registry cannot be read, only the databases of the
-// environment are looked at: any other id is skipped with that reason and keeps its cursor, so the
+// same way and its cursor is set anyway (retried next hour); an id that is not in service, or that
+// this process does not reach, is skipped with a log line. When the registry cannot be read, only the
+// databases of the environment are looked at: any other id is skipped with that reason and keeps its cursor, so the
 // next call looks at it again. It stops when the route's time is spent; the next call goes on.
 import {
   authDb,
@@ -18,8 +18,10 @@ import {
   datedPartsReport,
   datedPartsStatus,
   platformApi,
+  TenantReachOffError,
 } from '@erp/db';
 import { reportableError, throttledReport } from '@erp/jobs';
+import { unreachedIn } from '../fleet/unreached.ts';
 
 /** The command a warning names. */
 export const PARTS_COMMAND =
@@ -29,10 +31,10 @@ export const PARTS_COMMAND =
 export interface CronPartsSeams {
   /** The ids of `platform.databases`; default: read as `erp_admin`. */
   databaseIds?: () => Promise<readonly string[]>;
-  /** The tenant database ids with an admin connection; default: `datedPartsDatabaseIds()`. */
+  /** The tenant database ids in service; default: `datedPartsDatabaseIds()`. */
   configuredIds?: () => readonly string[] | Promise<readonly string[]>;
   /**
-   * The ids with an admin connection in the environment alone, taken when `configuredIds` fails
+   * The ids the environment alone names for the staff side, taken when `configuredIds` fails
    * (the registry cannot be read); default: `datedPartsDatabaseIds({ registry: false })`.
    */
   environmentIds?: () => readonly string[] | Promise<readonly string[]>;
@@ -51,12 +53,14 @@ export interface PartsTickOptions {
   requestId: string;
 }
 
-/** What one call did: databases read, skipped (no connection), failed; warnings found. */
+/** What one call did: databases read, skipped, failed; warnings found. */
 export interface PartsTickSummary {
   read: number;
   skipped: number;
   failed: number;
   warnings: number;
+  /** Of the skipped ones those this process does not reach, by id. Absent: none. */
+  unreached?: string[];
 }
 
 /** The UTC hour of `t`: `2026-12-18T10`. */
@@ -92,6 +96,7 @@ export async function partsTick(options: PartsTickOptions): Promise<PartsTickSum
   const now = seams.now ?? (() => new Date());
   const status = seams.status ?? ((id: string) => datedPartsStatus(id));
   const summary: PartsTickSummary = { read: 0, skipped: 0, failed: 0, warnings: 0 };
+  const unreached = new Set<string>();
   const report = (key: string, error: Error) =>
     throttledReport(
       (e, info) => Promise.resolve(options.report(e, info)).then(() => undefined),
@@ -177,12 +182,19 @@ export async function partsTick(options: PartsTickOptions): Promise<PartsTickSum
           );
         }
       } catch (error) {
-        summary.failed++;
-        console.error(`admin cron: lifecycle.parts failed on database ${databaseId}`);
-        report(
-          `admin-cron:parts:${databaseId}:error`,
-          reportableError(error, 'admin cron: lifecycle.parts failed'),
-        );
+        if (error instanceof TenantReachOffError) {
+          summary.skipped++;
+          unreached.add(databaseId);
+          const skipped = `not reached: ${error.why}`;
+          console.info(`lifecycle.parts ${JSON.stringify({ database: databaseId, skipped })}`);
+        } else {
+          summary.failed++;
+          console.error(`admin cron: lifecycle.parts failed on database ${databaseId}`);
+          report(
+            `admin-cron:parts:${databaseId}:error`,
+            reportableError(error, 'admin cron: lifecycle.parts failed'),
+          );
+        }
       }
     }
     // Set after a read, an error and a skip for want of a connection: the next look is in the next
@@ -197,5 +209,5 @@ export async function partsTick(options: PartsTickOptions): Promise<PartsTickSum
       );
     }
   }
-  return summary;
+  return { ...summary, ...unreachedIn(unreached) };
 }

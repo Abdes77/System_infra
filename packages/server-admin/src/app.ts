@@ -5,7 +5,8 @@
 //   2 health (the domain settings, the database role is safe)
 //   2a the platform's default design pack at /api/design/default, no session (the sign-in page)
 //   2b the scheduled call /api/internal/cron: opened by CRON_SECRET only, never by a session; it
-//      drains queue `staff` as `erp_admin` while no staff worker is alive (design 2.7), then,
+//      drains queue `staff` while no staff worker is alive (design 2.7; the platform as `erp_admin`,
+//      each tenant by the reach of its database, T12H, as the ticks after it do), then,
 //      within the drain's time, looks at the dated parts once per hour per database (part 11 4.1,
 //      lifecycle/parts-tick.ts) and measures the tenant databases once per hour
 //      (databases/capacity.ts; the drain leaves TICKS_RESERVE_MS for the two), then runs the fleet tick (part 11, 2.9) with what is left of the
@@ -173,8 +174,8 @@ export function rolloutCronBudgetMs(startedAt: number, now: number = Date.now())
 }
 
 /**
- * Whether a lifecycle tick ran a cleanup, claimed an operation, ran or skipped a part, or counted
- * an error.
+ * Whether a lifecycle tick ran a cleanup, claimed an operation, ran or skipped a part, counted an
+ * error or left a database out.
  */
 export function lifecycleDidWork(summary: LifecycleTickSummary): boolean {
   return (
@@ -183,7 +184,8 @@ export function lifecycleDidWork(summary: LifecycleTickSummary): boolean {
     summary.stoppedEarly ||
     Object.keys(summary.perTick).length > 0 ||
     Object.keys(summary.hourly).length > 0 ||
-    Object.keys(summary.errors).length > 0
+    Object.keys(summary.errors).length > 0 ||
+    summary.unreached !== undefined
   );
 }
 
@@ -410,7 +412,7 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
     }
     const clock = partsSeams.now ?? (() => new Date());
     const deadline = clock().getTime() + DRAIN_BUDGET_MS;
-    let drain: CronDrainSummary = { ran: false, jobs: 0, failed: 0 };
+    let drain: CronDrainSummary & { unreached?: string[] } = { ran: false, jobs: 0, failed: 0 };
     if (dispatchConfigured()) {
       try {
         registerStaffJobs();
@@ -418,11 +420,17 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
           ...deps.cronDrainSeams,
           budgetMs: DRAIN_BUDGET_MS - TICKS_RESERVE_MS,
           role: 'admin',
+          tenantRole: 'reach',
           kind: 'staff',
           queues: ['staff'],
           dispatch: false,
         });
-        drain = { ran: r.ran, jobs: r.jobs, failed: r.failed };
+        drain = {
+          ran: r.ran,
+          jobs: r.jobs,
+          failed: r.failed,
+          ...(r.unreached ? { unreached: r.unreached } : {}),
+        };
       } catch (error) {
         console.error('admin cron: drain failed', scrubError(error));
         throttledReport(

@@ -54,7 +54,7 @@ vi.mock('@erp/db', async (original) => {
   };
   return {
     ...real,
-    getTenantDb: (tenantId: string, role: string) => ({
+    getTenantDb: (tenantId: string, role = 'by its reach') => ({
       tenantId,
       async read<T>(fn: (t: typeof tx) => Promise<T>): Promise<T> {
         fakes.events.push(`read:start:${tenantId}:${role}`);
@@ -203,7 +203,7 @@ describe('the object store in the tenant export', () => {
     for (const e of fakes.events) {
       if (e.startsWith('read:start')) {
         expect(open, 'transactions do not nest').toBe(false);
-        expect(e).toBe(`read:start:${TENANT.toUpperCase()}:admin`);
+        expect(e).toBe(`read:start:${TENANT.toUpperCase()}:by its reach`);
         open = true;
         reads += 1;
       } else if (e === 'read:end') {

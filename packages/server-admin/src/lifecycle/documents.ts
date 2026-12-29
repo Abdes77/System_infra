@@ -214,7 +214,7 @@ async function readDocuments<T extends Record<string, unknown>>(
   columns: string,
   join = '',
 ): Promise<(T & { at: string; id: string })[]> {
-  return getTenantDb(tenantId, 'admin').read(async (tx) => {
+  return getTenantDb(tenantId).read(async (tx) => {
     // `to_jsonb` writes times in the session's zone: UTC, as every time is stored.
     await tx.query(`select set_config('TimeZone', 'UTC', true)`);
     return tx.query<T & { at: string; id: string }>(
@@ -247,7 +247,7 @@ async function readDocuments<T extends Record<string, unknown>>(
  * (the database, a template version that is gone) throws like the rest of the phase.
  */
 async function headOf(tenantId: string, source: DocumentSource): Promise<Uint8Array> {
-  const db = getTenantDb(tenantId, 'admin');
+  const db = getTenantDb(tenantId);
   const [row] = await db.read(async (tx) => {
     await tx.query(`select set_config('TimeZone', 'UTC', true)`);
     return tx.query<{ entities: string }>(

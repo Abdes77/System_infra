@@ -30,7 +30,7 @@ export interface RestoreGuardContext {
   dryRun: boolean;
   /** The tenant's database id (`main`, ...). */
   databaseId: string;
-  /** The tenant's live data (`getTenantDb(tenantId, 'admin')`). */
+  /** The tenant's live data (`getTenantDb(tenantId)`). */
   live: TenantDb;
   /** The live platform database, admin role. */
   livePlatform: SqlRunner;

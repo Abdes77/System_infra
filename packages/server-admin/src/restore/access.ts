@@ -63,7 +63,7 @@ const sorted = (values: Iterable<string>): string[] => [...new Set(values)].sort
 /** The users every registered provider names for the tenant (lower case). */
 async function excludedUsers(ctx: PhaseContext): Promise<Set<string>> {
   const out = new Set<string>();
-  const live = getTenantDb(ctx.run.tenantId, 'admin');
+  const live = getTenantDb(ctx.run.tenantId);
   for (const provider of restoreExcludedUsersProviders()) {
     const ids = await provider({ runId: ctx.run.id, tenantId: ctx.run.tenantId, live });
     for (const id of ids) {

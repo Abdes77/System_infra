@@ -27,6 +27,7 @@ import { scrubError, sendEmail } from '@erp/server/adapters';
 import { platformNoticeMessage, plausibleAddress } from '@erp/server/emails';
 import { staffFallbackBaseUrl } from '../auth/instance.ts';
 import { alertEmailText, alertText } from './text.ts';
+import type { LeftOut } from './unreached.ts';
 
 export type AlertSeverity = 'info' | 'warning' | 'critical';
 export type AlertSubjectKind = 'platform' | 'database' | 'tenant' | 'rollout' | 'operation';
@@ -58,6 +59,8 @@ export interface AlertRuleContext {
   /** Only these rollouts (rules of subject kind `rollout`, T11ES02a). */
   rolloutIds?: readonly string[];
   queueOf?: (databaseId: string) => Promise<Queue>;
+  /** Told each tenant database a rule left out because this process does not reach it. */
+  leftOut?: LeftOut;
 }
 
 export interface AlertRule {
@@ -104,6 +107,8 @@ export interface EvaluateRulesOptions {
   includePlatform?: boolean;
   /** Passed on to the rules (`AlertRuleContext.queueOf`). */
   queueOf?: (databaseId: string) => Promise<Queue>;
+  /** Passed on to the rules (`AlertRuleContext.leftOut`). */
+  leftOut?: LeftOut;
   deps?: AlertDeps;
 }
 
@@ -710,6 +715,7 @@ export async function evaluateRules(opts: EvaluateRulesOptions): Promise<Evaluat
     ...(opts.workerIds !== undefined ? { workerIds: opts.workerIds } : {}),
     ...(opts.rolloutIds !== undefined ? { rolloutIds: opts.rolloutIds } : {}),
     ...(opts.queueOf ? { queueOf: opts.queueOf } : {}),
+    ...(opts.leftOut ? { leftOut: opts.leftOut } : {}),
   };
   for (const rule of opts.rules) {
     const { runs, subjects } = scopeOf(rule, opts);

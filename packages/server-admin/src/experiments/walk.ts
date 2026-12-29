@@ -3,7 +3,7 @@
 // Which tenants have a test says the index on the platform side; what the tests are, only the tenant
 // itself. No statement names both. A page also says who has the feature, so that those are passed by
 // without a question each; whoever is visited is asked for again right before.
-import { authDb, platformApi } from '@erp/db';
+import { authDb, platformApi, TenantReachOffError } from '@erp/db';
 import { reportableError, throttledReport } from '@erp/jobs';
 import { reportError } from '@erp/server';
 import { FLEET_STOP_MARGIN_MS, fleetErrorCode, STOPPED_FOR_BUDGET } from '../fleet/budget.ts';
@@ -118,7 +118,8 @@ export interface Walk {
  * work: when the time ends the next tick goes on with the first tenant that was not done, and a
  * process that is killed leaves at most `SAVE_EVERY` visits to be made again, which does no harm. A
  * tenant that fails is reported and passed by until the next pass, and so are the others of a database
- * that does not answer: waiting for each would use up the budget of every step.
+ * that does not answer: waiting for each would use up the budget of every step. A database this process
+ * does not reach is asked once in a tick and named (`ctx.leftOut`); its tenants are passed by.
  *
  * What a page says of the feature only passes a tenant by; it never leads to a visit without the
  * answer of `tenant_runtime` right before. A walk of a day can wait and goes on at a later tick; a
@@ -137,6 +138,7 @@ export async function walkTenants(
   const inBudget = () => leftOf(ctx) >= FLEET_STOP_MARGIN_MS;
   const goesOn = everySeconds >= DAY_SECONDS ? paced(ctx, DAILY_LEAST_MS) : inBudget;
   const silent = silentIn(cursor, pass.start);
+  const unreached = new Set<string>();
   let units = 0;
 
   /** False when the budget ended before the tenant was done. */
@@ -144,12 +146,18 @@ export async function walkTenants(
     const runtime = await platformApi('admin').tenant_runtime(tenantId);
     const has = runtime?.status !== 'closed' && runtime?.features.includes(FEATURE);
     if (has && !withFeature) return true;
-    if (runtime && silent.has(runtime.databaseId)) return true;
+    if (runtime && (silent.has(runtime.databaseId) || unreached.has(runtime.databaseId)))
+      return true;
     try {
       const visited = await visit(tenantId, ctx);
       units += visited.units;
       return !visited.left;
     } catch (error) {
+      if (error instanceof TenantReachOffError) {
+        unreached.add(runtime?.databaseId ?? error.databaseId);
+        ctx.leftOut?.(error.databaseId);
+        return true;
+      }
       if (runtime && error instanceof NoAnswer) silent.add(runtime.databaseId);
       reportFailure(error, name, ` for the tenant ${tenantId}`);
       return true;

@@ -264,7 +264,7 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
     let createFailed = 0;
     let databaseSkipped = 0;
     let stopped = false;
-    const asks = postedAsks();
+    const asks = postedAsks(ctx.leftOut);
     const reserve = Math.max(CREATE_RESERVE_MS, Math.min(NOTICE_RESERVE_MS, ctx.left() / 2));
     for (const candidate of candidates) {
       if (ctx.left() < reserve) {

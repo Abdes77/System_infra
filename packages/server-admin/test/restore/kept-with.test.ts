@@ -12,6 +12,7 @@ import { systemPolicy } from '@erp/records/system';
 import { sampleSchema } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { registerRecordJobs } from '../../../server/src/jobs/record-jobs.ts';
+import { registerRecordIndexFillJob } from '../../../server/src/jobs/records-index-fill.ts';
 import { advanceRun, loadRestoreRun, requestRun } from '../../src/restore/engine.ts';
 import {
   type RestoreStaff,
@@ -280,6 +281,9 @@ describe('a record that stays deleted', () => {
       expect(await fieldOf(id.backChild as string, FIELDS.cascade)).toBe(id.back);
       expect(await fieldOf(id.elsewhere as string, FIELDS.clear)).toBe(id.back);
 
+      registerRecordJobs({ links: { schemaOf: async () => schema } });
+      registerRecordIndexFillJob({ schemaOf: async () => schema });
+      await runJobsUntilIdle({ tenantIds: [t.tenantId] });
       const index = await getTenantDb(t.tenantId).read(async (tx) =>
         tx.storage.records === 'split' ? 'record_index_v2' : 'record_index',
       );
@@ -291,9 +295,6 @@ describe('a record that stays deleted', () => {
         ),
       );
       expect(indexed.map((r) => r.id)).toEqual([id.back]);
-
-      registerRecordJobs({ links: { schemaOf: async () => schema } });
-      await runJobsUntilIdle({ tenantIds: [t.tenantId] });
       // Restored records that pointed at it stay, without the pointer.
       expect(await fieldOf(id.alone as string, FIELDS.cascade)).toBeNull();
       expect(await fieldOf(id.moved as string, FIELDS.cascade)).toBeNull();

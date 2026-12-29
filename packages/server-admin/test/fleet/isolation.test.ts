@@ -100,7 +100,8 @@ describe('runIsolationCheck', () => {
       probe,
       deps: { env: ENV },
     });
-    expect(calls).toEqual(IDS.map((id) => ({ role: 'admin', databaseIds: [id] })));
+    // No role: the probe opens each database by its reach.
+    expect(calls).toEqual(IDS.map((id) => ({ databaseIds: [id] })));
     expect(check.ok).toBe(false);
     expect(check.databases).toEqual([
       {

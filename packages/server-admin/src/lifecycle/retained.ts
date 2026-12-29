@@ -98,7 +98,7 @@ export interface RetainedRow {
 
 /**
  * At most `limit` rows of the tenant from `source` after `after`, in (`at`, `id`) order, within
- * the window, in one read transaction as the admin role. Each line is `to_jsonb` of the row as
+ * the window, in one read transaction by the reach of the database. Each line is `to_jsonb` of the row as
  * text, with times in UTC and every value exactly as stored (no number goes through JavaScript).
  */
 export async function readRetainedRows(
@@ -116,7 +116,7 @@ export async function readRetainedRows(
   }
   const at = `a."${source.at}"`;
   const id = `a."${source.id}"`;
-  return getTenantDb(tenantId, 'admin').read(async (tx) => {
+  return getTenantDb(tenantId).read(async (tx) => {
     // `to_jsonb` writes times in the session's zone: UTC, as every time is stored.
     await tx.query(`select set_config('TimeZone', 'UTC', true)`);
     const rows = await tx.query<{ line: string; at_key: string; id_key: string }>(

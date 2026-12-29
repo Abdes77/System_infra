@@ -2,7 +2,7 @@
 // refused with a `RestoreError` of a kind and a code; a run that stops ends with a code only. Codes
 // reach the run row, the audit rows and the logs; messages never do, so a source's error text (a
 // URL, a password) or the run's reason can never leak through them.
-import { SnapshotError } from '@erp/db';
+import { SnapshotError, TenantReachOffError } from '@erp/db';
 import { FakeSnapshotError } from '@erp/db/snapshot-fake';
 import { RestoreSourceError } from './source.ts';
 
@@ -44,6 +44,7 @@ const KNOWN_CODES: ReadonlySet<string> = new Set([
   'snapshot_invalid_override',
   'snapshot_host_refused',
   'snapshot_no_database',
+  'snapshot_live_refused',
   // The owner functions of the stage and the swap (@erp/db restore.ts).
   'invalid_table',
   'invalid_column',
@@ -56,6 +57,9 @@ const KNOWN_CODES: ReadonlySet<string> = new Set([
   'internal',
 ]);
 
+/** What the command says of a tenant whose database it does not reach. */
+const DATABASE_UNREACHED = 'database_unreached';
+
 /**
  * The code a failure ends a run with: a refusal's own code, a known code of a source, a snapshot
  * read or an owner function, else `internal`. Never the error's message.
@@ -64,6 +68,8 @@ export function failureCode(error: unknown): string {
   if (error instanceof RestoreRefusal || error instanceof RestoreError) {
     return REFUSAL_CODE.test(error.code) ? error.code : 'internal';
   }
+  // No run ends with it: the run waits for a host that reaches the database. The command prints it.
+  if (error instanceof TenantReachOffError) return DATABASE_UNREACHED;
   if (
     error instanceof RestoreSourceError ||
     error instanceof SnapshotError ||

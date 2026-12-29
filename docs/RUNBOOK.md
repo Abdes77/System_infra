@@ -1843,6 +1843,10 @@ wider than one tenant. Only a staff member with the `owner` role holds the permi
        moment after it. Also checked again while the run counts and in the swap (the run then
        ends `failed` with this code or `changed_since:storage_state`, nothing changed).
      - `access_review_required`: see step 5. `notConfirmed` in the report names what changed.
+     - `snapshot_live_refused`: what was opened as the copy is a live database, so nothing was read;
+       check `RESTORE_SOURCE` and the Neon projects. An export can end with it too.
+     - `database_unreached`: only the command says it, and the run waits as it is: from where it was
+       started the tenant's database cannot be opened by the role `erp_ops`.
      - `source_unavailable`, `source_failed`: the source could not make the copy. `internal`:
        read the run's `errorCode` and the error reports (`## Where the error reports are`).
    **Ask the company before you start** which of the records and comments in `deleted` a person

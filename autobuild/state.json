@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-25T01:57:24Z",
   "runner": "016VpDmk55mo5t1eGGm4N9x1",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T12HS04a",
+    "phase": "review",
+    "attempt": 1,
+    "base": "c2f59f45f955e95bc6e3c1ee3891fceb83caaf68",
+    "issued": false,
+    "issued_at": "2026-12-29T16:17:34Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T12HS01": {
       "status": "done",
@@ -28,7 +37,7 @@
     },
     "T12HS04a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "T12HS04b": {
       "status": "todo",
@@ -192,6 +201,5 @@
   ],
   "watchdog": "trig_01ABqoPqpp3tpNm8Q73Zuwvb",
   "runner_started_at": "2026-12-25T01:57:29Z",
-  "reason": "the worker bundle of KWS20, then the full verify",
   "taken_over_at": "2026-12-29T12:17:59Z"
 }

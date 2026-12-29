@@ -365,7 +365,7 @@ export const liveSource: ExportSource = {
   async open() {
     return { ready: {} };
   },
-  tenantDb: (tenantId) => getTenantDb(tenantId, 'admin'),
+  tenantDb: (tenantId) => getTenantDb(tenantId),
   async close() {},
 };
 

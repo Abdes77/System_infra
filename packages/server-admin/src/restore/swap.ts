@@ -78,6 +78,7 @@ import {
   RESTORE_SWAP_SQL,
   type Row,
   type TenantDb,
+  TenantReachOffError,
   type TenantWriteTx,
   TransactionTimeoutError,
 } from '@erp/db';
@@ -97,6 +98,7 @@ import {
   DELETE_RULES_JOB,
   deletedToKeep,
   filesNotNamed,
+  INDEX_JOB,
   type KnownDeletions,
   keepComments,
   keepDeleted,
@@ -751,6 +753,9 @@ function swapChange(
         });
       }
       for (const rule of o.rules) events.push(jobEvent(DELETE_RULES_JOB, rule));
+      if (Number(o.detail.keptDeleted) > 0) {
+        events.push(jobEvent(INDEX_JOB, { restoreRun: run.id }));
+      }
       return events;
     },
   };
@@ -818,7 +823,7 @@ function reportSwap(ctx: PhaseContext, detail: JsonObject, ids: string[]): void 
  */
 export const swappingPhase: RestorePhase = async (ctx) => {
   const run = ctx.run;
-  const db = getTenantDb(run.tenantId, 'admin');
+  const db = getTenantDb(run.tenantId);
   let detail: JsonObject;
   let ids: string[];
   try {
@@ -826,6 +831,9 @@ export const swappingPhase: RestorePhase = async (ctx) => {
     detail = outcome.detail;
     ids = outcome.ids;
   } catch (error) {
+    // Raised by an opening, before any statement of it: the swap has not begun, or its change had no
+    // connection. The engine leaves the run to a host that reaches the database.
+    if (error instanceof TenantReachOffError) throw error;
     let found: JsonObject | null;
     try {
       found =

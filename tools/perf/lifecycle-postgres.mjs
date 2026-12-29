@@ -13,9 +13,9 @@ const { default: postgres } = await import(pathToFileURL(require.resolve('postgr
 /** @type {{ user: string, kind: 'transaction' | 'statement', text: string, ms: number }[]} */
 const noted = [];
 
-/** Takes what was noted so far for the database user `user`, and forgets everything else. */
-export function takeTimings(user) {
-  return noted.splice(0).filter((t) => t.user === user);
+/** Takes what was noted so far for the database users `users`, and forgets everything else. */
+export function takeTimings(...users) {
+  return noted.splice(0).filter((t) => users.includes(t.user));
 }
 
 export default function timedPostgres(url, options) {

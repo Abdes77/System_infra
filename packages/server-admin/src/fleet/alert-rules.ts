@@ -541,6 +541,7 @@ export function rulesPart(
           ...(deps.workerIds !== undefined ? { workerIds: deps.workerIds } : {}),
           ...(deps.includePlatform !== undefined ? { includePlatform: deps.includePlatform } : {}),
           ...(deps.queueOf ? { queueOf: deps.queueOf } : {}),
+          ...(ctx.leftOut ? { leftOut: ctx.leftOut } : {}),
           ...(deps.alert ? { deps: deps.alert } : {}),
         });
         totals.evaluated++;

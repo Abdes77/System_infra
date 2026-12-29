@@ -6,6 +6,7 @@ import { newId } from '@erp/db/id';
 import { FLEET_STOP_MARGIN_MS, STOPPED_FOR_BUDGET } from '../fleet/budget.ts';
 import { type CursorDbOption, releaseLease, takeLease } from '../fleet/cursors.ts';
 import type { FleetPart, FleetPartReport } from '../fleet/tick.ts';
+import type { LeftOut } from '../fleet/unreached.ts';
 import { closingStep } from './close.ts';
 import { dueUnitsStep, verdictsStep } from './figures.ts';
 import { mendIndexStep } from './steps/mend-index.ts';
@@ -28,6 +29,8 @@ export interface PlatformTickStep {
     /** Seam: only these tenants. */
     tenantIds?: readonly string[];
     cursorPrefix: string;
+    /** Told each tenant database that was left out because this process does not reach it. */
+    leftOut?: LeftOut;
   }): Promise<{ units: number; stopped?: 'budget' }>;
 }
 

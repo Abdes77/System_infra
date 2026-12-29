@@ -32,6 +32,9 @@ const WORDS: Readonly<Record<string, string>> = {
   source_unavailable:
     'The copy of the database cannot be made here. Check RESTORE_SOURCE and its keys.',
   source_failed: `The copy of the database cannot be reached any more (Neon keeps it for 24 hours). ${NOTHING} ${PREVIEW}`,
+  snapshot_live_refused: `What was opened as the copy of the database is a live database, not a copy, so nothing was read from it. ${NOTHING} Check RESTORE_SOURCE and the projects it names, then make a new preview.`,
+  database_unreached:
+    'The database of the workspace cannot be opened from here: this computer has no address of the role erp_ops for it, or the role is not as it must be. The run waits as it is. Run the command where the addresses of erp_ops are set.',
   run_busy: 'Another worker has the run. Look again in two minutes.',
   not_cancellable:
     'The restore has replaced the rows already or has ended. Resume it; undo it with a new restore.',

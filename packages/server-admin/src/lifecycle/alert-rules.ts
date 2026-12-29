@@ -29,13 +29,15 @@
 // The rules read platform tables, and for the two parts rules the parts of each tenant database
 // (`datedPartsStatus` and `datedPartsReport`, the thresholds of the hourly warning of T11A). No
 // record and no tenant row is read. A database that cannot be read throws, so the rule writes and
-// resolves nothing; a database without an admin connection is left out.
+// resolves nothing; one that this process does not reach (T12H) is left out and named, and the ones
+// after it are looked at.
 import {
   authDb,
   type DatedPartsWarning,
   datedPartsDatabaseIds,
   datedPartsReport,
   datedPartsStatus,
+  TenantReachOffError,
 } from '@erp/db';
 import { canBeToldSql } from '../auth/tenant-data.ts';
 import {
@@ -92,6 +94,7 @@ export const LIFECYCLE_ERROR_CODES: readonly string[] = Object.freeze([
   'snapshot_invalid_override',
   'snapshot_host_refused',
   'snapshot_no_database',
+  'snapshot_live_refused',
   'other',
 ]);
 
@@ -184,6 +187,17 @@ async function partsDatabasesOf(ctx: AlertRuleContext): Promise<string[]> {
   return ids.filter((id) => fitsParamKind('databaseId', id) && configured.has(id.toLowerCase()));
 }
 
+/** The parts of a database; null when it is not reached from here, which `ctx` is told. */
+async function partsOf(ctx: AlertRuleContext, databaseId: string) {
+  try {
+    return await datedPartsStatus(databaseId);
+  } catch (error) {
+    if (!(error instanceof TenantReachOffError)) throw error;
+    ctx.leftOut?.(databaseId);
+    return null;
+  }
+}
+
 /** The warnings `code` of every database's report at `ctx.now`, of the registered parents. */
 async function partsWarnings(
   ctx: AlertRuleContext,
@@ -191,7 +205,9 @@ async function partsWarnings(
 ): Promise<{ databaseId: string; table: string; warning: DatedPartsWarning }[]> {
   const out: { databaseId: string; table: string; warning: DatedPartsWarning }[] = [];
   for (const databaseId of await partsDatabasesOf(ctx)) {
-    const report = datedPartsReport(await datedPartsStatus(databaseId), ctx.now);
+    const parts = await partsOf(ctx, databaseId);
+    if (!parts) continue;
+    const report = datedPartsReport(parts, ctx.now);
     for (const warning of report.warnings) {
       if (warning.code !== code) continue;
       const table = warning.table.replace(/^tenant\./, '');

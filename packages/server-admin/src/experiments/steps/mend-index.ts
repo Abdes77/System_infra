@@ -31,7 +31,7 @@ type WrongRow = { id: string; seen: number; kind: string | null } & Pick<
  * only after its move was committed, so a true row is never ahead of what is read here.
  */
 function wrongRows(tenantId: string, rows: readonly IndexRow[]): Promise<WrongRow[]> {
-  return getTenantDb(tenantId, 'admin').read((tx) =>
+  return getTenantDb(tenantId).read((tx) =>
     tx.query<WrongRow>(
       `select i.id::text as id, i.rev as seen, e.kind, e.state, e.outcome, e.rev
          from jsonb_to_recordset($2::text::jsonb)

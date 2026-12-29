@@ -29,7 +29,7 @@ async function closeTest(tenantId: string, testId: string, now: Date): Promise<b
   // An apply that is still watched is undone here, before its test ends (track TAB3).
   try {
     const why = { outcome: 'stopped', code: 'feature_off' } as const;
-    await stopTenantTest(getTenantDb(tenantId, 'admin'), SYSTEM, testId, why, { now });
+    await stopTenantTest(getTenantDb(tenantId), SYSTEM, testId, why, { now });
     return true;
   } catch (error) {
     if (error instanceof ExperimentError && error.code === 'wrong_state') return false;
@@ -42,7 +42,7 @@ export async function closeAndLook(
   tenantId: string,
   now: Date,
 ): Promise<{ closed: number; oldUnits: boolean }> {
-  const db = getTenantDb(tenantId, 'admin');
+  const db = getTenantDb(tenantId);
   let closed = 0;
   const failures: unknown[] = [];
   try {

@@ -1,7 +1,7 @@
 // T02AS14: the cron route of the admin API (docs/design/part-02.md sections 2.7 and 5, T02A). It
 // is opened by CRON_SECRET only: 401 without it, with a wrong one, with CRON_SECRET unset and with
 // a valid staff session but no secret; it never reads a session. With the secret it drains queue
-// `staff` only, as `erp_admin`, while no `staff` heartbeat is younger than 30 seconds. The drain
+// `staff` only, each tenant by the reach of its database, while no `staff` heartbeat is younger than 30 seconds. The drain
 // runs on a scratch queue with the test's own tenant and heartbeats (`cronDrainSeams`).
 import { newId } from '@erp/db/id';
 import type { QueueJobData } from '@erp/db/queue';
@@ -208,7 +208,7 @@ describe('the cron route of the admin API', () => {
     });
   });
 
-  it('with the secret it drains queue staff only, as the admin role', async () => {
+  it('with the secret it drains queue staff only, each tenant by the reach of its database', async () => {
     const staffId = await send(staffJob);
     await send(clientJob);
     const reader = vi.fn(async () => null);
@@ -231,8 +231,8 @@ describe('the cron route of the admin API', () => {
     // The fleet tick ran once, after the drain, within the cron route's share.
     expect(ranBeforeTick.at(-1)).toEqual([`staff:${t.tenantId}`]);
     expect(fleetTick.mock.calls.at(-1)?.[0]).toBeLessThanOrEqual(12_000);
-    // The run read its tenant as the admin role.
-    expect(roles).toEqual(['erp_admin']);
+    // The run read its tenant as the role of the ticks.
+    expect(roles).toEqual(['erp_ops']);
     expect(reader).not.toHaveBeenCalled();
     // The client job still waits: the admin drain does not touch the client's queues.
     const [waiting] = await scratch.queue.fetch('interactive', { batchSize: 1 });

@@ -4033,6 +4033,24 @@ without it. The retained file of a deleted tenant is linked without a row: its l
 
 Track T12H takes the staff API's reach into tenant databases away.
 
+**Background work opens a tenant by the reach of its database** (track T12H; `packages/db/src/reach.ts`).
+The fleet, rollout and lifecycle ticks, the staff jobs of the worker and of the cron route, and a
+restore run set the scope `withTickReach` once at their entry; code inside names no role
+(`getTenantDb(id)`). The platform stays `erp_admin`. A database that this process does not reach
+(`off`) is left out, and the summary of the tick names it (`unreached`):
+
+- Who claims work asks first (`unreachedOf`, `fleet/unreached.ts`), and only about the databases with
+  work that is due. An operation, a rollout target, an archive run or a restore run there is not
+  claimed: it keeps its state and attempts and never stands before the work of the others.
+- A database that turns `off` after the claim: an operation gets its attempt back and its lease is
+  released; a deletion opens its database once more right before its line; a target stays `applying`
+  until it is rechecked; a restore run stays in its phase and its job comes again.
+- A rollout passes the tenants by while it is planned (`cursor.plan.left`) and stays `planning` until
+  they were looked at. A tenant's health row stays as it was.
+- Hour slots, rules and page walks still stand for all databases at once.
+
+`countPosted`, `requestRun`, `cancelRun` and the staff procedures still open as `erp_admin`.
+
 ### The tenant's own audit log (track T12G)
 
 - Migration `tenant/1220_audit_client_read` grants the client role `SELECT` on `tenant.audit_log`
@@ -6849,6 +6867,9 @@ Design part-02 2.16. `packages/server/src/jobs/records-index-fill.ts`, queue `bu
   every open field (a state row is filled no sooner than 60 seconds after it was made),
   `{ again: {} }` (at once) while fields remain, and nothing once every flagged field is `ready`.
   A field that cannot be filled (its type gone, an unsupported type) is dropped, never retried.
+- **After a restore that kept deletions** the swap queues the job with `{ restoreRun }`: before its two
+  passes the run deletes the entries of deleted records (`dropDeletedEntries`), which came back with the
+  restored rows. No role of the staff side may write the index.
 - The job needs a worker or the scheduled call; without a worker the drain mode of the cron
   routes runs it within about a minute (section 20).
 

@@ -19,12 +19,16 @@
 // this tick's holder still holds the rollout (a holder that lost its lease writes nothing); the
 // recheck counts an upgrade already written; and `commitVersion` refuses a stale
 // `expectedVersion`, so two writers never both upgrade a tenant.
+//
+// The targets of a database this process does not reach (T12H) are neither claimed nor rechecked: they
+// keep their state, and the wave waits for them, while its other targets are applied.
 import { getPublished, listVersions } from '@erp/config/server';
-import { type Actor, authDb, getTenantDb, type SqlRunner } from '@erp/db';
+import { type Actor, authDb, getTenantDb, type SqlRunner, TenantReachOffError } from '@erp/db';
 import { applyUpgrade, type UpgradeOutcome } from '../../config/upgrade.ts';
 import { raiseAlert } from '../alerts.ts';
 import { mapLimit } from '../health.ts';
 import { dayOf } from '../tick.ts';
+import { type LeftOut, type ReachOf, unreachedOf } from '../unreached.ts';
 import { ROLLOUT_PAUSED_RULE } from './alert.ts';
 import { type GateDeps, gateOf } from './gate.ts';
 import {
@@ -46,6 +50,8 @@ export interface WaveDeps {
   apply?: typeof applyUpgrade;
   /** The gate's queue opener (`GateDeps.queueOf`). */
   queueOf?: GateDeps['queueOf'];
+  /** As which role this process opens a tenant database; default `tenantReach`. */
+  reachOf?: ReachOf;
 }
 
 /** What the units see of the tick. */
@@ -58,6 +64,8 @@ export interface WaveContext {
   /** No apply batch starts with less than this left (ROLLOUT_MIN_LEFT_MS). */
   minLeftMs: number;
   deps: WaveDeps;
+  /** Told each tenant database whose targets were left out because this process does not reach it. */
+  leftOut?: LeftOut;
 }
 
 /** What the units add to the tick's report of the rollout. */
@@ -149,14 +157,44 @@ update platform.rollout_targets t set state = 'planned'
  where t.rollout_id = $1::uuid and t.tenant_id = $3::uuid and t.state = 'applying' and ${HELD}
 returning 1`;
 
+/** Whether the target `t` belongs to none of the databases `$n` (lower-case ids). */
+const notIn = (t: string, n: number): string => `not exists (
+  select 1 from platform.tenants own
+   where own.id = ${t}.tenant_id and lower(own.database_id) = any($${n}::text[]))`;
+
 const APPLYING_SQL = `
 select ${TARGET_COLUMNS} from platform.rollout_targets t
- where t.rollout_id = $1::uuid and t.state = 'applying'
+ where t.rollout_id = $1::uuid and t.state = 'applying' and ${notIn('t', 2)}
  order by t.tenant_id`;
+
+/** The databases of the targets a unit may open: those `applying`, and those of the current wave. */
+const DATABASES_SQL = `
+select distinct lower(own.database_id) as id
+  from platform.rollouts r
+  join platform.rollout_targets t on t.rollout_id = r.id
+  join platform.tenants own on own.id = t.tenant_id
+ where r.id = $1::uuid
+   and (t.state = 'applying'
+        or (t.state = 'planned' and r.state = 'running' and t.wave = r.current_wave))`;
+
+/**
+ * The databases of the rollout's open targets that this process does not reach, told to the tick:
+ * their targets are neither rechecked nor claimed, so they keep their state and their wave waits.
+ */
+async function leftOutOf(rolloutId: string, ctx: WaveContext): Promise<string[]> {
+  const rows = await db().query<{ id: string }>(DATABASES_SQL, [rolloutId]);
+  const off = await unreachedOf(
+    rows.map((r) => r.id),
+    ctx.deps.reachOf,
+  );
+  for (const databaseId of off) ctx.leftOut?.(databaseId);
+  return off;
+}
 
 /**
  * The next batch: up to `$3` `planned` targets of the current wave, by tenant id, marked
- * `applying` in one statement, only while the rollout is `running` and held by `$2`.
+ * `applying` in one statement, only while the rollout is `running` and held by `$2`; none of the
+ * databases `$4`.
  */
 const CLAIM_BATCH_SQL = `
 with r as (
@@ -165,6 +203,7 @@ with r as (
 ), pick as (
   select p.tenant_id from platform.rollout_targets p, r
    where p.rollout_id = $1::uuid and p.wave = r.current_wave and p.state = 'planned'
+     and ${notIn('p', 4)}
    order by p.tenant_id
    limit $3::int
    for update of p skip locked
@@ -232,21 +271,23 @@ async function markApplied(
 /**
  * Rechecks every `applying` target of the rollout: an upgrade already written makes it `applied`
  * with that version, else it goes back to `planned`. A tenant whose recheck throws stays
- * `applying` (the next tick rechecks it) and the first such error is thrown after the others.
+ * `applying` (the next tick rechecks it) and the first such error is thrown after the others. Those of
+ * the databases `off` are left as they are.
  */
 export async function recheckApplying(
   rollout: Pick<Rollout, 'id' | 'templateId' | 'targetVersion'>,
   ctx: WaveContext,
   report: WaveReport,
+  off: readonly string[] = [],
 ): Promise<void> {
   const aim: Aim = {
     rolloutId: rollout.id,
     templateId: rollout.templateId,
     targetVersion: rollout.targetVersion,
   };
-  const targets = (await db().query<Record<string, unknown>>(APPLYING_SQL, [rollout.id])).map(
-    targetOf,
-  );
+  const targets = (
+    await db().query<Record<string, unknown>>(APPLYING_SQL, [rollout.id, [...off]])
+  ).map(targetOf);
   const errors = await mapLimit(targets, ROLLOUT_CONCURRENCY, async (target) => {
     try {
       const version = await upgradeWrittenOf(target.tenantId, aim, target.plannedAt);
@@ -257,6 +298,8 @@ export async function recheckApplying(
       }
       return null;
     } catch (error) {
+      // Not reached any more since it was asked: the target stays `applying`.
+      if (error instanceof TenantReachOffError) ctx.leftOut?.(error.databaseId);
       return { error };
     }
   });
@@ -326,6 +369,8 @@ async function applyBatch(
       await applyTarget(aim, target, actor, ctx, report);
       return null;
     } catch (error) {
+      // Not reached any more since it was asked: the target stays `applying`.
+      if (error instanceof TenantReachOffError) ctx.leftOut?.(error.databaseId);
       return { error };
     }
   });
@@ -468,7 +513,8 @@ export async function applyRunningRollout(
 ): Promise<void> {
   const first = await readRollout(rolloutId);
   if (!first || first.cursor.holder !== ctx.holder) return;
-  await recheckApplying(first.rollout, ctx, report);
+  let off = await leftOutOf(rolloutId, ctx);
+  await recheckApplying(first.rollout, ctx, report, off);
   for (;;) {
     if (ctx.left() < ctx.minLeftMs) {
       report.stoppedForBudget = true;
@@ -482,6 +528,7 @@ export async function applyRunningRollout(
         rolloutId,
         ctx.holder,
         ROLLOUT_CONCURRENCY,
+        off,
       ])
     )
       .map(targetOf)
@@ -491,6 +538,8 @@ export async function applyRunningRollout(
       continue;
     }
     if ((await endWave(current, ctx, report)) === 'stop') return;
+    // The next wave may hold tenants of other databases.
+    off = await leftOutOf(rolloutId, ctx);
   }
 }
 
@@ -505,5 +554,5 @@ export async function recheckStoppedRollout(
 ): Promise<void> {
   const current = await readRollout(rolloutId);
   if (!current || current.cursor.holder !== ctx.holder) return;
-  await recheckApplying(current.rollout, ctx, report);
+  await recheckApplying(current.rollout, ctx, report, await leftOutOf(rolloutId, ctx));
 }

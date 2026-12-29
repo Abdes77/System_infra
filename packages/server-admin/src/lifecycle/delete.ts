@@ -110,6 +110,7 @@ import {
   purgeTenantData,
   type SqlRunner,
   TenantNotClosedError,
+  TenantReachOffError,
   tenantRowsLeft,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -727,25 +728,38 @@ const isAutomatic = (operation: Operation): boolean =>
  * it may need a second connection there.
  */
 export async function postedDocuments(tenantId: string): Promise<boolean> {
-  const posted: unknown = await getTenantDb(tenantId, 'admin').read(anyPostedDocuments);
+  const posted: unknown = await getTenantDb(tenantId).read(anyPostedDocuments);
   if (typeof posted !== 'boolean') throw new Error('posted documents: no answer');
   return posted;
 }
 
 /**
  * The answer `mayDelete` wants for `operation`: `postedDocuments`, null when it could not be read
- * (logged here) and for a deletion of staff, which does not ask.
+ * (logged here) and for a deletion of staff, which does not ask. A `TenantReachOffError` goes through:
+ * the tick then leaves the operation to a host that reaches the database.
  */
 async function askPosted(operation: Operation): Promise<boolean | null> {
   if (!isAutomatic(operation)) return null;
   try {
     return await postedDocuments(operation.tenantId);
   } catch (error) {
+    if (error instanceof TenantReachOffError) throw error;
     console.error(
       `lifecycle: posted_documents.unreadable tenant ${operation.tenantId} ${scrubError(error)}`,
     );
     return null;
   }
+}
+
+/**
+ * Opens the tenant's database once, by its reach, for a deletion that does not ask it for posted
+ * documents (`askPosted` opens it for the others). The claim looked at the reach before the slice began,
+ * and its answer is kept for a minute; an opening meets one that is wrong by now. Not reached any more
+ * is a `TenantReachOffError`, here still before the mark `removalStartedAt`, which a closing that is
+ * refused would leave behind.
+ */
+async function stillReached(tenantId: string): Promise<void> {
+  await getTenantDb(tenantId).read((tx) => tx.query('select 1 as one'));
 }
 
 /** The tenant's platform row as the deletion reads it. */
@@ -894,7 +908,9 @@ async function beginRemoval(
 ): Promise<SliceAnswer | null> {
   // Before the lock: time spent waiting for it can only refuse more.
   const now = await ctx.databaseNow();
-  // From the tenant's database, as late as it can be without a second connection under the lock.
+  // From the tenant's database, as late as it can be without a second connection under the lock: a
+  // `TenantReachOffError` of either opening comes before the mark.
+  if (!isAutomatic(operation)) await stillReached(operation.tenantId);
   const posted = await askPosted(operation);
   const line = await authDb('admin').transaction(
     async (tx): Promise<{ refused: SliceAnswer } | { mark: string; kept: () => void }> => {
@@ -1330,7 +1346,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
             if (await postedUnkept(tenantId, c)) return { failed: DOCUMENTS_INCOMPLETE };
           }
           if (c.filesRemoved === null) {
-            const [row] = await getTenantDb(tenantId, 'admin').read((tx) =>
+            const [row] = await getTenantDb(tenantId).read((tx) =>
               tx.query<{ n: number }>(
                 'select count(*)::int as n from tenant.file_objects where tenant_id = $1::uuid',
                 [tenantId],

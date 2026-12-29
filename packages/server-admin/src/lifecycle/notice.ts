@@ -116,9 +116,9 @@ function deletionDay(notBefore: Date, now: Date): Date {
 
 /** Sends the owed notices of the automatic deletions (see the top of this file); never throws for a send. */
 export async function sendDeletionNotices(
-  ctx: Pick<LifecyclePartContext, 'now' | 'left' | 'tenantIds' | 'databaseNow'>,
+  ctx: Pick<LifecyclePartContext, 'now' | 'left' | 'tenantIds' | 'databaseNow' | 'leftOut'>,
   deps: NoticeDeps = {},
-  asks: PostedAsks = postedAsks(),
+  asks: PostedAsks = postedAsks(ctx.leftOut),
 ): Promise<NoticeReport> {
   const db = deps.db ?? authDb('admin');
   const send = deps.send ?? sendEmail;

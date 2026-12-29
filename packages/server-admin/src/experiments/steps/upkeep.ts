@@ -21,7 +21,7 @@ export const upkeepStep: PlatformTickStep = {
         const { closed, oldUnits } = await closeAndLook(tenantId, ctx.now);
         let units = closed;
         let again = oldUnits;
-        const db = getTenantDb(tenantId, 'admin');
+        const db = getTenantDb(tenantId);
         while (again) {
           if (ctx.left() < FLEET_STOP_MARGIN_MS) return { units, left: true };
           const slice = await purgeTenantUnits(db, (change) => commitChange(db, change), ctx.now);

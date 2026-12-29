@@ -1,8 +1,8 @@
 // The hourly isolation check (track T11D, docs/design/part-11.md section 2.22, Q11.46,
-// autobuild/steps/T11D-contract.md section 6): `probeIsolation` of `@erp/db` (T11B) as `erp_admin`
-// over every database of `platform.databases`, one row of `platform.isolation_checks` per run, and
-// `isolation_defect` evaluated for those databases at once, so a defect opens its alert in the
-// same run.
+// autobuild/steps/T11D-contract.md section 6): `probeIsolation` of `@erp/db` (T11B), as the role each
+// database is reached by (T12H), over every database of `platform.databases`, one row of
+// `platform.isolation_checks` per run, and `isolation_defect` evaluated for those databases at once, so
+// a defect opens its alert in the same run.
 //
 // The check only reads tenant databases: the probe's transactions are read only and its tenant
 // settings are local to their transaction, and nothing here sets a role setting or a tenant on a
@@ -12,7 +12,7 @@
 // check while it is held throws `IsolationRunningError` and writes nothing. Each database is probed
 // on its own, so one that cannot be probed is stored as `{ id, relations: 0, defects: [],
 // error: '<code>' }` (a code, never the error's message) and the others are still checked.
-import { authDb, type IsolationReport, probeIsolation } from '@erp/db';
+import { authDb, type IsolationReport, probeIsolation, type ReachWhy } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { ISOLATION_DEFECT_RULE } from './alert-rules.ts';
 import { type AlertDeps, evaluateRules } from './alerts.ts';
@@ -81,11 +81,14 @@ export function setIsolationCheckForTests(next: IsolationCheckSeam | null): void
 
 const DATABASE_CODE = /^[A-Za-z][A-Za-z0-9_.-]{0,59}$/;
 const codeOf = (code: string): string => (DATABASE_CODE.test(code) ? code : 'error');
+/** The code of a reason in words (`no credential`). */
+const codeOfReason = (reason: string): string => codeOf(reason.replaceAll(' ', '_'));
 
 /** The probe's entry of `id`, or the code of what went wrong. */
 async function probeOne(probe: typeof probeIsolation, id: string): Promise<IsolationCheckDatabase> {
   try {
-    const report = await probe({ role: 'admin', databaseIds: [id] });
+    // No role: one that is named sees nothing where it holds nothing, and would report no defect.
+    const report = await probe({ databaseIds: [id] });
     const entry = report.databases.find((d) => d.id === id);
     if (!entry) {
       // It could not be opened: the code of the error, as for one the probe threw.
@@ -94,7 +97,7 @@ async function probeOne(probe: typeof probeIsolation, id: string): Promise<Isola
         id,
         relations: 0,
         defects: [],
-        error: codeOf((code ?? 'not_probed').replaceAll(' ', '_')),
+        error: codeOfReason(code ?? 'not_probed'),
       };
     }
     return { id, relations: entry.relations, defects: entry.defects };
@@ -105,7 +108,7 @@ async function probeOne(probe: typeof probeIsolation, id: string): Promise<Isola
 
 /**
  * Runs the isolation check once: takes the lease (or throws `IsolationRunningError`), probes each
- * database as `erp_admin`, writes one `isolation_checks` row (checked at `now`), evaluates
+ * database by its reach, writes one `isolation_checks` row (checked at `now`), evaluates
  * `isolation_defect` for those databases, and releases the lease.
  */
 export async function runIsolationCheck(opts: RunIsolationCheckOptions): Promise<IsolationCheck> {
@@ -159,6 +162,16 @@ export interface IsolationPartDeps {
   alert?: AlertDeps;
 }
 
+/** The codes of a database this process does not reach (`ReachWhy`, as `probeOne` writes them). */
+const REASONS: Record<ReachWhy, true> = {
+  missing: true,
+  unsafe: true,
+  incomplete: true,
+  'no credential': true,
+  'other database': true,
+};
+const UNREACHED: ReadonlySet<string> = new Set(Object.keys(REASONS).map(codeOfReason));
+
 /** The hour slot of `now`: `2026-12-17T14`. */
 export const hourOf = (now: Date): string => now.toISOString().slice(0, 13);
 
@@ -197,6 +210,9 @@ export function isolationPart(deps: IsolationPartDeps = {}): FleetPart {
           ...(deps.databaseIds ? { databaseIds: deps.databaseIds } : {}),
           ...(deps.alert ? { deps: deps.alert } : {}),
         });
+        for (const d of check.databases) {
+          if (d.error !== undefined && UNREACHED.has(d.error)) ctx.leftOut?.(d.id);
+        }
         return {
           ran: true,
           units: 1,

@@ -7,7 +7,7 @@
 // job failures of the page's tenants with one grouped count per tenant database
 // (`failures.openCounts` through the staff process's one queue opener, connected as
 // `erp_dispatch`; without the dispatch URL nothing is opened and the failures count 0); the
-// published configuration version and pins through `getPublished(getTenantDb(id, 'admin'))` and
+// published configuration version and pins through `getPublished(getTenantDb(id))` and
 // the limits through `platformApi('admin').tenant_runtime(id)`, exactly as `tenants.get` reads
 // them, up to 8 tenants at once; the keys of the pinned templates in one query; then one upsert.
 //
@@ -15,9 +15,10 @@
 // store's read transaction (`app.tenant_id` is set for that transaction only, so no pooled
 // connection keeps a tenant) and the queue's count. A tenant whose reads throw gets `watch` with
 // reason `unreadable`, and the rest of the page goes on; its row holds only what the platform
-// query measured.
+// query measured. A tenant whose database this process does not reach (T12H) keeps the row it has: one
+// without pins would tell a rollout that it does not use the template.
 import { getPublished } from '@erp/config/server';
-import { authDb, getTenantDb, platformApi, type TenantDb } from '@erp/db';
+import { authDb, getTenantDb, platformApi, type TenantDb, TenantReachOffError } from '@erp/db';
 import { dispatchConfigured, type Queue } from '@erp/db/queue';
 import { jobsQueueOf } from '../procedures/jobs.ts';
 import { claimPage } from './cursors.ts';
@@ -29,6 +30,7 @@ import {
   type FleetPartReport,
   STOPPED_FOR_BUDGET,
 } from './tick.ts';
+import type { LeftOut } from './unreached.ts';
 
 export const HEALTH_PAGE_SIZE = 100;
 export const HEALTH_EVERY_SECONDS = 900;
@@ -53,7 +55,7 @@ export interface TenantHealth {
   pins: { templateId: string; key: string; version: number }[];
 }
 
-/** Seams of the health pass; the product uses `getTenantDb(id, 'admin')` and `jobsQueueOf`. */
+/** Seams of the health pass; the product uses `getTenantDb(id)` and `jobsQueueOf`. */
 export interface HealthDeps {
   tenantDb?: (tenantId: string) => TenantDb;
   queueOf?: (databaseId: string) => Promise<Queue>;
@@ -148,17 +150,19 @@ export async function mapLimit<T, R>(
   return out;
 }
 
-/** What the tenant reads gave; null when they threw. */
+/** What the tenant reads gave. */
 interface TenantReads {
   limits: Record<string, number>;
   configVersion: number | null;
   pins: { templateId: string; version: number }[];
 }
 
+/** The tenant's reads: null when they threw, `off` when its database is not reached from here. */
 async function readTenant(
   tenantId: string,
   tenantDb: (tenantId: string) => TenantDb,
-): Promise<TenantReads | null> {
+  leftOut: LeftOut | undefined,
+): Promise<TenantReads | 'off' | null> {
   try {
     const runtime = await platformApi('admin').tenant_runtime(tenantId);
     if (!runtime) return null;
@@ -175,8 +179,10 @@ async function readTenant(
         ? published.pins.map((p) => ({ templateId: p.templateId, version: p.version }))
         : [],
     };
-  } catch {
-    return null;
+  } catch (error) {
+    if (!(error instanceof TenantReachOffError)) return null;
+    leftOut?.(error.databaseId);
+    return 'off';
   }
 }
 
@@ -214,26 +220,29 @@ async function openFailures(
 /**
  * Refreshes the snapshot of the active tenants among `tenantIds` (a page of at most
  * `HEALTH_PAGE_SIZE`): see the top of this file. Resolves to the rows written and how many of
- * them were unreadable.
+ * them were unreadable; `leftOut` is told each database that is not reached.
  */
 export async function refreshHealthPage(
   tenantIds: readonly string[],
-  opts: { now: Date; deps?: HealthDeps },
+  opts: { now: Date; deps?: HealthDeps; leftOut?: LeftOut },
 ): Promise<{ refreshed: number; unreadable: number }> {
   if (tenantIds.length === 0) return { refreshed: 0, unreadable: 0 };
   const deps = opts.deps ?? {};
-  const tenantDb = deps.tenantDb ?? ((id: string) => getTenantDb(id, 'admin'));
+  const tenantDb = deps.tenantDb ?? ((id: string) => getTenantDb(id));
   const queueOf = deps.queueOf ?? (dispatchConfigured() ? jobsQueueOf : null);
   const today = dayOf(opts.now);
   const db = authDb('admin');
 
-  const rows = await db.query<UsageRow>(USAGE_SQL, [[...tenantIds], today]);
-  if (rows.length === 0) return { refreshed: 0, unreadable: 0 };
+  const found = await db.query<UsageRow>(USAGE_SQL, [[...tenantIds], today]);
+  if (found.length === 0) return { refreshed: 0, unreadable: 0 };
 
-  const [failures, reads] = await Promise.all([
-    openFailures(rows, queueOf),
-    mapLimit(rows, HEALTH_READ_CONCURRENCY, (r) => readTenant(r.id, tenantDb)),
+  const [failures, answers] = await Promise.all([
+    openFailures(found, queueOf),
+    mapLimit(found, HEALTH_READ_CONCURRENCY, (r) => readTenant(r.id, tenantDb, opts.leftOut)),
   ]);
+  const rows = found.filter((_, i) => answers[i] !== 'off');
+  const reads = answers.filter((read) => read !== 'off');
+  if (rows.length === 0) return { refreshed: 0, unreadable: 0 };
 
   const templateIds = [
     ...new Set(reads.flatMap((r) => (r ? r.pins.map((p) => p.templateId) : []))),
@@ -381,7 +390,11 @@ export function healthPart(deps: HealthDeps = {}): FleetPart {
           ...(ctx.tenantIds ? { tenantIds: ctx.tenantIds } : {}),
         });
         if (page === null) break;
-        const done = await refreshHealthPage(page, { now: ctx.now, deps });
+        const done = await refreshHealthPage(page, {
+          now: ctx.now,
+          deps,
+          ...(ctx.leftOut ? { leftOut: ctx.leftOut } : {}),
+        });
         units++;
         refreshed += done.refreshed;
         unreadable += done.unreadable;

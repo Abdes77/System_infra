@@ -7,12 +7,16 @@
 // statement on `platform.job_cursors` (`cursors.ts`), so two processes never take the same unit.
 // A part that throws is reported by a code and the tick goes on with the next part.
 //
+// The parts open tenant databases by the reach of each one (T12H; `withTickReach`, set here, once): a
+// part names no role. A database this process does not reach is left out, and `unreached` of the
+// summary names it.
+//
 // This file holds the frame and the parts `credits` (the daily call of `runMonthlyCredits`) and
 // `sweep` (the daily delete of `isolation_checks` rows older than 90 days). `health` lives in
 // `health.ts` (T11DS02), `rules` in `alert-rules.ts` and `isolation` in `isolation.ts` (T11DS03b),
 // `experiments` in `../experiments/tick.ts` (TAB1S08).
 // `revenue` (the daily reading from Stripe) in `../revenue/daily.ts` (TAB2S05d).
-import { authDb } from '@erp/db';
+import { authDb, withTickReach } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { reportableError, throttledReport, type WorkerHandle } from '@erp/jobs';
 import { reportError } from '@erp/server';
@@ -25,6 +29,7 @@ import { FLEET_STOP_MARGIN_MS, fleetErrorCode, STOPPED_FOR_BUDGET } from './budg
 import { type CursorDbOption, claimSlot, readCursor, updateCursor } from './cursors.ts';
 import { healthPart } from './health.ts';
 import { isolationPart } from './isolation.ts';
+import { type LeftOut, unreachedIn } from './unreached.ts';
 
 export { FLEET_STOP_MARGIN_MS, fleetErrorCode, STOPPED_FOR_BUDGET };
 
@@ -45,6 +50,8 @@ export interface FleetContext {
   cursorPrefix: string;
   /** Seam: only these tenants. */
   tenantIds?: readonly string[];
+  /** Told each tenant database a part left out because this process does not reach it. */
+  leftOut?: LeftOut;
 }
 
 export interface FleetPartReport {
@@ -82,6 +89,8 @@ export interface FleetTickSummary {
   elapsedMs: number;
   /** Codes only, never a message or a tenant value. */
   errors: string[];
+  /** The ids of the tenant databases left out: this process does not reach them. Absent: none. */
+  unreached?: string[];
 }
 
 /** The most the admin cron route gives the fleet tick. */
@@ -245,7 +254,12 @@ const reportFleetError = (error: unknown, info: { requestId: string }) =>
   Promise.resolve(reportError(error, info)).then(() => undefined);
 
 /** One tick: the parts in order within `budgetMs`; see the top of this file. */
-export async function runFleetTick(options: FleetTickOptions): Promise<FleetTickSummary> {
+export function runFleetTick(options: FleetTickOptions): Promise<FleetTickSummary> {
+  return withTickReach(() => fleetTick(options));
+}
+
+async function fleetTick(options: FleetTickOptions): Promise<FleetTickSummary> {
+  const unreached = new Set<string>();
   const clock = options.clock ?? (() => performance.now());
   const started = clock();
   const budget = Number.isFinite(options.budgetMs) ? Math.max(0, options.budgetMs) : 0;
@@ -254,6 +268,7 @@ export async function runFleetTick(options: FleetTickOptions): Promise<FleetTick
     left: () => budget - (clock() - started),
     cursorPrefix: options.cursorPrefix ?? 'fleet',
     ...(options.tenantIds ? { tenantIds: options.tenantIds } : {}),
+    leftOut: (databaseId) => unreached.add(databaseId),
   };
   const parts = options.parts ?? defaultFleetParts();
   const summary: FleetTickSummary = { parts: {}, stoppedEarly: false, elapsedMs: 0, errors: [] };
@@ -281,7 +296,7 @@ export async function runFleetTick(options: FleetTickOptions): Promise<FleetTick
     }
   }
   summary.elapsedMs = Math.max(0, clock() - started);
-  return summary;
+  return { ...summary, ...unreachedIn(unreached) };
 }
 
 /** A loop of ticks `startFleetTicks` started: the fleet's, the rollouts' (T11ES01b), the lifecycle's. */

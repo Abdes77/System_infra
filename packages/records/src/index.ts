@@ -2,6 +2,7 @@
 export { ForbiddenError, ValidationError } from '@erp/db';
 export * from './contract.ts';
 export {
+  dropDeletedEntries,
   ensureRecordIndexFields,
   FILL_DELAY_MS,
   FILL_PAGE,

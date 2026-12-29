@@ -1,5 +1,6 @@
 // `pnpm worker:staff`: the staff worker (docs/design/part-02.md sections 2.7 and 4, "Processes").
-// It runs the jobs of queue `staff` as the admin role and writes its heartbeat every 10 seconds;
+// It runs the jobs of queue `staff` and writes its heartbeat every 10 seconds. The platform it opens as
+// the admin role, and each tenant database by its reach (T12H, docs/contracts/tenancy.md §1.7);
 // it does not dispatch (the client worker sends `staff.*` jobs to its queue). After it started it
 // runs the fleet tick every 30 seconds (part 11, 2.9), in a second loop the rollout tick every
 // 30 seconds (part 11, 2.23) and in a third the playbook runner (part 37, M9; without an AI model
@@ -25,7 +26,7 @@ import {
 } from '@erp/server-admin';
 
 setTransactionLimitMs(30000); // a worker's transaction limit (design part-02 2.10)
-// Calls that name no role connect as the admin role.
+// Calls that name no role connect as the admin role, but for the tenants of a tick or a staff job.
 setDbRole('admin');
 try {
   await assertSafeDbRole('admin');
@@ -44,6 +45,7 @@ try {
 registerStaffJobs();
 const worker = await startWorker({
   role: 'admin',
+  tenantRole: 'reach',
   kind: 'staff',
   queues: ['staff'],
   dispatch: false,

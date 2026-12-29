@@ -1,10 +1,11 @@
 // The archive of old audit months (track T11F, docs/design/part-11.md 2.16 and 4.6; Q11.82,
-// Q11.83; docs/DECISIONS.md "T11F plan"): the copy side, which runs in the lifecycle tick as
-// `erp_admin` and never drops anything. Three parts:
+// Q11.83; docs/DECISIONS.md "T11F plan"): the copy side, which runs in the lifecycle tick as the role
+// each database is reached by (T12H) and never drops anything. Of a database that this process does not
+// reach nothing is read and no run is claimed; the tick names it. Three parts:
 //
-//   archiveRuns     hourly (LIFECYCLE_HOURLY): for each id of `platform.databases` with a
-//                   configured admin connection, one `platform.archive_runs` row (`queued`) per
-//                   month part of the audit log that ended more than ARCHIVE_AFTER_MONTHS ago.
+//   archiveRuns     hourly (LIFECYCLE_HOURLY): for each id of `platform.databases` that is in
+//                   service, one `platform.archive_runs` row (`queued`) per month part of the
+//                   audit log that ended more than ARCHIVE_AFTER_MONTHS ago.
 //   archiveSlice    every tick (LIFECYCLE_PER_TICK): one slice of one open run. It copies the
 //                   part's rows of every tenant of that database (any status, in id order) to
 //                   `retained/<tenant>/audit/<YYYY-MM>-archive.jsonl.gz` through the one writer of
@@ -43,8 +44,10 @@ import {
   getTenantDb,
   type LogTx,
   type Row,
+  TenantReachOffError,
 } from '@erp/db';
 import { fleetErrorCode } from '../fleet/tick.ts';
+import { type ReachOf, unreachedOf } from '../fleet/unreached.ts';
 import {
   LifecycleError,
   type LifecyclePart,
@@ -91,15 +94,20 @@ const AUDIT_PARENT = AUDIT_TABLES[0];
 export interface ArchiveSeams {
   /** The ids of `platform.databases`. */
   databaseIds?: () => Promise<readonly string[]>;
-  /** The tenant database ids with an admin connection; default `datedPartsDatabaseIds()`. */
+  /** The tenant database ids in service; default `datedPartsDatabaseIds()`. */
   configuredIds?: () => readonly string[] | Promise<readonly string[]>;
   /**
-   * The ids with an admin connection in the environment alone, taken when `configuredIds` fails
+   * The ids the environment alone names for the staff side, taken when `configuredIds` fails
    * (the registry cannot be read); default `datedPartsDatabaseIds({ registry: false })`.
    */
   environmentIds?: () => readonly string[] | Promise<readonly string[]>;
   /** The parts of a database; default `datedPartsStatus`. */
   status?: (databaseId: string) => Promise<DatedPartStatus[]>;
+  /**
+   * As which role this process opens a tenant database; default `tenantReach`. With a `status` of
+   * their own the databases need not exist, and none is asked.
+   */
+  reachOf?: ReachOf;
   /** The `database_id` the tenants of a run's database carry; default the run's own. */
   tenantDatabaseId?: (databaseId: string) => string;
   store?: () => OpsStore | null;
@@ -171,7 +179,8 @@ export function createArchiveRuns(seams: ArchiveSeams = {}): LifecyclePartRun {
           created += made.length;
         }
       } catch (error) {
-        failures.push(error);
+        if (error instanceof TenantReachOffError) ctx.leftOut?.(databaseId);
+        else failures.push(error);
       }
     }
     if (failures.length > 0) throw failures[0];
@@ -208,21 +217,33 @@ type RunRow = {
 const iso = (column: string) =>
   `to_char(${column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as ${column}`;
 
+/** An open run whose lease is free at `$1`. */
+const DUE = `state in ('queued', 'running')
+      and (lease_until is null or lease_until < $1::timestamptz)`;
+
+/** Those of `databaseIds` (lower case) with a run to claim: only they are asked for their reach. */
+async function databasesDue(databaseIds: readonly string[], now: Date): Promise<string[]> {
+  const rows = await authDb('admin').query<{ id: string }>(
+    `select distinct lower(database_id) as id from platform.archive_runs
+      where lower(database_id) = any($2::text[]) and ${DUE}`,
+    [now.toISOString(), [...databaseIds]],
+  );
+  return rows.map((r) => r.id);
+}
+
 /** Claims the open run of the oldest month whose lease is free, in one statement. */
 async function claimRun(databaseIds: readonly string[], now: Date): Promise<ClaimedRun | null> {
   const lease = new Date(now.getTime() + ARCHIVE_LEASE_MS).toISOString();
-  const due = `state in ('queued', 'running')
-      and (lease_until is null or lease_until < $1::timestamptz)`;
   const [row] = await authDb('admin').query<RunRow>(
     `update platform.archive_runs
         set state = 'running', lease_until = $2::timestamptz
       where (database_id, part) = (
               select database_id, part from platform.archive_runs
-               where lower(database_id) = any($3::text[]) and ${due}
+               where lower(database_id) = any($3::text[]) and ${DUE}
                order by period_from, database_id, part
                limit 1
                for update skip locked)
-        and ${due}
+        and ${DUE}
       returning database_id, part, ${iso('period_from')}, ${iso('period_to')}, cursor`,
     [now.toISOString(), lease, [...databaseIds]],
   );
@@ -263,7 +284,7 @@ async function readPartPage(
   after: RetainedPosition | null,
   limit: number,
 ): Promise<RetainedRow[]> {
-  return getTenantDb(tenantId, 'admin').read(async (tx) => {
+  return getTenantDb(tenantId).read(async (tx) => {
     await tx.query(`select set_config('TimeZone', 'UTC', true)`);
     const asLines: LogTx = {
       tenantId: tx.tenantId,
@@ -305,6 +326,8 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
   const status = seams.status ?? ((id: string) => datedPartsStatus(id));
   const storeOf = seams.store ?? opsStore;
   const pageSize = seams.pageSize ?? ARCHIVE_PAGE_ROWS;
+  const offOf = async (ids: readonly string[]): Promise<string[]> =>
+    seams.status && !seams.reachOf ? [] : unreachedOf(ids, seams.reachOf);
   const rest = seams.rest ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
 
   return async (ctx): Promise<LifecyclePartReport> => {
@@ -323,7 +346,11 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
     const room = () => ctx.left() > floor;
     if (!room()) return { ran: false, units: 0, detail: { stopped: 'budget' } };
 
-    const run = await claimRun(databaseIds, at());
+    const due = await databasesDue(databaseIds, at());
+    const off = await offOf(due);
+    for (const databaseId of off) ctx.leftOut?.(databaseId);
+    const reached = due.filter((id) => !off.includes(id));
+    const run = reached.length > 0 ? await claimRun(reached, at()) : null;
     if (!run) return { ran: false, units: 0 };
     const c = run.cursor;
     let files = 0;
@@ -492,6 +519,12 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
     } catch (error) {
       if (error instanceof LifecycleError && error.code === 'lease_lost') {
         return { ran: true, units: files, detail: { rows, stopped: 'lease_lost' } };
+      }
+      if (error instanceof TenantReachOffError) {
+        // Not reached any more since the claim: from the last saved page, by whoever reaches it.
+        ctx.leftOut?.(run.databaseId);
+        await fenced(run, 'lease_until = null', []).catch(() => {});
+        return { ran: true, units: files, detail: { rows, stopped: 'unreached' } };
       }
       try {
         await fenced(run, 'error_code = $4', [fleetErrorCode(error)]);

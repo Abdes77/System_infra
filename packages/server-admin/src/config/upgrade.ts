@@ -46,8 +46,8 @@ export type UpgradeOutcome =
 export type TenantOpener = (tenantId: string) => TenantDb | Promise<TenantDb>;
 
 /**
- * The default opener, the tenant's database on the process role: for `tools/seed` and the rollout
- * tick, where no staff request runs. Every staff procedure passes `staffTenantDb` instead, so the
+ * The default opener: for `tools/seed`, on the role of the process, and for the rollout tick, whose scope
+ * (`withTickReach`) opens by the reach of the database. No staff request runs in either. Every staff procedure passes `staffTenantDb` instead, so the
  * tenant's own log names the staff member before anything of the tenant is read.
  */
 const openTenant: TenantOpener = (tenantId) => getTenantDb(tenantId);

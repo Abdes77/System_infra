@@ -229,7 +229,7 @@ export function createExportSource(options: ExportBranchOptions = {}): ExportSou
     },
 
     tenantDb(tenantId, state): Pick<TenantDb, 'read'> {
-      if (!isBranchState(state)) return getTenantDb(tenantId, 'admin');
+      if (!isBranchState(state)) return getTenantDb(tenantId);
       return {
         async read(fn) {
           const override = (await overridesOf(state))[state.databaseId];

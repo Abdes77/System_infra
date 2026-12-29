@@ -6,6 +6,7 @@
 import type { FeatureKey } from '@erp/config';
 import { AUTOMATIC_DELETION_REASON, authDb, pausedDeletionSql, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
+import type { LeftOut } from '../fleet/unreached.ts';
 import {
   type RestoreGuardContext,
   registerRestoreGuard,
@@ -423,6 +424,8 @@ export interface LifecyclePartContext {
   tenantIds?: readonly string[];
   /** Seam: only these tenant databases. */
   databaseIds?: readonly string[];
+  /** Told each tenant database a part left out because this process does not reach it. */
+  leftOut?: LeftOut;
 }
 
 /** What a part did: counts and codes only. */

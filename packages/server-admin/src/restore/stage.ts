@@ -234,7 +234,7 @@ function pageRowsOf(ctx: PhaseContext, table: string): number {
  */
 export const stagingPhase: RestorePhase = async (ctx) => {
   const run = ctx.run;
-  const tables = await getTenantDb(run.tenantId, 'admin').read((tx) =>
+  const tables = await getTenantDb(run.tenantId).read((tx) =>
     stagedTables((text, params) => tx.query(text, params ?? []), ctx.manifest),
   );
   let cursor = readCursor(run.phaseCursor);

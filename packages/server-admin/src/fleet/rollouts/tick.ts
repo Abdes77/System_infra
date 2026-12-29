@@ -11,9 +11,14 @@
 // with an `applying` target the recheck only), and the lease is released by its holder only. A lease another process holds is skipped,
 // never waited for; a lease past its time is taken over, and the old holder can then write nothing
 // (every write of a unit checks the holder). A unit that throws is reported by a code, its lease is
-// released and the tick goes on with the next rollout. No session advisory lock is taken and no
+// released and the tick goes on with the next rollout.
+//
+// Tenants are opened by the reach of their database (T12H; `withTickReach`, set here, once). A target
+// whose database this process does not reach is not taken (`waves.ts`) and a tenant there is not
+// planned yet (`plan.ts`): the rollout waits for them, those of the other databases go on, and
+// `unreached` of the summary names the databases. No session advisory lock is taken and no
 // tenant is set on a pooled connection.
-import { authDb, type SqlRunner } from '@erp/db';
+import { authDb, type SqlRunner, withTickReach } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { reportableError, throttledReport } from '@erp/jobs';
 import { reportError } from '@erp/server';
@@ -22,6 +27,7 @@ import { ruleSlot } from '../alert-rules.ts';
 import { type AlertDeps, evaluateRules } from '../alerts.ts';
 import { claimSlot } from '../cursors.ts';
 import { FLEET_STOP_MARGIN_MS, fleetErrorCode } from '../tick.ts';
+import { type LeftOut, type ReachOf, unreachedIn } from '../unreached.ts';
 import { ROLLOUT_PAUSED_RULE } from './alert.ts';
 import type { GateDeps } from './gate.ts';
 import { type GateReason, planRolloutPage, type RolloutState } from './plan.ts';
@@ -44,6 +50,8 @@ export interface RolloutTickDeps {
   apply?: typeof applyUpgrade;
   /** The alert evaluation's mail seams (`ALERT_EMAILS`, the sender). */
   alert?: AlertDeps;
+  /** As which role this process opens a tenant database; default `tenantReach`. */
+  reachOf?: ReachOf;
 }
 
 export interface RolloutTickOptions {
@@ -77,6 +85,8 @@ export interface RolloutTickSummary {
   elapsedMs: number;
   /** Codes only (`<unit>:<code>`), never a message or a tenant value. */
   errors: string[];
+  /** The ids of the tenant databases left out: this process does not reach them. Absent: none. */
+  unreached?: string[];
 }
 
 /** What the units of a tick see. */
@@ -88,6 +98,8 @@ export interface RolloutTickContext {
   holder: string;
   cursorPrefix: string;
   deps: RolloutTickDeps;
+  /** Told each tenant database that was left out because this process does not reach it. */
+  leftOut: LeftOut;
 }
 
 /** A rollout as the lease statement returns it. */
@@ -193,7 +205,13 @@ const planningUnit: RolloutUnit = async (rollout, ctx, report) => {
       report.stoppedForBudget = true;
       return;
     }
-    const page = await planRolloutPage(rollout.id, { now: ctx.now, holder: ctx.holder, left });
+    const page = await planRolloutPage(rollout.id, {
+      now: ctx.now,
+      holder: ctx.holder,
+      left,
+      leftOut: ctx.leftOut,
+      ...(ctx.deps.reachOf ? { reachOf: ctx.deps.reachOf } : {}),
+    });
     report.planned += page.planned;
     if (page.finished) return;
     if (page.planned + page.blocked + page.skipped > 0) continue;
@@ -214,7 +232,9 @@ const waveContext = (ctx: RolloutTickContext) => ({
   holder: ctx.holder,
   left: ctx.left,
   minLeftMs: ROLLOUT_MIN_LEFT_MS,
+  leftOut: ctx.leftOut,
   deps: {
+    ...(ctx.deps.reachOf ? { reachOf: ctx.deps.reachOf } : {}),
     ...(ctx.deps.apply ? { apply: ctx.deps.apply } : {}),
     ...(ctx.deps.queueOf !== undefined ? { queueOf: ctx.deps.queueOf } : {}),
   },
@@ -275,7 +295,12 @@ function noteError(summary: RolloutTickSummary, unit: string, error: unknown): s
 // ---- the tick ----
 
 /** One tick of `budgetMs`; see the top of this file. It never throws. */
-export async function runRolloutTick(options: RolloutTickOptions): Promise<RolloutTickSummary> {
+export function runRolloutTick(options: RolloutTickOptions): Promise<RolloutTickSummary> {
+  return withTickReach(() => rolloutTick(options));
+}
+
+async function rolloutTick(options: RolloutTickOptions): Promise<RolloutTickSummary> {
+  const unreached = new Set<string>();
   const clock = options.clock ?? (() => performance.now());
   const started = clock();
   const budget = Number.isFinite(options.budgetMs) ? Math.max(0, options.budgetMs) : 0;
@@ -285,6 +310,7 @@ export async function runRolloutTick(options: RolloutTickOptions): Promise<Rollo
     holder: newId(),
     cursorPrefix: options.cursorPrefix ?? 'rollouts',
     deps: options.deps ?? {},
+    leftOut: (databaseId) => unreached.add(databaseId),
   };
   const summary: RolloutTickSummary = {
     rollouts: {},
@@ -294,7 +320,7 @@ export async function runRolloutTick(options: RolloutTickOptions): Promise<Rollo
   };
   const finish = (): RolloutTickSummary => {
     summary.elapsedMs = Math.max(0, clock() - started);
-    return summary;
+    return { ...summary, ...unreachedIn(unreached) };
   };
 
   // The rule slot (contract section 4): `rollout_paused` once per interval of the rule, by the one
