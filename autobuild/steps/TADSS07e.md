@@ -1,6 +1,6 @@
 # TADSS07e · [needs TADH] The door lets the read-back of a pause out
 
-- Mark: needs TADSS15a (the journal) and the door as it is in `main`. **The one step that may change `advertising/transport/`** beside `wire-types.ts`: leave and limit are in docs/DECISIONS.md ("TADS, replan of 29 December 2026") and in autobuild/SPEC.md, "Existing files the track edits".
+- Mark: needs TADSS15a (the journal) and the door as it is in `main`. **With TADSS07f the only step that may change `advertising/transport/`** beside `wire-types.ts`: leave and limit are in docs/DECISIONS.md ("TADS, replan of 29 December 2026") and in autobuild/SPEC.md, "Existing files the track edits".
 - Requirements: Q41.1107, Q41.1143. Print them in full: `node autobuild/steps/tads-checks.mjs req Q41.1107 Q41.1143`
 
 ## Outcome
@@ -48,7 +48,7 @@ A workspace without the feature keys can not only send a pause, it can also lear
 - **A stopped or unavailable platform stays closed**: `closedFor` still asks `platformAvailable` and the stop, and `tryOnce` asks the stop once more right before it leaves. The answers are `not_available` and `platform_stopped`, as for a pause. No answer to a pause can be read back under a seal, and that is right: nothing at all leaves.
 - **The token**: `connectionSource` gets `reduces` true for this read too, so it uses the token it holds while that lives and never renews one without the features. Run out: `feature_off`, and TADSS19c's way for a door that refuses stays needed.
 - `sendDiscovery`, `sendManager` and `sendWireAsPage` know no such purpose.
-- **No figures.** The last days of spending of a workspace without the keys stay in (the limit of the leave). TADSS22b and 24b know it; do not widen the list for them.
+- **No figures**: they are the second purpose, with a list and a check of their own (TADSS07f, the next step). Do not widen this list for them. What reads a request into its parts (method, address, query, headers, body) is exported from `read-back.ts`, so that TADSS07f does not write it a second time.
 - The new file is not in `OPEN_FILES` of `importers.test.ts`: only `index.ts` imports it.
 - Keep it small: about 150 lines without tests, of which at most 15 in `index.ts`.
 
@@ -67,16 +67,9 @@ A workspace without the feature keys can not only send a pause, it can also lear
 
 ## Out of scope
 
-- Who sends the read-back and names the change (TADSS10b hands `readBackOf` on; TADSS17, 19c); figures without the keys; renewing a token.
+- Who sends the read-back and names the change (TADSS10b hands `readBackOf` on; TADSS17, 19c); figures without the keys (TADSS07f); renewing a token.
 
 ## Review
 
-By an agent that did not see the work, on Fable at high effort. Get a read out that is not the read-back of a pause under way: by a change id of another workspace or account, a request that only looks like the list, a journal row in the wrong state. Read the removed lines of the two test files. A reviewer does not run the full `pnpm verify`
-(contract section 1).
-
-**On `fable`/`high`** (contract section 2). Look first at: whether anything but this one read passes without the features, and that no start and no raise does (a guard on spending; tenant isolation). The review report has the line `Review model:`. Only when it ran
-on Opus, it adds this line at the end of autobuild/FABLE_OWED.md:
-
-```
-| TADS | TADSS07e | second look at the read-back the door lets out without the features (a guard on spending; tenant isolation) (independent review done on Opus at high) | `git log --oneline --grep '^TADSS07e'` |
-```
+By an agent that did not see the work, on Opus at high effort. Get a read out that is not the read-back of a pause under way: by a change id of another workspace or account, a request that only looks like the list, a journal row in the wrong state. Read the removed lines of the two test files. The second look, over this step and TADSS07f together, is TADSS07f's review. A reviewer does not run the full
+`pnpm verify` (contract section 1).

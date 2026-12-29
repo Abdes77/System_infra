@@ -1820,7 +1820,7 @@
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "A guard on spending of another track is opened by one read; what it lets through must be proven by the door itself, so opus and an independent review on the strongest model.",
+   "why": "A guard on spending of another track is opened by one read; the door itself must prove what it lets through, so opus and an independent review; the second look is that of 07f.",
    "depends_on": [
     "TADSS07b",
     "TADSS15a"
@@ -1855,11 +1855,72 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS07e",
+     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS07e",
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS07e",
+     "cmd": "node autobuild/steps/phases.mjs pnpm kpi:k1 --gate",
+     "timeout_s": 1800
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tads-checks.mjs",
+    "autobuild/steps/phases.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
+   "id": "TADSS07f",
+   "title": "[needs TADH] The door lets the spending figures of an own account out",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "The second read the door lets out without the feature keys, on five platforms and over the line between workspaces; its review reads both steps on the strongest model.",
+   "depends_on": [
+    "TADSS07e"
+   ],
+   "covers": [
+    "Q41.1107",
+    "Q41.1143",
+    "Q41.1170"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs needs tadk tadh",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/transport packages/server/test/advertising/attacks",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs only TADSS07f",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS07f",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS07f 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS07f",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS07f",
      "timeout_s": 120
     },
     {
@@ -2682,6 +2743,7 @@
    "depends_on": [
     "TADSS05d",
     "TADSS07e",
+    "TADSS07f",
     "TADSS08b",
     "TADSS09b",
     "TADSS10d"
@@ -3974,6 +4036,7 @@
    "why": "Two ways of reading, three kinds of span, five platforms and time slices; the store below is proven, but a gap in the days would blind the watchdog.",
    "depends_on": [
     "TADSS04b",
+    "TADSS07f",
     "TADSS14b",
     "TADSS16",
     "TADSS20b",
@@ -4415,6 +4478,7 @@
    "why": "Ads that run where nobody can stop them are the worst case of the track; it edits shared staff code, so opus and an independent review.",
    "depends_on": [
     "TADSS07e",
+    "TADSS07f",
     "TADSS19d",
     "TADSS24a"
    ],

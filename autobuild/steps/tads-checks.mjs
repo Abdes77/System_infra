@@ -86,8 +86,8 @@ const ALLOWED = [
   /^packages\/server\/src\/advertising\/transport\/wire-types\.ts$/,
   /^packages\/server\/test\/advertising\/(?!transport\/|funds\/|platforms\/)/,
   /^packages\/server\/test\/advertising\/transport\/wire-types\.test\.ts$/,
-  // TADSS07e alone, held to its files by `only`: the read-back of a pause (docs/DECISIONS.md, replan of 29 December 2026).
-  /^packages\/server\/(src\/advertising\/transport\/(index|connected|read-back)|test\/advertising\/transport\/(send-wire|managed|read-back)\.test)\.ts$/,
+  // TADSS07e and TADSS07f alone, held to their files by `only`: the two reads without the features (docs/DECISIONS.md, replan of 29 December 2026).
+  /^packages\/server\/(src\/advertising\/transport\/(index|connected|read-back|figures-read)|test\/advertising\/transport\/(send-wire|managed|read-back|figures-read)\.test)\.ts$/,
   // The assistant's rule rows for the procedures TADSS25c mounts (check `assistant-actions`).
   /^packages\/server\/src\/assistant\/rules\//,
   /^packages\/server\/src\/procedures\/(advertising\/|index\.ts$)/,
@@ -115,9 +115,11 @@ const ALLOWED = [
   /^autobuild\/(plan\.json|state\.json|kpi\.json|SPEC\.md|PLAN_REVIEW\.md|LANE_2\.md|FABLE_OWED\.md|FINDINGS\.md|UI_DEFERRED\.md|steps\/|reports\/|failed\/|handoff\/TADS\/HANDOVER\.md$)/,
 ];
 
-/** Steps held to their own files (all but 07e can land on `main` alone, contract section 16), reports and FINDINGS.md aside. */
+/** Steps held to their own files (all but 07e and 07f can land on `main` alone, contract section 16), reports and FINDINGS.md aside. */
 const ONLY = {
   TADSS07e: /^(packages\/server\/(src\/advertising\/transport\/(index|connected|read-back)|test\/advertising\/transport\/(send-wire|managed|read-back)\.test)\.ts|docs\/(ARCHITECTURE|DECISIONS)\.md|tools\/test\/count-baseline\.json)$/,
+  // `read-back` too: the review of 07f reads both steps and repairs what it finds in 07e.
+  TADSS07f: /^(packages\/server\/(src\/advertising\/transport\/(index|connected|read-back|figures-read)|test\/advertising\/transport\/(send-wire|managed|read-back|figures-read)\.test)\.ts|docs\/(ARCHITECTURE|DECISIONS)\.md|packages\/server\/test\/advertising\/attacks\/door\.json|tools\/test\/count-baseline\.json)$/,
   TADSS02c: /^packages\/ads\/(src\/(capabilities|plan-rules)|test\/(capabilities|plan-rules)\.test)\.ts$/,
   TADSS02d: /^packages\/ads\/(src\/(guard|index)|test\/(spend-effect|exports|hostile)\.test)\.ts$/,
   TADSS25a: /^(packages\/api-contract\/(src\/(schemas\/(advertising|index)|contract\/advertising\/core|index)|test\/advertising-schemas\.test)|packages\/api-contract-admin\/(src\/(advertising\/(schemas|tenant|plans|changes)|index)|test\/advertising-schemas\.test))\.ts$/,

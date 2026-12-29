@@ -77,8 +77,8 @@ The spending of every account is read when it is due, by whichever way its platf
 - **A completed reading may set a cap free**, that of **any** account of the tenant: in its transaction `nextCaps(capFacts)` is asked for the tenant; when it would write or end something, `end_days` is made due now. No amount is kept from it.
 - `defineJob` names `account: 'settles'` for `advertising.read-figures` (contract section 8; the check `job-account` refuses a job without it). Its line with the reason goes into `SETTLES` of `packages/server/test/jobs/accounts.test.ts`; why: contract section 8. In a closed workspace it reads and books the last days of managed accounts and nothing else, as without the feature.
 
-**Open, decided by the chain session before this step is issued** (replan of 29 December 2026, contract section 8): the door lets no figures out without the keys; TADSS07e opens it for the read-back of a pause alone. Until that is decided "only unsettled days of managed accounts" cannot be read for a workspace that lost the keys, and the item below for it cannot pass. It is not to be proven past
-the real door, and not to be weakened.
+**Replan of 29 December 2026: without the feature keys the door lets the figures out for a purpose of its own** (TADSS07f; contract section 8). Every request of this job names it, `readsFigures` in `ReadEnv`, with the keys too. Without the keys only the levels `account` and `campaign` leave, which is what `levelsNeeded` asks for. At Microsoft the poll and the download leave only while `ads_reads` has the
+report of this account: `report_id` is stored in a transaction of its own before the first poll and cleared after the file was read. A platform that is stopped, and a door that refuses all the same: the days stay unsettled and are asked again, never guessed.
 
 ## Done when
 

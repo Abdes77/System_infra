@@ -73,7 +73,7 @@ to a platform.
 - A need that a read or `callWire` got is written to the account (`needs`, `needs_who`, `needs_from` = the operation) when it has
   none, or one from the same operation, and ends when that operation works again.
 - An `AdsRefusal` is no mistake: no alarm `our_mistake`, not counted by the breaker, class `invalid` with its own code.
-- **`feature_off` and what lowers**: the door lets a pause and a removal out without the feature, nothing else (TADHS16e; contract
+- **`feature_off` and what lowers**: the door lets no change but a pause and a removal out without the feature (TADHS16e; contract
   section 8). A lowering request that is no pause (budget, end day, cap) and gets `feature_off` is not asked again: the answer is
   `pauseInstead`.
 
@@ -94,7 +94,7 @@ to a platform.
 
 **Replan of 29 December 2026:**
 
-- `ReadEnv` gets `readBackOf?: string`, the id of our change, and `readWire` hands it to `sendWire` as it is (TADSS07e). `readWire` alone does; `callWire` and a changing request never have it. It means "the read-back of this change" and is given by TADSS17 and 19c alone. A case: given, it arrives at the door; left out, it is not there.
+- `ReadEnv` gets `readBackOf?: string`, the id of our change (TADSS07e), and `readsFigures?: true` (TADSS07f); `readWire` hands them to `sendWire` as they are. `readWire` alone does; `callWire` and a changing request never have one. The first is given by TADSS17 and 19c alone, the second by TADSS22b alone. A case for each: given, it arrives at the door; left out, it is not there.
 
 ## Done when
 

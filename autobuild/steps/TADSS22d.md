@@ -40,6 +40,9 @@ For every settled day of a managed account staff can see what the platform's own
 - **It is our cost and touches no money of the customer**: no call of the funds port, no change of `booked_through`, of figures or of a limit.
 - Seven days without a readable answer: alarm `fees_unread`, once.
 
+**Replan of 29 December 2026:** without the feature keys the door lets no spending by country out (TADSS07f lets the figures of account and campaign out, no more). Then no request is made: the whole day is `unassigned`, as with a binding without `countrySpend`, no alarm `fees_unread`, and nothing is asked again after the last booking. It is our cost, reckoned at the dearest rate, and touches no
+money of the customer. A case.
+
 ## Done when
 
 - a fake funds port over 60 days with fees at every platform: the calls and amounts are the same with and without this step; `shareLeft`, `notBookedMinor` and the ceiling too
