@@ -14281,6 +14281,7 @@ moment, and is never stored; an input naming something the caller cannot read gi
 | `api.keys` | `assistant/api-keys.ts` | a working API key can read the type |
 | `formula.recompute` | `jobs/formula-recompute.ts` | never (writes computed values only) |
 | `inbox` | `inbox/sweep.ts` | for the types the inbox is bound to |
+| `invoicing.recalc` | `invoicing/reaction.ts`, also `invoicing/jobs.ts` and `invoicing/events.ts` | for an invoice and its lines (the job writes the figures as new versions with events) |
 | `records.links.apply` | `jobs/record-jobs.ts` | never |
 | `schedule` | `schedule/sweep.ts` | for the types scheduling is bound to |
 | `schedule.calendars` | `schedule/calendars/sync.ts` | a booking goes into a calendar outside |
