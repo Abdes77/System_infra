@@ -1,4 +1,4 @@
-// `loadLinkAccess` and `linkChoices` (T20DS02b; permissions.md §5.8; design part 20, 2.19, 2.20):
+// `loadLinkAccess` and `linkChoices` (T20DS02b; permissions.md §5.9; design part 20, 2.19, 2.20):
 // each fault and their order, by the roles the creator holds now; what of other types a link reads;
 // that nothing of a link's access names a member; what its configuration holds (T20DS04d); what is
 // worked out once and never shared between tenants.

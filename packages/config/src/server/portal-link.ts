@@ -1,4 +1,4 @@
-// The access of a public link (permissions.md §5.8; design part 20, 2.19, 2.20, 4.5): what
+// The access of a public link (permissions.md §5.9; design part 20, 2.19, 2.20, 4.5): what
 // `loadPortalAccess` is for a person of the portal, for one record shown through one portal role,
 // read-only. Creating a link, listing links and every request of a link ask `loadLinkAccess`, so a
 // link that can be created opens and one that lost its ground closes. Always the published version.
@@ -528,7 +528,7 @@ function recordParam(page: ResolvedPage, asked: string | undefined): string | un
 /**
  * The whole read-only access of a link by the published version and the roles its creator holds now,
  * or the first reason why it has none. That the record exists and that the role admits it is the
- * caller's to ask, of a store with this access. The policy is that of permissions.md §5.8 but for
+ * caller's to ask, of a store with this access. The policy is that of permissions.md §5.9 but for
  * `effectivePolicy`, which the store applies.
  */
 export async function loadLinkAccess(input: LinkAccessInput): Promise<LinkAccess> {

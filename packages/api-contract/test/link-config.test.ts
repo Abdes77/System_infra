@@ -1,5 +1,5 @@
 // What a public link's configuration may hold (`packages/config/src/link-config.ts`; permissions.md
-// §5.8) against what an answer of `portal.config` can carry. The lists name every part, as kept or as
+// §5.9) against what an answer of `portal.config` can carry. The lists name every part, as kept or as
 // left out; one that joins the schema and not them fails here by its name.
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';

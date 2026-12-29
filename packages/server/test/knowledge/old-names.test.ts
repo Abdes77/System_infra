@@ -8,15 +8,22 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { commitVersion } from '@erp/config/server';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
 import { coreFacts, retrieveKnowledge } from '../../src/knowledge/retrieve.ts';
 import { seedTenant, signInAs, type TestSession, testApp } from '../../src/testing.ts';
 import { ROLE_IDS } from '../procedures/support.ts';
 import { FACTS, QUESTIONS, type SetFact } from './retrieval-set.ts';
 import { inChange, type KnowledgeTenant, knowledgeTenant, seedFacts, unique } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const RECORD = process.env.KNOWLEDGE_RECORD === '1';
 const FILE = fileURLToPath(new URL('./old-names.recorded.json', import.meta.url));

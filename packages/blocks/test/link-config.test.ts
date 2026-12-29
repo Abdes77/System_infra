@@ -1,5 +1,5 @@
 // What a public link is told of the blocks of its page (`packages/config/src/link-config.ts`;
-// permissions.md §5.8) is a list in `@erp/config`, which cannot import the blocks. This keeps the two
+// permissions.md §5.9) is a list in `@erp/config`, which cannot import the blocks. This keeps the two
 // in step: a setting, a list a block needs or a portal block that the list does not know fails here by
 // its name, until somebody decides whether a link may be told of it.
 import type { BlockNode, ResolvedConfig } from '@erp/config';

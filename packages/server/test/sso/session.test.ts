@@ -4,9 +4,15 @@
 // `scimTokensActive`.
 import { getTenantDb, platformApi, setTenantWorkLimit, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, setTenantWorkWaitMs, type TestTenant, withConn } from '@erp/db/testing';
+import {
+  closeConnections,
+  createTestTenant,
+  setTenantWorkWaitMs,
+  type TestTenant,
+  withConn,
+} from '@erp/db/testing';
 import { getUserRoleIds, setUserRoles } from '@erp/permissions/server';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { samlTestCredentials } from '../../../../tools/idp-mock/saml.mjs';
 import {
   type AuthDeps,
@@ -30,6 +36,15 @@ import { ensureMembership, scimTokensActive } from '../../src/sso/membership.ts'
 import { post, sql, unique } from '../auth/support.ts';
 import { removalAudit, revokedOf, seedLink } from '../portal/link-rows.ts';
 import { crmWorkspace, ROLE_IDS, type Workspace } from '../procedures/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const SSO = 'signin.sso';
 const actor = { userId: null, staffId: null, requestId: 'sso-session-test' };

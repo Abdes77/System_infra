@@ -1,5 +1,5 @@
 // `portalLinks`: public links (docs/design/part-20.md 2.19 to 2.21, 4.4; docs/contracts/permissions.md
-// §5.8). A member shares one record they may export through a portal role they cover, and gets an
+// §5.9). A member shares one record they may export through a portal role they cover, and gets an
 // address that is shown once. The request path has checked the feature `portal.links`; a tenant
 // without `portal` gets the same NOT_FOUND here. No grant is asked: the rights are the member's own.
 // `revoke` alone answers in every payment stage and without either feature (its `meta`), as

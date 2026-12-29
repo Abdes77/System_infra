@@ -547,7 +547,7 @@ Routes of the portal API (no session):
 | --- | --- | --- | --- | --- |
 | `portal.me` | T20A | `portal`, `session-or-link`, read | none | `{ portalUser: { id, name, email } \| null, link: { id, expiresAt } \| null, tenant: { id, name }, record: { typeId, id, label: string \| null } \| null, features: string[], permissionsVersion: number, configVersion: number, locked: boolean }` |
 | `portal.profileSet` | T20A | `portal`, `session`, change | `{ name }` (1 to 100) | `{ name }`; `commitChange` action `portal.user.profile` |
-| `portal.config` | T20B | `portal`, `session-or-link`, read | none | the `ResolvedConfig` schema of `config.resolved`; for a link its page and the record types it reads only (permissions.md §5.8, `packages/config/src/link-config.ts`) |
+| `portal.config` | T20B | `portal`, `session-or-link`, read | none | the `ResolvedConfig` schema of `config.resolved`; for a link its page and the record types it reads only (permissions.md §5.9, `packages/config/src/link-config.ts`) |
 | `portal.records.list`, `.get`, `.totals`, `.labels`, `.computed` | T20B | `portal`, `session-or-link`, read | as `records.*` | as `records.*` |
 | `portal.records.create`, `.update`, `.remove` | T20B | `portal`, `session`, change | as `records.*` | as `records.*` |
 | `portal.files.info`, `.download` | T20B | `portal`, `session-or-link`, read | as T03's `files.info`, `files.download` | as those |
@@ -823,7 +823,7 @@ configuration); below it is named `§6.x` and so on, with its title.
 | T20B | `docs/contracts/configuration.md` | §5.5 | the held roles of the default audience leave out portal roles | 2.10 |
 | T20B | `docs/contracts/configuration.md` | §5.6, §5.7 | "with audience `portal`, a page or an item without `roles` is dropped" | 2.12 |
 | T20B | `docs/contracts/configuration.md` | new §5.x "The portal audience" | `resolveConfig(input, roles, user, { audience: 'portal' })`: the held roles are the live portal roles among `roles`; §5.6 and §5.7 as amended; `roles` of the result lists the held roles only | 2.12 |
-| T20D | `docs/contracts/permissions.md` | new §5.8 "Public links" | the policy of a link in its order (`buildAccessPolicy`, `restrictRecord`, closing, hiding what names members, the stored fields of §3.10, `readOnlyPolicy`, and `effectivePolicy` in the store); another type only where every way in is tied to the record; no member in an answer; the creator covers the role by the roles held now and holds `export`; read-only everywhere; the six conditions on every request, each failure the same `NOT_FOUND`; no answer shared with a session | 2.19, 2.20 |
+| T20D | `docs/contracts/permissions.md` | new §5.9 "Public links" | the policy of a link in its order (`buildAccessPolicy`, `restrictRecord`, closing, hiding what names members, the stored fields of §3.10, `readOnlyPolicy`, and `effectivePolicy` in the store); another type only where every way in is tied to the record; no member in an answer; the creator covers the role by the roles held now and holds `export`; read-only everywhere; the six conditions on every request, each failure the same `NOT_FOUND`; no answer shared with a session | 2.19, 2.20 |
 | T20E | `docs/contracts/tenancy.md` | §3 | six function rows of 3.3; `domain_request` also refuses a hostname of `portal_domains` | 2.23 |
 | T20E | `packages/db/test/contract/client-role.allow.json` | tenancy §1.2 | six `EXECUTE` lines | 3.3 |
 

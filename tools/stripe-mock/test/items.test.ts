@@ -2,9 +2,17 @@
 // item last and first: the item routes and their events, and that a seat change, the portal page, a
 // renewal, a trial's end and a plan change touch and price the seat item only.
 import type Stripe from 'stripe';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '../../../packages/db/src/testing.ts';
 import { createStripeClient, seatItem } from '../../../packages/server/src/billing/index.ts';
 import { startStripeMock } from '../server.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Mock = Awaited<ReturnType<typeof startStripeMock>>;
 interface Sent {

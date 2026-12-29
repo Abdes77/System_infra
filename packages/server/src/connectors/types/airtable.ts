@@ -43,11 +43,10 @@
 // waited for. `readError` sees the answer only: that `cursor_expired` is said of a call that carried an
 // offset, and of no other, is for the source to look at.
 //
-// One thing the rest of the platform does not do yet; track TIMPVH closes it: a read by the source needs
-// the feature of the source and that of the connector, so a pasted token is not read there with one of
-// the two. A direct call (`createConnection`, `callConnector`) asks for the connector's own only: with
-// `intake.airtable_token` alone a token connection can be made and tested, and a step of a workflow can
-// call `import_page` on it. Never grant it without `intake.airtable`.
+// A read by the source needs the feature of the source and that of the connector, so a pasted token is
+// not read there with one of the two. A direct call (`createConnection`, `callConnector`) asks for the
+// connector's own only: with `intake.airtable_token` alone a token connection can be made and tested, but
+// not read, for the `import_*` operations are the import's alone (`sources`).
 
 import type { Json, JsonObject } from '@erp/config';
 import type { EgressResponse } from '@erp/egress';
@@ -325,6 +324,8 @@ export function airtableOperations(at: {
     labelKey: L(`operations.${key}.label`),
     input,
     output: [],
+    // The imports are the import's alone; `current_user` tests the connection.
+    ...(key.startsWith('import_') && { sources: ['import'] as const }),
     build(_conn, values) {
       only(
         values,

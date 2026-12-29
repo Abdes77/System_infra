@@ -1,4 +1,4 @@
-// What a public link reads (T20DS04c; docs/design/part-20.md 2.19, 4.3; permissions.md §5.8): its
+// What a public link reads (T20DS04c; docs/design/part-20.md 2.19, 4.3; permissions.md §5.9): its
 // record, the lines tied to it and the files it holds, over HTTP on the portal host, and the
 // configuration it is drawn with (T20DS04d): its page, nothing else. No other record, no id of a member,
 // nothing of how much the company has. The role is one whose portal user reads every quote and the whole price list, so what a link is not shown is not

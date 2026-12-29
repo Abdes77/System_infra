@@ -10,7 +10,7 @@
 // and this stage never reads the sign-in library's cookie (tenancy §6.7).
 //
 // A link request (`isLinkRequest`: the header `x-portal-link` is present, with any value) is judged by
-// that header alone (design 2.21, permissions.md §5.8): the cookie is neither read nor set, and
+// that header alone (design 2.21, permissions.md §5.9): the cookie is neither read nor set, and
 // nothing falls back to it. It needs the feature `portal.links` whatever it calls, its link's own
 // bucket (`rate.perLink`) is charged once the row is read and `rate.portal` never, and every reason
 // why a link does not open is the one `404 NOT_FOUND`. A `session` procedure answers it `401`, before

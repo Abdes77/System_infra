@@ -11,7 +11,7 @@ const member = { feature: 'portal.links', scope: 'tenant' } as const;
 /** The most links one page of `list` answers. */
 export const PORTAL_LINKS_LIMIT_MAX = 100;
 
-/** Why a link shows nothing (`LinkFault` of `@erp/config/server`; permissions.md §5.8). */
+/** Why a link shows nothing (`LinkFault` of `@erp/config/server`; permissions.md §5.9). */
 export const PORTAL_LINK_FAULTS = [
   'not_portal_role',
   'role_cannot_read',

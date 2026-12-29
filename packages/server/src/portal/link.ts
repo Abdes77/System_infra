@@ -1,4 +1,4 @@
-// Public links on a request (docs/design/part-20.md 2.19 to 2.21, 4.2; permissions.md §5.8): a link
+// Public links on a request (docs/design/part-20.md 2.19 to 2.21, 4.2; permissions.md §5.9): a link
 // request is judged by the token in its header alone, afresh each time. `readPortalLink` finds the
 // row and everything else about it that may change between two requests, in one statement; nothing
 // of it is ever kept. `withLinkAccess` builds what the link shows and asks whether it still shows its
@@ -105,7 +105,7 @@ function linkQuery<Q extends { scope?: unknown }>(query: Q): Q {
 }
 
 /**
- * `store`, which holds the link's policy, as a link may use it (permissions.md §5.8, "No member"): no
+ * `store`, which holds the link's policy, as a link may use it (permissions.md §5.9, "No member"): no
  * row names a member, a query that names one of the three system fields is refused as one that names
  * an unknown field, and a list carries no `notice`, which tells that the type is a large one. The
  * versions of a record are not for a link: they name who made them.

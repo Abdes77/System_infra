@@ -4,7 +4,7 @@
 // `pnpm test:split` runs it with the platform, the tenants `a` and `b`, and the tenant `far` in three databases.
 import { type Actor, getTenantDb, type SqlRunner, type TenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, tenantDatabases } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant, tenantDatabases } from '@erp/db/testing';
 import {
   checkTotals,
   type PutTotals,
@@ -35,6 +35,13 @@ import {
   traces,
 } from './planted-tests.ts';
 import { platformRow } from './platform-tests.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** What a test puts around the connection of a change; nothing unless it says so. */
 const change = vi.hoisted(() => ({ wrap: null as null | (<T extends SqlRunner>(tx: T) => T) }));

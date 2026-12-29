@@ -6,8 +6,9 @@
 // another one the same person belongs to.
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { invitedHere, isMember } from '../../src/auth/index.ts';
 import { scimRouteWith } from '../../src/routes/scim.ts';
 import { provisioningHooks } from '../../src/scim/provision.ts';
@@ -17,6 +18,13 @@ import { seedTenant, signInAs, type TestApp, testApp } from '../../src/testing.t
 import { removalAudit, revokedOf, seedLink } from '../portal/link-rows.ts';
 import { seedPlan, unique } from '../request-path/support.ts';
 import { rows, sql, userOf, verifyDomain } from '../sso/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const USER = 'urn:ietf:params:scim:schemas:core:2.0:User';
 const PATCH_OP = 'urn:ietf:params:scim:api:messages:2.0:PatchOp';

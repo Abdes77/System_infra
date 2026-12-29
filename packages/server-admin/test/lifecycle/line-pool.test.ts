@@ -3,12 +3,25 @@
 // connection that the others hold. A file of its own, one case: with that fault the pool of the process
 // stays full for ever, so nothing after it could run.
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import '../../src/index.ts';
 import { createDeleteRunner } from '../../src/lifecycle/delete.ts';
 import { createOperation } from '../../src/lifecycle/operations.ts';
 import { newTenant, operationRow, quietly, runToEnd, stubStores } from './delete-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The connections of `authDb` per role and process. */
 const POOL = 4;
@@ -65,10 +78,11 @@ it('more deletions at the line than the process has connections: all finish', as
       { timeout: 4_000, interval: 20 },
     );
     await c.query('commit');
-    return Promise.race([
-      deletions,
-      new Promise<'stuck'>((resolve) => setTimeout(() => resolve('stuck'), 12_000)),
-    ]);
+    let limit: NodeJS.Timeout | undefined;
+    const stuck = new Promise<'stuck'>((resolve) => {
+      limit = setTimeout(() => resolve('stuck'), 12_000);
+    });
+    return Promise.race([deletions, stuck]).finally(() => clearTimeout(limit));
   });
   expect(ended).toEqual(made.map(() => ({ state: 'done', runs: 1 })));
 }, 30_000);

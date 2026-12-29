@@ -6,10 +6,10 @@ import type { BlockNode, ConfigObject, DraftOp, EffectiveConfig } from '@erp/con
 import { applyDraftOps, commitVersion, getDraft, publish } from '@erp/config/server';
 import type { TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { pollUntil, withConn } from '@erp/db/testing';
+import { closeConnections, pollUntil, withConn } from '@erp/db/testing';
 import { jobByName, registeredSchedules, subscribersOf } from '@erp/jobs';
 import { runJobsUntilIdle } from '@erp/jobs/testing';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TOTALS_UNUSED_DAYS } from '../../../records/src/rollup/index.ts';
 import {
   insertRollup,
@@ -43,6 +43,13 @@ import {
   tenantWith,
   totalsJobs,
 } from './totals-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const DAY_MS = 86_400_000;
 const en = (text: string) => ({ en: text });
@@ -123,7 +130,7 @@ const both = (...scope: string[]) => ({
   dims: [F.status, ...scope].sort(),
   measures: [F.amount, F.hours].sort(),
 });
-const only = (measured: keyof typeof F) => ({ ...both(), measures: [F[measured]] });
+const measuring = (measured: keyof typeof F) => ({ ...both(), measures: [F[measured]] });
 
 const RECORDS: TestRecord[] = ['open', 'open', 'won', 'open'].map((status, i) =>
   record({
@@ -370,7 +377,7 @@ describe('totals.plan', () => {
     };
     await planOnce(db);
     expect(loads).toBe(2);
-    expect((await stored(db)).map(shapeOf)).toEqual([only('hours')]);
+    expect((await stored(db)).map(shapeOf)).toEqual([measuring('hours')]);
     expect(await plans(db)).toEqual([{ created: 1, kept: 0, unneeded: 0, disabled: 0 }]);
   }, 60_000);
 
@@ -379,13 +386,13 @@ describe('totals.plan', () => {
     await publishBodies(db, { [CHART_PAGE]: noFigure() });
     await idle(db);
     const first = await one(db);
-    expect(shapeOf(first)).toEqual(only('amount'));
+    expect(shapeOf(first)).toEqual(measuring('amount'));
 
     await publishBodies(db, { [FIGURE_PAGE]: figurePage('hours') });
     await idle(db);
     const [old, second] = await stored(db);
     expect(old).toMatchObject({ id: first.id, state: 'live', unneededSince: expect.any(Date) });
-    expect(second).toMatchObject({ state: 'live', unneededSince: null, ...only('hours') });
+    expect(second).toMatchObject({ state: 'live', unneededSince: null, ...measuring('hours') });
     expect((await plans(db)).at(-1)).toEqual({ created: 1, kept: 0, unneeded: 1, disabled: 0 });
 
     await publishBodies(db, { [FIGURE_PAGE]: noFigure() });
@@ -453,7 +460,7 @@ describe('totals.plan', () => {
     // This job alone: neither `totals.sync` nor the formula's own jobs have run.
     await planOnce(db);
     expect(await byRollupId(db, old.id)).toMatchObject({ state: 'disabled', reason: 'config' });
-    expect(await shapesOf(db)).toEqual([only('amount')]);
+    expect(await shapesOf(db)).toEqual([measuring('amount')]);
     expect((await plans(db)).at(-1)).toEqual({ created: 1, kept: 0, unneeded: 0, disabled: 1 });
   }, 60_000);
 
@@ -527,5 +534,37 @@ describe('totals.plan', () => {
     await planOnce(db);
     expect((await activeOf(db)).map((r) => r.source)).toEqual(['plan']);
     expect(await plans(db)).toHaveLength(written);
+  }, 60_000);
+
+  it('plan-report-page: a page with a report table and a pivot over a large type gets the merged rollup; a page with only a report list gets none', async () => {
+    const db = await deals();
+    const report = (...blocks: BlockNode[]) =>
+      pageBody(block('stack', {}, { children: blocks }), {
+        vars: ['from', 'to'].map((name) => ({ name, type: 'date' })),
+      });
+    const list = block('report.list', {
+      typeId: TYPE_ID,
+      columns: [{ field: F.amount }],
+    } as Settings);
+    await publishBodies(db, { [FIGURE_PAGE]: noFigure(), [CHART_PAGE]: report(list) });
+    await planOnce(db);
+    expect(await stored(db)).toEqual([]);
+
+    const table = block('report.table', {
+      typeId: TYPE_ID,
+      range: { fieldId: F.due, fromVar: 'from', toVar: 'to' },
+      groupBy: { field: F.status },
+      thenBy: { field: F.unit },
+      measures: [{ key: 'amount', fn: 'sum', field: F.amount }],
+    } as Settings);
+    const pivot = block('report.pivot', {
+      typeId: TYPE_ID,
+      rows: { field: F.due, period: 'month' },
+      columns: { field: F.status },
+      measure: { fn: 'avg', field: F.hours },
+    } as Settings);
+    await publishBodies(db, { [CHART_PAGE]: report(table, pivot) });
+    await planOnce(db);
+    expect(await shapesOf(db)).toEqual([both(F.unit)]);
   }, 60_000);
 });

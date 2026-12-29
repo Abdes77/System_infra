@@ -47,6 +47,7 @@ import { records } from './records.ts';
 import { reports } from './reports.ts';
 import { schedule } from './schedule.ts';
 import { screens } from './screens.ts';
+import { sharedScreens } from './screens-shared.ts';
 import { settings } from './settings.ts';
 import { shell } from './shell.ts';
 import { signin } from './signin.ts';
@@ -76,7 +77,7 @@ export const contract = {
   builder,
   ai,
   aiBuilder,
-  screens,
+  screens: { ...screens, ...sharedScreens },
   domains,
   people,
   notifications,
