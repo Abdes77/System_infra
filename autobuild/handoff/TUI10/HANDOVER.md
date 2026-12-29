@@ -12,6 +12,10 @@ chunk groups `settings` and `contracts` were reviewed on Opus (accept with repai
 load 346.02 of 349.25 kB, tight for S14 and S15. Who continues: copy the branch, `branch` in `plan.json`,
 `node autobuild/ab.mjs takeover --lean`, `resume`, `start`. What stands below is of 25 December.
 
+**29 December, 19:20 UTC: S12 closed (built, reviewed, full verify exit 0), 16 of 24; S13 is being built.** The shared context, loader,
+frame and table for S13 to S15 (also for TS9C and TUI15, which reuse `ReportFrame`) stand in `packages/blocks/src/report/`. A full verify
+takes about 105 minutes here.
+
 ## Where it stood (25 December 2026, 14:36 UTC)
 
 - Closed and reviewed: S01 to S11, S06a to S06d: **15 of 24**. S12 is issued in `state.json`, but its agent was
