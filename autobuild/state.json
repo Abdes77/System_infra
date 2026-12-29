@@ -3,14 +3,16 @@
   "status": "running",
   "started_at": "2026-12-22T21:49:43Z",
   "runner": "016VpDmp4CZjarB4QvfcVe9H",
-  "lean": false,
+  "lean": true,
   "current": {
     "id": "TS6BS14b",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "e04fb328498cf31787c38ef0e993728ca6d0936a",
     "issued": false,
-    "issued_at": "2026-12-25T19:05:13Z"
+    "issued_at": "2026-12-29T12:18:12Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TS6BS01": {
@@ -228,7 +230,7 @@
     "TS6BS15",
     "TS6BS16"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01ETatC7oaAka9Kx1CdorHN3",
   "runner_started_at": "2026-12-22T21:49:45Z",
   "taken_over_at": "2026-12-29T12:18:06Z"
 }
