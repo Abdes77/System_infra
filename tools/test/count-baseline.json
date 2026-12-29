@@ -413743,35 +413743,35 @@
    "tests": 9,
    "skipped": 0,
    "names": {
-    "the largest pictures add at most 512 MB and take under 10 s > pair 1 > progressive JPEG, turned": [
+    "the largest pictures add at most 512 MB and take under 10 s > progressive JPEG, turned": [
      1,
      0
     ],
-    "the largest pictures add at most 512 MB and take under 10 s > pair 1 > PNG without alpha": [
+    "the largest pictures add at most 512 MB and take under 10 s > PNG without alpha": [
      1,
      0
     ],
-    "the largest pictures add at most 512 MB and take under 10 s > pair 2 > WebP": [
+    "the largest pictures add at most 512 MB and take under 10 s > WebP": [
      1,
      0
     ],
-    "the largest pictures add at most 512 MB and take under 10 s > pair 2 > lossless WebP": [
+    "the largest pictures add at most 512 MB and take under 10 s > lossless WebP": [
      1,
      0
     ],
-    "the largest pictures add at most 512 MB and take under 10 s > pair 3 > WebP with alpha": [
+    "the largest pictures add at most 512 MB and take under 10 s > WebP with alpha": [
      1,
      0
     ],
-    "the largest pictures add at most 512 MB and take under 10 s > pair 3 > tall PNG with alpha": [
+    "the largest pictures add at most 512 MB and take under 10 s > tall PNG with alpha": [
      1,
      0
     ],
-    "the largest pictures add at most 512 MB and take under 10 s > pair 4 > tallest file, full of noise": [
+    "the largest pictures add at most 512 MB and take under 10 s > tallest file, full of noise": [
      1,
      0
     ],
-    "the largest pictures add at most 512 MB and take under 10 s > pair 4 > noise in the transparency": [
+    "the largest pictures add at most 512 MB and take under 10 s > noise in the transparency": [
      1,
      0
     ],
