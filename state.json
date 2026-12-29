@@ -31,7 +31,7 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-29T21:19:52.978Z",
+   "beat": "2026-12-29T21:19:55.815Z",
    "slots": 12,
    "read": 1008
   },
@@ -310,9 +310,10 @@
    "branch": "claude/final-build-tpo10-f"
   },
   "TIP1": {
-   "chain": "f",
-   "at": "2026-12-24T23:11:43.090Z",
-   "session": "session_016RdqYmK5KxQ2eMupviv89j"
+   "chain": "c",
+   "at": "2026-12-29T21:19:55.815Z",
+   "branch": "claude/final-build-tip1-c",
+   "from": "f"
   },
   "TIP10": {
    "chain": "f",
