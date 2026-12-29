@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-29T14:07:01.963Z",
+   "beat": "2026-12-29T14:07:51.128Z",
    "slots": 25,
-   "read": 998
+   "read": 999
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -140,12 +140,6 @@
    "at": "2026-12-29T12:19:17.228Z",
    "session": "session_016VpDmmZ5JSCZiuRmGyRnsB",
    "branch": "claude/final-build-tinb4-e-f-a"
-  },
-  "TS9C": {
-   "chain": "a",
-   "at": "2026-12-29T12:11:10.681Z",
-   "session": "session_016VpDmoczzLycW5WSn4MqoF",
-   "branch": "claude/final-build-ts9c-f-a"
   },
   "TS6B": {
    "chain": "a",
@@ -430,12 +424,6 @@
    "at": "2026-12-25T13:10:14.961Z",
    "branch": "claude/final-build-tip8"
   },
-  "TIMPU2": {
-   "chain": "a",
-   "at": "2026-12-29T12:10:58.467Z",
-   "session": "session_016VpDmnjvwTjfAbA5uaTbeD",
-   "branch": "claude/final-build-timpu2-f-a"
-  },
   "TUP5": {
    "chain": "a",
    "at": "2026-12-29T12:11:04.752Z",
@@ -611,15 +599,6 @@
    "chain": "d",
    "deploy": "nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET",
    "at": "2026-12-25T05:27:02.656Z"
-  },
-  {
-   "pr": 279,
-   "what": "bundle 9: TS9C, TIMPU2 and the repair of main (275)",
-   "branch": "claude/final-build-bundle-9-a",
-   "chain": "a",
-   "deploy": "nothing",
-   "at": "2026-12-29T13:42:17.618Z",
-   "repair": true
   },
   {
    "pr": 232,
@@ -8623,6 +8602,14 @@
    "scope": "d",
    "kind": "order",
    "text": "FROM CHAIN A, a correction of 997: only 234 was moved to the back; 238 stays at the head and 232 behind it, because the lane lets a head be moved only after 3 hours. 275 goes behind the head as a repair. The wish stays: TUI08 (232) early, TBLK3 and TBLK4 wait for it."
+  },
+  {
+   "n": 999,
+   "at": "2026-12-29T14:07:51.128Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN A (keeper), 29 December 14:08 UTC: IN MAIN: 279 = bundle 9 (TS9C, TIMPU2, the repair of order 994), every job green, deploy and migrate skipped. Deploy: nothing. 238 (chain D, away) was passed once by orders 196 and 808 and keeps its place; its branch merges the new main when D is back. The first account is full at about 14:30 UTC; chain A goes on at 16:00."
   }
  ],
  "parts": {
