@@ -488534,7 +488534,7 @@
    }
   },
   "packages/server/test/sites/door/counters.test.ts": {
-   "tests": 32,
+   "tests": 33,
    "skipped": 0,
    "names": {
     "trust and lanes > trusts an address addressTrust times, then asks script for a proof and marks plain": [
@@ -488561,7 +488561,11 @@
      1,
      0
     ],
-    "trust and lanes > the networks of one IPv6 /56, or of one /48, do not take the trust of a site (TWS18-F2)": [
+    "trust and lanes > the networks of one IPv6 /48 do not take the trust of a site (TWS18-F2)": [
+     1,
+     0
+    ],
+    "trust and lanes > the networks of one IPv6 /56 do not take the trust of a site (TWS18-F2)": [
      1,
      0
     ],
@@ -583824,6 +583828,6 @@
    }
   }
  },
- "tests": 145463,
+ "tests": 145464,
  "skipped": 86
 }
