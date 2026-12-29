@@ -669,13 +669,14 @@ describe('tenant export and deletion', () => {
     // `ca` has no deployment of its own: the one of `na` serves it.
     for (const region of ['na', 'ca']) {
       await inRegion(region);
-      const deletions = `platform.tenant_operations where kind = 'delete' and tenant_id = $1::uuid`;
-      const asked = await platformCount(deletions, far.tenantId);
+      // Of either kind; the runner's part below leaves two in the first round.
+      const operations = 'platform.tenant_operations where tenant_id = $1::uuid';
+      const asked = await platformCount(operations, far.tenantId);
       const refused = await del(owner, far.tenantId, far.subdomain);
       expect(refused.status).toBe(409);
       expect(refused.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'other_region' } });
       // Refused by the procedure itself, not by the runner of an operation it wrote first.
-      expect(await platformCount(deletions, far.tenantId)).toBe(asked);
+      expect(await platformCount(operations, far.tenantId)).toBe(asked);
       const archive = await exportOf(owner, far.tenantId);
       expect(archive.status).toBe(409);
       expect(archive.headers.get('content-disposition')).toBeNull();
@@ -689,9 +690,7 @@ describe('tenant export and deletion', () => {
         expect(await auditRows(action, far.tenantId)).toEqual([]);
       }
       // No operation either, which the lifecycle tick would take up.
-      expect(
-        await platformCount('platform.tenant_operations where tenant_id = $1::uuid', far.tenantId),
-      ).toBe(0);
+      expect(await platformCount(operations, far.tenantId)).toBe(asked);
       const subscriptions = 'auth.subscription where reference_id = $1::uuid';
       expect(await platformCount(subscriptions, far.tenantId)).toBe(1);
       // An operation made in another way (a tool, a release from before) ends the same in its runner.
