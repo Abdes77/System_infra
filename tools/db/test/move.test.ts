@@ -683,51 +683,79 @@ describe('run --watch', () => {
     expect(watch.at('db.move_pass', passing.moveId)).toHaveLength(1);
   });
 
-  describe('two moves that are half copied', () => {
+  // Two moves whose copies take longer than the time between their windows, in two cases, because each
+  // look over all tables takes its time: the first one's copy and window, then the second one's.
+  describe('two moves whose copies take longer than the time between their windows', () => {
     const tables = OF_RECORDS.slice(0, 6);
-    let moves: string[] = [];
-    beforeEach(async () => {
-      moves = [];
-      for (let i = 0; i < 2; i++) moves.push((await plantHalf(tables)).moveId);
-    });
-
-    it('keeps both windows of two moves whose copies take longer than the time between them', async () => {
-      // The time of this case goes by in the pauses only: a copied row takes a minute of it.
+    let first = '';
+    let second = '';
+    /** Watches both, whose windows open in so many minutes; answers its look at the lines. */
+    async function watchBoth(windows: [number, number]) {
+      // The time of these cases goes by in the pauses only: a copied row takes a minute of it.
       let now = Date.now();
       const clock = () => now;
       const pass = async (ms: number) => {
         now += ms;
       };
-      const throttle = { rowsPerSecond: 1 / 60, clock, sleep: pass };
-      // Six minutes of copying each, and four and a half between the windows.
-      for (const [i, minutes] of [8.5, 13].entries()) {
-        const windowAt = new Date(now + minutes * MINUTE).toISOString();
-        await setMove(multi.env, moves[i] as string, `window_at = '${windowAt}'`);
+      for (const [i, id] of [first, second].entries()) {
+        const windowAt = new Date(now + (windows[i] as number) * MINUTE).toISOString();
+        await setMove(multi.env, id, `window_at = '${windowAt}'`);
       }
-      const watch = watching({
-        throttle,
+      return watching({
+        throttle: { rowsPerSecond: 1 / 60, clock, sleep: pass },
         clock,
         sleep: pass,
         times: { nearMs: 15_000, sliceMs: 10 * MINUTE },
       });
-      for (const id of moves) await stateIs(id, 'switched');
-      const [first, second] = moves as [string, string];
-      // The copy of the second was put aside for the window of the first.
+    }
+    /** The copy of the second was put aside for the window of the first, and went on after it. */
+    function expectPutAside(watch: ReturnType<typeof watching>) {
       const [opened = 0] = watch.at('db.move_read_only', first);
       const copied = watch.at('db.move_table', second);
       expect(copied).toHaveLength(tables.length);
       expect(copied.filter((at) => at < opened).length).toBeGreaterThan(0);
       expect(copied.filter((at) => at > opened).length).toBeGreaterThan(0);
-      for (const id of moves) {
-        const { readOnlyStartedAt, windowAt } = await move(id);
-        const late = Number(readOnlyStartedAt) - windowAt.getTime();
-        expect(late).toBeGreaterThanOrEqual(0);
-        expect(late).toBeLessThan(MINUTE);
-      }
+    }
+    async function expectOnTime(id: string) {
+      const { readOnlyStartedAt, windowAt } = await move(id);
+      const late = Number(readOnlyStartedAt) - windowAt.getTime();
+      expect(late).toBeGreaterThanOrEqual(0);
+      expect(late).toBeLessThan(MINUTE);
+    }
+
+    describe('both half copied', () => {
+      beforeEach(async () => {
+        first = (await plantHalf(tables)).moveId;
+        second = (await plantHalf(tables)).moveId;
+      });
+
+      it('keeps the window of the first, and puts the copy of the second aside for it', async () => {
+        // Six minutes of copying each, and four and a half between the windows.
+        const watch = await watchBoth([8.5, 13]);
+        await stateIs(first, 'switched');
+        await expectOnTime(first);
+        await watch.seen('db.move_table', second, tables.length);
+        expectPutAside(watch);
+      });
+    });
+
+    describe('the first is ready', () => {
+      beforeEach(async () => {
+        first = (await plantReady(multi.env)).moveId;
+        second = (await plantHalf(tables)).moveId;
+      });
+
+      it('keeps the window of the second, whose copy was put aside for the first', async () => {
+        // So near its window the first gets no round more, and the second needs six minutes.
+        const watch = await watchBoth([1.9, 7]);
+        for (const id of [first, second]) await stateIs(id, 'switched');
+        expectPutAside(watch);
+        for (const id of [first, second]) await expectOnTime(id);
+      });
     });
   });
 
-  it('keeps a ready move fresh by rounds, comes back when the engine says, and opens its window on time', async () => {
+  it('keeps a ready move fresh by rounds, and comes back when the engine says', async () => {
     const { moveId } = await plantReady(multi.env);
     await setMove(multi.env, moveId, `window_at = now() + interval '25 minutes'`);
     const watch = watching();
@@ -747,6 +775,16 @@ describe('run --watch', () => {
     await watch.seen('db.move_round', moveId, 3);
     await watch.idle();
     expect(rounds()).toBe(3);
+    expect((await move(moveId)).state).toBe('ready');
+    expect(watch.at('db.move_read_only', moveId)).toEqual([]);
+  });
+
+  it('opens the window of a ready move on time, after its last round', async () => {
+    const { moveId } = await plantReady(multi.env);
+    await setMove(multi.env, moveId, `window_at = now() + interval '3 minutes'`);
+    const watch = watching();
+    await watch.seen('db.move_round', moveId);
+    await watch.idle();
     expect((await move(moveId)).state).toBe('ready');
     expect(watch.at('db.move_read_only', moveId)).toEqual([]);
     watch.turn(3 * MINUTE + 1_000);
