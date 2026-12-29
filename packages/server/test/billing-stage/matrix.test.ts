@@ -166,6 +166,8 @@ describe('the classification of the contract', () => {
       money.packs.status money.packs.defaults knowledge.playbook.get
       publicApi.self publicApi.schema apiKeys.list apiKeys.usage
       screens.check webhooks.events webhooks.list webhooks.deliveries
+      intake.projects.list intake.projects.get intake.runs.get intake.tables.get
+      intake.plan.get
       finance.tax.codes.list finance.tax.settings.get finance.tax.registrations.list
       finance.vat.history
       finance.periods.list

@@ -15,6 +15,11 @@ const TABLES = `
 const TRANSIENT = [
   'restore_stage',
   'records_copy_dirty',
+  // TIMPS1: what an import staged, read again from its source.
+  'intake_objects',
+  'intake_rows',
+  'intake_keys',
+  'intake_source_info',
   'record_type_move_dirty',
   'totals_rollup_rows',
   'totals_rollup_members',
@@ -102,6 +107,9 @@ describe('the kinds of design part 38, 2.4', () => {
   // "T06C merge of main (TINB3)", at "T06C merge of main (T09D, T06A)", at "T06C merge of main
   // (T19A)", at "T06C merge of main (T20A)", at "T06C merge of main (T13C, T11A)" and at "T06C
   // merge of main (T05)").
+  // TIMPS1S02 adds the nine intake tables: five `restore` (projects, runs, uploaded files, links and
+  // the ledger of what an import wrote) and four `transient` (staged tables, rows, keys and what a
+  // connected source says about itself), working rows that can be read again from their source.
   // T12ES03 adds the ten tables of sign-in by company and the directory feed (sso_domains,
   // sso_connections, sso_identities, sso_link_codes, sso_replay, scim_tokens, directory_users,
   // directory_groups, directory_group_members, directory_group_map) as `keep`.
@@ -147,8 +155,8 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(of('keep')).toHaveLength(72);
   });
 
-  it('has 60 restore, 67 keep, two counters, five transient and seven guard', () => {
-    expect(of('restore')).toHaveLength(60);
+  it('has 65 restore, 67 keep, two counters, nine transient and seven guard', () => {
+    expect(of('restore')).toHaveLength(65);
     // T06A's two tables and TWS9's three are counted by the cases before this one.
     const others = [...FEED_KEEP, ...PAYMENTS_KEEP];
     expect(of('keep').filter((t) => !others.includes(t))).toHaveLength(67);
@@ -191,6 +199,12 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(TENANT_TABLES.record_counter_scopes?.columns).toEqual(['next_value']);
     expect(of('transient')).toEqual(TRANSIENT);
     expect(TENANT_TABLES.totals_rollups?.restore).toBe('keep');
+    // The projects, runs, files, links and ledger of an import go back with the records it wrote.
+    expect(
+      ['intake_projects', 'intake_runs', 'intake_sources', 'intake_links', 'intake_writes'].map(
+        (t) => TENANT_TABLES[t]?.restore,
+      ),
+    ).toEqual(['restore', 'restore', 'restore', 'restore', 'restore']);
     // TS10A: where a type's records live is guarded like the record layout (design part-33 3.2).
     expect(of('guard')).toEqual([
       'storage_state',

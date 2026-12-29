@@ -15,8 +15,8 @@ Words used below:
   that tenant only: a row of a tenant table, never a person of the platform (`auth.user`),
   never a member.
 - **Portal host**: the address of a tenant's portal: `<subdomain>.<PORTAL_DOMAIN>` (for example
-  `acme.portal.vanyreapp.com`), or a custom name (T20E, for example `portal.acme.com`).
-- **Workspace host**: the address of the tenant's own app for members (`acme.vanyreapp.com`).
+  `acme.portal.vanyre.app`), or a custom name (T20E, for example `portal.acme.com`).
+- **Workspace host**: the address of the tenant's own app for members (`acme.vanyre.app`).
 - **Portal role**: a role of the tenant's configuration marked `audience: 'portal'`. Only portal
   users and public links hold portal roles; members never do.
 - **Linked record**: the one record a portal user stands for (for example the customer company
@@ -78,7 +78,7 @@ address". Choice: a new single-page app `apps/portal` and a new Hono app `create
 hosting project, serving only portal hosts. Reasons: a member procedure cannot be reached on a
 portal host because it is not mounted there; the member app's code (builder, settings, billing)
 is not shipped to outsiders; cookies are host-only, so the member cookie and the portal cookie
-are never sent to the other app's host. Rejected: a path such as `acme.vanyreapp.com/portal`
+are never sent to the other app's host. Rejected: a path such as `acme.vanyre.app/portal`
 (one origin: a portal page and the member app would share cookies and storage); the same
 hosting project with rewrites by host (custom portal domains cannot be matched by a pattern).
 
@@ -772,9 +772,9 @@ Lines (section "Portals"):
 
 1. Create the hosting project `portal` from `apps/portal` (region Frankfurt), with the client
    project's database settings, `RESEND_API_KEY`, `EMAIL_FROM`, `APP_DOMAIN`, `TENANT_DOMAIN`,
-   `PORTAL_DOMAIN=portal.vanyreapp.com`, `SENTRY_DSN`. Confirm: `https://<any>.portal.vanyreapp.com/api/health` answers 200.
-2. Add the wildcard domain `*.portal.vanyreapp.com` to that project (DNS of `vanyreapp.com`
-   must allow it). Confirm: `https://acme.portal.vanyreapp.com` shows the sign-in page once
+   `PORTAL_DOMAIN=portal.vanyre.app`, `SENTRY_DSN`. Confirm: `https://<any>.portal.vanyre.app/api/health` answers 200.
+2. Add the wildcard domain `*.portal.vanyre.app` to that project (DNS of `vanyre.app`
+   must allow it). Confirm: `https://acme.portal.vanyre.app` shows the sign-in page once
    tenant one's portal is on.
 3. Set `PORTAL_DOMAIN` on the client project too (invitation links).
 4. T20E: set `HOSTING_PORTAL_PROJECT_ID` (the portal project's id) on the client project.

@@ -20,7 +20,8 @@ import {
   ruleOf,
 } from '../../src/assistant/rules/index.ts';
 import { offeredAction } from '../../src/assistant/run.ts';
-import { hasAssistantText } from '../../src/assistant/text.ts';
+import { assistantText, hasAssistantText } from '../../src/assistant/text.ts';
+import { lockPeriod, periodAreas } from '../../src/finance/periods.ts';
 import type { TenantContext } from '../../src/middleware/context.ts';
 import { clearPeopleCache } from '../../src/notifications/people.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
@@ -248,6 +249,36 @@ describe('the card of a record', () => {
     expect(await cardOf(owner, 'records.update', change)).toEqual(HIDDEN);
     expect(await cardOf(owner, 'records.create', { typeId: sharedTypeId, values })).toEqual(HIDDEN);
     expect((await cardOf(owner, 'records.update', { ...change, values: {} })).kind).toBe('card');
+  });
+
+  // T15Dmerge9-S1: "Status: posted" on a card, and the invoice is still a draft after the save.
+  it('is hidden for a field the system fills: a computed one, a column of a document', async () => {
+    const { sharedTypeId } = w.shared;
+    const [status, total, note, sum] = [newId(), newId(), newId(), newId()];
+    const field = (id: string, more: object) => ({ id, key: `f${id}`, name: { en: 'F' }, ...more });
+    const recordTypes = owner.config.recordTypes.map((type) =>
+      type.id === sharedTypeId
+        ? {
+            ...type,
+            storage: 'table',
+            table: 'rt_invoice',
+            fields: [
+              ...type.fields,
+              field(status, { type: 'text', column: 'status' }),
+              field(total, { type: 'money', column: 'total' }),
+              field(note, { type: 'text' }),
+              field(sum, { type: 'number', computed: { formula: '1' } }),
+            ],
+          }
+        : type,
+    );
+    const ctx = { ...owner, config: { ...owner.config, recordTypes } } as TenantContext;
+    const made = (values: Obj) =>
+      cardOf(ctx, 'records.create', { typeId: sharedTypeId, values: { [note]: 'x', ...values } });
+    expect((await made({})).kind).toBe('card');
+    expect(await made({ [status]: 'posted' })).toEqual(HIDDEN);
+    expect(await made({ [total]: { amount: 1, currency: 'SEK' } })).toEqual(HIDDEN);
+    expect(await made({ [sum]: 1 })).toEqual(HIDDEN);
   });
 
   it('is hidden for a field the caller never sees, also as one of several', async () => {
@@ -599,8 +630,12 @@ describe('what a card never leaves out', () => {
     const entity = shownAt(lock, 'entity');
     expect(entity).toEqual(expect.any(String));
     expect(entity).not.toBe(entityId);
-    expect(shownAt(lock, 'area')).toBe('all');
-    expect(shownAt(lock, 'through')).toBe('2026-01-31');
+    // The area by its word, for nobody knows that `all` stops purchases too, and what it does.
+    expect(rowsOf(lock).slice(1)).toEqual([
+      { labelKey: 'assistant:card.area', value: 'all areas' },
+      { labelKey: 'assistant:card.through', type: 'date', value: '2026-01-31', old: null },
+      { labelKey: 'assistant:card.periodCloses', value: true },
+    ]);
     const open = await cardOf(owner, 'finance.periods.reopen', {
       ...day,
       reason: 'A late invoice',
@@ -609,6 +644,49 @@ describe('what a card never leaves out', () => {
     expect(shownAt(open, 'entity')).toBe(entity);
     expect(shownAt(open, 'through')).toBe('2026-01-31');
     expect(shownAt(open, 'reason')).toBe('A late invoice');
+    expect(shownAt(open, 'periodOpens')).toBe(true);
+    expect(rowsOf(open).map(labelOf)).not.toContain('assistant:card.periodCloses');
+    // The day of the area's own lock, not of another area's; a later area's shows as it is stored.
+    const { db } = w.a;
+    await lockPeriod({ db, actor }, { ...day, area: 'sales', through: '2026-03-31' });
+    const [sales, other] = await Promise.all(
+      ['sales', 'fixed_assets'].map((area) =>
+        cardOf(owner, 'finance.periods.lock', { ...day, area, through: '2026-04-30' }),
+      ),
+    );
+    const throughOf = (card: ActionCard | undefined) =>
+      card && rowsOf(card).find((r) => labelOf(r) === 'assistant:card.through')?.old;
+    expect(sales && shownAt(sales, 'area')).toBe('sales');
+    expect(throughOf(sales)).toBe('2026-03-31');
+    expect(other && shownAt(other, 'area')).toBe('fixed_assets');
+    expect(throughOf(other)).toBeNull();
+    // Each known area by a word of its own.
+    const words = [];
+    for (const area of periodAreas()) {
+      words.push([
+        area,
+        shownAt(await cardOf(owner, 'finance.periods.lock', { ...day, area }), 'area'),
+      ]);
+    }
+    expect(Object.fromEntries(words)).toEqual({
+      sales: 'sales',
+      purchases: 'purchases',
+      inventory: 'inventory',
+      ledger: 'general ledger',
+      all: 'all areas',
+    });
+    // Both locks stand: the card of either tells the day of that one, and promises nothing that
+    // the other still stops.
+    await lockPeriod({ db, actor }, { ...day, through: '2026-02-28' });
+    const again = { ...day, reason: 'A late invoice', expectedVersion: 1 };
+    const [ofSales, ofAll] = await Promise.all(
+      ['sales', 'all'].map((area) => cardOf(owner, 'finance.periods.reopen', { ...again, area })),
+    );
+    expect(throughOf(ofSales)).toBe('2026-03-31');
+    expect(throughOf(ofAll)).toBe('2026-02-28');
+    expect(assistantText('assistant.card.periodOpens')).toBe(
+      'This lock no longer stops what is dated after that day',
+    );
     // A company of another workspace has no name here.
     const theirs = { ...day, legalEntityId: w.b.ids.entityId };
     expect(await cardOf(owner, 'finance.periods.lock', theirs)).toEqual(HIDDEN);
