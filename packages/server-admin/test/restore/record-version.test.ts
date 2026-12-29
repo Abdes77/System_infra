@@ -41,12 +41,12 @@ import { removeRegistration } from '../../../server/src/finance/registrations.ts
 import { taxSettingsIn, writeTaxSettings } from '../../../server/src/finance/tax-settings.ts';
 import { removeSchedule } from '../../../server/src/import-schedules/store.ts';
 import { removeProject } from '../../../server/src/intake/store.ts';
-import { runIntakeSweep } from '../../../server/src/jobs/intake-sweep.ts';
 import { InvoicingConflict } from '../../../server/src/invoicing/errors.ts';
 import {
   invoicingSettingsOf,
   setInvoicingSettings,
 } from '../../../server/src/invoicing/settings.ts';
+import { runIntakeSweep } from '../../../server/src/jobs/intake-sweep.ts';
 import { KnowledgeConflictError } from '../../../server/src/knowledge/errors.ts';
 import { resetOverride } from '../../../server/src/knowledge/playbooks.ts';
 import { readProfile, saveProfile } from '../../../server/src/knowledge/profile.ts';
