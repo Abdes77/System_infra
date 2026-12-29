@@ -3,11 +3,18 @@
 // Each case has fresh modules, as a process that has just started.
 import type { TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as shared from '../../src/sites/index.ts';
 import { inChange, outcome, outcomeById } from './seams-support.ts';
 import { makeSite } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Sites = typeof shared;
 let sites: Sites;

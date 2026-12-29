@@ -6,7 +6,7 @@
 // the picker stay registered, so this file runs in a module context of its own.
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { purgeTenant } from '@erp/db/testing';
+import { closeConnections, purgeTenant } from '@erp/db/testing';
 import { PARTS, renderPage, type SiteDoc } from '@erp/site';
 import { Hono } from 'hono';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -37,6 +37,13 @@ import {
   stillClock,
 } from './serve-support.ts';
 import { nameSite, platformSql, removeSiteNames, setFeatures, setOverdue } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.mock('@erp/site', async (importOriginal) => {
   const original = await importOriginal<typeof import('@erp/site')>();

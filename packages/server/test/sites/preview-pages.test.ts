@@ -5,7 +5,7 @@
 // asked first. The version is the craftsman, whose pictures are all the same one. A loader stays
 // registered, so this file runs in a module context of its own. Tenants of this file only.
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
 import type { SiteDoc } from '@erp/site';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createSiteApp } from '../../src/sites/app.ts';
@@ -38,6 +38,14 @@ import {
   siteStatement,
   tenantSql,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const profile = { fails: false };
 let t: TestTenant;

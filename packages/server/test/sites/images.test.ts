@@ -5,7 +5,7 @@
 import { readdirSync } from 'node:fs';
 import { commitChange, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
 import { pictureWidths, SITE_IMAGE_WIDTHS } from '@erp/site';
 import {
   afterAll,
@@ -37,6 +37,14 @@ import { sha256Hex, useLocalStore } from '../files/support.ts';
 import { jpegOf, pngOfRaster, quarters, webpOf } from '../images/files.ts';
 import { inChange } from './seams-support.ts';
 import { makeSite, platformSql, tenantSql } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** Which write of the store fails, counted from 1; 0: none. */
 const failing = vi.hoisted(() => ({ write: 0, seen: 0 }));

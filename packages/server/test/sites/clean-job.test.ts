@@ -3,7 +3,7 @@
 // and run twice at once. Tenants of this file only.
 import { type Change, commitChange, getTenantDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
 import { type JobContext, jobByName, registeredSchedules } from '@erp/jobs';
 import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -18,6 +18,14 @@ import {
   SHA,
   tenantSql,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 let t: TestTenant;
 let other: TestTenant;

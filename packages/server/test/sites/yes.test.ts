@@ -4,7 +4,7 @@
 // the database refuses by itself is in packages/db/test/sites-yes.test.ts. A tenant of this file only.
 import { type Actor, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   approveVersion,
@@ -31,6 +31,14 @@ import {
   system,
   tracesOf,
 } from './store-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 let t: TestTenant;
 const db = () => getTenantDb(t.tenantId);

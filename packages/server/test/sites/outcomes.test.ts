@@ -4,10 +4,10 @@
 // file only.
 import { type TenantWriteTx, writeEvent } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
 import { jobByName, subscribersOf } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { registerServerJobs } from '../../src/index.ts';
 import {
   changeSiteOutcome,
@@ -23,6 +23,13 @@ import { forgetOutcomeRecord } from '../../src/sites/outcomes.ts';
 import { fakeVisitors } from '../../src/sites/testing.ts';
 import { inChange, outcome, outcomeById, outcomesOf, topicsOf, tracesOf } from './seams-support.ts';
 import { type MadeSite, makeSite, setFeatures } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let t: TestTenant;
 let site: MadeSite;

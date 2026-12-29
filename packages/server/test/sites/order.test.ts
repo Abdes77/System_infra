@@ -5,7 +5,7 @@
 // files and a door of the test, and are the ones of `BASE_SITE_ROUTES`. The switch belongs to every tenant and other files run at the
 // same time, so it is never changed: `platformApi` is wrapped, and its answer replaced.
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant } from '@erp/db/testing';
 import { siteCss } from '@erp/site';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -43,6 +43,14 @@ import {
   setTenantStatus,
   tenantSql,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const db = vi.hoisted(() => ({ switchedOff: false, down: false }));
 vi.mock('@erp/db', async (importOriginal) => {

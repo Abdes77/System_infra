@@ -3,7 +3,7 @@
 // the visitor's row, also at the very moment an outcome is written. Tenants of this file only.
 import { getTenantDb, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   cutLanding,
@@ -19,6 +19,14 @@ import {
 import { FAKE_VISITOR_HEADER, fakeVisitors } from '../../src/sites/testing.ts';
 import { inChange, outcome, outcomeById, topicsOf, tracesOf } from './seams-support.ts';
 import { type MadeSite, makeSite } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 let t: TestTenant;
 let site: MadeSite;

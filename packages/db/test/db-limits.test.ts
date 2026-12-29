@@ -8,11 +8,11 @@ import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Env } from '../src/env.ts';
 import { newId } from '../src/id.ts';
 import { credentialAad, loadSecretKeys, sealSecret } from '../src/seal.ts';
-import { LOCAL_SUPERUSER } from '../src/testing.ts';
+import { closeConnections, LOCAL_SUPERUSER, restoreProcessEnv } from '../src/testing.ts';
 import type { ChildConfig } from './db-limits.child.ts';
 import {
   createScratch,
@@ -21,6 +21,19 @@ import {
   platformUrlFor,
   SCRATCH_TIMEOUT_MS,
 } from './registry/scratch.ts';
+
+// This file shares its worker: it starts and ends with fresh modules, and leaves the environment as
+// it found it (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const root = fileURLToPath(new URL('../../..', import.meta.url));
 const childFile = fileURLToPath(new URL('./db-limits.child.ts', import.meta.url));

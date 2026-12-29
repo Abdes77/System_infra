@@ -6,7 +6,7 @@
 // file only.
 import { platformApi, type SiteHostRow } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { portalHostFor } from '../../src/portal/domain.ts';
 import {
@@ -21,6 +21,14 @@ import {
   sitesDomainProblem,
 } from '../../src/sites/host.ts';
 import { nameSite, platformSql, removeSiteNames, setTenantStatus } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const run = newId().replaceAll('-', '').slice(-10);
 /** A domain for free addresses and one for the tenants' own, of this file only. */

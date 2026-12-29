@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { purgeTenant } from '@erp/db/testing';
+import { closeConnections, purgeTenant } from '@erp/db/testing';
 import { PARTS, renderPage, type SiteDoc, type SiteSection } from '@erp/site';
 import { afterAll, afterEach, beforeAll, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import { findPage, pagePath, siteOrigin } from '../../src/sites/addresses.ts';
@@ -36,6 +36,14 @@ import {
   setOverdue,
   tenantSql,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.mock('@erp/site', async (importOriginal) => {
   const original = await importOriginal<typeof import('@erp/site')>();

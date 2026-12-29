@@ -7,7 +7,7 @@
 import { FEATURE_KEYS, SITE_LIMIT_DEFAULTS, siteLimitsOf } from '@erp/config';
 import { getTenantDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
 import { canonicalSite, checkSite, type SiteDoc } from '@erp/site';
 import { EXAMPLE_SITES } from '@erp/site/examples';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -42,6 +42,15 @@ import {
   tracesOf,
 } from './store-support.ts';
 import { platformSql } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** What becomes of the next commits: `before`, they fail; `after`, their answer is lost. */
 const commits = vi.hoisted(() => ({ fail: null as null | 'before' | 'after' }));
