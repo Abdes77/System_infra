@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-24T23:52:01Z",
   "runner": "016VpDmp58cV4L5Xu48h17sJ",
   "lean": true,
@@ -234,8 +234,7 @@
     "TAS1S14",
     "TAS1S15"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01VhiJTG4fk4g3ethYBY4pE9",
   "runner_started_at": "2026-12-24T23:52:04Z",
-  "reason": "weekly limit: no agent before Thursday 31 December 2026 13:00 UTC",
   "taken_over_at": "2026-12-29T17:22:08Z"
 }
