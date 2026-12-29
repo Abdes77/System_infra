@@ -225,3 +225,5 @@ Order: T17OS01, then T17OS02; T17OS03 after T17OS02; T17OS04 and T17OS05 after T
 T17OS04 and T17OS05; T17OS07 after T17OS06 and T17OS03; T17OS08 after T17OS07; T17OS09 and T17OS10 after
 T17OS08; T17OS11 after T17OS09 and T17OS10; T17OS12 after T17OS08; T17OS13 after T17OS04; T17OS14 and T17OS15 after T17OS10; T17OS16 after T17OS13;
 then T17OS17 to T17OS22 in order.
+
+Note of 29 December 2026: T17OS06 is built in two parts, T17OS06b (the KP3 check and a posted receipt made in SQL) before the template and T17OS06 after it; the requirements are unchanged. The order, the needs and the reasons are in `autobuild/PLAN_REVIEW.md`.

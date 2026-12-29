@@ -121,59 +121,34 @@
   "waits_for": [
     {
       "step": "T17OS02",
-      "waits_for": [
-        "T14F",
-        "T15DS01",
-        "T15DS02",
-        "T15DS05"
-      ],
+      "waits_for": [],
       "check": "node autobuild/steps/t17o-checks.mjs ready T17OS02"
     },
     {
       "step": "T17OS03",
-      "waits_for": [
-        "T14F",
-        "T15DS01",
-        "T15DS02",
-        "T15DS05",
-        "T15DS06",
-        "T15DS07"
-      ],
+      "waits_for": [],
       "check": "node autobuild/steps/t17o-checks.mjs ready T17OS03"
+    },
+    {
+      "step": "T17OS06b",
+      "waits_for": [],
+      "check": "node autobuild/steps/t17o-checks.mjs ready T17OS06b"
     },
     {
       "step": "T17OS04",
       "waits_for": [
-        "T12DS01",
-        "T12DS03b",
-        "T14F",
-        "T14N",
-        "T15DS01",
-        "T15DS02",
-        "T15DS05",
-        "T15DS06",
-        "T15DS07",
-        "T15DS08",
         "T15IS01a",
-        "T15IS01b"
+        "T15IS01b",
+        "T15IS05c"
       ],
       "check": "node autobuild/steps/t17o-checks.mjs ready T17OS04"
     },
     {
       "step": "T17OS13",
       "waits_for": [
-        "T12DS01",
-        "T12DS03b",
-        "T14F",
-        "T14N",
-        "T15DS01",
-        "T15DS02",
-        "T15DS05",
-        "T15DS06",
-        "T15DS07",
-        "T15DS08",
         "T15IS01a",
         "T15IS01b",
+        "T15IS05c",
         "T15IS14"
       ],
       "check": "node autobuild/steps/t17o-checks.mjs ready T17OS13"
@@ -181,227 +156,123 @@
     {
       "step": "T17OS06",
       "waits_for": [
-        "T12DS01",
-        "T12DS03b",
-        "T14F",
-        "T14N",
-        "T15DS01",
-        "T15DS02",
-        "T15DS05",
-        "T15DS06",
-        "T15DS07",
-        "T15DS08",
         "T15IS01a",
         "T15IS01b",
-        "T15IS04"
+        "T15IS04",
+        "T15IS05c"
       ],
       "check": "node autobuild/steps/t17o-checks.mjs ready T17OS06"
     },
     {
       "step": "T17OS07a",
       "waits_for": [
-        "T12DS01",
-        "T12DS03b",
-        "T14F",
-        "T14N",
-        "T15DS01",
-        "T15DS02",
-        "T15DS03",
-        "T15DS05",
-        "T15DS06",
-        "T15DS07",
-        "T15DS08",
         "T15IS01a",
         "T15IS01b",
         "T15IS04",
-        "T15IS06",
-        "T15IS08",
-        "T15IS11b"
+        "T15IS05c",
+        "T15IS11b",
+        "T15IS14"
       ],
       "check": "node autobuild/steps/t17o-checks.mjs ready T17OS07a"
     },
     {
-      "step": "T17OS07b",
-      "waits_for": [
-        "T12DS01",
-        "T12DS03b",
-        "T14F",
-        "T14N",
-        "T15DS01",
-        "T15DS02",
-        "T15DS03",
-        "T15DS05",
-        "T15DS06",
-        "T15DS07",
-        "T15DS08",
-        "T15IS01a",
-        "T15IS01b",
-        "T15IS04",
-        "T15IS06",
-        "T15IS08",
-        "T15IS11b"
-      ],
-      "check": "node autobuild/steps/t17o-checks.mjs ready T17OS07b"
-    },
-    {
       "step": "T17OS08",
       "waits_for": [
-        "T12DS01",
-        "T12DS03b",
-        "T14F",
-        "T14N",
-        "T15DS01",
-        "T15DS02",
-        "T15DS03",
-        "T15DS05",
-        "T15DS06",
-        "T15DS07",
-        "T15DS08",
         "T15IS01a",
         "T15IS01b",
         "T15IS04",
-        "T15IS06",
+        "T15IS05c",
         "T15IS08",
-        "T15IS11b"
+        "T15IS11b",
+        "T15IS14"
       ],
       "check": "node autobuild/steps/t17o-checks.mjs ready T17OS08"
     },
     {
       "step": "T17OS09",
       "waits_for": [
-        "T12DS01",
-        "T12DS03b",
-        "T14F",
-        "T14N",
-        "T15DS01",
-        "T15DS02",
-        "T15DS03",
-        "T15DS05",
-        "T15DS06",
-        "T15DS07",
-        "T15DS08",
         "T15IS01a",
         "T15IS01b",
         "T15IS04",
-        "T15IS06",
+        "T15IS05c",
         "T15IS08",
-        "T15IS11b"
+        "T15IS11b",
+        "T15IS14"
       ],
       "check": "node autobuild/steps/t17o-checks.mjs ready T17OS09"
     },
     {
-      "step": "T17OS10",
+      "step": "T17OS07b",
       "waits_for": [
-        "T12DS01",
-        "T12DS03b",
-        "T14F",
-        "T14N",
-        "T15DS01",
-        "T15DS02",
-        "T15DS03",
-        "T15DS05",
-        "T15DS06",
-        "T15DS07",
-        "T15DS08",
         "T15IS01a",
         "T15IS01b",
         "T15IS04",
-        "T15IS06",
+        "T15IS05c",
         "T15IS08",
-        "T15IS09",
-        "T15IS10",
-        "T15IS11b"
+        "T15IS11b",
+        "T15IS14"
+      ],
+      "check": "node autobuild/steps/t17o-checks.mjs ready T17OS07b"
+    },
+    {
+      "step": "T17OS10",
+      "waits_for": [
+        "T15IS01a",
+        "T15IS01b",
+        "T15IS04",
+        "T15IS05c",
+        "T15IS08",
+        "T15IS11b",
+        "T15IS14"
       ],
       "check": "node autobuild/steps/t17o-checks.mjs ready T17OS10"
     },
     {
       "step": "T17OS11",
       "waits_for": [
-        "T12DS01",
-        "T12DS03b",
-        "T14F",
-        "T14N",
-        "T15DS01",
-        "T15DS02",
-        "T15DS03",
-        "T15DS05",
-        "T15DS06",
-        "T15DS07",
-        "T15DS08",
         "T15IS01a",
         "T15IS01b",
         "T15IS04",
-        "T15IS06",
+        "T15IS05c",
         "T15IS08",
-        "T15IS11b"
+        "T15IS11b",
+        "T15IS14"
       ],
       "check": "node autobuild/steps/t17o-checks.mjs ready T17OS11"
     },
     {
-      "step": "T17OS12",
-      "waits_for": [
-        "T12DS01",
-        "T12DS03b",
-        "T14F",
-        "T14N",
-        "T15DS01",
-        "T15DS02",
-        "T15DS03",
-        "T15DS05",
-        "T15DS06",
-        "T15DS07",
-        "T15DS08",
-        "T15IS01a",
-        "T15IS01b",
-        "T15IS04",
-        "T15IS06",
-        "T15IS08",
-        "T15IS11b",
-        "T15IS13"
-      ],
-      "check": "node autobuild/steps/t17o-checks.mjs ready T17OS12"
-    },
-    {
       "step": "T17OS14",
       "waits_for": [
-        "T12DS01",
-        "T12DS03b",
-        "T14F",
-        "T14N",
-        "T15DS01",
-        "T15DS02",
-        "T15DS03",
-        "T15DS05",
-        "T15DS06",
-        "T15DS07",
-        "T15DS08",
         "T15IS01a",
         "T15IS01b",
         "T15IS04",
-        "T15IS06",
+        "T15IS05c",
         "T15IS08",
-        "T15IS11b"
+        "T15IS11b",
+        "T15IS14"
       ],
       "check": "node autobuild/steps/t17o-checks.mjs ready T17OS14"
     },
     {
-      "step": "T17OS15",
+      "step": "T17OS12",
       "waits_for": [
-        "T12DS01",
-        "T12DS03b",
-        "T14F",
-        "T14N",
-        "T15DS01",
-        "T15DS02",
-        "T15DS03",
-        "T15DS05",
-        "T15DS06",
-        "T15DS07",
-        "T15DS08",
         "T15IS01a",
         "T15IS01b",
         "T15IS04",
-        "T15IS06",
+        "T15IS05c",
+        "T15IS08",
+        "T15IS11b",
+        "T15IS14"
+      ],
+      "check": "node autobuild/steps/t17o-checks.mjs ready T17OS12"
+    },
+    {
+      "step": "T17OS15",
+      "waits_for": [
+        "T15IS01a",
+        "T15IS01b",
+        "T15IS04",
+        "T15IS05c",
         "T15IS08",
         "T15IS11b",
         "T15IS14"
@@ -411,107 +282,49 @@
     {
       "step": "T17OS16",
       "waits_for": [
-        "T12DS01",
-        "T12DS03b",
-        "T14F",
-        "T14N",
-        "T15DS01",
-        "T15DS02",
-        "T15DS03",
-        "T15DS05",
-        "T15DS06",
-        "T15DS07",
-        "T15DS08",
         "T15IS01a",
         "T15IS01b",
         "T15IS04",
-        "T15IS06",
+        "T15IS05c",
         "T15IS08",
         "T15IS11b",
-        "T15IS14",
-        "T15IS15"
+        "T15IS14"
       ],
       "check": "node autobuild/steps/t17o-checks.mjs ready T17OS16"
     },
     {
       "step": "T17OS17",
       "waits_for": [
-        "T12DS01",
-        "T12DS03b",
-        "T14F",
-        "T14N",
-        "T15D closing",
-        "T15DS01",
-        "T15DS02",
-        "T15DS03",
-        "T15DS05",
-        "T15DS06",
-        "T15DS07",
-        "T15DS08",
-        "T15I closing",
         "T15IS01a",
         "T15IS01b",
         "T15IS04",
-        "T15IS06",
+        "T15IS05c",
         "T15IS08",
-        "T15IS09",
-        "T15IS10",
         "T15IS11b",
-        "T15IS13",
-        "T15IS14",
-        "T15IS15"
+        "T15IS14"
       ],
       "check": "node autobuild/steps/t17o-checks.mjs ready T17OS17"
     },
     {
       "step": "T17OS18",
       "waits_for": [
-        "T12DS01",
-        "T12DS03b",
-        "T14F",
-        "T14N",
-        "T15D closing",
-        "T15DS01",
-        "T15DS02",
-        "T15DS03",
-        "T15DS05",
-        "T15DS06",
-        "T15DS07",
-        "T15DS08",
-        "T15I closing",
         "T15IS01a",
         "T15IS01b",
         "T15IS04",
-        "T15IS06",
+        "T15IS05c",
         "T15IS08",
-        "T15IS09",
-        "T15IS10",
         "T15IS11b",
-        "T15IS13",
-        "T15IS14",
-        "T15IS15"
+        "T15IS14"
       ],
       "check": "node autobuild/steps/t17o-checks.mjs ready T17OS18"
     },
     {
       "step": "T17OS20",
       "waits_for": [
-        "T12DS01",
-        "T12DS03b",
-        "T14F",
-        "T14N",
-        "T15D closing",
-        "T15DS01",
-        "T15DS02",
-        "T15DS03",
-        "T15DS05",
-        "T15DS06",
-        "T15DS07",
-        "T15DS08",
-        "T15I closing",
         "T15IS01a",
         "T15IS01b",
         "T15IS04",
+        "T15IS05c",
         "T15IS06",
         "T15IS08",
         "T15IS09",
@@ -519,29 +332,18 @@
         "T15IS11b",
         "T15IS13",
         "T15IS14",
-        "T15IS15"
+        "T15IS15",
+        "T15IS20"
       ],
       "check": "node autobuild/steps/t17o-checks.mjs ready T17OS20"
     },
     {
       "step": "T17OS21",
       "waits_for": [
-        "T12DS01",
-        "T12DS03b",
-        "T14F",
-        "T14N",
-        "T15D closing",
-        "T15DS01",
-        "T15DS02",
-        "T15DS03",
-        "T15DS05",
-        "T15DS06",
-        "T15DS07",
-        "T15DS08",
-        "T15I closing",
         "T15IS01a",
         "T15IS01b",
         "T15IS04",
+        "T15IS05c",
         "T15IS06",
         "T15IS08",
         "T15IS09",
@@ -549,29 +351,18 @@
         "T15IS11b",
         "T15IS13",
         "T15IS14",
-        "T15IS15"
+        "T15IS15",
+        "T15IS20"
       ],
       "check": "node autobuild/steps/t17o-checks.mjs ready T17OS21"
     },
     {
       "step": "T17OS22",
       "waits_for": [
-        "T12DS01",
-        "T12DS03b",
-        "T14F",
-        "T14N",
-        "T15D closing",
-        "T15DS01",
-        "T15DS02",
-        "T15DS03",
-        "T15DS05",
-        "T15DS06",
-        "T15DS07",
-        "T15DS08",
-        "T15I closing",
         "T15IS01a",
         "T15IS01b",
         "T15IS04",
+        "T15IS05c",
         "T15IS06",
         "T15IS08",
         "T15IS09",
@@ -579,7 +370,8 @@
         "T15IS11b",
         "T15IS13",
         "T15IS14",
-        "T15IS15"
+        "T15IS15",
+        "T15IS20"
       ],
       "check": "node autobuild/steps/t17o-checks.mjs ready T17OS22"
     }
@@ -646,24 +438,22 @@
     {
       "steps": [
         "T17OS03",
-        "T17OS04"
+        "T17OS06b"
       ],
       "how": "the second step is built in a second worktree with a PostgreSQL cluster of its own (autobuild/PLAN_REVIEW.md, \"How two steps run side by side\"); gates and reviews run one after another in the main tree",
-      "starts": "when T17OS02 is closed and T15I is merged too",
+      "starts": "when T17OS02 is closed",
       "owns": {
         "T17OS03": [
-          "packages/records/src/store/{documents,write}.ts",
-          "packages/records/test/documents/operational-lines.test.ts"
+          "packages/records/test/documents/operational-lines.test.ts",
+          "docs/contracts/records.md and tools/contract-frozen.json"
         ],
-        "T17OS04": [
-          "templates/crm/objects",
-          "packages/server/test/crm-template.test.ts",
-          "packages/records/src/model/schema.ts and its test (option 3)"
+        "T17OS06b": [
+          "packages/server/test/purchasing/support.ts",
+          "packages/server/test/purchasing/support.test.ts"
         ]
       },
       "shared": [
-        "docs/DECISIONS.md (lines are appended, never patched)",
-        "docs/contracts/records.md and tools/contract-frozen.json: other clauses in each step; carried over as a patch, then pnpm contract:record"
+        "docs/DECISIONS.md (lines are appended, never patched)"
       ],
       "never_meanwhile": [
         "a KPI run",
@@ -681,7 +471,8 @@
       "owns": {
         "T17OS13": [
           "templates/crm/objects/roles.json",
-          "packages/server/test/crm-template.test.ts"
+          "packages/server/test/crm-template.test.ts",
+          "packages/config/test/{integration/crm-roles,templates/templates}.test.ts"
         ],
         "T17OS06": [
           "packages/server/src/purchasing/context.ts",
@@ -711,7 +502,8 @@
           "packages/server/src/procedures/purchasing.ts",
           "packages/server/test/isolation-inputs/purchasing.ts",
           "docs/ARCHITECTURE.md (one row)",
-          "packages/server/test/purchasing/close.test.ts"
+          "packages/server/test/purchasing/close.test.ts",
+          "packages/server/src/assistant/rules/purchasing.ts and the two catalogs of its titles"
         ],
         "T17OS07b": [
           "packages/server/src/purchasing/recalc.ts",
@@ -720,7 +512,9 @@
           "packages/permissions/test/contract/system-importers.{allow.json,test.ts}",
           "docs/contracts/permissions.md",
           "tools/contract-frozen.json",
-          "packages/server/test/purchasing/recalc.test.ts"
+          "packages/server/test/purchasing/recalc.test.ts",
+          "packages/server/src/assistant/{index,reactions}.ts",
+          "packages/server/test/assistant/reactions.test.ts"
         ]
       },
       "shared": [
@@ -1252,18 +1046,19 @@
       "checks": [
         "node autobuild/steps/t17o-checks.mjs ready T17OS02",
         "node autobuild/steps/t17o-checks.mjs verified T17OS02",
-        "for n in 1701_purchasing_orders 1702_purchasing_receipts; do f=packages/db/migrations/tenant/$n.sql; test -f $f || { echo \"$f is missing\"; exit 1; }; ! sed 's/--.*$//' $f | grep -niE 'references|foreign key|\\bdrop\\b|\\brename\\b' || { echo \"$f must be additive and without foreign keys (comments are not read)\"; exit 1; }; done",
+        "for n in 1700_purchasing_line_guard 1701_purchasing_orders 1702_purchasing_receipts; do f=packages/db/migrations/tenant/$n.sql; test -f $f || { echo \"$f is missing\"; exit 1; }; ! sed 's/--.*$//' $f | grep -niE 'references|foreign key|\\bdrop\\b|\\brename\\b' || { echo \"$f must be additive and without foreign keys (comments are not read)\"; exit 1; }; done",
         "grep '^- CONTRACT .*docs/contracts/tenancy.md' docs/DECISIONS.md | grep -q 'T17OS02' || { echo \"docs/DECISIONS.md has no - CONTRACT line of T17OS02 for docs/contracts/tenancy.md\"; exit 1; }",
         "for l in 'K1 seconds before:' 'K1 seconds:'; do grep -qF -- \"$l\" autobuild/reports/T17OS02.md || { echo \"autobuild/reports/T17OS02.md lacks: $l\"; exit 1; }; done",
         "grep -qF 'purchasing restore' packages/db/test/documents/purchasing-guards.test.ts || { echo 'purchasing-guards.test.ts has no case purchasing restore'; exit 1; }",
-        "grep -qF 'part 17 case 1:' packages/server/test/isolation/part-17.test.ts || { echo 'part-17.test.ts has no title part 17 case 1:'; exit 1; }",
+        "grep -qF 'tenant move' packages/db/test/documents/purchasing-guards.test.ts || { echo 'purchasing-guards.test.ts has no case tenant move'; exit 1; }",
+        "for n in 1 4 5; do grep -qF \"part 17 case $n:\" packages/server/test/isolation/part-17.test.ts || { echo \"part-17.test.ts has no title part 17 case $n:\"; exit 1; }; done",
         "grep -q '^- T17OS02:' docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no line - T17OS02:\"; exit 1; }",
         {
           "cmd": "pnpm db:migrate && pnpm db:migrate && pnpm db:migrate --target test",
           "timeout_s": 900
         },
         {
-          "cmd": "node autobuild/steps/t17o-checks.mjs beside packages/db packages/records packages/server-admin/test/export-delete packages/server-admin/test/restore",
+          "cmd": "node autobuild/steps/t17o-checks.mjs beside packages/db packages/records packages/config/test/typed-tables.test.ts packages/server/test/export/export-secrets.test.ts packages/server/test/isolation/part-17.test.ts packages/server/test/isolation/tables.test.ts packages/server-admin/test/lifecycle/documents.test.ts packages/server-admin/test/lifecycle/export.test.ts packages/server-admin/test/export-delete packages/server-admin/test/restore",
           "timeout_s": 1800
         },
         {
@@ -1396,19 +1191,33 @@
         "packages/server/src",
         "packages/records/src/store",
         "packages/api-contract",
-        "packages/config",
         "packages/permissions",
-        "packages/db/migrations/tenant/1700_purchasing_line_guard.sql"
+        "tools/ads",
+        "tools/billing",
+        "tools/deploy",
+        "tools/documents",
+        "tools/finder",
+        "tools/lifecycle",
+        "tools/neon-mock",
+        "tools/posts",
+        "tools/regions",
+        "tools/signin",
+        "tools/standby",
+        "packages/server/test/isolation/procedures-2.test.ts",
+        "packages/server/test/isolation/procedures-valid.test.ts",
+        "packages/server/test/isolation/procedure-cases.ts",
+        "packages/server/test/isolation/cases.ts",
+        "packages/config/src"
       ]
     },
     {
       "id": "T17OS03",
-      "title": "System writes on operational columns of a placed order",
+      "title": "Proof: system writes on operational columns of a placed order, and the lock order",
       "milestone": "M2",
-      "kind": "build",
+      "kind": "test",
       "model": "opus",
       "effort": "high",
-      "why": "The one way past the guard, in the record store: opus high; the independent opus review stands for the Fable review.",
+      "why": "The one way past the guard, in the record store; the merged store already has it, so the step is its proof and a sentence of a frozen contract: opus high, as the review is one of isolation and permissions.",
       "depends_on": [
         "T17OS02"
       ],
@@ -1420,7 +1229,7 @@
         "node autobuild/steps/t17o-checks.mjs ready T17OS03",
         "node autobuild/steps/t17o-checks.mjs verified T17OS03",
         "grep '^- CONTRACT .*docs/contracts/records.md' docs/DECISIONS.md | grep -q 'T17OS03' || { echo \"docs/DECISIONS.md has no - CONTRACT line of T17OS03 for docs/contracts/records.md\"; exit 1; }",
-        "for l in 'Lock order:'; do grep -qF -- \"$l\" autobuild/reports/T17OS03.md || { echo \"autobuild/reports/T17OS03.md lacks: $l\"; exit 1; }; done",
+        "for l in 'Lock order: T15D'; do grep -qF -- \"$l\" autobuild/reports/T17OS03.md || { echo \"autobuild/reports/T17OS03.md lacks: $l\"; exit 1; }; done",
         "grep -q '^- T17OS03:' docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no line - T17OS03:\"; exit 1; }",
         {
           "cmd": "node autobuild/steps/t17o-checks.mjs beside packages/records",
@@ -1556,7 +1365,190 @@
         "packages/api-contract",
         "packages/config",
         "packages/permissions",
-        "packages/records/src/model"
+        "packages/records/src",
+        "tools/ads",
+        "tools/billing",
+        "tools/deploy",
+        "tools/documents",
+        "tools/finder",
+        "tools/lifecycle",
+        "tools/neon-mock",
+        "tools/posts",
+        "tools/regions",
+        "tools/signin",
+        "tools/standby",
+        "packages/server/test/isolation/procedures-2.test.ts",
+        "packages/server/test/isolation/procedures-valid.test.ts",
+        "packages/server/test/isolation/procedure-cases.ts",
+        "packages/server/test/isolation/cases.ts"
+      ]
+    },
+    {
+      "id": "T17OS06b",
+      "title": "The check of order counters (KP3) and a posted receipt made in SQL",
+      "milestone": "M3",
+      "kind": "test",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Two test helpers with their own tests, from a written rule: sonnet medium; an opus high review, because KP3 and every later test file rest on them.",
+      "depends_on": [
+        "T17OS02",
+        "T17OS06a"
+      ],
+      "covers": [
+        "Q17.22"
+      ],
+      "skip_verify": true,
+      "checks": [
+        "node autobuild/steps/t17o-checks.mjs ready T17OS06b",
+        "node autobuild/steps/t17o-checks.mjs verified T17OS06b",
+        "for n in expectConsistentOrders insertPostedReceipt; do grep -qE \"export (async )?(function|const) $n\\b\" packages/server/test/purchasing/support.ts || { echo \"support.ts does not export $n\"; exit 1; }; done",
+        "grep -q '^- T17OS06b:' docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no line - T17OS06b:\"; exit 1; }",
+        {
+          "cmd": "node autobuild/steps/t17o-checks.mjs beside packages/server/test/purchasing",
+          "timeout_s": 1800
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "apps",
+        "e2e",
+        "templates",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".env.example",
+        ".env.test",
+        ".env.test.split",
+        ".env.e2e",
+        ".github",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/SPEC.md",
+        "docs/design",
+        "docs/plan",
+        "docs/acceptance",
+        "docs/contracts",
+        "docs/ARCHITECTURE.md",
+        "docs/HOWTO.md",
+        "docs/RUNBOOK.md",
+        "docs/BLOCKS.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HUMAN_TODO.md",
+        "docs/THREAT_MODEL.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "tools/contract-frozen.json",
+        "tools/accept",
+        "tools/ai",
+        "tools/ai-eval",
+        "tools/api",
+        "tools/autobuild",
+        "tools/backup",
+        "tools/build",
+        "tools/bundle",
+        "tools/checks",
+        "tools/config",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/credits",
+        "tools/db",
+        "tools/dev",
+        "tools/domains",
+        "tools/e2e",
+        "tools/e2e-gate-allow.json",
+        "tools/einvoice",
+        "tools/email",
+        "tools/files",
+        "tools/fx",
+        "tools/idp-mock",
+        "tools/isolation",
+        "tools/jobs",
+        "tools/kpi",
+        "tools/money",
+        "tools/perf",
+        "tools/print",
+        "tools/push",
+        "tools/records",
+        "tools/rehearse",
+        "tools/research",
+        "tools/script-sandbox",
+        "tools/search",
+        "tools/secrets",
+        "tools/seed",
+        "tools/settings",
+        "tools/staff",
+        "tools/stripe-mock",
+        "tools/tenant-restore",
+        "tools/test",
+        "tools/uptime",
+        "tools/verify-run.mjs",
+        "tools/verify.mjs",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "packages/purchasing",
+        "packages/stock",
+        "packages/tax",
+        "packages/money",
+        "packages/country-packs",
+        "packages/ledger",
+        "packages/einvoice",
+        "packages/runtime",
+        "packages/blocks/src",
+        "packages/builder",
+        "packages/ui",
+        "packages/i18n",
+        "packages/print",
+        "packages/jobs",
+        "packages/workflow",
+        "packages/formula",
+        "packages/records",
+        "packages/permissions/src",
+        "packages/config/src",
+        "packages/db",
+        "packages/server/test/isolation/api.ts",
+        "packages/server/test/isolation/faults.ts",
+        "packages/server/test/isolation/registry.ts",
+        "packages/server/test/isolation/procedures.test.ts",
+        "packages/server/test/isolation/tables.test.ts",
+        "packages/server/test/isolation/jobs.test.ts",
+        "packages/server/test/isolation/part-14.test.ts",
+        "packages/api-contract",
+        "packages/server/src",
+        "tools/ads",
+        "tools/billing",
+        "tools/deploy",
+        "tools/documents",
+        "tools/finder",
+        "tools/lifecycle",
+        "tools/neon-mock",
+        "tools/posts",
+        "tools/regions",
+        "tools/signin",
+        "tools/standby",
+        "packages/server/test/isolation/procedures-2.test.ts",
+        "packages/server/test/isolation/procedures-valid.test.ts",
+        "packages/server/test/isolation/procedure-cases.ts",
+        "packages/server/test/isolation/cases.ts"
       ]
     },
     {
@@ -1564,9 +1556,9 @@
       "title": "Template types of orders and receipts, supplier and product fields",
       "milestone": "M2",
       "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "Fifty fields that must map to the columns, and a change in packages/records expected for {FY} (option 3): opus high. When the orchestrator settles option 1 or 2 while refreshing the brief it is a written mapping in one package: then sonnet medium. Review opus high.",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Option 2 is settled for {FY}, so it is a written mapping of fields to columns, with the seed values and pinned lists beside it: sonnet medium, as the plan says for option 1 or 2. Review opus high.",
       "depends_on": [
         "T17OS02",
         "T17OS02a"
@@ -1581,9 +1573,9 @@
         "for f in purchase_order purchase_order_line purchase_receipt purchase_receipt_line; do test -f templates/crm/objects/$f.json || { echo \"$f.json is missing\"; exit 1; }; done",
         "! test -e templates/crm/objects/purchasing_pages.json || { echo 'pages are deferred'; exit 1; }",
         "grep -q '^- T17OS04:' docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no line - T17OS04:\"; exit 1; }",
-        "n=$(sed -nE 's/^[^A-Za-z]*Option taken:[^0-9]*([123]).*$/\\1/p' autobuild/reports/T17OS04.md | tail -1); [ -n \"$n\" ] || { echo 'the report lacks Option taken: <1, 2 or 3>'; exit 1; }; [ \"$n\" != 3 ] || grep '^- CONTRACT .*docs/contracts/records.md' docs/DECISIONS.md | grep -q T17OS04 || { echo 'option 3 needs a - CONTRACT line of T17OS04 for docs/contracts/records.md'; exit 1; }",
+        "grep -qE '^[^A-Za-z]*Option taken:[^0-9]*2\\b' autobuild/reports/T17OS04.md || { echo 'the report lacks Option taken: 2'; exit 1; }",
         {
-          "cmd": "node autobuild/steps/t17o-checks.mjs beside packages/server/test/crm-template.test.ts packages/server/test/crm-template-reach.test.ts packages/config packages/server-admin/test/crm-upgrade.test.ts packages/records",
+          "cmd": "node autobuild/steps/t17o-checks.mjs beside packages/server/test/crm-template.test.ts packages/server/test/crm-template-reach.test.ts packages/config packages/server-admin/test/crm-upgrade.test.ts packages/records tools/seed packages/server/test/procedures/audit.test.ts",
           "timeout_s": 1800
         },
         {
@@ -1672,7 +1664,6 @@
         "tools/script-sandbox",
         "tools/search",
         "tools/secrets",
-        "tools/seed",
         "tools/settings",
         "tools/staff",
         "tools/stripe-mock",
@@ -1719,9 +1710,25 @@
         "packages/api-contract",
         "packages/config/src",
         "packages/permissions",
-        "packages/records/src/store",
-        "templates/crm/objects/roles.json",
-        "templates/crm/objects/navigation.json"
+        "templates/crm/objects/navigation.json",
+        "packages/records/src",
+        "tools/seed/templates.mjs",
+        "tools/seed/template-intake.ts",
+        "tools/ads",
+        "tools/billing",
+        "tools/deploy",
+        "tools/documents",
+        "tools/finder",
+        "tools/lifecycle",
+        "tools/neon-mock",
+        "tools/posts",
+        "tools/regions",
+        "tools/signin",
+        "tools/standby",
+        "packages/server/test/isolation/procedures-2.test.ts",
+        "packages/server/test/isolation/procedures-valid.test.ts",
+        "packages/server/test/isolation/procedure-cases.ts",
+        "packages/server/test/isolation/cases.ts"
       ]
     },
     {
@@ -1744,7 +1751,7 @@
         "node autobuild/steps/t17o-checks.mjs verified T17OS13",
         "grep -q '^- T17OS13:' docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no line - T17OS13:\"; exit 1; }",
         {
-          "cmd": "node autobuild/steps/t17o-checks.mjs beside packages/server/test/crm-template.test.ts packages/config packages/server-admin/test/crm-upgrade.test.ts",
+          "cmd": "node autobuild/steps/t17o-checks.mjs beside packages/server/test/crm-template.test.ts packages/config packages/server-admin/test/crm-upgrade.test.ts packages/permissions/test/matrix/actions.test.ts",
           "timeout_s": 1800
         },
         {
@@ -1876,12 +1883,27 @@
         "packages/server/test/isolation/part-14.test.ts",
         "packages/server/src",
         "packages/api-contract",
-        "templates/crm/template.json"
+        "templates/crm/template.json",
+        "tools/ads",
+        "tools/billing",
+        "tools/deploy",
+        "tools/documents",
+        "tools/finder",
+        "tools/lifecycle",
+        "tools/neon-mock",
+        "tools/posts",
+        "tools/regions",
+        "tools/signin",
+        "tools/standby",
+        "packages/server/test/isolation/procedures-2.test.ts",
+        "packages/server/test/isolation/procedures-valid.test.ts",
+        "packages/server/test/isolation/procedure-cases.ts",
+        "packages/server/test/isolation/cases.ts"
       ]
     },
     {
       "id": "T17OS06",
-      "title": "Context: the purchasing types, their fields, the test support",
+      "title": "Context: the purchasing types, their fields, the workspace of the tests",
       "milestone": "M3",
       "kind": "build",
       "model": "sonnet",
@@ -1889,7 +1911,8 @@
       "why": "One small file after an existing model, with named tests: sonnet medium; an opus high review because every later step stands on it.",
       "depends_on": [
         "T17OS04",
-        "T17OS06a"
+        "T17OS06a",
+        "T17OS06b"
       ],
       "covers": [
         "Q17.16"
@@ -2031,7 +2054,22 @@
         "packages/api-contract",
         "packages/server/src/invoicing",
         "packages/server/src/purchasing/rules.ts",
-        "packages/server/src/purchasing/stock-hooks.ts"
+        "packages/server/src/purchasing/stock-hooks.ts",
+        "tools/ads",
+        "tools/billing",
+        "tools/deploy",
+        "tools/documents",
+        "tools/finder",
+        "tools/lifecycle",
+        "tools/neon-mock",
+        "tools/posts",
+        "tools/regions",
+        "tools/signin",
+        "tools/standby",
+        "packages/server/test/isolation/procedures-2.test.ts",
+        "packages/server/test/isolation/procedures-valid.test.ts",
+        "packages/server/test/isolation/procedure-cases.ts",
+        "packages/server/test/isolation/cases.ts"
       ]
     },
     {
@@ -2056,10 +2094,11 @@
         "node autobuild/steps/t17o-checks.mjs ready T17OS07a",
         "node autobuild/steps/t17o-checks.mjs verified T17OS07a",
         "for p in orders.calculate; do grep '^| `purchasing` (feature `purchasing.orders`' docs/ARCHITECTURE.md | grep -qF \"\\`$p\\`\" || { echo \"section 10 does not name $p\"; exit 1; }; done",
+        "node tools/checks/assistant-actions.mjs --only-groups=purchasing",
         "for l in 'K1 seconds before:'; do grep -qF -- \"$l\" autobuild/reports/T17OS07a.md || { echo \"autobuild/reports/T17OS07a.md lacks: $l\"; exit 1; }; done",
         "grep -q '^- T17OS07a:' docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no line - T17OS07a:\"; exit 1; }",
         {
-          "cmd": "node autobuild/steps/t17o-checks.mjs beside packages/server/test/purchasing packages/server/test/isolation/procedures.test.ts packages/server/test/billing-stage/matrix.test.ts packages/api-contract/",
+          "cmd": "node autobuild/steps/t17o-checks.mjs beside packages/server/test/purchasing packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/procedures-2.test.ts packages/server/test/isolation/procedures-valid.test.ts packages/server/test/billing-stage/matrix.test.ts packages/api-contract/ packages/server/test/assistant packages/i18n/test/i18n.test.ts",
           "timeout_s": 1800
         },
         {
@@ -2173,7 +2212,6 @@
         "packages/blocks/src",
         "packages/builder",
         "packages/ui",
-        "packages/i18n",
         "packages/print",
         "packages/jobs",
         "packages/workflow",
@@ -2192,7 +2230,25 @@
         "packages/permissions/test",
         "packages/server/src/invoicing",
         "packages/server/src/finance",
-        "packages/server/src/purchasing/stock-hooks.ts"
+        "packages/server/src/purchasing/stock-hooks.ts",
+        "packages/i18n/src",
+        "packages/i18n/scripts",
+        "packages/i18n/test",
+        "tools/ads",
+        "tools/billing",
+        "tools/deploy",
+        "tools/documents",
+        "tools/finder",
+        "tools/lifecycle",
+        "tools/neon-mock",
+        "tools/posts",
+        "tools/regions",
+        "tools/signin",
+        "tools/standby",
+        "packages/server/test/isolation/procedures-2.test.ts",
+        "packages/server/test/isolation/procedures-valid.test.ts",
+        "packages/server/test/isolation/procedure-cases.ts",
+        "packages/server/test/isolation/cases.ts"
       ]
     },
     {
@@ -2216,6 +2272,7 @@
         "node autobuild/steps/t17o-checks.mjs ready T17OS08",
         "node autobuild/steps/t17o-checks.mjs verified T17OS08",
         "for p in orders.calculate orders.place; do grep '^| `purchasing` (feature `purchasing.orders`' docs/ARCHITECTURE.md | grep -qF \"\\`$p\\`\" || { echo \"section 10 does not name $p\"; exit 1; }; done",
+        "node tools/checks/assistant-actions.mjs --only-groups=purchasing",
         "grep -qF 'packages/server/src/purchasing/orders.ts' packages/permissions/test/contract/system-importers.allow.json && grep -qF 'packages/server/src/purchasing/orders.ts' docs/contracts/permissions.md || { echo 'orders.ts is not in the allow list and permissions.md 6.1'; exit 1; }",
         "grep '^- CONTRACT .*system-importers.allow.json' docs/DECISIONS.md | grep -q 'T17OS08' || { echo \"docs/DECISIONS.md has no - CONTRACT line of T17OS08 for system-importers.allow.json\"; exit 1; }",
         {
@@ -2224,7 +2281,7 @@
         },
         "grep -q '^- T17OS08:' docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no line - T17OS08:\"; exit 1; }",
         {
-          "cmd": "node autobuild/steps/t17o-checks.mjs beside packages/server/test/purchasing packages/server/test/isolation/procedures.test.ts packages/server/test/billing-stage/matrix.test.ts packages/api-contract/ packages/permissions/test/contract",
+          "cmd": "node autobuild/steps/t17o-checks.mjs beside packages/server/test/purchasing packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/procedures-2.test.ts packages/server/test/isolation/procedures-valid.test.ts packages/server/test/billing-stage/matrix.test.ts packages/api-contract/ packages/permissions/test/contract packages/server/test/assistant packages/i18n/test/i18n.test.ts",
           "timeout_s": 1800
         }
       ],
@@ -2331,7 +2388,6 @@
         "packages/blocks/src",
         "packages/builder",
         "packages/ui",
-        "packages/i18n",
         "packages/print",
         "packages/jobs",
         "packages/workflow",
@@ -2352,7 +2408,25 @@
         "docs/contracts/tenancy.md",
         "packages/server/src/invoicing",
         "packages/server/src/finance",
-        "packages/server/src/purchasing/stock-hooks.ts"
+        "packages/server/src/purchasing/stock-hooks.ts",
+        "packages/i18n/src",
+        "packages/i18n/scripts",
+        "packages/i18n/test",
+        "tools/ads",
+        "tools/billing",
+        "tools/deploy",
+        "tools/documents",
+        "tools/finder",
+        "tools/lifecycle",
+        "tools/neon-mock",
+        "tools/posts",
+        "tools/regions",
+        "tools/signin",
+        "tools/standby",
+        "packages/server/test/isolation/procedures-2.test.ts",
+        "packages/server/test/isolation/procedures-valid.test.ts",
+        "packages/server/test/isolation/procedure-cases.ts",
+        "packages/server/test/isolation/cases.ts"
       ]
     },
     {
@@ -2375,9 +2449,10 @@
         "node autobuild/steps/t17o-checks.mjs ready T17OS09",
         "node autobuild/steps/t17o-checks.mjs verified T17OS09",
         "for p in orders.close orders.cancel; do grep '^| `purchasing` (feature `purchasing.orders`' docs/ARCHITECTURE.md | grep -qF \"\\`$p\\`\" || { echo \"section 10 does not name $p\"; exit 1; }; done",
+        "node tools/checks/assistant-actions.mjs --only-groups=purchasing",
         "grep -q '^- T17OS09:' docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no line - T17OS09:\"; exit 1; }",
         {
-          "cmd": "node autobuild/steps/t17o-checks.mjs beside packages/server/test/purchasing packages/server/test/isolation/procedures.test.ts packages/server/test/billing-stage/matrix.test.ts packages/api-contract/",
+          "cmd": "node autobuild/steps/t17o-checks.mjs beside packages/server/test/purchasing packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/procedures-2.test.ts packages/server/test/isolation/procedures-valid.test.ts packages/server/test/billing-stage/matrix.test.ts packages/api-contract/ packages/server/test/assistant packages/i18n/test/i18n.test.ts",
           "timeout_s": 1800
         }
       ],
@@ -2487,7 +2562,6 @@
         "packages/blocks/src",
         "packages/builder",
         "packages/ui",
-        "packages/i18n",
         "packages/print",
         "packages/jobs",
         "packages/workflow",
@@ -2506,7 +2580,25 @@
         "packages/server/src/invoicing",
         "packages/server/src/finance",
         "packages/server/src/purchasing/stock-hooks.ts",
-        "packages/server/src/jobs"
+        "packages/server/src/jobs",
+        "packages/i18n/src",
+        "packages/i18n/scripts",
+        "packages/i18n/test",
+        "tools/ads",
+        "tools/billing",
+        "tools/deploy",
+        "tools/documents",
+        "tools/finder",
+        "tools/lifecycle",
+        "tools/neon-mock",
+        "tools/posts",
+        "tools/regions",
+        "tools/signin",
+        "tools/standby",
+        "packages/server/test/isolation/procedures-2.test.ts",
+        "packages/server/test/isolation/procedures-valid.test.ts",
+        "packages/server/test/isolation/procedure-cases.ts",
+        "packages/server/test/isolation/cases.ts"
       ]
     },
     {
@@ -2530,6 +2622,7 @@
         "node autobuild/steps/t17o-checks.mjs ready T17OS07b",
         "node autobuild/steps/t17o-checks.mjs verified T17OS07b",
         "grep -qF 'packages/server/src/purchasing/recalc.ts' packages/permissions/test/contract/system-importers.allow.json && grep -qF 'packages/server/src/purchasing/recalc.ts' docs/contracts/permissions.md || { echo 'recalc.ts is not in the allow list and permissions.md 6.1'; exit 1; }",
+        "node tools/checks/assistant-actions.mjs && node tools/checks/job-account.mjs",
         "grep '^- CONTRACT .*system-importers.allow.json' docs/DECISIONS.md | grep -q 'T17OS07b' || { echo \"docs/DECISIONS.md has no - CONTRACT line of T17OS07b for system-importers.allow.json\"; exit 1; }",
         {
           "cmd": "pnpm test:contract packages/permissions",
@@ -2537,7 +2630,7 @@
         },
         "grep -q '^- T17OS07b:' docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no line - T17OS07b:\"; exit 1; }",
         {
-          "cmd": "node autobuild/steps/t17o-checks.mjs beside packages/server/test/purchasing packages/server/test/isolation/jobs.test.ts packages/permissions/test/contract",
+          "cmd": "node autobuild/steps/t17o-checks.mjs beside packages/server/test/purchasing packages/server/test/isolation/jobs.test.ts packages/permissions/test/contract packages/server/test/assistant/reactions.test.ts packages/server/test/jobs",
           "timeout_s": 1800
         }
       ],
@@ -2668,7 +2761,22 @@
         "packages/server/src/finance",
         "packages/server/src/purchasing/stock-hooks.ts",
         "packages/server/src/purchasing/orders.ts",
-        "packages/api-contract"
+        "packages/api-contract",
+        "tools/ads",
+        "tools/billing",
+        "tools/deploy",
+        "tools/documents",
+        "tools/finder",
+        "tools/lifecycle",
+        "tools/neon-mock",
+        "tools/posts",
+        "tools/regions",
+        "tools/signin",
+        "tools/standby",
+        "packages/server/test/isolation/procedures-2.test.ts",
+        "packages/server/test/isolation/procedures-valid.test.ts",
+        "packages/server/test/isolation/procedure-cases.ts",
+        "packages/server/test/isolation/cases.ts"
       ]
     },
     {
@@ -2694,6 +2802,7 @@
         "node autobuild/steps/t17o-checks.mjs ready T17OS10",
         "node autobuild/steps/t17o-checks.mjs verified T17OS10",
         "for p in orders.calculate orders.place orders.close orders.cancel receipts.fromOrder receipts.post receipts.reverse; do grep '^| `purchasing` (feature `purchasing.orders`' docs/ARCHITECTURE.md | grep -qF \"\\`$p\\`\" || { echo \"section 10 does not name $p\"; exit 1; }; done",
+        "node tools/checks/assistant-actions.mjs --only-groups=purchasing",
         "grep -qF 'packages/server/src/purchasing/receipts.ts' packages/permissions/test/contract/system-importers.allow.json && grep -qF 'packages/server/src/purchasing/receipts.ts' docs/contracts/permissions.md || { echo 'receipts.ts is not in the allow list and permissions.md 6.1'; exit 1; }",
         "grep '^- CONTRACT .*system-importers.allow.json' docs/DECISIONS.md | grep -q 'T17OS10' || { echo \"docs/DECISIONS.md has no - CONTRACT line of T17OS10 for system-importers.allow.json\"; exit 1; }",
         {
@@ -2703,7 +2812,7 @@
         "test -f packages/server/test/purchasing/no-stock.test.ts",
         "grep -q '^- T17OS10:' docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no line - T17OS10:\"; exit 1; }",
         {
-          "cmd": "node autobuild/steps/t17o-checks.mjs beside packages/server/test/purchasing packages/server/test/isolation/procedures.test.ts packages/server/test/billing-stage/matrix.test.ts packages/api-contract/ packages/permissions/test/contract",
+          "cmd": "node autobuild/steps/t17o-checks.mjs beside packages/server/test/purchasing packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/procedures-2.test.ts packages/server/test/isolation/procedures-valid.test.ts packages/server/test/billing-stage/matrix.test.ts packages/api-contract/ packages/permissions/test/contract packages/server/test/assistant packages/i18n/test/i18n.test.ts",
           "timeout_s": 1800
         },
         {
@@ -2814,7 +2923,6 @@
         "packages/blocks/src",
         "packages/builder",
         "packages/ui",
-        "packages/i18n",
         "packages/print",
         "packages/jobs",
         "packages/workflow",
@@ -2836,7 +2944,25 @@
         "packages/server/src/invoicing",
         "packages/server/src/finance",
         "packages/server/src/purchasing/stock-hooks.ts",
-        "packages/server/src/purchasing/recalc.ts"
+        "packages/server/src/purchasing/recalc.ts",
+        "packages/i18n/src",
+        "packages/i18n/scripts",
+        "packages/i18n/test",
+        "tools/ads",
+        "tools/billing",
+        "tools/deploy",
+        "tools/documents",
+        "tools/finder",
+        "tools/lifecycle",
+        "tools/neon-mock",
+        "tools/posts",
+        "tools/regions",
+        "tools/signin",
+        "tools/standby",
+        "packages/server/test/isolation/procedures-2.test.ts",
+        "packages/server/test/isolation/procedures-valid.test.ts",
+        "packages/server/test/isolation/procedure-cases.ts",
+        "packages/server/test/isolation/cases.ts"
       ]
     },
     {
@@ -2992,7 +3118,22 @@
         "packages/config",
         "packages/api-contract",
         "packages/server/src/purchasing/rules.ts",
-        "packages/server/src/purchasing/stock-hooks.ts"
+        "packages/server/src/purchasing/stock-hooks.ts",
+        "tools/ads",
+        "tools/billing",
+        "tools/deploy",
+        "tools/documents",
+        "tools/finder",
+        "tools/lifecycle",
+        "tools/neon-mock",
+        "tools/posts",
+        "tools/regions",
+        "tools/signin",
+        "tools/standby",
+        "packages/server/test/isolation/procedures-2.test.ts",
+        "packages/server/test/isolation/procedures-valid.test.ts",
+        "packages/server/test/isolation/procedure-cases.ts",
+        "packages/server/test/isolation/cases.ts"
       ]
     },
     {
@@ -3155,7 +3296,22 @@
         "packages/server/test/isolation/part-14.test.ts",
         "packages/api-contract",
         "packages/server/test/isolation/world.ts",
-        "packages/permissions/test"
+        "packages/permissions/test",
+        "tools/ads",
+        "tools/billing",
+        "tools/deploy",
+        "tools/documents",
+        "tools/finder",
+        "tools/lifecycle",
+        "tools/neon-mock",
+        "tools/posts",
+        "tools/regions",
+        "tools/signin",
+        "tools/standby",
+        "packages/server/test/isolation/procedures-2.test.ts",
+        "packages/server/test/isolation/procedures-valid.test.ts",
+        "packages/server/test/isolation/procedure-cases.ts",
+        "packages/server/test/isolation/cases.ts"
       ]
     },
     {
@@ -3179,7 +3335,7 @@
         "! test -e packages/blocks/src/purchasing || { echo 'blocks are deferred (autobuild/UI_DEFERRED.md)'; exit 1; }",
         "grep -q '^- T17OS12:' docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no line - T17OS12:\"; exit 1; }",
         {
-          "cmd": "node autobuild/steps/t17o-checks.mjs beside packages/blocks/test/purchasing packages/blocks/test/invoicing packages/runtime",
+          "cmd": "node autobuild/steps/t17o-checks.mjs beside packages/blocks/test/purchasing packages/runtime",
           "timeout_s": 1800
         }
       ],
@@ -3306,7 +3462,22 @@
         "packages/formula",
         "packages/server",
         "packages/api-contract",
-        "packages/blocks/src/standard.ts"
+        "packages/blocks/src/standard.ts",
+        "tools/ads",
+        "tools/billing",
+        "tools/deploy",
+        "tools/documents",
+        "tools/finder",
+        "tools/lifecycle",
+        "tools/neon-mock",
+        "tools/posts",
+        "tools/regions",
+        "tools/signin",
+        "tools/standby",
+        "packages/server/test/isolation/procedures-2.test.ts",
+        "packages/server/test/isolation/procedures-valid.test.ts",
+        "packages/server/test/isolation/procedure-cases.ts",
+        "packages/server/test/isolation/cases.ts"
       ]
     },
     {
@@ -3466,7 +3637,22 @@
         "packages/server/test/isolation/jobs.test.ts",
         "packages/server/test/isolation/part-14.test.ts",
         "packages/api-contract",
-        "packages/server/test/isolation"
+        "packages/server/test/isolation",
+        "tools/ads",
+        "tools/billing",
+        "tools/deploy",
+        "tools/documents",
+        "tools/finder",
+        "tools/lifecycle",
+        "tools/neon-mock",
+        "tools/posts",
+        "tools/regions",
+        "tools/signin",
+        "tools/standby",
+        "packages/server/test/isolation/procedures-2.test.ts",
+        "packages/server/test/isolation/procedures-valid.test.ts",
+        "packages/server/test/isolation/procedure-cases.ts",
+        "packages/server/test/isolation/cases.ts"
       ]
     },
     {
@@ -3489,7 +3675,7 @@
         "node autobuild/steps/t17o-checks.mjs verified T17OS16",
         "grep -q '^- T17OS16:' docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no line - T17OS16:\"; exit 1; }",
         {
-          "cmd": "node autobuild/steps/t17o-checks.mjs beside packages/server-admin/test/purchasing-upgrade.test.ts packages/server-admin/test/invoicing-upgrade.test.ts packages/server-admin/test/crm-upgrade.test.ts packages/config/test/templates",
+          "cmd": "node autobuild/steps/t17o-checks.mjs beside packages/server-admin/test/purchasing-upgrade.test.ts packages/server-admin/test/crm-upgrade.test.ts packages/config/test/templates",
           "timeout_s": 1800
         }
       ],
@@ -3618,7 +3804,22 @@
         "packages/server/test/isolation/part-14.test.ts",
         "packages/server-admin/src",
         "packages/api-contract",
-        "packages/server/src"
+        "packages/server/src",
+        "tools/ads",
+        "tools/billing",
+        "tools/deploy",
+        "tools/documents",
+        "tools/finder",
+        "tools/lifecycle",
+        "tools/neon-mock",
+        "tools/posts",
+        "tools/regions",
+        "tools/signin",
+        "tools/standby",
+        "packages/server/test/isolation/procedures-2.test.ts",
+        "packages/server/test/isolation/procedures-valid.test.ts",
+        "packages/server/test/isolation/procedure-cases.ts",
+        "packages/server/test/isolation/cases.ts"
       ]
     },
     {
@@ -3652,7 +3853,7 @@
         "for l in 'Rule 10:' 'Names of the design:'; do grep -qF -- \"$l\" autobuild/reports/T17OS17.md || { echo \"autobuild/reports/T17OS17.md lacks: $l\"; exit 1; }; done",
         "grep -q '^- T17OS17:' docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no line - T17OS17:\"; exit 1; }",
         {
-          "cmd": "node autobuild/steps/t17o-checks.mjs beside packages/server/test/purchasing packages/server/test/crm-template.test.ts packages/api-contract/",
+          "cmd": "node autobuild/steps/t17o-checks.mjs beside packages/server/test/purchasing packages/server/test/crm-template.test.ts packages/api-contract/ packages/server-admin/test/lifecycle/purchasing-documents.test.ts",
           "timeout_s": 1800
         },
         {
@@ -3780,7 +3981,22 @@
         "packages/permissions/src",
         "packages/server/src/invoicing",
         "packages/server/src/finance",
-        "packages/records/src/store"
+        "packages/records/src/store",
+        "tools/ads",
+        "tools/billing",
+        "tools/deploy",
+        "tools/documents",
+        "tools/finder",
+        "tools/lifecycle",
+        "tools/neon-mock",
+        "tools/posts",
+        "tools/regions",
+        "tools/signin",
+        "tools/standby",
+        "packages/server/test/isolation/procedures-2.test.ts",
+        "packages/server/test/isolation/procedures-valid.test.ts",
+        "packages/server/test/isolation/procedure-cases.ts",
+        "packages/server/test/isolation/cases.ts"
       ]
     },
     {
@@ -3939,7 +4155,22 @@
         "packages/permissions/src",
         "packages/server/src/invoicing",
         "packages/server/src/finance",
-        "packages/db/migrations/platform"
+        "packages/db/migrations/platform",
+        "tools/ads",
+        "tools/billing",
+        "tools/deploy",
+        "tools/documents",
+        "tools/finder",
+        "tools/lifecycle",
+        "tools/neon-mock",
+        "tools/posts",
+        "tools/regions",
+        "tools/signin",
+        "tools/standby",
+        "packages/server/test/isolation/procedures-2.test.ts",
+        "packages/server/test/isolation/procedures-valid.test.ts",
+        "packages/server/test/isolation/procedure-cases.ts",
+        "packages/server/test/isolation/cases.ts"
       ]
     },
     {
@@ -4111,7 +4342,18 @@
         "tools/uptime",
         "tools/verify-run.mjs",
         "tools/verify.mjs",
-        "packages"
+        "packages",
+        "tools/ads",
+        "tools/billing",
+        "tools/deploy",
+        "tools/documents",
+        "tools/finder",
+        "tools/lifecycle",
+        "tools/neon-mock",
+        "tools/posts",
+        "tools/regions",
+        "tools/signin",
+        "tools/standby"
       ]
     },
     {
@@ -4136,6 +4378,7 @@
         "grep -q '^- T17OS21:' docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no line - T17OS21:\"; exit 1; }",
         "node tools/checks/report.mjs && node tools/checks/report.mjs --extras",
         "node tools/checks/findings.mjs --report",
+        "node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/verify-counts",
         {
           "cmd": "node autobuild/steps/t17o-checks.mjs beside packages/api-contract/test/contract.test.ts tools/checks/test/findings tools/checks/test/frozen",
           "timeout_s": 1800
@@ -4220,13 +4463,45 @@
         "tools/staff",
         "tools/stripe-mock",
         "tools/tenant-restore",
-        "tools/test",
         "tools/uptime",
         "tools/verify-run.mjs",
         "tools/verify.mjs",
         "packages",
         "docs/KPI_LOG.md",
-        "autobuild/kpi.json"
+        "autobuild/kpi.json",
+        "tools/test/ads-manager-key.test.ts",
+        "tools/test/ads-manager-sign-in.test.ts",
+        "tools/test/collect.mjs",
+        "tools/test/count.mjs",
+        "tools/test/count.test.ts",
+        "tools/test/e2e-browser.test.ts",
+        "tools/test/e2e-shards.test.ts",
+        "tools/test/live.mjs",
+        "tools/test/sample.test.ts",
+        "tools/test/shard-durations.json",
+        "tools/test/shard-durations.mjs",
+        "tools/test/shard-split.mjs",
+        "tools/test/shard-split.test.ts",
+        "tools/test/shards.test.ts",
+        "tools/test/sign-in-code.test.ts",
+        "tools/test/style-sources.ts",
+        "tools/test/under-load.mjs",
+        "tools/test/under-load.test.ts",
+        "tools/test/verify-no-browser.test.ts",
+        "tools/test/verify-runner.test.ts",
+        "tools/test/vitest-projects.test.ts",
+        "tools/test/work.ts",
+        "tools/ads",
+        "tools/billing",
+        "tools/deploy",
+        "tools/documents",
+        "tools/finder",
+        "tools/lifecycle",
+        "tools/neon-mock",
+        "tools/posts",
+        "tools/regions",
+        "tools/signin",
+        "tools/standby"
       ]
     },
     {
@@ -4338,7 +4613,18 @@
         "tools/uptime",
         "tools/verify-run.mjs",
         "tools/verify.mjs",
-        "packages"
+        "packages",
+        "tools/ads",
+        "tools/billing",
+        "tools/deploy",
+        "tools/documents",
+        "tools/finder",
+        "tools/lifecycle",
+        "tools/neon-mock",
+        "tools/posts",
+        "tools/regions",
+        "tools/signin",
+        "tools/standby"
       ]
     }
   ]

@@ -1,11 +1,20 @@
 // Checks of the gates of track T17O; plain node, no dependency. Every command exits 1 with a
-// message when its fact does not hold. <id> is a step id (T17OS01 ...); `review` names the
-// reviewer's own run, which has its own log. The mechanism is that of track T15K.
+// message when its fact does not hold. <id> is a step id (T17OS01 ...); `review` names the run on
+// the code a review changed, which has its own log. The mechanism is that of track T15K.
+//
+// WHO RUNS THE FULL VERIFY: the builder starts it as its last act and ends; the orchestrator waits,
+// writes its line into the report and runs `verified`. A reviewer never runs one: when a review
+// changed code, the orchestrator runs `verify <id> review` once on the reviewed code. A run is not
+// repeated on content it was already run on.
 //   ready <id>              what the step needs of other tracks is in this branch (NEEDS and WAITS below), its
 //                           brief was refreshed against the merged code, and its protected paths exist
-//   verify <id> [review]    starts a full `pnpm verify` detached; the log is .tmp/<id>[-review]-verify.log
+//   verify <id> [review]    starts a full `pnpm verify` detached; the log is .tmp/<id>[-review]-verify.log.
+//                           Starts nothing when a run of this very content (any step's) ended: with exit 0
+//                           it takes that log over, with another exit it exits 1 (repair first). A last word
+//                           `again` runs a red one again: only when every failed test passes alone
 //   wait <id> [review]      waits up to 8.5 minutes for that run and prints its last line
-//   verified <id>           a full verify of the code as it is now exited 0 and is in the report
+//   verified <id>           one full verify ran to its end with exit 0 on the code as it is now, and is in
+//                           the report (<id>.md, or <id>.review.md for the run after a review)
 //   beside <test path>...   typecheck, lint and check in one lane beside `pnpm test <paths>`
 //   start <name> [step]     starts a long run detached (RUNS below: k1, k2, k3, k4, k6, a11y, e2e; k4 and k3 name the
 //                           step in their reading, T17OS20 without one); one long run at a time
@@ -59,12 +68,15 @@ function codeTree() {
 
 const STEP_ID = /^T17OS\d\d[a-z]?$/;
 
+const logOf = (id, review) => `.tmp/${id}${review ? '-review' : ''}-verify.log`;
+
 function stepArgs() {
-  const [id, who] = args;
-  if (!STEP_ID.test(id ?? '') || (who !== undefined && who !== 'review')) {
-    stop(`usage: ${cmd} <step id>${cmd === 'verified' ? '' : ' [review]'}`);
+  const [id, ...words] = args;
+  const known = { verify: ['review', 'again'], wait: ['review'], verified: [] }[cmd] ?? [];
+  if (!STEP_ID.test(id ?? '') || words.some((w, i) => !known.includes(w) || words.indexOf(w) !== i)) {
+    stop(`usage: ${cmd} <step id>${known.map((w) => ` [${w}]`).join('')}`);
   }
-  return { id, log: `.tmp/${id}${who ? '-review' : ''}-verify.log` };
+  return { id, log: logOf(id, words.includes('review')), again: words.includes('again') };
 }
 const lastLine = (body) => body.trimEnd().split('\n').pop();
 
@@ -86,9 +98,32 @@ function detach(command, log, head) {
   ok(`started; log ${log}`);
 }
 
+/** The test reports of the last green full run, for tools/test/count.mjs (T17OS21). */
+const COUNTS = '.tmp/verify-counts';
+const ENDED = /^exit (\d+) in (\d+) s$/;
+
 function verify() {
-  const { log } = stepArgs();
-  detach('pnpm verify', log, `tree ${codeTree()}`);
+  const { log, again } = stepArgs();
+  const head = `tree ${codeTree()}`;
+  // The same content is not run twice: neither after a review that changed no code, nor for a step
+  // that changed only documents, nor a red one before something was repaired.
+  const ends = readdirSync(join(root, '.tmp'))
+    .filter((name) => /^T17OS\d\d[a-z]?(-review)?-verify\.log$/.test(name))
+    .map((name) => `.tmp/${name}`)
+    .filter((l) => read(l).split('\n', 1)[0] === head)
+    .map((l) => [l, ENDED.exec(lastLine(read(l)))])
+    .filter(([, end]) => end);
+  const green = ends.find(([, end]) => end[1] === '0');
+  if (green) {
+    // Its log, tree line and end included, becomes this step's, for `wait` and `verified`.
+    if (green[0] !== log) copyFileSync(join(root, green[0]), join(root, log));
+    return ok(`this content was already verified: exit 0 in ${green[1][2]} s (${green[0]}); nothing started`);
+  }
+  if (ends.length && !again) {
+    stop(`this content already ended with exit ${ends[0][1][1]} (${ends[0][0]}): repair it first, or say \`again\` when every failed test passes alone`);
+  }
+  // The counts of a green run are kept: every later `verify.mjs`, `beside` included, empties .tmp/verify.
+  detach(`pnpm verify && rm -rf ${COUNTS} && cp -r .tmp/verify ${COUNTS}`, log, head);
 }
 
 /** The long runs besides `verify`. Their seconds are the last line of their log. */
@@ -112,7 +147,7 @@ function start() {
 async function wait() {
   const log = Object.hasOwn(RUNS, args[0] ?? '') ? `.tmp/t17o-run-${args[0]}.log` : stepArgs().log;
   const until = Date.now() + 510_000;
-  while (!/^exit \d+ in \d+ s$/.test(lastLine(text(log))) && Date.now() < until) {
+  while (!ENDED.test(lastLine(text(log))) && Date.now() < until) {
     await new Promise((done) => setTimeout(done, 5000));
   }
   console.log(lastLine(text(log)));
@@ -126,12 +161,12 @@ function verified() {
   const now = codeTree();
   const why = [];
   for (const [log, report] of [
-    [`.tmp/${id}-verify.log`, `autobuild/reports/${id}.md`],
-    [`.tmp/${id}-review-verify.log`, `autobuild/reports/${id}.review.md`],
+    [logOf(id, false), `autobuild/reports/${id}.md`],
+    [logOf(id, true), `autobuild/reports/${id}.review.md`],
   ]) {
     const body = read(log);
     if (body === null) {
-      why.push(`${log} is missing (in a new container: run verify and wait again)`);
+      why.push(`${log} is missing (in a new container: run verify and wait once more)`);
       continue;
     }
     const end = /^exit 0 in (\d+) s$/.exec(lastLine(body));
@@ -274,33 +309,47 @@ const MIGRATIONS = 'packages/db/migrations/tenant';
 const INVOICING = 'packages/server/src/invoicing';
 
 /**
- * Each need: the step of the other track that brings it, and facts `[path, pattern]`. A path that
- * is a folder is searched with every file below it; without a pattern the path must exist. T15D's
- * steps are those of its plan at ba64dca9b, T15I's those of its plan at 2013ca47c, T12D's are finished. When a merged name differs, the
- * orchestrator corrects the pattern here while refreshing the brief (autobuild/PLAN_REVIEW.md,
- * "How the run waits").
+ * Each need: where it comes from, and facts `[path, pattern]`. A path that is a folder is searched
+ * with every file below it; without a pattern the path must exist. T12D, T14F, T14N and T15D are in
+ * `main` since 4117a99956 (autobuild/archive), so theirs name the track and hold there. T15I is not:
+ * its needs name the step of its plan (origin/claude/final-build-t15i at 13a4cff22) that brings
+ * them. When a merged name differs, the orchestrator corrects the pattern here while refreshing the
+ * brief (autobuild/PLAN_REVIEW.md, "How the run waits"); a fact is never deleted because it is
+ * missing.
  */
 const NEEDS = {
-  guards: ['T15DS01', [
+  guards: ['T15D', [
     [MIGRATIONS, /function tenant_fn\.document_guard\s*\(/],
     [MIGRATIONS, /function tenant_fn\.document_line_guard\s*\(/],
-    [MIGRATIONS, /create table tenant\.period_locks\b/]]],
-  tables: ['T15DS02', [
+    [MIGRATIONS, /create table tenant\.period_locks\b/],
+    // The repaired bodies: the owner passes, and no row moves to another tenant.
+    [`${MIGRATIONS}/1515_documents_repair.sql`, /if current_user = 'erp_migrator' then/],
+    [`${MIGRATIONS}/1515_documents_repair.sql`, /stays with its tenant/]]],
+  tables: ['T15D', [
     ['packages/db/src/tenant-tables.ts', /\brt_invoice\b/],
-    ['packages/db/test/documents/guards.test.ts']]],
-  registry: ['T15DS05', ['TYPED_TABLES', 'typedTable', 'documentTypeOf', 'fieldOfColumn', 'isSystemField'].map((n) => [
-    `${RECORDS}/model`, new RegExp(`export (const|function) ${n}\\b`)])],
-  storeRules: ['T15DS06', [[`${RECORDS}/store`, /'document_posted'/]]],
-  systemWrites: ['T15DS07', ['lockDocument', 'readChildren', 'writeSystemColumns', 'insertSystemRows'].map((n) => [
-    `${RECORDS}/store`, new RegExp(`export (async )?function ${n}\\b|export const ${n}\\b`)])],
-  numberAtPost: ['T15DS08', [
+    ['packages/db/test/documents/guards.test.ts'],
+    ['packages/db/test/documents/tenant-move.test.ts'],
+    ['packages/server-admin/src/lifecycle/export-columns.ts', /\brt_invoice_line:/]]],
+  registry: ['T15D', [
+    ...['TYPED_TABLES', 'typedTable', 'documentTypeOf', 'fieldOfColumn', 'isSystemField'].map((n) => [
+      `${RECORDS}/model`, new RegExp(`export (const|function) ${n}\\b`)]),
+    ['packages/records/test/documents/triggers.test.ts']]],
+  storeRules: ['T15D', [
+    [`${RECORDS}/store`, /'document_posted'/],
+    [`${RECORDS}/store/document-locks.ts`, /export async function lockWithParents\b/],
+    [`${RECORDS}/store/system-fields.ts`, /export function withoutSystemFields\b/]]],
+  systemWrites: ['T15D', ['lockDocument', 'readChildren', 'writeSystemColumns', 'writeSystemRows', 'insertSystemRows'].map((n) => [
+    `${RECORDS}/store/documents.ts`, new RegExp(`export async function ${n}\\b`)])],
+  numberAtPost: ['T15D', [
     [`${RECORDS}/contract.ts`, /at\?:\s*'create' \| 'post'/],
-    [`${RECORDS}/store`, /export (async )?function takePostingNumber\b/]]],
-  periods: ['T15DS03', [['packages/server/src/finance', /export (async )?function assertPeriodOpen\b/]]],
+    [`${RECORDS}/store/documents.ts`, /export async function takePostingNumber\b/]]],
+  periods: ['T15D', [
+    ['packages/server/src/finance/periods.ts', /export async function assertPeriodOpen\b/],
+    ['packages/server/test/finance/documents-flow.test.ts']]],
   entityField: ['T14F', [[`${RECORDS}/contract.ts`, /'legalEntity'/], [`${RECORDS}/store/entity-values.ts`]]],
   fiscalNumbers: ['T14N', [[`${RECORDS}/model/pattern.ts`, /\bFYY\b/]]],
-  tags: ['T12DS01', [[`${RECORDS}/contract.ts`, /\btags\?:/]]],
-  actions: ['T12DS03b', [
+  tags: ['T12D', [[`${RECORDS}/contract.ts`, /\btags\?:/]]],
+  actions: ['T12D', [
     [`${RECORDS}/contract.ts`, /\bactions\?:/],
     [`${RECORDS}/contract.ts`, /\ballows\(typeId/]]],
   product: ['T15IS01a', [
@@ -309,46 +358,73 @@ const NEEDS = {
   template: ['T15IS01b', [
     ['templates/crm/objects/invoice.json'],
     ['templates/crm/objects/invoice_line.json']]],
-  invoicingContext: ['T15IS04', [[`${INVOICING}/context.ts`, /\binvoicingTypes\b/], [`${INVOICING}/calculate.ts`]]],
+  // `pnpm seed` fills every type of the template but documents and their lines; the intake knows
+  // the field type legalEntity. Without them a document type in the template breaks both.
+  templateTools: ['T15IS05c', [
+    ['tools/seed/index.mjs', /export function seededTypes\b/],
+    ['packages/intake/src/types.ts', /'legalEntity'/],
+    ['tools/seed/template-intake.ts', /\blegalEntity\b/]]],
+  invoicingRoles: ['T15IS14', [
+    ['templates/crm/objects/roles.json', /"finance"/],
+    ['templates/crm/objects/roles.json', /"actions"/],
+    ['packages/permissions/test/matrix/part-15-invoicing.test.ts']]],
+  invoicingContext: ['T15IS04', [
+    [`${INVOICING}/context.ts`, /\binvoicingTypes\b/],
+    [`${INVOICING}/context.ts`, /export function columns\b/],
+    [`${INVOICING}/errors.ts`, /class InvoicingNotFound\b/],
+    [`${INVOICING}/calculate.ts`]]],
+  invoicingInputs: ['T15IS11b', [
+    ['packages/server/test/isolation-inputs/invoicing.ts'],
+    ['packages/server/src/procedures/invoicing.ts']]],
+  invoicingEvents: ['T15IS08', [
+    [`${INVOICING}/events.ts`, /export function rowEvents\b/],
+    [`${INVOICING}/events.ts`, /export function recordDetail\b/]]],
+  invoicingRecalc: ['T15IS08', [[`${INVOICING}/recalc.ts`], [`${INVOICING}/jobs.ts`, /registerInvoicingJobs\b/]]],
   invoicingPost: ['T15IS06', [
     [`${INVOICING}/post.ts`],
     ['packages/permissions/test/contract/system-importers.allow.json', /invoicing\/post\.ts/]]],
-  invoicingRecalc: ['T15IS08', [[`${INVOICING}/recalc.ts`]]],
   invoicingCredit: ['T15IS09', [[`${INVOICING}/credit.ts`]]],
   invoicingPayments: ['T15IS10', [[`${INVOICING}/payments.ts`]]],
-  invoicingInputs: ['T15IS11b', [['packages/server/test/isolation-inputs/invoicing.ts']]],
-  invoicingHook: ['T15IS13', [['packages/blocks/src/hooks.ts', /\binvoicing\?:/]]],
-  invoicingRoles: ['T15IS14', [['templates/crm/objects/roles.json', /"finance"/], ['templates/crm/objects/roles.json', /"actions"/]]],
+  // The hook member, or part 60's one member for every module (docs/design/part-60.md, D11).
+  invoicingHook: ['T15IS13', [['packages/blocks/src/hooks.ts', /\b(invoicing|modules)\?:/]]],
   invoicingUpgrade: ['T15IS15', [['packages/server-admin/test/invoicing-upgrade.test.ts']]],
-  t15dClosed: ['T15D closing', [['docs/BUILD_REPORT.md', /^## Final build, track T15D/m]]],
-  t15iClosed: ['T15I closing', [['docs/BUILD_REPORT.md', /^## Final build, track T15I/m]]],
+  t15dClosed: ['T15D', [['docs/BUILD_REPORT.md', /^## Final build, track T15D/m]]],
+  t15iClosed: ['T15IS20', [['docs/BUILD_REPORT.md', /^## Final build, track T15I/m]]],
 };
 const D_TABLES = ['guards', 'tables', 'registry', 'entityField'];
 const D_STORE = [...D_TABLES, 'storeRules', 'systemWrites'];
-const TYPES = [...D_STORE, 'numberAtPost', 'fiscalNumbers', 'tags', 'actions', 'product', 'template'];
-const POSTING = [...TYPES, 'periods', 'invoicingContext', 'invoicingPost', 'invoicingRecalc', 'invoicingInputs'];
-const ALL = [...POSTING, 'invoicingCredit', 'invoicingPayments', 'invoicingHook', 'invoicingRoles', 'invoicingUpgrade', 't15dClosed', 't15iClosed'];
+const TYPES = [...D_STORE, 'numberAtPost', 'fiscalNumbers', 'tags', 'actions', 'product', 'template', 'templateTools'];
+const CONTEXT = [...TYPES, 'invoicingContext'];
+const CALCULATE = [...CONTEXT, 'invoicingRoles', 'invoicingInputs'];
+/** What writes an order or a receipt: the events and the audit form of a system write are T15I's. */
+const WRITES = [...CALCULATE, 'periods', 'invoicingEvents'];
+const ALL = [...WRITES, 'invoicingRecalc', 'invoicingPost', 'invoicingCredit', 'invoicingPayments', 'invoicingHook', 'invoicingUpgrade', 't15dClosed', 't15iClosed'];
 /** The steps that wait for nothing of another track. */
 const FREE = ['T17OS01', 'T17OS02a', 'T17OS06a'];
-/** What each other step waits for. A replacement of a step (T17OS08a) has the needs of the step it replaces. */
+/**
+ * What each other step waits for; T17OS02, T17OS03 and T17OS06b for nothing that is not in `main`.
+ * Why a step does not wait for more of T15I stands in autobuild/PLAN_REVIEW.md, "What waits for
+ * what". A replacement of a step (T17OS08a) has the needs of the step it replaces.
+ */
 const WAITS = {
   T17OS02: D_TABLES,
   T17OS03: D_STORE,
+  T17OS06b: D_TABLES,
   T17OS04: TYPES,
   T17OS13: [...TYPES, 'invoicingRoles'],
-  T17OS06: [...TYPES, 'invoicingContext'],
-  T17OS07a: POSTING,
-  T17OS07b: POSTING,
-  T17OS08: POSTING,
-  T17OS09: POSTING,
-  T17OS10: [...POSTING, 'invoicingCredit', 'invoicingPayments'],
-  T17OS11: POSTING,
-  T17OS12: [...POSTING, 'invoicingHook'],
-  T17OS14: POSTING,
-  T17OS15: [...POSTING, 'invoicingRoles'],
-  T17OS16: [...POSTING, 'invoicingRoles', 'invoicingUpgrade'],
-  T17OS17: ALL,
-  T17OS18: ALL,
+  T17OS06: CONTEXT,
+  T17OS07a: CALCULATE,
+  T17OS08: WRITES,
+  T17OS09: WRITES,
+  T17OS07b: [...WRITES, 'invoicingRecalc'],
+  T17OS10: WRITES,
+  T17OS11: WRITES,
+  T17OS14: WRITES,
+  T17OS12: WRITES,
+  T17OS15: WRITES,
+  T17OS16: WRITES,
+  T17OS17: [...WRITES, 't15dClosed'],
+  T17OS18: [...WRITES, 't15dClosed'],
   T17OS20: ALL,
   T17OS21: ALL,
   T17OS22: ALL,
@@ -387,7 +463,8 @@ function ready() {
       if (!there) why.push(`${from}: ${path}${pattern ? ` has nothing that matches ${pattern}` : ' is missing'}`);
     }
   }
-  if (!/^Refreshed against: main [0-9a-f]{7,40}\b/m.test(text(`autobuild/steps/${id}.md`))) {
+  // The commit that was merged: of `main`, or a reviewed step of T15I's branch before it is there.
+  if (!/^Refreshed against: (main|claude\/final-build-t15i) [0-9a-f]{7,40}\b/m.test(text(`autobuild/steps/${id}.md`))) {
     why.push(`autobuild/steps/${id}.md is not refreshed against the merged code (its line "Refreshed against: main <commit>")`);
   }
   if (/^Option: not settled yet/m.test(text(`autobuild/steps/${id}.md`))) why.push(`autobuild/steps/${id}.md has a line "Option: not settled yet": the orchestrator settles it while refreshing`);
@@ -563,7 +640,7 @@ function docs() {
       ...TABLES, ...PROCEDURES, 'document_line_guard_op', 'erp.document_write', 'stock-hooks.ts', 'lockOrders', 'purchasing.recalc',
       'purchasing.order.placed', 'purchasing.order.closed', 'purchasing.order.cancelled', 'purchasing.receipt.posted', 'purchasing.receipt.reversed',
       'over_receipt', 'purchase_orders', 'purchases', 'purchasing.orders', 'autobuild/UI_DEFERRED.md']],
-    ['docs/HOWTO.md', '## Add a typed table', ['document_line_guard_op', 'operational', 'typed-tables/purchasing.ts']],
+    ['docs/HOWTO.md', '## Add a document table', ['document_line_guard_op', 'operational', 'typed-tables/purchasing.ts']],
     ['docs/RUNBOOK.md', '## Purchase orders and goods receipts (track T17O)', [
       'over_receipt', 'available', 'order_not_open', 'already_invoiced', 'purchasing.orders.close', 'purchasing.recalc', '1700', '1701', '1702']],
     ['docs/BUILD_REPORT.md', '## Final build, track T17O', [
