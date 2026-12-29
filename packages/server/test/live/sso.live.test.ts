@@ -50,7 +50,12 @@ for (const vendor of VENDORS) {
         protocol: 'oidc',
         name: vendor.name,
         status: 'active',
-        oidc: { issuer, clientId, clientSecret: sealClientSecret(ctx.tenantId, id, clientSecret) },
+        oidc: {
+          issuer,
+          clientId,
+          clientSecret: sealClientSecret(ctx.tenantId, id, clientSecret),
+          companyOnly: false,
+        },
         saml: null,
         claimMap: {},
         jit: false,

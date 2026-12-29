@@ -15,7 +15,11 @@
 //     the version of the lead it is based on;
 //   4 the record write, under that command id (records.md §6.14);
 //   5 one change confirms it: the number, what the inbox wrote and at which version.
-// A run that finds a stored write finishes that one first, so a retry writes once. An assessment that
+// A run that finds a stored write finishes that one first, so a retry writes once. Written is what the
+// history has under the command id, not what the store answers: after a restore of the tenant the
+// command of a write made since the restore point is still known, so the store answers it without
+// writing. Such a write counts as a conflict: it is dropped and made anew under a new id, which nobody
+// has used, so this happens once for a stored write and ends. An assessment that
 // would change nothing but its time writes no record when the last one is less than an hour old: else
 // every message would add a version that says nothing. `assessed_at` of the row is exact either way.
 //
@@ -731,9 +735,10 @@ async function save(
       values,
       commandId: open.commandId,
     });
-    // A repeated command answers the record as it is now, which others may have changed since.
+    // A repeated command answers the record as it is now, which others may have changed since. With no
+    // version that bears it, a restore took the write away: nothing was written now either.
     if (version === open.baseVersion + 1) return version;
-    return (await versionOf(run, open, version)) ?? version;
+    return (await versionOf(run, open, version)) ?? 'conflict';
   } catch (error) {
     if (error instanceof NotFoundError) return 'gone';
     if (error instanceof ConflictError) {
@@ -747,7 +752,10 @@ async function save(
   }
 }
 
-/** The version the write `open` made, among those after its base up to `latest`; null: none. */
+/**
+ * The version the write `open` made, among those after its base up to `latest`; null: none. The store
+ * merges a save over at most `MERGED_VERSIONS_MAX` newer versions, so it is never a later one.
+ */
 async function versionOf(run: WriteRun, open: OpenWrite, latest: number): Promise<number | null> {
   const until = Math.min(latest, open.baseVersion + MERGED_VERSIONS_MAX + 1);
   for (let version = open.baseVersion + 1; version <= until; version++) {

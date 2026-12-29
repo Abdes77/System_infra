@@ -39,6 +39,7 @@ import {
   type WebhookBench,
   webhookBench,
 } from '../procedures/webhooks-support.ts';
+import { withoutIds } from '../without-ids.ts';
 import { deliveriesOf, jobContext } from './support.ts';
 
 const role = (n: number, key: string, rules: unknown): ConfigObject =>
@@ -237,7 +238,7 @@ describe('the payload of a saved record', () => {
       };
       expect(partial.record.values[NAME]).toBe('Renamed');
       expect(JSON.stringify(partial)).not.toContain(AMOUNT);
-      expect(JSON.stringify(partial)).not.toContain('4200');
+      expect(withoutIds(JSON.stringify(partial))).not.toContain('4200');
 
       expect(await payloadOf(topic, 'blind', eventOf(row))).toBeNull();
     },

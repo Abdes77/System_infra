@@ -118,6 +118,7 @@ async function runTrigger(ctx: JobContext): Promise<void> {
               outboxId: event.id,
             },
             startedBy: match.startedBy,
+            startedByStaff: match.startedByStaff,
             depth,
           },
           { runtime },

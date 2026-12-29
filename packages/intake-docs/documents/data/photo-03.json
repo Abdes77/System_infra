@@ -1,0 +1,167 @@
+{
+  "id": "photo-03",
+  "group": "photo",
+  "language": "en",
+  "format": "image",
+  "features": ["four business cards", "one card names no address, one no e-mail"],
+  "style": {
+    "look": "plain",
+    "size": "9pt",
+    "paper": "85mm 55mm",
+    "margin": "0"
+  },
+  "picture": {
+    "as": "jpeg",
+    "width": 1600,
+    "height": 1200,
+    "ground": {
+      "colour": [70, 84, 78],
+      "grain": 0.03
+    },
+    "shade": 0.6,
+    "pages": [
+      {
+        "at": [0.27, 0.27],
+        "width": 0.42,
+        "turn": -4,
+        "lean": 0.03
+      },
+      {
+        "at": [0.74, 0.26],
+        "width": 0.42,
+        "turn": 3,
+        "lean": 0.03
+      },
+      {
+        "at": [0.26, 0.74],
+        "width": 0.43,
+        "turn": 6,
+        "lean": 0.02
+      },
+      {
+        "at": [0.74, 0.73],
+        "width": 0.43,
+        "turn": -2,
+        "lean": 0.02
+      }
+    ],
+    "light": {
+      "from": [0.2, 0],
+      "to": [1, 1],
+      "dark": 0.3
+    },
+    "ink": 14,
+    "paper": 242,
+    "noise": 5,
+    "blur": 0.4,
+    "quality": 68
+  },
+  "tables": [
+    {
+      "name": "Business cards",
+      "columns": {
+        "firm": "Company",
+        "name": "Name",
+        "role": "Job title",
+        "phone": "Telephone",
+        "mail": "E-mail",
+        "town": "Address"
+      },
+      "chosen": [
+        "Business cards",
+        "Company",
+        "Name",
+        "Job title",
+        "Telephone",
+        "E-mail",
+        "Address"
+      ],
+      "rule": "Each card gives one row. The cards do not say the names of the columns, so plain English words are chosen. What a card does not show is an empty cell."
+    }
+  ],
+  "content": [
+    {
+      "card": [
+        {
+          "title": "{+name|Imogen Strand}"
+        },
+        {
+          "heading": "{role|Architect}"
+        },
+        {
+          "text": "{firm|Strand & Ode}"
+        },
+        {
+          "text": "{phone|020 7946 0611}"
+        },
+        {
+          "text": "{mail|imogen@strandode.example}"
+        },
+        {
+          "text": "{town|5 Weir Lane, Overmarsh}"
+        }
+      ],
+      "look": "dark"
+    },
+    {
+      "card": [
+        {
+          "title": "{+firm|Peel Street Records}"
+        },
+        {
+          "heading": "{name|Dominic Achebe}"
+        },
+        {
+          "text": "{role|Buyer}"
+        },
+        {
+          "text": "{phone|020 7946 0612}"
+        },
+        {
+          "text": "{mail|dom@peelstreet.example}"
+        }
+      ],
+      "look": "end"
+    },
+    {
+      "card": [
+        {
+          "title": "{+firm|Fennimore Upholstery}"
+        },
+        {
+          "text": "{name|Ruth Fennimore}"
+        },
+        {
+          "text": "{phone|020 7946 0613}"
+        },
+        {
+          "text": "{town|Unit 9, Canal Wharf}"
+        }
+      ],
+      "look": "lined"
+    },
+    {
+      "card": [
+        {
+          "heading": "{+firm|The Rolling Scone}"
+        },
+        {
+          "title": "{name|Callum Reid}"
+        },
+        {
+          "text": "{role|Baker}"
+        },
+        {
+          "text": "{phone|020 7946 0614}"
+        },
+        {
+          "text": "{mail|callum@rollingscone.example}"
+        },
+        {
+          "text": "{town|2 Station Green}"
+        }
+      ],
+      "look": "warm"
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "operation": "placesFile",
+  "page": "https://learn.microsoft.com/en-us/advertising/guides/geographical-location-codes?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The file has no column for the country. It is read from the last part of the English name, which the page advises against (Open: places file).",
+  "input": {
+    "url": "https://example0001.blob.core.windows.net/geo/en.csv.gz?sig=example",
+    "country": "US",
+    "text": "springfield"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/x-gzip"
+    },
+    "base64": "H4sIAAAAAAAAA42NuwrCQBBFe79iP2AK04iWSWwEH2AU62F31IG4GzITIbAf76pE1Cq3vZxz1sGicvBm5aBgfzFLlqbG3mzxRvB5D31DsKf0WBKoFLUTyN0ptE7Ml2OymL6WQdW0SXdmql3coAjaayekKvHoWcmZpyS5StYeILfKd4IBn0ERRIMfT2ZvbhDMf/o7r9hyiCV6dPiXfABb3o3JAgEAAA=="
+  },
+  "result": {
+    "ok": true,
+    "value": [
+      {
+        "id": "90000001",
+        "label": "Springfield, Massachusetts, United States",
+        "kind": "City",
+        "country": "US"
+      }
+    ]
+  }
+}

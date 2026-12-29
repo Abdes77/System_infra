@@ -144,6 +144,9 @@ class NoEntity extends Error {
   }
 }
 
+/** Whether a fiscal pattern takes a number of this day. */
+const isFiscalDay = (day: string): boolean => day >= FISCAL_DAY_MIN && day <= FISCAL_DAY_MAX;
+
 const DAY = /^\d{4}-\d{2}-\d{2}/;
 const SCOPE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
@@ -208,7 +211,7 @@ export async function nextPatternNumber(
   const day = await patternDay(tx, field, row, entity);
   let fiscalLabel: number | undefined;
   if (entity !== undefined && pattern.period === 'fiscal') {
-    if (day < FISCAL_DAY_MIN || day > FISCAL_DAY_MAX) {
+    if (!isFiscalDay(day)) {
       throw new ValidationError([{ path: '', code: 'out_of_range' }]);
     }
     fiscalLabel = fiscalYearOf(entity.fiscalYearStartMonth, day).label;
@@ -265,6 +268,23 @@ export async function assignNumbers<V extends Record<string, unknown>>(
     out[field.id] = await numberOf(tx, type, field, { values });
   }
   return out as V;
+}
+
+/**
+ * What `assignNumbers` refuses a create for, without taking a number (`checkWrite`): a fiscal
+ * pattern dated by a field whose day is at the edge of the calendar. A number without a date is
+ * dated by now, which is never there; the entity is given, because the pattern needs a `required`
+ * field. `values`: the validated values, after defaults.
+ */
+export function checkNumbers(type: RecordTypeDef, values: Readonly<Record<string, unknown>>): void {
+  for (const field of numberedFields(type).filter(hasPattern)) {
+    const { pattern, dateFieldId } = field.autoNumber ?? {};
+    const dated = dateFieldId === undefined ? undefined : values[dateFieldId];
+    if (typeof dated !== 'string' || !DAY.test(dated)) continue;
+    if (parsePattern(pattern)?.period === 'fiscal' && !isFiscalDay(dated.slice(0, 10))) {
+      throw new ValidationError([{ path: '', code: 'out_of_range' }]);
+    }
+  }
 }
 
 // ---------- the fill (design 4.2, 4.6) ----------

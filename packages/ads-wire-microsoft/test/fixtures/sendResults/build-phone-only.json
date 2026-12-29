@@ -1,0 +1,48 @@
+{
+  "operation": "sendResults",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/offlineconversion?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Hashed: \"+12025550142\". With its plus sign. How a value is prepared before hashing stands in a guide on another interface (Open: e-mail normalisation).",
+  "input": {
+    "conversionId": "Won deals",
+    "results": [
+      {
+        "key": "result-1",
+        "kind": "won",
+        "at": "2027-01-04T14:00:00Z",
+        "valueMinor": 90000,
+        "currency": "USD",
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": null,
+        "phone": "+12025550142",
+        "consent": "granted"
+      }
+    ]
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/OfflineConversions/Apply",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "DeveloperToken": "{{secret:developerToken}}",
+      "Content-Type": "application/json",
+      "CustomerId": "9000000201",
+      "CustomerAccountId": "9000000101"
+    },
+    "json": {
+      "OfflineConversions": [
+        {
+          "ConversionName": "Won deals",
+          "ConversionTime": "2027-01-04T14:00:00Z",
+          "ConversionValue": 900,
+          "ConversionCurrencyCode": "USD",
+          "HashedPhoneNumber": "409483139e442a5779f262ef73d3872fde883e902c78497cd9eb874cd308651b"
+        }
+      ]
+    },
+    "secrets": ["oauthAccessToken", "developerToken"]
+  },
+  "account": "9000000101"
+}

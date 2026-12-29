@@ -1,0 +1,54 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Shop sofas",
+        "Sectionals",
+        "We haul the old sofa away",
+        "Sofas and sectionals",
+        "Sit down, stay a while",
+        "Movie night starts here",
+        "Larkspur Home Furniture",
+        "Meet Ansley & Finch"
+      ],
+      "longHeadlines": [
+        "Free delivery on orders over $999",
+        "Pick a sofa you will look forward to at the end of the day",
+        "Sofas and sectionals in Overland Park, ready to be sat on"
+      ],
+      "descriptions": [
+        "Order your new sofa and we bring it to your door.",
+        "Try the cushions, compare the fabrics and choose the sofa that fits your room.",
+        "New sofa in, old one out. We haul the old sofa away."
+      ],
+      "primaryTexts": [],
+      "paths": ["sofas", "sectionals"],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Shop rugs",
+        "Bedroom sets",
+        "Tables for long dinners",
+        "Overland Park showroom",
+        "Rugs that warm up a room",
+        "Furniture for every room",
+        "Dress up the dining room",
+        "Set up the bedroom"
+      ],
+      "longHeadlines": [
+        "Showroom open seven days a week",
+        "From the dining table to the rug, furnish a room in a single visit",
+        "Walk through bedroom sets, dining tables and rugs at Larkspur"
+      ],
+      "descriptions": [
+        "Bedroom sets, dining tables and rugs under one roof.",
+        "Come and see the colors in person, then have it delivered in the metro area.",
+        "Free delivery on orders over $999. Order today and start on the next room."
+      ],
+      "primaryTexts": [],
+      "paths": ["bedroom", "dining"],
+      "businessName": ""
+    }
+  ]
+}

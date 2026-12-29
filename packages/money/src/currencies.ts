@@ -238,6 +238,13 @@ export function isCurrency(code: string): boolean {
   return codeSet.has(code);
 }
 
+/**
+ * The digits after the point of a currency's amounts in minor units (2 for EUR, 0 for JPY, 3 for
+ * KWD), whatever the case of the code; 2 for a code nobody knows. The ONLY place to ask: the `Intl`
+ * of a browser or of another Node can give another number (RSD: 2 in Node 22, 0 in Chromium 159),
+ * and an amount read with other digits than it was written with is wrong by a factor.
+ */
 export function currencyDigits(code: string): number {
-  return Object.hasOwn(DIGITS_NOT_TWO, code) ? (DIGITS_NOT_TWO[code] as number) : 2;
+  const known = code.toUpperCase();
+  return Object.hasOwn(DIGITS_NOT_TWO, known) ? (DIGITS_NOT_TWO[known] as number) : 2;
 }

@@ -24,7 +24,7 @@ free for a repair. No online step. Branch `claude/final-build-timps1`. Needs: TI
   `packages/server-admin/src/restore/replay.ts`.
 - T06C is in `main`: `limits/bulk.ts` (the slice numbers), `limits/quota.ts` and `QUOTA_SITES` are
   used; its import job is not touched and not called here.
-- TIMPV1 (`autobuild/specs/TIMPV1/SPEC.md`) may add the folder `packages/server/src/intake/sources/`
+- TIMPV1 (`autobuild/archive/TIMPV1/SPEC.md`) may add the folder `packages/server/src/intake/sources/`
   at the same time. This track creates no file in it and none named `sources.ts`.
 - `pnpm verify` takes 1,150 to 1,370 s on a track's machine.
 

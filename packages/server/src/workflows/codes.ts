@@ -17,6 +17,12 @@ export const RUN_ERROR_CODES = [
   'step_limit',
   /** The step failed with a transient error on each of its five attempts. */
   'retries_exhausted',
+  /**
+   * The run waited more than 24 hours because the account was not active, and came to a step that
+   * sends (an email, a notification, a connector call), the one it was paused at or a later one:
+   * it is not sent late by itself; a person retries the run or leaves it.
+   */
+  'account_waited',
   /** The principal may not do what the step asks. */
   'forbidden',
   /** A record the step needs does not exist or the principal cannot read it. */
@@ -42,6 +48,8 @@ export const RUN_ERROR_CODES = [
   'no_approvers',
   /** The tenant's workflows made `workflows.callsPerMonth` connector calls this month (UTC). */
   'limit_calls',
+  /** The workspace holds as many records as its plan allows (`records.count`), for `createRecord`. */
+  'limit_records',
   /**
    * The outside system or the call function refused a connector call for good (a 4xx answer, a
    * missing or switched-off connection, a refused input or host); the call's code is the detail.
@@ -55,6 +63,8 @@ export const RUN_ERROR_CODES = [
   'ai_unavailable_route',
   /** The tenant used up its AI requests of the UTC day (`limits.aiRequests`, shared with chat). */
   'ai_daily_limit',
+  /** The tenant used up its AI tokens of the UTC month (the quota `ai.tokens_month`). */
+  'ai_monthly_limit',
   /** The model provider refused an AI step's request for what it is (a 4xx it would repeat). */
   'ai_request_refused',
 ] as const;

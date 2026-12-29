@@ -1,0 +1,25 @@
+{
+  "page": "https://developers.google.com/my-business/content/limits",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "answer": {
+    "status": 429,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "error": {
+        "code": 429,
+        "message": "Invented words.",
+        "status": "RESOURCE_EXHAUSTED",
+        "details": []
+      }
+    }
+  },
+  "error": {
+    "class": "later",
+    "code": "rate",
+    "retryAfterMs": null
+  }
+}

@@ -140,7 +140,9 @@ function fakeEgress(dir: string): Egress {
         }
         headers.set(lower, value);
       }
-      if (bodySize(req.body) > MAX_BODY) throw new EgressError('body_too_large', call);
+      if (bodySize(req.body) > (policy.maxRequestBytes ?? MAX_BODY)) {
+        throw new EgressError('body_too_large', call);
+      }
       const secrets = req.secrets ?? {};
       for (const name of [req.url, ...headers.values()].flatMap(placeholderNames)) {
         const value = Object.hasOwn(secrets, name) ? secrets[name] : undefined;

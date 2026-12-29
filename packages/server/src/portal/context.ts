@@ -1,7 +1,7 @@
 // The shapes of the portal API's request path (docs/design/part-20.md 4.2): what its stages keep on
 // the Hono context (`PortalEnv`) and the context every portal procedure handler receives
-// (`PortalContext`). Track T20A fills the members up to `actor`; `config`, `schema`, `policy` and
-// `store` stay null and `configVersion` 0 until T20B, `link` null until T20D. Types only: nothing
+// (`PortalContext`). `config`, `schema`, `policy`, `store` and `configVersion` are filled by
+// `withPortalAccess` for a signed-in portal user; `link` stays null until T20D. Types only: nothing
 // here loads the sign-in library or the member procedures.
 import type { ResolvedConfig } from '@erp/config';
 import type { Actor, BillingStageName, TenantDb } from '@erp/db';
@@ -55,11 +55,12 @@ export interface PortalContext {
   link: PortalLinkInfo | null;
   subject: PortalSubject | null;
   actor: Actor;
+  /** This and the next three: null without a portal user (`withPortalAccess`). */
   config: ResolvedConfig | null;
   schema: SchemaView | null;
   policy: AccessPolicy | null;
   store: RecordStore | null;
-  /** The configuration version the access was resolved from; 0 until T20B. */
+  /** The published version the access was built from; 0 without a portal user or without one. */
   configVersion: number;
   /** The usage counters of the request; a handler adds its metrics. */
   usage: UsageCounters | undefined;

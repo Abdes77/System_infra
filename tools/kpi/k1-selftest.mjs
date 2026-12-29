@@ -288,6 +288,7 @@ export async function selftest({ whole = false } = {}) {
   const green = runOnce({});
   results.push(['no fault', green]);
   if (green.red) problems.push('the suite is red without a fault');
+  if (green.seen.runner) problems.push(`without a fault, ${green.seen.runner}`);
   const expected = await expectedCoverage();
   const proof = uncoveredJobProof(green, expected);
   problems.push(...proof.problems);

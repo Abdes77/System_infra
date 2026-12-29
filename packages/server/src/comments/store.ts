@@ -3,7 +3,9 @@
 // store. Every function first reads the record with `c.store.get(typeId, recordId)`: a record
 // it does not answer (or a type the caller may not read) is `NotFoundError`, so a comment body
 // leaves the server only for someone who may read its record. The refusals come in the order
-// not found, forbidden, invalid. Writes go through `commitChange` only; the audit rows and the
+// not found, forbidden, invalid. A write reads the record once more in its own transaction and holds
+// it until the commit (`holdRecord`), so no comment is written, changed or removed on a record that
+// went, or left the caller's sight, after that first read. Writes go through `commitChange` only; the audit rows and the
 // events hold identifiers, never a body or a mention.
 import {
   type Actor,
@@ -22,7 +24,7 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { enqueueJob } from '@erp/jobs';
-import { NotFoundError, type RecordStore } from '@erp/records';
+import { holdReadable, NotFoundError, type RecordStore, type RecordStoreDeps } from '@erp/records';
 import { type ActivityKind, activityKinds } from '../activity/log.ts';
 import { activityText } from '../activity/text.ts';
 import { COMMENTS_NOTIFY_JOB } from './jobs.ts';
@@ -34,6 +36,8 @@ export interface CommentCaller {
   db: TenantDb;
   /** The caller's record store; its `get` decides everything. */
   store: RecordStore;
+  /** What `store` was made with: a write judges the record by them again, in its transaction. */
+  access: Pick<RecordStoreDeps, 'schema' | 'policy'>;
   /** `actor.userId` is the author; a staff actor writes nothing. */
   actor: Actor;
   /** The tenant's feature keys. */
@@ -103,6 +107,20 @@ async function readRecord(
   }
   if (!row) throw new NotFoundError();
   return { typeId: typeId.toLowerCase(), recordId: recordId.toLowerCase() };
+}
+
+/**
+ * The first step of a write after its locks on the comment or the command: the record as
+ * `readRecord` asks for it, read again in the write's transaction and held until it ends.
+ */
+async function holdRecord(
+  tx: TenantWriteTx,
+  c: CommentCaller,
+  typeId: string,
+  recordId: string,
+): Promise<void> {
+  const deps = { db: c.db, actor: c.actor, ...c.access };
+  if (!(await holdReadable(tx, deps, typeId, recordId))) throw new NotFoundError();
 }
 
 /** The author of a write: the caller's user id. A staff actor, or none, writes nothing. */
@@ -509,15 +527,17 @@ export async function createComment(
   const id = newId();
   const change = changeOf(c, 'comment.created', id, {
     authorize: async (tx) => {
-      if (commandId === undefined || !commandOk) return;
-      const claim = await claimCommand(tx, {
-        commandId,
-        actor: c.actor,
-        action: 'comment.created',
-        object: { kind: 'record', id: recordId },
-      });
-      // Stops the write: the transaction rolls back, and nothing was written yet.
-      if (claim.replay) throw new CommentReplay(storedCommentId(claim.result));
+      if (commandId !== undefined && commandOk) {
+        const claim = await claimCommand(tx, {
+          commandId,
+          actor: c.actor,
+          action: 'comment.created',
+          object: { kind: 'record', id: recordId },
+        });
+        // Stops the write: the transaction rolls back, and nothing was written yet.
+        if (claim.replay) throw new CommentReplay(storedCommentId(claim.result));
+      }
+      await holdRecord(tx, c, typeId, recordId);
     },
     validate: async (tx) => {
       const issues = [...checked.issues];
@@ -603,6 +623,7 @@ export async function editComment(
       authorize: async (tx) => {
         const now = await commentById(tx, found.id, true);
         if (!now || now.deleted) throw new NotFoundError();
+        await holdRecord(tx, c, now.type_id, now.record_id);
         if (now.author_id !== userId) throw new ForbiddenError('only the author edits a comment');
       },
       validate: async () => {
@@ -641,6 +662,7 @@ export async function deleteComment(c: CommentCaller, i: { id: string }): Promis
       authorize: async (tx) => {
         const now = await commentById(tx, found.id, true);
         if (!now || now.deleted) throw new NotFoundError();
+        await holdRecord(tx, c, now.type_id, now.record_id);
         if (!allowed(now.author_id)) throw new ForbiddenError('only the author removes a comment');
       },
       validate: async () => {},

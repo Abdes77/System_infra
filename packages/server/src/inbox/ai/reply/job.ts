@@ -24,7 +24,7 @@
 //   7. Commit (`commit.ts`). An aborted or failed model call gives the lease back, writes nothing
 //      else and throws (the queue retries); the last attempt records `failed` and hands over
 //      (after hours: gives the result the business set).
-// TINB4S06d: when the model could not answer (the daily limit; the call failed on the last
+// TINB4S06d: when the model could not answer (the AI limit; the call failed on the last
 // attempt) the writer gets the fixed safety notice, at most once an hour per conversation
 // (`cannot-answer.ts`), staff are told why the message stands unanswered (`inbox.unanswered`), and
 // the messages stay unanswered for a later run. Staff are told too of the messages of a writer who
@@ -590,7 +590,7 @@ async function toldOfStranger(
  * asked as after hours: only for an emergency, whatever else it writes or calls is dropped, and it gets
  * no tool of a provider. The messages then count as handled, so the customer's next one is answered as
  * always. A model that fails is asked again by the next attempt, staff being told at the first; the
- * last one, or the daily limit, ends it.
+ * last one, or the AI limit, ends it.
  */
 async function leaveToStaff(
   ctx: JobContext,

@@ -1,0 +1,39 @@
+{
+  "operation": "listAccounts",
+  "page": "https://learn.microsoft.com/en-us/advertising/customer-management-service/apifault?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+  "input": {
+    "cursor": "9000000901:0"
+  },
+  "response": {
+    "status": 500,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "TrackingId": "00000000-0000-4000-8000-000000000001",
+      "Type": "ApiFault",
+      "OperationErrors": [
+        {
+          "Code": 1001,
+          "Details": null,
+          "Message": "The user is not authorized to perform this action."
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "permission",
+      "code": "1001",
+      "message": "The user is not authorized to perform this action.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

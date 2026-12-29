@@ -1,0 +1,30 @@
+{
+  "operation": "readTargets",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/getcampaigncriterionsbyids?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "What the answer holds for a campaign without such a row: probably an empty list.",
+  "input": {
+    "campaignId": "9000000301",
+    "type": "Radius"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "CampaignCriterions": [],
+      "PartialErrors": null
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "type": "Radius",
+      "places": [],
+      "intent": null
+    }
+  }
+}

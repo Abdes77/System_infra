@@ -16,6 +16,7 @@
 // reaches SQL, and quoted. No URL is composed here: the superuser connects with options.
 import postgres from 'postgres';
 import { commandEnv, type Env, loadDbEnv } from './env.ts';
+import { JSON_TYPES } from './json-types.ts';
 import { LOCAL_SUPERUSER } from './local-superuser.ts';
 import { scrubUrlText } from './url-scrub.ts';
 
@@ -199,6 +200,7 @@ async function asSuperuser<T>(
     max: 1,
     connect_timeout: 10,
     onnotice: () => {},
+    types: JSON_TYPES,
   });
   try {
     return await fn(sql);

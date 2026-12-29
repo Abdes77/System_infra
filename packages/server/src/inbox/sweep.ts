@@ -1,5 +1,7 @@
 // The schedule `inbox.sweep` (docs/design/part-36.md D3, D11; autobuild/SPEC.md QINB.14): nothing
-// of the inbox stays half-way. Ported from the owner's repository
+// of the inbox stays half-way. Not all of it repairs a crash: when nothing failed, staff hear from the
+// sweep alone of a meeting whose message never left (TINB4S08i below; `mayWait` in `jobs.ts`).
+// Ported from the owner's repository
 // (`packages/pipeline/src/sweeper.ts`, `sweepBusiness`, see THIRD_PARTY.md): the source's two
 // recoveries (an inbound message whose event was never emitted is emitted again; an outbound
 // message still `queued` long after it was stored gets a new send event), each bounded to a
@@ -46,7 +48,9 @@
 // finishes it under its stored command id. TINB4S07b: only while such a run can finish it, that is
 // while the tenant has `inbox.ai.leads`, a model on its route and a lead binding that fits the row's
 // type. Otherwise the stored write is dropped, or confirmed when its record version exists already
-// (`settleWrite`), and the next assessment starts anew.
+// (`settleWrite`), and the next assessment starts anew. While the account is not open such a write stays
+// as it is: the runner would drop the job (`leads/jobs.ts`), so each sweep would only add one more event
+// for nothing. The first sweep after the account opened queues it.
 //
 // TINB4S08i, the meetings of the reply turns (`sweepMeetings`), after the change below and each in one of
 // its own: a meeting whose message never reached the customer is told to staff (`ai/reply/unsent.ts`),
@@ -63,14 +67,12 @@
 import type { TenantDb } from '@erp/db';
 import { type JobContext, type JobResult, jobEvent } from '@erp/jobs';
 import type { SchemaView } from '@erp/records';
-import { stepsModelReady } from '../adapters/model.ts';
-import { routeOf } from '../ai/route.ts';
 import { repairEvents, repairLostTurns } from './ai/reply/commit.ts';
 import { leftOver } from './ai/reply/job.ts';
 import { leftConversations } from './ai/reply/meeting.ts';
 import { tellUnsentMeetings } from './ai/reply/unsent.ts';
 import { readLeadBinding } from './leads/binding.ts';
-import { ASSESS_FEATURE } from './leads/job.ts';
+import type { AssessState } from './leads/job.ts';
 import { autoMergeableSql, INBOX_LEADS_ASSESS_JOB, INBOX_LEADS_MERGE_JOB } from './leads/match.ts';
 import { settleWrite } from './leads/write.ts';
 import { INBOX_MESSAGE_RELEASED, INBOX_SEND_JOB } from './outbound.ts';
@@ -107,9 +109,14 @@ export interface SweepOptions {
   schemaOf?: (tenantId: string) => Promise<SchemaView>;
   /**
    * The feature keys the tenant has now; the registered job passes `tenantFeatures`. Without it the
-   * features are unknown, and no write is dropped for a missing one or a missing model.
+   * features are unknown, and no meeting is seen to that a cut-off run left.
    */
   featuresOf?: (tenantId: string) => Promise<readonly string[]>;
+  /**
+   * Whether the assessments of the tenant run now; the registered job passes `assessState`. Without it
+   * they are taken to run, and no write is dropped for a missing feature or model.
+   */
+  assessStateOf?: (tenantId: string) => Promise<AssessState>;
 }
 
 /** What one run did, by slice (the ids it acted on). */
@@ -423,13 +430,12 @@ async function staleLeadWrites(
   );
   if (found.length === 0) return { again: [], dropped: [], more: false };
   const { schemaOf } = options;
-  const features = await options.featuresOf?.(ctx.tenantId);
+  const state = (await options.assessStateOf?.(ctx.tenantId)) ?? 'runs';
+  // The runner would drop the job; the write is good for when the account is open again.
+  if (state === 'shut') return { again: [], dropped: [], more: false };
   const { binding, stored } = await readLeadBinding(ctx.db, await schemaOf?.(ctx.tenantId));
-  const on =
-    features === undefined ||
-    (features.includes(ASSESS_FEATURE) && stepsModelReady(routeOf(features)));
   const stale = found.slice(0, SWEEP_BATCH);
-  const goesOn = (r: { type_id: string }) => on && r.type_id === binding?.typeId;
+  const goesOn = (r: { type_id: string }) => state === 'runs' && r.type_id === binding?.typeId;
   const dropped = stale.filter((r) => !goesOn(r)).map((r) => r.lead_id);
   if (dropped.length > 0 && stored) {
     try {

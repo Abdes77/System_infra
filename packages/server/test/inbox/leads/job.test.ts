@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { commitChange, type Json } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { type JobContext, jobByName } from '@erp/jobs';
+import { type JobContext, jobByName, namedAccountOf } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -32,8 +32,8 @@ import {
   type LeadMap,
 } from '../../../src/inbox/leads/binding.ts';
 import { PROMPT_VERSION } from '../../../src/inbox/leads/fields.ts';
-import { ASSESS_EVERY_SECONDS, assessAsked } from '../../../src/inbox/leads/job.ts';
-import { INBOX_LEADS_ASSESS_JOB } from '../../../src/inbox/leads/match.ts';
+import { ASSESS_EVERY_SECONDS, assessAsked, assessState } from '../../../src/inbox/leads/job.ts';
+import { INBOX_LEADS_ASSESS_JOB, INBOX_LEADS_MERGE_JOB } from '../../../src/inbox/leads/match.ts';
 import { mergeLeads, startMerge } from '../../../src/inbox/leads/merge.ts';
 import { writeHooks } from '../../../src/inbox/leads/write.ts';
 import { inboxRecords } from '../../../src/inbox/records.ts';
@@ -41,6 +41,7 @@ import { type StageChannel, stageInbound } from '../../../src/inbox/stage.ts';
 import { INBOX_SWEEP_JOB } from '../../../src/inbox/sweep.ts';
 import { quotaUsageCache, setQuotaUsage } from '../../../src/limits/quota.ts';
 import type { TenantState } from '../../../src/middleware/tenant-state.ts';
+import { defaultUsageWriter } from '../../../src/usage.ts';
 import { callTools, say } from '../ai/conversations.ts';
 import { TEST_BUSINESS } from '../ai/fixtures.ts';
 import {
@@ -582,13 +583,27 @@ describe('a run that may not ask the model', () => {
 });
 
 describe('the AI tokens of the month', () => {
-  const setLimits = (limits: Record<string, number>) =>
-    withConn('migrator', 'platform', (c) =>
+  /** The tenant's limits in the platform, and as the turn reads them (it keeps them for 30 s). */
+  const setLimits = async (limits: Record<string, number>) => {
+    await withConn('migrator', 'platform', (c) =>
       c.query(
         'update platform.tenant_overrides set limits = $2::jsonb where tenant_id = $1::uuid',
         [t.tenantId, JSON.stringify(limits)],
       ),
     );
+    inboxModelHooks.runtime = { get: async () => ({ limits }) as unknown as TenantState };
+  };
+
+  /** How often a call past the month's tokens of the tenant was counted. */
+  const overTheMonth = () =>
+    withConn('migrator', 'platform', async (c) => {
+      const [found] = await c.query<{ n: number }>(
+        `select coalesce(sum(value), 0)::int as n from platform.usage_daily
+          where tenant_id = $1::uuid and metric = 'over.ai.tokens_month'`,
+        [t.tenantId],
+      );
+      return found?.n ?? 0;
+    });
 
   it('past them the turn is `limit` and nothing is written; the next message of a new month is assessed', async () => {
     const from = unique('p');
@@ -603,6 +618,8 @@ describe('the AI tokens of the month', () => {
       const m = await byTest({ from, text: 'MONTH-1' });
       const before = await stateOf(m.leadId);
       const model = scripted([NOTHING]);
+      const writeUsage = vi.fn(async () => {});
+      inboxModelHooks.writeUsage = writeUsage;
       await setLimits({ 'ai.tokens_month': 1000, 'limits.enforce': 1 });
       // Also on the last attempt: it is no failed run.
       const last = { attempt: 3, lastAttempt: true };
@@ -614,6 +631,8 @@ describe('the AI tokens of the month', () => {
       const after = await stateOf(m.leadId);
       expect({ ...after, row: undefined }).toEqual(before);
       expect(after.row).toMatchObject({ error_code: 'ai_tokens_month', requested_at: null });
+      // A refused turn spends nothing: no request, no token.
+      expect(writeUsage).not.toHaveBeenCalled();
 
       // A picture needs no model, so it is assessed all the same.
       const picture = await byTest({ text: null });
@@ -634,7 +653,7 @@ describe('the AI tokens of the month', () => {
     }
   });
 
-  it('are only counted while the platform observes its limits, as everywhere', async () => {
+  it('are only counted while the platform observes its limits, as everywhere, and once an assessment', async () => {
     const day = new Date().toISOString().slice(0, 10);
     const read = async () => [
       { metric: 'ai_tokens', latest: 1000, latestDay: day, monthSum: 1000 },
@@ -644,9 +663,13 @@ describe('the AI tokens of the month', () => {
       await setLimits({ 'ai.tokens_month': 1000, 'limits.enforce': 0 });
       const m = await byTest({ text: 'Observed.' });
       const model = scripted([NOTHING]);
+      inboxModelHooks.writeUsage = defaultUsageWriter;
+      const before = await overTheMonth();
       await assessAsked(storedOf(m));
       expect(model.calls()).toBe(1);
       expect(await outcomesOf(m.conversationId)).toEqual(['assessed']);
+      // Read from the platform: whoever counts it, and with whichever writer.
+      expect((await overTheMonth()) - before).toBe(1);
     } finally {
       setQuotaUsage(was);
       await setLimits({});
@@ -1149,6 +1172,39 @@ describe('the sweeper and a lead write nobody confirmed', () => {
       await assessAsked(askedOf({ leadId }, u));
       expect((await leadOf(leadId, u)).status).toBe('qualified');
     }
+  });
+
+  it('leaves the write as it is while the account is not open, whose job would be dropped, and goes on after it', async () => {
+    const accountOfJob = (name: string) => {
+      const job = jobByName(name);
+      return job && namedAccountOf(job);
+    };
+    expect(accountOfJob(INBOX_LEADS_ASSESS_JOB)).toBe('drops');
+    expect(accountOfJob(INBOX_LEADS_MERGE_JOB)).toBe('records');
+    const m = await stale('stored');
+    const before = await rowOf(m.leadId, u);
+    const unpaidSince = (days: number | null) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.tenant_billing (tenant_id, past_due_since)
+           values ($1::uuid, now() - make_interval(days => $2::int))
+           on conflict (tenant_id) do update set past_due_since = excluded.past_due_since`,
+          [u.tenantId, days],
+        ),
+      );
+    await unpaidSince(40);
+    try {
+      expect(await assessState(u.tenantId)).toBe('shut');
+      await sweep();
+      await sweep();
+      expect(await rowOf(m.leadId, u)).toEqual(before);
+      expect(await askedFor(m.leadId, u)).toEqual([]);
+    } finally {
+      await unpaidSince(null);
+    }
+    expect(await assessState(u.tenantId)).toBe('runs');
+    await sweep();
+    expect(await askedFor(m.leadId, u)).toEqual([{ leadId: m.leadId }]);
   });
 
   it('drops the write while no model is ready on the route of the tenant: no run would come to it', async () => {

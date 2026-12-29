@@ -43,9 +43,13 @@ import {
   type QueueJobData,
   SETTLE_JOB,
 } from '@erp/db/queue';
+import { ACCOUNT_WAIT_SECONDS, accountDecision, accountOpen, jobFeatures } from './account.ts';
+import { runFailedHook } from './failed.ts';
 import {
+  accountOf,
   configuredAfterRun,
   configuredReporter,
+  droppedOf,
   type JobContext,
   type JobDef,
   type JobResult,
@@ -111,7 +115,8 @@ class DoneElsewhere extends Error {
 
 type Decision =
   | { kind: 'done' | 'skipped' }
-  | { kind: 'again'; afterSeconds: number; data: QueueJobData; def: JobDef }
+  // `n`: the number of the continuation's key.
+  | { kind: 'again'; afterSeconds: number; n: number; data: QueueJobData; def: JobDef }
   // `error` is the thrown value, kept in memory only for the report of a final failure: it is
   // never passed to the queue, to `failureOf` or to a log line.
   | { kind: 'failed'; code: string; message: string; error?: unknown };
@@ -184,10 +189,16 @@ function failureOf(error: unknown): { code: string; message: string } {
   return { code, message };
 }
 
-function againSeconds(result: JobResult): number | null {
+/** The continuation a run with the number `n` asks for: its delay and its number. */
+function againOf(result: JobResult, n: number): { afterSeconds: number; n: number } | null {
   if (typeof result !== 'object' || result === null || !('again' in result)) return null;
-  const after = (result.again as { afterSeconds?: unknown } | null | undefined)?.afterSeconds;
-  return typeof after === 'number' && Number.isFinite(after) && after > 0 ? after : 0;
+  const again = result.again as { afterSeconds?: unknown; loop?: unknown } | null | undefined;
+  const after = again?.afterSeconds;
+  return {
+    afterSeconds: typeof after === 'number' && Number.isFinite(after) && after > 0 ? after : 0,
+    // A loop goes on as 1 and 2 in turn: never the key of this run, which is still taken.
+    n: again?.loop === true ? (n % 2) + 1 : n + 1,
+  };
 }
 
 /**
@@ -339,10 +350,47 @@ async function decide(
       createdAt: new Date(row.created_at),
     };
   }
-  // `admin.core` is no tenant's feature: staff jobs are not checked.
-  if (def.queue !== 'staff' && !runtime.features.includes(def.feature)) {
-    if (ref) await markEventDone(db, ref, def.name, names, doneOptions(hold, since));
-    return { kind: 'skipped' };
+  // `admin.core` is no tenant's feature and staff work for a tenant in every billing stage:
+  // staff jobs are not checked.
+  if (def.queue !== 'staff') {
+    // An account that does not pay (`account.ts`): read now, never from a cache.
+    const billing = await platformApi(role).billing_state(tenantId);
+    const open = accountOpen({ status: runtime.status, stage: billing.stage });
+    const account = accountOf(def);
+    const decision = accountDecision(account, open, ref === null);
+    if (decision === 'wait') {
+      // Neither done nor failed: the same event comes again, on the other of two keys (the key
+      // of this run is still taken), so one job waits per event however long the account is shut.
+      return {
+        kind: 'again',
+        afterSeconds: ACCOUNT_WAIT_SECONDS,
+        n: (data.n % 2) + 1,
+        data,
+        def,
+      };
+    }
+    // What the billing state takes away never stops a job that `records`: it reads the features
+    // the plan gives.
+    const features =
+      account === 'records' ? runtime.features : jobFeatures(runtime.features, billing);
+    if (decision === 'skip' || !features.includes(def.feature)) {
+      // Dropped for the account: the job first ends what waits for the event (`dropped`), so
+      // that nothing finds it open and sends it late. A throw fails the run, which is tried again.
+      const dropped = !open && account === 'drops' ? droppedOf(def) : undefined;
+      if (dropped && event) {
+        await dropped({
+          job: def.name,
+          tenantId,
+          db,
+          actor: { userId: null, staffId: null, requestId: `job:${fetched.id}` },
+          event,
+          code: 'account_not_open',
+          signal: new AbortController().signal,
+        });
+      }
+      if (ref) await markEventDone(db, ref, def.name, names, doneOptions(hold, since));
+      return { kind: 'skipped' };
+    }
   }
   const result = await runHandler(
     fetched,
@@ -354,8 +402,8 @@ async function decide(
     doneOptions(hold, since),
     options.timeLimitMs ?? RUN_LIMIT_MS,
   );
-  const after = againSeconds(result);
-  if (after !== null) return { kind: 'again', afterSeconds: after, data, def };
+  const again = againOf(result, data.n);
+  if (again !== null) return { kind: 'again', ...again, data, def };
   if (ref) await markEventDone(db, ref, def.name, names, doneOptions(hold, since));
   return { kind: 'done' };
 }
@@ -392,7 +440,7 @@ export async function runJob(fetched: QueueJob, options: RunJobOptions): Promise
         // Every place of the tenant was taken: tried again after the wait, no attempt used.
         const def = error instanceof TenantBusyError ? jobByName(data.job) : undefined;
         if (def && error instanceof TenantBusyError) {
-          return { kind: 'again', afterSeconds: error.retryAfterSeconds, data, def };
+          return { kind: 'again', afterSeconds: error.retryAfterSeconds, n: data.n + 1, data, def };
         }
         return { kind: 'failed', ...failureOf(error), error };
       })
@@ -403,7 +451,7 @@ export async function runJob(fetched: QueueJob, options: RunJobOptions): Promise
       };
   if (data) await afterRun(data.tenantId);
   if (d.kind === 'again') {
-    const next: QueueJobData = { ...d.data, n: d.data.n + 1 };
+    const next: QueueJobData = { ...d.data, n: d.n };
     await queue.send(
       d.def.queue,
       next,
@@ -420,6 +468,13 @@ export async function runJob(fetched: QueueJob, options: RunJobOptions): Promise
       await Promise.resolve()
         .then(() => failEvent(getTenantDb(tenantId, role), ref))
         .catch(() => {});
+    }
+    if (fetched.lastAttempt && data && data.job !== SETTLE_JOB) {
+      // The job's own "failed for good": it closes what its handler could not (`failed.ts`).
+      await runFailedHook(
+        { id: fetched.id, job: data.job, tenantId: data.tenantId, ref: data.ref, code: d.code },
+        role,
+      );
     }
     console.error(
       `job.failed ${JSON.stringify({

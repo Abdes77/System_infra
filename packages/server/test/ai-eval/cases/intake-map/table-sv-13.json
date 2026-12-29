@@ -1,0 +1,10 @@
+{
+  "id": "intake.map.table-sv-13",
+  "task": "intake.map",
+  "kind": "quality",
+  "tables": ["sv-13"],
+  "samples": "examples",
+  "allowNewFields": true,
+  "standIn": "expected",
+  "expect": {}
+}

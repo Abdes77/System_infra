@@ -1,0 +1,72 @@
+diff --git a/e2e/two-users.spec.ts b/e2e/two-users.spec.ts
+index 5f5b0f846..f970dd636 100644
+--- a/e2e/two-users.spec.ts
++++ b/e2e/two-users.spec.ts
+@@ -15,8 +15,17 @@
+ //   for the first person.
+ import { randomUUID } from 'node:crypto';
+ import { type BrowserContext, expect, type Page, test } from '@playwright/test';
++import { ADMIN, STAFF, signInStaff } from './admin/helpers';
+ import { setFeatureOverride } from './db';
+-import { type ApiSession, apiSignIn, browserFetch, signIn, tenantHost, unique } from './helpers';
++import {
++  type ApiSession,
++  apiSignIn,
++  browserFetch,
++  call,
++  signIn,
++  tenantHost,
++  unique,
++} from './helpers';
+ 
+ const ACME = tenantHost('acme');
+ const DEAL = '0190f200-0000-7000-8000-000000000103';
+@@ -485,6 +494,48 @@ test('the same role: once the shell knows, no entry of the first person is serve
+   await tabIsSales2s(page, answers);
+ });
+ 
++test('the staff console: once the tab knows the second staff member, it holds nothing of the first', async ({
++  context,
++}) => {
++  test.setTimeout(120_000);
++  const page = await context.newPage();
++  await page.clock.install();
++  await signInStaff(page, 'owner');
++  await page.goto(`http://${ADMIN}/staff/users`);
++  const owner = page.locator(`[data-user="${STAFF.owner.email}"]`);
++  await expect(owner).toBeVisible();
++  await signInStaff(await context.newPage(), 'support');
++  // The role of the second one may not read the list of staff.
++  expect((await call(page, ADMIN, 'staffUsers.list')).status).toBe(403);
++
++  // The console reads its `me` at a navigation, when the one it has is older than 30 s.
++  await page.clock.runFor(31_000);
++  await page.getByRole('link', { name: 'Tenants', exact: true }).click();
++  await expect(page).toHaveURL(`http://${ADMIN}/tenants`);
++  const tab = () =>
++    page.evaluate(async (email) => {
++      type Client = {
++        getQueryData(key: string[]): { roleKey?: string } | undefined;
++        getQueryCache(): { getAll(): { queryKey: unknown[]; state: { data: unknown } }[] };
++      };
++      const app = '/src/api.ts';
++      const { queryClient } = (await import(app)) as { queryClient: Client };
++      return {
++        role: queryClient.getQueryData(['me'])?.roleKey,
++        held: queryClient
++          .getQueryCache()
++          .getAll()
++          .filter((q) => JSON.stringify(q.state.data ?? null).includes(email))
++          .map((q) => q.queryKey),
++      };
++    }, STAFF.owner.email);
++  await expect.poll(async () => (await tab()).role).toBe('support');
++  expect(await tab()).toEqual({ role: 'support', held: [] });
++  await page.goBack();
++  await expect(page.getByText('You do not have access to manage staff.')).toBeVisible();
++  await expect(owner).toHaveCount(0);
++});
++
+ test('the preview of the builder: another role, then a preview of the second person', async ({
+   context,
+ }) => {

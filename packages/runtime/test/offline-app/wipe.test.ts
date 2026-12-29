@@ -895,6 +895,28 @@ describe('device.open refused by the server', () => {
     },
   );
 
+  // The browser says offline, wrongly, and the grant opens nothing any more (its window is over):
+  // `device.open` is asked all the same, and a refusal of it wipes as much as any other.
+  it.each<[string, number]>([
+    ['FORBIDDEN', 403],
+    ['NOT_FOUND', 404],
+    ['SIGNIN_REQUIRED', 403],
+    ['NETWORK_NOT_ALLOWED', 403],
+  ])('%s with a browser that says offline: all of that goes too', async (code, status) => {
+    await seed(A);
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    vi.setSystemTime(NOW + 3 * DAY + MINUTE);
+    const offline = vi.fn(() => bootOffline(Date.now()));
+    const open = vi.fn(async () => {
+      throw apiError(code, status);
+    });
+    expect(await bootDevice({ open, offline })).toBeNull();
+    expect(offline).toHaveBeenCalledTimes(1);
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(await held()).toEqual(WAITING);
+    expect(await unwrapDeviceKey(NAME)).toBeNull();
+  });
+
   // T13A's rule wipes its copy, a cache; the server said nothing against the user, whose grant is
   // still active (T21CREPAIR1 review, F1).
   it.each([

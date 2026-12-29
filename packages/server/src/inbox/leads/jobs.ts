@@ -16,6 +16,15 @@
 // `inbox.ai.leads`, which the handler asks for first, before it reads anything else. It is registered
 // under `inbox.core`, so that a stored message ends every job it starts as `done` (which the KPI
 // tests of the ingest hold), also for the tenants without the feature.
+//
+// For an account that is not open (`account.ts` of `@erp/jobs`): a merge goes on (`records`), because the
+// ingest does, and a merge that stopped half-way would leave a customer's messages on two leads; it asks no
+// model and sends nothing. An assessment is dropped (`drops`): it spends a model call, and it does not
+// wait, because it hangs on `inbox.message.stored`, which the ingest goes on writing for an account that
+// is shut. Each such event would stay open in the outbox as long as the account is, and one open row
+// keeps its day's part of the outbox for every tenant of the database (`../../jobs/accounts.ts`). Nothing
+// a customer wrote is lost by it: an assessment reads the whole history, so the next message, turn of the
+// AI or merge after the account opened makes up for the dropped ones, or a member's "assess now".
 import { commitChange, type Json, type TenantDb, ValidationError } from '@erp/db';
 import { defineJob, type JobContext, type JobResult, jobByName, onEvent } from '@erp/jobs';
 import type { RecordRow } from '@erp/records';
@@ -44,6 +53,7 @@ export function registerLeadJobs(): void {
       name: INBOX_LEADS_MERGE_JOB,
       queue: 'automation',
       feature: 'inbox.core',
+      account: 'records',
       handler: (ctx) => mergeSuggested(ctx),
     });
   }
@@ -52,6 +62,7 @@ export function registerLeadJobs(): void {
       name: INBOX_LEADS_ASSESS_JOB,
       queue: 'automation',
       feature: 'inbox.core',
+      account: 'drops',
       handler: (ctx) => assessAsked(ctx),
     });
     onEvent(INBOX_MESSAGE_STORED, assess);

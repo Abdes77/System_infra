@@ -25,7 +25,18 @@ import {
 } from '../connectors/oauth/callback.ts';
 import { OAUTH_CALLBACK_PATH, OAUTH_FINISH_PATH } from '../connectors/oauth/redirect.ts';
 import { platformAppHost, resolveWorkspace } from '../domain.ts';
-import { fail, internalError, serviceUnavailable } from '../middleware/errors.ts';
+import { busySeconds } from '../middleware/busy.ts';
+import {
+  fail,
+  internalError,
+  serviceUnavailable,
+  tenantBusyResponse,
+} from '../middleware/errors.ts';
+import {
+  hostingRefusal,
+  hostingRefusalResponse,
+  logDatabaseMismatch,
+} from '../middleware/hosting.ts';
 import type { RouteModule } from './types.ts';
 
 /** What an answer to an address with a code or a state in it carries (`./sso.ts` too). */
@@ -74,9 +85,14 @@ export const oauthCallbackRoute: RouteModule = {
         return location === null ? invalidState() : redirect(location);
       } catch (error) {
         console.error(`oauth callback: ${scrubError(error)}`);
-        // Nothing was used up by the peek: while the database refuses connections (design part 31,
-        // 2.10) the same address works again shortly.
+        // Nothing was used up by the peek: whatever refuses for a while is answered as such, in the
+        // order of the app's `onError`, and the same address works again shortly. The tenant's
+        // database is read here for a query with an `auth_code` (its connector decides the name).
         const requestId = c.get('requestId');
+        const busy = busySeconds(error);
+        if (busy !== null) return privately(tenantBusyResponse(busy, requestId));
+        if (hostingRefusal(error)) return privately(hostingRefusalResponse(requestId));
+        logDatabaseMismatch(error);
         return privately(
           isDbUnavailable(error) ? serviceUnavailable(requestId) : internalError(requestId),
         );

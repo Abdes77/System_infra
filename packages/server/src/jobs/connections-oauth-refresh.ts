@@ -10,7 +10,8 @@
 // platform client is configured, whose OAuth row (`tenant.integration_oauth`) expires within the
 // next hour, oldest expiry first; plus the connections of a client-credentials connector whose box
 // holds no `oauthAccessToken` (no row, or a row made by a lease alone). Skipped: a code-flow row
-// with `refresh_failed_at` set (it waits for a new sign-in), a token stored less than 5 minutes ago
+// marked because its token is dead (it waits for a new sign-in), a row whose refresh is paused
+// through a fault of ours (`refresh_retry_at`), a token stored less than 5 minutes ago
 // (a one-hour token is always "within the hour"; without this an `again` would refresh what the run
 // just refreshed), a client-credentials row refused less than 15 minutes ago (the rule of
 // `connectors/oauth/refresh.ts`) and a row whose refresh lease another caller holds now. At most 20
@@ -36,6 +37,7 @@ import { defineJob, defineSchedule, type JobContext, type JobResult, jobByName }
 import { oauthClient } from '../connectors/oauth/flow.ts';
 import {
   CLIENT_CREDENTIALS_RETRY_MS,
+  DEAD_TOKEN_CODES,
   type RefreshResult,
   refreshConnection,
 } from '../connectors/oauth/refresh.ts';
@@ -75,7 +77,10 @@ async function dueConnections(
            on o.tenant_id = c.tenant_id and o.connection_id = c.id
         where c.status = 'active'
           and c.connector = any($1::text[])
+          and (o.refresh_retry_at is null or o.refresh_retry_at <= now())
           and (o.refresh_failed_at is null
+               or (o.flow = 'code' and o.refresh_failed_code is not null
+                   and not (o.refresh_failed_code = any($8::text[])))
                or (o.flow = 'client_credentials'
                    and o.refresh_failed_at < now() - make_interval(secs => $3::int)))
           and (o.refresh_lease_until is null or o.refresh_lease_until < now())
@@ -95,6 +100,7 @@ async function dueConnections(
         ACCESS,
         OAUTH_REFRESH_SLICE + 1,
         OAUTH_REFRESH_SETTLE_SECONDS,
+        DEAD_TOKEN_CODES,
       ],
     ),
   );
@@ -146,11 +152,13 @@ export async function refreshOAuthConnections(ctx: JobContext): Promise<JobResul
 
 /**
  * The connection is still due after this answer: a failure other than a marked refusal (a marked
- * code-flow row waits for a new sign-in, a client-credentials one 15 minutes). An `ok` answer
+ * code-flow row waits for a new sign-in, a client-credentials one 15 minutes) or a pause. An `ok` answer
  * means the token now runs out later than the hour (stored here or by another caller).
  */
 function leftDue(result: RefreshResult): boolean {
-  return !result.ok && result.code !== 'oauth_refresh_failed';
+  return (
+    !result.ok && result.code !== 'oauth_refresh_failed' && result.code !== 'oauth_refresh_paused'
+  );
 }
 
 /** Defines `connections.oauth.refresh` and its schedule, unless this process knows it already. */

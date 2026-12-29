@@ -32,22 +32,48 @@ export class ScheduleSettingsConflictError extends Error {
 const shape = schemas.scheduleRulesSchema.shape;
 const KEYS = Object.keys(shape) as schemas.ScheduleRulesKey[];
 
+const sourceOf = (stored: unknown): Record<string, unknown> =>
+  stored !== null && typeof stored === 'object' && !Array.isArray(stored)
+    ? (stored as Record<string, unknown>)
+    : {};
+
+/**
+ * The daily limit a stored value stands for that the schema does not take: the nearest allowed one,
+ * a fraction rounded down; the highest for what is no number. Its default would be "no limit",
+ * which only a missing value and null are.
+ */
+function nearestDayLimit(stored: unknown): number {
+  const limit = shape.maxPerDay.unwrap().unwrap();
+  const lowest = limit.minValue ?? 1;
+  const highest = limit.maxValue ?? lowest;
+  if (typeof stored !== 'number') return highest;
+  return Math.min(highest, Math.max(lowest, Math.floor(stored)));
+}
+
 /**
  * The stored rules with every missing or no longer valid value replaced by its default, key by
- * key, so one bad value never hides the others.
+ * key, so one bad value never hides the others; an invalid `maxPerDay` by `nearestDayLimit`.
  */
 function rulesOf(stored: unknown): ScheduleRules {
-  const source =
-    stored !== null && typeof stored === 'object' && !Array.isArray(stored)
-      ? (stored as Record<string, unknown>)
-      : {};
+  const source = sourceOf(stored);
   const rules: Record<string, unknown> = {};
   for (const key of KEYS) {
     const field = shape[key];
     const parsed = field.safeParse(source[key]);
-    rules[key] = parsed.success ? parsed.data : field.parse(undefined);
+    if (parsed.success) rules[key] = parsed.data;
+    else if (key === 'maxPerDay') rules[key] = nearestDayLimit(source[key]);
+    else rules[key] = field.parse(undefined);
   }
   return rules as ScheduleRules;
+}
+
+/**
+ * The rules a save writes. What else is stored stays as it is, because its caller was never shown
+ * it: a key this schema does not know, and a value it does not take whose rule is not in `changed`.
+ */
+function writtenOf(stored: unknown, changed: readonly string[]): string[] {
+  const source = sourceOf(stored);
+  return KEYS.filter((key) => changed.includes(key) || shape[key].safeParse(source[key]).success);
 }
 
 /** The tenant's meeting rules and settings version; defaults where the row or a value is missing. */
@@ -64,7 +90,8 @@ export async function readScheduleSettings(db: TenantDb): Promise<ScheduleSettin
 /**
  * Stores `rules` (validated by `scheduleRulesSchema`; a missing key takes its default) in one
  * `commitChange`, audit action `schedule.settings.set` with only the names of the changed keys.
- * An upsert of `rules` that bumps `version` by one, on the row locked `for update`. Refused with
+ * An upsert of `rules` that bumps `version` by one, on the row locked `for update`; what the
+ * stored rules hold and cannot be read stays (`writtenOf`). Refused with
  * `ValidationError` (`{ path, code }` per problem) or, when `expectedVersion` is not the stored
  * version (0 when there is no row), `ScheduleSettingsConflictError`; nothing is written then.
  */
@@ -104,16 +131,18 @@ export async function setScheduleSettings(
       }
       const before = rulesOf(row?.rules);
       const changed = KEYS.filter((key) => !isDeepStrictEqual(before[key], next?.[key]));
+      // The database keeps the rest: read here and written back, a number beyond those of
+      // JavaScript would become null.
       const [saved] = await tx.query<{ version: number }>(
         `insert into tenant.schedule_settings (tenant_id, rules, version, updated_by)
          values ($1::uuid, $2::jsonb, 1, $3::uuid)
          on conflict (tenant_id) do update
-           set rules = excluded.rules,
+           set rules = excluded.rules || (tenant.schedule_settings.rules - $4::text[]),
                version = tenant.schedule_settings.version + 1,
                updated_at = now(),
                updated_by = excluded.updated_by
          returning version`,
-        [tx.tenantId, JSON.stringify(next), actor.userId],
+        [tx.tenantId, JSON.stringify(next), actor.userId, writtenOf(row?.rules, changed)],
       );
       // With no row there is nothing to lock: a concurrent first save or bind may insert the row
       // first, and the upsert then lands on it. Anything but `expectedVersion + 1` means the row

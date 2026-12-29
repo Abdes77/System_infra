@@ -9,10 +9,16 @@
 // form body, which the gate never records; none of it is handed over as a secret, so a vendor that
 // gives a refresh token back unchanged gives back the real value. No function here returns,
 // throws or logs a token, a code, a verifier, the client secret or the vendor's error text.
+// What a vendor wants otherwise (no PKCE, another name for the client id, members from the
+// environment) is its connector's entry in `dialects.ts`; without an entry nothing differs.
+// TikTok's token call (`token: 'tiktok'`, Q41.404) is JSON with the app secret in its body, the
+// one place the vendor takes it; like a form body it is neither recorded nor handed over as a
+// secret. Its token has no end and no refresh token, so no other grant is ever built for it.
 // The authorize URL's parameter order follows `authorizationUrl` of the owner's customer-support
 // repository (THIRD_PARTY.md).
 import type { EgressPolicy, EgressRequest, EgressResponse } from '@erp/egress';
 import type { ConnectorDef, ConnectorOAuth } from '../registry.ts';
+import { type OAuthDialect, oauthDialect } from './dialects.ts';
 import { isVerifierShape } from './pkce.ts';
 import { isStateShape } from './state.ts';
 
@@ -43,15 +49,32 @@ export interface OAuthTokens {
   scopes: string[];
 }
 
-export type TokenAnswer = { ok: true; tokens: OAuthTokens } | { ok: false; code: string };
+/**
+ * The tokens, or a code. `vendorCode` is the vendor's own number for the refusal (1 to 10 digits),
+ * where its answer has one; never its text.
+ */
+export type TokenAnswer =
+  | { ok: true; tokens: OAuthTokens }
+  | { ok: false; code: string; vendorCode?: string };
 
 /** The longest token taken, in UTF-8 bytes (written by the platform, not typed by a person). */
 export const MAX_TOKEN_BYTES = 16_384;
 /** The lifetime given to an access token that came with a refresh token but no `expires_in`. */
 export const DEFAULT_LIFETIME_SECONDS = 3600;
+/** The most scopes a connection keeps (`tenant.integration_oauth`). */
+export const MAX_SCOPES = 100;
 /** The policy limits of every token and revoke call. */
 export const OAUTH_TIMEOUT_MS = 10_000;
 export const OAUTH_MAX_RESPONSE_BYTES = 65_536;
+
+/**
+ * What is kept of TikTok's answer beside the token: together no more than the 100 scopes a
+ * connection may have (`store.ts`).
+ */
+const MAX_TIKTOK_SCOPES = 40;
+const MAX_TIKTOK_ADVERTISERS = 60;
+const ADVERTISER_ID = /^[0-9]{1,30}$/;
+const VENDOR_NUMBER = /^[0-9]{1,10}$/;
 
 const FORM = 'application/x-www-form-urlencoded';
 const CONTROL = /\p{Cc}/u;
@@ -65,17 +88,54 @@ function oauthOf(def: ConnectorDef, fn: string): ConnectorOAuth {
   return def.oauth;
 }
 
-/** The client id and secret from the environment; null when either is empty. */
+/**
+ * The authorize URL's members a dialect reads from the environment, in its order; null when a
+ * variable is missing or blank.
+ */
+function envParams(dialect: OAuthDialect | undefined): [name: string, value: string][] | null {
+  const params: [string, string][] = [];
+  for (const [name, variable] of Object.entries(dialect?.paramsFromEnv ?? {})) {
+    const value = process.env[variable] ?? '';
+    if (value.trim() === '') return null;
+    params.push([name, value]);
+  }
+  return params;
+}
+
+/**
+ * The client id and secret from the environment; null when either is empty, or a variable the
+ * connector's dialect needs (`paramsFromEnv`).
+ */
 export function oauthClient(def: ConnectorDef): OAuthClient | null {
   const o = def.oauth;
   if (o === undefined) return null;
   const id = process.env[o.clientIdEnv] ?? '';
   const secret = process.env[o.clientSecretEnv] ?? '';
   if (id.trim() === '' || secret.trim() === '') return null;
+  if (envParams(oauthDialect(def.key)) === null) return null;
   return { id, secret };
 }
 
-/** The URL the browser opens: code flow, PKCE S256, scopes joined by one space, then extras. */
+/** The proof of a client in a `basic` header: RFC 6749 2.3.1, form-encoded, a colon, base64. */
+const basicProof = (id: string, secret: string): string =>
+  Buffer.from(`${formEncode(id)}:${formEncode(secret)}`, 'utf8').toString('base64');
+
+/**
+ * Every value that stands for the client's secret in a request: the secret, as a form sends it, and
+ * in the header of a `basic` client. Only to be cleaned from what comes back, so the secret counts
+ * also while the rest of the client is not configured; none when it is empty.
+ */
+export function clientSecretValues(def: ConnectorDef): string[] {
+  if (def.oauth === undefined) return [];
+  const id = process.env[def.oauth.clientIdEnv] ?? '';
+  const secret = process.env[def.oauth.clientSecretEnv] ?? '';
+  return secret.trim() === '' ? [] : [secret, formEncode(secret), basicProof(id, secret)];
+}
+
+/**
+ * The URL the browser opens: code flow, PKCE S256 (unless the dialect has none), scopes joined by
+ * one space, then the extras, then the dialect's members from the environment.
+ */
 export function authorizeUrl(
   def: ConnectorDef,
   input: { clientId: string; redirectUri: string; state: string; challenge: string },
@@ -91,16 +151,22 @@ export function authorizeUrl(
   if (input.clientId === '' || input.redirectUri === '') {
     throw new TypeError('authorizeUrl: no client id or redirect URI');
   }
+  const dialect = oauthDialect(def.key);
+  const fromEnv = envParams(dialect);
+  if (fromEnv === null) throw new TypeError(`authorizeUrl: ${def.key} is not configured`);
   const url = new URL(o.authorizeUrl);
   const params = url.searchParams;
   params.set('response_type', 'code');
-  params.set('client_id', input.clientId);
+  params.set(dialect?.clientIdParam ?? 'client_id', input.clientId);
   params.set('redirect_uri', input.redirectUri);
   if (o.scopes.length > 0) params.set('scope', o.scopes.join(' '));
   params.set('state', input.state);
-  params.set('code_challenge', input.challenge);
-  params.set('code_challenge_method', 'S256');
+  if (dialect?.pkce !== false) {
+    params.set('code_challenge', input.challenge);
+    params.set('code_challenge_method', 'S256');
+  }
   for (const [name, value] of Object.entries(o.extraParams ?? {})) params.set(name, value);
+  for (const [name, value] of fromEnv) params.set(name, value);
   return url.toString();
 }
 
@@ -130,9 +196,7 @@ function formPost(
   const headers: Record<string, string> = { 'content-type': FORM, accept: 'application/json' };
   const secrets: Record<string, string> = {};
   if ((o.clientAuth ?? 'basic') === 'basic') {
-    // RFC 6749 2.3.1: id and secret form-encoded, joined by a colon, then base64.
-    const pair = `${formEncode(client.id)}:${formEncode(client.secret)}`;
-    secrets.oauthClientBasic = Buffer.from(pair, 'utf8').toString('base64');
+    secrets.oauthClientBasic = basicProof(client.id, client.secret);
     headers.authorization = 'Basic {{secret:oauthClientBasic}}';
   } else {
     form.set('client_id', client.id);
@@ -160,6 +224,43 @@ function nonEmpty(value: unknown): value is string {
   return typeof value === 'string' && value !== '';
 }
 
+type CodeGrant = Extract<TokenGrant, { type: 'authorization_code' }>;
+
+/** The checks of a code grant; a TypeError never holds a value. */
+function checkCodeGrant(def: ConnectorDef, o: ConnectorOAuth, grant: CodeGrant): void {
+  if (o.flow !== 'code') throw new TypeError(`tokenRequest: ${def.key} has no code flow`);
+  if (!nonEmpty(grant.code) || !nonEmpty(grant.redirectUri)) {
+    throw new TypeError('tokenRequest: no code or redirect URI');
+  }
+  if (!isVerifierShape(grant.verifier)) throw new TypeError('tokenRequest: not a verifier');
+}
+
+/**
+ * TikTok's exchange of an `auth_code`: JSON with exactly these three members. Any other grant is a
+ * mistake of the caller, for the vendor has none.
+ */
+function tiktokTokenRequest(
+  def: ConnectorDef,
+  o: ConnectorOAuth,
+  client: OAuthClient,
+  grant: TokenGrant,
+): OAuthRequest {
+  if (grant.type !== 'authorization_code') {
+    throw new TypeError(`tokenRequest: ${def.key} exchanges a code only`);
+  }
+  checkCodeGrant(def, o, grant);
+  return {
+    request: {
+      method: 'POST',
+      url: o.tokenUrl,
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ app_id: client.id, secret: client.secret, auth_code: grant.code }),
+    },
+    secrets: {},
+    policy: policyOf(o.tokenUrl),
+  };
+}
+
 /** The token request of a grant, for the gate. */
 export function tokenRequest(
   def: ConnectorDef,
@@ -168,18 +269,16 @@ export function tokenRequest(
 ): OAuthRequest {
   const o = oauthOf(def, 'tokenRequest');
   checkClient(client, 'tokenRequest');
+  const dialect = oauthDialect(def.key);
+  if (dialect?.token === 'tiktok') return tiktokTokenRequest(def, o, client, grant);
   const form = new URLSearchParams();
   switch (grant.type) {
     case 'authorization_code':
-      if (o.flow !== 'code') throw new TypeError(`tokenRequest: ${def.key} has no code flow`);
-      if (!nonEmpty(grant.code) || !nonEmpty(grant.redirectUri)) {
-        throw new TypeError('tokenRequest: no code or redirect URI');
-      }
-      if (!isVerifierShape(grant.verifier)) throw new TypeError('tokenRequest: not a verifier');
+      checkCodeGrant(def, o, grant);
       form.set('grant_type', 'authorization_code');
       form.set('code', grant.code);
       form.set('redirect_uri', grant.redirectUri);
-      form.set('code_verifier', grant.verifier);
+      if (dialect?.pkce !== false) form.set('code_verifier', grant.verifier);
       break;
     case 'refresh_token':
       if (!nonEmpty(grant.refreshToken)) throw new TypeError('tokenRequest: no refresh token');
@@ -245,14 +344,106 @@ function lifetimeOf(value: unknown): number | null | 'bad' {
 
 const BAD: TokenAnswer = { ok: false, code: 'oauth_bad_answer' };
 
+/** The first `max` different texts `read` makes of a list's values, in order; none without a list. */
+function firstOf(list: unknown, max: number, read: (value: unknown) => string | null): string[] {
+  const kept = new Set<string>();
+  if (!Array.isArray(list)) return [];
+  for (const value of list) {
+    if (kept.size === max) break;
+    const text = read(value);
+    if (text !== null) kept.add(text);
+  }
+  return [...kept];
+}
+
+/** A scope number as text; null for one JavaScript cannot hold exactly, which is another number. */
+const scopeNumber = (value: unknown): string | null =>
+  Number.isSafeInteger(value) && (value as number) >= 0 ? String(value) : null;
+
+const advertiser = (value: unknown): string | null =>
+  typeof value === 'string' && ADVERTISER_ID.test(value) ? `advertiser:${value}` : null;
+
 /**
- * Reads a token answer (RFC 6749 5.1 and 5.2). Returns the tokens, or a code; never vendor
- * text. Without `scope` in the answer the scopes are the ones asked for (`requested`).
+ * Reads TikTok's token answer, `{ code, message, data, request_id }`: `code` decides, not the HTTP
+ * status. The scopes are a hint only: what cannot be kept of them or of the account ids is dropped.
+ */
+function readTiktokAnswer(status: number, answer: Record<string, unknown>): TokenAnswer {
+  const { code, data } = answer;
+  if (typeof code !== 'number') return BAD;
+  if (code !== 0) {
+    const vendorCode = String(code);
+    return {
+      ok: false,
+      code: 'oauth_vendor_error',
+      ...(VENDOR_NUMBER.test(vendorCode) ? { vendorCode } : {}),
+    };
+  }
+  if (status < 200 || status > 299) return BAD;
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) return BAD;
+  const { access_token: accessToken, scope, advertiser_ids: ids } = data as Record<string, unknown>;
+  if (!tokenOk(accessToken)) return BAD;
+  return {
+    ok: true,
+    tokens: {
+      accessToken,
+      expiresAt: null,
+      scopes: [
+        ...firstOf(scope, MAX_TIKTOK_SCOPES, scopeNumber),
+        ...firstOf(ids, MAX_TIKTOK_ADVERTISERS, advertiser),
+      ],
+    },
+  };
+}
+
+/** The longest `scope` text taken from an answer. */
+const MAX_SCOPE_TEXT = 4096;
+
+/** A secret shorter than this is no secret, and would be found in every scope. */
+const MIN_SECRET = 8;
+
+/**
+ * The scopes of `texts` without any that holds one of `secrets`, as it is or as a URL writes it: a
+ * vendor may repeat a token in `scope`, and scopes are shown and kept in the audit log. A secret
+ * with a space in it is found before the text is split. At most `MAX_SCOPES`.
+ */
+function scopesOf(texts: readonly string[], secrets: readonly string[]): string[] {
+  const forms = secrets
+    .filter((s) => s.length >= MIN_SECRET)
+    .flatMap((s) => [s, encodeURIComponent(s), new URLSearchParams([['', s]]).toString().slice(1)])
+    .sort((a, b) => b.length - a.length);
+  return texts
+    .flatMap((text) =>
+      forms.reduce((rest, form) => rest.replaceAll(form, '\u0000'), text).split(' '),
+    )
+    .filter((scope) => scope !== '' && !scope.includes('\u0000'))
+    .slice(0, MAX_SCOPES);
+}
+
+/** What the caller of `readTokenAnswer` knows beside the answer. */
+export interface TokenAnswerContext {
+  /**
+   * What was sent to the vendor and must not come back in a scope or as an error: the code or the
+   * refresh token, and what stands for the client's secret (`clientSecretValues`).
+   */
+  sent?: readonly string[];
+  /**
+   * The answer to a refresh: the vendor may have ended the old refresh token, so a `scope` nobody
+   * can read loses only the scopes (the ones held stay), never the new tokens.
+   */
+  refresh?: boolean;
+}
+
+/**
+ * Reads a token answer (RFC 6749 5.1 and 5.2, or the `dialect`'s own). Returns the tokens, or a
+ * code; never vendor text. Without `scope` in the answer the scopes are the ones asked for
+ * (`requested`).
  */
 export function readTokenAnswer(
   res: EgressResponse,
   now: Date,
   requested: readonly string[] = [],
+  dialect?: OAuthDialect,
+  { sent = [], refresh: refreshing = false }: TokenAnswerContext = {},
 ): TokenAnswer {
   let body: unknown;
   try {
@@ -262,8 +453,12 @@ export function readTokenAnswer(
   }
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return BAD;
   const answer = body as Record<string, unknown>;
+  if (dialect?.token === 'tiktok') return readTiktokAnswer(res.status, answer);
   if (answer.error !== undefined && answer.error !== null) {
-    return { ok: false, code: vendorErrorCode(answer.error) };
+    const code = vendorErrorCode(answer.error);
+    // A code is stored and shown: one that repeats what was sent is no code.
+    const repeats = sent.some((value) => value.length >= MIN_SECRET && code.includes(value));
+    return { ok: false, code: repeats ? vendorErrorCode(null) : code };
   }
   if (res.status < 200 || res.status > 299) return BAD;
   const type = answer.token_type;
@@ -275,11 +470,23 @@ export function readTokenAnswer(
   if (refresh !== undefined && refresh !== null && !tokenOk(refresh)) return BAD;
   const lifetime = lifetimeOf(answer.expires_in);
   if (lifetime === 'bad') return BAD;
-  let scopes = [...requested];
-  if (answer.scope !== undefined && answer.scope !== null) {
-    if (typeof answer.scope !== 'string' || answer.scope.length > 4096) return BAD;
-    scopes = answer.scope.split(' ').filter((s) => s !== '');
-    if (!scopes.every((s) => SCOPE_TOKEN.test(s))) return BAD;
+  const secrets = [answer.access_token, ...(refresh ? [refresh as string] : []), ...sent];
+  let scopes = scopesOf(requested, secrets);
+  const { scope } = answer;
+  if (scope !== undefined && scope !== null) {
+    const readable = typeof scope === 'string' && (refreshing || scope.length <= MAX_SCOPE_TEXT);
+    let named = readable ? scopesOf([scope], secrets) : null;
+    if (named?.every((s) => SCOPE_TOKEN.test(s))) {
+      // Whole scopes up to the length a sign-in may name: only a refresh gets here with more.
+      let length = 0;
+      const all = named;
+      named = all.filter((s) => {
+        length += s.length + 1;
+        return length <= MAX_SCOPE_TEXT + 1;
+      });
+      // Not one of them fits: nothing readable, the scopes held stay.
+      if (named.length > 0 || all.length === 0) scopes = named;
+    } else if (!refreshing) return BAD;
   }
   const hasRefresh = typeof refresh === 'string';
   const seconds = lifetime ?? (hasRefresh ? DEFAULT_LIFETIME_SECONDS : null);

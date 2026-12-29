@@ -1,0 +1,1 @@
+packages/records/src/report.ts:1: imports ./store/rollup/maintain.ts, which reads every record without a policy (allowed: tools/checks/rollup-importers.json)

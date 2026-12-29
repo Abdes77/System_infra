@@ -1,0 +1,66 @@
+{
+  "operation": "setTargets",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/addcampaigncriterions?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "A rule of this package, no shape of Microsoft's.",
+  "input": {
+    "campaignId": "9000000301",
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "43000001",
+          "label": "Springfield, Massachusetts, United States"
+        }
+      ],
+      "excludedPlaces": [
+        {
+          "kind": "platform",
+          "id": "43000002",
+          "label": "Holyoke, Massachusetts, United States"
+        }
+      ],
+      "languages": [],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "hasPlace": false
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "CampaignCriterionIds": ["9000001001", "9000001002"],
+      "NestedPartialErrors": [
+        {
+          "Index": 1,
+          "Code": 2822,
+          "ErrorCode": "CampaignServiceConflictWithLocationExclusion",
+          "Message": "Excluding the location would create a conflict with another location target.",
+          "Details": null,
+          "FieldPath": null,
+          "ForwardCompatibilityMap": null,
+          "Type": "BatchErrorCollection",
+          "BatchErrors": []
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "2822",
+      "message": "Excluding the location would create a conflict with another location target.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  }
+}

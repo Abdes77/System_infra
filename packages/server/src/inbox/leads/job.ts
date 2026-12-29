@@ -12,8 +12,10 @@
 // One run:
 //   1 the event, `inbox.message.stored` of an inbound message or `job.inbox.leads.assess { leadId,
 //     conversationId?, notAFit? }`, says only what to look up in the run's own tenant;
-//   2 the gates, reads only: the tenant is active and has `inbox.ai.leads`, its route has a model, a
-//     lead binding is stored;
+//   2 the gates, reads only: the tenant is active and has `inbox.ai.leads` (a trial's offer may switch it
+//     off), its route has a model, a lead binding is stored. While the account is not open the runner drops
+//     the event (`account: 'drops'`, `jobs.ts`), so no unpaid account spends a model call; the next run
+//     after it reads the whole history;
 //   3 whose words count (`wordsThatCount`): what a website visitor writes on the lead of a person whose
 //     address they typed ends the run here, before anything is written or sent to the model, and so does
 //     an email that proved no sender on the lead of a verified person (TINB4S08c), and a message marked
@@ -23,7 +25,7 @@
 //     merged, whose record no assessment may write, ends the run here, without a turn;
 //   6 the history and one model turn, no transaction open; the rules; the keys; the lead record. Past the
 //     tenant's AI tokens of the month (`ai.tokens_month`) or its AI requests of the day the model is not
-//     asked, and the turn is `limit`;
+//     asked (`refuseAiCall`, which the turn asks once, and nobody here), and the turn is `limit`;
 //   7 one change ends the run: the turn row (never text) and the request answered.
 //
 // Emails nobody proved. Anybody can send one in V's name, so on V's lead they give nothing. Before
@@ -41,13 +43,19 @@
 // finished; one that finds a run under way, failed or less than a minute old waits (`again`) and looks
 // again. So nothing is dropped by a run that dies. A retry of a failed run waits for nothing: it is the
 // queue's to pace, and `again` would give it its attempts back.
-import { commitChange, type TenantDb, type TenantReadTx, type TenantWriteTx } from '@erp/db';
+import {
+  commitChange,
+  platformApi,
+  type TenantDb,
+  type TenantReadTx,
+  type TenantRuntime,
+  type TenantWriteTx,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
-import type { JobContext, JobResult } from '@erp/jobs';
+import { accountOpen, type JobContext, type JobResult, jobFeatures } from '@erp/jobs';
 import { NotFoundError } from '@erp/records';
 import { type AiRoute, stepsModelReady } from '../../adapters/model.ts';
 import { routeOf } from '../../ai/route.ts';
-import { AI_TOKENS_MONTH, quotaRefusal } from '../../limits/quota.ts';
 import {
   NOT_A_FIT_CATEGORIES,
   type NotAFitCategory,
@@ -82,15 +90,37 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const uuidOf = (value: unknown): string | null =>
   typeof value === 'string' && UUID.test(value) ? value : null;
 
+/** Whether an assessment of a tenant's leads `runs` now, the account is `shut` to it, or it is `off`. */
+export type AssessState = 'runs' | 'shut' | 'off';
+
+/**
+ * `off`: without the feature, also when only the offer of a running trial switches it off (the runner
+ * asks that of `inbox.core` alone, under which the job is registered), or without a model on the
+ * tenant's route. `shut`: the account is not open (`account.ts` of `@erp/jobs`: read-only, shut or
+ * closed), so the runner drops every event of the job; also for a tenant without a runtime row.
+ */
+export async function assessState(
+  tenantId: string,
+  known?: TenantRuntime | null,
+): Promise<AssessState> {
+  const platform = platformApi();
+  const runtime = known ?? (await platform.tenant_runtime(tenantId));
+  if (!runtime) return 'shut';
+  const { features, status } = runtime;
+  if (!features.includes(ASSESS_FEATURE) || !stepsModelReady(routeOf(features))) return 'off';
+  const billing = await platform.billing_state(tenantId);
+  if (!accountOpen({ status, stage: billing.stage })) return 'shut';
+  return jobFeatures(features, billing).includes(ASSESS_FEATURE) ? 'runs' : 'off';
+}
+
 /** The handler of `inbox.leads.assess`: one run, as the top of this file says. */
 export async function assessAsked(ctx: JobContext): Promise<JobResult> {
   const request = requestOf(ctx.event);
   if (!request) return;
   const runtime = await activeRuntime(ctx.tenantId);
-  if (!runtime?.features.includes(ASSESS_FEATURE)) return;
+  if (!runtime || (await assessState(ctx.tenantId, runtime)) === 'off') return;
   // The assessment runs on this same route, read from this row, not from the runtime reader's cache.
   const route = routeOf(runtime.features);
-  if (!stepsModelReady(route)) return;
   const { binding } = await readLeadBinding(ctx.db);
   if (!binding) return;
   const about = await leadAskedFor(ctx.db, request);
@@ -126,7 +156,7 @@ export async function assessAsked(ctx: JobContext): Promise<JobResult> {
       await endRun(ctx, words, claim, null);
       return;
     }
-    await assess(ctx, { records, binding, route, limits: runtime.limits, words, claim });
+    await assess(ctx, { records, binding, route, words, claim });
   } catch (error) {
     // The queue's failure is what the caller sees; the request stays open for whoever waits.
     if (ctx.lastAttempt) await noteFailure(ctx, words, claim, error).catch(() => {});
@@ -390,8 +420,6 @@ interface Run {
   records: InboxRecords;
   binding: LeadBinding;
   route: AiRoute;
-  /** The tenant's limits, of the runtime row the run read. */
-  limits: Readonly<Record<string, number>>;
   words: Words;
   claim: Claim;
 }
@@ -420,11 +448,6 @@ async function assess(ctx: JobContext, run: Run): Promise<void> {
   let found = NO_WORDS;
   try {
     if (history.some((item) => item.author === 'customer' && item.text.trim() !== '')) {
-      const quota = { tenantId: ctx.tenantId, limits: run.limits };
-      if (await quotaRefusal(quota, AI_TOKENS_MONTH.key)) {
-        await endRun(ctx, words, claim, { outcome: 'limit', errorCode: 'ai_tokens_month' });
-        return;
-      }
       found = await extractLeadFacts({
         tenantId: ctx.tenantId,
         history,
@@ -436,7 +459,10 @@ async function assess(ctx: JobContext, run: Run): Promise<void> {
     }
   } catch (error) {
     if (!(error instanceof InboxAiLimitError)) throw error;
-    await endRun(ctx, words, claim, { outcome: 'limit', errorCode: error.code });
+    await endRun(ctx, words, claim, {
+      outcome: 'limit',
+      errorCode: error.period === 'month' ? 'ai_tokens_month' : error.code,
+    });
     return;
   }
   ctx.signal.throwIfAborted();

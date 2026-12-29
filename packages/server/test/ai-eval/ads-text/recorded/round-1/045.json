@@ -1,0 +1,64 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Same day termite letters",
+        "Termite Inspection",
+        "Selling a House?",
+        "Las Cruces Termite Help",
+        "Termite Letter for a Sale",
+        "Book an Inspection",
+        "Sandhill Pest Co."
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Same day termite letters for home sales in Las Cruces.",
+        "Tell us the address and the closing date, and we set up a visit.",
+        "Termite inspections for homes and rentals. Send us a message."
+      ],
+      "primaryTexts": [],
+      "paths": ["termites", "inspection"],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Las Cruces Exterminator",
+        "Roach Exterminator",
+        "Scorpion Control",
+        "Ants in the Kitchen?",
+        "Rodents in the Attic?",
+        "Pest Control for Rentals",
+        "Ask Sandhill About Pests"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Roaches, ants, scorpions or rodents? Tell us what you saw and where.",
+        "We look at the problem first, then talk through the treatment.",
+        "Pest control for houses and rental units in Las Cruces."
+      ],
+      "primaryTexts": [],
+      "paths": ["pest-control", "las-cruces"],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "No contracts",
+        "Locally owned since 2006",
+        "Quarterly Pest Control",
+        "Single Visit or a Plan",
+        "Pest Plans in Las Cruces",
+        "Ask for a Quote",
+        "Pests Back Again?"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Locally owned since 2006. Serving homes in Las Cruces, New Mexico.",
+        "No contracts. Choose a single treatment or a quarterly plan.",
+        "Describe the pest problem and we will suggest a plan for it."
+      ],
+      "primaryTexts": [],
+      "paths": ["pest-plans", "quote"],
+      "businessName": ""
+    }
+  ]
+}

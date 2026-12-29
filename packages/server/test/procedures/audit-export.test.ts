@@ -21,6 +21,7 @@ import { overrideFeatures } from '../permissions/support.ts';
 import { inTenant } from '../print/support.ts';
 import { unique } from '../request-path/support.ts';
 import { removeSupportStaff, supportStaffMember } from '../support/staff-member.ts';
+import { withoutIds } from '../without-ids.ts';
 import {
   AMOUNT,
   answer,
@@ -414,8 +415,8 @@ describe('GET /api/audit/export: the file', () => {
       expect(format === 'csv' ? csvItems(text) : jsonLines(text)).toEqual(expected);
       expect(text).toContain(NAME);
       expect(text).not.toContain(AMOUNT);
-      expect(text).not.toContain('4200');
-      expect(await (await get(query)).text()).toContain('4200');
+      expect(withoutIds(text)).not.toContain('4200');
+      expect(withoutIds(await (await get(query)).text())).toContain('4200');
     }
   });
 

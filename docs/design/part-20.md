@@ -534,6 +534,7 @@ it).
 | `portalUsers.disable`, `.enable` | T20A | same | `{ id }` | the row; disable deletes sessions and codes |
 | `portalUsers.remove` | T20A | same | `{ id }` | `{ removed: true }`; deletes the row (sessions and codes go with it) |
 | `portalUsers.resendInvitation` | T20A | same | `{ id }` | `{ sent: true }`; only `invited`; at most 5 in 24 hours per user (counted in the audit rows of the tenant: action `portal.user.resend`) |
+| `portalUsers.resetSignIn` | C-3 | same | `{ id }` | `{ reset: true }`; the open codes go, the sessions stay; the hour's codes may be issued once more; at most 3 in 60 minutes per user (event `portal.user.signin_reset`) |
 | `portalUsers.sessionsEnd` | T20A | same | `{ id }` | `{ ended: number }` |
 | `portalLinks.create` | T20D | `portal.links`, member, change | `{ typeId, recordId, roleId, pageId?, paramName?, expiresAt, note? }` | `{ link: PortalLinkRow, url }` (the token only here). Rules 2.20; `VALIDATION` codes `unknown_record`, `not_portal_role`, `role_cannot_read`, `exceeds_own_rights`, `unknown_page`, `page_has_no_record_param`, `expiry_out_of_range`; `FORBIDDEN` without `export` |
 | `portalLinks.list` | T20D | `portal.links`, member, read | `{ typeId?, recordId?, includeEnded?, cursor? }` | `{ links: PortalLinkRow[], nextCursor }`: all links for `manageMembers`, else the caller's own |
@@ -569,7 +570,7 @@ is refused with `{ path: 'roleIds', code: 'portal_role' }`.
 
 No job, no outbox handler, no schedule. Events (no handler; they let the change feed of T06A see
 the writes): `portal.settings.changed`, `portal.user.invited`, `portal.user.updated`,
-`portal.user.disabled`, `portal.user.enabled`, `portal.user.removed`, `portal.signin.code_issued`,
+`portal.user.disabled`, `portal.user.enabled`, `portal.user.removed`, `portal.user.signin_reset`, `portal.signin.code_issued`,
 `portal.signin.verified`, `portal.session.ended`, `portal.link.created`, `portal.link.revoked`,
 `portal.domain.removed`. Expired codes and sessions are deleted on the next sign-in of the same
 portal user (2.5); expired links stay listed as `expired`.

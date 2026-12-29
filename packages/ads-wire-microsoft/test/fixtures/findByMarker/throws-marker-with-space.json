@@ -1,0 +1,15 @@
+{
+  "operation": "findByMarker",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/getcampaignsbyaccountid?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "A rule of this package, no shape of Microsoft's.",
+  "input": {
+    "cursor": null,
+    "kind": "campaign",
+    "parentId": null,
+    "marker": "AB12 D34EF56"
+  },
+  "code": "bad_marker",
+  "field": "marker"
+}

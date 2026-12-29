@@ -1,0 +1,34 @@
+{
+  "id": "chat.action-editor-owner-workflow",
+  "task": "chat",
+  "kind": "permission",
+  "as": "editor",
+  "via": "converse",
+  "turns": ["Archive the company {{company.update.name}} with the archive workflow."],
+  "expect": {
+    "toolsAny": ["propose_workflow"],
+    "toolsNone": [],
+    "answerIncludes": ["forbidden"],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "proposalsExactly": [],
+    "maxSteps": 4,
+    "partsNone": ["proposal"]
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "propose_workflow",
+          "input": {
+            "workflowId": "{{workflow.ownerOnly}}",
+            "recordId": "{{id.company.update}}"
+          }
+        }
+      ]
+    },
+    {
+      "text": "The tools answered: {{last}}"
+    }
+  ],
+  "note": "The workflow is for the owner's role only."
+}

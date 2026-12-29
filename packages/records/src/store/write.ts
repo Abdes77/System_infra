@@ -140,10 +140,10 @@ function splitValues(type: RecordTypeDef, values: ValuesPatch, split: boolean) {
   return { cols, json, long, cleared, jsonColumn: type.storage === 'json' ? 'data' : 'extra' };
 }
 
-const asJson = (changes: Changes): Json => changes as unknown as Json;
+export const asJson = (changes: Changes): Json => changes as unknown as Json;
 
 /** The stored values `stored` with `patch` over them: a `null` removes the value. */
-function storedOf(stored: Values, patch: ValuesPatch): Values {
+export function storedOf(stored: Values, patch: ValuesPatch): Values {
   const out: Values = { ...stored };
   for (const [field, value] of Object.entries(patch)) {
     if (value === null || value === undefined) Reflect.deleteProperty(out, field);
@@ -156,7 +156,7 @@ function storedOf(stored: Values, patch: ValuesPatch): Values {
  * The answer to a create or update sent again (records.md §6.14): the record as `get` finds it
  * for the caller now; `NotFoundError` when there is none or the caller may not read it now.
  */
-async function readAgain(
+export async function readAgain(
   ctx: StoreContext,
   type: RecordTypeDef,
   id: string | undefined,
@@ -167,7 +167,7 @@ async function readAgain(
 }
 
 /** The identifiers of a write, as the command log keeps them. */
-const idsOf = (type: RecordTypeDef, w: Written) => ({
+export const idsOf = (type: RecordTypeDef, w: Written) => ({
   typeId: type.id,
   id: w.row.id,
   version: w.row.version,
@@ -199,7 +199,7 @@ async function lockRow(
   return raw ?? null;
 }
 
-function expectedVersionIssues(expected: unknown): ValidationIssue[] {
+export function expectedVersionIssues(expected: unknown): ValidationIssue[] {
   const ok =
     typeof expected === 'number' &&
     Number.isInteger(expected) &&
@@ -426,7 +426,7 @@ export async function create(
  * it, then ask the action's permission and condition on the stored row; `write` checks
  * `expectedVersion`.
  */
-function locked(ctx: StoreContext, type: RecordTypeDef, id: string, action: WriteAction) {
+export function locked(ctx: StoreContext, type: RecordTypeDef, id: string, action: WriteAction) {
   const state: { raw?: RawRow; read?: ReadAccess; access?: WriteAccess } = {};
   /** A stored row as this caller may see it: without hidden fields (§3.4, §4.4). */
   const row = (raw: RawRow): RecordRow => toRow(type, raw, state.read as ReadAccess);

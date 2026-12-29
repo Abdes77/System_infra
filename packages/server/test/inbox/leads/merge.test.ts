@@ -12,7 +12,7 @@
 //   - merged leads leave the list and cannot be answered.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { commitChange, type Json, ValidationError } from '@erp/db';
+import { claimCommand, commitChange, type Json, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
@@ -736,6 +736,80 @@ describe.concurrent('a run that is cut off', () => {
     await runJob(a, person.suggestion.id);
     expect(seen).toEqual([`3:${y.conversationId}`, `6:${x.leadId}`, `6:${y.leadId}`]);
     await expectMerged(a, person);
+  });
+
+  it('a command used before a restore, whose version is gone, is no write: it is made under a new one', async () => {
+    const person = await split(a);
+    const { x, y, suggestion } = person;
+    const { bindings } = await recordsIn(a);
+    // As the restore of a tenant leaves it: the command is in the cursor and known, its version gone.
+    const useUp = (id: string, commandId: unknown) =>
+      inChange(a.db, (tx) =>
+        claimCommand(tx, {
+          commandId: commandId as string,
+          actor: system,
+          action: 'record.update',
+          object: { kind: 'record', id },
+        }),
+      );
+    const cutAfter = async (step: number) => {
+      onStep.set(suggestion.id, (at) => {
+        if (at === step) throw new Crash();
+      });
+      await expect(runJob(a, suggestion.id)).rejects.toThrow(Crash);
+      onStep.delete(suggestion.id);
+      return (await suggestionOf(a, x.leadId, y.leadId)).merge_cursor;
+    };
+    await runJob(a, suggestion.id);
+    expect(await cutAfter(2)).toMatchObject({ step: 3 });
+    const move = newId();
+    await inChange(a.db, (tx) =>
+      tx.query(
+        `update tenant.inbox_merge_suggestions
+            set merge_cursor = merge_cursor || jsonb_build_object('conversations', $3::jsonb)
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [tx.tenantId, suggestion.id, JSON.stringify({ [y.conversationId]: move })],
+      ),
+    );
+    await useUp(y.conversationId, move);
+    const cursor = await cutAfter(5);
+    expect((await conversationLead(a, y.conversationId)).lead).toBe(x.leadId);
+    await useUp(x.leadId, cursor.fill);
+    await useUp(y.leadId, cursor.mark);
+    await runJob(a, suggestion.id);
+    await expectMerged(a, person);
+    // Each was made under a command of its own that nobody had used.
+    const commands = await rows<{ command_id: string }>(
+      a,
+      `select command_id from tenant.record_versions
+        where tenant_id = $1::uuid and record_id = any($2::uuid[]) and type_id = any($3::uuid[])
+          and version > 1 and command_id is not null`,
+      [
+        [x.leadId, y.leadId, y.conversationId],
+        [bindings.lead.typeId, bindings.inbox_conversation.typeId],
+      ],
+    );
+    expect(commands).toHaveLength(3);
+    for (const id of [move, cursor.fill, cursor.mark]) {
+      expect(commands.map((c) => c.command_id)).not.toContain(id);
+    }
+  });
+
+  it('a command used by an earlier run is not written again over what a member changed since', async () => {
+    const person = await split(a);
+    const { x, y, suggestion } = person;
+    await runJob(a, suggestion.id);
+    // The run dies after the merged lead was marked; a member makes it a new lead again meanwhile.
+    onWrite.set(y.leadId, () => {
+      throw new Crash();
+    });
+    await expect(runJob(a, suggestion.id)).rejects.toThrow(Crash);
+    onWrite.delete(y.leadId);
+    await setStatus(a, y.leadId, 'new');
+    const { version } = await leadRecord(a, y.leadId);
+    await runJob(a, suggestion.id);
+    expect(await suggestionOf(a, x.leadId, y.leadId)).toMatchObject({ state: 'merged' });
+    expect(await leadRecord(a, y.leadId)).toMatchObject({ version });
   });
 
   it('two runs at once: the later one takes over, the other writes nothing more', async () => {

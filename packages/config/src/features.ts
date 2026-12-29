@@ -222,17 +222,17 @@ export const FEATURES = [
   {
     key: 'signin.methods',
     description:
-      "The workspace's own sign-in page offers and accepts the sign-in methods the deployment has switched on (password, passkey, Google, Microsoft, authenticator) and offers 'Stay signed in'; off unless granted",
+      "The workspace's own sign-in page offers and accepts the sign-in methods the deployment has switched on (password, passkey, Google, Microsoft, authenticator) and offers 'Stay signed in'; a saved sign-in policy keeps its own methods without it; off unless granted",
   },
   {
     key: 'signin.policy',
     description:
-      'Admins of the workspace set its sign-in policy: accepted methods, second factor, session limits; off unless granted',
+      'Admins of the workspace set its sign-in policy: accepted methods, second factor, session limits; a saved policy stays in force without it; off unless granted',
   },
   {
     key: 'signin.sso',
     description:
-      'Single sign-on of the workspace: verified domains, OIDC and SAML connections and the SSO routes; off unless granted',
+      'Single sign-on of the workspace: verified domains, OIDC and SAML connections and the SSO routes; a saved policy that relies on it keeps it; off unless granted',
   },
   {
     key: 'signin.scim',
@@ -297,11 +297,6 @@ export const FEATURES = [
       'AI replies in the inbox: the AI answers or drafts replies on the channels set to it, within the AI settings; off unless granted',
   },
   {
-    key: 'inbox.ai.leads',
-    description:
-      'Lead qualification in the inbox: the AI collects the facts of a lead from its conversations and scores it by the qualification settings; off unless granted',
-  },
-  {
     key: 'api.keys',
     description:
       'The API reference page and, with T09A, API keys, the public API under /api/v1 and the apiKeys.* procedures; off unless granted',
@@ -347,6 +342,11 @@ export const FEATURES = [
       'Describe a page, fields or a workflow and get proposed changes to the draft; off unless granted',
   },
   {
+    key: 'payments.tenant',
+    description:
+      'The workspace takes payments from its own customers through its own Stripe account; off unless granted',
+  },
+  {
     key: 'access.explain',
     description:
       'An admin asks why a member can or cannot see a record: per role and in total the actions, conditions, link rules and hidden fields; off unless granted',
@@ -358,7 +358,7 @@ export const FEATURES = [
   {
     key: 'signin.network',
     description:
-      'Members of the workspace sign in and work, and its API keys are used, only from its allowed networks, once a list of ranges is saved; off unless granted',
+      'Members of the workspace sign in and work, and its API keys are used, only from its allowed networks, once a list of ranges is saved; a saved list stays in force without it; off unless granted',
   },
   {
     key: 'ai.history',
@@ -380,6 +380,11 @@ export const FEATURES = [
     description: 'Country packs of the legal entities; off unless granted',
   },
   {
+    key: 'experiments.core',
+    description:
+      "Things of this workspace may be tested, and it takes part in tests of the platform's texts; off unless granted",
+  },
+  {
     key: 'knowledge.playbooks',
     description:
       'The industry playbook of the workspace: the published one of its trade, with its own sections, in the AI replies; off unless granted',
@@ -399,6 +404,91 @@ export const FEATURES = [
     description:
       "Outgoing webhooks: the workspace's events, sent signed to its own addresses with the rights of one role; off unless granted",
   },
+  {
+    key: 'totals.rollups',
+    description:
+      'Totals of large record types answered from stored totals kept up to date in the background',
+  },
+  {
+    key: 'intake.pipedrive',
+    description:
+      "Reading a customer's lists from Pipedrive for an import, with a pasted token and never writing; off unless granted",
+  },
+  {
+    key: 'intake.notion',
+    description:
+      "Reading a customer's tables from Notion for an import, with a pasted token and never writing; off unless granted",
+  },
+  {
+    key: 'ai.actions',
+    description:
+      'The assistant proposes creating and updating records and starting workflows, which the user confirms; needs ai.history; off unless granted',
+  },
+  {
+    key: 'intake.ai',
+    description:
+      'Let AI propose what the rules leave open when a file is mapped; off unless granted',
+  },
+  {
+    key: 'advertising.core',
+    description:
+      "Advertising: the automation behind a workspace's advertisements; needs connectors.core and connectors.oauth; off unless granted",
+  },
+  {
+    key: 'advertising.google',
+    description:
+      'Advertising on Google Ads, with its sign-in; needs connectors.core and connectors.oauth; off unless granted',
+  },
+  {
+    key: 'advertising.meta',
+    description:
+      'Advertising on Meta (Facebook, Instagram), with its sign-in; needs connectors.core and connectors.oauth; off unless granted',
+  },
+  {
+    key: 'advertising.microsoft',
+    description:
+      'Advertising on Microsoft Advertising, with its sign-in; needs connectors.core and connectors.oauth; off unless granted',
+  },
+  {
+    key: 'advertising.tiktok',
+    description:
+      'Advertising on TikTok, with its sign-in; needs connectors.core and connectors.oauth; off unless granted',
+  },
+  {
+    key: 'advertising.linkedin',
+    description:
+      'Advertising on LinkedIn, with its sign-in; needs connectors.core and connectors.oauth; off unless granted',
+  },
+  {
+    key: 'advertising.managed',
+    description:
+      "Advertising through the platform's own manager accounts, for a workspace without an account of its own; needs advertising.core; off unless granted",
+  },
+  {
+    key: 'advertising.text',
+    description:
+      "Ad texts written by the AI and checked against the advertising platforms' rules before they are used; off unless granted",
+  },
+  {
+    key: 'finance.tax',
+    description: 'Tax setup from the country pack and VAT number checks; off unless granted',
+  },
+  {
+    key: 'lifecycle.auto_delete',
+    description:
+      'A closed workspace is deleted by itself after its retention and a notice; staff only, never shown to customers; off unless granted',
+  },
+  { key: 'assistant.voice', description: 'Speaking to the assistant; off unless granted' },
+  {
+    key: 'intake.monday',
+    description:
+      "Reading a customer's boards from monday.com for an import, with a pasted token and never writing; off unless granted",
+  },
+  {
+    key: 'inbox.ai.leads',
+    description:
+      'Lead qualification in the inbox: the AI collects the facts of a lead from its conversations and scores it by the qualification settings; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];
@@ -408,3 +498,10 @@ export const FEATURE_KEYS: readonly FeatureKey[] = FEATURES.map((f) => f.key);
 export function isFeatureKey(value: unknown): value is FeatureKey {
   return typeof value === 'string' && (FEATURE_KEYS as readonly string[]).includes(value);
 }
+
+/** Keys that are the platform's own switches: no answer to a customer names them. */
+export const STAFF_ONLY_FEATURES: readonly FeatureKey[] = ['lifecycle.auto_delete'];
+
+/** `features` as a customer may read them. */
+export const customerFeatures = (features: readonly string[]): string[] =>
+  features.filter((key) => !(STAFF_ONLY_FEATURES as readonly string[]).includes(key));

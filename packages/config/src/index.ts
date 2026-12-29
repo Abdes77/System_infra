@@ -10,7 +10,8 @@
 // checked by `viewObjectBodySchema`; `viewFieldRefs` lists the fields a view names. The delegation
 // rule on publish and rollback (T12DS06) is `roleDelegationIssues` in `./delegation-check`. The kind
 // `data_source` (part 9, T09FS01) is checked by `dataSourceObjectBodySchema`; what its input and
-// pointers are read with is in `./data-source`, who is given one is `dataSourceKept`.
+// pointers are read with is in `./data-source`, who is given one is `dataSourceKept`. Who may hold a
+// role, a member or somebody of the customer portal (T20BS01), is in `./portal`.
 
 export { type AccessRuleUnits, accessRuleUnits } from './access-rules.ts';
 export * from './contract.ts';
@@ -41,12 +42,16 @@ export {
   viewObjectBodySchema,
   workflowObjectBodySchema,
 } from './format/index.ts';
+export { nodesOf } from './format/refs.ts';
 export {
   CONFIG_LIMIT_KEYS,
   type ConfigLimits,
   configLimitsOf,
   DEFAULT_CONFIG_LIMITS,
+  isLimitValue,
+  limitOr,
 } from './limits.ts';
+export { lockedModules, type ModuleLock } from './locked-modules.ts';
 export {
   applyPatch,
   diffBody,
@@ -55,7 +60,17 @@ export {
   materialize,
   rebasePatch,
 } from './merge.ts';
+export { NAV_ICON_NAMES, type NavIconName } from './nav-icons.ts';
 export { applyOps, rebaseDraft } from './ops.ts';
+export {
+  isMemberRole,
+  isPortalRole,
+  PORTAL_BLOCK_FEATURES,
+  PORTAL_ROLES_PER_USER_DEFAULT,
+  PORTAL_ROLES_PER_USER_KEY,
+  portalRolesPerUserLimit,
+  type RoleAudience,
+} from './portal.ts';
 export { PREVIEW_DRAFT_KINDS, previewDoc } from './preview.ts';
 export {
   dataSourceKept,
@@ -71,6 +86,7 @@ export {
   type RoleSource,
   roleDefChanged,
 } from './role-compare.ts';
+export { VOICE_USER_DAY_SECONDS, voiceDaySecondsOf } from './voice-limits.ts';
 export {
   checkerFor,
   resetWorkflowCheckCache,

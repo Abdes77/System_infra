@@ -1,0 +1,182 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-23T04:13:16Z",
+  "runner": "016VpDmmotXuZ8AKyBJKFhkb",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T20BS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T04:58:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T20BS02": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/permissions/test packages/config/test/access-rules.test.ts packages/api-contract/test/access-rules.test.ts"
+      ],
+      "done_at": "2026-12-23T05:48:47Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T20BS03a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T07:28:54Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T20BS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T09:24:43Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T20BS04": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "T20BS05a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T11:26:48Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T20BS05b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T12:08:00Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T20BS05c": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs within kpi:k1"
+      ],
+      "done_at": "2026-12-23T13:26:41Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T20BS06": {
+      "status": "todo",
+      "attempts": 2,
+      "rescued": true
+    },
+    "T20BS07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T20:04:03Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T20BS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T20:57:38Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T20BS09": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "T20BS09b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T03:51:12Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T20BS10": {
+      "status": "todo",
+      "attempts": 2,
+      "rescued": true
+    },
+    "T20BS11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T06:47:08Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T20BS04a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-23T10:58:57Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T20BS06a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-23T15:07:31Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T20BS09a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "corrected": 1,
+      "done_at": "2026-12-24T00:27:43Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T20BS10a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "corrected": 1,
+      "done_at": "2026-12-24T06:30:36Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    }
+  },
+  "known": [
+    "T20BS01",
+    "T20BS02",
+    "T20BS03a",
+    "T20BS03",
+    "T20BS04a",
+    "T20BS05a",
+    "T20BS05b",
+    "T20BS05c",
+    "T20BS06a",
+    "T20BS07",
+    "T20BS08",
+    "T20BS09a",
+    "T20BS09b",
+    "T20BS10a",
+    "T20BS11"
+  ],
+  "watchdog": "trig_01TsdCjgHgqwSBqATQSNfaYN",
+  "runner_started_at": "2026-12-23T04:13:18Z",
+  "finished_at": "2026-12-24T06:47:11Z"
+}

@@ -221,8 +221,8 @@ the last finished stage. Stages:
    `dataUpTo` per pair.
 2. **Fence the old primary.** As `erp_migrator`: `revoke connect on database <db> from public`,
    explicit `grant connect` to `erp_migrator`, `erp_replicator` and `erp_backup`, then
-   `pg_terminate_backend` for every backend of an application role (`erp_client`, `erp_admin`,
-   `erp_dispatch`, `erp_ops` where they exist) on that database. Disaster: best effort, 10
+   `pg_terminate_backend` for every backend on that database whose role is not one of these three
+   (a superuser's excepted, which `erp_migrator` may not end). Disaster: best effort, 10
    seconds per pair, reported as `fenced` or `unreachable`. Planned: required. Rejected:
    `default_transaction_read_only` (the write path opens `begin read write` explicitly,
    `packages/db/src/tenant-db.ts`, which overrides it).
@@ -240,7 +240,7 @@ the last finished stage. Stages:
 7. **Hosting.** Every target of `tools/standby/targets.json` through its driver (2.8): new
    database settings, then a redeploy in the hosting region next to the standby.
 8. **After.** The commands of `STANDBY_AFTER_SWITCH` (`tools/standby/after-switch.mjs`), each
-   run only when `package.json` has the script: `jobs:rebuild` (part 2), `feed:reset -- --all`
+   run only when `package.json` has the script: `jobs:rebuild` and `jobs:rebuild --staff` (part 2), `feed:reset -- --all`
    (part 6). So the list works before and after those tracks merge.
 9. **Health.** Each target's `healthUrl` answers 200 within 10 minutes.
 10. **Report.** Per pair: the mode, `dataUpTo`, fence result, stage times, total. `--log`

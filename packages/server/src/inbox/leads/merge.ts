@@ -15,6 +15,11 @@
 // ids are in the cursor before the write (records.md §6.14), so a run cut off anywhere is resumed by
 // the next one (the job's retry, or the sweeper `../sweep.ts`) without writing anything twice.
 //
+// A restore of the tenant puts the cursor and the records back, but the store still knows every command
+// used since the restore point and answers it without writing. So after each record write the merge asks
+// the history for a version that bears the command (`updateOnce`); without one it puts a new command id
+// into the cursor and writes under that.
+//
 // One run at a time: a run writes its own id into the cursor first (`claimRun`), and every change of
 // the merge ends when another run has taken over since. Until then the two make the same record writes
 // under the same command ids, and the store answers the second of each without writing.
@@ -54,6 +59,7 @@ import {
   type RecordStore,
   type SchemaView,
   type ValuesPatch,
+  versionOfCommand,
 } from '@erp/records';
 import { moveCallerHolds } from '../../schedule/holds.ts';
 import { type InboxBindings, publishedSchema } from '../binding.ts';
@@ -823,11 +829,16 @@ async function moveConversations(
 ): Promise<MergeResult | undefined> {
   const { typeId, fields } = bindings.inbox_conversation;
   for (;;) {
-    const named = Object.entries(run.cursor.conversations ?? {});
-    for (const [conversationId, commandId] of named) {
+    const named = Object.keys(run.cursor.conversations ?? {});
+    for (const conversationId of named) {
       // One a member gave another lead, or deleted, stays as it is.
-      const wrote = await updateOnce(store, typeId, conversationId, commandId, (row) =>
-        row.values[fields.lead] === run.mergeId ? { [fields.lead]: run.keepId } : {},
+      const wrote = await updateOnce(
+        run,
+        store,
+        typeId,
+        conversationId,
+        { conversationId },
+        (row) => (row.values[fields.lead] === run.mergeId ? { [fields.lead]: run.keepId } : {}),
       );
       await mergeHooks.afterWrite?.(3, conversationId);
       // After a write only, so that every run gets further, however short its time.
@@ -865,31 +876,66 @@ async function conversationsOf(
   return page.rows.map((row) => row.id);
 }
 
+/** Which record write of the cursor: one of the two of step 6, or a conversation's of step 3. */
+type CursorWrite = 'fill' | 'mark' | { conversationId: string };
+
 /**
  * One record write of the merge: `patchOf` the record as it is now, under the command id the cursor
- * holds; nothing when the patch is empty (it was written before) or the record is gone. A
+ * holds for `write`; nothing when the patch is empty (it was written before) or the record is gone. A
  * conflicting save is read again, at most 5 times. Answers whether it was written.
+ *
+ * A command the store knows, and the history does not, was used before a restore of the tenant took its
+ * write away: the write is made under a new id then, once, because nobody has used that one.
  */
 async function updateOnce(
+  run: MergeRun,
   store: RecordStore,
   typeId: string,
   id: string,
-  commandId: string,
+  write: CursorWrite,
   patchOf: (row: RecordRow) => ValuesPatch | Promise<ValuesPatch>,
 ): Promise<boolean> {
-  for (let attempt = 0; ; attempt++) {
+  let conflicts = 0;
+  let renewed = false;
+  for (;;) {
     const row = await store.get(typeId, id);
     if (!row) return false;
     const values = await patchOf(row);
     if (Object.keys(values).length === 0) return false;
+    const { conversations, fill, mark } = run.cursor;
+    const commandId = (
+      typeof write === 'object' ? conversations?.[write.conversationId] : { fill, mark }[write]
+    ) as string;
     try {
       await store.update(typeId, id, { expectedVersion: row.version, values, commandId });
-      return true;
     } catch (error) {
       if (error instanceof NotFoundError) return false;
-      if (!(error instanceof ConflictError) || attempt >= 4) throw error;
+      conflicts += 1;
+      if (!(error instanceof ConflictError) || conflicts >= 5) throw error;
+      continue;
     }
+    // Any version: the write may be an earlier run's, with a member's change after it, which stays.
+    const versions = await run.db.read((tx) =>
+      versionOfCommand(tx, [{ commandId, typeId, recordId: id, userId: null }]),
+    );
+    if (versions.size > 0) return true;
+    if (renewed) throw new Error('inbox.leads.merge: a write under a new id left no version');
+    await renewCommand(run, write);
+    renewed = true;
   }
+}
+
+/** Puts a new command id for `write` into the cursor, before the write is made under it. */
+async function renewCommand(run: MergeRun, write: CursorWrite): Promise<void> {
+  await mergeChange(run, run.cursor.step ?? 1, async (tx) => {
+    await holdRun(tx, run);
+    return typeof write === 'object'
+      ? {
+          ...run.cursor,
+          conversations: { ...run.cursor.conversations, [write.conversationId]: newId() },
+        }
+      : { ...run.cursor, [write]: newId() };
+  });
 }
 
 // ---------- 4: the assessment ----------
@@ -1049,7 +1095,6 @@ async function moveUnread(run: MergeRun): Promise<undefined> {
 async function writeLeads(run: MergeRun, records: MergeRecords): Promise<MergeResult | undefined> {
   const { store, bindings, lead } = records;
   const { typeId } = bindings.lead;
-  const { fill, mark } = run.cursor as Required<Pick<MergeCursor, 'fill' | 'mark'>>;
   let there = false;
   const refused = new Set<string>();
   /** The kept lead's fields that were marked and have a value now that is not. */
@@ -1057,7 +1102,7 @@ async function writeLeads(run: MergeRun, records: MergeRecords): Promise<MergeRe
   for (;;) {
     let filled: string[] = [];
     try {
-      await updateOnce(store, typeId, run.keepId, fill, async (keep) => {
+      await updateOnce(run, store, typeId, run.keepId, 'fill', async (keep) => {
         there = true;
         const merge = await store.get(typeId, run.mergeId);
         confirmed.clear();
@@ -1080,7 +1125,7 @@ async function writeLeads(run: MergeRun, records: MergeRecords): Promise<MergeRe
     await endRun(run, 'dismissed');
     return { state: 'dismissed', code: 'inbox_leads_gone' };
   }
-  await updateOnce(store, typeId, run.mergeId, mark, (merge) => {
+  await updateOnce(run, store, typeId, run.mergeId, 'mark', (merge) => {
     const values: ValuesPatch = {};
     if (merge.values[lead.statusFieldId] !== lead.values.merged) {
       values[lead.statusFieldId] = lead.values.merged;

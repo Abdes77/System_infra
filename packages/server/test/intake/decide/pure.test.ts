@@ -13,7 +13,6 @@ const FOLDER = join(import.meta.dirname, '../../../src/intake/decide');
 const RUNTIME: Readonly<Record<string, readonly string[]>> = {
   'node:crypto': ['hash', 'createHash'],
   '@erp/workflow/canonical': ['canonicalJson'],
-  '@erp/settings-registry': ['sameValue'],
 };
 /** Only the keys need the normalizers of the inbox. */
 const LEADS = '../../inbox/leads-resolve.ts';
@@ -146,11 +145,9 @@ describe('Q40.614 pure', () => {
       "import { createHash, hash } from 'node:crypto'; export const h = [hash, createHash];",
     ],
     [
-      'the canonical text and the equality',
+      'the canonical text',
       'fields.ts',
-      "import { sameValue } from '@erp/settings-registry';\n" +
-        "import { canonicalJson } from '@erp/workflow/canonical';\n" +
-        'export const f = [sameValue, canonicalJson];',
+      "import { canonicalJson } from '@erp/workflow/canonical'; export const f = canonicalJson;",
     ],
     [
       'the normalizers in keys.ts',
@@ -194,9 +191,10 @@ describe('Q40.614 pure', () => {
     ["import { getTenantDb } from '@erp/db';", 'imports @erp/db'],
     ["import { newId } from '@erp/db';", 'imports @erp/db'],
     ["import { normalizeValue } from '@erp/records/model';", 'imports @erp/records/model'],
+    ["import { sameValue } from '@erp/settings-registry';", 'imports @erp/settings-registry'],
     [
-      "import { hashValue } from '@erp/settings-registry';",
-      'imports hashValue of @erp/settings-registry',
+      "import { canonicalHash } from '@erp/workflow/canonical';",
+      'imports canonicalHash of @erp/workflow/canonical',
     ],
     [`import { normalizeEmailKey } from '${LEADS}';`, `imports ${LEADS}`],
     ["import { readFileSync } from 'node:fs';", 'imports node:fs'],

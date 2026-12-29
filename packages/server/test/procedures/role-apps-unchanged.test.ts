@@ -130,10 +130,15 @@ describe('a workspace without the features of part 4', () => {
     it(`gives the ${role} what resolveConfig makes of the stack, without homePageId or block roles`, async () => {
       const m = ws.members[role];
       const got = await ok(m, 'config.resolved');
-      const config = got.config as { homePageId?: unknown; pages: { root: unknown }[] };
+      const config = got.config as {
+        homePageId?: unknown;
+        pages: { key: string; root: unknown }[];
+      };
       expect('homePageId' in config).toBe(false);
-      // The limited role is the tenant's own: every page of the template is for its three roles.
-      if (role !== 'limited') expect(config.pages.length, role).toBeGreaterThan(0);
+      // The limited role is the tenant's own: every page of the template but Today is for its
+      // three roles.
+      if (role === 'limited') expect(config.pages.map((p) => p.key)).toEqual(['today']);
+      else expect(config.pages.length, role).toBeGreaterThan(1);
       expect(
         config.pages.flatMap((p) => nodesOf(p.root)).some((n) => 'roles' in n),
         role,

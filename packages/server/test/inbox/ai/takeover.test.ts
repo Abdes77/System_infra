@@ -10,7 +10,7 @@
 // provider's own app holds the lead; an AI message queued before a member's hold is withheld at
 // send, the AI's own handover message is not; `inbox.handoff` reaches the right members; and
 // KINB7, races between a member's reply and an AI turn cut at a seeded point.
-import { commitChange, type Json, type OutboxEvent } from '@erp/db';
+import { commitChange, type Json, type OutboxEvent, platformApi, type UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
@@ -34,6 +34,7 @@ import { inboxRecords } from '../../../src/inbox/records.ts';
 import { INBOX_SEND_JOB, runSend, sendHooks } from '../../../src/inbox/send/job.ts';
 import { applySignals } from '../../../src/inbox/signals.ts';
 import { type StageChannel, stageInbound } from '../../../src/inbox/stage.ts';
+import { quotaUsageCache, setQuotaUsage } from '../../../src/limits/quota.ts';
 import type { TenantState } from '../../../src/middleware/tenant-state.ts';
 import { recipientAccess } from '../../../src/notifications/recipient.ts';
 import {
@@ -110,15 +111,24 @@ const VIEWER_ROLE = '0190f200-0000-7000-8000-000000002003';
 const tenants: string[] = [];
 let transport: MemoryTestTransport;
 let limit: number | undefined;
+/** Limits by their full key, laid beside `aiRequests`. */
+let limits: Record<string, number>;
+let written: UsageItem[];
 
 beforeEach(() => {
   transport = new MemoryTestTransport();
   sendHooks.testTransport = transport;
   limit = undefined;
-  inboxModelHooks.writeUsage = async () => {};
+  limits = {};
+  written = [];
+  inboxModelHooks.writeUsage = async (batch) => {
+    written.push(...batch);
+  };
   inboxModelHooks.runtime = {
     get: async () =>
-      ({ limits: limit === undefined ? {} : { aiRequests: limit } }) as unknown as TenantState,
+      ({
+        limits: { ...limits, ...(limit === undefined ? {} : { aiRequests: limit }) },
+      }) as unknown as TenantState,
   };
   // Past the debounce.
   replyHooks.now = () => new Date(Date.now() + 6_000);
@@ -753,6 +763,68 @@ describe('takeover: the inbox.handoff notification', () => {
       [first, 'limit'],
     ]);
     expect(await handoffs(w.t)).toEqual([]);
+  });
+
+  it('the AI tokens of the month used up: only the fixed notice is sent, the members are told, the run is not tried again', async () => {
+    const w = await world();
+    const was = setQuotaUsage(quotaUsageCache());
+    try {
+      await platformApi().usage_add([
+        {
+          tenantId: w.t.tenantId,
+          day: new Date().toISOString().slice(0, 10),
+          metric: 'ai_tokens',
+          value: 500,
+        },
+      ]);
+      limits = { 'ai.tokens_month': 500, 'limits.enforce': 1 };
+      const model = scripted([textStep(REPLY)]);
+      const from = unique('visitor-');
+      const conversationId = await inbound(w, testMessage({ from, text: 'Hello?' }));
+      // Answers nothing (`again` or a throw would run it again).
+      expect(await run(w.t, conversationId)).toBeUndefined();
+      expect(model.doGenerateCalls).toHaveLength(0);
+      expect(written).toEqual([]);
+      // As past the day's limit (TINB4S06d): the writer gets the fixed notice and nothing else.
+      const [notice, ...others] = await outOf(w.t, conversationId);
+      expect(others).toEqual([]);
+      const turns = await rows<{ outcome: string; tokens: number; model: string | null }>(
+        w.t,
+        `select outcome, tokens, model, guard_codes as codes, message_id from tenant.inbox_ai_turns
+          where tenant_id = $1::uuid and conversation_id = $2::uuid`,
+        [conversationId],
+      );
+      expect(turns).toEqual([
+        {
+          ...{ outcome: 'limit', tokens: 0, model: null },
+          ...{ codes: ['safety_notice'], message_id: notice?.message_id },
+        },
+      ]);
+      const { store, bindings } = await inboxRecords(w.t.tenantId);
+      const { typeId, fields } = bindings.inbox_message;
+      const sent = await store.get(typeId, notice?.message_id as string);
+      expect(sent?.values[fields.author]).toBe('system');
+      expect(sent?.values[fields.body]).toContain('If anyone is in danger right now');
+      const told = await rows<{ record_id: string; cause: string }>(
+        w.t,
+        `select record_id, subject->>'cause' as cause from tenant.notifications
+          where tenant_id = $1::uuid and kind = 'inbox.unanswered' and user_id = $2::uuid`,
+        [w.member.userId],
+      );
+      expect(told).toEqual([{ record_id: conversationId, cause: 'limit' }]);
+      expect(await handoffs(w.t)).toEqual([]);
+      // The plan is raised: the customer's next message is answered.
+      limits = { 'ai.tokens_month': 100_000, 'limits.enforce': 1 };
+      await inbound(w, testMessage({ from, text: 'Anyone there?' }));
+      await run(w.t, conversationId);
+      expect(model.doGenerateCalls.length).toBeGreaterThan(0);
+      const answers = (await outOf(w.t, conversationId)).slice(1);
+      expect(answers).toHaveLength(1);
+      const answer = await store.get(typeId, answers[0]?.message_id as string);
+      expect(answer?.values[fields.body]).toContain(REPLY);
+    } finally {
+      setQuotaUsage(was);
+    }
   });
 });
 

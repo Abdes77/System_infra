@@ -936,7 +936,7 @@ it.concurrent('while a meeting nobody was told of is taken back, no turn starts 
 const atLimit = () => {
   throw new InboxAiLimitError(t.tenantId, 0);
 };
-const LIMIT = "Today's AI limit";
+const LIMIT = 'The AI limit of the day or the month';
 
 it.concurrent('the AI cannot answer and the customer opts out: the notice names no meeting that was just taken back', async () => {
   const c = await customer();

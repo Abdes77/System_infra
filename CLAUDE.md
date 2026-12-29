@@ -27,6 +27,8 @@ Short rules for every builder. What the owner wants is docs/REQUIREMENTS.md (it 
 
 - No `eval`, `new Function` or dynamic import from data.
 - Blocks get data only through the hooks of `@erp/blocks`.
+- Blocks first (docs/REQUIREMENTS.md section 4.2): a screen is a configured page of existing blocks. Before a new block, add a setting to an existing one. A new block is general: named for what it does, never for its module, with settings, offered in the builder. A hand-coded page needs its reason in the step's report (`NOT FROM BLOCKS: <screen>: <reason>`).
+- A module's settings go in the settings registry (`@erp/settings-registry`): no new settings table and no hand-built settings form for values it can hold.
 - Every block and API procedure names a feature key; new feature keys start off.
 - Keep staff-only code in the four staff packages only: blocks-staff, api-contract-admin, server-admin and apps/admin.
 - No CRM-specific code outside `templates/crm`.

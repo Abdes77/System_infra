@@ -14,12 +14,26 @@ export type {
   FileNotPreparedError,
   PreparedFile,
 } from './assistant/files.ts';
+export type {
+  Recorded,
+  RecorderError,
+  RecorderErrorCode,
+  Recording,
+} from './assistant/recorder.ts';
 export * from './data/index.ts';
 // Named here as well: the change feed's listeners for other parts (docs/design/part-06.md 4.1).
 export { onFeed, useFeedSubject } from './data/index.ts';
 export * from './device/index.ts';
 /** Files for the assistant (`prepareFile`, `sendFile`); their code is loaded only when used. */
 export const loadAssistantFiles = () => import('./assistant/files.ts');
+export { navIcon } from './nav/icons.ts';
+export {
+  type LandingOptions,
+  landingPageOf,
+  lockedPagesOf,
+  TODAY_PAGE_KEY,
+} from './nav/landing.ts';
+export { type MenuOptions, menuOf, type OwnOrder } from './nav/menu.ts';
 export {
   loadPage,
   type PageSource,
@@ -28,6 +42,7 @@ export {
   prefetchPage,
 } from './nav/prefetch.ts';
 export { RuntimeShell, type RuntimeShellProps } from './nav/RuntimeShell.tsx';
+export { type ShellText, type ShellTexts, useShellTexts } from './nav/texts.ts';
 export { OWN_PAGE_SUFFIX, toNavItems } from './nav/toNav.ts';
 export { WARM_IDLE_FALLBACK_MS, WARM_SETTLE_MS, warmApp } from './nav/warm.ts';
 export * from './offline/index.ts';
@@ -56,3 +71,6 @@ export { ModalHost } from './render/ModalHost.tsx';
 export { initialVars } from './render/OpenPageProvider.tsx';
 export { PageNotFound, PageView, type PageViewProps } from './render/PageView.tsx';
 export { actionTargets, openablePages } from './render/reach.ts';
+
+/** The recorder (Q46.78), fetched when it is first used: the start of the app stays without it. */
+export const loadRecorder = () => import('./assistant/recorder.ts');

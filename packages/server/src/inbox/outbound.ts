@@ -155,19 +155,27 @@ export interface QueueOutboundOptions {
 const WRITTEN_FIELDS = ['conversation', 'direction', 'author', 'body'] as const;
 
 /**
- * Refuses (`ForbiddenError`) a member who may send no message: without the create right on the message
- * type (a condition of it aside), or with a field locked that a message cannot do without, whose value
- * the store would refuse or drop. The one check of a member's sending, asked before anything is written:
- * by `queueOutbound`, and by `assertMaySendAs` (`./leads.ts`) for a message sent again and for a draft
- * approved with another text.
+ * Whether a member may send a message at all: with the create right on the message type (a condition of
+ * it aside), and with no field locked that a message cannot do without, whose value the store would
+ * refuse or drop. The one check of a member's sending, asked before anything is written (`assertMaySend`)
+ * and by what a member can answer with (`./reply-options.ts`).
  */
-export function assertMaySend(policy: AccessPolicy, b: Pick<InboxBindings, 'inbox_message'>): void {
+export function maySendAny(policy: AccessPolicy, b: Pick<InboxBindings, 'inbox_message'>): boolean {
   const { typeId, fields } = b.inbox_message;
   const rule = policy.types[typeId] ?? policy.all;
-  if (rule?.create?.allow !== true) throw new ForbiddenError();
-  if (WRITTEN_FIELDS.some((key) => isLocked(policy, typeId, fields[key]))) {
-    throw new ForbiddenError();
-  }
+  return (
+    rule?.create?.allow === true &&
+    !WRITTEN_FIELDS.some((key) => isLocked(policy, typeId, fields[key]))
+  );
+}
+
+/**
+ * Refuses (`ForbiddenError`) a member who may send no message (`maySendAny`): asked by `queueOutbound`,
+ * and by `assertMaySendAs` (`./leads.ts`) for a message sent again and for a draft approved with another
+ * text.
+ */
+export function assertMaySend(policy: AccessPolicy, b: Pick<InboxBindings, 'inbox_message'>): void {
+  if (!maySendAny(policy, b)) throw new ForbiddenError();
 }
 
 /** Whether a value the policy's holder gives for the field is dropped by the store. */

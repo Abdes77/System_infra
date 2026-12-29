@@ -202,7 +202,8 @@ beforeAll(async () => {
   );
   takenAt = new Date(Date.now() - 180_000);
   at = new Date(takenAt.getTime() + 30_000);
-  await kit.capture(takenAt);
+  // The guard compares the steps of now with those of the capture, which must hold them.
+  await kit.capture(takenAt, [META]);
   late = await seedRestoreTenant('late');
   await backdateTenant(late.tenantId, 0);
 }, HOOK_MS);

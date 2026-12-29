@@ -41,7 +41,8 @@ export function liveRoleDef(role: LiveObject<'role'>, schemaOf: () => SchemaView
 
 /**
  * The `RoleDef` of the live role `roleId` of a stack, its tag rules expanded with the schema of
- * that stack (`rolesOf`); undefined when no live role has that id.
+ * that stack (`rolesOf`); undefined when no live role has that id. A role of either audience: this
+ * compares and judges roles (the delegation rule) and builds no policy for a holder.
  */
 export function expandedRoleDef(
   source: RoleSource,
@@ -49,7 +50,7 @@ export function expandedRoleDef(
   schemaOf?: () => SchemaView,
 ): RoleDef | undefined {
   const effective = effectiveOf(source);
-  return rolesOf(effective, [roleId], schemaOf ?? (() => toSchemaView(effective)))[0];
+  return rolesOf(effective, [roleId], schemaOf ?? (() => toSchemaView(effective)), 'any')[0];
 }
 
 /**

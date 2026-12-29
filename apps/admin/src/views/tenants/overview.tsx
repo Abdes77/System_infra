@@ -17,25 +17,49 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
-import { api, issuesOf } from '../../api';
+import { api, errorCode, issuesOf } from '../../api';
 
-/** Downloads the archive of a tenant: the answer of `tenants.export` is a `.tar.gz` stream. */
+/** How often the link of a running export is asked for, and for how long at most. */
+const EXPORT_POLL_MS = 2_000;
+const EXPORT_WAIT_MS = 10 * 60_000;
+
+/**
+ * Downloads the archive of a tenant: `tenants.export` starts the export (T11FS07), then
+ * `lifecycle.exportLink` is asked every 2 seconds (at most 10 minutes) until the file is ready,
+ * and the file is saved through an anchor with the link and the file's name.
+ */
 async function downloadArchive(tenantId: string, fallbackName: string): Promise<void> {
-  const res = await fetch('/api/rpc/tenants/export', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ json: { tenantId } }),
-  });
-  if (!res.ok) throw new Error(`export answered ${res.status}`);
-  const named = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '');
-  const url = URL.createObjectURL(await res.blob());
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = named?.[1] ?? fallbackName;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
+  const { operationId } = await api.tenants.export({ tenantId });
+  const until = Date.now() + EXPORT_WAIT_MS;
+  for (;;) {
+    try {
+      const ready = await api.lifecycle.exportLink({ operationId });
+      const link = document.createElement('a');
+      link.href = ready.url;
+      link.download = ready.fileName || fallbackName;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      return;
+    } catch (error) {
+      const reason = (error as { data?: { reason?: unknown } } | null)?.data?.reason;
+      if (errorCode(error) !== 'CONFLICT' || reason !== 'not_ready' || Date.now() >= until) {
+        throw error;
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, EXPORT_POLL_MS));
+  }
+}
+
+/**
+ * Whether an export or a deletion ended because the system has no storage for it: the `reason` of
+ * the answer, or the code of a failed export, which `lifecycle.exportLink` names in `fields`.
+ */
+function withoutStore(error: unknown): boolean {
+  const data = (error as { data?: { reason?: unknown; fields?: unknown } } | null)?.data;
+  if (data?.reason === 'no_store') return true;
+  const fields = Array.isArray(data?.fields) ? data.fields : [];
+  return data?.reason === 'export_failed' && fields.includes('no_store');
 }
 
 const when = (iso: string | null, lang: string): string =>
@@ -182,7 +206,9 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
                     <p role="alert" className="text-sm text-destructive">
                       {issuesOf(remove.error).some((i) => i.code === 'subdomain_mismatch')
                         ? t('delete.mismatch')
-                        : t('delete.failed')}
+                        : withoutStore(remove.error)
+                          ? t('delete.refused.no_store')
+                          : t('delete.failed')}
                     </p>
                   ) : null}
                 </div>
@@ -205,7 +231,9 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
           )}
           {exportArchive.isError ? (
             <p role="alert" className="text-sm text-destructive">
-              {t('export.failed')}
+              {withoutStore(exportArchive.error)
+                ? t('export.refused.no_store')
+                : t('export.failed')}
             </p>
           ) : null}
         </div>

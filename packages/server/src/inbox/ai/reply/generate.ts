@@ -8,7 +8,7 @@
 // (`inboxRecords`); the turn is one `inboxModelTurn` (the AI SDK runs the steps) checked by
 // `guardReply`; the after-hours directive and the turn's purpose are `describeSituation`'s;
 // attachments and enrichers are left out (the message record has text only). TKNW2S01: with
-// knowledge on, the context holds the business's core facts (`coreFacts` of the knowledge base)
+// knowledge on, the context holds the business's core facts (`readKnowledge` as `replyReader`)
 // and the turn gets the read-only tool `look_up_facts` of the knowledge module, with the inbox's texts (`../tools/knowledge.ts`).
 // TKNW2S07: with playbooks on, the context holds the published playbook of the tenant's trade with
 // the workspace's own sections (`playbookFor`); the prompt and the guard get that one snapshot.
@@ -30,11 +30,12 @@ import { type PlaybookSnapshot, tradeSegment } from '@erp/knowledge/playbooks';
 import type { RecordRow } from '@erp/records';
 import type { AiRoute } from '../../../adapters/model.ts';
 import {
-  coreFacts,
   LOOK_UP_FACTS,
   lookUpFactsTool,
   type PromptFact,
   playbookFor,
+  readKnowledge,
+  replyReader,
 } from '../../../knowledge/index.ts';
 import { CHANNEL_CAPABILITIES, CHANNEL_KINDS, type ChannelKind } from '../../channels/contract.ts';
 import { leadIsTheirs, leadScope } from '../../lead-scope.ts';
@@ -360,11 +361,9 @@ export async function readContext(
   }
   // The business's core facts, of this tenant only; no id of a fact is kept.
   const facts: PromptFact[] | null = input.knowledge
-    ? (await coreFacts(db.tenantId)).map(({ category, title, content }) => ({
-        category,
-        title,
-        content,
-      }))
+    ? (await readKnowledge(db, replyReader, { core: true })).facts.map(
+        ({ category, title, content }) => ({ category, title, content }),
+      )
     : null;
   // The playbook of the trade the settings name, with this tenant's own sections.
   const playbook = input.playbooks
@@ -548,7 +547,7 @@ export interface TurnRun {
  * one model turn with the kept tools and the providers', then the guard: `no_reply` is `silent`;
  * `after_hours_message` the after-hours message; a failed guard hands over with its codes (in `auto`
  * mode with the catalog's notice to the customer), after what the turn's tools did is taken back;
- * past the daily limit `limit`, the messages left unanswered. Any other failure of the model call, and
+ * past the AI limit `limit`, the messages left unanswered. Any other failure of the model call, and
  * an unexpected one of a provider's tool, is thrown. `reach`: the job's connection and the features of
  * the runtime row the run read.
  *
@@ -558,7 +557,7 @@ export interface TurnRun {
  * without one the result is the fixed one and nothing the model wrote or called is used, so the turn
  * gets no tool of a provider, which would act before that is known. The fixed
  * result also stands when it was asked about these messages before (`run.asked`), and when it cannot
- * be asked: past the daily limit or on a failure of the last attempt, where the messages stay
+ * be asked: past the AI limit or on a failure of the last attempt, where the messages stay
  * unanswered and `cannotAnswer` says why (the job adds the safety notice, `cannot-answer.ts`). An
  * emergency never ends without a word to the customer in `auto` mode: without a text of the model it
  * gets the handover's notice too.

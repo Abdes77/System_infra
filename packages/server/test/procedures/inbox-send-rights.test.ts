@@ -6,11 +6,14 @@
 // day it is sent again, each time, so repeating it has an end.
 //
 // The cases run at the same time, each as a member who has the case's role while it runs.
+import { ForbiddenError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
+import type { AccessPolicy, AccessRule } from '@erp/records';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { type InboxBindings, publishedSchema, readBinding } from '../../src/inbox/binding.ts';
 import { ingestStaged } from '../../src/inbox/ingest.ts';
+import { assertMaySendAs } from '../../src/inbox/leads.ts';
 import { MAX_OUTBOUND_PER_CHANNEL_PER_DAY } from '../../src/inbox/limits.ts';
 import { queueOutbound } from '../../src/inbox/outbound.ts';
 import { inboxRecords } from '../../src/inbox/records.ts';
@@ -343,6 +346,31 @@ describe('with the right to send', () => {
       await unchanged([ais], member.retry, [403]);
       await unchanged([draft], (id) => member.approve(id, 'Tuesday works better.'), [403]);
     }));
+
+  // Every procedure asks for the update right on the conversation first, so this asks the check itself.
+  it.concurrent('a link rule that asks for the right to update the conversation is not met by reading it', async () => {
+    const no: AccessRule = { allow: false };
+    const rule = (action?: 'read' | 'update'): AccessRule => ({
+      allow: true,
+      when: { v: 1, root: { op: 'or', args: [] } },
+      via: [{ field: messageField('conversation'), ...(action ? { action } : {}) }],
+    });
+    const { store } = await inboxRecords(t.tenantId);
+    const row = await store.get(MESSAGE, await failed());
+    if (!row) throw new Error('the message has no record');
+    const asks = (create: AccessRule, update: AccessRule) => {
+      const type = { read: yes, create: no, update: no, delete: no, hidden: [], readonly: [] };
+      const policy: AccessPolicy = {
+        types: { [CONVERSATION]: { ...type, update }, [MESSAGE]: { ...type, create } },
+      };
+      const by = { ...actor, userId: ws.members.sales.userId };
+      return assertMaySendAs({ db: ws.db, actor: by, store, schema: t.schema, policy }, b, row);
+    };
+    await expect(asks(rule('update'), no)).rejects.toThrow(ForbiddenError);
+    await asks(rule('update'), yes);
+    await asks(rule('read'), no);
+    await asks(rule(), no);
+  });
 
   it.concurrent('a preview the caller may not write is not written, and the old one does not stay', () =>
     as('noPreview', async (member) => {

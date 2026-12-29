@@ -1,7 +1,7 @@
 // Types, tables and error classes of docs/contracts/records.md. The document is the specification;
 // this file is its TypeScript form. Implementing steps may add members, never rename or remove
 // one. Safe for the browser: it imports types only.
-import type { Actor, TenantDb, ValidationIssue } from '@erp/db';
+import type { Actor, TenantDb, TenantWriteTx, ValidationIssue } from '@erp/db';
 
 // ---------- field types (records.md §2) ----------
 
@@ -246,12 +246,20 @@ export interface SchemaView {
  * One link-rule branch (design part 12, 2.9, 2.10): the records whose target through `field` (a
  * `reference` or `multiReference` field of the type) the same policy lets the caller read, by the
  * target type's `read` condition without its own branches, and on which `when` (absent: always)
- * holds.
+ * holds. With `action: 'update'` the target must be one the caller may update too: its `read`
+ * and its `update` condition both hold on it, as the store asks for an update (a line is allowed
+ * through a parent the caller may change). An absent `action` and `'read'` mean the same; any
+ * other value never allows.
  */
 export interface AccessBranch {
   field: string;
   when?: Expr;
+  action?: BranchAction;
 }
+/** The actions a link-rule branch may name. */
+export const BRANCH_ACTIONS = ['read', 'update'] as const;
+/** What a link-rule branch asks of its target: that the caller may read it, or update it. */
+export type BranchAction = (typeof BRANCH_ACTIONS)[number];
 export interface AccessRule {
   allow: boolean;
   /** With `allow: true`: only for the records on which it is true (or a branch of `via` holds). */
@@ -468,6 +476,8 @@ export interface TotalsGroup {
   /** One per measure, in the order of the query. */
   values: MeasureValue[];
 }
+/** Why stored totals cannot answer a query, in the order the matcher checks. */
+export type Advice = 'preparing' | 'behind' | 'scope' | 'filter' | 'group' | 'measure' | 'none';
 export interface TotalsResult {
   groups: TotalsGroup[];
   /**
@@ -480,6 +490,16 @@ export interface TotalsResult {
    * 10,000 (records.md §6.7): the number of rows is 10,000 or more.
    */
   capped?: true;
+  /**
+   * Present only on an answer from stored totals (permissions.md §5.2): the ISO instant up to which
+   * every committed change is in it, at most 120 seconds ago; later changes may be in it too.
+   */
+  computedAt?: string;
+  /**
+   * Only with `RecordStoreDeps.explainTotals`, on a total computed live: why stored totals did not
+   * answer. The reason alone: no value, count or field.
+   */
+  advice?: { reason: Advice };
 }
 export interface CreateInput {
   /** A lower-case UUID made by the caller with `newId()`; made by the store when absent. */
@@ -544,7 +564,10 @@ export interface HistoryOptions {
 export interface TotalsOptions {
   /**
    * Computed now, never answered from the totals memory (design part-06 2.6): the browser asks so
-   * for 5 seconds after its own write. Without a memory every total is computed anyway.
+   * for 5 seconds after its own write. Stored totals (`RecordStoreDeps.rollups`) may still answer,
+   * but only when no change of the type is waiting to be added to them: they then hold every
+   * committed change, that write included. Without a memory and stored totals every total is
+   * computed anyway.
    */
   fresh?: boolean;
 }
@@ -587,7 +610,8 @@ export interface RecordStore {
   get(typeId: string, id: string): Promise<RecordRow | null>;
   /**
    * records.md §6.7. With `RecordStoreDeps.totals` an equal total of a caller with an equal key
-   * may come from memory (at most 60 s old); `fresh: true` always computes.
+   * may come from memory (at most 60 s old), and with `RecordStoreDeps.rollups` a total may come
+   * from stored totals (`computedAt`); `fresh: true` is as `TotalsOptions.fresh` says.
    */
   totals(q: TotalsQuery, options?: TotalsOptions): Promise<TotalsResult>;
   labels(typeId: string, ids: string[]): Promise<Record<string, string>>;
@@ -651,6 +675,13 @@ export interface RecordStoreDeps {
   /** The clock behind the variable `now`; default `() => new Date()`. */
   now?: () => Date;
   /**
+   * Runs first in the transaction of `create`, `update`, `remove` and the hand-over of a record
+   * (§6.17), not of `recompute`, before anything is locked or claimed; what it throws refuses the
+   * write and reaches the caller, and nothing is written. For a caller that must know, in the write
+   * itself, that what this store was built from still holds (`records.importCsv`).
+   */
+  beforeWrite?: (tx: TenantWriteTx) => Promise<void>;
+  /**
    * The creator's primary org unit, for `orgUnitDefault: 'creator'` (§6.8): an id, `null` when
    * the user has none, absent when the caller did not load it (the store then reads it).
    */
@@ -660,6 +691,16 @@ export interface RecordStoreDeps {
    * request of a tenant with `changes.feed` that is not a preview.
    */
   totals?: RecordStoreTotals;
+  /**
+   * `store.totals` may be answered from stored totals (`totals.rollups`, permissions.md §5.2);
+   * absent: always computed live. What a save, a rule or a formula reads is always computed live.
+   */
+  rollups?: boolean;
+  /**
+   * With `rollups`: a total computed live says in `advice` why stored totals did not answer, on a
+   * type that has some or is large enough for them; for the builder's preview only.
+   */
+  explainTotals?: boolean;
 }
 
 export class NotFoundError extends Error {

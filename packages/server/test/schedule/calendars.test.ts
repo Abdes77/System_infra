@@ -487,7 +487,7 @@ describe.each([google, microsoft])('TSCH2-KS4 $provider', (v) => {
         where o.topic like 'schedule.calendars.%'`,
     );
     expect(left.length).toBeGreaterThanOrEqual(4);
-    expect(JSON.stringify(left)).not.toMatch(/Ada|ada@|5555|Intro|AI call|Planted|planted/);
+    expect(JSON.stringify(left)).not.toMatch(/Ada|ada@|15555550123|Intro|AI call|Planted|planted/);
   });
 
   it('a cancel deletes the event once and forgets its id', async () => {
