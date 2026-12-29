@@ -15817,3 +15817,9 @@ The corrections of the payment events after their required review (R14c), decide
 ## Track TUI04: main 5067f0a71 merged before S07 (29 December 2026)
 
 - CONTRACT 2026-12-29 | file: `docs/contracts/configuration.md` | sha256: 1e2fe7c048b91205ca8ed12b57af0e5906f6fdb6d04fe9f8f26ce5189bdc656c | merge of: 0cada1c82c901c62408622c810b747ef77c36eef73d1e70c0fc3c027c0ebb96c, dcee9f62ca066aec821cb803a50791297245c813748f75a534642d99ede6cca0
+- TUI04S07: the people search asks only once something is typed (no list of everybody on focus), as `UserPicker` does.
+- TUI04S07: the roles picker of a recipients group takes what the 200 entries leave after people and record fields, so its count line names that number.
+- TUI04S07: "Link to" offers records made by earlier steps only; a stored name that is gone stays as "not found".
+- TUI04S07: an e-mail form does not add a first address by itself, and the last one may be removed (the format allows none); a sentence asks for one.
+- TUI04S07: a due time that is no whole number from 1 to 2,160 is kept in the copy as a number the format refuses, so the step cannot be saved; emptying it drops `dueHours` and `escalateTo`, and the choice comes back when hours are typed again.
+- TUI04S07: `triggerType` of the record step's form is exported for "Link to"; the message form tests share `messages-harness.tsx`.

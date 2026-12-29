@@ -6380,13 +6380,42 @@
         "idHint": "A formula that gives the record."
       },
       "email": {
-        "name": "Send an e-mail"
+        "name": "Send an e-mail",
+        "to": "Send to",
+        "address": "Address {{n}}",
+        "add": "Add an address",
+        "remove": "Remove address {{n}}",
+        "none": "Add at least one address.",
+        "full": "An e-mail goes to at most {{max}} addresses.",
+        "note": "It goes to addresses outside the workspace too, once per run, and counts against the day's limit of e-mails.",
+        "subject": "Subject",
+        "body": "Text"
       },
       "notify": {
-        "name": "Notify"
+        "name": "Notify",
+        "to": "Tell",
+        "title": "Title",
+        "body": "Text (optional)",
+        "link": "Link to",
+        "links": {
+          "none": "Nothing",
+          "trigger": "The record that started it",
+          "var": "{{name}} ({{step}})"
+        }
       },
       "approval": {
-        "name": "Ask for approval"
+        "name": "Ask for approval",
+        "approvers": "Ask",
+        "note": "Nobody else can decide it.",
+        "mode": "How it is decided",
+        "modes": {
+          "any": "One of them decides",
+          "all": "All of them must approve"
+        },
+        "title": "Title",
+        "due": "Due after, in hours (optional)",
+        "dueProblem": "Enter a whole number of hours from 1 to {{max}}.",
+        "escalateTo": "If nobody has decided by then, also ask"
       },
       "wait": {
         "name": "Wait",
@@ -6434,6 +6463,30 @@
         "hint": "A short name: small letters, digits and _, starting with a letter, at most 40. Not old, input, trigger_user or id.",
         "used": "Later steps use “{{name}}”: {{steps}}. Change them too."
       }
+    },
+    "recipients": {
+      "roles": "{{label}}: roles",
+      "chosen": "{{label}}: chosen people",
+      "search": "{{label}}: find a person",
+      "searching": "Searching",
+      "noMatch": "Nobody was found.",
+      "found_one": "{{count}} person found",
+      "found_other": "{{count}} people found",
+      "searchFailed": "The search did not work.",
+      "namesFailed": "Some names could not be loaded.",
+      "again": "Try again",
+      "person": "Person {{id}}",
+      "gone": "No longer a member",
+      "goneNamed": "No longer a member ({{id}})",
+      "inside": "People can be chosen inside the workspace.",
+      "remove": "Remove {{name}}",
+      "removeShort": "Remove",
+      "record": "{{label}}: somebody from the record",
+      "recordChosen": "{{label}}: from the record",
+      "choose": "Add somebody from the record",
+      "addFormula": "Add a formula",
+      "formulaName": "Formula {{n}}",
+      "full": "A step can name at most {{max}} people, roles and record fields together."
     }
   }
 }

@@ -20,7 +20,7 @@ type Target = UpdateStep['target'];
 type Kind = Target['kind'];
 
 /** The type of the record that started it, when the trigger has one. */
-function triggerType(body: WorkflowBody, stepId: string): string | undefined {
+export function triggerType(body: WorkflowBody, stepId: string): string | undefined {
   const starter = workflowStarterStep('updateRecord', { id: stepId }, body.trigger);
   return starter?.type === 'updateRecord' && starter.target.kind === 'trigger'
     ? (body.trigger as { typeId?: string }).typeId
