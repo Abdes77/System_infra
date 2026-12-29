@@ -6869,7 +6869,9 @@ Design part-02 2.16. `packages/server/src/jobs/records-index-fill.ts`, queue `bu
   A field that cannot be filled (its type gone, an unsupported type) is dropped, never retried.
 - **After a restore that kept deletions** the swap queues the job with `{ restoreRun }`: before its two
   passes the run deletes the entries of deleted records (`dropDeletedEntries`), which came back with the
-  restored rows. No role of the staff side may write the index.
+  restored rows. No role of the staff side may write the index. The job runs again for every page it
+  fills: a run that finds no such entry writes nothing, so the tenant's log holds one entry
+  `tenant.restore.deleted_kept`, of the run that deleted them.
 - The job needs a worker or the scheduled call; without a worker the drain mode of the cron
   routes runs it within about a minute (section 20).
 

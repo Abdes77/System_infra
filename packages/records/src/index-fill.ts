@@ -146,9 +146,21 @@ function notReady(db: TenantDb, now: Date | null): Promise<StateRow[]> {
  * Deletes the entries of records that are deleted. A delete does it itself; a tenant restore that keeps
  * a deletion puts the rows of the restore point back, the index's among them, and the roles of the staff
  * side may not write the index. Until this ran, a search meets the entries and leaves the records out,
- * as it reads no deleted record. Called again it finds nothing.
+ * as it reads no deleted record. Called again it finds nothing and writes nothing: the job runs once
+ * more for every page it fills, and the tenant's log gets one entry, not one per run.
  */
 export async function dropDeletedEntries(db: TenantDb, runId: string): Promise<number> {
+  const some = await db.read(async (tx) => {
+    const rows = await tx.query(
+      `select 1 as one from ${indexTableOf()} i, ${jsonRecordTable()} r
+        where i.tenant_id = $1::uuid and r.tenant_id = $1::uuid and r.id = i.record_id
+          and r.type_id = i.type_id and r.deleted_at is not null
+        limit 1`,
+      [tx.tenantId],
+    );
+    return rows.length > 0;
+  });
+  if (!some) return 0;
   return commitChange(db, {
     actor: ACTOR,
     action: 'tenant.restore.deleted_kept',
