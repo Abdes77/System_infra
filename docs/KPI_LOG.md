@@ -2093,3 +2093,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | TADYS16 | K6 | navigation p95 53.3 ms; shell 321.54 kB gzip | target met; visited p95 53.3 ms, hovered p95 30.9 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | TADYS16 | K1 | 0 leaks (3073 cases, 0 failed; tenant tables covered 110 of 110; tenant procedures covered 250 of 250; tenant jobs covered 56 of 56) | target met; pnpm kpi:k1 --gate, 157 s |
 | 2026-12-25 | TADYS16 | K2 | 100 % (19063 of 19063 matrix cases) | target met; pnpm kpi:k2 --gate, 76 s |
+| 2026-12-29 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 166 ms, p95 2754 ms; queue empty after 4 s | target met; pnpm rehearse:upgrade |
+| 2026-12-29 | S081 | K6 | navigation p95 70.2 ms; shell 321.54 kB gzip | target met; visited p95 70.2 ms, hovered p95 49.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-29 | S081 | K6 | navigation p95 86.5 ms; shell 321.54 kB gzip | target met; visited p95 86.5 ms, hovered p95 50.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-29 | TADYS16 | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 558 ms, p95 4550 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-29 | TADYS16 | K6 | navigation p95 66.2 ms; shell 321.54 kB gzip | target met; visited p95 66.2 ms, hovered p95 39.9 ms; browser test e2e/perf/navigation.spec.ts |
