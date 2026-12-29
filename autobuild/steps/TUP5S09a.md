@@ -110,3 +110,15 @@ The limit of the self-test is still 70 s. `pnpm kpi:k1 --gate` took 303 s as a w
 - All five readings of tools/kpi/personal.mjs are older than these merges; the gate takes them again. The other remarks of the section before (K1 and K2 missed only on time, statements of KUP4) stand.
 - packages/server/test/sites/door/counters.test.ts was red by time between 22:30 and 23:00 UTC; its repair came with order 994. Red there in that half hour only: run it alone after 23:00, write both runs down.
 - Wait for the full verify with the waiting command of the gate note; it takes about two hours.
+
+## After the ninth merge of main (wins over the text above)
+
+`main` 29de9b5ee was merged as a1f0b6325f (29 December 2026; autobuild/reports/TUP5M7.md). The first full verify of this step, before that merge, was red on one case only: `sleep-product-schedules` in packages/jobs/test/sleep.test.ts (exit 1 in 6901 s; green alone). Main repaired the case (TVSP2, pull request 196); the file is main's, unchanged. Name that first run in the report. The run that counts is a new full verify on the merged tree.
+
+- **K1 must see 158 tables**, not 156: main alone has 157 (autobuild/kpi.json, until this step runs; main's own two new ones are `shared_screens` and `shared_screen_opens`), and this track adds `personal_users`. With 157 the new table was not looked at: `STATUS: BLOCKED`.
+- Limits (tools/accept/suites.json): the self-test of the checks has **45 s** now, no longer 70: write `Selftest: <n> of 45`. K1 240 s and K2 100 s are unchanged; main read K1 in 289 s ("missed on time, complete run passed", that rule stands) and K2 in 96 s.
+- Least counts: the browser suite 217, the a11y suite **46** (was 34). The self-test runs 267 fixtures of 47 checks (tools/checks/index.json has 48 entries); fewer: `STATUS: BLOCKED`.
+- All five readings of tools/kpi/personal.mjs are older than the sources (now `sources 0d668a07ee7cfe90`); the gate takes them again.
+- Known to be red by chance on a busy machine, main's own test, not touched by this track: apps/client/test/shared-list.test.tsx, "asks once at a visit, and once more at the next, whatever was loaded before", `expected 4 to be 3` (autobuild/FINDINGS.md, TUP5-F8). Run it alone, write both runs down.
+- The clause of the personal layer in docs/contracts/permissions.md is **5.9** now; main took 5.8 for the shared screen.
+- `node autobuild/steps/tup5-checks.mjs verify TUP5S09a` is unchanged: `pnpm verify` without arguments is still the whole gate.
