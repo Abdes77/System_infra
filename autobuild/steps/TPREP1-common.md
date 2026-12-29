@@ -1,0 +1,69 @@
+# TPREP1: what holds for every step
+
+Read this page before your brief. Where a brief says something else, the brief wins. The specification is `autobuild/SPEC.md`; the design is `docs/design/part-50.md` (read only the sections your brief names; they hold the exact names). `autobuild/RULES.md` holds as always.
+
+## Main has moved on since the specification was written (read at main 4117a9995)
+
+- **In main**: `packages/settings-registry`, `packages/units`, `module_panels` with `registerRecordPanel` (TIP14), the assistant's rules of part 46 with the check `assistant-actions`, `safePicture` (`@erp/server/images`).
+- **Not in main**: TIP1, TIP2, TIP8, TIP11, the check `neutral-words`, `$t(words:…)`, `packages/preparation`, `packages/server/src/{checklists,privacy}/`, `files/take.ts`, every track of part 60 (`@erp/module-registry`, `StandardPage`, `blockPanel`, `blocks.general`), the page `/settings/modules` (TUI08), T12I. Use nothing of them and leave no import, flag or comment that waits for them. Write "unit" as the neutral word.
+- If main was merged into the branch meanwhile and one of them is there now, use it and say so under `Deviations:`.
+
+## What is built on (existing code first)
+
+| Need | Taken from |
+| --- | --- |
+| A thing that hangs on any record | the pattern of `packages/server/src/comments/store.ts` (`store.get`, `holdReadable`, refusals as `not_found`); `mayWrite` and `holdReadable` of `@erp/records` |
+| Writing, repeated commands | `commitChange`; `claimCommand`, `completeCommand` (`packages/db/src/command-log.ts`) |
+| Schemas | `zod`, `LocalizedText` as the configuration uses it |
+| Uploads, scan, sweep, signed addresses | `packages/server/src/files/`, `procedures/files.ts`, `jobs/file-jobs.ts`, `adapters/object-store.ts` |
+| Pictures in the browser and on the server | `packages/runtime/src/assistant/files.ts` (canvas, SHA-256, one PUT); `safePicture` |
+| PDF | `buildDocument` of `@erp/print/html` (used in `packages/server/src/print/build.ts`), `renderPdf`; the job of `packages/server/src/print/outputs.ts` as a pattern |
+| Jobs, restore | `@erp/jobs` (`defineJob`, `onEvent`, `{ again }`), `registerRestoreReplay` |
+| Keyed hashes | `hkdfSync` and `createHmac` of `node:crypto`, the key ring of `connectors/secret-box.ts` |
+| Screens | `@erp/ui`, `module_panels`, `registerShellEntries`, `PageFrame`, `FormDrawer`, `@dnd-kit/core` (MIT, in the catalog) |
+
+No new package is needed. Whoever finds one is, follows builder rule 14 and `THIRD_PARTY.md`.
+
+## Rules of the code
+
+- The order inside every procedure: feature on; the subject read with the **person's own** record store (`get`; else `not_found`); then in the one transaction the locks, the right again, the write, audit row and event.
+- **The order of locks, everywhere in this track: (1) the rows of the records the right comes from, by type and id (`holdReadable` holds a row `for key share`; every write of a record takes it `for update`), (2) checklists by id, (3) their files by id.** A module that calls us inside its change holds records first too, so nobody waits in a circle. After (2) look again: is the checklist there, is the record still one of its subjects. `mayWrite` inside a transaction gets the handle of that transaction, `{ tenantId, read: (fn) => fn(tx) }` (as `packages/server/src/api-keys/store.ts`, `holderNow`): never a second transaction while a lock is held. No lock is taken that comes earlier in the order than one already held.
+- Nobody imports `@erp/records/system`; `system-importers.allow.json` stays as it is. The same `not_found` for an unknown id, another company's id and a record one may not read.
+- Tenant rows only through `getTenantDb`, writes only through `commitChange`, ids from `newId()`, times in UTC, no SQL that joins platform and tenant schemas. Never write the name of a record table by hand (HOWTO, "Name a record table in SQL").
+- Audit rows, events, logs and errors hold ids, item keys, versions, counts and states: never an answer, a note, a name or an address.
+- **A new procedure** has in the same step: contract with `feature: 'checklists.core'` and `effect`; its K1 input in `packages/server/test/isolation-inputs/checklists.ts`; a K2 case for each right in `packages/permissions/test/matrix/part-50.test.ts` (oracle beside it, as `part-40.test.ts`); its row in `packages/server/src/assistant/rules/checklists.ts` with title and card labels in both language files (HOWTO, "Tell the assistant about a new procedure"). **The class of a changing procedure is `always`** (`never` for `.erase`): the class `write` of the design is a closed list in main, and this track adds nothing to `WRITE_ROWS`.
+- **A new job** has: `feature: 'core'` (it asks for its key itself where the design says so), its `account` (`packages/server/src/jobs/accounts.ts`, `packages/jobs/src/account.ts`), its line in `registerServerJobs()`, its K1 case in `packages/server/test/isolation-jobs/checklists.ts`.
+- **A new table or column** has: `TENANT_TABLES`, `schema/tenant.ts`, `tenant-rows.ts`, `client-role.extras.json`, `TENANT_COLUMNS` in `packages/server-admin/src/lifecycle/export-columns.ts` (HOWTO, "Add a tenant table"). Migrations are additive and use 5000 to 5009 only.
+- A list that several tracks add to gets one line in the order of the key, and nothing there is moved or tidied.
+- Texts from the catalog (`packages/i18n/locales/en.json`, then `pnpm i18n:test-language`), language maps for what a company writes, `start/end`, colours from tokens.
+- **Blocks first** (builder rule 17). Each screen brief says what the screen is made of and which `NOT FROM BLOCKS` line the report carries.
+
+## Proof, before you write the report
+
+`C` below is `node autobuild/steps/tprep1-checks.mjs`. This machine has 4 CPUs and 15 GB.
+
+1. `C both 'pnpm test <all paths of the step>' '<further check>'…`: the step's tests in **one** vitest run (it spreads the files over the CPUs) beside one lane of `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and the further checks. Both sides run to their end; it prints every exit code and fails when one fails, or when a path holds no test. While you work, run single files with `pnpm test <file>`.
+2. **Alone on the machine**: `kpi:*`, `node tools/kpi/preparation.mjs`, `pnpm test:e2e` and every other browser suite, a full verify, a second vitest run (they share `erp_test`). Not beside anything while `.tmp/verify/` is still to be read: each `--only` empties it. `pnpm bundle:report` measures bytes, not time: it may run beside one `pnpm test`, never beside typecheck, lint or check (it writes `dist`).
+3. `kpi:k1` and `kpi:k2`: `C prune` first (counts the tenants, prunes, vacuums, counts again).
+4. When 1 is green and the code is final: **one full `pnpm verify` to its end** (about 45 minutes; over 1,000 s is no failure), detached: `setsid node autobuild/steps/tprep1-checks.mjs verify <id> > /dev/null 2>&1 < /dev/null &`, then wait with `timeout 590 sh -c 'until tail -n 1 .tmp/<id>-verify.log | grep -Eq "^exit [0-9]+ in "; do sleep 5; done'`, repeated. It prunes first and keeps `.tmp/<id>-verify.log` and `.tmp/<id>-verify.json`. **The gate reads both**: exit 0, a green report of a whole run, and the code unchanged since. So any later change of code, a comment too, means running it again; only `tools/test/count-baseline.json` is written after it. Every build step has its own run; none is covered by another step's.
+5. Fix what is red and yours. A red test of another package: alone once, then one repeat of the full run, both reported. Never repeat until it is green.
+6. Stop every server and process you started, by its id.
+
+The report has, each at the start of a line: `Verify: exit 0 in <seconds> s` (the seconds of the log's last line); `Test tenants: before <n>, after <m>` (the log's first line); for a screen `NOT FROM BLOCKS: …`; `Decision: …` for each choice the brief left to you (TPREP1S16 copies them to `docs/DECISIONS.md`).
+
+**Size of the first load** (steps with a screen): `pnpm bundle:report` after your work. "Before" may be taken from the report of the previous screen step only if that reading was made at the very commit you start from (`git diff --quiet <its commit> HEAD -- packages apps`); else measure it. Both with their commit in the report.
+
+**Main as the track knows it**: `C base` prints the commit the track is compared with (the last `main` merged into the branch, else `4117a9995` where it began). `origin/main` is not there in this checkout.
+
+## Tests
+
+- A test fails without the step's code. Use `tools/test/work.ts` to count work; no test compares wall-clock time. No sleep: an injected clock or the event.
+- A file that builds an index concurrently calls `ownDatabase()` (`packages/db/test/migrate/support.ts`); one that shows the visual editor ends with `afterAll(puckTimersOver)`; one that changes process-wide things (a `register…` seam, an environment variable, a mock) undoes them in an after hook, as `ISOLATION_PATTERNS` of `vitest.config.ts` asks.
+- New test files: after the full run write the count baseline anew from its report: `node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/<id>-verify.json` first (nothing lost), then `--write tools/test/count-baseline.json .tmp/<id>-verify.json`.
+- Every register function answers a function that removes what it registered.
+
+## For the reviewer
+
+You did not see the work. Follow the rules for reviewers of `autobuild/RULES.md`. Run point 1 of "Proof" with the step's paths, **never a whole verify**; `C report <id>` before you write your own report says whether the builder's full verify is real and of this code. A change of yours after it is named in your report with the tests you ran for it. List every changed file under `packages/*/test/contract/**` and `docs/contracts/**` by its full path.
+
+**Where the brief says "Owed on Fable"**: this review belongs on Fable by the rules and is done by you on Opus, high. Besides your report you add **one line at the end of `autobuild/FABLE_OWED.md`**, which that brief allows you: `- TPREP1 <step id>: <what Fable was to do> (ran on opus high) — commits: git log --oneline --grep '^<step id>'; report autobuild/archive/TPREP1/reports/<step id>.review.md`.

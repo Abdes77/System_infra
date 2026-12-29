@@ -1,0 +1,1201 @@
+{
+  "version": 1,
+  "project": "erp-final-TPREP1",
+  "branch": "claude/final-build-tprep1",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 3,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro95wTv83u2RCH5zTywY",
+  "requirements": {
+    "Q50.101": "The document of a checklist: schema, limits, checkAnswer, incomplete, sameKeys; pure, browser and server",
+    "Q50.102": "Nine tables (one more than the design: checklist_reports) with two triggers: a published version and a locked checklist never change, a restore and the deletion of a company go through",
+    "Q50.103": "Templates: draft, publish, archive, the industry's version; ensureChecklistTemplate for modules",
+    "Q50.104": "Starting: startChecklist and checklists.start with a TemplateRef; the same id starts once",
+    "Q50.105": "Saving by the seven points of design 6.2, by a person and by a link; repeated commands; not applicable with a note",
+    "Q50.106": "Two answers: choose one, the other goes to the history; completing refuses while a rival exists",
+    "Q50.107": "takeFiles and releaseFiles for every module; no record claims a held file and no sweep removes it",
+    "Q50.108": "photoLinks (60 seconds, clean, at most 60) and setPhotoAside until the lock",
+    "Q50.109": "Complete, reopen with a reason, lock, and their events",
+    "Q50.110": "One checklist on up to 10 records: readable through any, changeable through any one may change",
+    "Q50.111": "30 days after the last record went, the checklist goes with everything on it",
+    "Q50.112": "Uploading from the browser: smaller upright pictures, progress, two repeats, stop",
+    "Q50.113": "The report as a PDF, without any record's title, for whoever may read and export; stored once when locked, gone with the checklist",
+    "Q50.114": "Screens: filling in, checklists of a record, settings; saving by itself, saved only after the server's answer",
+    "Q50.115": "The module preparation is declared in the settings registry",
+    "Q50.116": "Who may read a checklist on two records reads all of it; the other record is not named",
+    "Q50.117": "A completed checklist is corrected by reopening with a reason, until it is locked",
+    "Q50.118": "The audit log holds ids, item keys and versions, no answer",
+    "Q50.119": "A checklist follows its record's right, not the record's hidden fields; the editor says so",
+    "Q50.120": "Camera refused: choose a file, or not applicable with a note",
+    "Q50.121": "eraseChecklists and checklists.erase remove a whole checklist, locked or not, with its report",
+    "Q50.122": "removeDraft only while everything is one's own and no step holds it",
+    "Q50.123": "Without files.attachments or a file store photos ask for nothing, and screen and report say so",
+    "Q50.124": "The register of erasers, the kept rows of what was erased, the hook in the restore and the work after it",
+    "Q50.125": "Work while a key is off: putOff and the list of jobs that wait"
+  },
+  "kpis": [
+    {
+      "id": "KPREP1",
+      "name": "Nothing typed is lost, nothing changes after the lock",
+      "target": "0 answers or photos missing from state or history in 2,000 random histories of 3 people at once; 0 changes after a lock; a save of 100 answers p95 <= 300 ms",
+      "how": "node tools/kpi/preparation.mjs --only KPREP1 --gate",
+      "step": "TPREP1S16b"
+    },
+    {
+      "id": "KPREP11",
+      "name": "Cost to other pages",
+      "target": "median of 7 rounds' p95 ratios <= 1.05, 0 more requests, <= 1 kB more in the first load",
+      "how": "node tools/kpi/preparation.mjs --only KPREP11 --gate",
+      "step": "TPREP1S16b"
+    },
+    {
+      "id": "K1",
+      "name": "Isolation leaks",
+      "target": "0 leaks, every tenant table, procedure and job covered",
+      "how": "pnpm kpi:k1 --gate; the time before and after stands in the report of TPREP1S15",
+      "step": "TPREP1S16b"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 % of the matrix with the cases of this track",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TPREP1S16b"
+    },
+    {
+      "id": "K4",
+      "name": "Requests failed during the upgrade",
+      "target": "0",
+      "how": "K4_STEP=TPREP1S16b pnpm kpi:k4 --gate",
+      "step": "TPREP1S16b"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Document, tables, templates"
+    },
+    {
+      "id": "M2",
+      "title": "Start, files, saving, completing"
+    },
+    {
+      "id": "M3",
+      "title": "Removal, erasure, restore, waiting jobs"
+    },
+    {
+      "id": "M4",
+      "title": "Report, screens, measuring"
+    },
+    {
+      "id": "M5",
+      "title": "Independent review, documents, acceptance"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TPREP1S01",
+      "title": "The document of a checklist, pure",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One new pure package with types, functions, limits and tests written out, so sonnet at medium by the table of COORDINATION section 13; the opus review looks for a key that changes its meaning.",
+      "depends_on": [],
+      "covers": [
+        "Q50.101"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tprep1-checks.mjs report TPREP1S01",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tprep1-checks.mjs both 'pnpm test packages/preparation'",
+          "timeout_s": 2700
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "docs/contracts",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
+        "packages/server",
+        "packages/db",
+        "packages/blocks",
+        "autobuild/steps/tprep1-checks.mjs"
+      ]
+    },
+    {
+      "id": "TPREP1S02",
+      "title": "The tables",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Database, triggers and the way through a tenant restore: opus at high by the table of COORDINATION section 13.",
+      "depends_on": [
+        "TPREP1S01"
+      ],
+      "covers": [
+        "Q50.102"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tprep1-checks.mjs report TPREP1S02",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tprep1-checks.mjs both 'pnpm test packages/db/test/checklists-tables.test.ts packages/db/test/tenant-tables.test.ts packages/server/test/isolation/tables.test.ts packages/server/test/export/export-secrets.test.ts packages/server-admin/test/restore'",
+          "timeout_s": 2700
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "docs/contracts",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
+        "packages/db/migrations/platform",
+        "autobuild/steps/tprep1-checks.mjs"
+      ]
+    },
+    {
+      "id": "TPREP1S03",
+      "title": "Templates",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Across contract, server and config with two editors at once and eight writers of one origin, so opus at high.",
+      "depends_on": [
+        "TPREP1S01",
+        "TPREP1S02"
+      ],
+      "covers": [
+        "Q50.103"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tprep1-checks.mjs report TPREP1S03",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tprep1-checks.mjs both 'pnpm test packages/server/test/checklists packages/server/test/isolation/procedures.test.ts packages/permissions/test/matrix/part-50.test.ts packages/server/test/assistant packages/config packages/i18n/test/i18n.test.ts'",
+          "timeout_s": 2700
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "docs/contracts",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
+        "autobuild/steps/tprep1-checks.mjs"
+      ]
+    },
+    {
+      "id": "TPREP1S04",
+      "title": "Starting and reading",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A new rule for who may read and change something, and the order of locks all later steps follow, so opus at high. Its review belongs on Fable, runs on opus high and is written to FABLE_OWED.md.",
+      "depends_on": [
+        "TPREP1S03"
+      ],
+      "covers": [
+        "Q50.104",
+        "Q50.110",
+        "Q50.116",
+        "Q50.119"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tprep1-checks.mjs report TPREP1S04",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tprep1-checks.mjs both 'pnpm test packages/server/test/checklists packages/server/test/isolation/procedures.test.ts packages/permissions/test/matrix/part-50.test.ts packages/server/test/assistant'",
+          "timeout_s": 2700
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "docs/contracts",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
+        "packages/server/src/comments",
+        "autobuild/steps/tprep1-checks.mjs"
+      ]
+    },
+    {
+      "id": "TPREP1S07",
+      "title": "Files a module holds",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Files outside a record, five rules of the sweep and two changed frozen clauses, so opus at high. Its review belongs on Fable, runs on opus high and is written to FABLE_OWED.md.",
+      "depends_on": [],
+      "covers": [
+        "Q50.107"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tprep1-checks.mjs report TPREP1S07",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tprep1-checks.mjs both 'pnpm test packages/server/test/files packages/server/test/kept-files packages/server/test/inbox packages/server/test/assistant packages/records/test/attachments packages/server/test/isolation/jobs.test.ts' 'node tools/checks/frozen.mjs'",
+          "timeout_s": 2700
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
+        "autobuild/steps/tprep1-checks.mjs"
+      ]
+    },
+    {
+      "id": "TPREP1S07b",
+      "title": "The photos of a checklist",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Split from S07: two procedures and the inner function the saving needs, across checklists, files and rights, so opus at high.",
+      "depends_on": [
+        "TPREP1S04",
+        "TPREP1S07"
+      ],
+      "covers": [
+        "Q50.107",
+        "Q50.108",
+        "Q50.123"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tprep1-checks.mjs report TPREP1S07b",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tprep1-checks.mjs both 'pnpm test packages/server/test/checklists packages/server/test/files packages/server/test/isolation/procedures.test.ts packages/permissions/test/matrix/part-50.test.ts packages/server/test/assistant'",
+          "timeout_s": 2700
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "docs/contracts",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
+        "autobuild/steps/tprep1-checks.mjs"
+      ]
+    },
+    {
+      "id": "TPREP1S05",
+      "title": "Saving",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Several people at once, repeated commands and version numbers that hold through a restore, so opus at high. Its review belongs on Fable, runs on opus high and is written to FABLE_OWED.md.",
+      "depends_on": [
+        "TPREP1S04",
+        "TPREP1S07b"
+      ],
+      "covers": [
+        "Q50.105",
+        "Q50.118"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tprep1-checks.mjs report TPREP1S05",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tprep1-checks.mjs both 'pnpm test packages/server/test/checklists packages/server-admin/test/restore/checklists.test.ts packages/server/test/isolation/procedures.test.ts packages/permissions/test/matrix/part-50.test.ts packages/server/test/assistant'",
+          "timeout_s": 2700
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "docs/contracts",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
+        "autobuild/steps/tprep1-checks.mjs"
+      ]
+    },
+    {
+      "id": "TPREP1S06",
+      "title": "Two answers, reopen, lock, a second record, and the parts together",
+      "milestone": "M2",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Order of locks between modules, and the server side of filling in run from beginning to end, so opus at high.",
+      "depends_on": [
+        "TPREP1S05"
+      ],
+      "covers": [
+        "Q50.106",
+        "Q50.109",
+        "Q50.110",
+        "Q50.117",
+        "Q50.122"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tprep1-checks.mjs report TPREP1S06 'Plan changes needed:'",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tprep1-checks.mjs both 'pnpm test packages/server/test/checklists packages/server-admin/test/restore/record-version.test.ts packages/server/test/isolation/procedures.test.ts packages/permissions/test/matrix/part-50.test.ts packages/server/test/assistant'",
+          "timeout_s": 2700
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "docs/contracts",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
+        "autobuild/steps/tprep1-checks.mjs"
+      ]
+    },
+    {
+      "id": "TPREP1S09",
+      "title": "The record goes, and a checklist is erased",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The only way past the lock and the removal of personal data, so opus at high. Its review belongs on Fable, runs on opus high and is written to FABLE_OWED.md.",
+      "depends_on": [
+        "TPREP1S06",
+        "TPREP1S07"
+      ],
+      "covers": [
+        "Q50.111",
+        "Q50.121"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tprep1-checks.mjs report TPREP1S09",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tprep1-checks.mjs both 'pnpm test packages/server/test/checklists packages/records/test/written.test.ts packages/server-admin/test/restore/record-version.test.ts packages/server/test/isolation/jobs.test.ts packages/server/test/isolation/procedures.test.ts packages/permissions/test/matrix/part-50.test.ts packages/server/test/jobs packages/server/test/assistant packages/db/test/queue-tables.test.ts' 'node tools/checks/checklist-erase-mark.mjs' 'pnpm check:selftest'",
+          "timeout_s": 2700
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "docs/contracts",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
+        "packages/db/src/queue.ts",
+        "autobuild/steps/tprep1-checks.mjs"
+      ]
+    },
+    {
+      "id": "TPREP1S10",
+      "title": "The person goes, and a restore does not bring them back",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "What was erased must not come back with a restore, so opus at high. Its review belongs on Fable, runs on opus high and is written to FABLE_OWED.md.",
+      "depends_on": [
+        "TPREP1S09"
+      ],
+      "covers": [
+        "Q50.121",
+        "Q50.124"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tprep1-checks.mjs report TPREP1S10",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tprep1-checks.mjs both 'pnpm test packages/server/test/privacy packages/server-admin/test/restore packages/server/test/isolation/tenant-restore.test.ts packages/server/test/checklists/erase.test.ts'",
+          "timeout_s": 2700
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "docs/contracts",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
+        "packages/server-admin/src/auth",
+        "autobuild/steps/tprep1-checks.mjs"
+      ]
+    },
+    {
+      "id": "TPREP1S10b",
+      "title": "Jobs that wait, and the work after a restore",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Split from S09 and S10 because both were more than one step: small general pieces on the runner, killed between pages, so opus at high; its opus review is final.",
+      "depends_on": [
+        "TPREP1S09",
+        "TPREP1S10"
+      ],
+      "covers": [
+        "Q50.124",
+        "Q50.125"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tprep1-checks.mjs report TPREP1S10b",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tprep1-checks.mjs both 'pnpm test packages/server/test/jobs packages/server/test/isolation/jobs.test.ts packages/server/test/checklists/gone.test.ts packages/server-admin/test/restore/checklists-after-restore.test.ts packages/db/test/queue-tables.test.ts'",
+          "timeout_s": 2700
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "docs/contracts",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
+        "packages/jobs",
+        "packages/db/src/queue.ts",
+        "packages/server-admin/test/restore/after-restore.test.ts",
+        "autobuild/steps/tprep1-checks.mjs"
+      ]
+    },
+    {
+      "id": "TPREP1S11a",
+      "title": "Small pictures for the report",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Split from the report: work in slices, killed at any moment, on files, rows and a lock, so opus at high.",
+      "depends_on": [
+        "TPREP1S07b",
+        "TPREP1S09"
+      ],
+      "covers": [
+        "Q50.113"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tprep1-checks.mjs report TPREP1S11a",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tprep1-checks.mjs both 'pnpm test packages/server/test/checklists packages/server/test/files packages/server/test/isolation/tables.test.ts'",
+          "timeout_s": 2700
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "docs/contracts",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
+        "autobuild/steps/tprep1-checks.mjs"
+      ]
+    },
+    {
+      "id": "TPREP1S11",
+      "title": "The report",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A job in slices, the right to export, and personal data that must go with the checklist at any moment, so opus at high.",
+      "depends_on": [
+        "TPREP1S06",
+        "TPREP1S09",
+        "TPREP1S10",
+        "TPREP1S11a"
+      ],
+      "covers": [
+        "Q50.113",
+        "Q50.116",
+        "Q50.123"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tprep1-checks.mjs report TPREP1S11",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tprep1-checks.mjs both 'pnpm test packages/server/test/checklists packages/server/test/print packages/server-admin/test/restore/preparation-erasures.test.ts packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/jobs.test.ts packages/permissions/test/matrix/part-50.test.ts packages/server/test/assistant'",
+          "timeout_s": 2700
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "docs/contracts",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
+        "packages/server/src/print",
+        "packages/server/src/procedures/print.ts",
+        "packages/api-contract/src/contract/print.ts",
+        "packages/server/src/jobs/print-outputs-cleanup.ts",
+        "packages/server/test/print",
+        "autobuild/steps/tprep1-checks.mjs"
+      ]
+    },
+    {
+      "id": "TPREP1S08",
+      "title": "Uploading from the browser",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package, signatures, codes and tests written out and the assistant's tests protected, so sonnet at medium by the table of COORDINATION section 13, held by the opus review.",
+      "depends_on": [],
+      "covers": [
+        "Q50.112"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tprep1-checks.mjs report TPREP1S08",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tprep1-checks.mjs both 'pnpm test packages/runtime/test/files packages/runtime/test/assistant'",
+          "timeout_s": 2700
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "docs/contracts",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
+        "packages/runtime/test/assistant/files.test.ts",
+        "e2e/assistant-files.spec.ts",
+        "packages/server",
+        "autobuild/steps/tprep1-checks.mjs"
+      ]
+    },
+    {
+      "id": "TPREP1S12",
+      "title": "The browser's side of checklists: reading, and saving by itself",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Split from the filling-in screen because the save queue can be proven alone: broken lines and repeated commands across two packages, so opus at high.",
+      "depends_on": [
+        "TPREP1S06",
+        "TPREP1S08",
+        "TPREP1S09",
+        "TPREP1S11"
+      ],
+      "covers": [
+        "Q50.105",
+        "Q50.114"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tprep1-checks.mjs report TPREP1S12",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tprep1-checks.mjs both 'pnpm test packages/runtime/test/checklists packages/runtime/test/meetings packages/blocks/test/contract packages/runtime/test/data'",
+          "timeout_s": 2700
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "docs/contracts",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
+        "packages/server",
+        "autobuild/steps/tprep1-checks.mjs"
+      ]
+    },
+    {
+      "id": "TPREP1S12b",
+      "title": "Screen: filling in a checklist",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The hardest screen of the track, on a phone, with fifteen states, so opus at high.",
+      "depends_on": [
+        "TPREP1S12"
+      ],
+      "covers": [
+        "Q50.106",
+        "Q50.114",
+        "Q50.120",
+        "Q50.123"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tprep1-checks.mjs report TPREP1S12b 'NOT FROM BLOCKS:'",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tprep1-checks.mjs both 'pnpm test packages/blocks/test/checklists packages/runtime/test/render packages/i18n/test/i18n.test.ts tools/seed/gallery.test.ts' 'node tools/checks/e2e-gate.mjs'",
+          "timeout_s": 2700
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/checklists-fill.spec.ts e2e/a11y/checklists.spec.ts",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "docs/contracts",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
+        "autobuild/steps/tprep1-checks.mjs"
+      ]
+    },
+    {
+      "id": "TPREP1S13",
+      "title": "Screen: the checklists of a record",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A new general block and five panels that must leave no trace without the right, so opus at high.",
+      "depends_on": [
+        "TPREP1S12b"
+      ],
+      "covers": [
+        "Q50.108",
+        "Q50.114",
+        "Q50.116"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tprep1-checks.mjs report TPREP1S13",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tprep1-checks.mjs both 'pnpm test packages/blocks/test/checklists packages/blocks/test/panels.test.ts packages/blocks/test/standard.test.ts packages/blocks/test/module-panels.test.tsx packages/builder/test packages/config/test/templates'",
+          "timeout_s": 2700
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/a11y/checklists.spec.ts",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "docs/contracts",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
+        "templates/crm",
+        "packages/blocks/src/panels.ts",
+        "packages/blocks/src/blocks/module_panels",
+        "autobuild/steps/tprep1-checks.mjs"
+      ]
+    },
+    {
+      "id": "TPREP1S14",
+      "title": "Screen: settings, checklists",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "An editor with drag, preview and two editors at once, so opus at high.",
+      "depends_on": [
+        "TPREP1S03",
+        "TPREP1S12b",
+        "TPREP1S13"
+      ],
+      "covers": [
+        "Q50.114",
+        "Q50.115",
+        "Q50.119"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tprep1-checks.mjs report TPREP1S14 'NOT FROM BLOCKS:'",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tprep1-checks.mjs both 'pnpm test apps/client/test/settings-checklists.test.tsx apps/client/test/settings-parts.test.tsx packages/server/test/shell packages/server/test/settings-module packages/settings-registry packages/i18n/test/i18n.test.ts'",
+          "timeout_s": 2700
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/checklists-settings.spec.ts e2e/a11y/checklists.spec.ts e2e/signin.spec.ts",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "docs/contracts",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
+        "autobuild/steps/tprep1-checks.mjs"
+      ]
+    },
+    {
+      "id": "TPREP1S15",
+      "title": "Measuring, acceptance as tests, and the parts run together",
+      "milestone": "M4",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Measures that must find a planted fault, the seams between all building steps and the first whole browser run while faults can still be repaired, so opus at high.",
+      "depends_on": [
+        "TPREP1S01",
+        "TPREP1S02",
+        "TPREP1S03",
+        "TPREP1S04",
+        "TPREP1S07",
+        "TPREP1S07b",
+        "TPREP1S05",
+        "TPREP1S06",
+        "TPREP1S09",
+        "TPREP1S10",
+        "TPREP1S10b",
+        "TPREP1S11a",
+        "TPREP1S11",
+        "TPREP1S08",
+        "TPREP1S12",
+        "TPREP1S12b",
+        "TPREP1S13",
+        "TPREP1S14"
+      ],
+      "covers": [
+        "Q50.101",
+        "Q50.102",
+        "Q50.104",
+        "Q50.105",
+        "Q50.107",
+        "Q50.109",
+        "Q50.116",
+        "Q50.117",
+        "Q50.118",
+        "Q50.119",
+        "Q50.120"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tprep1-checks.mjs report TPREP1S15 'Plan changes needed:' 'K1 time:'",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tprep1-checks.mjs e2e-sum TPREP1S15",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tprep1-checks.mjs prune",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tprep1-checks.mjs both 'pnpm test tools/kpi/test/preparation.test.ts packages/server/test/checklists packages/server/test/isolation/tables.test.ts packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/jobs.test.ts packages/permissions/test/matrix/part-50.test.ts'",
+          "timeout_s": 2700
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/preparation.mjs --only KPREP1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/preparation.mjs --only KPREP11 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/preparation.mjs --plant all --gate",
+          "timeout_s": 1800
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "docs/contracts",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
+        "autobuild/steps/tprep1-checks.mjs"
+      ]
+    },
+    {
+      "id": "TPREP1S17",
+      "title": "Independent review of the track",
+      "milestone": "M5",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "The independent review the rules ask for on Fable, done on opus high by an agent that built nothing of the track and written to FABLE_OWED.md; its own review judges only the repairs. Before the documents and the acceptance, so that both describe the repaired code.",
+      "depends_on": [
+        "TPREP1S15"
+      ],
+      "covers": [
+        "Q50.104",
+        "Q50.105",
+        "Q50.107",
+        "Q50.109",
+        "Q50.111",
+        "Q50.121",
+        "Q50.124"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tprep1-checks.mjs report TPREP1S17 'Finding for the keeper:'",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tprep1-checks.mjs both 'pnpm test packages/server/test/checklists packages/server/test/files packages/server/test/privacy packages/server/test/jobs packages/server-admin/test/restore packages/db/test/checklists-tables.test.ts packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/jobs.test.ts packages/permissions/test/matrix/part-50.test.ts' 'node tools/checks/frozen.mjs'",
+          "timeout_s": 2700
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/preparation.mjs --only KPREP1 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "docs/contracts",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/db/test/contract",
+        "packages/blocks/test/contract",
+        "autobuild/steps/tprep1-checks.mjs"
+      ]
+    },
+    {
+      "id": "TPREP1S16",
+      "title": "The documents",
+      "milestone": "M5",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Documents from finished code, with every product path protected: sonnet at medium, held against the code by a review on opus at high.",
+      "depends_on": [
+        "TPREP1S17"
+      ],
+      "covers": [
+        "Q50.104",
+        "Q50.107",
+        "Q50.116",
+        "Q50.117",
+        "Q50.118",
+        "Q50.119",
+        "Q50.120"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tprep1-checks.mjs report TPREP1S16",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tprep1-checks.mjs both 'pnpm test packages/server/test/checklists/acceptance.test.ts' 'node tools/checks/owner-docs.mjs' 'node tools/checks/claude-md.mjs' 'node tools/checks/findings.mjs --report'",
+          "timeout_s": 2700
+        },
+        {
+          "cmd": "node autobuild/steps/tprep1-checks.mjs docs",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node autobuild/steps/tprep1-checks.mjs fable",
+          "timeout_s": 30
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "docs/contracts",
+        "packages",
+        "apps",
+        "e2e",
+        "templates",
+        "tools",
+        "docs/design",
+        "docs/plan",
+        "autobuild/steps/tprep1-checks.mjs"
+      ]
+    },
+    {
+      "id": "TPREP1S16b",
+      "title": "Acceptance run",
+      "milestone": "M5",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One command run to its end; the gate itself runs every suite once with every product file protected, so sonnet at medium and no review. The global verify stops at 1,000 s and a full run takes about 45 minutes here, so the gate reads the log and the report of the builder's full run instead.",
+      "depends_on": [
+        "TPREP1S16"
+      ],
+      "covers": [
+        "Q50.101",
+        "Q50.102",
+        "Q50.103",
+        "Q50.113"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tprep1-checks.mjs report TPREP1S16b 'Main:' 'Deploy:' 'Finding for the keeper:' 'For the chain session:' 'test:e2e: not run whole locally'",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tprep1-checks.mjs verified",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tprep1-checks.mjs fable && node autobuild/steps/tprep1-checks.mjs docs final && node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
+          "timeout_s": 240
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tprep1-checks.mjs prune",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tprep1-checks.mjs both 'pnpm kpi:k2 --gate'",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; K4_STEP=TPREP1S16b pnpm kpi:k4 --gate",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/preparation.mjs --only KPREP1 --gate --record --step TPREP1S16b",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/kpi/preparation.mjs --only KPREP11 --gate --record --step TPREP1S16b",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; K6_STEP=TPREP1S16b pnpm accept:run --only test:a11y,kpi:k6 --strict",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tprep1-checks.mjs e2e 1/3",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tprep1-checks.mjs e2e 2/3",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tprep1-checks.mjs e2e 3/3",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tprep1-checks.mjs e2e-sum",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tprep1-checks.mjs floor",
+          "timeout_s": 60
+        }
+      ],
+      "review": null,
+      "skip_verify": true,
+      "protect": [
+        "packages",
+        "apps",
+        "e2e",
+        "templates",
+        "tools/ads",
+        "tools/ai",
+        "tools/ai-eval",
+        "tools/api",
+        "tools/autobuild",
+        "tools/backup",
+        "tools/billing",
+        "tools/build",
+        "tools/bundle",
+        "tools/checks",
+        "tools/config",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "tools/contract-pending.json",
+        "tools/credits",
+        "tools/db",
+        "tools/deploy",
+        "tools/dev",
+        "tools/documents",
+        "tools/domains",
+        "tools/e2e",
+        "tools/e2e-gate-allow.json",
+        "tools/einvoice",
+        "tools/email",
+        "tools/files",
+        "tools/finder",
+        "tools/fx",
+        "tools/idp-mock",
+        "tools/isolation",
+        "tools/jobs",
+        "tools/kpi",
+        "tools/lifecycle",
+        "tools/money",
+        "tools/neon-mock",
+        "tools/perf",
+        "tools/posts",
+        "tools/print",
+        "tools/push",
+        "tools/records",
+        "tools/regions",
+        "tools/rehearse",
+        "tools/research",
+        "tools/script-sandbox",
+        "tools/search",
+        "tools/secrets",
+        "tools/seed",
+        "tools/settings",
+        "tools/signin",
+        "tools/staff",
+        "tools/standby",
+        "tools/stripe-mock",
+        "tools/tenant-restore",
+        "tools/test",
+        "tools/uptime",
+        "tools/verify-run.mjs",
+        "tools/verify.mjs",
+        "tools/accept/run.mjs",
+        "package.json",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "docs/design",
+        "docs/contracts",
+        "docs/ARCHITECTURE.md",
+        "docs/HOWTO.md",
+        "autobuild/steps/tprep1-checks.mjs"
+      ]
+    }
+  ]
+}
