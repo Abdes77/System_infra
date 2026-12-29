@@ -19,6 +19,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
 import { api, errorCode, issuesOf } from '../../api';
+import { OpenRefunds } from './refunds';
 
 /** How often the link of a running export is asked for, and for how long at most. */
 const EXPORT_POLL_MS = 2_000;
@@ -84,7 +85,15 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClose: boolean }) {
+export function OverviewTab({
+  tenant,
+  canClose,
+  canSeeRefunds = false,
+}: {
+  tenant: TenantDetail;
+  canClose: boolean;
+  canSeeRefunds?: boolean;
+}) {
   const { t, i18n } = useTranslation('admin');
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -285,6 +294,7 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
           ) : null}
         </div>
       ) : null}
+      {canSeeRefunds && tenant.status === 'closed' ? <OpenRefunds tenantId={tenant.id} /> : null}
     </div>
   );
 }

@@ -2,8 +2,9 @@
 // vendor's pages say, refuses what they do not name, and what it says a complete read gives is what
 // is in it. A fake kinder than the vendor would hide faults of the source.
 import type { JsonObject } from '@erp/config';
+import { closeConnections } from '@erp/db/testing';
 import type { RecordedRequest } from '@erp/egress/testing';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { isoTime } from '../../../src/intake/sources/index.ts';
 import {
   AIRTABLE,
@@ -22,6 +23,14 @@ import {
 } from './fakes/airtable.ts';
 import { sample, sampleFake } from './fakes/sample.ts';
 import { badRequest, type FakeWorld, kitClock, prepareKit, startSource } from './kit.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const { BOAT_YARD, PRIVATE, CLUBHOUSE, BOATS, VISITS, ODDITIES, MEMBERS, SALARIES } = AIRTABLE;
 const WHOAMI = '/v0/meta/whoami';

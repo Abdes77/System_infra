@@ -3,7 +3,13 @@
 // inside one `<page>` block, cut to 8,000 characters, with the known facts listed, and the answer
 // is read from the forced `record_facts` call. `generateText` is a spy (no network); the mock of
 // the adapter is scripted with `setMockFixtures`.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+  vi.resetModules();
+});
 
 vi.mock('ai', async (importOriginal) => {
   const real = await importOriginal<typeof import('ai')>();

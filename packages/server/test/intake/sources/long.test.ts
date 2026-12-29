@@ -1,8 +1,18 @@
 // A read of ordinary size with random stops, in small (long.ts): about 1,000 rows and 10 stops, by an
 // injected clock. The large one, also in real time, is long.slow.test.ts.
+import { closeConnections } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { prepareKit } from './kit.ts';
 import { longRead } from './long.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const SEED = 40_207;
 const seed = `seed ${SEED}`;

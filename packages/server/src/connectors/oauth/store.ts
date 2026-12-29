@@ -29,7 +29,14 @@ import { newId } from '@erp/db/id';
 import { CONNECTIONS_OAUTH_FAILED } from '../../notifications/kinds.ts';
 import { notifyAll } from '../../notifications/notify.ts';
 import { tenantAdmins } from '../../tenant-admins.ts';
-import { type ConnectorDef, getConnector } from '../registry.ts';
+import {
+  accountHosts,
+  type ConnectorDef,
+  ConnectorInputError,
+  getConnector,
+  hostOf,
+  hostsForm,
+} from '../registry.ts';
 import { openSecrets, SecretsUnavailableError, sealSecrets } from '../secret-box.ts';
 import {
   boxOwner,
@@ -38,7 +45,13 @@ import {
   type ConnectionRow,
   lockConnection,
 } from '../store.ts';
-import { MAX_SCOPES, MAX_TOKEN_BYTES, type OAuthTokens } from './flow.ts';
+import {
+  MAX_SCOPES,
+  MAX_TOKEN_BYTES,
+  type OAuthClient,
+  type OAuthTokens,
+  oauthClient,
+} from './flow.ts';
 
 const ACCESS = 'oauthAccessToken';
 const REFRESH = 'oauthRefreshToken';
@@ -57,6 +70,18 @@ export class OAuthLeaseLostError extends Error {
   constructor() {
     super('the refresh lease of the connection was lost');
     this.name = 'OAuthLeaseLostError';
+  }
+}
+
+/**
+ * The connection is no longer the one the request was built for: another connector stands under its
+ * id, or its account host is another one or none. Nothing was written. A class of its own, for the
+ * finish and the refresh answer it with different codes.
+ */
+export class OAuthHostChangedError extends Error {
+  constructor() {
+    super('the connection is not the one the sign-in was for');
+    this.name = 'OAuthHostChangedError';
   }
 }
 
@@ -191,6 +216,14 @@ export interface StoreTokensInput {
   kind: 'connect' | 'refresh';
   /** The refresh lease the caller holds; the row must still hold it. */
   leaseId?: string;
+  /** The connector the request was built with; the row must still have it. */
+  connector?: string;
+  /**
+   * The `api` host (`hostOf`) of the row the request was built from, not the sign-in host the token
+   * came from; the row must still have it, in its column and by its settings. Needed for a connector
+   * with account hosts.
+   */
+  apiHost?: string;
 }
 
 /**
@@ -198,15 +231,15 @@ export interface StoreTokensInput {
  * scopes, in one `commitChange`. A refresh answer without a refresh token keeps the old one; a
  * connect without one drops the old one (it belonged to an earlier sign-in). Clears the lease and
  * the last failure and pause. Throws `ConnectionNotFoundError`, `ConnectionInputError` (`oauth_off`),
- * `OAuthLeaseLostError` (nothing written) or `SecretsUnavailableError` (the box does not open or
- * cannot be sealed; nothing written).
+ * `OAuthLeaseLostError` or `OAuthHostChangedError` (nothing written) or `SecretsUnavailableError`
+ * (the box does not open or cannot be sealed; nothing written).
  */
 export async function storeTokens(
   db: TenantDb,
   actor: Actor,
   input: StoreTokensInput,
 ): Promise<{ expiresAt: Date | null }> {
-  const { connectionId, flow, tokens, kind, leaseId } = input;
+  const { connectionId, flow, tokens, kind, leaseId, connector, apiHost } = input;
   if (kind !== 'connect' && kind !== 'refresh') throw new TypeError('storeTokens: unknown kind');
   if (flow !== 'code' && flow !== 'client_credentials') {
     throw new TypeError('storeTokens: unknown flow');
@@ -227,6 +260,8 @@ export async function storeTokens(
       // 1. The connection row, then the OAuth row: one lock order everywhere.
       const row = await lockConnection(tx, id, 'update');
       if (row === null) throw new ConnectionNotFoundError();
+      // Before the flow: a connection made again under this id may have a connector of another one.
+      if (connector !== undefined && connector !== row.connector) throw new OAuthHostChangedError();
       if (flowOf(row) !== flow) throw new TypeError('storeTokens: not the flow of the connector');
       const [oauth] = await tx.query<{ refresh_lease_id: string | null }>(
         `select refresh_lease_id::text from tenant.integration_oauth
@@ -240,7 +275,9 @@ export async function storeTokens(
       if (leaseId !== undefined && oauth?.refresh_lease_id !== leaseId.toLowerCase()) {
         throw new OAuthLeaseLostError();
       }
-      // 3. The box as it is under the lock, opened and sealed again for the row's own owner.
+      // 3. The host the request was built for: a token of one account is never sealed for another.
+      checkApiHost(row, apiHost);
+      // 4. The box as it is under the lock, opened and sealed again for the row's own owner.
       const owner = boxOwner(row);
       const values: Record<string, string> =
         row.secretBox === null ? {} : openSecrets(row.tenantId, owner, row.secretBox);
@@ -302,6 +339,78 @@ export async function storeTokens(
 }
 
 /**
+ * Whether the stored host is the one the connector gives for the row's settings. Never for a host
+ * from `baseUrl`: such a connector has no OAuth.
+ */
+function storedHostFits(row: ConnectionRow, def: ConnectorDef): boolean {
+  if (hostsForm(def).form === 'fromSetting') return false;
+  try {
+    return hostOf(def, row.settings) === row.host;
+  } catch (error) {
+    // Settings that name no account host any more.
+    if (error instanceof ConnectorInputError) return false;
+    throw error;
+  }
+}
+
+/** What a request at the vendor was built for (`signInTarget`): connector and API host. */
+export interface BuiltFor {
+  connector: string;
+  apiHost?: string;
+}
+
+/**
+ * Under the lock of the writer of a refusal: the row is still the one the refused request was built
+ * for, else `OAuthHostChangedError` and nothing is written.
+ */
+async function checkRefused(
+  tx: TenantWriteTx,
+  id: string,
+  refusedBy: BuiltFor | undefined,
+): Promise<void> {
+  if (refusedBy === undefined) return;
+  const row = await lockConnection(tx, id, 'key share');
+  if (row === null || row.connector !== refusedBy.connector) throw new OAuthHostChangedError();
+  checkApiHost(row, refusedBy.apiHost);
+}
+
+/** Refuses a locked row whose host is not the one the caller's request was built from. */
+function checkApiHost(row: ConnectionRow, apiHost: string | undefined): void {
+  const def = getConnector(row.connector);
+  if (def === undefined) throw new OAuthHostChangedError();
+  if (apiHost === undefined) {
+    if (hostsForm(def).form !== 'account') return;
+    throw new TypeError(`storeTokens: ${def.key} needs the API host the request was built from`);
+  }
+  if (apiHost !== row.host || !storedHostFits(row, def)) throw new OAuthHostChangedError();
+}
+
+/**
+ * What a sign-in or a refresh of this row is for: its connector, and for account hosts its two
+ * hosts. The start seals it into the state, the finish compares it, and `storeTokens`,
+ * `markRefreshFailed` and `pauseRefresh` take it from the finish and the refresh. Throws `OAuthHostChangedError` when
+ * the row's `host` column is not the host its settings give, or they give none.
+ */
+export function signInTarget(
+  row: ConnectionRow,
+  def: ConnectorDef,
+): { connector: string } | { connector: string; apiHost: string; oauthHost: string } {
+  if (hostsForm(def).form !== 'account') return { connector: def.key };
+  if (!storedHostFits(row, def)) throw new OAuthHostChangedError();
+  const { api, oauth } = accountHosts(def, row.settings);
+  return { connector: def.key, apiHost: api, oauthHost: oauth };
+}
+
+/** The values in a connection's box; the checks are those `openTokens` and `clientOf` name. */
+function openBox(row: ConnectionRow, def: ConnectorDef): Record<string, string> {
+  if (row.secretBox === null) return {};
+  if (def.key !== row.connector || !storedHostFits(row, def)) {
+    throw new SecretsUnavailableError('the secrets of this connection cannot be opened');
+  }
+  return openSecrets(row.tenantId, boxOwner(row), row.secretBox);
+}
+
+/**
  * The tokens in a connection's box, for the refresh and revoke code of this folder only (not
  * exported from `connectors/index.ts`). The box opens only for the row's own owner, and only when
  * the stored host is the connector's (as `callConnector` builds the owner); a box that does not
@@ -311,15 +420,23 @@ export function openTokens(
   row: ConnectionRow,
   def: ConnectorDef,
 ): { accessToken?: string; refreshToken?: string } {
-  if (row.secretBox === null) return {};
-  if (def.key !== row.connector || !('fixed' in def.hosts) || def.hosts.fixed[0] !== row.host) {
-    throw new SecretsUnavailableError('the secrets of this connection cannot be opened');
-  }
-  const opened = openSecrets(row.tenantId, boxOwner(row), row.secretBox);
+  const opened = openBox(row, def);
   return {
     ...(Object.hasOwn(opened, ACCESS) ? { accessToken: opened[ACCESS] as string } : {}),
     ...(Object.hasOwn(opened, REFRESH) ? { refreshToken: opened[REFRESH] as string } : {}),
   };
+}
+
+/**
+ * The client a connection signs in with, for the refresh and revoke code of this folder only:
+ * its own one, opened from its box under the checks of `openTokens` (`SecretsUnavailableError` for a
+ * box that does not open), or the platform's. Null when either value is missing or blank, which is
+ * `oauth_not_configured`.
+ */
+export function clientOf(row: ConnectionRow, def: ConnectorDef): OAuthClient | null {
+  if (def.oauth?.client !== 'connection') return oauthClient(def);
+  const { clientId: id = '', clientSecret: secret = '' } = openBox(row, def);
+  return id.trim() === '' || secret.trim() === '' ? null : { id, secret };
 }
 
 /**
@@ -440,6 +557,12 @@ async function lockLeased(tx: TenantWriteTx, id: string, leaseId: string): Promi
  * only. They are read before the change, and only when the state read first shows a turn (the
  * state read inside the change decides). A refusal found by a workflow's call and one found by
  * the schedule `connections.oauth.refresh` notify alike.
+ *
+ * `vendorCode` is the vendor's own code where `code` is one of ours (`oauth_refresh_refused`).
+ *
+ * `refusedBy` is what the refused request was built for (`signInTarget`). A row that names another
+ * connector or account host by now, changed by something other than `updateConnection` (which ends the
+ * lease), is not the one that was refused: `OAuthHostChangedError`, nothing written, nobody told.
  */
 export async function markRefreshFailed(
   db: TenantDb,
@@ -448,6 +571,7 @@ export async function markRefreshFailed(
   code: string,
   leaseId: string,
   vendorCode: string | null = null,
+  refusedBy?: BuiltFor,
 ): Promise<{ turned: boolean }> {
   if (!CODE.test(code) || (vendorCode !== null && !CODE.test(vendorCode))) {
     throw new TypeError('markRefreshFailed: the code is not [a-z0-9_]{1,60}');
@@ -468,6 +592,7 @@ export async function markRefreshFailed(
     validate: async () => {},
     apply: async (tx) => {
       const before = await lockLeased(tx, id, leaseId);
+      await checkRefused(tx, id, refusedBy);
       // A client-credentials connection is tried again 15 minutes after its last refusal
       // (`refresh.ts`), so each refusal sets the time again; a code-flow one keeps its first.
       await tx.query(
@@ -508,11 +633,12 @@ export const REFRESH_PAUSE_SECONDS = { first: 60, most: 1800 } as const;
 
 /**
  * Records that the vendor refused a refresh for a reason that is ours (the platform's client
- * secret, say) or that nobody listed, with the vendor's code: the connection stays as it is, nobody is told to sign in again,
- * and the vendor is not asked before a pause that doubles with every refusal in a row, to half an
+ * secret, say) or that nobody listed, with the vendor's code: the connection stays as it is, nobody
+ * is told to sign in again, and the vendor is not asked before a pause that doubles with every refusal in a row, to half an
  * hour at most. `anew`: the refusals before were of another kind, so the count and the time of the
  * first start again. A mark an earlier version set for such a refusal goes. Clears the lease; only the
- * lease holder writes, else `OAuthLeaseLostError`.
+ * lease holder writes, else `OAuthLeaseLostError`. `refusedBy` as for `markRefreshFailed`: a pause
+ * would keep a row the vendor never refused from its next refresh, and take a mark off it.
  */
 export async function pauseRefresh(
   db: TenantDb,
@@ -521,6 +647,7 @@ export async function pauseRefresh(
   code: string,
   leaseId: string,
   anew = false,
+  refusedBy?: BuiltFor,
 ): Promise<void> {
   if (typeof code !== 'string' || !CODE.test(code)) {
     throw new TypeError('pauseRefresh: the code is not [a-z0-9_]{1,60}');
@@ -536,6 +663,7 @@ export async function pauseRefresh(
     validate: async () => {},
     apply: async (tx) => {
       await lockLeased(tx, id, leaseId);
+      await checkRefused(tx, id, refusedBy);
       const [row] = await tx.query<{ tries: number }>(
         `update tenant.integration_oauth
             set refresh_retry_at = now() + make_interval(
@@ -577,13 +705,14 @@ export const passesByItself = (code: string): boolean => PASSES.test(code);
  * `passed` (a failure of `passesByItself`) the row counts how many in a row there were and says when
  * the vendor may be asked again (`REFRESH_WAIT_SECONDS`). The count and the time of refusals
  * (`pauseRefresh`) and a mark stay as they are: a vendor that is away says nothing of them.
+ * `refusedBy` as for `pauseRefresh`: a wait would keep a row the vendor was never asked for waiting.
  */
 export async function releaseRefreshLease(
   db: TenantDb,
   actor: Actor,
   connectionId: string,
   leaseId: string,
-  passed?: { code: string; retryAfterSeconds?: number },
+  passed?: { code: string; retryAfterSeconds?: number; refusedBy?: BuiltFor },
 ): Promise<boolean> {
   if (!isId(leaseId)) throw new TypeError('releaseRefreshLease: not a lease id');
   if (passed !== undefined && !passesByItself(passed.code)) {
@@ -599,6 +728,7 @@ export async function releaseRefreshLease(
     validate: async () => {},
     apply: async (tx) => {
       const row = await lockLeased(tx, id, leaseId);
+      if (passed !== undefined) await checkRefused(tx, id, passed.refusedBy);
       await tx.query(
         `update tenant.integration_oauth
             set refresh_lease_id = null, refresh_lease_until = null

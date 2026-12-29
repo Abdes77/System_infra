@@ -3,7 +3,7 @@
 // status of a document. The registry against the real tables is triggers.test.ts.
 import { getTenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant } from '@erp/db/testing';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { insertSql, inTenant } from '../../../db/test/contract/support.ts';
 import {
@@ -31,6 +31,13 @@ import {
 import { withDefaults } from '../../src/model/typed-tables.ts';
 import { sampleSchema } from '../../src/testing.ts';
 import { fieldOf, INVOICE_IDS, invoiceSchema, typeByKey, withServicePlace } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const issuesOf = (schema: SchemaView) => schemaIssues(schema).map((i) => `${i.path} ${i.code}`);
 /** The issues of the invoice schema after `change`. */

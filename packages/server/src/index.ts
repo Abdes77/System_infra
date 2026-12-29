@@ -132,6 +132,7 @@ export {
   type ProvisionRefusal,
   provision,
 } from './provision.ts';
+export { regionsOffered } from './regions/offered.ts';
 export { reusedFieldIssues } from './reused-fields.ts';
 export {
   CRON_BUDGET_MS,

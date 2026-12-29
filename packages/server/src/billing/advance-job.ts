@@ -1,5 +1,5 @@
 // The billing sweep `billing-advance` (docs/design/part-06.md 4.3 "Background", Q6.38 closing
-// part, Q6.43, Q6.44): one entry of the cron list for the whole installation, never per tenant.
+// part, Q6.43, Q6.44): one entry of the cron list for the whole deployment, never per tenant.
 // The cron route calls `run(tenantId, budget)` for every job and tenant each minute, so, as
 // `fxFetchJob` (`../money/fx-fetch.ts`), `run` ignores `tenantId` and returns at once when
 //   1. another run of this process holds the memory (a claim younger than ten minutes);
@@ -7,14 +7,16 @@
 //      ago (no database call until then);
 //   3. `budget.remainingMs()` is below `BILLING_ADVANCE_MIN_BUDGET_MS`;
 //   4. the cursor `billing.advance` holds a start less than ten minutes away (one read; its
-//      answer is remembered).
+//      answer is remembered). Every region has a cursor of its own (`regionCursor`), so the run of
+//      one deployment does not silence the other's.
 // Otherwise it sets the cursor to its start before any work, so every process skips the next ten
 // minutes, then:
-//   * `billing_advance(200)` until it returns nothing: the stored state of every tenant follows
-//     the computed one, and a card-less trial whose read-only time is over is closed (only it:
+//   * `billing_advance(200)` until it returns nothing (platform rows only, so whichever region
+//     runs first does it for all): the stored state of every tenant follows the computed one, and a card-less trial whose read-only time is over is closed (only it:
 //     a failed payment never closes a tenant). `noteBillingChange()` once per changed tenant, so
 //     this process drops its cached tenant states at once;
-//   * `billing_notices_claim(200)` until it returns nothing (each due notice is claimed once,
+//   * `billing_notices_claim_region(appRegion(), 200)` until it returns nothing (only notices of
+//     tenants this deployment's region serves; each due notice is claimed once,
 //     again after an hour without `billing_notice_sent`, three times at most); for each claimed
 //     notice one `commitChange` on its tenant (action `billing.notice`, object the tenant, the
 //     system actor, the audit detail and the event payload `{ key, kind }`) whose event starts
@@ -32,12 +34,14 @@
 // The options take the clock, the platform functions and the memory: a test wraps the platform
 // so that only its own tenants' claims are handled, and gives each "process" a memory of its own.
 import {
+  appRegion,
   type BillingAdvance,
   type BillingNotice,
   commitChange,
   getTenantDb,
   type PlatformApi,
   platformApi,
+  regionCursor,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { ClientAuth } from '../auth/types.ts';
@@ -53,7 +57,7 @@ export const BILLING_ADVANCE_EVERY_MS = 10 * 60 * 1000;
 export const BILLING_ADVANCE_MIN_BUDGET_MS = 8_000;
 /** No new batch starts with less budget left. */
 export const BILLING_ADVANCE_STOP_BUDGET_MS = 3_000;
-/** The rows one call of `billing_advance` or `billing_notices_claim` takes. */
+/** The rows one call of `billing_advance` or `billing_notices_claim_region` takes. */
 export const BILLING_ADVANCE_BATCH = 200;
 /** The audit action, and the topic of the event, of a claimed notice. */
 export const BILLING_NOTICE_ACTION = 'billing.notice';
@@ -156,12 +160,13 @@ export async function runBillingAdvance(
   if (budget.remainingMs() < BILLING_ADVANCE_MIN_BUDGET_MS) return null;
   memory.claimedAt = start;
   try {
-    const cursor = Date.parse((await platform.job_cursor_get(BILLING_ADVANCE_CURSOR)) ?? '');
+    const cursorName = regionCursor(BILLING_ADVANCE_CURSOR);
+    const cursor = Date.parse((await platform.job_cursor_get(cursorName)) ?? '');
     if (Number.isFinite(cursor) && recent(cursor, start)) {
       memory.lastRunAt = cursor;
       return null;
     }
-    await platform.job_cursor_set(BILLING_ADVANCE_CURSOR, new Date(start).toISOString());
+    await platform.job_cursor_set(cursorName, new Date(start).toISOString());
     memory.lastRunAt = start;
 
     const result: BillingAdvanceResult = { advanced: [], claimed: [], handled: 0, failed: 0 };
@@ -174,7 +179,10 @@ export async function runBillingAdvance(
       if (low()) return result;
     }
     while (!low()) {
-      const claimed = await platform.billing_notices_claim(BILLING_ADVANCE_BATCH);
+      const claimed = await platform.billing_notices_claim_region(
+        appRegion(),
+        BILLING_ADVANCE_BATCH,
+      );
       if (claimed.length === 0) break;
       result.claimed.push(...claimed);
       for (const notice of claimed) {
@@ -193,10 +201,11 @@ export async function runBillingAdvance(
   }
 }
 
-/** The cron entry of the sweep; `tenantId` is ignored (the sweep is the installation's). */
+/** The cron entry of the sweep; `tenantId` is ignored (the sweep is the deployment's). */
 export function billingAdvanceJob(opts: BillingAdvanceOptions = {}): CronJob {
   return {
     name: BILLING_ADVANCE_JOB,
+    perDeployment: true,
     async run(_tenantId, budget) {
       await runBillingAdvance(budget, opts);
     },

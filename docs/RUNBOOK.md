@@ -135,6 +135,13 @@ not exists` (such as `0952_imports_schedule_idx.sql`) by itself: it drops an inv
 and builds it again, and it fails, instead of recording the file, when it cannot
 (`packages/db/src/migrate.ts`).
 
+`3112_tenants_region_idx.sql` of track TS7B builds the index `tenants_region_status_idx` on
+`platform.tenants` the same way. After a cut connection or a lock timeout every later
+`pnpm db:migrate` fails on that name. Recover with the same two commands:
+`drop index concurrently platform.tenants_region_status_idx;`, then `pnpm db:migrate` again. Until
+it exists the sweep of a region's tenants (`platform_api.sweep_region_tenants`) still works, only
+slower.
+
 Migration `0931_webhook_deliveries_due.sql` of track T09E (the index `webhook_deliveries_due_idx` on
 `tenant.webhook_deliveries`) is written that way too: after a failure run `pnpm db:migrate` again. Until
 the index exists webhooks are sent as usual; only the daily job `webhooks.cleanup` is slower.
@@ -421,6 +428,8 @@ It is safe to run again: a job that already did an event does not do it twice.
    itself, because a long backlog is written in one change per workspace.
 4. The pointers are picked up by a worker, or by the scheduled call within a minute. Confirm:
    Operations shows the waiting pointers go down to 0.
+
+With more than one region (track TS7B): run `pnpm jobs:rebuild` once per region, with that project's variables (in a regional one `APP_REGION`, `PLATFORM_DATABASE_URL` and `DATABASE_SECRET_KEYS`). It ends with `jobs:rebuild ok region=<id> (client): <n> tenant(s), <n> pointer(s)`; `--staff` runs once for all regions (`region=all`), `--tenant <id>` prints `tenant=<id>`. North America is closed until track TS6B has landed, so today there is one region to run.
 
 ### Open rows of staff jobs
 
@@ -3472,6 +3481,8 @@ If any plan or tenant has had `ai.overage`: the standby knows what was reported 
 2. Delete the state file. Never resume from it later.
 3. `pnpm standby:init --rebuild`.
 
+**With a region beside the EU (track TS7B).** Once a database is in the registry, the operator's shell also holds `DATABASE_SECRET_KEYS`. The target `client-na` is switched only when `VERCEL_CLIENT_NA_PROJECT_ID` is in the shell, and then needs `SWITCH_CLIENT_NA_PLATFORM_DATABASE_URL` (the pooled address of `erp_client` at the standby's platform database) and, for `jobs:rebuild` and `feed:reset` of `na`, `DATABASE_SECRET_KEYS`; its functions stay in `iad1`. `jobs:rebuild` runs once per region; the report's last lines name a target left out (set its new values and redeploy it by hand) and, when `jobs:rebuild` of `na` failed, the command to run by hand. `jobs:rebuild --staff` goes on past a database another region serves that does not answer: the switch continues, and the report's last lines name it with the command to run again once that region answers; a failure of the EU's own databases still stops the stage. When the North American project fails in the stage `hosting`, the EU's `jobs:rebuild` and `feed:reset` wait too: empty `VERCEL_CLIENT_NA_PROJECT_ID` and run `--resume` at once. `pnpm standby:check` also fails when `na` is open or has tenants and `VERCEL_CLIENT_NA_PROJECT_ID` is missing, and when it has tenants and `DATABASE_SECRET_KEYS` is missing. North America is closed until track TS6B has landed.
+
 ## Switch back to the first region
 
 When the first region is well again. The old primary becomes the standby of the new one, then a planned switch goes back.
@@ -3819,6 +3830,75 @@ Other failures are not outages and are not retried: `invalid_address` (the custo
 
 After changing this section run `node tools/checks/runbook.mjs`; it must pass.
 
+## Open the North American region
+
+Closed. Not before track TS6B has landed: without it a release does not migrate a database only the registry knows. (Background jobs, staff jobs and the nightly copy reach such a database since track TS6C; they must be set to it, step 6.) Until then `pnpm regions:set --id na --open true` refuses on a hosted platform database.
+
+The command refuses while the list `OPENING_WAITS_FOR` in `tools/regions/set.mjs` names anything: `TS6B` (the track takes its name out when it lands) and the findings `TS7B-F2` (Meta's webhook knows one address per app, so a tenant in `na` would receive no messages), `TS7B-F3` (the hourly generated-migrations run reaches only the databases its environment names) and `TS7B-F4` (the staff server cannot delete or export a workspace of another region) of `autobuild/FINDINGS.md` (each goes out with its repair). The security review of the track also asks that a workspace name left on the North American project cannot block a new EU workspace (part of the repair of `TS7B-F4`). The command takes a platform URL whose host is `localhost`, `127.0.0.1` or `::1` for a local one: never run `--open true` through a tunnel or a proxy to the hosted database, where nothing refuses it. With a standby configured (`STANDBY_URLS`), track TS7C is needed too.
+
+Opened by the operator, on the owner's word, when the first North American customer signs (D9). In this order:
+
+1. **The database.** Create the shared database `na1` of region `na` at the database host, register it, migrate it and store its `client`, `admin` and `migrator` credentials.
+   - The commands come with track TS6B, which completes this step.
+   - Check: `pnpm db:databases list` shows `na1` with region `na`, state `active` and the three roles; `pnpm db:versions --gate` (comes with track TS6B) exits 0.
+   - Run the migrations (`pnpm db:migrate`, "Run migrations and online steps") before the region's first worker or first deployment of a release: a schedule claimed while a function is missing loses that turn.
+2. **The hosting project.** A second Vercel project from `apps/client`. The CI step "Deploy the North American client app" deploys it.
+3. **Its variables.**
+   - Its own: `APP_REGION=na`; `DISPATCH_TENANT_DATABASE_URL_NA1` until finding TS6C-L2-1 is repaired (then the database's sealed `dispatch` credential takes its place, which the queue reads since track TS6C with `DATABASE_SECRET_KEYS`); `HOSTING_PROJECT_ID` with this project's own id; its own files bucket (`FILES_S3_BUCKET`, `FILES_S3_REGION=us-east-1`, `FILES_S3_ACCESS_KEY_ID`, `FILES_S3_SECRET_ACCESS_KEY`); `FILES_SCAN=guardduty` once the bucket is scanned (empty: only the stand-in scanner runs); `EMAIL_REGION=us-east-1` with the email provider's keys, and `EMAIL_WEBHOOK_SECRET` of the webhook that sends this host its delivery events (step 4; unset, every event is refused); the AI key (`ANTHROPIC_API_KEY`); its own `CRON_SECRET`.
+   - Equal to the EU's: `PLATFORM_DATABASE_URL` (the EU platform database as `erp_client`); `DATABASE_SECRET_KEYS`, the same key ring as in the shell that stored the credentials of step 1 (with a ring of its own no credential opens and no workspace answers); `AUTH_SECRET`, `TENANT_SECRETS_KEYS`, `APP_DOMAIN`, `TENANT_DOMAIN`, the Stripe variables, `SIGNIN_METHODS` with `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`. Where a sign-in method is missing here, members who use it get a 403 at the redeem.
+   - As on the EU client project too: `APP_ENV=production`, `HOSTING_API_TOKEN`, `HOSTING_TEAM_ID` and `HOSTING_CNAME_TARGET`. Without the token a mock answers for the workspaces' own domains, so none is ever connected; with the token and without the target the project answers 503 `hosting-cname-missing`. Go through the EU project's list for the rest (`.env.example` says what each variable does).
+   - None: `TENANT_DATABASE_URL` (nor `CLIENT_TENANT_DATABASE_URL` or `DISPATCH_TENANT_DATABASE_URL`), and no dispatch URL of an EU database.
+   - Store `APP_REGION` and `HOSTING_PROJECT_ID` as readable variables, not sensitive ones: between `vercel pull` and `vercel build` the deploy runs `node tools/deploy/region-env.mjs --region na` and refuses the project unless `APP_REGION=na`, `HOSTING_PROJECT_ID` is its own id and none of the three database names above is there. The EU's step (`--region eu`) refuses only an `APP_REGION` that names another region.
+4. **The host `na.<APP_DOMAIN>`** on this project. Point the providers' webhooks for North American tenants at it, the email provider's delivery events too (else their bounces are not recorded). For tenant payments make a second webhook for connected accounts at Stripe, `https://na.<APP_DOMAIN>/api/hooks/payments`, with its own `STRIPE_CONNECT_WEBHOOK_SECRET` on this project: Stripe sends the events of every account to both addresses, and each deployment drops those of the other's tenants. Check, once step 5 has deployed the project: `https://na.<APP_DOMAIN>/api/health` answers `{"ok":true,"region":"na"}`.
+5. **GitHub and the switch-over.** Set the secret `VERCEL_CLIENT_NA_PROJECT_ID`; the next run of the CI job `deploy` deploys the project. Keep the same project id as `VERCEL_CLIENT_NA_PROJECT_ID`, and `SWITCH_CLIENT_NA_PLATFORM_DATABASE_URL`, with the other `SWITCH_` values of the switch-over; then `pnpm standby:check`. Check: the deploy log says `region-env: the production variables fit region na`.
+6. **The EU projects.** On the EU client project: `HOSTING_PROJECT_ID_NA` and `DATABASE_SECRET_KEYS`. On the admin project: both, and `HOSTING_API_TOKEN` and `HOSTING_TEAM_ID`, which it does not have today (staff create tenants there). On the admin project and the staff worker also `DISPATCH_TENANT_DATABASE_URL_NA1` (as in step 3: without it `staff` jobs of `na1` do not run), and the nightly copy with `BACKUP_DATABASES=registry` (`docs/HUMAN_TODO.md`, TS6C-1). The region's own client worker, or its cron route, runs the other jobs.
+7. **The database takes tenants.** `pnpm db:databases set --id na1 --accepts-new true`, then `pnpm db:databases list`: the row has `client`, `admin` and `migrator` (`regions:set` does not look at the credentials).
+8. **Open.** `pnpm regions:set --id na --open true` (as the migrator, with `MIGRATOR_PLATFORM_DATABASE_URL` or `PLATFORM_DATABASE_URL`). Check: `pnpm regions:set --list` shows `na` with `open=yes` and `accepting_databases=na1`.
+
+**Closing again.** `pnpm regions:set --id na --open false`. It stops new signups only: tenants there go on working, and a signup that chose the region while it was open still gets its workspace there; the command prints how many, and `--list` shows `waiting_signups=<n>`. Always close the region before its last accepting database is closed or drained (`pnpm db:databases set` does not warn yet), else those signups fail with `NO_DATABASE`.
+
+**What does not work there yet:** the customer portal (no North American portal project), and every request still reads the EU platform database until track TS7E (slower, and down when the EU is down).
+
+## A request reached the wrong region
+
+**The log line** `region.misrouted` (`console.warn`, at most once a minute per tenant or database and process, never with the hostname):
+
+- `{"tenantId","tenantRegion","appRegion"}`: a hostname of a tenant of another region reached this deployment. The visitor sees the 404 of an unknown host. Causes: the name is on the wrong hosting project, or `APP_REGION` of the project is wrong. Move the name to the project of the tenant's region, or correct the variable and deploy again.
+- `{"databaseId","databaseRegion","appRegion"}`: client code asked for a database of another region, most often through a provider's webhook at the wrong address. It answers 404 (Meta's: 200, that part dropped; the payments provider's: 200, and normal once both regions have an address there). Point the webhook at the deployment of the tenant's region.
+
+**`app-region-invalid`** (`/api/health`, 503 on every route): `APP_REGION` is set to something other than `eu` or `na`. Correct it on that project and deploy again. **`database-keys-missing`**: a regional deployment has no usable `DATABASE_SECRET_KEYS`.
+
+**A North American signup that stays `paid`** with `provision: resuming signup <id> failed` in the log: look at the hosting project first (`HOSTING_PROJECT_ID_NA`, `HOSTING_API_TOKEN` on the EU client and admin projects), then at the database. With `NO_DATABASE` no shared database of the region takes tenants (`pnpm regions:set --list`: `accepting_databases=-`): open one with `pnpm db:databases set`; `signup.status` then runs the provisioning again.
+
+**Other log lines of the regions:**
+
+| Line | Meaning | What to do |
+| --- | --- | --- |
+| `regions.hosting_missing {"region"}` | The region is open but this deployment cannot use its hosting project, so nobody can choose it. | Set `HOSTING_PROJECT_ID_<REGION>` and `HOSTING_API_TOKEN`. |
+| `regions.no_database {"region"}` | An open region has no shared, active, accepting database, or the registry could not be read; it is not offered. | Open a database, or close the region. |
+| `regions.host_unverified {"host"}` | The region's project holds the name; DNS or ownership is not verified. | Check the domain at the provider. |
+| `regions.credential_unopened {"id","role"}` | A sealed credential does not open; that database alone is left out. | Seal its credential again (`pnpm db:databases set-credential`). |
+| `regions.list_failed {"role","code","message"}` | The registry's list could not be read; only the databases known to be this deployment's own are served. | Check the platform database and `DATABASE_SECRET_KEYS`. |
+| `regions.unfit` | `APP_REGION` is unfit; no database is served. | As `app-region-invalid`. |
+| `region.sweep_fallback` | The platform migrations have not run; until they do, the EU deployment visits the tenants of every region. | `pnpm db:migrate`. |
+| `db.role_unchecked {"id","code","message"}` | A database did not answer the role check in 3 s; its role was not checked. The databases of the registry are checked side by side. | Check that database. |
+| `db.registry_skipped {"ids":["main"],"role":"client"}` | Normal in a regional deployment when the list is read without a region: it holds no credential of `main`. | Nothing. |
+
+A `DATABASE_SECRET_KEYS` that is well formed but not the ring the credentials were sealed with is not seen by `/api/health`, which answers 200: each database is left out with `regions.credential_unopened`, and requests fail with `SealError`, "the sealed value cannot be opened". A missing or malformed one is `database-keys-missing`.
+
+**Environment rules.** Register a database before the environment of a regional deployment names it (a dispatch URL whose id has no registry row is left out there without a line). An environment names no dispatch or tenant URL of another region. Take the variables of a retired database out of every project. Restart a regional worker after a database is added. A database registered in the wrong region cannot be corrected (`DATABASE_REGION_FIXED`, `DATABASE_ID_FIXED`): set its state to `retired` with `pnpm db:databases set` and add it under a new id.
+
+**Rows of a region nobody knows** (as the migrator on the platform database; both answer no row):
+
+```sql
+select id, region from platform.databases d
+ where not exists (select 1 from platform.regions r where r.id = d.region);
+select region, count(*) from platform.tenants t
+ where not exists (select 1 from platform.regions r where r.id = t.region) group by region;
+```
+
+**Known limits.** A staff tenant creation that fails twice in a row (storing the region and then removing the signup) leaves a `paid` signup with region `eu` that holds the name. One refused because the region closed in between leaves the owner's user. A custom domain whose request ran into the 10 s limit of the hosting provider can stay on the project, and the next request is a conflict.
+
 ## Stored totals: switching on, reading, repairing (track TS9B)
 
 Stored totals make `totals` of large record types faster. The feature is `totals.rollups`. It is off
@@ -4013,7 +4093,7 @@ The list of finished deletions outlives a restore: each deletion writes a copy o
 
 ## Automatic deletion of closed tenants, and how to hold it
 
-**It is off for every tenant, and it stays off for now.** A closed tenant is deleted by itself only when the feature `lifecycle.auto_delete` is on for it. **Do not switch it on for any tenant yet:** the check for posted documents is built (step S4 of chain-f-lifecycle-1), but first the tracks T15D and TWS9-F1 both have to be in `main`, and a tenant with rows in `tenant.payments` has to wait until the deletion waits for owed refunds (step 2 of TWS9-F1). The law makes a customer keep its invoices (`docs/REQUIREMENTS.md` section 9: at least 7 years). A tenant with at least one posted or reversed document in the app's own invoice tables is never deleted by itself (below, "Kept for its posted documents"). **That check does not see everything:** an invoice kept as an ordinary record of a type the customer made is not recognised and would be deleted with the tenant. So a person looks at each tenant before the feature is ever switched on for it.
+**It is off for every tenant, and it stays off for now.** A closed tenant is deleted by itself only when the feature `lifecycle.auto_delete` is on for it. **Do not switch it on for any tenant yet.** What the software needed for it is built: the check for posted documents (step S4 of chain-f-lifecycle-1), the documents a deletion keeps (T15D) and the wait for owed refunds, so a tenant with rows in `tenant.payments` needs no rule of its own any more (TWS9-F1). What is left is the owner's word and the look at each tenant that follows here. The law makes a customer keep its invoices (`docs/REQUIREMENTS.md` section 9: at least 7 years). A tenant with at least one posted or reversed document in the app's own invoice tables is never deleted by itself (below, "Kept for its posted documents"). **That check does not see everything:** an invoice kept as an ordinary record of a type the customer made is not recognised and would be deleted with the tenant. So a person looks at each tenant before the feature is ever switched on for it.
 
 **Until then staff delete by hand.** Nothing reminds you: look through the closed tenants regularly (`tenants.list` with `status: "closed"`) and delete those whose 30 days are over ("Delete one tenant"). Keep a tenant that holds such documents as records of a type of its own, or may hold them: they are deleted. The app's own posted invoices are kept in the ops store ("Delete a tenant", "Posted documents of a deleted tenant").
 
@@ -4045,7 +4125,7 @@ The list of finished deletions outlives a restore: each deletion writes a copy o
 
 A tenant whose database was already `read_only` before (an earlier deletion of it passed the line, or staff moved it) stays so when a posted document is found: only a closing of the deletion's own is undone. Its people then read `TENANT_MOVING` after a reopening; see "A deleted workspace put back" above for how it is opened, and why that is the owner's decision.
 
-**An automatic deletion that does not go on (the alert `deletion_stuck`).** When the tenant's own database gives no answer to the question, nothing is deleted. The hourly job writes `lifecycle: auto_deletion.create_failed` or `posted_documents.unreadable` to the log and tries again the next hour. When the database hangs or cannot be reached it also writes `posted_documents.database_failed` with the database's id and leaves the other tenants of that database for the next hour too; the error report names the database as well (`an automatic deletion could not be made (database ...)`). A deletion that is due and has not begun (phase `check`) waits and looks again after an hour; the email it sent stays good. When one was not made, or is not carried out, for more than a day, the alert `deletion_stuck` names the tenant; one whose email waits stands under `deletion_untold`. See in the log which of these lines names it, and why its database does not answer; without such a line look for `auto_deletion.skipped` (next paragraph) and whether the lifecycle tick runs. A deletion under way in a later phase is tried 5 times, then ends `failed` with `posted_unreadable` and the alert `lifecycle_failed`. When the failure comes only at the very last question, while the tenant's writes are being ended, the code is another one, mostly `PostgresError` (the alert says `other`). Do not delete the tenant by hand instead ("A failed deletion").
+**An automatic deletion that does not go on (the alert `deletion_stuck`).** When the tenant's own database gives no answer to the question, nothing is deleted. The hourly job writes `lifecycle: auto_deletion.create_failed` or `posted_documents.unreadable` to the log and tries again the next hour. When the database hangs or cannot be reached it also writes `posted_documents.database_failed` with the database's id and leaves the other tenants of that database for the next hour too; the error report names the database as well (`an automatic deletion could not be made (database ...)`). A deletion that is due and has not begun (phase `check`) waits and looks again after an hour; the email it sent stays good. When one was not made, or is not carried out, for more than a day, the alert `deletion_stuck` names the tenant; one that waits for refunds is not meant ("A deletion waits for refunds", alert `deletion_refunds`), unless its database gives no answer either; one whose email waits stands under `deletion_untold`. See in the log which of these lines names it, and why its database does not answer; without such a line look for `auto_deletion.skipped` (next paragraph) and whether the lifecycle tick runs. A deletion under way in a later phase is tried 5 times, then ends `failed` with `posted_unreadable` and the alert `lifecycle_failed`. When the failure comes only at the very last question, while the tenant's writes are being ended, the code is another one, mostly `PostgresError` (the alert says `other`). Do not delete the tenant by hand instead ("A failed deletion").
 
 **No bucket, or no mail provider.** Without `OPS_S3_BUCKET`, or without a key for the mail provider, no deletion is made and no email goes out, for any tenant. After a day `deletion_stuck` names each tenant that waits for it. While a tenant waits for it, the log says `lifecycle: auto_deletion.skipped no_store` or `no_mail` and an error report is made. Set what is missing; the next hour goes on by itself, each tenant with its email and 7 full days.
 
@@ -4780,7 +4860,21 @@ A key that Stripe does not know (mistyped, replaced or expired) raises **no** al
 
 **A tenant removed the platform at Stripe.** The account becomes `closed`; open payments end as `expired` a day later, at the next look. A refund is refused with `account_closed`; Stripe's dashboard is the way.
 
-**A workspace that took payments is closed or deleted.** From the closing on its jobs do not run and the event address ignores events about its payments: an open payment is not looked at, and a refund that is still `asked` is not sent. Before you close such a workspace, look for those refunds (`select payment_id, amount_minor, updated_at from tenant.payment_refunds where tenant_id = '<tenant>' and state = 'asked';`) and tell the tenant to give that money back in Stripe's dashboard; the account at Stripe is its own and stays. The deletion waits for no payment and no refund: the rows go with the tenant, the audit rows are kept with the audit log, posted invoices in the ops store. So a workspace with rows in `tenant.payments` is not deleted while it owes a refund, and `lifecycle.auto_delete` is given to none that has such rows before the deletion itself waits for owed refunds (step 2 of TWS9-F1), and to no workspace at all before T15D and TWS9-F1 are both in `main`. A workspace opened again: `payments.daily` runs again and queues the overdue looks and refunds; an open payment older than 15 days gets `payment_stuck` instead of a look (the table above says what to do). The events ignored while it was closed are **not** sent again, because Stripe got a 200 for each, also after a closing of an hour. The daily run then compares only payments of the last three days, payments refunded in the last 30 days and refunds under way. For anything older, read in Stripe's dashboard which events of the account were delivered while the workspace was closed, and send each one about a refund or a dispute again from there: nothing of it was stored, so it causes a look.
+**A workspace that took payments is closed or deleted.** Closed, it goes on settling: events about its payments are worked off, open payments are looked at, and a refund that was asked for is sent; the admins are told by mail. Nothing has to be done before a closing, and a workspace opened again carries on as if it had never been closed. No new payment begins and no refund can be asked for while it is closed; the tenant gives money back in Stripe's dashboard, and the events bring it here.
+
+**A deletion waits for refunds** (alert `deletion_refunds`, or `progress.waitingFor` is `refunds`). A deletion, automatic or of staff, does nothing while a refund of the workspace was asked for and nobody knows what became of it. It asks again every hour and goes on by itself; it never gives up, and after 30 days you are told. Nothing is lost by waiting.
+
+1. In the staff application open the workspace, Overview, "Show open refunds". You need the permission "End refunds of closed workspaces", which only `owner` has. Each look leaves a row in the workspace's own log.
+2. Without a code, or with `refund_stuck`: see that the worker runs and that Stripe answers; the refund is tried every hour, an old one once a day.
+3. With `account_closed` it can never be settled here: Stripe no longer lets us see the account. Ask the customer to look in their Stripe dashboard whether the money went back.
+4. "Cancel refund" ends one, with a reason, after a sign-in of at most 15 minutes. Stripe is asked first: a refund it has is recorded and not cancelled. When Stripe cannot be asked, the page says so; tick the box only after somebody looked in Stripe's dashboard. The same answer comes (`cannot_settle` in `fields`) when Stripe has the refund but an earlier deletion of the workspace had begun to remove its rows: then no job can record it any more. The money went back; tick the box to let the deletion go on, and write in the reason that Stripe made the refund. In such a workspace no job runs, the mail to its admins neither: tell the customer yourself, also when you cancel a refund that Stripe does not have. A cancelled refund sends no money any more: if the payer is still owed it, the customer pays them in another way.
+5. The deletion goes on at its next hourly look, at the earliest 15 minutes after a cancel.
+
+The staff application asks Stripe with `STRIPE_CONNECT_SECRET_KEY`: set it in the project `admin` too, or every cancel needs the box. A deletion that ends with `refundsUnsettled` in its result had to leave that many refunds unsettled, because an earlier deletion had already closed the database for good: look them up in Stripe by the audit log that was kept.
+
+**`refunds_unreadable`**: the workspace's database gave no answer about its refunds; nothing was removed, the next run asks again. **`kept_rows_changed`**: rows that have to be kept changed three times while the deletion wrote them; nothing was removed. Find out what still writes in the closed workspace, then delete it again.
+
+This ends when the deletion of the workspace begins to remove rows, and stays ended when that deletion fails there. The deletion waits for refunds that are still open (next paragraph), so nothing has to be looked up before it, and an automatic deletion may meet a workspace with payments. What still holds for the automatic deletion is "Kept for its posted documents".
 
 **`SITES_SIGNING_KEY` changed.** Addresses given out before go on working. Repeating an order made before the change answers `pay_key_missing` instead of its address. It matters for one hour, as long as the old address makes a page.
 

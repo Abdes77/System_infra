@@ -6,10 +6,10 @@ import type { BlockNode, ConfigObject, DraftOp, EffectiveConfig } from '@erp/con
 import { applyDraftOps, commitVersion, getDraft, publish } from '@erp/config/server';
 import type { TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { pollUntil, withConn } from '@erp/db/testing';
+import { closeConnections, pollUntil, withConn } from '@erp/db/testing';
 import { jobByName, registeredSchedules, subscribersOf } from '@erp/jobs';
 import { runJobsUntilIdle } from '@erp/jobs/testing';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TOTALS_UNUSED_DAYS } from '../../../records/src/rollup/index.ts';
 import {
   insertRollup,
@@ -43,6 +43,13 @@ import {
   tenantWith,
   totalsJobs,
 } from './totals-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const DAY_MS = 86_400_000;
 const en = (text: string) => ({ en: text });

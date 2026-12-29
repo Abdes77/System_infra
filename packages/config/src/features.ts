@@ -528,6 +528,11 @@ export const FEATURES = [
       'Read the tables out of a document (PDF, Word, email or text) with AI, to import them; off unless granted',
   },
   {
+    key: 'assistant.share',
+    description:
+      'Sharing a screen of blocks as a link that shows what the viewer may see, or as a PDF copy by e-mail; works only with assistant.screens; off unless granted',
+  },
+  {
     key: 'automations.trials',
     description:
       'New versions of an automation are tried on a share of the real cases of this workspace, and what became of its cases is counted; off unless granted',

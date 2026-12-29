@@ -84,6 +84,7 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'finder.changes.list',
   'finder.removals.list',
   'advertisingManagers.list',
+  'payments.refunds.open',
   'automations.list',
   'automations.tenantSwitches',
   'automations.get',

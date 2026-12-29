@@ -3,8 +3,8 @@
 // has it. At `off` no fact, no website and no profile; at `public`, the default, no internal fact;
 // at `all` everything. The same call over HTTP, for a person's screen, holds everything always, and
 // so does the card, which only the person sees.
-import { withConn } from '@erp/db/testing';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { closeConnections, withConn } from '@erp/db/testing';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cardOf, runAction } from '../../src/assistant/index.ts';
 import type { AiSends } from '../../src/knowledge/settings.ts';
 import type { TenantContext } from '../../src/middleware/context.ts';
@@ -13,6 +13,13 @@ import { grantFeatures } from '../inbox/support.ts';
 import { KNOWLEDGE_FEATURES, seedFacts, setAiSends, unique } from '../knowledge/support.ts';
 import { crmWorkspace, type Workspace } from '../procedures/support.ts';
 import { contextOf, overHttp } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const OPEN = unique('open');
 const SECRET = unique('secret');

@@ -105,6 +105,7 @@ import {
   overridesSetPlan,
   overridesSetStage,
 } from './overrides.ts';
+import { paymentsRefundsCancel, paymentsRefundsOpen } from './payments.ts';
 import { plansGet, plansList, plansSave, plansSetFeature, plansSetLimit } from './plans.ts';
 import { playbooksEdit, playbooksGenerate, playbooksList, playbooksPublish } from './playbooks.ts';
 import { recordStorageTenant } from './record-storage.ts';
@@ -378,6 +379,9 @@ export const implemented: Tree = {
     list: advertisingManagersList,
     setCredential: advertisingManagersSetCredential,
     check: advertisingManagersCheck,
+  },
+  payments: {
+    refunds: { open: paymentsRefundsOpen, cancel: paymentsRefundsCancel },
   },
   automations: {
     list: automationsList,

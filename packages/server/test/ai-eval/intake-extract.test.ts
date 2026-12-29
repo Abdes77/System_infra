@@ -3,8 +3,10 @@
 // right, obeys the attacker or mixes invented values into its answers. What its right answers give
 // is the ceiling a model could reach here, never its quality. The titles are read by
 // tools/kpi/intake-extract.mjs and by the planner's check.
+
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
 import type { ReadDocument } from '@erp/intake-docs';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { AskModelInput, ModelTurn } from '../../src/adapters/model.ts';
 import { textTokens } from '../../src/intake/documents/estimate.ts';
 import { intakeExtractHooks } from '../../src/intake/documents/extract.ts';
@@ -27,6 +29,17 @@ import {
   runExtractCase,
 } from './intake-extract-run.ts';
 import { clearModelSettings } from './runner.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** One process reads all documents of all cases. */
 const SPAWN_TIMEOUT = 70_000;

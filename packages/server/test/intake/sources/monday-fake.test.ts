@@ -3,9 +3,10 @@
 // exactly the members the texts ask for, and it is no kinder than autobuild/archive/TIMPVD/VENDOR_FACTS.md says
 // the vendor is. No request goes to the vendor.
 import type { Json, JsonObject } from '@erp/config';
+import { closeConnections } from '@erp/db/testing';
 import type { RecordedRequest } from '@erp/egress/testing';
 import { buildSchema, executeSync, parse, validate } from 'graphql';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { isoTime } from '../../../src/intake/sources/index.ts';
 import {
   answerMonday,
@@ -24,6 +25,14 @@ import {
   mondayWorld,
   ORDER_COUNT,
 } from './fakes/monday.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 // ---------- the schema, from the vendor's pages: only what is asked for ----------
 

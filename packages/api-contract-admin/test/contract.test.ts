@@ -18,7 +18,7 @@ const inputOf = (procedure: unknown): z.ZodType =>
 const jobFailuresInput = inputOf(adminContract.jobs.failures);
 
 describe('staff contract', () => {
-  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, recordTypeMoves, totalsRollups, reporting, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, assistantSwitch, lifecycle, rollouts, changeSets, experiments, finder, advertisingManagers and automations', () => {
+  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, recordTypeMoves, totalsRollups, reporting, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, assistantSwitch, lifecycle, rollouts, changeSets, experiments, finder, advertisingManagers, payments and automations', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
         'advertisingManagers',
@@ -40,6 +40,7 @@ describe('staff contract', () => {
         'lifecycle',
         'limits',
         'overrides',
+        'payments',
         'plans',
         'recordStorage',
         'recordTypeMoves',
@@ -223,16 +224,32 @@ describe('staff roles', () => {
   });
 
   it('advertising.read is held by owner and support, advertising.money by owner only', () => {
-    expect(STAFF_PERMISSIONS.slice(-3)).toEqual([
+    expect(STAFF_PERMISSIONS.slice(-4)).toEqual([
       'advertising.read',
       'advertising.manage',
       'advertising.money',
+      'payments.refunds',
     ]);
     expect(STAFF_ROLES.owner).toEqual(
       expect.arrayContaining(['advertising.read', 'advertising.money']),
     );
     expect(STAFF_ROLES.support).toContain('advertising.read');
     expect(STAFF_ROLES.support).not.toContain('advertising.money');
+  });
+});
+
+describe('the payments group', () => {
+  it('needs payments.refunds for both, held by owner only', () => {
+    const json = contractToJson(adminContract).procedures.filter((p) =>
+      p.path.startsWith('payments.'),
+    );
+    const meta = { feature: 'admin.core', permission: 'payments.refunds' };
+    expect(json.map((p) => [p.path, p.meta]).sort()).toEqual([
+      ['payments.refunds.cancel', meta],
+      ['payments.refunds.open', meta],
+    ]);
+    expect(STAFF_ROLES.owner).toContain('payments.refunds');
+    expect(STAFF_ROLES.support).not.toContain('payments.refunds');
   });
 });
 

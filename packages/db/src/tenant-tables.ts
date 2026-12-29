@@ -233,6 +233,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TAS8: a user's own assistant settings; a restore must never switch a user's "ask before
   // saving" off again.
   assistant_settings: { restore: 'keep' },
+  // TAS5: a share that was taken back, or a mail that was sent, must not come back with a restore.
+  shared_screens: { restore: 'keep' },
+  shared_screen_opens: { restore: 'keep' },
   // TSI1: what each version of an automation did, evidence that the totals of the platform are
   // computed from: a rewind would make a version look better or worse than it was.
   automation_units: { restore: 'keep' },
