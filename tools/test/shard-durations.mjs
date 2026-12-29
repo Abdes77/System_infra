@@ -6,8 +6,11 @@
 // (.tmp/verify/vitest.json). Give whole runs, best two of `main`, every shard of each: a file gets
 // the mean of its readings, and a file in none of them loses its entry. The logs of a run:
 //   gh api repos/<owner>/<repo>/actions/jobs/<job id>/logs
+// Nothing is written when they cover too few of the test files (`whyNotWhole`): a shard is missing.
 // When to refresh it: NOTE below, which the file carries too.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DURATIONS_FILE } from './shard-split.mjs';
@@ -56,6 +59,40 @@ export function meanSeconds(texts) {
   );
 }
 
+/** The part of the test files that need a duration of their own; the rest count as the median. */
+const COVERED = 0.8;
+
+/**
+ * Why `seconds` must not be written, or null: they cover less than 80 % of `listed`, the test
+ * files there are now (a shard is missing, or the logs are of another tree), or no file took any
+ * time (the times were not read). The split would be whole, but not balanced.
+ */
+export function whyNotWhole(seconds, listed) {
+  const files = [...new Set(listed)];
+  const covered = files.filter((path) => Object.hasOwn(seconds, path)).length;
+  if (covered === 0 || covered < files.length * COVERED) {
+    return `only ${covered} of the ${files.length} test files are in what was given, less than ${COVERED * 100} %; give every shard of a run`;
+  }
+  if (Object.values(seconds).every((s) => s === 0)) return 'every duration is 0';
+  return null;
+}
+
+/** The test files there are now, as Vitest lists them. */
+function testFiles() {
+  const dir = mkdtempSync(join(tmpdir(), 'shard-durations-'));
+  try {
+    const out = join(dir, 'files.json');
+    execFileSync(
+      process.execPath,
+      [join(root, 'node_modules/vitest/vitest.mjs'), 'list', '--filesOnly', `--json=${out}`],
+      { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] },
+    );
+    return JSON.parse(readFileSync(out, 'utf8')).map(({ file }) => relative(root, file));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const files = process.argv.slice(2);
   if (files.length === 0) {
@@ -64,8 +101,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
   const seconds = meanSeconds(files.map((f) => readFileSync(f, 'utf8')));
   const count = Object.keys(seconds).length;
-  if (count === 0) {
-    console.error('shard-durations: no test file in what was given; nothing written');
+  const why = whyNotWhole(seconds, testFiles());
+  if (why !== null) {
+    console.error(`shard-durations: ${why}; nothing written`);
     process.exit(1);
   }
   writeFileSync(

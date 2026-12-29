@@ -526,7 +526,7 @@ function resolveLocal(from: string, spec: string): string | null {
   const base = resolve(dirname(from), spec);
   const candidates = [base, `${base}.ts`, `${base}.tsx`, `${base}.mjs`, `${base}.js`];
   if (/\.js$/.test(base)) candidates.push(base.replace(/\.js$/, '.ts'));
-  candidates.push(join(base, 'index.ts'));
+  candidates.push(join(base, 'index.ts'), join(base, 'index.tsx'));
   for (const c of candidates) {
     if (existsSync(c) && statSync(c).isFile()) return c;
   }
@@ -666,9 +666,13 @@ function factsOf(abs: string): FileFacts {
       .filter(([, re]) => re.test(text))
       .map(([why]) => why);
   const imports: string[] = [];
+  const missing: number[] = [];
   for (const m of text.matchAll(IMPORT)) {
     const target = resolveLocal(abs, (m[1] ?? m[2] ?? m[3]) as string);
-    if (!target) continue;
+    if (!target) {
+      missing.push(m.index);
+      continue;
+    }
     const to = relOf(target);
     if (to.startsWith('..') || to.includes('node_modules/') || PRODUCT_CODE.test(to)) continue;
     imports.push(target);
@@ -682,6 +686,17 @@ function factsOf(abs: string): FileFacts {
     ...causesOf(text),
   };
   facts.set(abs, f);
+  // A relative import that leads nowhere yet is a helper somebody is about to write: the facts of
+  // this file would not change with it, so they are found again until it is there. One that stands
+  // in a string or a comment (the tests of the import checks) is no import.
+  const code = missing.length > 0 ? scanTopLevel(text)?.code : undefined;
+  if (missing.some((at) => code?.[at] !== ' ')) {
+    if (saved) {
+      delete stored[rel];
+      storedChanged = true;
+    }
+    return f;
+  }
   stored[rel] = {
     stamp,
     shared: f.shared,
@@ -697,6 +712,12 @@ function factsOf(abs: string): FileFacts {
   };
   storedChanged = true;
   return f;
+}
+
+/** Whether the next load takes what this file (relative to the root) shows from this one. */
+export function factsKept(file: string): boolean {
+  factsOf(join(root, file));
+  return Object.hasOwn(stored, file);
 }
 
 /** Writes the facts found in this load for the next one (a whole file at once; errors ignored). */
