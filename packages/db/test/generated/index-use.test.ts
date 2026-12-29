@@ -241,6 +241,10 @@ beforeAll(async () => {
     'migrator',
     db().target,
     async (c) => {
+      // The local server commits without waiting for its log, and a vacuum takes no row for visible to
+      // all whose commit is not in the log yet: a commit that waits, after the rows, brings theirs too.
+      await c.query('set synchronous_commit = on');
+      await c.query(`analyze tenant."${table}"`);
       await c.query(`vacuum (analyze) tenant."${table}"`);
       await c.query('vacuum (analyze) tenant.record_index_v2');
     },
