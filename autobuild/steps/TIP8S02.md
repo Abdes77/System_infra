@@ -4,14 +4,16 @@
 
 The platform database knows three kinds of layer: `platform.templates` has `kind`, `archived_at` and `offered_to`, `platform.template_versions` has `manifest` and `pack`, a trigger keeps them apart, and two functions read layers for the app. Every existing row is a `base`; nothing else changes.
 
+Needs of a later part of TIP1: none; what is held in this branch (TIP1S01 to S07, S15, S16) is enough.
+
 ## Read
 
 - `autobuild/RULES.md`; `autobuild/SPEC.md`: "Rules that hold for every step" and Q48.801
 - `docs/design/part-48.md` lines 182 to 190 (3.1)
-- `packages/db/migrations/platform/0090*.sql` and `0121*.sql` (the last definitions of `template_version` and `latest_template`: `security definer`, search path, grants), the migration that made the guard trigger of `template_versions` (grep `template_versions` in the folder)
-- `packages/db/src/platform-api.ts` around line 530, `packages/db/src/contract.ts` around 201 (`TemplateVersion`) and 364, `packages/db/src/schema/platform.ts` around 244
-- `packages/db/test/contract/{platform-api.test.ts,client-role.allow.json}`; `docs/contracts/tenancy.md` section 3 (the row of `template_version`); `packages/server/test/isolation-inputs/platform-api.ts` around 67; `packages/server/test/isolation/client-functions.test.ts` around 164 (`SURFACE`); `docs/THREAT_MODEL.md` (the rows of client functions)
-- `docs/HOWTO.md`, the migration part and "How to change a frozen contract"
+- `packages/db/migrations/platform/0090*.sql` and `0121*.sql` (the last definitions of `template_version` and `latest_template`: `security definer`, search path, grants), `0002_platform_tables.sql` (the guard trigger of `template_versions`), `0003_platform_api.sql`
+- `packages/db/src/platform-api.ts` around line 645 (`template_version`, `latest_template`), `packages/db/src/contract.ts` around 242 (`TemplateVersion`) and 448, `packages/db/src/schema/platform.ts` around 323
+- `packages/db/test/contract/{platform-api.test.ts,client-role.allow.json}`; `docs/contracts/tenancy.md` section 3 (the row of `template_version`); `packages/server/test/isolation-inputs/platform-api.ts` around 73; `packages/server/test/isolation/client-functions.test.ts` around 198 (`SURFACE`); `docs/THREAT_MODEL.md` (the rows of client functions)
+- `docs/HOWTO.md`, "Add a migration", "How to add a definer function" and "How to change a frozen contract"
 
 ## Owns
 
@@ -19,7 +21,7 @@ New `packages/db/migrations/platform/4800_template_layers.sql`; the wrapper, typ
 
 ## Do not change
 
-Everything under `protect` of this step in `autobuild/plan.json`; existing tests and checks; nothing in `templates/crm`.
+No file of TIP1 (the list in `autobuild/SPEC.md`, "What TIP1 owns"): a fault there is a finding for the chain session. Everything under `protect` of this step in `autobuild/plan.json`; existing tests and checks; nothing in `templates/crm`.
 
 ## Interfaces and rules
 
@@ -30,6 +32,7 @@ Everything under `protect` of this step in `autobuild/plan.json`; existing tests
 - Both `security definer`, `stable`, search path `pg_catalog, platform, pg_temp`, `revoke all … from public`, granted to exactly the roles that hold `template_version`. They are callable by the client's role, so they are platform data only: no tenant id goes in or comes out.
 - Wrappers `layer_versions(pins: Pin[]): Promise<LayerVersion[]>` in the order asked for (a missing one absent) and `latest_layer(key)`, with the admin role as `template_version` has it.
 - Order of the frozen changes: write the clause of section 3 first, then the test rows, then the code; `pnpm contract:record`, one record line per file.
+- The lists a new client function has to be on are named in "How to add a definer function" (`packages/db/test/client-role.extras.json`, `packages/db/test/security/definer-rules.ts` and others); extend each, loosen none. The two new files of the platform's migrations 4800 to 4809 are free in `main` today.
 
 ## Tests, by title
 
@@ -43,15 +46,16 @@ The titles are the text of the `it`, not of its `describe`; the counts are minim
 
 ## Working on this machine
 
-- `pg_ctlcluster 16 main start` first. Your checks: `node -e "for(const c of require('./autobuild/plan.json').steps.find(s=>s.id==='TIP8S02').checks)console.log(c.cmd||c)"`. Run them all before the full verify.
-- Last of all one full verify, in the background, since it takes 50 to 60 minutes: `mkdir -p .tmp && rm -f .tmp/tip8s02-verify.log && nohup sh -c 'pnpm verify; echo "TIP8S02 verify exit $?"' > .tmp/tip8s02-verify.log 2>&1 &`. Wait with `timeout 540 sh -c 'until tail -n 1 .tmp/tip8s02-verify.log | grep -q "^TIP8S02 verify exit "; do sleep 10; done'`, again and again (one command may take ten minutes at most).
-- **The machine is shared by the tests: while the full verify runs, start nothing that uses the processors and change no file.** Only after exit 0 write `Verify: exit 0` alone on a line and `Verify time: <s> s` into the report. A change after it needs a new one.
+- `pg_ctlcluster 16 main start` first. The gate's checks are printed by `node -e "for(const c of require('./autobuild/plan.json').steps.find(s=>s.id==='TIP8S02').checks)console.log(c.cmd||c)"`.
+- Before the whole verify: `node tools/db/ensure.mjs`, then `pnpm typecheck`, `pnpm lint` and `pnpm check` side by side (one command each, in the background, each with its log); after them, alone, this step's tests in one vitest run and its small checks, once. A vitest or KPI run never stands beside those three or beside another one: tests that measure time go red that way. Never drop a test to be faster. After the verify: the report. The checks that read the report or the log are the gate's, not yours.
+- Last of all one whole verify, started detached: `mkdir -p .tmp && rm -f .tmp/tip8s02-verify.log && nohup setsid sh -c 'pnpm verify; echo "TIP8S02 verify exit $?"' > .tmp/tip8s02-verify.log 2>&1 < /dev/null &`. It takes 40 to 55 minutes. Wait with **one** command run in the background (it may last longer than the ten minutes of a command in front; give it two hours) and do nothing until it ends: `until tail -n 1 .tmp/tip8s02-verify.log | grep -q "^TIP8S02 verify exit "; do sleep 15; done; tail -n 3 .tmp/tip8s02-verify.log`.
+- **While the whole verify runs, start nothing that uses the processors and change no file.** Only after exit 0 write `Verify: exit 0` alone on a line and `Verify time: <s> s` into the report. A change of any file outside `autobuild/` and `docs/` after it needs a new one: the gate compares the times.
 - When it fails: in your own work, repair it. Elsewhere, run that file alone; if it passes alone, one second full run at most, else the report ends with `STATUS: BLOCKED` and the reason. Never skip, retry in code, raise a limit or loosen a test or check. Stop only processes you started.
 - Under `autobuild/` write only `autobuild/reports/TIP8S02.md`, with a line `Rule 14:` (what was searched before a generic piece was written, or "nothing generic, no search") and findings for others as `TIP8-F02-<n>` under `For the chain session:`. No commit, no push, nothing online.
 - Decisions, and every choice no brief settles: `docs/DECISIONS.md`, end of `## Final build, track TIP8`, one line each, starting `- TIP8S02:`.
 - Neutral words only, in code, data, keys and tests of this product: no industry's word (car, boat, workshop …) outside `packages/industry-packs/{packs,fixtures}`. Keys that come from data are read with `Object.hasOwn` or a `Map`. `await fc.assert(...)`.
 - Where this brief and `docs/design/part-48.md` differ, this brief holds; name the difference in the report.
-- Reviewer: do **not** run the full `pnpm verify`, whatever your general instructions say; run this step's checks after a change and list each changed frozen file by its full path in the review report.
+- Reviewer: never run a whole `pnpm verify`, whatever `autobuild/RULES.md` (rule 4 for reviewers) says. After a change run this step's own tests, and `pnpm typecheck`, `pnpm lint`, `pnpm check` side by side; list each changed frozen file by its full path in the review report.
 
 ## Done when
 
