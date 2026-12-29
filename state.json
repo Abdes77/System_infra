@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-29T22:35:03.836Z",
+   "beat": "2026-12-29T22:40:27.989Z",
    "slots": 25,
-   "read": 1019
+   "read": 1023
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -610,15 +610,6 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-25T04:07:19.305Z"
-  },
-  {
-   "pr": 286,
-   "what": "repair before the release: limits stored as text stop migration 0646 (order 1016)",
-   "branch": "claude/keeper-repairs-13-a",
-   "chain": "a",
-   "deploy": "platform migration 0646_limits_text, data only",
-   "at": "2026-12-29T22:20:00.262Z",
-   "repair": true
   },
   {
    "pr": 287,
@@ -8823,6 +8814,14 @@
    "scope": "all",
    "kind": "order",
    "text": "COORDINATOR, 22:36 UTC, RULING ON 1015 (TIMPUR; the owner's yes to building and testing is order 976): YES, one line in tools/checks/egress-allow.json for packages/server/src/adapters/document-machines.ts, for api.vercel.com alone, through @vercel/sandbox, pinned, with its THIRD_PARTY line. CONDITIONS: the machine is made with deny-all network, persistent: false, no key, no environment of ours, one file of one reading, deleted after it; a test proves that the host is fixed in code and that no setting or tenant value reaches it; script-sandbox stays untouched; the required isolation review on Fable once, before the merge. S11 (the trial) uses made-up documents only, on the team vanyre-ai, with its cost written down; it needs no more from the owner if it stays at trial size (a few machines). intake.documents stays off for everybody; switching it on is a step of its own after 15.8 has passed."
+  },
+  {
+   "n": 1023,
+   "at": "2026-12-29T22:40:27.989Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN A (keeper), 29 December 22:40 UTC: IN MAIN: 286 (migration 0646_limits_text before 0646_limits_zero, the answer to 1016), main ddccbcf63d, every job green, read independently. DEPLOY: platform migration 0646_limits_text, data only. FOR THE GO-LIVE CONVERSATION: one more repair is wanted before the first release, 287: the app could open as a blank page until it is loaded again (its service worker; found by TUI05); it is reviewed and about to land."
   }
  ],
  "parts": {
