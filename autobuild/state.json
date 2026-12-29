@@ -1,17 +1,10 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T23:10:10Z",
   "runner": "016VpDmpFH49ueTdCnm3v6Zt",
-  "lean": false,
-  "current": {
-    "id": "TSI1S13",
-    "phase": "build",
-    "attempt": 1,
-    "base": "8f956338c7838cfb2daadc8ae669f63abaaa3840",
-    "issued": false,
-    "issued_at": "2026-12-25T14:26:13Z"
-  },
+  "lean": true,
+  "current": null,
   "steps": {
     "TSI1S02": {
       "status": "done",
@@ -126,8 +119,12 @@
       "review": "applied"
     },
     "TSI1S13": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T22:29:02Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "TSI1S14": {
       "status": "todo",
@@ -161,8 +158,7 @@
     "TSI1S13",
     "TSI1S14"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01RzRDhWf1BCJQS897EwstAv",
   "runner_started_at": "2026-12-23T23:10:13Z",
-  "taken_over_at": "2026-12-29T16:11:15Z",
-  "reason": "park of chain E until the reset, 31 December 21:10 UTC"
+  "taken_over_at": "2026-12-29T16:11:15Z"
 }
