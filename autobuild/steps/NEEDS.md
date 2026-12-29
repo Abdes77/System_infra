@@ -4,6 +4,12 @@ Read by the orchestrator before each step. State on 23 December 2026: T18P and T
 T14K (`origin/claude/final-build-t14k`, 491485be) and T12D (`origin/claude/final-build-t12d-a`, 49bf32549) are finished and closed on their
 branches, not in `main` and not merged here. T14N (9e3ecdf78) has one step built, T14F five; T15D (ba64dca9b) has its plan and **no step built**.
 
+**29 December 2026, `main` 4117a9995**: T14K, T12D, T14F, T14N and T15D are closed and archived in `main`; the merge of `main` into this branch brings every part named below. The briefs of the open steps follow that `main`.
+**T18LS16 left the plan**: `docs/design/part-60.md` D11 forbids its hook member, and by R-A its views and operations go to TUI15, because TBLK2 and TBLK3 are not in `main`. Order of the open steps after T18LS07b:
+**S08c** (new: the chart of a deleted tenant is kept; platform migration 1806), S09, S12b, S10, S08b, S11, S14, S15, S18, S23, S20, S21, S25, S26.
+**The full verify**: the builder starts `verify <id>` as its last act and ends. The orchestrator then runs `wait <id>` and writes `Verify: exit 0 in <n> s, run <id>` into the report before the gate. After a review that changed code it starts
+`verify <id> review` itself, waits, and writes the line into the review report. No builder or reviewer waits for a full run, and no reviewer starts one.
+
 | No. | Step | Builder | Class | Parts asked by `t18l-checks.mjs needs` | Names that must be in the branch |
 | --- | --- | --- | --- | --- | --- |
 | 1 | T18LS01 | opus, high | free | none of its own | - |
@@ -20,6 +26,7 @@ branches, not in `main` and not merged here. T14N (9e3ecdf78) has one step built
 | 11 | T18LS06 | opus, high | after T15D's numbers, T14F, T14N | T14F T14N documents.registry documents.store (its numbering rule moved to T18LS09 on 24 December) | field type `legalEntity`; `{FY}`, `raiseCounter`; registry; `takePostingNumber`, `at: 'post'` |
 | 12 | T18LS17 | sonnet, medium | after the steps before it | T12D | `TypeRule.actions` |
 | 13 | T18LS07b | opus, high | after the steps before it | T14K documents.system | pack seams; `insertSystemRows` |
+| 13a | T18LS08c | opus, high | after `main` is merged | closed.T15D | `RETAINED_ON_DELETION`, `keepDocuments` |
 | 14 | T18LS09 | opus, high | after the steps before it | T12D T14K T14N documents.system documents.numbers finance.periods | `allows`, packs, `{FY}`, system writes, `takePostingNumber`, `assertPeriodOpen` |
 | 15 | T18LS12b | opus, high | after the steps before it | T12D | the reader rule's policy members |
 | 16 | T18LS10 | opus, high | after the steps before it | documents.system documents.numbers finance.periods | as T18LS09 |
@@ -27,7 +34,7 @@ branches, not in `main` and not merged here. T14N (9e3ecdf78) has one step built
 | 18 | T18LS11 | opus, high | after the steps before it | none of its own | - |
 | 19 | T18LS14 | opus, high | after the steps before it | none of its own | - |
 | 20 | T18LS15 | opus, high | after the steps before it | none of its own | - |
-| 21 | T18LS16 | opus, high | after the steps before it | none of its own | - |
+| 21 | T18LS16 | - | left the plan on 29 December (TUI15) | - | - |
 | 22 | T18LS18 | sonnet, medium | after the steps before it | none of its own | - |
 | 23 | T18LS23 | sonnet, medium | after the steps before it | none of its own | - |
 | 24 | T18LS20 | opus, high | after the closed T15D, T14N, T14F | closed.T15D closed.T14N closed.T14F | - |
@@ -91,7 +98,7 @@ T18LS04b publishes no record type and may stand before it (23 December).
 
 **To swap two steps** (a need arrives later than another): with `current` null and the run paused, move the step in the `steps` list of `autobuild/plan.json`. No step may stand before one it
 names in `depends_on`. Then `node autobuild/ab.mjs validate`, `node autobuild/ab.mjs replan`, `resume`. `replan` refuses while a step is in progress and leaves a paused run paused.
-Free to swap: T18LS13 with S12a; S03 with S04 or S04b; S12b with S09, S10 and S08b (after S07b); S11, S14 and S08b among each other; S16, S18, S23 and S15.
+Free to swap: T18LS13 with S12a; S03 with S04 or S04b; S12b with S09, S10 and S08b (after S07b); S11, S14 and S08b among each other; S18, S23 and S15.
 
 **Conflicts in a merge** (as T15D's plan has it): `autobuild/plan.json`, `state.json`, `SPEC.md`, `PLAN_REVIEW.md`: ours. The other track's `autobuild/archive/**`, steps and reports: theirs, except `NEEDS.md`: ours.
 `docs/DECISIONS.md`, `autobuild/FABLE_OWED.md`, `FINDINGS.md`, `docs/KPI_LOG.md`, `docs/ARCHITECTURE.md`, `docs/BUILD_REPORT.md`: both sides. `autobuild/kpi.json`, `docs/acceptance/*`: theirs. `tools/contract-frozen.json`: either
@@ -112,7 +119,7 @@ the machine (`/tmp/t18l-test-database.lock`), so a second user is refused at onc
 Names follow the merged code, behaviour follows the design.
 
 1. **Split and merged**: S07 into S07a (pure, with the vocabulary proof of S08) and S07b (writes); S08's saves are S08b; S12 into S12a (reader rule) and S12b (figures). New: S04a, S04b. S19 is part of S23, K4 (S22) of S02's gate,
-   K6 (S24) of S16's. **T18LS02 is not split**: an applied migration may not be edited (`MigrationChangedError`), the track is fixed at 1800 to 1803, and nothing could post on unguarded tables.
+   K6 (S24) of S25's. **T18LS02 is not split**: an applied migration may not be edited (`MigrationChangedError`), the track was fixed at 1800 to 1803 (1804 came with T18LS03, 1805 with the merge of `main`, platform 1806 with T18LS08c; a further one is 1807), and nothing could post on unguarded tables.
 2. `requirePack(ctx, entityId, area)` takes the entity's **id**, reads on a connection of its own (so before `commitChange`, never inside), and for `accounting` also asks for the installed part
    `chart` once T18LS07b registered it. Refusals: `no_country_pack`, `entity_country_missing`, `not_in_pack`, `pack_not_applied`. Appliers read types with `publishedSchemaIn(tx)`.
 3. `ledger_account_guard` is created in **1802**, not 1800: it reads `rt_ledger_line`. The cross-pack refusal (`LEDGER_ACCOUNT_PACK`) is in 1802 from the start for the same reason.
@@ -125,7 +132,7 @@ Names follow the merged code, behaviour follows the design.
 8. `pack_id` allows `^[a-z]{2}(-[a-z0-9]{1,8})?$` (spec Q18.36; the design's re-cut and T14K's table say two letters only, which fits inside it).
 9. **Account `number` has no `unique: true`** in the template: that rule counts over the whole type and would refuse one number in two packs. The index of 1800 decides; the store answers `not_unique` instead of today's `id_taken`.
 10. `report_line` as a choice needs option ids with dots, refused today: T18LS04a widens the rule in its four copies (records.md section 3.2), the counter's scope included.
-11. An account's field `pack` is a system field, so the store drops it. T18LS08b adds a general store member (`systemValues`) and `legalEntityId` to `records.create` (records.md section 6.8). The path of `pack_required` is `legalEntityId`.
+11. An account's field `pack` is a system field, so the store drops it. T18LS08b adds a general store member (`systemValues`) and `legalEntityId` to `records.create` (records.md sections 6.1 and 6.8). The path of `pack_required` is `legalEntityId`.
 12. Error paths are field ids, as everywhere in the store, where the design writes `number`.
 13. Accounts are installed with `insertSystemRows` in one change, not through the caller's store (each store create opens its own change); the right to create accounts is checked first. So
    `packages/server/src/ledger/accounts.ts` is a **fourth system importer**, and all four are recorded once, in T18LS07b instead of T18LS09.
@@ -144,5 +151,5 @@ Names follow the merged code, behaviour follows the design.
 24. The keys of both vocabularies are equal, the kinds of `bs.vat.output` are not (ledger `liability`; pack list `asset`, `liability`): the proof compares keys, and kinds as "allowed by the pack list" (also T14CS02's decision).
 25. Every review runs on Opus at high; the Fable ones are in `autobuild/FABLE_OWED.md`.
 
-Screens: every "Screens for later" row of the spec is in `autobuild/UI_DEFERRED.md` already. Owner questions: none; which plans get `ledger.core` is a line for
+Screens: every "Screens for later" row of the spec is in `autobuild/UI_DEFERRED.md` already; no step adds a row (`docs/design/part-60.md` gives them to TUI15). Owner questions: none; which plans get `ledger.core` is a line for
 `docs/HUMAN_TODO.md` (T18LS26), and until then no plan has it.
