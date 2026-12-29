@@ -1,0 +1,105 @@
+{
+  "id": "ads.text.movers-long-distance",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "goal": "leads",
+    "business": {
+      "name": "Two Ferns Moving",
+      "what": "Local and long distance moves, packing, piano moving, storage. Not a broker: our own trucks, our own people.",
+      "where": "Columbus, Ohio",
+      "tone": null
+    },
+    "offer": "Book midweek and save $100",
+    "audience": "Families and offices moving within 500 miles",
+    "keywords": [
+      "movers columbus ohio",
+      "long distance movers",
+      "piano movers",
+      "moving company reviews",
+      "Bigfoot Haulers",
+      "moving and storage",
+      "cheap movers"
+    ],
+    "facts": {
+      "proven": [
+        "Our own trucks, never a broker",
+        "USDOT licensed",
+        "Flat price in writing before the move",
+        "First 30 days of storage free"
+      ],
+      "brands": ["Two Ferns"],
+      "otherBrands": ["Bigfoot Haulers"]
+    },
+    "earlier": [
+      {
+        "text": {
+          "headlines": ["Movers in Columbus", "Local and Long Distance", "Packing and Storage"],
+          "longHeadlines": [],
+          "descriptions": [
+            "Our own trucks and our own people, from the first box to the last.",
+            "Tell us where you are going and when. We send a price in writing."
+          ],
+          "primaryTexts": [],
+          "paths": ["movers"],
+          "businessName": ""
+        },
+        "verdict": "unknown"
+      },
+      {
+        "text": {
+          "headlines": ["Moving Soon?", "Piano Movers", "Get a Moving Quote"],
+          "longHeadlines": [],
+          "descriptions": [
+            "Moving in Ohio or out of it? Two Ferns Moving can help.",
+            "Packing, storage and piano moving."
+          ],
+          "primaryTexts": [],
+          "paths": ["moving", "quote"],
+          "businessName": ""
+        },
+        "verdict": "worse"
+      }
+    ],
+    "variants": 1
+  },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Movers for Columbus, Ohio",
+              "Long distance movers",
+              "Piano moving with care",
+              "USDOT licensed movers",
+              "Moving and storage",
+              "Home and office moves",
+              "Ask for your moving price",
+              "First 30 days of storage free"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Flat price in writing before the move. Tell us what you need moved.",
+              "Our own trucks, never a broker. Ask about your moving date.",
+              "We pack, load, drive and unload, across town or out of state."
+            ],
+            "primaryTexts": [],
+            "paths": ["columbus", "storage"],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: moving company. Earlier texts that were short on lines; a rival in the keywords."
+}

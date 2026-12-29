@@ -310,12 +310,29 @@ export async function rollbackUpgrade(
   const versions = await listVersions(db);
   const newest = versions[0];
   if (!newest) throw new ConfigConflictError('not_provisioned');
+  const notUpgraded = () =>
+    new ConfigConflictError('not_upgraded' as unknown as ConfigConflictReason);
   if (
     newest.source !== 'upgrade' ||
     (opts.expectVersion !== undefined && newest.version !== opts.expectVersion)
   ) {
-    throw new ConfigConflictError('not_upgraded' as unknown as ConfigConflictReason);
+    throw notUpgraded();
   }
   const check = upgradeRollbackCheck(await workflowsActiveOfTenant(tenantId));
-  return rollback(db, actor, { toVersion: newest.version - 1, note: UPGRADE_ROLLBACK_NOTE }, check);
+  try {
+    return await rollback(
+      db,
+      actor,
+      {
+        toVersion: newest.version - 1,
+        // Read before the lock: under it the store refuses when anything was written since.
+        expectedVersion: newest.version,
+        note: UPGRADE_ROLLBACK_NOTE,
+      },
+      check,
+    );
+  } catch (error) {
+    if (error instanceof ConfigConflictError && error.reason === 'stale_base') throw notUpgraded();
+    throw error;
+  }
 }

@@ -1,6 +1,6 @@
 // The product's row (`RevenueRowInput`) and the row of the stories (`RevenueRow`) are one shape:
 // each is assignable to the other and they name the same fields. Checked by
-// `node autobuild/steps/tab2-checks.mjs types`; there is nothing to run.
+// `node autobuild/archive/TAB2/steps/tab2-checks.mjs types`; there is nothing to run.
 import type { RevenueRowInput } from '@erp/db';
 import type { RevenueRow } from './revenue-stories/shapes.ts';
 

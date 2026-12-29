@@ -1813,18 +1813,6 @@ for the owner's mockups); until then read the alert through `alerts.list`.
 - `credits_pending` (info, no email): a month's service credits are computed and still not applied 6
   days after the month ended. Open the credits ("Service credits each month"), then apply, hold or
   waive them. It resolves when the month is applied or waived.
-- `experiment_figures_missing` (warning): of an open test of the platform more than 2 % of the results
-  that decide it never came, a week after they were due. The test names no winner until then. Find out
-  why the source of these results has no answer. It resolves when the share is 2 % or less again, or the
-  test ends (looked at every hour).
-  For a test of a tenant there is no alert: the error reports hold a line with the same code and the kind of
-  test, once per test and day, and no tenant. Look for a fault in the source of that kind's results.
-- `experiment_waits`, `experiment_applied`, `experiment_returned`, `experiment_worse`,
-  `experiment_undo_blocked` (warning) and `experiment_none_allowed`, `experiment_watch_silent` (critical):
-  about tests of the platform and of tenants. Each says in its text what happened; the test is named by
-  its id, a tenant by the detail `tenantId`. Nothing has to be answered to stay safe, and each closes by
-  itself. A tenant's silent watch has no alert: after 3 hours the old version is given, and failing jobs
-  raise `jobs_failing` from 20 open failures on.
 - `finder_canary_missing` (warning): the file `t/finder-canary` is not in the bucket, so the import of the catalogue
   of businesses cannot prove that its key reaches no tenant's file. Start no import or clean; put it back with the
   app's key (`docs/HUMAN_TODO.md`, 39.TLFC-1, step 1) and find out who removed it. It resolves at the next look
@@ -1837,6 +1825,18 @@ for the owner's mockups); until then read the alert through `alerts.list`.
   account until shown otherwise: ask who of the tenant acted and keep the logs. Never widen
   `transport/reach.ts` or `accounts.ts` to silence it. It resolves when no count of today or
   yesterday (UTC) is above 0.
+- `experiment_figures_missing` (warning): of an open test of the platform more than 2 % of the results
+  that decide it never came, a week after they were due. The test names no winner until then. Find out
+  why the source of these results has no answer. It resolves when the share is 2 % or less again, or the
+  test ends (looked at every hour).
+  For a test of a tenant there is no alert: the error reports hold a line with the same code and the kind of
+  test, once per test and day, and no tenant. Look for a fault in the source of that kind's results.
+- `experiment_waits`, `experiment_applied`, `experiment_returned`, `experiment_worse`,
+  `experiment_undo_blocked` (warning) and `experiment_none_allowed`, `experiment_watch_silent` (critical):
+  about tests of the platform and of tenants. Each says in its text what happened; the test is named by
+  its id, a tenant by the detail `tenantId`. Nothing has to be answered to stay safe, and each closes by
+  itself. A tenant's silent watch has no alert: after 3 hours the old version is given, and failing jobs
+  raise `jobs_failing` from 20 open failures on.
 
 **Acknowledge.** `alerts.acknowledge` (permission `alerts.manage`, audited as `alert:<id>`) marks an
 open alert as seen, with who and when; it does not close it. An alert closes only when its rule no
@@ -2347,35 +2347,6 @@ Track T14E added the tables `tenant.legal_entities`, `tenant.currencies` and `te
 4. Switch the features on per workspace: in the staff application open the tenant, then Overrides, and set `money.entities` (several legal entities) and `money.currencies` (currencies, manual rates, converted totals) to on (see "Turn a feature on or off for one customer"). Both are off for every plan until the owner decides (`docs/HUMAN_TODO.md`). To raise the number of entities a workspace may have (50 by default), add a limit override with the key `money.entities`; the key is typed by hand because the plan tab does not list it.
 5. There are no screens yet (`autobuild/UI_DEFERRED.md`): call `money.entities.*`, `money.currencies.*` and `money.rates.*` through the API.
 
-## Revenue from Stripe (track TAB2)
-
-What each company paid is kept in `platform.revenue_entries`: one row for each line of a paid invoice, and rows with the other sign for refunds and disputes. The amounts are **without tax** and in whole minor units of the invoice's currency. Only money that went through Stripe for a subscription counts: an invoice marked as paid outside Stripe, one paid by a credit, and invoices that are not of a subscription give no row. A row is written once and never changed.
-
-**How rows get there.** The webhook stores them at once. The first invoice of a new company arrives before the company exists, so the daily reading stores it. The part `revenue` of the staff tick does that reading once a day (UTC): it goes over the payment events of Stripe of the last 3 days (30 days the first time, and further back than 3 days when an event is still open or the worker was away) and stores what is missing. When the webhook misses something, the figures are complete a day later.
-
-**See that it ran.** As the migrator, on the platform database:
-
-```sql
-select updated_at, cursor from platform.job_cursors where name = 'fleet.revenue';
-```
-
-`day` is the day of the last pass and `done` says that it reached its end; a pass that ran out of time goes on with the next tick. The counts are those of that pass: `read` events gone over, `added` rows that are new, `givenUp` events given up, `cleared` rows the person was taken off (400 days after the payment), and `gap` days nobody read, when no worker ran for more than 30 days: then run the command below from the first of those days. `open` lists, by event type and code, the times (seconds since 1970) of events that could not be stored yet; each pass tries them again. In the report of a tick (`detail` of the part) `open` is their number, and `stopped: budget` means that the time was up. `skipped: no_stripe` means that `STRIPE_SECRET_KEY` is not set in the staff process.
-
-**The codes.** `unknown_company`: no company has the subscription yet (a signup under way, or a company that was deleted). `not_final`: a refund is still under way, or was cancelled. Any other code is that of an error of Stripe or of the database.
-
-**"Given up".** An error report `revenue: <event type> could not be stored for 30 days (<code>)` means that Stripe no longer has the event. With `unknown_company` or `not_final` there is usually nothing to do: the company never came to be, or the refund was cancelled. With another code, repair its cause (the key, the database), then run the command from a day before that time.
-
-**Run the command for the past.** Events are gone after 30 days, so what was paid before this was built is read from Stripe's lists, once:
-
-```sh
-pnpm billing:revenue --from 2026-01-01
-```
-
-It needs the environment of the staff process: `PLATFORM_DATABASE_URL` and `TENANT_DATABASE_URL` of the admin role, and `STRIPE_SECRET_KEY`. (`--target dev` runs it against a local database.) `--from` is a day in UTC: invoices paid, and refunds made, on that day or later count; disputes are read from 120 days before it. An invoice made more than 90 days before the day is not found. It may be run again at any time and stores nothing twice; that is also the way to go on after it was stopped.
-
-It prints one line: `read` (invoices, refunds and disputes gone over), `added` (rows that are new), `skipped` (nothing to store: no subscription, a company that is not known or was deleted, no money moved) and `failed`, a list of ids of Stripe (`in_…`, `re_…`, `du_…`) with a code. The exit code is 1 when `failed` is not empty or the command could not run (`error`: `bad_arguments`, `db_env_missing`, `stripe_key_missing`, or the code of the error). After a `failed`, run it again: `rate_limit` and connection errors pass by themselves. When the same id fails again, look the object up in the Stripe dashboard. The code `Error` on a refund or dispute can mean that its charge paid several invoices, which the product does not divide up.
-
-**Deleting a company.** After its subscriptions are cancelled and before its sign-in and platform rows are removed (the last phase of the deletion operation, `platform`), `tenants.delete` reads its paid invoices that have no rows yet. Its rows then stay without the company's id, so what it paid still counts for the person who signed up. This reading has 10 seconds and never stops a deletion. When it did not finish, an error report says `revenue: the last reading before a tenant was deleted did not finish (<code>), subscriptions left: <n>`; `out_of_time` means that Stripe was slow. What was not stored then stays out of the figures: once the company is gone, neither the daily reading nor the command can tell whose money it was.
 ## Country packs of a workspace (track T14K)
 
 A country pack is applied per company (legal entity). Packs ship for Sweden (`SE`) and the United States (`US`). Migration `1420_money_country_packs` adds the table; it runs with the other migrations and there is nothing else to run. There is no screen yet (`autobuild/UI_DEFERRED.md`): call the procedures through the API.
@@ -3312,3 +3283,40 @@ files, else import another release and put that into use (the one in use cannot 
 **In production a missing file usually shows as `store_failed` instead**: the app's key may not list, so S3
 answers 403. It answers 404, and so `catalogue_missing`, only to a key with `ListBucket`. Do not give the app that
 right for this.
+
+## Revenue from Stripe (track TAB2)
+
+What each company paid is kept in `platform.revenue_entries`: one row for each line of a paid invoice, and rows with the other sign for refunds and disputes. The amounts are **without tax** and in whole minor units of the invoice's currency. Only money that went through Stripe for a subscription counts: an invoice marked as paid outside Stripe, one paid by a credit, and invoices that are not of a subscription give no row. A row is written once and never changed.
+
+**How rows get there.** The webhook stores them at once. The first invoice of a new company arrives before the company exists, so the daily reading stores it. The part `revenue` of the staff tick does that reading once a day (UTC): it goes over the payment events of Stripe of the last 3 days (30 days the first time, and further back than 3 days when an event is still open or the worker was away) and stores what is missing. When the webhook misses something, the figures are complete a day later.
+
+**See that it ran.** As the migrator, on the platform database:
+
+```sql
+select updated_at, cursor from platform.job_cursors where name = 'fleet.revenue';
+```
+
+`day` is the day of the last pass and `done` says that it reached its end; a pass that ran out of time goes on with the next tick. The counts are those of that pass: `read` events gone over, `added` rows that are new, `givenUp` events given up, `cleared` rows the person was taken off (400 days after the payment), `signupsCleared` times of signups of deleted companies that are older than the 180 days the baseline of a test reads, and `gap` days nobody read, when no worker ran for more than 30 days: then run the command below from the first of those days. `open` lists, by event type and code, the times (seconds since 1970) of events that could not be stored yet; each pass tries them again. In the report of a tick (`detail` of the part) `open` is their number, and `stopped: budget` means that the time was up. `skipped: no_stripe` means that `STRIPE_SECRET_KEY` is not set in the staff process.
+
+**The codes.** `unknown_company`: no company has the subscription yet (a signup under way, or a company that was deleted). `not_final`: a refund is still under way, or no money of a dispute has moved. A charge whose refunds were all cancelled answers `canceled` and is not kept open. Any other code is that of an error of Stripe or of the database.
+
+**"Given up".** An error report `revenue: <event type> could not be stored for 30 days (<code>)` means that Stripe no longer has the event. With `unknown_company` or `not_final` there is usually nothing to do: the company never came to be, or no money moved. With another code, repair its cause (the key, the database), then run the command from a day before that time.
+
+**Run the command for the past.** Events are gone after 30 days, so what was paid before this was built is read from Stripe's lists, once:
+
+```sh
+pnpm billing:revenue --from 2026-01-01
+```
+
+It needs the environment of the staff process: `PLATFORM_DATABASE_URL` and `TENANT_DATABASE_URL` of the admin role, and `STRIPE_SECRET_KEY`. (`--target dev` runs it against a local database.) `--from` is a day in UTC: invoices paid, and refunds made, on that day or later count; disputes are read from 120 days before it. An invoice made more than 90 days before the day is not found. It may be run again at any time and stores nothing twice; that is also the way to go on after it was stopped.
+
+It prints one line: `read` (invoices, refunds and disputes gone over), `added` (rows that are new), `skipped` (nothing to store: no subscription, a company that is not known or was deleted, no money moved) and `failed`, a list of ids of Stripe (`in_…`, `re_…`, `du_…`) with a code. The exit code is 1 when `failed` is not empty or the command could not run (`error`: `bad_arguments`, `db_env_missing`, `stripe_key_missing`, or the code of the error). After a `failed`, run it again: `rate_limit` and connection errors pass by themselves. When the same id fails again, look the object up in the Stripe dashboard. The code `Error` on a refund or dispute can mean that its charge paid several invoices, which the product does not divide up.
+
+**Deleting a company.** After its subscriptions are cancelled, and right before its platform and sign-in rows go (phase `platform` of the deletion, "Delete a tenant"), its paid invoices that have no rows yet are read once more, by staff's deletion and by the automatic one. Its rows then stay without the company's id, so what it paid still counts for the person who signed up. This reading has 10 seconds in all, over one or more ticks, and never stops a deletion. When it did not finish, an error report says `revenue: the last reading before a tenant was deleted did not finish (<code>), subscriptions left: <n>`; `out_of_time` means that Stripe was slow, `cut_off` that the process died twice during the reading. That report is sent once per code in 10 minutes; which deletions went without a whole reading is in the operations themselves (`lifecycle.operations`, `result.revenue`, also in the staff audit row `lifecycle.delete`):
+
+```sql
+select tenant_id, finished_at, result->'revenue' as revenue from platform.tenant_operations
+ where kind = 'delete' and result->'revenue'->>'complete' = 'false' order by finished_at desc;
+```
+
+What was not stored then stays out of the figures: once the company is gone, neither the daily reading nor the command can tell whose money it was. Of the signups that go with the company only their times stay (`platform.deleted_signups`), so that who paid nothing still counts in the baseline of a test. The table holds no id, name or address; whoever has staff rights on the database could still join a row to the deletion's certificate and audit row through the transaction number the database keeps beside each row, so it is not anonymous in the strict sense. Rows older than 180 days are cleared, except the newest of them, which stays.

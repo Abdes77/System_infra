@@ -26,7 +26,13 @@ describe('the task settings', () => {
       'builder.propose',
       'knowledge.playbook',
       'intake.map',
+      'ads.text',
     ]);
+    expect(AI_TASK_SETTINGS['ads.text']).toEqual({
+      model: 'default',
+      effort: 'high',
+      maxOutputTokens: 8000,
+    });
     expect(AI_TASK_SETTINGS.chat).toEqual({
       model: 'default',
       effort: 'high',

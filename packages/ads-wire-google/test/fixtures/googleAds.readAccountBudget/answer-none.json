@@ -1,0 +1,20 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/account_budget",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "No approved budget. That an answer without rows has no `results` is on no page (research, section 7).",
+  "context": {},
+  "input": {},
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00299"
+  },
+  "body": {
+    "fieldMask": "accountBudget.id,accountBudget.status,accountBudget.billingSetup,accountBudget.approvedStartDateTime,accountBudget.proposedStartDateTime,accountBudget.approvedEndDateTime,accountBudget.approvedEndTimeType,accountBudget.approvedSpendingLimitMicros,accountBudget.approvedSpendingLimitType,accountBudget.adjustedSpendingLimitMicros,accountBudget.adjustedSpendingLimitType,accountBudget.amountServedMicros,accountBudget.pendingProposal.accountBudgetProposal"
+  },
+  "answer": {
+    "ok": true,
+    "value": null
+  }
+}

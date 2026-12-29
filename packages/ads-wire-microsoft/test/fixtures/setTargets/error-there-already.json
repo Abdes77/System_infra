@@ -1,0 +1,66 @@
+{
+  "operation": "setTargets",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/addcampaigncriterions?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Which code says that a place is there already: 4517, 4521, 1043 and 807 are all possible.",
+  "input": {
+    "campaignId": "9000000301",
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "43000001",
+          "label": "Springfield, Massachusetts, United States"
+        }
+      ],
+      "excludedPlaces": [
+        {
+          "kind": "platform",
+          "id": "43000002",
+          "label": "Holyoke, Massachusetts, United States"
+        }
+      ],
+      "languages": [],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "hasPlace": false
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "CampaignCriterionIds": [null, "9000001002"],
+      "NestedPartialErrors": [
+        {
+          "Index": 0,
+          "Code": 4517,
+          "ErrorCode": "CampaignCriterionAlreadyExists",
+          "Message": "The campaign already has a campaign criterion. Only one campaign criterion is allowed per campaign.",
+          "Details": null,
+          "FieldPath": null,
+          "ForwardCompatibilityMap": null,
+          "Type": "BatchErrorCollection",
+          "BatchErrors": []
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "conflict",
+      "code": "4517",
+      "message": "The campaign already has a campaign criterion. Only one campaign criterion is allowed per campaign.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  }
+}

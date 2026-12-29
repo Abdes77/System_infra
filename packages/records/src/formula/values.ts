@@ -3,26 +3,12 @@
 // significant digits; a `money` field whole minor units, or nothing when digits would be lost.
 import type { Decimal, FValue } from '@erp/formula';
 import { fromJsNumber, fromMinor, toMinor, toStoredNumber } from '@erp/formula/eval';
+import { currencyDigits } from '@erp/money';
 import type { FieldDef, FieldValue, Money } from '../contract.ts';
 
-const digitsCache = new Map<string, number>();
-
-/** The minor-unit digits of an ISO 4217 code (2 for EUR, 0 for JPY, 3 for KWD), from `Intl`;
- * 2 for a code `Intl` refuses. */
-export function currencyDigits(code: string): number {
-  const cached = digitsCache.get(code);
-  if (cached !== undefined) return cached;
-  let digits = 2;
-  try {
-    digits =
-      new Intl.NumberFormat('en', { style: 'currency', currency: code }).resolvedOptions()
-        .maximumFractionDigits ?? 2;
-  } catch {
-    // A malformed code: stored money codes match ^[A-Z]{3}$ (records.md §2.2), which Intl takes.
-  }
-  digitsCache.set(code, digits);
-  return digits;
-}
+// The table every stored amount was written with (design part 14, D6), not `Intl`, whose answer
+// changes with its version.
+export { currencyDigits };
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);

@@ -1,0 +1,46 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "AC repair in Knoxville",
+        "Spring AC tune-up for $89",
+        "AC blowing warm air?",
+        "Tamsin Air",
+        "Book an AC tune-up",
+        "AC making odd noises?",
+        "Friendly local AC help",
+        "NATE certified technicians"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Spring AC tune-up for $89. Book online and pick a day that suits you.",
+        "We check the unit, clean what needs cleaning and tell you what we found.",
+        "Rated 4.8 stars by 612 customers. Ask us about your AC."
+      ],
+      "primaryTexts": [],
+      "paths": ["ac-repair", "tune-up"],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Furnace repair",
+        "Norvale heat pumps",
+        "HVAC maintenance plans",
+        "Heat pump installation",
+        "Heating help in Knoxville",
+        "Ask for a heat pump quote",
+        "Furnace not starting?",
+        "Plan a home visit"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Thinking about a heat pump? We look at the house and explain the choices.",
+        "Furnace repair from neighbors who wipe their boots at the door.",
+        "A maintenance plan keeps heating and cooling on the calendar. Ask for details."
+      ],
+      "primaryTexts": [],
+      "paths": ["heating", "heat-pumps"],
+      "businessName": ""
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 // `node tools/kpi/revenue.mjs [--gate] [--histories <n>] [--seed <n>] [--fault <name>|all]`: KTB 10, whether what
 // is stored of what companies paid, and what a unit of a test is worth by it, is right to the minor unit
-// (docs/design/part-43.md; the rules are in autobuild/steps/TAB2-money.md).
+// (docs/design/part-43.md; the rules are in autobuild/archive/TAB2/steps/TAB2-money.md).
 //
 //  1. Database `erp_revenue_kpi` is dropped, created and migrated; it is dropped at the end, whatever happens.
 //  2. Child processes (tools/kpi/revenue-run.ts) play the histories of revenue-histories.ts, seeds `--seed`

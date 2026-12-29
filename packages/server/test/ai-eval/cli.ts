@@ -13,6 +13,7 @@ import { FRESH } from '../../../intake/test/fixtures/fresh/index.ts';
 import { type FixtureTable, HELD_OUT } from '../../../intake/test/fixtures/index.ts';
 import { costOf } from '../../src/ai/prices.ts';
 import { testApp } from '../../src/testing.ts';
+import { runAdsTextEval } from './ads-text/eval.ts';
 import { ArgError, type EvalOptions, parseEvalArgs } from './args.ts';
 import {
   type EvalKind,
@@ -302,6 +303,9 @@ export async function runEval(
   const { live, task } = options;
   const matrix = live || options.standInReport;
   if (!live) clearModelSettings();
+  if (task === 'ads.text') {
+    return runAdsTextEval(options, now, { buildRow, reportName, cellOverrides });
+  }
   let cases = runnables(task);
   if (options.caseIds) {
     const known = new Set(cases.map((c) => c.id));

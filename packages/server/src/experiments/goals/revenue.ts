@@ -73,6 +73,12 @@ function within(time: string, seenAt: string, afterHours: number): boolean {
 /**
  * What each unit paid in the goal's days, in minor units of the goal's currency; null while a rate
  * is missing.
+ *
+ * Known limit: a unit that is a company counts 0 from the day the company is deleted, also what it
+ * paid before, because its rows lose its id. A closed company is deleted by itself after 30 days, so
+ * within the days of a goal such as `revenue_60d` (with a trial, 74 days). A person keeps what its
+ * deleted companies paid. So a kind with a goal of revenue or `paid` takes persons as units; one with
+ * companies as units must know that the companies that left read as if they never paid.
  */
 export async function measureRevenue(
   platform: PlatformApi,
@@ -108,7 +114,7 @@ export async function measureRevenue(
   return values;
 }
 
-/** 1 when an entry above 0 of the unit was paid in the goal's time, else 0. */
+/** 1 when an entry above 0 of the unit was paid in the goal's time, else 0; the limit of `measureRevenue` too. */
 export async function measurePaid(
   platform: PlatformApi,
   goal: Goal,
@@ -124,7 +130,10 @@ export async function measurePaid(
   return values;
 }
 
-/** 1 when the person made a workspace in the goal's time, else 0; a company is one, so 1. */
+/**
+ * 1 when the person made a workspace in the goal's time, else 0; a company is one, so 1. A person
+ * whose workspace is deleted before this reads it, and never paid, counts 0: nothing names it any more.
+ */
 export async function measureSignedUp(
   platform: PlatformApi,
   goal: Goal,
@@ -147,7 +156,7 @@ export async function measureSignedUp(
 
 /**
  * The winner goal of days `days`: what a unit paid, read after those days and the longest trial
- * among the versions.
+ * among the versions. For a kind whose units are persons: see the limit at `measureRevenue`.
  */
 export function revenueGoal(input: {
   days: number;

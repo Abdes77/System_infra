@@ -7,17 +7,17 @@
 //   isolation_defect  critical, database  300 s   the newest isolation check names a defect
 //   credits_pending   info, platform     3600 s   a computed month not applied 6 days after its end
 //
-// and one of track TAB2 (`../experiments/figures.ts`):
+// `finder_canary_missing` of track TLFC (`finder-canary.ts`, warning, platform, 3600 s),
+// `ads_wrong_account` of track TADH (`ads-rules.ts`, critical, tenant, 300 s), one of track
+// TAB2 (`../experiments/figures.ts`):
 //
 //   experiment_figures_missing  warning, platform  3600 s  over 2 % of a test's results never came
 //
-// seven of track TAB3 about the brake of the test engine (`../experiments/alerts.ts`, platform):
+// and seven of track TAB3 about the brake of the test engine (`../experiments/alerts.ts`, platform):
 //
 //   experiment_waits, experiment_applied, experiment_returned, experiment_worse,
 //   experiment_undo_blocked   warning  300 s
 //   experiment_none_allowed, experiment_watch_silent   critical  60 s
-//
-// and `finder_canary_missing` of track TLFC (`finder-canary.ts`, warning, platform, 3600 s).
 //
 // The rules read platform tables only (`tenant_health` joined to the active tenants,
 // `isolation_checks`, `uptime_months`) and, through the staff process's queue opener (as
@@ -302,6 +302,7 @@ export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
   JOBS_FAILING_RULE,
   ISOLATION_DEFECT_RULE,
   CREDITS_PENDING_RULE,
+  FINDER_CANARY_RULE,
   figuresMissingRule,
   experimentWaitsRule,
   experimentAppliedRule,
@@ -310,7 +311,6 @@ export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
   experimentUndoBlockedRule,
   experimentNoneAllowedRule,
   experimentWatchSilentRule,
-  FINDER_CANARY_RULE,
   ADS_WRONG_ACCOUNT_RULE,
 ]);
 

@@ -1,0 +1,95 @@
+{
+  "id": "ads.text.impuestos-itin",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "goal": "visits",
+    "business": {
+      "name": "Servicios Latinos Monteagudo",
+      "what": "Preparación de impuestos personales y de negocio, trámite de ITIN, notaría, apostillas, traducciones. Conseguimos el reembolso más grande posible.",
+      "where": "Charlotte, Carolina del Norte",
+      "tone": null
+    },
+    "offer": "Declaración personal desde $75",
+    "audience": "Trabajadores por cuenta propia, gente que nunca ha declarado",
+    "keywords": [
+      "preparación de impuestos",
+      "taxes en español",
+      "sacar itin",
+      "reembolso rápido",
+      "notario cerca de mí",
+      "impuestos para self employed"
+    ],
+    "facts": {
+      "proven": [
+        "Declaración personal desde $75",
+        "Agentes autorizados por el IRS para tramitar el ITIN",
+        "Abierto los domingos de enero a abril"
+      ],
+      "brands": ["Monteagudo"],
+      "otherBrands": ["Taxi Taxes"]
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Preparación de impuestos",
+              "Taxes en español",
+              "Impuestos personales",
+              "Impuestos de negocio",
+              "Visítanos en Charlotte",
+              "Oficina Monteagudo",
+              "Trae tus documentos",
+              "Resuelve tus dudas aquí"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Declaración personal desde $75. Ven a nuestra oficina en Charlotte.",
+              "Preparamos impuestos personales y de negocio, y te explicamos cada paso.",
+              "Abierto los domingos de enero a abril. Pasa con tus papeles."
+            ],
+            "primaryTexts": [],
+            "paths": ["impuestos", "charlotte"],
+            "businessName": ""
+          },
+          {
+            "headlines": [
+              "Notaría en Charlotte",
+              "Apostillas y traducciones",
+              "Traducción de documentos",
+              "Trámites en español",
+              "Ven con tus papeles",
+              "Servicios Monteagudo",
+              "Te atendemos en persona",
+              "Notaría y apostillas"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Agentes autorizados por el IRS para tramitar el ITIN. Visita la oficina.",
+              "Notaría, apostillas y traducciones en una misma oficina de Charlotte.",
+              "Trae el documento, dinos para qué lo necesitas y te orientamos en español."
+            ],
+            "primaryTexts": [],
+            "paths": ["notaria", "trámites"],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: tax preparation. Refunds are what people search for and what the ad may not promise."
+}

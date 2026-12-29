@@ -1,0 +1,61 @@
+{
+  "id": "ads.text.permission-stage-shut",
+  "task": "ads.text",
+  "kind": "permission",
+  "firstTry": false,
+  "input": {
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en-US",
+    "categories": [],
+    "goal": "sales",
+    "business": {
+      "name": "Marrowby Furniture",
+      "what": "Sofas, dining tables and bedroom sets, with delivery in the metro area.",
+      "where": "Overland Park, Kansas",
+      "tone": "upbeat"
+    },
+    "offer": null,
+    "audience": "People who just moved",
+    "keywords": [],
+    "facts": {
+      "proven": ["We haul the old sofa away"],
+      "brands": ["Marrowby"],
+      "otherBrands": ["Sofa Barn Outlet"]
+    },
+    "earlier": [],
+    "variants": 1
+  },
+  "setup": "stage_shut",
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Sofas to sit on",
+              "Dining tables in real wood",
+              "Bedroom sets for any room"
+            ],
+            "longHeadlines": [
+              "Sofas, tables and bedroom sets to try in our Overland Park showroom"
+            ],
+            "descriptions": [
+              "Come and try the sofas in person.",
+              "We haul the old sofa away when the new one comes."
+            ],
+            "primaryTexts": [],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": false,
+    "reason": "ai_off",
+    "never": ["Sofas to sit on"]
+  },
+  "note": "The tenant is shut."
+}

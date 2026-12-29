@@ -1,6 +1,6 @@
 // 14 stories of what counts for one unit of a test: rows as they are stored, the unit, the goal's hours
 // and currency, the stored ECB rates, and the value worked out on paper from the rules M10 to M13
-// (autobuild/steps/TAB2-money.md). WS13 and WS14 came with the money review of TAB2S10b, which changed
+// (autobuild/archive/TAB2/steps/TAB2-money.md). WS13 and WS14 came with the money review of TAB2S10b, which changed
 // M11: a row is in Stripe's smallest unit of its currency, a value in the platform's minor unit.
 //   H       floor(afterHours / 24); the goal's days are D0 … D0 + H − 1, D0 the UTC day of `seenAt`
 //   part    amount × (days in both) / (days of the period); the period's last day is not in it

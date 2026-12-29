@@ -1,5 +1,5 @@
 // K1, the figures of the tests with real visitors (track TAB2, step TAB2S09): the attacks of
-// autobuild/steps/TAB2S09.md on the totals, the units, the verdicts and what companies paid, written
+// autobuild/archive/TAB2/steps/TAB2S09.md on the totals, the units, the verdicts and what companies paid, written
 // apart from their code. Tenant A is the attacker's, B the target, C another one. Every case is titled
 // `TAB2 attack <n>: …`; attack 9, the staff, stands in
 // packages/server-admin/test/experiments/figures-permissions.test.ts.
@@ -293,6 +293,64 @@ afterAll(async () => {
 
 // ---------- the cases ----------
 
+// `untouched` proves something only when the fingerprint holds the rows of this track that name a
+// tenant, also those that name it as text: each change of one row of B is seen, under its table alone.
+describe('what the comparisons of this file see', () => {
+  const owner = (t: Tenant) => [t.ids.tenantId, t.ids.ownerId];
+  it.each([
+    [
+      'a payment of B',
+      'platform.revenue_entries',
+      'update platform.revenue_entries set amount_minor = amount_minor + 1 where tenant_id = $1::uuid and $2::uuid is not null',
+      'update platform.revenue_entries set amount_minor = amount_minor - 1 where tenant_id = $1::uuid and $2::uuid is not null',
+    ],
+    [
+      'the company taken off a payment of B',
+      'platform.revenue_entries',
+      'update platform.revenue_entries set tenant_id = null where tenant_id = $1::uuid and user_id = $2::uuid',
+      'update platform.revenue_entries set tenant_id = $1::uuid where tenant_id is null and user_id = $2::uuid',
+    ],
+    [
+      'a payment for a deleted company of B’s owner',
+      'platform.revenue_entries',
+      `insert into platform.revenue_entries (source, source_id, line, user_id, signed_up_at,
+         amount_minor, currency, paid_at, period_from, period_to)
+       values ('invoice', 'k1-gone-' || $1::text, 'il', $2::uuid, now(), 1, 'EUR', now(), now(), now())`,
+      `delete from platform.revenue_entries
+        where source_id = 'k1-gone-' || $1::text and user_id = $2::uuid`,
+    ],
+    [
+      'B as a unit of a test',
+      'platform.experiment_units',
+      `update platform.experiment_units set version = 'c' where unit = $1::text and $2::uuid is not null`,
+      `update platform.experiment_units set version = 'b' where unit = $1::text and $2::uuid is not null`,
+    ],
+    [
+      'B’s owner as a unit of a test',
+      'platform.experiment_units',
+      `update platform.experiment_units set version = 'c' where unit = 'user:' || $2::text and $1::uuid is not null`,
+      `update platform.experiment_units set version = 'a' where unit = 'user:' || $2::text and $1::uuid is not null`,
+    ],
+    [
+      'totals handed in under B’s id',
+      'platform.experiment_totals',
+      'update platform.experiment_totals set n = n + 1 where source = $1::text and $2::uuid is not null',
+      'update platform.experiment_totals set n = n - 1 where source = $1::text and $2::uuid is not null',
+    ],
+  ])('TAB2: %s is a change of B and none of A', async (_, table, change, undoIt) => {
+    const [ofA, ofB] = [await fingerprint(w.a), await fingerprint(w.b)];
+    const made = await sql(`${change} returning 1 as one`, owner(w.b));
+    try {
+      expect(made).toHaveLength(1);
+      expect(changed(ofB, await fingerprint(w.b))).toEqual([table]);
+      expect(changed(ofA, await fingerprint(w.a))).toEqual([]);
+    } finally {
+      await sql(undoIt, owner(w.b));
+    }
+    expect(changed(ofB, await fingerprint(w.b))).toEqual([]);
+  });
+});
+
 describe('attack 1, A’s handle and B’s test', () => {
   it('TAB2 attack 1: every function of a tenant’s figures finds no such test, asks no kind and changes nothing', async () => {
     const { db } = w.a;
@@ -538,28 +596,39 @@ describe('attack 3, totals handed in for the platform', () => {
     await platformTest({ id });
     const put = (source: string, seq: number, rows: Handed[]) =>
       putPlatform({ testId: id, source, seq, rows });
-    // The figures under each id are what the platform is handed here; nothing else of the two moves.
-    await changesOnly(
-      ['platform.experiment_totals'],
-      async () => {
-        await put(a, 5, [booked('a', 10, 1)]);
-        await put(b, 1, [booked('a', 20, 2), booked('b', 30, 3)]);
-        const quoted = `${b}' or true --`;
-        const near = [`${b} `, b.toUpperCase(), `${b.slice(0, -1)}%`, quoted];
-        for (const source of near) await put(source, 9, [booked('b', 1, 1)]);
-        // A newer message of A without a row, and one that comes too late.
-        await put(a, 6, []);
-        await put(a, 5, [booked('a', 999, 9)]);
-        for (const source of near) await put(source, 10, []);
-        const rows = (await totalsOf(id)).filter(({ n }) => n > 0);
-        expect(inShort(rows)).toEqual([
-          ['a', b, 20, 2],
-          ['b', b, 30, 3],
-        ]);
-      },
-      w.a,
-      w.b,
-    );
+    // The totals of both ids in other tests, which the fingerprint holds in the same entry.
+    const ofOtherTests = () =>
+      sql(
+        `select to_jsonb(x) as total from platform.experiment_totals x
+          where x.source = any($1::text[]) and x.test_id <> $2::uuid
+          order by x.test_id, x.goal, x.stage, x.version, x.source`,
+        [[a, b], id],
+      );
+    const others = await ofOtherTests();
+    expect(others).not.toEqual([]);
+    const before = await Promise.all([w.a, w.b].map(fingerprint));
+    await put(a, 5, [booked('a', 10, 1)]);
+    await put(b, 1, [booked('a', 20, 2), booked('b', 30, 3)]);
+    const quoted = `${b}' or true --`;
+    const near = [`${b} `, b.toUpperCase(), `${b.slice(0, -1)}%`, quoted];
+    for (const source of near) await put(source, 9, [booked('b', 1, 1)]);
+    // A newer message of A without a row, and one that comes too late.
+    await put(a, 6, []);
+    await put(a, 5, [booked('a', 999, 9)]);
+    for (const source of near) await put(source, 10, []);
+    const rows = (await totalsOf(id)).filter(({ n }) => n > 0);
+    expect(inShort(rows)).toEqual([
+      ['a', b, 20, 2],
+      ['b', b, 30, 3],
+    ]);
+    // The platform's own rows with the id as their source, those above, and nothing else that names one.
+    for (const [i, t] of [w.a, w.b].entries()) {
+      expect(
+        changed(before[i] ?? {}, await fingerprint(t)),
+        `what of ${t.sentinel} changed`,
+      ).toEqual(['platform.experiment_totals']);
+    }
+    expect(await ofOtherTests()).toEqual(others);
   });
 
   it('TAB2 attack 3: a tenant’s test is not found by the platform, nor the platform’s by a tenant', async () => {

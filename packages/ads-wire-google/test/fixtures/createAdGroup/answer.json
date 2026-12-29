@@ -1,0 +1,66 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The id is the number of the ad group.",
+  "context": {},
+  "input": {
+    "campaignId": "111~777~S",
+    "name": "Roof repair [mnopqrstuvwx]",
+    "marker": "mnopqrstuvwx",
+    "status": "active",
+    "campaignKind": "search",
+    "goal": "leads",
+    "dailyMinor": null,
+    "startDay": "2027-01-05",
+    "endDay": "2027-02-05",
+    "bid": {
+      "strategy": "max_clicks",
+      "targetMinor": null,
+      "maxClickMinor": null
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "21167",
+          "label": "New York,United States"
+        }
+      ],
+      "excludedPlaces": [
+        {
+          "kind": "platform",
+          "id": "9040012",
+          "label": "Lyon Airport,Auvergne-Rhone-Alpes,France"
+        }
+      ],
+      "languages": ["fr"],
+      "ageMin": 25,
+      "ageMax": 54,
+      "gender": "female",
+      "targets": []
+    },
+    "categories": [],
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00126"
+  },
+  "body": {
+    "mutateOperationResponses": [
+      {
+        "adGroupResult": {
+          "resourceName": "customers/1234567890/adGroups/222"
+        }
+      }
+    ]
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "id": "222"
+    }
+  }
+}

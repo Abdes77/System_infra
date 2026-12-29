@@ -564,8 +564,8 @@ describe('the source guard', () => {
     expect(
       files.filter((f) => f.rel.startsWith('procedures/') && named(f)).map((f) => f.rel),
     ).toEqual([]);
-    // The folder is reached from the fleet tick alone (its steps, and the rule of the missing results,
-    // which reads platform rows), apart from the files of the staff API.
+    // The folder is reached from the fleet alone (its tick, and the alert rules of TAB2's figures and
+    // of TAB3, which read platform rows), apart from the files of the staff API.
     const importers = files.filter(
       (f) =>
         !f.rel.startsWith('experiments/') && /from '\.\.?\/(\.\.\/)?experiments\//.test(f.text),
@@ -585,10 +585,16 @@ describe('the source guard', () => {
       "from '../experiments/staff-read.ts'",
       "from '../experiments/store.ts'",
     ]);
-    // None of them opens a tenant outside the entry above, nor do the files they read with.
+    const rules = files.find((f) => f.rel === 'fleet/alert-rules.ts')?.text ?? '';
+    expect(rules.match(/from '\.\.\/experiments\/[\w-]+\.ts'/g)).toEqual([
+      "from '../experiments/alerts.ts'",
+      "from '../experiments/figures.ts'",
+    ]);
+    // None of them opens a tenant outside the entry above, nor do the files of the rules and those
+    // they read with.
     for (const name of [
-      ...['applies', 'apply', 'baseline', 'figures', 'policy', 'reason', 'report', 'store'],
-      'verdict',
+      ...['alerts', 'applies', 'apply', 'baseline', 'figures', 'policy', 'reason', 'report'],
+      ...['store', 'verdict'],
     ]) {
       const text = files.find((f) => f.rel === `experiments/${name}.ts`)?.text;
       expect(text, name).toBeDefined();
@@ -1124,6 +1130,20 @@ const CASES: Case[] = [
 ];
 
 describe('each moved procedure logs in its tenant first', () => {
+  it('docs/ARCHITECTURE.md names each of them in the row of its access', () => {
+    const doc = readFileSync(
+      new URL('../../../../docs/ARCHITECTURE.md', import.meta.url),
+      'utf8',
+    ).split('\n');
+    for (const { procedure, access } of CASES) {
+      const row = doc.find((line) => line.startsWith(`| \`${access}\` |`));
+      expect(row, access).toBeDefined();
+      // The table writes the first procedure of a group in full and the others by their name.
+      const name = procedure.split('.').at(-1);
+      expect(row, procedure).toMatch(new RegExp(`\`(\\w+\\.)?${name}\``));
+    }
+  });
+
   it.each(CASES.map((c) => [c.procedure, c] as const))('%s', async (_name, testCase) => {
     const input = await testCase.input();
     const logged = testCase.logged?.() ?? [a.tenantId];
@@ -1306,6 +1326,8 @@ describe('the sites without a role of their own keep the process role', () => {
     ['upgrades.apply', () => ({ tenantIds: [a.tenantId], target: target() })],
     ['rollouts.rollback', async () => ({ rolloutId: await doneRollout() })],
     ['experiments.list', () => ({ tenantId: a.tenantId })],
+    ['experiments.report', () => ({ tenantId: a.tenantId, testId: newId() })],
+    ['experiments.forecast', () => ({ tenantId: a.tenantId, testId: newId() })],
     ['experiments.stop', () => ({ tenantId: a.tenantId, testId: newId(), reason: 'as admin' })],
   ] as const)('%s opens on admin when the process runs as admin', async (procedure, input) => {
     const given = await input();

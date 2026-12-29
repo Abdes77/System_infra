@@ -1,0 +1,24 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/ad_group",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The whole account, first stage. Children of what was removed are left out too (correction C4).",
+  "context": {},
+  "input": {
+    "kind": "ad_group",
+    "parentId": null,
+    "cursor": null
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "query": "SELECT campaign.id, campaign.campaign_budget, campaign.advertising_channel_type, ad_group.id, ad_group.name, ad_group.status FROM ad_group WHERE ad_group.status != 'REMOVED' AND campaign.status != 'REMOVED' AND ad_group.id > 0 ORDER BY ad_group.id LIMIT 500"
+    }
+  }
+}

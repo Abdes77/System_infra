@@ -6,11 +6,18 @@
 // One template of this file's own and one tenant pinned to it, made once; the rollout's states and
 // its applied target are written directly (no tick runs). Everything written is deleted.
 import type { DraftOp } from '@erp/config';
-import { commitVersion, getPublished, listVersions } from '@erp/config/server';
+import {
+  applyDraftOps,
+  commitVersion,
+  getDraft,
+  getPublished,
+  listVersions,
+  publish,
+} from '@erp/config/server';
 import { getTenantDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   createTemplate,
   publishTemplateVersion,
@@ -93,6 +100,86 @@ describe('rollback of a rollout', () => {
     );
     expect(await listVersions(db)).toEqual(versions);
   });
+
+  // A publish that holds the store's lock while the rollback, which saw the upgrade as the newest
+  // version, already waits for it: in both forms a tenant's configuration is stored in.
+  it.each([1, 2] as const)(
+    'rollbackUpgrade never takes back a version published after it looked, storage %i',
+    async (storage) => {
+      const { tenantId: own } = await createTestTenant();
+      try {
+        const db = getTenantDb(own);
+        await commitVersion(db, staff, {
+          source: 'provision',
+          expectedVersion: null,
+          storage,
+          pins: [{ templateId, version: 1 }],
+          doc: { schemaVersion: 1, objects: [] },
+        });
+        const [upgraded] = await applyUpgrade([own], { templateId, version: 2 }, staff);
+        expect(upgraded).toMatchObject({ ok: true, version: 2 });
+        const { baseVersion, rev: expectedRev } = await applyDraftOps(db, staff, {
+          expectedRev: (await getDraft(db))?.rev as number,
+          ops: [
+            add(newId(), 'page', 'x_later', {
+              title: { en: 'Published later' },
+              params: [],
+              vars: [],
+              root: { id: newId(), type: 'text', v: 1, settings: { text: { en: 'Later' } } },
+            }),
+          ],
+        });
+        let holds = (_pid: number) => {};
+        const holder = new Promise<number>((resolve) => {
+          holds = resolve;
+        });
+        let letGo = () => {};
+        const gate = new Promise<void>((resolve) => {
+          letGo = resolve;
+        });
+        // The caller's check runs last, under the lock.
+        const publishing = publish(
+          db,
+          staff,
+          { baseVersion, expectedRev },
+          async ({ inTransaction }) => {
+            const [row] = await inTransaction((tx) =>
+              tx.query<{ pid: number }>('select pg_backend_pid() as pid'),
+            );
+            holds(Number(row?.pid));
+            await gate;
+          },
+        );
+        publishing.catch(() => {});
+        const pid = await holder;
+        const rolling = rollbackUpgrade(own, staff);
+        rolling.catch(() => {});
+        try {
+          await vi.waitFor(
+            async () =>
+              expect(
+                await withConn('migrator', 'tenant', (c) =>
+                  c.query(
+                    'select 1 from pg_stat_activity where $1::int = any(pg_blocking_pids(pid))',
+                    [pid],
+                  ),
+                ),
+              ).toHaveLength(1),
+            { timeout: 4_000, interval: 20 },
+          );
+        } finally {
+          letGo();
+        }
+        expect(await publishing).toMatchObject({ version: 3 });
+        await expect(rolling).rejects.toEqual(conflict('not_upgraded'));
+        const published = await getPublished(db);
+        expect(published).toMatchObject({ version: 3, source: 'publish' });
+        expect(published?.doc.objects.map((o) => o.key)).toContain('x_later');
+      } finally {
+        await purgeTenant(own);
+      }
+    },
+  );
 
   it('running is rollout_running, a held lease rollout_busy; an applied tenant is rolled back', async () => {
     const db = getTenantDb(tenantId);

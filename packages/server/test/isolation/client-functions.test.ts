@@ -460,8 +460,8 @@ describe('the client role’s function surface (CF-1)', () => {
   it('CF-1: erp_client may execute exactly the pinned functions, each with its threat-model row', () => {
     expect(clientFunctions.slice().sort()).toEqual(Object.keys(SURFACE).sort());
     // Not executable by erp_client: the two functions of erp_admin (tenancy.md §1.4, §3), the
-    // writers of the place catalogue (track TLFC, migrations 3900 and 3902) and the two readers of
-    // what companies paid (track TAB2, migration 4312).
+    // writers of the place catalogue (track TLFC, migrations 3900 and 3902) and the two readers
+    // of what companies paid (migration 4312).
     const notClient = catalog
       .filter((f) => f.schema === 'platform_api' && !f.client)
       .map((f) => f.name);

@@ -16,6 +16,7 @@ const RULES: Record<string, Record<string, string | number>> = {
   jobs_failing: { open: 27 },
   isolation_defect: { databaseId: 'main', defects: 3, checkId: CHECK },
   credits_pending: { month: '2026-11' },
+  finder_canary_missing: {},
   experiment_figures_missing: { test: TENANT, count: 21, percent: 2.1 },
   experiment_waits: { test: TENANT },
   experiment_applied: { test: TENANT },
@@ -25,7 +26,6 @@ const RULES: Record<string, Record<string, string | number>> = {
   experiment_undo_blocked_no_test: { apply: CHECK, at: '2026-12-17T10:00:00.000Z' },
   experiment_none_allowed: { test: TENANT, count: 4, at: '2026-12-17T10:00:00.000Z' },
   experiment_watch_silent: { test: TENANT, at: '2026-12-17T10:00:00.000Z' },
-  finder_canary_missing: {},
 };
 
 describe('alertText', () => {

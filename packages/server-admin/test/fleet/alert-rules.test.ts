@@ -242,6 +242,7 @@ describe('the rules', () => {
         { databaseId: 'databaseId', defects: 'count', checkId: 'uuid' },
       ],
       ['credits_pending', 'info', 'platform', 3600, { month: 'month' }],
+      ['finder_canary_missing', 'warning', 'platform', 3600, {}],
       [
         'experiment_figures_missing',
         'warning',
@@ -286,7 +287,6 @@ describe('the rules', () => {
         60,
         { test: 'uuid', tenantId: 'uuid', at: 'time' },
       ],
-      ['finder_canary_missing', 'warning', 'platform', 3600, {}],
       [
         'ads_wrong_account',
         'critical',

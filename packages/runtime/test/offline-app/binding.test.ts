@@ -5,8 +5,8 @@
 // `CryptoKey` object of the same key, so what a tab sealed (and so wrote) is known by the key.
 import { QueryClient } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { isFresh } from '../../src/data/cache.ts';
-import { ME_KEY, recordKey } from '../../src/data/keys.ts';
+import { followOwner, isFresh, leaveTo } from '../../src/data/cache.ts';
+import { ME_KEY, recordKey, typeKey } from '../../src/data/keys.ts';
 import { openDeviceStore, wipeAllDeviceCopies } from '../../src/device/store.ts';
 import {
   type Connection,
@@ -553,6 +553,37 @@ describe('who sends: only the profile the server confirmed', () => {
     a.connection.set('online');
     await until(() => a.binding.queue.items().length === 0, 'the queue was sent');
     expect(server.ids()).toEqual(['r1', 'r2']);
+  });
+
+  it('puts no row into a client that is the next user’s and reads its me anew', async () => {
+    await seed(create('r1'));
+    const client = new QueryClient();
+    const me = { tenant: { id: A.tenantId }, user: { id: A.userId } };
+    client.setQueryData(ME_KEY, me);
+    followOwner(client);
+    let answered = () => {};
+    const gate = new Promise<void>((resolve) => {
+      answered = resolve;
+    });
+    onCall = async (_call, answer) => {
+      await gate;
+      return answer();
+    };
+    const a = await openTab('a', { client: () => client });
+    await until(() => calls.length === 1, 'the change was sent');
+    // Another client of the page learned it first: this one's `me` is gone until it is answered.
+    leaveTo(client, { ...me, user: { id: B.userId } });
+    const key = [...typeKey(A.tenantId, TYPE_ID), 'list', {}];
+    client.setQueryData(key, { pages: [{ rows: [], nextCursor: null }], pageParams: [null] });
+    const puts: unknown[] = [];
+    client.getQueryCache().subscribe(({ type, query }) => {
+      if (type === 'updated' && query.state.data) puts.push(JSON.stringify(query.state.data));
+    });
+    answered();
+    await until(() => a.binding.queue.items().length === 0, 'the queue was sent');
+    await quiet();
+    expect(client.getQueryCache().getAll()).toHaveLength(1);
+    expect(puts.filter((state) => String(state).includes('r1'))).toEqual([]);
   });
 
   it('asks again after every return of the connection and sends nothing before the answer', async () => {

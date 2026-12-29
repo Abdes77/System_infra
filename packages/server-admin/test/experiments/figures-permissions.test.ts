@@ -19,6 +19,7 @@ import {
 import { standIns, useStandInKinds } from '../../../server/test/experiments/stand-in-kinds.ts';
 import { putPlatformTotals } from '../../src/experiments/index.ts';
 import { clearStaffRoleCache } from '../../src/staff-roles.ts';
+import { setStaffTenantAccessForTests } from '../../src/tenant-access.ts';
 import { staffApp } from '../../src/testing.ts';
 import { recordFaults } from './faulty-record.ts';
 import { deleteFigures } from './figures-platform-home.ts';
@@ -119,6 +120,7 @@ beforeEach(async () => {
   [ofA, ofB, ofPlatform] = [await plantedIn(a), await plantedIn(b), await plantedOnPlatform()];
 });
 afterEach(() => {
+  setStaffTenantAccessForTests(null);
   recordFaults.access = false;
   recordFaults.tenant = false;
   recordFaults.staffAudit = false;
@@ -160,7 +162,7 @@ describe('attack 9, the staff and the figures', () => {
         // Not which sources there are: one of the platform's is the id of a tenant.
         expect(JSON.stringify(data)).not.toContain(a.tenantId);
       }
-      // The platform's own tests leave none; in the tenant each request leaves its row, the look one a day.
+      // The platform's own tests leave none.
       const left = 'tenantId' in home ? { staff: [LOOK], tenant: [OPENED, LOOK, OPENED] } : NOTHING;
       expect(await auditOf(a.tenantId, who.staffId)).toEqual(left);
     }
@@ -176,13 +178,11 @@ describe('attack 9, the staff and the figures', () => {
     );
     for (const answer of answers) expect(answer?.status).toBe(200);
     for (const { staffId } of staff) {
-      const { staff: inStaff, tenant } = await auditOf(a.tenantId, staffId);
+      const { staff: inStaff, tenant: inTenant } = await auditOf(a.tenantId, staffId);
       expect(inStaff).toEqual([LOOK]);
-      // The row of each of the ten requests, and one record of the look.
-      expect([...tenant].sort()).toEqual(
-        [LOOK, ...Array.from({ length: 10 }, () => OPENED)].sort(),
-      );
-      expect(tenant[0]).toBe(OPENED);
+      // The row of each of the ten requests, one of them before the record of the look.
+      expect(inTenant[0]).toBe(OPENED);
+      expect([...inTenant].sort()).toEqual([LOOK, ...Array.from({ length: 10 }, () => OPENED)]);
     }
   });
 
@@ -207,9 +207,16 @@ describe('attack 9, the staff and the figures', () => {
     },
   );
 
-  it.each(['access', 'tenant', 'staffAudit'] as const)(
+  // What ten reads at once leave in the tenant: nothing without the row of the request.
+  const TEN = Array.from({ length: 10 }, () => OPENED);
+  const HALVES: readonly (readonly [keyof typeof recordFaults, readonly string[]])[] = [
+    ['access', []],
+    ['tenant', TEN],
+    ['staffAudit', [LOOK, ...TEN]],
+  ];
+  it.each(HALVES)(
     'TAB2 attack 9: a read whose record fails in the half "%s" answers no figure, not one of ten at once either',
-    async (half) => {
+    async (half, left) => {
       const who = staffMember('support');
       const input = { tenantId: a.tenantId, testId: ofA.testId };
       recordFaults[half] = true;
@@ -221,16 +228,76 @@ describe('attack 9, the staff and the figures', () => {
         tellsNothing(data, half);
         expect(JSON.stringify(data)).not.toContain('away');
       }
-      expect((await auditOf(a.tenantId, who.staffId)).staff).toEqual([]);
+      const refused = await auditOf(a.tenantId, who.staffId);
+      expect(refused.staff).toEqual([]);
+      expect([...refused.tenant].sort()).toEqual(left);
       recordFaults[half] = false;
       // The next look writes what is missing, once.
       expect((await who.call('report', input)).status).toBe(200);
-      const { staff, tenant } = await auditOf(a.tenantId, who.staffId);
-      expect(staff).toEqual([LOOK]);
-      expect(tenant.filter((action) => action === LOOK)).toEqual([LOOK]);
-      // The row of a request is there but when it could not be written: then nothing of the ten is.
-      const rows = tenant.filter((action) => action === OPENED);
-      expect(rows).toHaveLength(half === 'access' ? 1 : 11);
+      const after = await auditOf(a.tenantId, who.staffId);
+      expect(after.staff).toEqual([LOOK]);
+      const last = left.includes(LOOK) ? [OPENED] : [OPENED, LOOK];
+      expect(after.tenant).toEqual([...refused.tenant, ...last]);
+    },
+  );
+
+  it.each(READS)(
+    'TAB2 merge of main: "%s" opens the tenant only after the log row of the request stands in it',
+    async (name) => {
+      const who = staffMember('support');
+      const input = { tenantId: a.tenantId, testId: ofA.testId };
+      const steps: string[] = [];
+      const found: Promise<{ staff: string[]; tenant: string[] }>[] = [];
+      setStaffTenantAccessForTests({
+        // Inside the transaction of the row: nothing was handed out and nothing else recorded yet.
+        write: async ({ procedure }) => {
+          steps.push(`row of ${procedure}`);
+          expect(await auditOf(a.tenantId, who.staffId)).toEqual(NOTHING);
+        },
+        // What another connection sees at the moment the database is handed out.
+        opened: ({ tenantId, access }) => {
+          steps.push(`opened for ${access}`);
+          found.push(auditOf(tenantId, who.staffId));
+        },
+      });
+      const { status, data } = await who.call(name, input);
+      expect(status, JSON.stringify(data)).toBe(200);
+      expect(JSON.stringify(data)).toContain(ofA.figure);
+      expect(steps).toEqual([`row of experiments.${name}`, 'opened for tests_read']);
+      expect((await Promise.all(found)).map(({ tenant }) => tenant[0])).toEqual([OPENED]);
+      expect(await auditOf(a.tenantId, who.staffId)).toEqual({
+        staff: [LOOK],
+        tenant: [OPENED, LOOK],
+      });
+    },
+  );
+
+  it.each(READS)(
+    'TAB2 merge of main: "%s" is refused when its log row cannot be written, and tells nothing of the tenant',
+    async (name) => {
+      const who = staffMember('support');
+      const opened: string[] = [];
+      let tried = 0;
+      setStaffTenantAccessForTests({
+        write: () => {
+          tried += 1;
+          throw new Error(`the log row of ${a.tenantId} cannot be written`);
+        },
+        opened: ({ tenantId }) => void opened.push(tenantId),
+      });
+      const own = await who.call(name, { tenantId: a.tenantId, testId: ofA.testId });
+      // The answer is the same for a test the tenant does not have: it was not looked for.
+      const none = await who.call(name, { tenantId: a.tenantId, testId: newId() });
+      for (const { status, data } of [own, none]) {
+        expect(status).toBe(500);
+        tellsNothing(data, name);
+        for (const secret of [a.tenantId, a.host, ofA.testId, standIns().tenant.key, 'log row']) {
+          expect(JSON.stringify(data)).not.toContain(secret);
+        }
+      }
+      expect(tried).toBe(2);
+      expect(opened).toEqual([]);
+      expect(await auditOf(a.tenantId, who.staffId)).toEqual(NOTHING);
     },
   );
 

@@ -1,0 +1,221 @@
+// @vitest-environment node
+import { describe, expect, it } from 'vitest';
+import { accountOf } from '../src/account-of.ts';
+import { addNegativeKeywords, createKeywords, KEYWORD_NOTES } from '../src/keywords.ts';
+import type { WireKeyword, WireResponse } from '../src/wire.ts';
+import { BASE_CONTEXT, refusalProblems, runFixtures } from './fixtures.ts';
+
+runFixtures('createKeywords', createKeywords, accountOf);
+runFixtures('addNegativeKeywords', addNegativeKeywords, accountOf);
+
+const IDS = { campaignId: '9000000301', adGroupId: '9000000401' };
+const keywords = (...texts: string[]): WireKeyword[] =>
+  texts.map((text) => ({ text, match: 'phrase' }));
+
+const answered = (json: unknown, status = 200): WireResponse => ({
+  status,
+  headers: {},
+  body: new TextEncoder().encode(JSON.stringify(json)),
+});
+const batch = (Index: number, Code: number, ErrorCode: string) => ({
+  Index,
+  Code,
+  ErrorCode,
+  Message: 'No.',
+  Type: 'BatchError',
+});
+const collection = (extra: object) => ({
+  Index: 0,
+  Code: null,
+  ErrorCode: null,
+  Message: null,
+  Type: 'BatchErrorCollection',
+  ...extra,
+});
+
+/** The entries of an answer, each as `id` or the class and outcome of its error. */
+function keywordFates(json: unknown, count = 3): string[] {
+  const input = { ...IDS, keywords: keywords(...['one', 'two', 'three'].slice(0, count)) };
+  const answer = createKeywords.parse(BASE_CONTEXT, input, answered(json));
+  if (!answer.ok) return [`whole ${answer.error.class} ${answer.error.field}`];
+  return answer.value.map(({ id, error }) =>
+    error === null ? String(id) : `${id} ${error.class} ${error.outcome}`,
+  );
+}
+
+function wordFates(json: unknown): string[] {
+  const input = { campaignId: IDS.campaignId, texts: ['free', 'jobs', 'cheap'] };
+  const answer = addNegativeKeywords.parse(BASE_CONTEXT, input, answered(json));
+  if (!answer.ok) return [`whole ${answer.error.class} ${answer.error.field}`];
+  return answer.value.map(({ error }) =>
+    error === null ? 'done' : `${error.code} ${error.class} ${error.outcome}`,
+  );
+}
+
+describe('createKeywords', () => {
+  it('keeps the order around an error in the middle', () => {
+    const json = {
+      KeywordIds: ['9000000701', null, '9000000703'],
+      PartialErrors: [batch(1, 1517, 'CampaignServiceDuplicateKeyword')],
+    };
+    expect(keywordFates(json)).toEqual(['9000000701', 'null conflict not_applied', '9000000703']);
+  });
+
+  it('gives an error without an Index to every keyword, and no id beside it', () => {
+    const json = {
+      KeywordIds: ['9000000701', null],
+      PartialErrors: [{ Code: 1503, ErrorCode: 'CampaignServiceInvalidKeywordText' }],
+    };
+    expect(keywordFates(json, 2)).toEqual(['null invalid unknown', 'null invalid not_applied']);
+  });
+
+  it('never takes 0 or a lost number for an id', () => {
+    const json = { KeywordIds: [0, Number.MAX_SAFE_INTEGER + 2, '0'], PartialErrors: [] };
+    expect(keywordFates(json)).toEqual(Array(3).fill('null unknown unknown'));
+  });
+
+  it('lets the ids decide when the list of errors is missing', () => {
+    expect(keywordFates({ KeywordIds: ['9000000701', null, '9000000703'] })).toEqual([
+      '9000000701',
+      'null unknown unknown',
+      '9000000703',
+    ]);
+  });
+
+  it('refuses to read a list of ids of another length', () => {
+    const json = { KeywordIds: ['9000000701'], PartialErrors: [] };
+    expect(keywordFates(json)).toEqual(['whole unknown KeywordIds']);
+  });
+
+  it('refuses a match type it does not know', () => {
+    const input = { ...IDS, keywords: [{ text: 'a', match: 'loose' as never }] };
+    const build = () => createKeywords.build(BASE_CONTEXT, input);
+    expect(refusalProblems({ code: 'not_supported', field: 'keywords' }, build)).toEqual([]);
+  });
+
+  it('takes 100 keywords', () => {
+    const texts = Array.from({ length: 100 }, (_, i) => `word ${i}`);
+    const request = createKeywords.build(BASE_CONTEXT, { ...IDS, keywords: keywords(...texts) });
+    expect(JSON.parse(request.body as string).Keywords).toHaveLength(100);
+  });
+});
+
+describe('addNegativeKeywords', () => {
+  const ids = (...list: (string | null)[]) => [{ Ids: list }];
+  const done = ids('9000000801', '9000000802', '9000000803');
+
+  it('names the word in the middle', () => {
+    const json = {
+      NegativeKeywordIds: ids('9000000801', null, '9000000803'),
+      NestedPartialErrors: [
+        collection({
+          BatchErrors: [batch(1, 4335, 'CampaignServiceNegativeKeywordAlreadyExists')],
+        }),
+      ],
+    };
+    expect(wordFates(json)).toEqual(['done', '4335 conflict not_applied', 'done']);
+  });
+
+  it('takes a name alone as an error of the campaign', () => {
+    const json = {
+      NegativeKeywordIds: ids(null, null, null),
+      NestedPartialErrors: [collection({ ErrorCode: 'CampaignServiceInvalidCampaignId' })],
+    };
+    expect(wordFates(json)).toEqual(
+      Array(3).fill('CampaignServiceInvalidCampaignId notFound not_applied'),
+    );
+  });
+
+  it('leaves it open where the campaign has an error and a word an id', () => {
+    const json = {
+      NegativeKeywordIds: done,
+      NestedPartialErrors: [collection({ Code: 1100, BatchErrors: null })],
+    };
+    expect(wordFates(json)).toEqual(Array(3).fill('1100 notFound unknown'));
+  });
+
+  it('does not read an entry that names nothing as "no error"', () => {
+    for (const entry of [collection({}), collection({ Code: 0, BatchErrors: [null] })]) {
+      const json = { NegativeKeywordIds: done, NestedPartialErrors: [entry] };
+      expect(wordFates(json)).toEqual(Array(3).fill('unreadable unknown unknown'));
+    }
+  });
+
+  it('puts the whole answer in error for words that cannot be read', () => {
+    for (const BatchErrors of ['refused', ['refused']]) {
+      const json = {
+        NegativeKeywordIds: done,
+        NestedPartialErrors: [collection({ BatchErrors })],
+      };
+      expect(wordFates(json)).toEqual(['whole unknown NestedPartialErrors']);
+    }
+  });
+
+  it('lets the ids decide when the list of errors is missing', () => {
+    expect(wordFates({ NegativeKeywordIds: done })).toEqual(['done', 'done', 'done']);
+    expect(wordFates({ NegativeKeywordIds: ids('9000000801', null, '9000000803') })).toEqual([
+      'done',
+      'unreadable unknown unknown',
+      'done',
+    ]);
+  });
+
+  it('puts the whole answer in error for a list of errors that cannot be read', () => {
+    for (const NestedPartialErrors of ['refused', {}, ['refused']]) {
+      const json = { NegativeKeywordIds: done, NestedPartialErrors };
+      expect(wordFates(json)).toEqual(['whole unknown NestedPartialErrors']);
+    }
+  });
+
+  it('names the list of the answer for a word whose error cannot be read', () => {
+    const json = {
+      NegativeKeywordIds: ids('9000000801', null, '9000000803'),
+      NestedPartialErrors: [collection({ BatchErrors: [{ Index: 1 }] })],
+    };
+    const input = { campaignId: IDS.campaignId, texts: ['free', 'jobs', 'cheap'] };
+    const answer = addNegativeKeywords.parse(BASE_CONTEXT, input, answered(json));
+    expect(answer.ok && answer.value.map(({ error }) => error?.field ?? null)).toEqual([
+      null,
+      'NestedPartialErrors',
+      null,
+    ]);
+  });
+});
+
+describe('the notes of the keywords', () => {
+  it('are one for each operation and say what a caller must know', () => {
+    expect(Object.keys(KEYWORD_NOTES)).toEqual(['createKeywords', 'addNegativeKeywords']);
+    expect(KEYWORD_NOTES.createKeywords?.note).toContain('campaignId (the ad group decides');
+    expect(KEYWORD_NOTES.addNegativeKeywords?.note).toContain('it is then excluded');
+  });
+});
+
+it('an id beside the error of the whole request leaves the outcome open', () => {
+  const answer = (json: object): WireResponse => ({
+    status: 200,
+    headers: {},
+    body: new TextEncoder().encode(JSON.stringify({ ...json, OperationErrors: [{ Code: 1042 }] })),
+  });
+  const outcomes = (ids: unknown) => [
+    createKeywords.parse(
+      BASE_CONTEXT,
+      { campaignId: '1', adGroupId: '2', keywords: [{ text: 'a', match: 'exact' }] },
+      answer({ KeywordIds: ids }),
+    ),
+    addNegativeKeywords.parse(
+      BASE_CONTEXT,
+      { campaignId: '1', texts: ['a'] },
+      answer({ NegativeKeywordIds: ids }),
+    ),
+  ];
+  for (const ids of [['7'], [{ Ids: ['7'] }], 'x']) {
+    for (const result of outcomes(ids)) {
+      expect(result).toMatchObject({ ok: false, error: { class: 'policy', outcome: 'unknown' } });
+    }
+  }
+  for (const ids of [null, [], [null]]) {
+    for (const result of outcomes(ids)) {
+      expect(result).toMatchObject({ ok: false, error: { outcome: 'not_applied' } });
+    }
+  }
+});

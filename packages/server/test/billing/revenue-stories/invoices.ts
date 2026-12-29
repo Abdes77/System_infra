@@ -1,5 +1,5 @@
 // 28 stories of what an invoice, a refund or a dispute writes into `platform.revenue_entries`, each
-// answer worked out on paper from the rules M1 to M9 (autobuild/steps/TAB2-money.md). The working
+// answer worked out on paper from the rules M1 to M9 (autobuild/archive/TAB2/steps/TAB2-money.md). The working
 // stands above each story and can be followed with a pocket calculator:
 //   N       the money without tax: round(net × paid / total), a half away from zero (M3)
 //   w, W    the weight of a line, and the sum of the weights (M4)

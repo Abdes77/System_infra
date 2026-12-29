@@ -12,12 +12,8 @@ import type {
   TimelineState,
 } from '@erp/blocks';
 import { newId } from '@erp/db/id';
-import {
-  type InfiniteData,
-  infiniteQueryOptions,
-  type QueryClient,
-  type QueryKey,
-} from '@tanstack/react-query';
+import { type InfiniteData, infiniteQueryOptions, type QueryKey } from '@tanstack/react-query';
+import type { OwnCache } from './cache.ts';
 import { RuntimeDataError, toDataError } from './errors.ts';
 import { timelineKey, timelinePrefix, timelineRecordKey } from './keys.ts';
 import type { RuntimeApi } from './RuntimeDataProvider.tsx';
@@ -123,35 +119,45 @@ export function toTimelineError(error: unknown): RuntimeDataError {
 export interface WriteRetry {
   shouldRetry(failureCount: number, error: unknown): boolean;
   delay(failureCount: number): number;
+  /** Asked right before each send: false once somebody else is signed in. */
+  maySend(): boolean;
 }
 
-async function withRetry<T>(retry: WriteRetry, call: () => Promise<T>): Promise<T> {
+/** Repeats `call` by `retry`; one that may not be sent any more ends in its last error. */
+export async function withRetry<T>(retry: WriteRetry, call: () => Promise<T>): Promise<T> {
+  let last: unknown = new RuntimeDataError('UNAUTHENTICATED', 'Somebody else is signed in');
   for (let failures = 0; ; failures += 1) {
+    if (!retry.maySend()) throw last;
     try {
       return await call();
     } catch (error) {
       if (!retry.shouldRetry(failures, error)) throw error;
+      last = error;
       await new Promise<void>((resolve) => setTimeout(resolve, retry.delay(failures)));
     }
   }
 }
 
+/** Sends `call` once, unless somebody else is signed in by now. */
+const sendOnce = <T>(retry: WriteRetry, call: () => Promise<T>): Promise<T> =>
+  withRetry({ ...retry, shouldRetry: () => false }, call);
+
 type Saved = [QueryKey, TimelineData | undefined][];
 
 /** The cached timelines under `prefix` that hold an entry `id`, as they are now. */
-function holding(client: QueryClient, prefix: QueryKey, id: string): Saved {
+function holding(client: OwnCache, prefix: QueryKey, id: string): Saved {
   return client
     .getQueriesData<TimelineData>({ queryKey: prefix })
     .filter(([, data]) => data?.pages.some((p) => p.entries.some((e) => e.id === id)));
 }
 
-function restore(client: QueryClient, saved: Saved): void {
+function restore(client: OwnCache, saved: Saved): void {
   for (const [key, data] of saved) client.setQueryData(key, data);
 }
 
 /** Changes every cached page under `prefix` (or only the timelines `keys`). */
 function mapPages(
-  client: QueryClient,
+  client: OwnCache,
   prefix: QueryKey,
   fn: (entries: TimelineEntry[], index: number, all: TimelineEntry[]) => TimelineEntry[],
   keys?: readonly QueryKey[],
@@ -165,15 +171,11 @@ function mapPages(
   else client.setQueriesData<TimelineData>({ queryKey: prefix }, change);
 }
 
-const replaceEntry = (
-  client: QueryClient,
-  prefix: QueryKey,
-  id: string,
-  entry: TimelineEntry,
-): void => mapPages(client, prefix, (entries) => entries.map((e) => (e.id === id ? entry : e)));
+const replaceEntry = (client: OwnCache, prefix: QueryKey, id: string, entry: TimelineEntry): void =>
+  mapPages(client, prefix, (entries) => entries.map((e) => (e.id === id ? entry : e)));
 
 /** Invalidates the timelines `saved` names, or every timeline under `prefix` when none. */
-function settle(client: QueryClient, prefix: QueryKey, saved: Saved): void {
+function settle(client: OwnCache, prefix: QueryKey, saved: Saved): void {
   if (saved.length === 0) {
     void client.invalidateQueries({ queryKey: prefix });
     return;
@@ -183,7 +185,8 @@ function settle(client: QueryClient, prefix: QueryKey, saved: Saved): void {
 
 export interface TimelineAccessInput {
   comments: CommentsApi;
-  client: QueryClient;
+  /** The cache of the user the writes are of. */
+  client: OwnCache;
   tenantId: string;
   /** The signed-in member: the author of a pending comment. */
   me: TimelinePerson;
@@ -258,7 +261,7 @@ export function createTimelineAccess({
         before.map(([key]) => key),
       );
       try {
-        const { entry } = await comments.edit({ id, body });
+        const { entry } = await sendOnce(retry, () => comments.edit({ id, body }));
         replaceEntry(client, prefix, id, entry);
         return entry;
       } catch (error) {
@@ -290,7 +293,7 @@ export function createTimelineAccess({
         before.map(([key]) => key),
       );
       try {
-        await comments.remove({ id });
+        await sendOnce(retry, () => comments.remove({ id }));
       } catch (error) {
         restore(client, before);
         throw toTimelineError(error);
