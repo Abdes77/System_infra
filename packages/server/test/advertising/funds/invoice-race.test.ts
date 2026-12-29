@@ -1,6 +1,7 @@
 /** An attempt that runs while its charge is voided, or while another attempt runs (Q41.509). */
 import type { TenantDb } from '@erp/db';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type ChargeRow, chargeOf } from '../../../src/advertising/funds/charges.ts';
 import type { FundsDeps, FundsPoint } from '../../../src/advertising/funds/deps.ts';
 import {
@@ -22,6 +23,13 @@ import {
   whileAt,
   withCall,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let rig: FundsRig;
 beforeAll(async () => {

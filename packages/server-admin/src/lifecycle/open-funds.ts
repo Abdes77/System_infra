@@ -7,6 +7,7 @@
 import {
   FundsNotSettledError,
   type FundsNotSettledReason,
+  hasFunds,
   settleFundsForDeletion,
 } from '@erp/server';
 import { scrubError } from '@erp/server/adapters';
@@ -27,6 +28,19 @@ export const FUNDS_LEAST_MS = 1_000;
 export interface FundsHold {
   reason: FundsNotSettledReason;
   unanswered: boolean;
+}
+
+/**
+ * Whether there may be anything to settle, so that a tenant without such money is held up by nothing,
+ * however short the slice. No answer is not "none".
+ */
+export async function mayHaveFunds(tenantId: string): Promise<boolean> {
+  try {
+    return await hasFunds(tenantId);
+  } catch (error) {
+    console.error(`lifecycle: funds.unread tenant ${tenantId} ${scrubError(error)}`);
+    return true;
+  }
 }
 
 /**

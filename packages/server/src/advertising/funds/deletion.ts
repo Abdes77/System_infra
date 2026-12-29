@@ -207,6 +207,10 @@ export async function settleFundsForDeletion(
   if (reason) throw new FundsNotSettledError(reason);
 }
 
+/** Whether the tenant ever had such money: when not, there is nothing to settle. */
+export const hasFunds = (tenantId: string): Promise<boolean> =>
+  getTenantDb(tenantId.toLowerCase()).read(hasMoney);
+
 /**
  * Why the tenant's advertising money is not settled by what its database says, or null. It asks nobody
  * and writes nothing, so it can be asked in the transaction that ends the tenant's writes: from there

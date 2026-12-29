@@ -1,7 +1,8 @@
 /** The invoice of a charge (Q41.508 to Q41.511), and every way its calls can be repeated. */
 import type { TenantDb } from '@erp/db';
+import { closeConnections } from '@erp/db/testing';
 import type Stripe from 'stripe';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type ChargeRow, chargeOf, saveCharge } from '../../../src/advertising/funds/charges.ts';
 import type { FundsDeps, FundsPoint } from '../../../src/advertising/funds/deps.ts';
 import {
@@ -25,6 +26,13 @@ import {
   setCustomer,
   withCall,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let rig: FundsRig;
 beforeAll(async () => {

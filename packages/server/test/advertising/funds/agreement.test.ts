@@ -1,11 +1,19 @@
 /** What a person agreed to, and the percentage a charge may use (Q41.507). */
 import { type Actor, AUDIT_LOG_SOURCE, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { chargeableFee, recordAgreement } from '../../../src/advertising/funds/agreement.ts';
 import { readFunding } from '../../../src/advertising/funds/book.ts';
 import { changeFunds, fundsActor } from '../../../src/advertising/funds/deps.ts';
 import { type FundsRig, type FundsTenant, fundsRig, START } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let rig: FundsRig;
 beforeAll(async () => {

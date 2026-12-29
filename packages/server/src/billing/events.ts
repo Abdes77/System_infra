@@ -60,7 +60,13 @@ import { reportError } from '../middleware/report.ts';
 import { codeOf } from './advance-job.ts';
 import { noteBillingChange } from './grace.ts';
 import { onPaid as defaultOnPaid } from './hooks.ts';
-import { idOf, REVENUE_EVENTS, revenueOfEvent, subscriptionOfInvoice } from './revenue.ts';
+import {
+  EVENT_STRIPE_MS,
+  idOf,
+  REVENUE_EVENTS,
+  revenueOfEvent,
+  subscriptionOfInvoice,
+} from './revenue.ts';
 import {
   attachSubscription,
   customerOfTenant,
@@ -573,16 +579,21 @@ export class BillingEventBusy extends Error {
   }
 }
 
-/** Stores what the event says a company paid or got back. Never throws and never waits long. */
+/**
+ * Stores what the event says a company paid or got back. Never throws and never waits long:
+ * `stripeMs` is what is left of the time for Stripe after the look whose event it is.
+ */
 async function keepRevenue(
   api: PlatformApi,
   deps: BillingDeps,
   event: Stripe.Event,
+  stripeMs: number,
 ): Promise<void> {
   if (!REVENUE_EVENTS.includes(event.type)) return;
   try {
     const stripe = deps.stripe ?? stripeClient();
-    await revenueOfEvent({ stripe, platform: api, ...(deps.db ? { db: deps.db } : {}) }, event);
+    const db = deps.db ? { db: deps.db } : {};
+    await revenueOfEvent({ stripe, platform: api, stripeMs, ...db }, event);
   } catch (error) {
     const code = codeOf(error);
     const what = `billing: the revenue of ${event.type} was not stored (${code})`;
@@ -614,16 +625,19 @@ export async function onBillingEvent(
   event: Stripe.Event,
   deps: BillingDeps = {},
 ): Promise<boolean> {
+  // Not the wall clock, which may be set while this runs.
+  const started = performance.now();
   const funds = await onFundsEvent(event, deps);
   if (funds !== null) return funds;
   if (!HANDLED_EVENTS.has(event.type)) return false;
+  const stripeMs = Math.max(EVENT_STRIPE_MS - (performance.now() - started), 0);
   const api = deps.platform ?? platformApi();
   const token = newId();
   const claim = await api.billing_event_begin(event.id, token);
   if (claim === 'done') return false;
   if (claim === 'busy') throw new BillingEventBusy();
   try {
-    await keepRevenue(api, deps, event);
+    await keepRevenue(api, deps, event, stripeMs);
     await applyEvent(api, deps, event);
   } catch (error) {
     // Its own failure changes nothing: the lease ends the claim then.

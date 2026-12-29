@@ -5,10 +5,16 @@
  */
 import { getTenantDb, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, pollUntil, tenantDatabases, withConn } from '@erp/db/testing';
+import {
+  closeConnections,
+  createTestTenant,
+  pollUntil,
+  tenantDatabases,
+  withConn,
+} from '@erp/db/testing';
 import { getTableConfig, PgDialect } from 'drizzle-orm/pg-core';
 import * as fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { adsFunds } from '../../../../db/src/schema/tenant.ts';
 import { bookEntry, ledgerOf, readState } from '../../../src/advertising/funds/book.ts';
 import {
@@ -28,6 +34,13 @@ import { book, refusal } from './ledger.cases.ts';
 import { histories, play, SEED } from './ledger.properties.ts';
 import { referenceLedger } from './ledger.reference.ts';
 import { change } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const ledger: LedgerApi = { ledgerView, stateFor, planBooking, planSpend };
 

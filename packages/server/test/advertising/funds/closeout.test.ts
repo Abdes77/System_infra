@@ -3,9 +3,9 @@
  * `B100` is a budget of 310.00: 220.00 for the 22 days that are left on 10 December.
  */
 import { getTenantDb, platformApi, type TenantDb } from '@erp/db';
-import { createTestTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant } from '@erp/db/testing';
 import type Stripe from 'stripe';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { bookEntry, ledgerOf } from '../../../src/advertising/funds/book.ts';
 import { unsettledVoids } from '../../../src/advertising/funds/charges.ts';
 import { paidDays } from '../../../src/advertising/funds/coverage.ts';
@@ -39,6 +39,13 @@ import {
   whileAt,
   withCall,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let rig: FundsRig;
 beforeAll(async () => {

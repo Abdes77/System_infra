@@ -1,8 +1,8 @@
 /** One try to charge, and a failure that is no debt (Q41.517, contract section 6). */
 import { platformApi } from '@erp/db';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import type Stripe from 'stripe';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { attemptCharge } from '../../../src/advertising/funds/attempt.ts';
 import type { FundingRow } from '../../../src/advertising/funds/book.ts';
 import {
@@ -39,6 +39,13 @@ import {
   whileAt,
   withCall,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let rig: FundsRig;
 beforeAll(async () => {

@@ -4,8 +4,8 @@
  * connections, and a Stripe client for each side, so that it is seen who talks to Stripe.
  */
 import type { TenantDb } from '@erp/db';
-import { pollUntil, withConn } from '@erp/db/testing';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, pollUntil, withConn } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { attemptCharge } from '../../../src/advertising/funds/attempt.ts';
 import { lockFunding } from '../../../src/advertising/funds/book.ts';
 import { chargeOf } from '../../../src/advertising/funds/charges.ts';
@@ -31,6 +31,13 @@ import {
   whileAt,
   withCall,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let rig: FundsRig;
 beforeAll(async () => {

@@ -5,6 +5,7 @@
  * thrown on: Stripe is answered 500 and sends it again.
  */
 import type Stripe from 'stripe';
+import { EVENT_STRIPE_MS } from '../../billing/revenue.ts';
 import { stripeClient } from '../../billing/stripe.ts';
 import type { BillingDeps } from '../../billing/types.ts';
 import { INVOICE_KIND, invoiceAt } from './invoice.ts';
@@ -67,6 +68,30 @@ async function invoicesOf(event: Stripe.Event, deps: BillingDeps): Promise<strin
 }
 
 /**
+ * The same within the time the calls to Stripe of one event have together; what is left of it is for
+ * the billing of the platform. Whose a refund or a dispute is may not be guessed, so without an answer
+ * the event fails and is sent again. Only `charge.refunded` goes on then: its `refund.*` comes beside it,
+ * and nothing that this part books hangs on it.
+ */
+async function invoicesInTime(event: Stripe.Event, deps: BillingDeps): Promise<string[]> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error('advertising funds: Stripe did not say in time whose an event is')),
+      EVENT_STRIPE_MS,
+    );
+  });
+  try {
+    return await Promise.race([invoicesOf(event, deps), late]);
+  } catch (error) {
+    if (event.type === 'charge.refunded') return [];
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
  * Applies a verified event about an advertising invoice, also for a tenant without the feature key.
  * Null: the event is not ours, and nothing was done.
  */
@@ -74,7 +99,7 @@ export async function onFundsEvent(
   event: Stripe.Event,
   deps: BillingDeps,
 ): Promise<boolean | null> {
-  const ids = await invoicesOf(event, deps);
+  const ids = await invoicesInTime(event, deps);
   if (ids.length === 0) return null;
   for (const id of ids) await syncInvoice(id, deps);
   return true;

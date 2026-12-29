@@ -1,7 +1,8 @@
 /** Customer credit given back for an invoice Stripe marked paid without money (contract section 7). */
 
+import { closeConnections } from '@erp/db/testing';
 import type Stripe from 'stripe';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type FundsAlarm, setFundsAlarm } from '../../../src/advertising/funds/alarm.ts';
 import { type FundingRow, readFunding } from '../../../src/advertising/funds/book.ts';
 import {
@@ -26,6 +27,13 @@ import {
   whileAt,
   withCall,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let rig: FundsRig;
 const alarms: FundsAlarm[] = [];

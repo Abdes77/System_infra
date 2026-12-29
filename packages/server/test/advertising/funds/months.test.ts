@@ -6,7 +6,8 @@
  * The fee is 15%. The spending of a day is booked two days later, so on the day of a renewal, five
  * days before the month, six days are not settled.
  */
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { addDays, dayOf } from '../../../src/advertising/funds/amounts.ts';
 import { ledgerOf } from '../../../src/advertising/funds/book.ts';
 import { setBudget } from '../../../src/advertising/funds/set-budget.ts';
@@ -23,6 +24,13 @@ import {
   messagesOf,
   payableNow,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const BUDGET = 93_000;
 

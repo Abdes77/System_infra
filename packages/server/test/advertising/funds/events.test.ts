@@ -1,8 +1,9 @@
 /** The branch of Stripe's webhook for advertising invoices (Q41.513), through the whole app. */
 
 import { platformApi } from '@erp/db';
+import { closeConnections } from '@erp/db/testing';
 import type Stripe from 'stripe';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildEvent } from '../../../../../tools/stripe-mock/server.mjs';
 import { type FundsAlarm, setFundsAlarm } from '../../../src/advertising/funds/alarm.ts';
 import { chargeOf } from '../../../src/advertising/funds/charges.ts';
@@ -22,6 +23,14 @@ import {
   switchOff,
   withCall,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.useRealTimers();
+  await closeConnections();
+  vi.resetModules();
+});
 
 let rig: FundsRig;
 const alarms: FundsAlarm[] = [];
@@ -332,6 +341,41 @@ describe('funds events: not ours', () => {
     expect(await rig.deliver(event)).toBe(200);
     expect(await recorded(event.id)).toBe(isKept);
     expect(await ledgerRows(tenant.db)).toEqual([]);
+  });
+
+  it('whose a refund is may not be guessed: without an answer it fails, and is sent again', async () => {
+    const { intent } = await subscribed();
+    const unanswered = withCall(rig.stripe, 'invoicePayments.list', () => {
+      throw new Error('Stripe does not answer');
+    });
+    const object = { id: 'object_1', payment_intent: intent };
+    for (const type of ['refund.created', 'charge.dispute.funds_withdrawn']) {
+      const event = buildEvent(type, object) as Stripe.Event;
+      rig.appDeps.stripe = unanswered;
+      expect(await rig.deliver(event), type).toBe(500);
+      expect(await recorded(event.id)).toBe(false);
+      rig.appDeps.stripe = rig.stripe;
+      expect(await rig.deliver(event), type).toBe(200);
+      expect(await recorded(event.id)).toBe(true);
+    }
+    // Its `refund.*` comes beside this one, and tells us the same.
+    const event = buildEvent('charge.refunded', object) as Stripe.Event;
+    expect(await onFundsEvent(event, { ...rig.deps(), stripe: unanswered })).toBeNull();
+  });
+
+  it('Stripe that never answers holds the look for 5 seconds', async () => {
+    const stripe = withCall(rig.stripe, 'invoices.retrieve', () => new Promise(() => {}));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const event = buildEvent('credit_note.created', { id: 'cn_1', invoice: 'in_1' });
+      const told = onFundsEvent(event as Stripe.Event, { ...rig.deps(), stripe }).catch(
+        (error: Error) => error.message,
+      );
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(await told).toContain('did not say in time');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('a refund, a dispute and a credit note that lead to no invoice', async () => {

@@ -4,8 +4,8 @@
  */
 import { getTenantDb, platformApi, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant } from '@erp/db/testing';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, createTestTenant } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setFundsAlarm } from '../../../src/advertising/funds/alarm.ts';
 import {
   inForce,
@@ -56,6 +56,13 @@ import {
   receivedOf,
   START,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const B = 310_000;
 /** The dates of October to December are of 2026, the others of 2027. */

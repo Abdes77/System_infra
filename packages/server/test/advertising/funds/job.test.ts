@@ -4,11 +4,11 @@
  */
 import { getTenantDb, platformApi, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, grantTenantFeature } from '@erp/db/testing';
+import { closeConnections, createTestTenant, grantTenantFeature } from '@erp/db/testing';
 import { registeredJobs, registeredSchedules } from '@erp/jobs';
 import { resetJobs } from '@erp/jobs/testing';
 import type Stripe from 'stripe';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setFundsAlarm } from '../../../src/advertising/funds/alarm.ts';
 import { inForce } from '../../../src/advertising/funds/amounts.ts';
 import { bookEntry } from '../../../src/advertising/funds/book.ts';
@@ -57,6 +57,13 @@ import {
   whileAt,
   withCall,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let rig: FundsRig;
 beforeAll(async () => {

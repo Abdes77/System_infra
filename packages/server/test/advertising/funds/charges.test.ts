@@ -1,9 +1,9 @@
 /** The rows of `ads_charges`, a charge of 0, the budget in force and the currencies (Q41.509). */
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant } from '@erp/db/testing';
 import { CURRENCY_CODES, currencyDigits, isCurrency } from '@erp/money';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   type FundingRow,
   lockFunding,
@@ -24,6 +24,13 @@ import {
 import { FUNDS_CURRENCIES, floorOf } from '../../../src/advertising/funds/currencies.ts';
 import { fundsText } from '../../../src/advertising/funds/text.ts';
 import { change, eventsOf, type FundsRig, fundsRig, START } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let rig: FundsRig;
 beforeAll(async () => {

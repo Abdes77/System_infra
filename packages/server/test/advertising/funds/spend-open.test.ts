@@ -1,8 +1,8 @@
 /** Whether spending of a tenant may still be booked (contract section 13). */
 import { getTenantDb } from '@erp/db';
-import { createTestTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant } from '@erp/db/testing';
 import * as fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { addDays, dayOf } from '../../../src/advertising/funds/amounts.ts';
 import { bookEntry } from '../../../src/advertising/funds/book.ts';
 import {
@@ -15,6 +15,13 @@ import {
 } from '../../../src/advertising/funds/spend.ts';
 import type { LedgerEntry, LedgerKind } from '../../../src/advertising/funds/types.ts';
 import { change, fund } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const DAY_MS = 86_400_000;
 const STOP = new Date('2026-12-10T12:00:00Z');

@@ -3,8 +3,8 @@
  * differently, and the two helpers that the deletion and the job share.
  */
 import { getTenantDb } from '@erp/db';
-import { createTestTenant, grantTenantFeature } from '@erp/db/testing';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, createTestTenant, grantTenantFeature } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { bookEntry, ledgerOf, readState } from '../../../src/advertising/funds/book.ts';
 import { chargeOf, saveCharge, versionOf } from '../../../src/advertising/funds/charges.ts';
 import { settleFundsForDeletion } from '../../../src/advertising/funds/deletion.ts';
@@ -29,6 +29,13 @@ import {
   START,
   switchOff,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let rig: FundsRig;
 beforeAll(async () => {

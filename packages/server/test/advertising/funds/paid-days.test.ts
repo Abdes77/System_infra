@@ -1,10 +1,10 @@
 /** Which days of a month are paid, and the moment a charge keeps (Q41.529, contract section 17.3). */
 import { getTenantDb, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant } from '@erp/db/testing';
 import * as fc from 'fast-check';
 import type Stripe from 'stripe';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { attemptCharge } from '../../../src/advertising/funds/attempt.ts';
 import { bookEntry, lockFunding, saveFunding } from '../../../src/advertising/funds/book.ts';
 import {
@@ -23,6 +23,13 @@ import { ensureInvoice, markVoid, settleVoid } from '../../../src/advertising/fu
 import { windDown } from '../../../src/advertising/funds/stop.ts';
 import { syncInvoice } from '../../../src/advertising/funds/sync.ts';
 import { change, claimedCharge, type FundsRig, fund, fundsRig, START } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const DAY = 86_400_000;
 const JANUARY = { month: '2027-01', throughMonth: '2027-01' };

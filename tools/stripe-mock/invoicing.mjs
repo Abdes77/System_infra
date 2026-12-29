@@ -1119,10 +1119,11 @@ export function createInvoicing(core) {
   /**
    * GET /v1/invoice_payments?invoice=&payment[type]=payment_intent&payment[payment_intent]=&status=
    * https://docs.stripe.com/api/invoice-payment/list (read 2026-12-22). `expand[]` takes
-   * `data.payment.payment_intent` (https://docs.stripe.com/api/expanding_objects).
+   * `data.payment.payment_intent` (https://docs.stripe.com/api/expanding_objects). `created` is taken
+   * and narrows nothing here: whoever sends it looks through the answer itself.
    */
   function listPayments(params) {
-    only(params, ['expand', 'invoice', 'limit', 'payment', 'starting_after', 'status']);
+    only(params, ['created', 'expand', 'invoice', 'limit', 'payment', 'starting_after', 'status']);
     const expand = params.expand ?? [];
     for (const name of expand) oneOf(name, ['data.payment.payment_intent'], 'expand');
     oneOf(params.status, ['canceled', 'open', 'paid'], 'status');

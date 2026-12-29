@@ -183,6 +183,7 @@ import {
   FUNDS_LEAST_MS,
   FUNDS_RESERVE_MS,
   type FundsHold,
+  mayHaveFunds,
   settleFunds,
 } from './open-funds.ts';
 import {
@@ -1274,6 +1275,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
         : Number.NaN;
       if (age >= 0 && age < FUNDS_FRESH_MS) return null;
       if (await sealedByDeletion(tenantId, operation.id)) return null;
+      if (!(await mayHaveFunds(tenantId))) return null;
       const sliceMs = ctx.left() - FUNDS_RESERVE_MS;
       if (sliceMs < FUNDS_LEAST_MS) {
         await save();

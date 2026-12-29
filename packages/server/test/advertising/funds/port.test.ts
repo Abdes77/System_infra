@@ -7,7 +7,7 @@ import http from 'node:http';
 import https from 'node:https';
 import { AUDIT_LOG_SOURCE, getTenantDb, platformApi, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { attemptCharge } from '../../../src/advertising/funds/attempt.ts';
 import { bookEntry } from '../../../src/advertising/funds/book.ts';
@@ -44,6 +44,14 @@ import {
   START,
   withCall,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 let rig: FundsRig;
 let port: FundsPort;

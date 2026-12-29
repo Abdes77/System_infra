@@ -2,7 +2,8 @@
  * Two calls at the same moment (Q41.523, contract section 9). `100` is a budget of 310.00, which
  * costs 220.00 for the 22 days that are left on 10 December.
  */
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { inForce } from '../../../src/advertising/funds/amounts.ts';
 import { unpaidCharges, unsettledVoids } from '../../../src/advertising/funds/charges.ts';
 import type { FundsDeps, FundsPoint } from '../../../src/advertising/funds/deps.ts';
@@ -20,6 +21,13 @@ import {
   START,
   whileAt,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let rig: FundsRig;
 beforeAll(async () => {

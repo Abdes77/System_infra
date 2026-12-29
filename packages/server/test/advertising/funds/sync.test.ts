@@ -1,6 +1,7 @@
 /** Money counts when it is paid (Q41.512, contract section 7), and the end of collection. */
 
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import type Stripe from 'stripe';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -37,6 +38,14 @@ import {
   setCustomer,
   withCall,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 let rig: FundsRig;
 const alarms: FundsAlarm[] = [];

@@ -1465,19 +1465,6 @@ export async function startStripeMock(options = {}) {
     return listPage(items, params, url, label);
   }
 
-  function listInvoicePayments(params) {
-    const { type, payment_intent: intent } = params.payment ?? {};
-    const items = [...state.invoicePayments.values()].filter(
-      (p) =>
-        (params.invoice === undefined || p.invoice === params.invoice) &&
-        (params.status === undefined || p.status === params.status) &&
-        (type === undefined || p.payment.type === type) &&
-        (intent === undefined || p.payment.payment_intent === intent),
-    );
-    const named = [['invoice', state.invoices]];
-    return listBy(items, params, '/v1/invoice_payments', 'invoice payment', named);
-  }
-
   function listRefunds(params) {
     const within = createdWithin(params);
     const items = [...state.refunds.values()].filter(
@@ -2334,7 +2321,6 @@ export async function startStripeMock(options = {}) {
     }
     if (req.method === 'GET') {
       const lists = {
-        '/v1/invoice_payments': listInvoicePayments,
         '/v1/refunds': listRefunds,
         '/v1/disputes': listDisputes,
         '/v1/events': listEvents,

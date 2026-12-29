@@ -1,6 +1,7 @@
 /** What the administrators are told when a month was paid (Q41.508, Q41.525). */
 import { newId } from '@erp/db/id';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { attemptCharge } from '../../../src/advertising/funds/attempt.ts';
 import { type ChargeRow, chargeOf } from '../../../src/advertising/funds/charges.ts';
 import { ensureInvoice } from '../../../src/advertising/funds/invoice.ts';
@@ -18,6 +19,13 @@ import {
   START,
   setAdmin,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let rig: FundsRig;
 beforeAll(async () => {

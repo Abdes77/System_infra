@@ -1,9 +1,18 @@
 // The staff app registers the port of the advertising money when it starts (track TADY, Q41.523):
 // its procedures reach code that asks for it, and no missing variable may keep the app from starting.
 import { readFileSync } from 'node:fs';
+import { closeConnections } from '@erp/db/testing';
 import { type FundsPort, fundsPort, registerFundsPort } from '@erp/server';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { createAdminApp } from '../../src/app.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();

@@ -4,9 +4,11 @@
  * dispute moves in dollars, as the stand-in's account settles in them. Every event reaches the webhook
  * of the whole app before the call that made it answers, unless a case holds or drops them.
  */
+
+import { closeConnections } from '@erp/db/testing';
 import * as fc from 'fast-check';
 import type Stripe from 'stripe';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type FundsAlarm, setFundsAlarm } from '../../../src/advertising/funds/alarm.ts';
 import { ledgerOf } from '../../../src/advertising/funds/book.ts';
 import { fundsActor } from '../../../src/advertising/funds/deps.ts';
@@ -48,6 +50,13 @@ import {
   stoppedTenant,
   switchOff,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let rig: FundsRig;
 const alarms: FundsAlarm[] = [];

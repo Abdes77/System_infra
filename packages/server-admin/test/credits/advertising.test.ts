@@ -1,8 +1,8 @@
 // Service credits leave advertising invoices out (Q41.526): they are no fee of the subscription.
 // Month of this file: 2013-03.
-import { newTenantId } from '@erp/db/testing';
+import { closeConnections, newTenantId } from '@erp/db/testing';
 import type { StripeClient } from '@erp/server';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { computeCredits, readCreditRow } from '../../src/credits/index.ts';
 import {
   clearMonths,
@@ -15,6 +15,13 @@ import {
   type StripeMock,
   standIn,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const MONTH = '2013-03';
 let mock: StripeMock;

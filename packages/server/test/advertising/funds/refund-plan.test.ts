@@ -1,6 +1,8 @@
 /** What is paid back, and from which invoice (Q41.520, Q41.521, contract sections 11 and 12). */
+
+import { closeConnections } from '@erp/db/testing';
 import * as fc from 'fast-check';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setFundsAlarm } from '../../../src/advertising/funds/alarm.ts';
 import { fundsActor } from '../../../src/advertising/funds/deps.ts';
 import { splitLoss } from '../../../src/advertising/funds/loss.ts';
@@ -12,6 +14,13 @@ import {
 } from '../../../src/advertising/funds/refund.ts';
 import type { Parts } from '../../../src/advertising/funds/types.ts';
 import { type FundsRig, fundsRig, refundRows, stoppedTenant, withCall } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const parts = (mediaMinor = 0, feeMinor = 0, taxMinor = 0): Parts => ({
   mediaMinor,

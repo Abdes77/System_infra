@@ -4,7 +4,8 @@
  */
 import { type Actor, AUDIT_LOG_SOURCE, getTenantDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { inForce } from '../../../src/advertising/funds/amounts.ts';
 import { attemptCharge } from '../../../src/advertising/funds/attempt.ts';
 import { unsettledVoids } from '../../../src/advertising/funds/charges.ts';
@@ -33,6 +34,13 @@ import {
   setCustomer,
   withCall,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let rig: FundsRig;
 beforeAll(async () => {

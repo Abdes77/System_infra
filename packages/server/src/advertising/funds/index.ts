@@ -12,6 +12,7 @@ export {
   FundsNotSettledError,
   type FundsNotSettledReason,
   fundsUnsettled,
+  hasFunds,
   settleFundsForDeletion,
 } from './deletion.ts';
 export { type FundsDeps, FundsError, type FundsErrorCode } from './deps.ts';

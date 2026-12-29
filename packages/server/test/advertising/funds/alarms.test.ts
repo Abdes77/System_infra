@@ -4,8 +4,9 @@
  * the stand-in go to the webhook of the whole app here, as Stripe sends them.
  */
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import type Stripe from 'stripe';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type FundsAlarm, setFundsAlarm } from '../../../src/advertising/funds/alarm.ts';
 import { saveCharge } from '../../../src/advertising/funds/charges.ts';
 import { ensureInvoice } from '../../../src/advertising/funds/invoice.ts';
@@ -25,6 +26,13 @@ import {
   START,
   setCustomer,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let rig: FundsRig;
 const alarms: FundsAlarm[] = [];

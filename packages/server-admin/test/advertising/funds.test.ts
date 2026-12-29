@@ -6,6 +6,7 @@
 import { STAFF_PERMISSIONS } from '@erp/api-contract-admin';
 import { setDbRole, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { createStripeClient, type StripeClient } from '@erp/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type StripeMock, startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
@@ -29,6 +30,14 @@ import {
   tenantLog,
   unpaidTenant,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const staff = staffApp();
 let mock: StripeMock;

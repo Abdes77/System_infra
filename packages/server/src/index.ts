@@ -14,6 +14,7 @@ export {
   fundsOverview,
   fundsRows,
   fundsUnsettled,
+  hasFunds,
   ledgerSpendOf,
   resolveFee,
   setFeeOverride,

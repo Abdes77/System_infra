@@ -2,8 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { getTenantDb, platformApi, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant } from '@erp/db/testing';
-import { describe, expect, it } from 'vitest';
+import { closeConnections, createTestTenant } from '@erp/db/testing';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { bookEntry, lockFunding } from '../../../src/advertising/funds/book.ts';
 import type { FundsDeps } from '../../../src/advertising/funds/deps.ts';
 import {
@@ -19,6 +19,13 @@ import {
   registerBudgetShare,
 } from '../../../src/advertising/share-port.ts';
 import { change, ledgerRows } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const NOW = new Date('2026-12-27T12:00:00Z');
 

@@ -1,8 +1,8 @@
 /** Whom and which card this track charges (Q41.510, Q41.511), and the rig all tests here use. */
 import { AUDIT_LOG_SOURCE, getTenantDb, OUTBOX_SOURCE, type TenantDb } from '@erp/db';
-import { createTestTenant, withConn } from '@erp/db/testing';
+import { closeConnections, createTestTenant, withConn } from '@erp/db/testing';
 import type Stripe from 'stripe';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFunding } from '../../../src/advertising/funds/book.ts';
 import { cardOf, fundsCustomer } from '../../../src/advertising/funds/customer.ts';
 import {
@@ -24,6 +24,13 @@ import {
   setCustomer,
   whileAt,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let rig: FundsRig;
 beforeAll(async () => {
