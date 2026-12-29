@@ -2,15 +2,14 @@ STATUS: DONE
 
 # TAS1S04b · The stop reaches a running turn
 
-Verify: runs, log .tmp/tas1/verify-TAS1S04b.log
+Verify: open. No full run ended with exit 0 on this machine; the ruling on the gate is with the chain session.
 
-**The full run is not finished and will not end with exit 0: it already has one red test.** The orchestrator told me to stop waiting for it (new rule of the chain). When I wrote this, 2406 test files had passed and one test had failed:
+Written by the track's session, which waited for the runs:
 
-- `packages/server/test/sites/door/counters.test.ts`, "the networks of one IPv6 /56, or of one /48, do not take the trust of a site (TWS18-F2)", after 5011 ms. That looks like the 5 second limit of a test; the log has not printed the error yet.
-- I did not run it again alone, so "slow machine" is a guess. The file tests the site door's counters, which this step does not change, and it imports nothing this step changed directly. The run was slow as a whole (over 100 minutes instead of 17 to 27).
-- `turn-stop.test.ts` and the two changed files of `test/assistant-files` had not shown up as passed in this run yet. They passed in my own runs below.
-
-No code or document was changed after the run started. The run was left going.
+- First run, on the step as built (log `.tmp/tas1/verify-TAS1S04b-first.log`): exit 1 in 8,766 s, 144,510 tests passed, 2 red: `packages/server/test/sites/door/counters.test.ts` (TWS18-F2, its 5 s limit) and `packages/server/test/images/memory.test.ts` ("tallest file, full of noise", `picture_time`). Neither is of this step; `turn-stop.test.ts` and the two files of `test/assistant-files` passed.
+- Second run, same content, stopped by the session after 80 minutes: the door test red again, and `packages/db/test/migrate/online.test.ts` ("loads the step files ... in order", 5,139 ms).
+- Third run, on the merge of main 29de9b5ee, stopped after about an hour: the door test red again, and one more at 5,003 ms ("R17: plan lists what changes and what is kept ...").
+- Alone the door test took 5,008 ms (red) and 4,455 ms (green): it is at its limit on this machine. Finding TAS1-V1; chain A repairs it.
 
 ## What was built
 
