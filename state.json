@@ -31,7 +31,7 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-29T21:23:26.053Z",
+   "beat": "2026-12-29T21:23:29.192Z",
    "slots": 12,
    "read": 1008
   },
@@ -341,8 +341,8 @@
   "TPO1": {
    "chain": "c",
    "at": "2026-12-29T21:20:11.333Z",
-   "branch": "claude/final-build-tpo1-c",
-   "from": "f"
+   "session": "session_01Mqro97itfdWDXCJWcYSQbU",
+   "branch": "claude/final-build-tpo1-c"
   },
   "TPO11": {
    "chain": "c",
