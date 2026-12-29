@@ -1089,7 +1089,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-29T12:16Z, orders read 996 of 996; 25 places
+- a: last heard from 2026-12-29T12:17Z, orders read 996 of 996; 25 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 996; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-25T08:26Z, orders read 839 of 996; marked away until 2026-12-29T21:00Z; 12 places
 - d: last heard from 2026-12-25T08:21Z, orders read 837 of 996; marked away until 2026-12-29T21:00Z; 12 places
@@ -1114,8 +1114,6 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TLFV: order 981
 - TLFW: order 981
 - TLFZ: order 981
-- TS7B: order 323
-- TVSP2: order 323
 - part:42: order 14
 - part:49: order 61
 - part:51: order 61
