@@ -35,7 +35,17 @@ import {
   chartSettingsDef,
   REPORT_CHART_HEIGHT_DEFAULT,
 } from './settings/chart.ts';
-import { addScalars, ctxEnv, frame, groupOf, keyId, titleOf, totalsBase } from './shared.ts';
+import {
+  addScalars,
+  asOfRows,
+  ctxEnv,
+  frame,
+  groupOf,
+  keyId,
+  oldestTime,
+  titleOf,
+  totalsBase,
+} from './shared.ts';
 
 type ChartDef = ReportDef<ChartSettings>;
 
@@ -186,7 +196,7 @@ function chartModel(settings: ChartSettings, ctx: PrintCtx): ChartModel {
     categories,
     series,
     currency,
-    computedAt: result?.computedAt,
+    computedAt: oldestTime(result),
   };
 }
 
@@ -239,16 +249,19 @@ function chartSheet(settings: ChartSettings, ctx: PrintCtx): XlsxSheet {
       : model.currency !== undefined
         ? moneyCell({ currency: model.currency, amount: n })
         : n;
+  const columns: XlsxSheet['columns'] = [
+    { title: fieldHeading(ctx, model.groupField) },
+    ...model.series.map((s) => ({ title: s.name })),
+  ];
+  const rows: XlsxCell[][] = model.categories.map((k, i) => [
+    keyCell(ctx, model.groupField, settings.groupBy.period, k),
+    ...model.series.map((s) => number(s.values[i] ?? null)),
+  ]);
+  rows.push(...asOfRows(ctx, model.computedAt, columns.length));
   return {
     name: model.title !== '' ? model.title : ctx.t('reports:sheet.chart'),
-    columns: [
-      { title: fieldHeading(ctx, model.groupField) },
-      ...model.series.map((s) => ({ title: s.name })),
-    ],
-    rows: model.categories.map((k, i) => [
-      keyCell(ctx, model.groupField, settings.groupBy.period, k),
-      ...model.series.map((s) => number(s.values[i] ?? null)),
-    ]),
+    columns,
+    rows,
   };
 }
 

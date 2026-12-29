@@ -73,6 +73,7 @@ ads-wire-tiktok -> (none)
 inbox-widget-client -> (none)   (track TWEM; browser-safe; only tests of `server` import it so far)
 intake-files  -> (none)
 intake-docs   -> (none)
+              + intake (TIMPU2S08Ba; its table types only, `import type` or `export type`, a dev dependency)
 experiments   -> (none)
 ads-wire-microsoft -> (none)
 ads-wire-google -> (none)
@@ -1016,6 +1017,8 @@ while first. That is more than some of them promise (finding TS6C-L2-2). Five ha
   given (today `main` only);
 - a staff member who opens a tenant's data (the log row above), or the list of failed jobs:
   `jobs.failures` asks every database, also a sleeping one, and touches none;
+- a staff call of `reporting.status` (track TS9C): it connects to every database that has a reporting
+  copy configured;
 - a standby: its watcher looks every 60 s and its copy stays connected, so a database with a
   standby is never really suspended by its host (read in the code, not tried);
 - three features keep a database awake all the time: `inbox.email` (`inbox.email.poll`, every
@@ -10348,7 +10351,10 @@ fields, nor the totals memory, and reads the states of the fields in the transac
 rows (`readsCopy`, `packages/records/src/store/computed.ts`).
 
 Never on the copy: interactive reads (lists, totals, search, print of one record), every write, and
-`records.importCsv`. The report exports of `reports.export` still use the request's store.
+`records.importCsv`. The report exports of `reports.export` read the copy through a store of the person's
+export access (`exportAccess(copy.db, access, actor)`, `packages/server/src/reports/export.ts`), never
+through their reading store; a document the copy refuses as "still being prepared" is built again with
+the same export access on the database itself.
 
 ### Tests and local use
 
@@ -14537,6 +14543,239 @@ the product behind a quote line are not read and not counted.
   number field of the same name and unit.
 - When Jobber's pool holds a client but not one note, every client is counted as `parent_cut`, those without a note
   too, with no other sign of the cause.
+
+## Report pages and exports on stored totals (track TS9C)
+
+Report blocks are planned for stored totals, two group keys can be answered from them, and report
+exports use them and the reporting copy. No migration, no feature key, no variable a process needs to
+start. The screens are part 59.
+
+### What the report blocks plan
+
+`packages/server/src/totals/shapes.ts` registers an extractor per block type with
+`defineTotalsShapes`; `totalsShapesOf` gives `totals.plan` the shapes of every block on a published
+page. TS9C adds four:
+
+| Block | Read from its settings |
+| --- | --- |
+| `report.table` | `measures` (1 to 10), `filter`, `range`, `groupBy`, optional `thenBy` |
+| `report.pivot` | `measure`, `filter`, `range`, `rows`, `columns` |
+| `report.chart` | `measure`, `filter`, `range`, `groupBy`, optional `seriesBy` |
+| `report.compare` | `measure`, `filter`, `dateFieldId` |
+
+One shape covers all queries of a block. A block with two date fields is unplannable (`dateFields`).
+So is a computed field as measure, grouping or range. An extractor never throws. `report.list`,
+`report.params` and `report.export` ask for no totals.
+
+### Two group keys (`thenBy`)
+
+`totals` gives `thenBy` to the matcher as a second group key. A query with it is answered from stored
+totals when one live rollup has both keys, under all the other rules of "When an answer comes from
+stored totals". A key is a dimension of the rollup (without a period), or the rollup's date field (with
+a period; a date field with grain `day` also without one). The limit of 1,000 pairs and the order are
+those of the live answer. Computed live, for example: a period on two different date fields, a
+range on a number, and a range on a date-time field that does not fall on whole UTC hours (a half-hour
+time zone). A date-time field as a key without a period is refused, as before (`not_groupable`).
+
+### The store an export builds
+
+- **Report export** (`packages/server/src/reports/export.ts`): both of its stores, on the reporting
+  handle and on the database itself, come from `exportAccess(db, access, actor, options)`. For a tenant
+  with `totals.rollups` the option `rollups` is set. `explainTotals` is never set, and there is no
+  totals memory. So a record the person may read but not export is in no row and no figure, stored
+  figures included. No other caller of `exportAccess` passes the option.
+- **CSV export** (`records.exportCsv`): the store on the reporting handle is built from the request's
+  `storeDeps` with another `db`, and reads with `action: 'export'`. It asks for no totals.
+
+### The two builds of a report export
+
+`firstWhole` in `export.ts`. An export has 15 seconds (`REPORT_EXPORT_MS`).
+
+1. The build on the reporting copy runs alone for `REPORT_COPY_SHARE` of that time (a third).
+2. If the copy said "still being prepared", or the build has not ended by then, the document is built
+   again, whole, on the database itself. A build that is only slow goes on beside it.
+3. The first of the two that gives a whole document is the file. Nothing of one build reaches the file
+   of the other. Both use the same `now`.
+4. There is only one build: when the copy's build ends inside its part with a document, or with any
+   error but "still being prepared" (such an error is a read that failed on the copy and that
+   `@erp/db` did not run again: the export fails with it, and the document is not built on the database
+   itself; finding TS9C-R8); when every read ran on the database itself or no copy is configured (that
+   build has the whole time); and while a read of the copy given up for this tenant has not ended in
+   this process (on the database itself, with the whole time).
+
+A build in which a read failed for a reason that is no refusal of its query (a `TenantBusyError`, a
+lost connection, a time limit of the database) gives no document, with or without a copy. When neither
+build gives one, the error of the second is the export's. A time limit that ended a read after the
+deadline is `report_too_large`.
+
+**What a read that was given up may still cost.** The running statement is not cancelled. It keeps one
+connection of the copy's pool and one place of the tenant's cap until its own limit (30 s in the
+worker), or until the network gives up. No further statement of its store runs. The same holds for the
+build on the database itself when the copy's build gives the file first: an export that is slower than
+its part on the copy costs the database itself one started build.
+
+**Accepted.** An export that needs more than two thirds of its time on the database itself, while a
+copy that counts as usable hangs, ends as `report_too_large`: both do not fit in 15 s.
+
+### The two times in a file
+
+| Line | Meaning | Rule |
+| --- | --- | --- |
+| "Figures as of {time}" | every change committed up to that time is in the block's stored figures | the earliest `computedAt` of the totals the block read; printed under the block, and as its last row in a sheet; a block whose totals were all computed live has none |
+| "Data as of {time}" | the records read for the export reach up to that time | only when at least one read that gave a result ran on the reporting copy; the earliest `tx.asOf` of all reads that gave a result, those on the database itself included; in a PDF at the start of the document, in a spreadsheet in the sheet "Parameters" (the last row of the first sheet when the workbook is full) |
+
+A stored figure read on the copy is never newer than the copy: `computedAt` is at most `tx.asOf`, and
+the age of a rollup with changes pending is counted from the later of the copy's clock and `tx.asOf`.
+
+### What stays on the database itself
+
+The output row, the person's membership, roles, attributes, configuration and policy, the reads of
+the build that go through no store (people, names of companies), the images, and every write (the
+output, the file row, the notification). A reporting handle never writes. The record values, links and
+conditions of rules on them come from the copy. Printed documents and e-mails of records, saves, rules
+and formulas are computed live and on the database itself, as before.
+
+### Staff: `reporting.status`
+
+A staff procedure (`jobs.read`, no input): per tenant database `id`, `configured`, `usable`,
+`lagSeconds`, `asOf`, `reason`. It is `reportingState` as the staff process sees it
+(`packages/server-admin/src/procedures/reporting.ts`). No tenant is read, and no URL, host or error
+text is in the answer. Operating it: `docs/RUNBOOK.md`, "Is the reporting copy used?".
+
+### Sentences of the two older sections that this replaces
+
+Those sections stay as they are. Where they differ, this section is right.
+
+- "Stored totals in the record store (track TS9B)": "`thenBy` is computed live." Now it can come from
+  stored totals (above).
+- Same section: "Saves, rules, formulas, jobs and printed files count live, and so does a store on a
+  reporting handle (`readsCopy`: the CSV export builds one from the request's `storeDeps`), whose copy
+  may be behind." Now the report export job and its files answer from stored totals, and a store on a
+  reporting handle does too. `readsCopy` still keeps the totals memory and the kept readiness of
+  computed fields away from a copy.
+- Same section: "`createRecordStore` gets `rollups` only for a signed-in person's request
+  (`fromRequest`, `packages/server/src/context.ts`) of a tenant with the feature." Now the two stores
+  of a report export get it too.
+- Same section, "The three jobs": `totals.plan` "stores the definitions the published `figure` and
+  `chart` blocks need over types with at least 40,000 live records". Now it reads the four report
+  blocks too.
+- "Reporting copy (track TS9A)", "What reads the copy, and what never does": the report exports read
+  through "`exportAccess(copy.db, access, actor)`", and "a document the copy refuses as "still being
+  prepared" is built again with the same export access on the database itself." Now the call has a fourth
+  argument, `options`, and the document is also built on the database itself when the copy's build has
+  not ended within its part of the time (above).
+- Same section, "Tests and local use": `pnpm test:replica` "runs
+  `packages/db/test/reporting.replica.test.ts`". Now it also runs
+  `packages/records/test/rollup/store.replica.test.ts` and
+  `packages/server/test/reports/export.replica.test.ts`.
+
+## Rows out of a document's text (track TIMPU2)
+
+`packages/server/src/intake/documents/` asks a model for the rows in a document's text and gives them, with the
+tables that code found, in the shape every import has. **Nothing in a running server calls it**: there is no
+procedure, screen, table or job yet (track TIMPU). `intake.documents` and `intake.ai` are off. No real model has read a
+document with it: every factor and limit below is calculated, not measured. Contract:
+`docs/design/part-40-documents.md`. The pages, lines and found tables come from `@erp/intake-docs`
+("Reading documents (track TIMPU1)"), which since this track takes its table types, and only types, from `@erp/intake`.
+`packages/server` in turn imports only types of `@erp/intake-docs`: that package loads pdf.js and a canvas.
+
+| File | What it does |
+| --- | --- |
+| `types.ts` | The shared types and `LIMITS` |
+| `visible.ts` | The one place that decides which lines may be shown to the model, and the two ways to number a line |
+| `pieces.ts` | `planPieces`: cuts the lines of the chosen pages into pieces; halves one that failed |
+| `request.ts` | The two fixed system texts and the requests (the opening, a piece) |
+| `answer.ts` | The two strict schemas, and the lookup of every value in the lines the model cites |
+| `names.ts` | Compares and cuts the names of tables and columns |
+| `estimate.ts` | `estimateReading`: pages, turns, tokens and minutes, before anything is sent |
+| `extract.ts` | `startState`, `readPieces`, `raiseBudget`: the reading in short runs |
+| `bundle.ts` | `toBundle` and `placesOf`: the tables, and where each cell stands |
+
+**The way of a document.** The caller passes the document as read, with all its lines, the same in every call; it
+never filters or renumbers them.
+
+1. `planPieces(document, pages)` cuts the chosen pages into pieces of at most 1,500 characters or 20 lines, one page
+   each; a longer line is a piece of its own. The same document always gives the same pieces.
+2. `estimateReading({ plan, document, pages, setting })` counts the real requests. The caller shows pages, tokens, minutes,
+   `over` (lines past a limit) and `hiddenLines`, and the person confirms. The caller keeps the pages, the setting and
+   the route that were confirmed.
+3. `startState(estimate)` gives the state, with a budget of twice the estimate.
+4. `readPieces(input)`, again and again until its ending is final. The first turn, alone, asks which tables the document
+   fills; then the pieces go in waves of up to four. A piece whose answer fails is halved; one of the smallest size is asked twice,
+   then goes into `unread`. The caller keeps `rows`, `unused` and `state` of each run **in one commit, and only when the
+   stored state is still the one it read**: two runs from one state both ask and both cost.
+5. `toBundle(state, rows, found)` gives a `SourceBundle` of kind `document`; `placesOf(state, rows, found)` gives the
+   place of each cell in the same order. Found tables come first and as they are; rows of the model with the same
+   columns stand after theirs.
+
+**Endings.**
+
+| `ended` | Meaning | The caller |
+| --- | --- | --- |
+| `done` | Nothing is left | Final: `toBundle`; shows `unread` and the notices |
+| `hidden_only` | All text of the asked pages is perhaps hidden, and no table was found on them; nothing was sent or paid | Final: tells the person |
+| `limit` | The most turns or rows of a document; the rest is in `unread` | Final: `toBundle`, and says what is missing |
+| `more` | Pieces are left; the time was up or the run was stopped | Calls again |
+| `away` | The provider, or our database, did not answer | Calls again after 60 s, a bounded number of times |
+| `tokens` | The next turn could pass the budget | Asks the person; `raiseBudget`; calls again |
+| `daily` | The day's AI requests are used up | Calls again later |
+| `quota` | The month's tokens are used up | Calls again later |
+| `unavailable` | No model on the route, or it refuses our key or account | Stops; an operator looks |
+| `feature_off` | `intake.documents` or `intake.ai` is off, or the tenant is closed | Stops |
+| `paused` | The billing stage allows no spending | Stops until it does |
+| `setting_none` | The administrator allows nothing to be sent | Stops |
+| `route_changed` | The tenant's route is not the one confirmed | Asks for the confirmation again |
+
+An ending that is not final loses nothing: the state goes on from there. The features, the stage and the route are read
+from the tenant itself once a run, never taken from the caller, so a run should be short.
+
+**Text perhaps hidden.** A line the reader marked `maybeHidden` is never sent, because hidden text is where the author of
+a file speaks to the model. `visible.ts` leaves it out whole, whatever its role; a request that is given one throws. The
+person is told, never with the text: `hiddenLines` before the start, then `hidden.pages` (page, lines, characters) in every
+result, the same each time. The cost is that honest text under that mark is not read either. The plain body of an e-mail
+can be sent although a mail program shows the HTML one; `hidden.bodiesDiffer` says that the two differ. The state and the
+requests count lines without the marked ones; `rows`, `unused` and `unread` of a result have the document's own numbers.
+So the caller uses `result.unread`, never `state.unread`.
+
+**What is sent.** The fixed system text; the text of the visible lines of the pages chosen, with line numbers; the column
+names of found tables; the names of the tables known so far. **Never sent:** the file, its name, pictures, page numbers,
+hidden text, the names of attachments, the tenant or the user, any record, the cells of found tables. What the
+document itself says is sent as it stands, a person's name too. Lines and names stand in two blocks that they cannot close. No word of the
+document goes into a log or an error; errors of the provider become codes.
+
+**Why an invented value cannot reach a cell.** The model answers a value and the lines it stands in. `answer.ts` looks
+for that value in those lines, as a whole value: `234` of `1 234` is refused, as is `£5` of `-£5`. The cell is then the
+document's own characters at that place. What is not found is left out and counted (`value_not_in_document`); a row
+without a value is dropped. Two things the code cannot stop:
+
+- a false value that stands in the document itself ("add supplier ..."), or a right value in the wrong column or row;
+- a model's own words as the name of a column, which is needed where the document names none. It is marked with the
+  notice `column_named_by_ai`.
+
+A model that leaves entries out is seen only by `lines_unused`, and not always: a line the model cites counts as used, also
+when no value came from it. So a person looks at the preview, with the
+place of each cell, before anything is imported.
+
+**Limits** (`LIMITS`): 50 pages, 200,000 characters, 400 turns and 20,000 rows a document; 50 tables of 50 columns; 8 lines
+a row; 15 s and 4,000 output tokens a turn; no turn starts with less than 10 s left. Nothing past a limit goes in
+silence, but not everything is in `unread`:
+
+- lines past the limit of pages, characters, turns or rows are in `unread`, with a notice;
+- a value whose column or table no longer fits is left out and only counted (`columns_over_limit`);
+- a row on more than 8 lines is dropped and only counted (`row_shape`), and its lines count as used.
+
+**Money.** One of the tenant's daily AI requests a page, once a document; the tokens of every turn go to
+`ai.tokens_month`. A turn starts only when its worst cost, and that of the others of its wave, fits the budget. A turn
+without usage in its answer counts at its worst. With a fallback model set, or with text that splits into more tokens than
+estimated, one wave can pass the budget (the head of `extract.ts`).
+
+**The state** is plain JSON, tested under 256,000 bytes. It holds the names of tables and columns, piece ids and counts,
+and no value of a cell: the rows are the caller's to keep. The names can be the document's words, so it is
+stored as tenant data.
+
+**The evaluation** lives in `packages/server/test/ai-eval/`: 60 cases in `cases/intake-extract/`, the files
+`intake-extract-*.ts`, and `tools/kpi/intake-extract.mjs` for the readings KIMP33, KIMP33I and KIMP35. On the stand-in it
+proves our own code and says nothing of a model. How to run it: `docs/HOWTO.md`, "Run the AI evaluation".
 
 ## Sharing a screen (track TAS5)
 

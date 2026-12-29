@@ -38,9 +38,12 @@ step ids `TS9CS01` and so on. No migration.
 - **Q32.51 Two group keys.** `totals.ts` passes `thenBy` as the second group key to `matchRollup`
   and `answerFromRollup`; a `thenBy` query is answered from stored totals when design 2.4 allows,
   with `key2` and the order of T10B (key, then key2, nulls last) and the 1,000-pair limit. Every
-  `thenBy` case of T10B's tests, and the date-range shape of `docs/design/part-10.md` 10.2 in a
-  date and a date-time field (whole-hour time zones), are answered from stored totals with the
-  same result as live (added to `pnpm test:rollups`).
+  `thenBy` case of T10B's tests that design 2.4 can answer, and the date-range shape of
+  `docs/design/part-10.md` 10.2 in a date and a date-time field (whole-hour time zones), are answered
+  from stored totals with the same result as live (added to `pnpm test:rollups`); the other `thenBy`
+  cases are named in the tests and stay live.
+  (Corrected at planning, 22 December 2026: two of T10B's cases can never be stored, a period on two
+  different date fields, since a rollup has one, and a range on a number field.)
 - **Q32.52 Report blocks show the time and the note.** In print and in the spreadsheet, a block
   answered from stored totals adds "Figures as of {time}" to its caption (`reports:asOf`).
   `TotalsNote` in the four report screen blocks is deferred to UI_DEFERRED.md (owner, 9 December
@@ -89,8 +92,12 @@ read from it and say "Data as of". Staff see the copy's state on the Operations 
 
 ## Frozen clauses changed
 
-None. The `thenBy` answers fall under the clauses TS9B changed (permissions.md §5.2, records.md
-§6.7).
+`docs/contracts/permissions.md` §5.2 and `docs/contracts/records.md` §6.7, one added sentence each (step
+TS9CS05b): read on the reporting copy, the age of a stored total counts from the copy's `asOf`, and
+`computedAt` is never later than it. Step TS9CS04 changes the sentence of `docs/contracts/records.md` §6.7 by
+which TS9B computes a query with `thenBy` always on the records.
+(Corrected at planning, 22 December 2026: "None" was wrong, because TS9B's clauses promise an age of at
+most 120 seconds and a usable copy may be 300 seconds behind.)
 
 ## Out of scope
 
