@@ -1,0 +1,1 @@
+WIP, not gated (29 December 2026): what the review of TUI19S13b changed; its full verify runs. Only if the container is lost: git apply this patch, run the full verify (tui19-checks start TUI19S13b review), add its line to the review report, gate. The gate's commit removes this folder.
