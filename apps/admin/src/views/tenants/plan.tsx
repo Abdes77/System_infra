@@ -2,7 +2,12 @@
 // on, an override off) and the limits. Changes need `plans.write`; every change is one call of
 // `overrides.*` and reaches the client server within its 30 s cache time.
 import type { Overrides } from '@erp/api-contract-admin';
-import { CONFIG_LIMIT_KEYS, DEFAULT_CONFIG_LIMITS, SITE_LIMIT_DEFAULTS } from '@erp/config';
+import {
+  CONFIG_LIMIT_KEYS,
+  DEFAULT_CONFIG_LIMITS,
+  isLimitValue,
+  SITE_LIMIT_DEFAULTS,
+} from '@erp/config';
 import { useTranslation } from '@erp/i18n';
 import {
   Button,
@@ -46,10 +51,8 @@ function withDefaults(limits: readonly Limit[]): Limit[] {
   const shown = limits.map((l) => {
     const fallback = DEFAULTS[l.key];
     const set = l.override ?? l.plan;
-    // One of these that is not a positive whole number counts as unset (`configLimitsOf`).
-    return fallback !== undefined && !(Number.isInteger(set) && (set as number) > 0)
-      ? { ...l, effective: fallback }
-      : l;
+    // One of these that does not count is as good as unset (`isLimitValue`).
+    return fallback !== undefined && !isLimitValue(set) ? { ...l, effective: fallback } : l;
   });
   return [...shown, ...added].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }

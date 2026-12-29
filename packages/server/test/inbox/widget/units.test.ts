@@ -5,7 +5,7 @@
 // business and agency); its photo checks become TINB2S18's upload cases, its realtime and phone
 // cases are not ported (no realtime; phone numbers are `resolveLead`'s, unchanged).
 import { createHmac } from 'node:crypto';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import type { ChannelContext, SendParts } from '../../../src/inbox/channels/contract.ts';
 import { channelAdapter } from '../../../src/inbox/channels/registry.ts';
 import { inboxText } from '../../../src/inbox/text.ts';
@@ -28,6 +28,11 @@ import {
   verifyWidgetToken,
 } from '../../../src/inbox/widget/token.ts';
 import { clientIp } from '../../../src/middleware/client-ip.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 const SECRET = 'widget-secret-0123456789-0123456789-abcdef';
 const NOW = new Date('2026-11-12T15:00:00.000Z');

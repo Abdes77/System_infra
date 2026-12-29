@@ -414,7 +414,7 @@ describe('role safety', () => {
   it('/api/health answers 200 with the safe role of the test environment', async () => {
     const res = await testApp().as(null, 'whatever.erp.test').get('/api/health');
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true });
+    expect(await res.json()).toEqual({ ok: true, region: 'eu' });
   });
 
   it("with unsafeDbEnv('superuser') /api/health answers 503 with the reason", async () => {

@@ -1,7 +1,7 @@
 // Registry lookups (TS6AS04a, docs/design/part-30.md 2.2, 2.3 and 4.1): the URL of a tenant
 // database for one role comes from the environment when it names the id, else from the role's own
 // sealed credential; `tenantDatabaseIds` filters the registry and leaves out, with one log line,
-// what the role cannot reach; `dispatch` never reaches the platform; the caches expire by an
+// what the role cannot reach; for `dispatch` the process's own role asks (TS6CS07); the caches expire by an
 // injected clock; no failure names a URL or a password. Rows are written only in a platform
 // database of this file's own (a copy of the scratch template), never in the shared test platform
 // database, which is only read. Every key, password and id is made at run time.
@@ -25,6 +25,7 @@ import {
 } from '../../src/registry.ts';
 import { credentialAad, loadSecretKeys, type RingKey, sealSecret } from '../../src/seal.ts';
 import { describeFailure } from '../../src/snapshot-fake.ts';
+import { closeConnections } from '../../src/testing.ts';
 import { scrubUrlError, scrubUrlText } from '../../src/url-scrub.ts';
 import {
   createScratch,
@@ -34,6 +35,15 @@ import {
   SCRATCH_TIMEOUT_MS,
 } from './scratch.ts';
 
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
+
 const SCRATCH_PREFIX = 'erp_ts6a_lookup_';
 const run = `r${randomBytes(4).toString('hex')}`;
 const id = (suffix: string): string => `${run}${suffix}`;
@@ -41,7 +51,7 @@ const secret = (): string => randomBytes(12).toString('hex');
 const keyText = (): string => randomBytes(32).toString('base64');
 
 // The databases of the scratch registry: id, kind, state, region, and the roles with a credential.
-const S = id('s'); // shared, active: client, admin, migrator (and a dispatch row, never read)
+const S = id('s'); // shared, active: client, admin, migrator (and a dispatch row)
 const E = id('e'); // shared, active: client, and named by the client's environment
 const O = id('o'); // dedicated, active: admin only (another role's row)
 const D = id('d'); // dedicated, draining, region ca: client
@@ -285,7 +295,7 @@ describe('tenantDatabaseIds', () => {
 });
 
 describe('dispatch', () => {
-  it('reads its environment only and makes no platform call', async () => {
+  it("reads its environment first, without a platform call, then its own sealed credential with the process's role", async () => {
     const extra = madeUrl('dispatch', 'dispatch-q');
     secrets.push(extra.url, extra.password);
     const q = id('q');
@@ -296,18 +306,22 @@ describe('dispatch', () => {
       [`DISPATCH_TENANT_DATABASE_URL_${q.toUpperCase()}`]: extra.url,
     };
     expect(await listDatabases({ role: 'dispatch', env: dispatchEnv })).toEqual([]);
-    const { result, lines } = await skippedLines(() =>
-      tenantDatabaseIds({ role: 'dispatch', env: dispatchEnv }),
-    );
-    expect(result).toEqual(envIds('dispatch', dispatchEnv).sort());
-    expect(result).toContain(q);
-    expect(lines).toEqual([]);
     expect(await databaseUrl(q, 'dispatch', dispatchEnv)).toBe(extra.url);
-    // The scratch registry holds a dispatch row for S; dispatch never reads it.
-    expect(await rejection(databaseUrl(S, 'dispatch', env))).toBeInstanceOf(UnknownDatabaseError);
-    expect(await listDatabases({ role: 'dispatch', env })).toEqual([]);
-    // The same environment fails for a role that does reach the platform.
+    // What the environment does not name is asked of the platform, which is not there.
+    await expect(databaseUrl(S, 'dispatch', dispatchEnv)).rejects.toThrow();
+    await expect(tenantDatabaseIds({ role: 'dispatch', env: dispatchEnv })).rejects.toThrow();
     await expect(listDatabases({ role: 'client', env: dispatchEnv })).rejects.toThrow();
+    // The scratch registry holds a dispatch row for S and none for D, which has a client row.
+    expect(await databaseUrl(S, 'dispatch', env)).toBe(sealed[`${S}:dispatch`]?.url);
+    expect(await rejection(databaseUrl(D, 'dispatch', env))).toBeInstanceOf(UnknownDatabaseError);
+    const { result, lines } = await skippedLines(() =>
+      tenantDatabaseIds({ role: 'dispatch', env }),
+    );
+    expect(result).toEqual([...new Set([...envIds('dispatch', env), S])].sort());
+    expect(lines).toEqual([
+      `db.registry_skipped ${JSON.stringify({ ids: [D, E, N, O].sort(), role: 'dispatch' })}`,
+    ]);
+    expect(await listDatabases({ role: 'dispatch', env })).toEqual([]);
   });
 });
 

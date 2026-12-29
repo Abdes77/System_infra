@@ -15,6 +15,7 @@ import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { Egress } from '@erp/egress';
 import { createTestEgress, startTestServer, type TestServer } from '@erp/egress/testing';
+import { configureJobs } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import type { RecordRow, RecordStore } from '@erp/records';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -35,6 +36,11 @@ import {
 import { formsOf, foundIn, type Needle } from '../connectors/needles.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { crmWorkspace, DEAL, NAME, STAGE, type Workspace } from '../procedures/support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  configureJobs({});
+});
 
 const HOST = 'wf-connector.example.com';
 const FEATURES = {

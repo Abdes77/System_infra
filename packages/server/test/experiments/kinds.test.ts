@@ -1,8 +1,9 @@
 // The registry of kinds: what `defineTestKind` refuses, in a software test and in a hosted app.
 import { readFileSync } from 'node:fs';
+import { closeConnections } from '@erp/db/testing';
 import { settleReports } from '@erp/jobs';
 import { resetReportThrottle } from '@erp/jobs/testing';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExperimentError } from '../../src/experiments/errors.ts';
 import {
   defineTestKind,
@@ -12,6 +13,15 @@ import {
   testKinds,
 } from '../../src/experiments/kinds.ts';
 import { standIns, useStandInKinds } from './stand-in-kinds.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const base = (over: Partial<TestKind> = {}): TestKind => ({
   ...standIns().platform,
@@ -194,47 +204,109 @@ describe('@erp/server/experiments', () => {
     expect(open()).toBe(before);
     expect(index.testKinds()).toEqual([]);
     expect(Object.keys(index).sort()).toEqual([
+      'ASK_AGAIN_MS',
+      'BASELINE_DAYS',
       'EXPERIMENTS_TENANT_TICK_JOB',
       'ExperimentError',
+      'GIVE_UP_MS',
+      'OWN_SOURCE',
+      'SLICE',
+      'SLICE_UNIT_COLUMNS',
       'STAFF_READ_ACTION',
       'TENANT_TICK_STEPS',
       'TESTS_SLICE',
       'TEST_COLUMNS',
+      'addsOfSlice',
+      'askKind',
+      'askedGoal',
+      'badGoalKeys',
+      'baselineSince',
       'byOfActor',
+      'checkTotals',
+      'closingDetail',
       'columnsOf',
       'commitStaffRead',
+      'countsToKeep',
       'createMove',
       'createTenantTest',
       'defineTestKind',
+      'draftForecast',
+      'dueTenantTests',
+      'figuresOfEnded',
+      'figuresOfSample',
+      'figuresOfTotals',
+      'figuresPlan',
+      'figuresWithoutPayers',
+      'forecastInputOf',
+      'forecastOf',
+      'goalOrder',
       'isOpen',
+      'isRevenueGoal',
       'isTestId',
+      'keepTenantVerdict',
+      'measurePaid',
+      'measureRevenue',
+      'measureSignedUp',
+      'measureTenantSlice',
+      'measuredKinds',
+      'measuringKind',
+      'missingResults',
       'noteTenantUnits',
       'oldUnitsBefore',
+      'openTenantForVerdict',
       'openTenantTests',
       'openTest',
       'openTestOf',
       'openTests',
+      'paidGoal',
       'purgeTenantUnits',
+      'putTenantTotals',
       'readTenantTest',
+      'readingOf',
+      'refusedReading',
       'registerExperimentsTenantTickJob',
       'removeUnits',
       'replaceMove',
       'replaceTenantDraft',
+      'reportFrom',
       'resendIndexRows',
+      'revenueGoal',
+      'sameGoal',
       'setTenantShares',
+      'settle',
+      'settleUnits',
       'sharesMove',
       'sharesQuestion',
+      'signedUpGoal',
+      'sizesToKeep',
+      'sliceUnitOf',
+      'splitCountsOf',
       'stageGate',
+      'startForecast',
       'startGate',
       'startMove',
       'startQuestion',
       'startTenantTest',
       'stopMove',
       'stopTenantTest',
+      'storedFiguresOf',
+      'storedReport',
+      'storedTotals',
+      'tenantBaselineOf',
+      'tenantFiguresOf',
+      'tenantFiguresStep',
+      'tenantReportAndFigures',
+      'tenantReportOf',
       'tenantWork',
       'testKind',
       'testKinds',
       'testRowOf',
+      'tickTenantTest',
+      'toldFigures',
+      'unitDays',
+      'verdictChanged',
+      'verdictInputOf',
+      'verdictMarks',
     ]);
     const source = readFileSync('packages/server/src/experiments/index.ts', 'utf8');
     expect(source).not.toMatch(/export\s*\*|ForTests/);

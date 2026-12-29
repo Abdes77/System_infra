@@ -66,6 +66,7 @@ export function runtimeReaderWith(
       status: billing.state === 'closed' ? 'closed' : found.status,
       features: allowed.features,
       limits: allowed.limits,
+      held: found.features,
       billing,
     };
     cache.set(tenantId, runtime);

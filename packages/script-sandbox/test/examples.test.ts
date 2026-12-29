@@ -213,7 +213,8 @@ describe('the examples, compiled, deployed and run end to end', () => {
     await writeFile(join(dir, 'script.mjs'), js);
     await writeFile(
       join(dir, 'runner.mjs'),
-      `import worker from './worker.mjs';
+      `import process from 'node:process';
+import worker from './worker.mjs';
 const stringify = JSON.stringify;
 const res = await worker.fetch(
   new Request('https://runner.invalid/run', { method: 'POST', body: process.argv[2] }),

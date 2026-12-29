@@ -5,10 +5,10 @@
 // never reads another tenant's usage.
 import { QUOTA_SITES } from '@erp/api-contract';
 import { platformApi, type UsageItem, type UsageNow } from '@erp/db';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { ORPCError } from '@orpc/server';
 import { Hono } from 'hono';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
   checkQuota,
   definedQuotas,
@@ -26,6 +26,20 @@ import { usageStage } from '../../src/middleware/usage.ts';
 import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
 import { UsageCounters, usageOf } from '../../src/usage.ts';
 import { unique } from '../request-path/support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -111,9 +125,9 @@ describe('the quotas of track T06C', () => {
     );
   });
 
-  it('a quota without a positive whole value is no quota', () => {
+  it('a quota without a whole value of 0 or more is no quota, and 0 allows none', () => {
     expect(quotaLimit({}, 'records.count')).toBeNull();
-    expect(quotaLimit({ 'records.count': 0 }, 'records.count')).toBeNull();
+    expect(quotaLimit({ 'records.count': 0 }, 'records.count')).toBe(0);
     expect(quotaLimit({ 'records.count': -3 }, 'records.count')).toBeNull();
     expect(quotaLimit({ 'records.count': 2.5 }, 'records.count')).toBeNull();
     expect(quotaLimit({ 'records.count': 10 }, 'records.count')).toBe(10);

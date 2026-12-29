@@ -165,6 +165,8 @@ export function registerSitesJobs(): void {
     name: SITES_FORGET_JOB,
     queue: 'automation',
     feature: 'core',
+    // Deletes personal data: a promise kept for an account that does not pay too.
+    account: 'records',
     handler: (ctx) => forgetDeletedRecord(ctx),
   });
   onEvent('record.deleted', job);
@@ -172,6 +174,8 @@ export function registerSitesJobs(): void {
     name: SITES_CLEAN_JOB,
     queue: 'bulk',
     feature: 'sites.core',
+    // Only deletes: retention by date goes on in every stage (as `lifecycle.sweep`).
+    account: 'records',
     handler: (ctx) => cleanSites(ctx),
   });
   defineSchedule({ name: SITES_CLEAN_JOB, job: clean, everySeconds: 86_400 });

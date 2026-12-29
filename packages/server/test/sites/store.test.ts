@@ -198,6 +198,10 @@ describe('createSite', () => {
     expect((await addressesOf(other)).map((a) => a.siteId).sort()).toEqual(sites);
 
     await expect(createSite(theirs, person(), input, {})).rejects.toEqual(code('site_limit'));
+    // The first tenant is below the default; a stored 0 allows none.
+    await expect(createSite(db(), person(), input, { 'sites.max': 0 })).rejects.toEqual(
+      code('site_limit'),
+    );
     await createSite(theirs, person(), input, { 'sites.max': 4 });
     await expect(createSite(theirs, person(), input, { 'sites.max': 4 })).rejects.toEqual(
       code('site_limit'),
@@ -207,9 +211,10 @@ describe('createSite', () => {
 });
 
 describe('siteLimitsOf', () => {
-  it('takes a positive whole number, else the default', () => {
+  it('takes a whole number of 0 or more, else the default; 0 allows none', () => {
     expect(SITE_LIMIT_DEFAULTS).toEqual({ 'sites.max': 3 });
-    for (const value of [0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+    expect(siteLimitsOf({ 'sites.max': 0 }).max).toBe(0);
+    for (const value of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(siteLimitsOf({ 'sites.max': value }).max, String(value)).toBe(3);
     }
     expect(siteLimitsOf({ 'sites.max': 50, 'other.max': 7 }).max).toBe(50);

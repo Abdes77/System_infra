@@ -143,6 +143,17 @@ describe('KL2 accuracy', () => {
 });
 
 describe('KL3 cost', () => {
+  const portal = (over: Record<string, unknown> = {}) => ({
+    calls: KL3_MIN_CALLS,
+    partCalls: KL3_MIN_CALLS,
+    onP95: 6.1,
+    offP95: 6.1,
+    onP50: 4,
+    offP50: 4,
+    parts: { charge: 0.008, place: 0.002 },
+    notOk: {},
+    ...over,
+  });
   const run = (over: Record<string, unknown> = {}) => ({
     calls: KL3_MIN_CALLS,
     partCalls: KL3_MIN_CALLS,
@@ -152,6 +163,7 @@ describe('KL3 cost', () => {
     offP50: 8,
     parts: { charge: 0.01, place: 0.002, quota: 0.003 },
     notOk: {},
+    portal: portal(),
     ...over,
   });
 
@@ -172,6 +184,48 @@ describe('KL3 cost', () => {
   it('throws on too few calls or a call that failed', () => {
     expect(() => kl3Reading(run({ calls: 1999 }))).toThrow(/fewer than 2000/);
     expect(() => kl3Reading(run({ notOk: { '500': 1 } }))).toThrow(/did not answer 200/);
+  });
+
+  it('takes the larger of the member and the portal path and names both', () => {
+    const slow = kl3Reading(run({ portal: portal({ onP95: 6.5 }) }));
+    expect(slow.value).toBeCloseTo(0.41, 3);
+    expect(slow.pass).toBe(true);
+    const quick = kl3Reading(run());
+    expect(quick.value).toBeCloseTo(0.215, 3);
+    for (const r of [slow, quick]) {
+      expect(r.detail).toContain('me.get 0.215 ms');
+      expect(r.detail).toContain('portal.me ');
+    }
+    expect(slow.detail).toContain('portal.me 0.41 ms');
+    expect(quick.detail).toContain('portal.me 0.01 ms');
+  });
+
+  it('a negative difference of the portal path lowers nothing', () => {
+    const r = kl3Reading(
+      run({ onP95: 12.2, portal: portal({ onP95: 5, parts: { charge: 0.1, place: 0.02 } }) }),
+    );
+    expect(r.value).toBeCloseTo(0.12, 3);
+  });
+
+  it('fails when only the portal path is above 1 ms', () => {
+    expect(kl3Reading(run({ portal: portal({ onP95: 7.2 }) }))).toMatchObject({ pass: false });
+  });
+
+  it('throws without the portal part, and on its too few calls or a call that failed', () => {
+    expect(() => kl3Reading(run({ portal: undefined }))).toThrow(/no portal part/);
+    expect(() => kl3Reading(run({ portal: portal({ calls: 1999 }) }))).toThrow(
+      /portal\.me.*fewer than 2000/,
+    );
+    expect(() => kl3Reading(run({ portal: portal({ partCalls: 1999 }) }))).toThrow(
+      /portal\.me.*fewer than 2000/,
+    );
+    expect(() => kl3Reading(run({ portal: portal({ notOk: { '429': 3 } }) }))).toThrow(
+      /portal\.me.*did not answer 200/,
+    );
+  });
+
+  it('its target names both kinds of request', () => {
+    expect(TARGETS.KL3).toContain('a member or a portal request');
   });
 });
 

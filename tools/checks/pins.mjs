@@ -46,6 +46,9 @@ const allowedMajor = {
   'license-checker-rseidelsohn': '5',
   // Speed and weight of the public pages in tools/kpi/sites (TWS7S12b; Apache-2.0, development only).
   lighthouse: '13',
+  // The Workers runtime that runs the script runtime's own files in a test (review R6, M2; Apache-2.0,
+  // development only).
+  workerd: '1',
   '@sentry/node': '11',
   // Parser of dependency-cruiser: it cannot read TypeScript 7 itself (S003, docs/DECISIONS.md).
   '@swc/core': '1',
@@ -111,6 +114,9 @@ const allowedMajor = {
   '@aws-sdk/s3-request-presigner': '3',
   // Finds the type of an upload by its first bytes (T03S15, design part 3 section 4.4; MIT).
   'file-type': '22',
+  // Finds the tracks and the length of a sound, packages/server/src/voice/sound.ts only (TAS3S03a,
+  // design part 46 section 4.4; MIT).
+  'music-metadata': '13',
   // In-memory IndexedDB for the device store tests of @erp/runtime (T13AS04; Apache-2.0, development only).
   'fake-indexeddb': '6',
   // JSON Schema validator of the country-pack schema test (T14CS04; MIT, development only).
@@ -161,6 +167,8 @@ const allowedMajor = {
   'csv-parse': '7',
   // Median, MAD and Poisson of the test reference of @erp/ads-signals (TADN; ISC, development only).
   'simple-statistics': '8',
+  // Registered domain of a host name, for the business keys of @erp/finder (TLFKS01a; MIT).
+  tldts: '7',
   // Readers of customer files, packages/intake-files only (part 40, TIMPRS01; each MIT).
   // Guesses the encoding of a text file.
   chardet: '2',
@@ -182,12 +190,19 @@ const allowedMajor = {
   // Property tests of @erp/experiment-rules (TAB7S01) and generated histories in the tests of
   // @erp/ads (TADKS01); MIT, development only.
   'fast-check': '5',
+  // What counts as one emoji when a post's text is counted, @erp/posts (TPO9S03a; MIT, no dependencies).
+  'emoji-regex': '11',
+  // The top-level domains that exist, to find an address in a post's text (TPO9S03a; MIT, no dependencies).
+  tlds: '1',
   // The OIDC relying party of company sign-on (T12ES01, design part 12 2.16; MIT).
   'openid-client': '6',
   // The SAML service provider of company sign-on (T12ES01, design part 12 2.16; MIT).
   '@node-saml/node-saml': '5',
   // Signs the SAML responses of the stand-in tools/idp-mock/saml.mjs (T12ES01; MIT, development only).
   'xml-crypto': '6',
+  // Reads the open data of places for the monthly import of the finder's catalogue, in tools/ only
+  // (TLFCS01, design part 39 section 1.4; MIT).
+  '@duckdb/node-api': '2',
   // The sum a browser solves at the door of the websites, made and checked by packages/server/src/sites/door
   // and solved by its browser part (TWS18S02, design part 45 section 13; MIT, no dependencies).
   'altcha-lib': '2',
@@ -197,9 +212,8 @@ const allowedMajor = {
   '@jsquash/png': '3',
   '@jsquash/resize': '2',
   '@jsquash/webp': '1',
-  // Reads the open data of places for the monthly import of the finder's catalogue, in tools/ only
-  // (TLFCS01, design part 39 section 1.4; MIT).
-  '@duckdb/node-api': '2',
+  // Checks the query texts of the monday.com and Jobber fakes against a schema (TIMPVDS01b, TIMPVJS02; MIT, development only).
+  graphql: '17',
 };
 
 // A package whose every version carries a suffix, with the one exact form it must match. Every

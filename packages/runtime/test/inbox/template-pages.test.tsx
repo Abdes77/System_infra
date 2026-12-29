@@ -154,6 +154,7 @@ describe('which pages and entries there are', () => {
       const config = configOf(role, BOTH);
       expect(newPages(config), role).toEqual([...NEW].sort());
       expect(menu(config), role).toEqual([
+        'Today',
         'Dashboard',
         'Inbox',
         'Sales',
@@ -168,6 +169,7 @@ describe('which pages and entries there are', () => {
     for (const role of ROLE_NAMES) {
       expect(newPages(configOf(role, ['core'])), role).toEqual([]);
       expect(menu(configOf(role, ['core'])), role).toEqual([
+        'Today',
         'Dashboard',
         'Sales',
         'Tasks',

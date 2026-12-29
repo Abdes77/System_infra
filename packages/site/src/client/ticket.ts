@@ -119,7 +119,6 @@ export function doorClient(options: {
 
   return {
     touch() {
-      // Never rejects: `ask` catches whatever fails and answers undefined (door-touch.test.ts).
       if (!kept()) void fresh();
     },
     async send(values) {

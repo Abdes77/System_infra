@@ -1,0 +1,23 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-campaign-groups?view=li-lms-2026-11",
+  "read": "2026-12-23",
+  "confirmed": false,
+  "note": "Not confirmed: the page names 204 below the deletion, which it shows as an update too, and not beside the update of the budget.",
+  "ctx": {},
+  "input": {
+    "campaignId": "610000001",
+    "startAt": 1796083200000,
+    "endDay": "2027-01-10",
+    "totalMinor": 300000
+  },
+  "response": {
+    "status": 204,
+    "headers": {}
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "id": "610000001"
+    }
+  }
+}

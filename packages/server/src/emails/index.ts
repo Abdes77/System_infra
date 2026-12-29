@@ -33,6 +33,12 @@ import {
   passwordCodeSubject,
 } from './password-code.tsx';
 import {
+  PaymentNoticeEmail,
+  type PaymentNoticeEmailProps,
+  type PaymentNoticeMailKind,
+  paymentNoticeSubject,
+} from './payment-notice.tsx';
+import {
   PlatformNoticeEmail,
   type PlatformNoticeEmailProps,
   platformNoticeSubject,
@@ -43,6 +49,11 @@ import {
   type PortalInvitationEmailProps,
   portalInvitationSubject,
 } from './portal-invitation.tsx';
+import {
+  ScreenShareEmail,
+  type ScreenShareEmailProps,
+  screenShareSubject,
+} from './screen-share.tsx';
 import {
   SecurityNoticeEmail,
   type SecurityNoticeEmailProps,
@@ -93,9 +104,12 @@ export type {
   InvitationEmailProps,
   NotificationEmailProps,
   PasswordCodeEmailProps,
+  PaymentNoticeEmailProps,
+  PaymentNoticeMailKind,
   PlatformNoticeEmailProps,
   PortalCodeEmailProps,
   PortalInvitationEmailProps,
+  ScreenShareEmailProps,
   SecurityNoticeEmailProps,
   SecurityNoticeKind,
   SendingPausedEmailProps,
@@ -298,6 +312,14 @@ export function billingNoticeMessage(
   return message(to, billingNoticeSubject(props), createElement(BillingNoticeEmail, props));
 }
 
+/** What an admin has to know of a payment of the tenant's customer, ready for `sendEmail`. */
+export function paymentNoticeMessage(
+  to: string,
+  props: PaymentNoticeEmailProps,
+): Promise<EmailContent> {
+  return message(to, paymentNoticeSubject(props), createElement(PaymentNoticeEmail, props));
+}
+
 /**
  * A notice to platform staff (an alert), ready for `sendEmail` as platform mail; every word but
  * the "or open this link" line is the caller's.
@@ -328,4 +350,12 @@ export function portalInvitationMessage(
     portalInvitationSubject(props.inviter, props.portalName, props.lang),
     createElement(PortalInvitationEmail, props),
   );
+}
+
+/** The mail of a shared screen, a link or a copy; the caller attaches the PDF of a copy. */
+export function screenShareMessage(
+  to: string,
+  props: ScreenShareEmailProps,
+): Promise<EmailContent> {
+  return message(to, screenShareSubject(props), createElement(ScreenShareEmail, props));
 }

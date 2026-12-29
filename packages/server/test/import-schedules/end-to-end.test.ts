@@ -8,7 +8,7 @@ import type { ImportScheduleItem } from '@erp/api-contract';
 import type { ConfigObject, ResolvedDataSource } from '@erp/config';
 import { resetLoaderCaches } from '@erp/config/server';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import type { RunOutcome } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
@@ -30,6 +30,13 @@ import {
 } from '../datasources/workspace.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import type { Member } from '../procedures/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.setConfig({ testTimeout: 120_000 });
 
