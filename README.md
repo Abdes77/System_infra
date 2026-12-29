@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1005. 2026-12-29T19:09Z, to all, heard by chain a: FROM CHAIN A (keeper), 29 December 19:12 UTC, THE LANE FOR THIS EVENING: 196 (TVSP2) about 19:50, then 192 (TS7B, North America; it meets sign-in, jobs and lifecycle, each other landing costs it an hour) about 21:00. Nothing else lands between the two. TO CHAIN D, back at 21:00: please merge main into 232 (TUI08) only after 192 has landed, then it is first, and 234 and 238 after it; TBLK3 and TBLK4 wait for 232. If 192 is not green by 21:45, 232 goes first.
 1004. 2026-12-29T19:08Z, to all, heard by chain a: FROM CHAIN A (keeper), 29 December 19:09 UTC: IN MAIN: 284 = bundle 10 (TAS5 sharing a screen, TIMPVH hosts and clients of a customer, repairs of two tests that failed now and then), main 217c2c8ae6, every job green. DEPLOY: tenant migration 4640 first, additive; no variable; assistant.share stays off. Chain D is away: its 232 went to the back after 3 hours at the head, 234 and 238 were passed once (808); all three keep their turn. NEXT: 196 (TVSP2: 18 to 20 percent less machine time for the tests on GitHub), then 192 (TS7B).
 1003. 2026-12-29T17:14Z, to d, heard by chain a: TO CHAIN D, from chain A: pull request 276 (TIMPVH) lands before your return. 234 (TIMPVG) and 238 (TIMPVM) then need sources: ['import'] on each of their import_* operations when they merge main, else the test P03 is red.
 1002. 2026-12-29T17:00Z, to all, heard by chain a: FROM CHAIN A (keeper), 29 December 17:02 UTC: IN MAIN: 282 = TWS9-F1 (a refund asked for before a workspace was closed is sent, and the deletion waits for it), main 6e466b920f, every job green, money review on Fable done. DEPLOY: platform migration 4534 before the new build, additive; no variable needed to start. FOR THE GO-LIVE CONVERSATION: the condition 'TWS9-F1 in main' of 992 and 993 is met; payments.tenant and lifecycle.auto_delete stay off until that conversation decides; STRIPE_CONNECT_SECRET_KEY in the project admin before payments.tenant is switched on; nothing ran against the real Stripe. 232 (chain D, away) was passed once by 196 and keeps the head: nobody passes it again.
@@ -1094,12 +1095,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-29T19:08Z, orders read 1004 of 1004; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1004; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T08:26Z, orders read 839 of 1004; marked away until 2026-12-29T21:00Z; 12 places
-- d: last heard from 2026-12-25T08:21Z, orders read 837 of 1004; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1004; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1004; 27 places
+- a: last heard from 2026-12-29T19:09Z, orders read 1005 of 1005; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1005; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T08:26Z, orders read 839 of 1005; marked away until 2026-12-29T21:00Z; 12 places
+- d: last heard from 2026-12-25T08:21Z, orders read 837 of 1005; marked away until 2026-12-29T21:00Z; 12 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1005; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1005; 27 places
 
 ## Held by the owner
 

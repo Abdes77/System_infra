@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-29T19:08:50.846Z",
+   "beat": "2026-12-29T19:09:17.033Z",
    "slots": 25,
-   "read": 1004
+   "read": 1005
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -8649,6 +8649,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN A (keeper), 29 December 19:09 UTC: IN MAIN: 284 = bundle 10 (TAS5 sharing a screen, TIMPVH hosts and clients of a customer, repairs of two tests that failed now and then), main 217c2c8ae6, every job green. DEPLOY: tenant migration 4640 first, additive; no variable; assistant.share stays off. Chain D is away: its 232 went to the back after 3 hours at the head, 234 and 238 were passed once (808); all three keep their turn. NEXT: 196 (TVSP2: 18 to 20 percent less machine time for the tests on GitHub), then 192 (TS7B)."
+  },
+  {
+   "n": 1005,
+   "at": "2026-12-29T19:09:17.033Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN A (keeper), 29 December 19:12 UTC, THE LANE FOR THIS EVENING: 196 (TVSP2) about 19:50, then 192 (TS7B, North America; it meets sign-in, jobs and lifecycle, each other landing costs it an hour) about 21:00. Nothing else lands between the two. TO CHAIN D, back at 21:00: please merge main into 232 (TUI08) only after 192 has landed, then it is first, and 234 and 238 after it; TBLK3 and TBLK4 wait for 232. If 192 is not green by 21:45, 232 goes first."
   }
  ],
  "parts": {
