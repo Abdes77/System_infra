@@ -475,6 +475,33 @@ describe('a rule the store refuses for the role stays refused for a link', () =>
     expect(await seen(200)).toEqual({ person: true, link: true, told: true });
   });
 
+  it('a rule at the very bound is over it once the record is joined, and then opens nothing', async () => {
+    // The other way round (review of T20DS05): 20,000 parameters are within the store's bound, and
+    // the record joined to the rule is one more. The store then refuses the link's rule whole, so
+    // the link reads nothing where the role's portal users read; it never reads more than they do.
+    const titles = (count: number) => ({
+      op: 'or',
+      args: Array.from({ length: Math.ceil(count / 200) }, (_, n) => ({
+        op: 'in',
+        left: { field: QUOTE_TITLE },
+        right: Array.from({ length: Math.min(200, count - n * 200) }, (_, i) => ({
+          value: `title ${n * 200 + i}`,
+        })),
+      })),
+    });
+    const seen = async (count: number) => {
+      const { person, link, takes } = await through({ [QUOTE]: allow(when(titles(count))) });
+      if (!link.ok) throw new Error(link.fault);
+      return [
+        await takes(person.policy, QUOTE, 'read'),
+        await takes(link.access.policy, QUOTE, 'read'),
+      ];
+    };
+    expect(await seen(20_000)).toEqual([true, false]);
+    // The control: one parameter fewer, and both are within the bound.
+    expect(await seen(19_999)).toEqual([true, true]);
+  });
+
   it('a named action is judged by its own rule, and read stays', async () => {
     const seen = async (count: number) => {
       const { link, takes } = await through({

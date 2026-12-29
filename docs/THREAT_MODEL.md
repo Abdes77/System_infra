@@ -1797,7 +1797,7 @@ are under `packages/`.
 | PL-5 (T20D) | a rule the store refuses | a rule past the store's bounds allows its portal users nothing; narrowed for a link it loses the part that was too large, compiles, and allows (repaired by T20DS05) | a refused branch refuses the whole rule; a type or action is allowed only when its rule compiles before it is narrowed too | `portal-restrict.test.ts` and `config/test/server/portal-link.test.ts` ("a rule the store refuses for the role stays refused for a link"), `link-attacks.test.ts` (attack 3: "a rule the store refuses for the role shows a link nothing of the type"), `portal-links.test.ts` (attack 3: where links are made) |
 | PL-6 (T20D) | the names of members | an owner, a creator, a field of members, a formula, a default, a label, a filter or a page tells a stranger who works there | the fields that name members, and what is computed from them, are hidden before the configuration and the store see the policy; a page part that names one is taken out | `config/test/server/portal-link.test.ts` ("what names a member"), `links-data.test.ts` ("a link's rows name no member", "a query of a link that names a member field is refused…"), `link-attacks.test.ts` (attack 3: the label) |
 | PL-7 (T20D) | the configuration | a link is told the workspace's other pages, types, rules, views or ids | a list says what a link is told of its one page; everything else goes; the result is kept by version and page and holds no id of a link or a record | `config/test/server/portal-link.test.ts` ("a link's configuration"), `blocks/test/link-config.test.ts`, `api-contract/test/link-config.test.ts` |
-| PL-8 (T20D) | the role and its creator | a member shares what they may not export, raises the role later, or is demoted or removed and the link lives on | the creator's roles of now are judged against the role on every request, a condition on a field hidden from them included; a removal revokes the links; a role that is widened widens only what is tied | `link-attacks.test.ts` (attack 4, four cases), `server/test/procedures/portal-links-ends.test.ts` ("what ends the links of somebody who leaves"), `server/test/scim/deprovision.test.ts` ("a removal cut short is finished by the next try, links included") |
+| PL-8 (T20D) | the role and its creator | a member shares what they may not export, raises the role later, or is demoted or removed and the link lives on | the creator's roles of now are judged against the role on every request, a condition on a field hidden from them included; a removal revokes the links; a role that is widened widens only what is tied | `link-attacks.test.ts` (attack 4, five cases), `server/test/procedures/portal-links-ends.test.ts` ("what ends the links of somebody who leaves"), `server/test/scim/deprovision.test.ts` ("a removal cut short is finished by the next try, links included") |
 | PL-9 (T20D) | what is kept in memory | a link gets what was kept for a session, another link, another page, another version or another tenant | kept by the loaded version object, the role and the page, never by a link; at most 500 judgements a version; the record is asked of the database each time | `link-attacks.test.ts` (attack 5), `config/test/server/portal-link.test.ts` ("what is kept"), `links-data.test.ts` ("answers for a link and for a session never mix") |
 | PL-10 (T20D) | making a link | two at once pass the ceiling; a role, a publish, a removal or the portal's switch changes between the check and the write; markup, 10,000 characters or an id of tenant B in a field | the roles, the version and the count are judged again under the tenant's locks; every field has a bound; an id that is not this tenant's names nothing | `portal-links.test.ts` (attack 6, two cases; "two creates at once at a ceiling of 1…", "what is judged again under the lock of role assignments"), `portal-links-ends.test.ts` ("a link made while its creator is being removed is ended or refused, never left"), `isolation/portal.test.ts` ("a link in A for B's record is unknown_record…") |
 | PL-11 (T20D) | paths, methods and origins | a batch, another spelling, another method, the member API, a preview name, another origin or a custom name answers what the plain path refuses | one path per procedure; GET is refused; PUT, PATCH, DELETE and OPTIONS answer what POST answers and change nothing; no `access-control-*` header is ever sent and a foreign origin is 403; the tenant is that of the host | `link-attacks.test.ts` (attack 1: GET; attack 7, six cases), `links.test.ts` ("a batch path is 404 with a link header") |
@@ -1842,6 +1842,24 @@ Residual risks of public links, accepted:
   own code (T20D-F3, T20D-F4).
 - **An export of the tenant names its links**, their records, notes and ends, never a token or its hash
   (`packages/server-admin/src/lifecycle/export-columns.ts`).
+- **An id is seen in one written form.** What is taken out of a link's page is an id as the system
+  writes it (with its hyphens, in any letter case). The same id typed without hyphens or in braces is
+  plain words to that list, like a name. The id of a block and the id of an option are held as their
+  author gave them and are not judged: somebody who gave one, by hand through the API, the id of
+  something else makes that id allowed in the page. Such an id opens nothing by itself (PL-4, PL-7).
+- **Two lists are written out.** The names by which a page or a formula names a member (`ownerId`,
+  `createdBy`, `updatedBy`, `user.id`) stand in `packages/config/src/link-config.ts` and in
+  `packages/config/src/server/portal-link.ts`. A system field that holds a member, or a variable of the
+  current user, that is added later must be added to both, or a link is told it. A new form of operand
+  in a condition reaches a link with its ids judged and nothing else.
+- **A rule at the very bound opens no link.** The store takes a rule of up to 20,000 parameters. A
+  link joins its record to the rule, which is one parameter more for the rule and for each of its
+  branches, so a role whose rule stands within that many of the bound shows its portal users the type
+  and opens no link: the role is told as `role_cannot_read` where links are made. It errs to the
+  closed side, never to more than the role (`config/test/server/portal-link.test.ts`, "a rule at the
+  very bound is over it once the record is joined, and then opens nothing";
+  `server/test/procedures/portal-links.test.ts`, attack 3: "a role whose rule is at the very bound is
+  told as one that cannot read, and makes no link").
 
 Links at 5,000 tenants (`autobuild/COORDINATION.md` section 15). A request of a link reads its row once
 by the unique index on tenant and hash. In a table of 1,000,000 links, 200 in each of 5,000 tenants,

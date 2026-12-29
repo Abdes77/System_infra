@@ -809,6 +809,31 @@ describe('T20D attack 4: the role and the creator', () => {
     expect(await statusOf(own, token)).toBe(404);
   });
 
+  it('T20D attack 4: a condition on a field that the store hides from the creator with another closes the link too', async () => {
+    // The case above is closed by the creator's roles alone, which name the hidden field. This one
+    // is what the merge of main repaired (review of T20DS05): the copy starts as the name, so the
+    // store hides it from whoever the name is hidden from (permissions.md §3.10), and no role says
+    // so. Only the creator's policy as the store applies it (`applied`) knows.
+    const own = await workspace();
+    const { token } = await linkOf(own);
+    const copy = field(PRICE, 'x_name_copy', { defaultValue: { formula: 'x_name' } });
+    const copied = { op: 'eq', left: { field: copy.id }, right: { value: 'Mine price' } };
+    const hidden = { fields: { [price.name.id]: 'hidden' } };
+    const rules = (...more: unknown[]) => ({
+      [QUOTE]: { read: all },
+      [PRICE]: { ...reads({ op: 'and', args: [ofLink(price.of.id), ...more] }), ...hidden },
+    });
+    const sharer = (priceRule: Body) => ({ [QUOTE]: everything, [PRICE]: priceRule });
+    const blind = { ...everything, ...hidden };
+    await publish(own, 1, [...configWith(rules(copied), sharer(everything)), copy]);
+    expect(await statusOf(own, token)).toBe(200);
+    await publish(own, 2, [...configWith(rules(copied), sharer(blind)), copy]);
+    expect(await statusOf(own, token)).toBe(404);
+    // The control: the same creator shares through the role without that condition.
+    await publish(own, 3, [...configWith(rules(), sharer(blind)), copy]);
+    expect(await statusOf(own, token)).toBe(200);
+  });
+
   it('T20D attack 4: the link of a creator who is no member opens by the roles they still hold, until those are cleared', async () => {
     // The creator of this file is in no sign-in store. That is what a removal by the directory leaves
     // between its two writes, and a tenant restore by staff, which gives roles back with the snapshot

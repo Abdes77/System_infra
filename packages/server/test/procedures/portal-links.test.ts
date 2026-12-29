@@ -1093,6 +1093,52 @@ describe('T20D attacks 6 and 8: making and listing links', () => {
     }
   });
 
+  it('T20D attack 3: a role whose rule is at the very bound is told as one that cannot read, and makes no link', async () => {
+    // The other way round (review of T20DS05): 20,000 parameters are within the store's bound, and
+    // the record a link joins to the rule is one more. The store refuses the link's rule whole, so
+    // the role is no choice and a create through it is refused as `role_cannot_read`, never an error
+    // of the server and never a link.
+    const named = (count: number) => ({
+      allow: true,
+      when: {
+        v: 1,
+        root: {
+          op: 'or',
+          args: Array.from({ length: Math.ceil(count / 200) }, (_, n) => ({
+            op: 'in',
+            left: { field: COMPANY_NAME },
+            right: Array.from({ length: Math.min(200, count - n * 200) }, (_, i) => ({
+              value: n + i === 0 ? 'Shared company' : `company ${n * 200 + i}`,
+            })),
+          })),
+        },
+      },
+    });
+    const edge = portalRole('x_p_edge', { [COMPANY]: { read: named(20_000) } });
+    const under = portalRole('x_p_under', { [COMPANY]: { read: named(19_999) } });
+    const its = page('x_edge', [edge, under], [idParam('company', true)]);
+    await publishOps(
+      ...[edge, under, its].map(({ id, kind, key, body }) => ({
+        op: 'add',
+        object: { id, kind, key, body },
+      })),
+    );
+    try {
+      const told = await options('admin');
+      expect(told.unusable.find((r) => r.id === edge.id)).toMatchObject({
+        fault: 'role_cannot_read',
+      });
+      expect(told.roles.some((r) => r.id === edge.id)).toBe(false);
+      await refused('admin', { roleId: edge.id, pageId: its.id }, 'roleId', 'role_cannot_read');
+      // The control: one parameter fewer, and the same role is a choice and makes a link.
+      expect(told.roles.some((r) => r.id === under.id)).toBe(true);
+      await made('admin', { roleId: under.id, pageId: its.id });
+    } finally {
+      await publishOps(...[its, edge, under].map(({ id }) => ({ op: 'remove', id })));
+    }
+    // Two roles of about 20,000 values are published and taken out again: about 7 s when measured.
+  }, 60_000);
+
   it('T20D attack 8: 1,000 links are listed by pages of at most 100, in their order', async () => {
     await noLinks();
     const { link } = await made('sharer');

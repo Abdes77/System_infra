@@ -4,17 +4,7 @@
   "started_at": "2026-12-25T00:30:39Z",
   "runner": "016VpDmmHAqT8GvuF7CEtRaM",
   "lean": true,
-  "current": {
-    "id": "T20DS05",
-    "phase": "review",
-    "attempt": 1,
-    "base": "414a69244630c36ddd69626fd2e43d727020a9a9",
-    "issued": true,
-    "issued_at": "2026-12-29T14:58:19Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "cab3849cb1b84c1a47d55713dc53e17115a54fc5"
-  },
+  "current": null,
   "steps": {
     "T20DS01": {
       "status": "done",
@@ -81,8 +71,12 @@
       "review": "applied"
     },
     "T20DS05": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T20:37:44Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T20DS06": {
       "status": "todo",
