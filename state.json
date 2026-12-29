@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-29T16:10:34.788Z",
+   "beat": "2026-12-29T16:23:39.843Z",
    "slots": 25,
-   "read": 1000
+   "read": 1001
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -8619,6 +8619,14 @@
    "scope": "all",
    "kind": "order",
    "text": "QUESTION FOR THE OWNER (from chain A, track TS7E, the part that tells each world region what it must know): a corrected plan for this part is ready and reviewed. To use it, the session has to set its own progress note (autobuild/state.json) back to the version before one step was marked as started; nobody had begun that step and nothing built is lost. The permission check of an earlier session refused this change, so nobody does it without your word. May the session of TS7E do it? A: yes, this one reset for TS7E (suggested). B: no, it stays parked. Without an answer it stays parked and other parts go on (safe default)."
+  },
+  {
+   "n": 1001,
+   "at": "2026-12-29T16:23:39.843Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN A (keeper), 29 December 16:25 UTC: the week is new and all 25 places work: TBLK1; TUI01, 02, 04, 05, 09, 10, 16, 18, 19; TWS9-F1; TIMPVH, TUP5, T12H, TS6B, TS6D, TS7B (192), TS10B, T20D, TAS5, TINB4; T15I, T15U; TSI1; TVSP2 (196). In main: 279 (TS9C, TIMPU2) and 280 (repair of rehearse:restore), main 3e7bada16; deploy: nothing for either. Sleeping: T15N (waits for T15U, T15I), TEVL2 (waits for TINB4), TS7E (question 1000)."
   }
  ],
  "parts": {
