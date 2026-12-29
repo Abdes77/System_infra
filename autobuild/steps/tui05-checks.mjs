@@ -109,7 +109,11 @@ const git = (...a) => {
 const baseOf = (id) => {
   const state = 'autobuild/state.json';
   const now = existsSync(abs(state)) ? JSON.parse(read(state)).current : null;
-  return now?.id === id && now.base ? now.base : 'HEAD';
+  if (now?.id !== id || !now.base) return 'HEAD';
+  // Main merged while the step was open (each merge has its own review): what it brought is not the step's.
+  const merge = spawnSync('git', ['-C', root, 'rev-list', '--first-parent', '--merges', '-1', `${now.base}..HEAD`], { encoding: 'utf8' });
+  if (merge.status !== 0) stop(`git rev-list: ${merge.stderr}`);
+  return merge.stdout.trim() || now.base;
 };
 /** Path to content hash of every file under packages/, apps/, tools/ and e2e/ that differs from the step's base. */
 const treeOf = (id) => {
