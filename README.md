@@ -1038,7 +1038,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - T18L: chain c, since 2026-12-23T02:14Z
 - T18R: chain c, since 2026-12-23T02:19Z
 - T20D: chain a, since 2026-12-29T12:12Z
-- TAB3: chain f, since 2026-12-25T18:03Z
+- TAB3: chain a, since 2026-12-29T17:00Z
 - TAB4: chain f, since 2026-12-24T23:12Z
 - TAB6: chain f, since 2026-12-24T23:12Z
 - TADA: chain d, since 2026-12-23T18:19Z
