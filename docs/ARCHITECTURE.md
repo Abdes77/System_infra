@@ -8948,6 +8948,8 @@ variable. `packages/server/src/portal/rate.ts` holds the portal's side of it.
   switched off); answers given before the portal host is resolved (403 of a foreign origin, 413, 409 of
   an old build, 503 of unfit settings); a 500 or `503 SERVICE_UNAVAILABLE` of a settings read that
   failed for another reason than those two refusals.
+- **Link requests** (track T20D) draw on buckets of their own in place of `rate.tenant`, one of them per client
+  address, and those refuse in `observe` too: "Public links (track T20D)", "Headers, limits, usage".
 - **Tenant only.** `/api/portal/bootstrap`, `/api/portal/logo` and unknown paths (the change feed's
   `/api/rpc/changes/since` among them) charge the tenant only, also for a signed-in visitor: no session
   is read there, and reading one only to charge it would cost a database read on routes that need none.
@@ -9029,10 +9031,11 @@ which nobody asks again when a kept answer is shown.
 value. The header alone decides: the portal cookie is neither read nor set, and nothing falls back to it. It
 reaches `session-or-link` procedures only (`portal.me`, `portal.linkOpen`, `portal.config`, `portal.records.list`,
 `.get`, `.totals`, `.labels`, `.computed`, `portal.files.info`, `.download`); a `session` procedure answers `401`.
-The order is: the portal host and the state gate; the two buckets of all link requests (below), before anything
-is read; `portal.links` and the procedure's feature; `readPortalLink` (one statement: the row by the hash of the
+The order is: the portal host and the state gate (`404`; `503` for a moving tenant); the two buckets of all link
+requests (below), before anything about the link is read; the stage `shut` (`402`, whatever the token is); an
+unknown path and the access of the procedure; `portal.links` and the procedure's feature; `readPortalLink` (one statement: the row by the hash of the
 token, not revoked and not expired by the database's clock, the portal switched on, and the creator's roles of
-now); the link's own bucket; the tenant's state and billing stage; `withLinkAccess`; the handler.
+now); the link's own bucket; the tenant's state, feature and stage once more; `withLinkAccess`; the handler.
 
 **The six conditions**, all judged on every request: (1) the portal is switched on (read with the row), the
 features `portal` and `portal.links` are on and the tenant is served (from the gate, up to 30 s old in each
@@ -9103,12 +9106,16 @@ Design 4.7, `apps/portal`, route `/l`: read the token from the fragment, keep it
 from the address, send it as `x-portal-link` with every call, and no cookie is needed. No navigation.
 
 - `portal.linkOpen` gives `link`: `pageId`, `paramName`, `recordId`, `typeId`, `expiresAt`. Open that page with
-  `paramName` set to the record id. `portal.me` gives the record's label, the tenant's name and `locked`.
+  `paramName` set to the record id. `portal.me` gives the record's label and the tenant's name; its `locked` is
+  never true for a link, because a shut tenant answers `402 TENANT_LOCKED` instead. `GET /api/portal/bootstrap`
+  answers then too, with `locked: true`, and needs no link.
 - `portal.config` holds that one page and the types it reads; `navigation`, `roles`, `heldRoleIds` are empty, every
   grant false, no `homePageId`, `views` or `dataSources`. A form is drawn read-only; a row click does nothing.
 - Data by `portal.records.*` (`list` has `nextCursor`, never `notice`) and `portal.files.info` / `.download`
   (the address works for 60 s).
-- On `NOT_FOUND` show "This link has ended"; `429` and `TENANT_LOCKED` are not that.
+- On `NOT_FOUND` of `portal.linkOpen` show "This link has ended"; `429`, `TENANT_LOCKED` and `TENANT_MOVING` are
+  not that. `portal.records.*` and `portal.files.*` also answer `NOT_FOUND` for a type, field or file the link does
+  not show while it is open: ask `portal.linkOpen` again before saying that it has ended.
 
 Design 4.8, `apps/client`, route `/settings/portal/links`:
 

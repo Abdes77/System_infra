@@ -2883,6 +2883,9 @@ with `key` `rate.portal` (requests a minute of one portal visitor), `portal.user
 a whole number above zero. 0 is taken but is not "none": it reads as the default (120, 1,000 and 1,000). It takes effect within 30 s; `value: null` goes back to the plan's value or
 the default.
 
+Correction (T20DS07, 29 December 2026): 0 no longer reads as the default. Since 25 December 2026 it allows none for
+these three keys too, as "Raise one tenant's limit" under the tenant limits above says; use `value: null` for the default.
+
 **Read the counts.** `limits.report { days }` and `usage.daily` show `over.rate.portal`,
 `over.rate.tenant` and `over.portal.users`. `limits.status` (the tenant's own procedure) lists
 `portal.users` with the count and `portal.links` with the count of live links. It does not show the portal
@@ -4837,13 +4840,15 @@ procedures.
 | `rate.linksTenant` | 6,000 | link requests a minute for all links of the tenant |
 | `rate.perLink` | 120 | requests a minute of one link |
 
-The three `rate.*` limits and `portal.linkMaxDays` act also while limits only observe, and 0 refuses
-everything. They count per process.
+The three `rate.*` limits and `portal.linkMaxDays` act also while limits only observe. 0 in a `rate.*` key refuses
+every link request of the tenant; 0 in `portal.links` allows no new link while limits are enforced. The `rate.*`
+limits count per process.
 
 **A link must end now.** `portalLinks.revoke { id }`, by its creator or by a member with `manageMembers`
 (the id is in `portalLinks.list`). It answers in every payment stage and with `portal` or `portal.links` off.
 It cannot be undone. To stop all links of a tenant at once, switch the portal or `portal.links` off: that ends
-none, and all open again when it is on. While the feature is off, `list` answers `NOT_FOUND`, so note the ids
+none, and all open again when it is on. Prefer `portal.links` (it acts within 30 s): switching the portal off acts
+at the next request, but also signs every portal user of the tenant out. While the feature is off, `list` answers `NOT_FOUND`, so note the ids
 first if single links must be revoked.
 
 **A customer says the link "has ended".** Ask the sharing member for `portalLinks.list` with
@@ -4861,6 +4866,9 @@ first if single links must be revoked.
 | `suspended` / `page_has_no_record_param` | the page lost its `id` parameter | add the parameter again |
 | `suspended` / `record_gone` | the record was deleted or the role's rule no longer admits it | restore the record or the rule |
 | `active` | the address is incomplete or of another host, or a feature was switched off in the last 30 s | send the address again (it cannot be shown twice: make a new link), check the features |
+
+When `portalLinks.list` itself answers `NOT_FOUND`, the feature `portal` or `portal.links` is off for the tenant and
+no link opens: `overrides.setFeature` opens again those that neither ended nor have another cause above.
 
 A shut workspace answers `TENANT_LOCKED`, a moving one `TENANT_MOVING` and a limit `RATE_LIMITED`; none of
 these means the link ended.
