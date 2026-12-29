@@ -6,7 +6,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../../src/adapters/egress.ts';
 import { ADS_APP_RATE, takeSlot as adsSlot } from '../../../src/advertising/transport/pacing.ts';
@@ -21,6 +21,15 @@ import {
   startPlatforms,
   stubAds,
 } from '../../advertising/transport/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const HOUR = 3_600_000;
 const free = { ok: true, streak: 0, platformStreak: 0 };

@@ -17,7 +17,7 @@ import { createHmac } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import {
   EgressError,
   type EgressErrorCode,
@@ -64,6 +64,15 @@ import {
   stubAds,
   stubManagerKey,
 } from '../../advertising/transport/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const FILE = fileURLToPath(new URL('./moved-golden.json', import.meta.url));
 const ROOT = fileURLToPath(new URL('../../../../../', import.meta.url));

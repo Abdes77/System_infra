@@ -5,7 +5,7 @@
 // it. `moved.test.ts` proves that advertising sends what it sent before.
 import { createHmac } from 'node:crypto';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { type Egress, EgressError, type EgressErrorCode } from '@erp/egress';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../../src/adapters/egress.ts';
@@ -45,6 +45,15 @@ import {
   startPlatforms,
   stubAds,
 } from '../../advertising/transport/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;

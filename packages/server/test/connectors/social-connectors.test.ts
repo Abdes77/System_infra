@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { FEATURE_KEYS } from '@erp/config';
 import type { Actor } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import type { Egress, EgressResponse } from '@erp/egress';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
@@ -47,6 +47,15 @@ import {
 import { captureOutput, tenantRows } from './leak-support.ts';
 import { formsOf, foundIn, type Needle } from './needles.ts';
 import type { FakeVendor } from './oauth-fake.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const CONFIG_ENV = 'POSTS_META_CONFIG_ID';
 const CONFIG_ID = '1234567890';
@@ -293,6 +302,24 @@ describe('readTokenAnswer', () => {
     expect(() => read('linkedin_social', { scope: long })).toThrow('oauth_bad_answer');
   });
 
+  it('a scope asked for that repeats what was sent is dropped, as for every other connector', () => {
+    const def = adsConnector('linkedin_social');
+    const body = { access_token: 'a', scope: LINKEDIN_SCOPES.join(',') };
+    const res = {
+      status: 200,
+      headers: {},
+      body: Buffer.from(JSON.stringify(body)),
+    } as unknown as EgressResponse;
+    const own = def.oauth?.scopes ?? [];
+    const of = (sent: { sent?: string[]; platform?: string[] }) => {
+      const result = readTokenAnswer(res, NOW, own, oauthDialect(def.key), { ...sent, asked: own });
+      return result.ok ? result.tokens.scopes : result.code;
+    };
+    expect(of({})).toEqual(LINKEDIN_SCOPES);
+    expect(of({ sent: ['rw_organization_admin'] })).toEqual([w, r, wf, rf]);
+    expect(of({ platform: ['rw_organization_admin'] })).toEqual([w, r, wf, rf]);
+  });
+
   it('Meta is asked for no scope, so none is kept; the other connectors keep every word', () => {
     expect(read('meta_social', { scope: 'pages_show_list,email openid' }).scopes).toEqual([]);
     expect(read('google_social', { scope: `openid ${GOOGLE_SCOPE}` }).scopes).toEqual([
@@ -451,6 +478,7 @@ describe('the connectors in a workspace', () => {
     refresh_retry_at: Date | null;
     refresh_tries: number;
     refresh_refused_code: string | null;
+    refresh_away_since: Date | null;
     scopes: string[];
   }
   async function rowOf(id: string): Promise<Row> {
@@ -674,6 +702,89 @@ describe('the connectors in a workspace', () => {
 
       const line = `error: connections.oauth.refresh_end_unreadable { connector: '${key}' }`;
       expect(lines().slice(before)).toEqual([line, line, line]);
+    });
+  });
+
+  describe.each(['linkedin_social', 'google_social'] as const)(
+    '%s: a renewal in bad hours',
+    (key) => {
+      it('a vendor that is away: no mark, a wait from the third on, the end and the scopes stay', async () => {
+        const vendor = use(key);
+        const id = await connectionOf(key);
+        extra = { refresh_token_expires_in: 3 * DAY };
+        expect(await signIn(key, id)).toBe(OK);
+        const { refresh_ends_at, scopes } = await rowOf(id);
+        extra = {};
+        vendor.mode.error = { status: 503, error: 'server_error' };
+        for (let i = 0; i < 3; i += 1) {
+          expect(await renew(id)).toEqual({ ok: false, code: 'http_503', transient: true });
+        }
+        const away = await rowOf(id);
+        expect(away).toMatchObject({ refresh_failed_at: null, refresh_ends_at, scopes });
+        expect(away.refresh_away_since).toBeInstanceOf(Date);
+        vendor.requests.length = 0;
+        expect(await renew(id)).toEqual({
+          ok: false,
+          code: 'oauth_refresh_unavailable',
+          transient: true,
+        });
+        expect(vendor.requests).toEqual([]);
+
+        vendor.mode.error = null;
+        await asMigrator(
+          'update tenant.integration_oauth set refresh_retry_at = now() where connection_id = $1::uuid',
+          [id],
+        );
+        expect(await renew(id)).toEqual({ ok: true, refreshed: true });
+        expect(await rowOf(id)).toMatchObject({
+          refresh_away_since: null,
+          refresh_tries: 0,
+          refresh_ends_at,
+          scopes,
+        });
+      });
+
+      it('an answer with nothing but a good access token: stored, the refresh token held stays', async () => {
+        const vendor = use(key);
+        vendor.mode.rotate = false;
+        const id = await connectionOf(key);
+        extra = { refresh_token_expires_in: 3 * DAY };
+        expect(await signIn(key, id)).toBe(OK);
+        const { refresh_ends_at, scopes } = await rowOf(id);
+        // A refresh token with a control character is none (and, not being empty, it is looked for below).
+        const bad = `unusable\u0007${run}`;
+        extra = { token_type: 'mac', expires_in: 'soon', refresh_token: bad, scope: 5 };
+        expect(await renew(id)).toEqual({ ok: true, refreshed: true });
+        const row = await rowOf(id);
+        expect(row).toMatchObject({ refresh_ends_at, scopes, refresh_failed_at: null });
+        expectLeft(row.expires_at, 3600);
+        extra = {};
+        vendor.requests.length = 0;
+        expect(await renew(id)).toEqual({ ok: true, refreshed: true });
+        const [refreshToken] = vendor.live.refresh;
+        expect(refreshToken).toBeDefined();
+        expect(new URLSearchParams(vendor.requests[0]?.body).get('refresh_token')).toBe(
+          refreshToken,
+        );
+      });
+    },
+  );
+
+  it('LinkedIn says in its words that the refresh token is dead: marked at once, no pause', async () => {
+    const vendor = use('linkedin_social');
+    const id = await connectionOf('linkedin_social');
+    expect(await signIn('linkedin_social', id)).toBe(OK);
+    vendor.mode.error = {
+      status: 400,
+      error: 'invalid_request',
+      description:
+        'The provided authorization grant or refresh token is invalid, expired or revoked.',
+    };
+    const failed = { ok: false, code: 'oauth_refresh_failed', transient: false };
+    expect(await renew(id)).toEqual(failed);
+    expect(await rowOf(id)).toMatchObject({
+      refresh_failed_code: 'oauth_invalid_grant',
+      refresh_retry_at: null,
     });
   });
 

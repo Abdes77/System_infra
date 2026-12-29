@@ -5,12 +5,12 @@
 // names; the three files run twice, on an empty database and on one with rows.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { JsonObject, SqlRunner } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
 import { connect, defaultMigrationsDir } from '../src/migrate.ts';
 import { TENANT_TABLES } from '../src/tenant-tables.ts';
-import { newTenantId, tenantDatabases, withConn } from '../src/testing.ts';
+import { closeConnections, newTenantId, tenantDatabases, withConn } from '../src/testing.ts';
 import { countOrCode, insertSql, inTenant } from './contract/support.ts';
 import {
   createScratch,
@@ -19,6 +19,14 @@ import {
   SCRATCH_TIMEOUT_MS,
 } from './registry/scratch.ts';
 import { tenantRows } from './tenant-rows.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const TABLE = 'post_channels';
 const CHECK = '23514';
