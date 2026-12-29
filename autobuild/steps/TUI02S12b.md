@@ -1,6 +1,6 @@
 # TUI02S12b · The button "Who can see this?" on a record
 
-Rule 16 as it stands in autobuild/RULES.md holds: this step builds its screens.
+Rule 16 as it stands in autobuild/RULES.md holds: this step builds its screens. Rule 17, "Blocks first", holds too (section 9 of the design file).
 
 Track TUI02, plan `autobuild/plan.json`, spec `autobuild/SPEC.md`. First read `autobuild/steps/TUI02-DESIGN.md`, at least the sections named under "Read" (look, texts, rights, states, browser tests, how a step ends). Report: `autobuild/reports/TUI02S12b.md`, with the line `Verify: exit 0` after one full `pnpm verify` whose log the gate reads.
 
@@ -11,7 +11,7 @@ An admin who looks at a record presses "Who can see this?" and is on the page of
 ## Read
 
 - autobuild/steps/TUI02-DESIGN.md (sections 3, 4, 6, 7); autobuild/SPEC.md, "Requests to other tracks" (TUI09)
-- packages/blocks/src/hooks.ts (`ActionRunner.printPage`: an optional member the runtime offers), packages/blocks/src/blocks/detail/Component.tsx, packages/runtime/src/{AppRuntime.tsx,data/RuntimeDataProvider.tsx}, apps/client/src/views/shell.tsx lines 190 to 215, packages/builder/src/preview/Preview.tsx
+- packages/blocks/src/hooks.ts (`ActionRunner.printPage`: an optional member the runtime offers), packages/blocks/src/blocks/detail/Component.tsx, packages/runtime/src/{AppRuntime.tsx,data/RuntimeDataProvider.tsx}, apps/client/src/views/shell.tsx, the element `<AppRuntime …>` in `TenantShell`, packages/runtime/src/render/AnswerScreen.tsx (blocks in an answer of the assistant), packages/builder/src/preview/Preview.tsx
 - packages/blocks/test/form/detail.test.tsx
 
 ## Owns
@@ -25,17 +25,22 @@ An admin who looks at a record presses "Who can see this?" and is on the page of
 - `BlockRuntime.recordAccess?: { open(typeId: string, recordId: string): void }`; hook `useRecordAccess(): { open(typeId: string, recordId: string): void } | null`; `<RecordAccessButton typeId recordId />` draws nothing without it. `AppRuntime` gets `onRecordAccess?: (typeId: string, recordId: string) => void`. The client passes it only for the feature `access.explain` and the grant `manageMembers` of `me.get`; the builder's preview and the
   portal pass nothing. No frozen file changes.
 - It opens `/settings/access-explain?type=…&record=…`. From a drawer the page takes the drawer's place, and the browser's back opens the record again.
+- **Its place.** On main 5067f0a71 the buttons of `detail` (Edit, PDF) stand in the block itself, in the row at the end of `DetailView`, and there the button goes. Only the main action of a list (`MainAction`) moves into the title row of the page. If TUI09's new detail is in main when you start, put it where that detail draws its other buttons, and say so in the report.
 - The button is last in the record's row of buttons; the row is drawn when it is the only one. Its look is that of its neighbours; nothing else in the detail changes (TUI09 owns it).
 
 ## Screens
 
-- States: there or not there. Phone: the row wraps. Keyboard and screen reader: "Who can see this?". A page of the button's own has the states of TUI02S12a.
+- States: there or not there. Phone: the row wraps (it has no `flex-wrap` today). Keyboard and screen reader: "Who can see this?". A page of the button's own has the states of TUI02S12a.
 - Browser test (added to `e2e/access-explain.spec.ts`): the admin opens the deal, presses the button and lands on the list; `sales@nordic.test` sees the same record without it. Picture `record-button`.
+
+## Blocks first
+
+A part of the existing general block `detail`, so every page with a record has it and no page is coded. It gets no setting of its own: whether the button is there follows from the right and the key, as `printPage` does, and no page may offer or hide it. The runtime member is general (`recordAccess`), and the block names no module. No `NOT FROM BLOCKS` line; the report says `Blocks first: part of the existing block detail`.
 
 ## Done when
 
-- `pnpm test packages/blocks packages/runtime apps/client/test packages/builder/test/preview` passes; the button is absent without the runtime member, in the builder's preview and in a printed page (a test each)
-- `pnpm test:e2e e2e/access-explain.spec.ts e2e/crm.spec.ts` passes with the picture; `pnpm bundle:report` and `node autobuild/steps/tui02-checks.mjs shell 2.7` pass
+- `pnpm test packages/blocks packages/runtime apps/client/test packages/builder/test/preview` passes; the button is absent without the runtime member, in the builder's preview, in an answer of the assistant and in a printed page (a test each)
+- `pnpm test:e2e e2e/access-explain.spec.ts e2e/crm.spec.ts` passes with the picture; `pnpm bundle:report` and `node autobuild/steps/tui02-checks.mjs shell 2.7` pass (at most 346.94 kB). In the first load are only the member and hook in `hooks.ts`, the prop through `AppRuntime` and the condition in `shell.tsx`; the button is imported by the detail's component alone, which is loaded on demand
 - `Verify: exit 0` from one full run
 
 ## Out of scope
@@ -45,5 +50,5 @@ An admin who looks at a record presses "Who can see this?" and is on the page of
 ## Working
 
 Run independent suites at the same time in one command where they share no port, database or build output. Keep any measuring script you write near one minute unless a longer run is needed for a reliable reading. Never drop, shorten or skip a test or a check to save time, and never raise a limit. A command over ten minutes runs detached (section 8).
-Do not change: any frozen contract file (`packages/*/test/contract`, `docs/contracts`), `packages/ui`, migrations, `tools/checks`, the runners' configurations, the plan and the briefs. Today's shell has no registry yet (TUI01 builds it): each entry and route stays one line marked `TUI01:`.
+Do not change: any frozen contract file (`packages/*/test/contract`, `docs/contracts`), `packages/ui`, migrations, `tools/checks`, the runners' configurations, the plan and the briefs. The shell's registry is in main: how a page gets its address and its entry stands in section 3 of the design file, and no route is written.
 Reviewer: changed nothing, run only what a doubt needs; changed files, run the tests they touch and one full verify (section 8, "For the reviewer").

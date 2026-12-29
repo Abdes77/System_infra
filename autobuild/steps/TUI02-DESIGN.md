@@ -20,12 +20,28 @@ for the pages Check access, Network and Audit log, `shell` for the members page,
 
 ## 3. A page with an address of its own
 
-Today's shell has no registry; TUI01 brings one while this track runs. So a page is built the way it will stay and joined to today's shell in **one line each**:
+The shell of TUI01 part A is in main (5067f0a71). `docs/HOWTO.md`, "Add a screen to the shell", is the recipe; in short:
 
-- The page is one file `apps/client/src/screens/<address with dots>.tsx`, for example `settings.network.tsx` for `/settings/network`. It exports `default` (the page) and `loadData(me, client)` (as `pageChunk` takes it: fetches only for whom the page lets in, never throws an API error).
-- `apps/client/src/router.tsx`: one `pageChunk` and one route, like `connectionsRoute`. `apps/client/src/views/shell.tsx`: at most one entry in `userMenu`, like `device`. A comment `// TUI01: becomes registerShellEntries` marks both.
+- **The page is one file**, `apps/client/src/screens/<address with dots>.tsx`, for example `settings.network.tsx` for `/settings/network`. It exports `default` (the page), `loadData(me, client)` (fetches only for whom the page lets in, never throws an API error) and `Pending` (its loading text). `apps/client/src/screens.tsx` finds it. **No route is written**: `router.tsx`, `views/shell.tsx`, `screens.tsx` and `gate.ts` are not touched for a page.
+- **The entry in Settings** is a call of `registerShellEntries` in the module's own handler file, `packages/server/src/procedures/<module>.ts`: key, place `settings`, label key, icon (one that exists), route, feature, right, order. The label's text is in the catalog in the same step. Its key goes into `packages/server/test/shell/entries.test.ts` and `apps/client/test/shell-of.ts`. Settings pages are links on `/settings`; the user menu does not list them.
+- **The gate.** A page opens for whoever has the entry with its address, or the entry it names (`export const entry = '<key>'`). A page with neither **opens for nobody**. This track: `audit-log` follows its own entry; `/settings/network` and `/settings/access-explain` name `members`, so the gate asks for `manageMembers` and the page and the server decide the rest.
 - The page checks itself from `me.get` (feature and grant) and draws `NotFound` for everyone else. That is for politeness: **the server decides**, and the page shows its refusal without details.
-- Data through `api` and TanStack Query with the app's `queryClient` (`staff-access.tsx` and `device.tsx` in `apps/client/src/views/settings/` are the exemplars). Everything heavy is in the page's chunk: the first load may only grow by what your brief names: `tui02-checks.mjs shell <n>` allows n kB over the reading of main, for the track so far (`pnpm bundle:report` first).
+- Data through `api` and TanStack Query with the app's `queryClient` (`staff-access.tsx` and `device.tsx` in `apps/client/src/views/settings/` are the exemplars). Loading, error, empty and refusals: `views/settings/parts/{PageFrame.tsx,problem.ts}`.
+- Buttons: the main action of a list stands in the title row of the page (`MainAction`), not inside the block; a test looks for it in `main`. The buttons of `detail` stand in the block.
+- In browser tests `openSettings(page, host, name)` opens a page through `/settings`, and `settingsNames(page, host)` says what is listed there (`e2e/helpers.ts`).
+
+**The first load.** Main 5067f0a71 measures 344.24 kB, the track after the merge 345.20 kB, and the limit of K6 is 350 kB. `tui02-checks.mjs shell <n>` allows n kB over main, for the whole track so far (`pnpm bundle:report` first):
+
+| Step | n | At most | What may come into the first load |
+| --- | --- | --- | --- |
+| S07b, S08a, S08b | 1.5 | 345.74 kB | classes of the builder in the stylesheet, `printPage` |
+| S09 | 2 | 346.24 kB | nothing new |
+| S11, S12a | 2.5 | 346.74 kB | the name of the namespace `access` |
+| S12b | 2.7 | 346.94 kB | one hook, one prop |
+| S13 to S17 | 3 | 347.24 kB | one sentence of the error page |
+
+So 2.04 kB are left for all open steps together, and no allowance reaches 350 kB. Everything else is **loaded on demand**: each page and its parts (its own chunk), dialogs and drawers of a page, the condition words, the builder with all editors, the blocks. An allowance is never raised, and neither is the limit; over it, find what came in (`apps/client/dist/bundle-report.json`) and move it behind a dynamic import. A module that a page shares with a file of the first load is cut into the first load: keep such a file apart (`views/settings/data-in-access.ts` says how).
+If a newer main is merged, its first load is measured first (`plan.json`, note "SHELL SIZE"); the check takes the smaller of 350 kB and main plus n.
 
 ## 4. Rights and what is given away
 
@@ -42,11 +58,11 @@ Phone: at 390 px no sideways scroll of the page, controls at least 36 px high; a
 
 ## 6. Browser tests and pictures (from TUI02S01 on)
 
-- The workspace is `nordic` (`tenantHost('nordic')`), seeded with this track's keys: `admin@`, `sales@`, `viewer@`, `branch@nordic.test`. Never `withPlan` (it waits for a 30 s cache). Rules: `e2e/README.md`. What a test publishes or saves it puts back (`builder-roles.spec.ts` shows the rollback).
+- The workspace is `nordic` (`tenantHost('nordic')`), seeded with this track's keys (the two org-units specs are main's and run on `basic`): `admin@`, `sales@`, `viewer@`, `branch@nordic.test`. Never `withPlan` (it waits for a 30 s cache). Rules: `e2e/README.md`. What a test publishes or saves it puts back (`builder-roles.spec.ts` shows the rollback).
 - A member's roles and units are cached for 30 s from their first request: set them **before** that member signs in, and nothing has to be waited for.
 - Behaviour in `e2e/<file>.spec.ts`; accessibility in `e2e/a11y/access.spec.ts` with `scanBoth` (English and `ar-XB`), each screen step adds its screens there. One scan costs about 3 s, so parts that stand on one page are opened together and scanned once. States that need no server are proven by component tests, not in the browser.
 - `e2e/flow-picture.ts`: `picture(page, name)` writes nothing unless `PICTURES_DIR` is set; then `<name>-desktop.jpg` (1440 by 900) and `<name>-phone.jpg` (390 by 844). It also fails when the page scrolls sideways at 390 px, with or without pictures. The pictures of a step go to `autobuild/reports/TUI02-screens/`:
-  `PICTURES_DIR=autobuild/reports/TUI02-screens pnpm test:e2e <your spec files>`. Look at each picture yourself. These files and your report are all you write under `autobuild/`. The gate takes the pictures again itself (`.tmp/gate-pictures`) and refuses a name its own run did not make.
+  `PICTURES_DIR=autobuild/reports/TUI02-screens pnpm test:e2e <your spec files>`. Look at each picture yourself. These files and your report are all you write under `autobuild/` (TUI02S07a also deletes its hand-over). The gate takes the pictures again itself (`.tmp/gate-pictures`) and refuses a name its own run did not make.
 - The budget is in the spec, "Room for the browser tests". `PLAYWRIGHT_JSON_OUTPUT_NAME=.tmp/e2e.json pnpm test:e2e --reporter=list,json <files>` and then `node autobuild/steps/tui02-checks.mjs budget .tmp/e2e.json <max seconds>` add up what the gate adds up. Write the seconds of each spec into the report (`Browser seconds:`).
 
 ## 7. Working
@@ -75,3 +91,35 @@ The lines a `Done when` item names (`Browser seconds:`, `Seams repaired:` and th
 
 **For the reviewer.** Builder and gate have proven this code, so a reviewer who changed nothing runs only what a doubt needs and begins the report with `No changes needed.` One who changed files runs the tests they touch, then one full verify as above, and writes `Verify: exit 0` into the review report; the gate reads the log again. (This settles what `autobuild/RULES.md`,
 rule 4 for reviewers, leaves open for this track.)
+
+## 9. Blocks first
+
+Rule 17 of `autobuild/RULES.md` and `docs/REQUIREMENTS.md` section 4.2: before a screen or a part of one is coded, take the first that does the job: a configured page of existing blocks; a setting on an existing block; a new general block; a coded page with its reason. What was chosen for each screen of this track on 29 December 2026 (its brief has the reason, `docs/DECISIONS.md` one line each):
+
+| Step | Screen | Choice |
+| --- | --- | --- |
+| S07a, S07b, S08a | role editor: reach, conditions, tags, named actions | coded: editors stay code (part 60, sections 2 and 11) |
+| S08b | refusals; the Export and PDF buttons | role editor and members page: code that is there; the buttons: existing blocks, no new setting |
+| S11, S12a | `/settings/access-explain` | coded: draws answers of a calculation, which no block reads yet |
+| S12b | the button on a record | part of the existing block `detail` |
+| S13 | `/settings/network` | coded: a list with a guard, which the settings registry cannot hold |
+| S14 | `/settings/audit-log` | coded over `audit.list` |
+| S15 | staff app, plan tab | one row in code that is there |
+
+- Of part 60 nothing is in main yet: no module views (`audit.entries`, TBLK2), no block `settings` over a module's own procedures (TBLK4), no `list` over a module view and no `layout` (TBLK5). A step that starts after a merge brought one of them looks again and says so in its report; every "Done when" item still has to be met.
+- Every coded screen has its line `NOT FROM BLOCKS: <screen>: <reason>` in the step's report, at the start of a line; the gate asks for it. The words stand in the brief. TUI02S16 and S18 collect the lines.
+- No step makes a new block, a table for settings or a form for values the settings registry can hold.
+
+## 10. Where `autobuild/SPEC.md` is older than the code
+
+The spec was written against main 84d043c3e and is not edited. After the merge of main 5067f0a71 (report `autobuild/reports/TUI02-merge-5067f0a71.md`) this holds instead; no requirement, KPI or limit changes:
+
+- "How screens are added today", correction 9 and the first request to TUI01: section 3 above.
+- "The rule format": a `via` entry is `{ field }` or `{ field, action }`, `action` `read` or `update` (permissions.md 1.3). The editor keeps a rule with an `action` whole; the access page says it.
+- QU02.9 and its row in the table: `networkGet` also answers `editable`. A stored list always holds; without the key it can only be read and removed (`editing_locked`), and a support session may only remove it, with a `reason`. No list is "kept and not applied".
+- `builder.publish` and `rollback`: the check is `packages/server/src/procedures/publishing.ts` and gives more codes than the table names (TUI02S08b lists them).
+- Correction 6: the refusal of an export has its own words now; the button that should not be offered is what is left.
+- K6: counted from 344.24 kB, main's reading at 5067f0a71. "At most 3 kB over it" and "at most 350 kB" stay.
+- `roles.perUser`: 0 is a valid value (no role at all).
+- `e2e/org-units.spec.ts` and `e2e/a11y/org-units.spec.ts` are main's and run on `basic`; they still count in KU2d.
+- TUI02-F1, F2 and F3 are repaired in main.
