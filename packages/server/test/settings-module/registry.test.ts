@@ -77,14 +77,16 @@ describe('moduleSettingsRegistry', () => {
           .matchAll(/\bfrom\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]/g),
       ].map((m) => m[1] ?? m[2]);
     expect(importsOf('registry.ts')).toEqual(['@erp/settings-registry', './modules.ts']);
-    // A module's declaration file (the shell's navigation, the voice settings, the knowledge settings)
+    // A module's declaration file (the shell's navigation, the voice, the knowledge and the intake settings)
     // imports the registry only.
     expect(importsOf('modules.ts')).toEqual([
       '@erp/settings-registry',
+      '../intake/settings.ts',
       '../knowledge/settings.ts',
       '../shell/settings.ts',
       '../voice/settings.ts',
     ]);
+    expect(importsOf('../intake/settings.ts')).toEqual(['@erp/settings-registry']);
     expect(importsOf('../knowledge/settings.ts')).toEqual(['@erp/settings-registry']);
     expect(importsOf('../shell/settings.ts')).toEqual(['@erp/settings-registry']);
     expect(importsOf('../voice/settings.ts')).toEqual(['@erp/settings-registry']);

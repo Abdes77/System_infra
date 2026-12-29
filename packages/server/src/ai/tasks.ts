@@ -15,6 +15,7 @@ export const AI_TASKS = [
   'assistant',
   'assistant.permit',
   'ads.text',
+  'intake.extract',
 ] as const;
 export type AiTask = (typeof AI_TASKS)[number];
 
@@ -44,6 +45,9 @@ export const AI_TASK_SETTINGS: Record<AiTask, AiTaskSettings> = {
   // The assistant's check whether the user's own words permit an action (TAS1): a short verdict.
   'assistant.permit': { model: 'default', effort: 'high', maxOutputTokens: 600 },
   'ads.text': { model: 'default', effort: 'high', maxOutputTokens: 8000 },
+  // Tables out of documents (TIMPU2, Q40.430), one piece a turn; the model's own thinking counts in
+  // the 4,000.
+  'intake.extract': { model: 'default', effort: 'high', maxOutputTokens: 4000 },
 };
 
 const overrideRow = z.strictObject({

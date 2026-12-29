@@ -1,7 +1,7 @@
 // Which modules a workspace does not have, for the locks in the menu (docs/design/part-48.md).
 // Names and features only: a lock never names a record or a count.
 import type { LocalizedText } from './contract.ts';
-import { isFeatureKey } from './features.ts';
+import { isFeatureKey } from './feature-keys.ts';
 
 export interface ModuleLock {
   key: string;

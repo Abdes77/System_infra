@@ -68,6 +68,11 @@ const DERIVED = ['record_index', 'record_index_v2', 'record_index_fields', 'reco
 const UNUSED = { legacy: 'records_v2', split: 'records' } as const;
 /** The stage of a tenant restore (part 38): the archive leaves it out too. */
 const STAGE = ['restore_stage'];
+/**
+ * TIMPS1: what an import staged, of kind `transient`: read again from the customer's own files or
+ * the connected source, so the archive leaves it out (docs/design/part-40-core.md section 3).
+ */
+const STAGING = ['intake_objects', 'intake_rows', 'intake_keys', 'intake_source_info'];
 /** The ids noted while a type moves to its own table (part 33, `transient`): left out too. */
 const MOVE_NOTES = ['record_type_move_dirty'];
 /** Stored totals and the record versions they counted (TS9B), derived from the records: left out. */
@@ -426,6 +431,7 @@ describe('tenant export and deletion', () => {
     const left = [
       ...DERIVED,
       ...STAGE,
+      ...STAGING,
       ...MOVE_NOTES,
       ...TOTALS,
       ...TURNS,
@@ -710,6 +716,25 @@ describe('tenant export and deletion', () => {
     expect(existsSync(join(objectsDir, 't', a.tenantId))).toBe(true);
     const res = await del(owner, a.tenantId, a.subdomain);
     expect(res.status, JSON.stringify(res.data)).toBe(200);
+    // The planted rows hold a refund that is `asked`: the deletion waits until it is settled.
+    const { operationId } = res.data as { operationId: string };
+    expect(await runOperationInline(operationId, 20_000)).toBe('queued');
+    await withConn('migrator', TARGET, async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [a.tenantId]);
+      const settled = await c.query(
+        `update tenant.payment_refunds set state = 'failed', updated_at = now()
+          where tenant_id = $1::uuid and state = 'asked' returning id`,
+        [a.tenantId],
+      );
+      await c.query('commit');
+      expect(settled.length).toBeGreaterThan(0);
+    });
+    await withConn('migrator', 'platform', (c) =>
+      c.query('update platform.tenant_operations set not_before = now() where id = $1::uuid', [
+        operationId,
+      ]),
+    );
     deletionOfA = await deletion(res.data);
 
     // A's objects are gone; B's, in the same folder, are untouched.

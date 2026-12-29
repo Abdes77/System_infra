@@ -45,6 +45,7 @@ describe('catalogs', () => {
       'knowledge',
       'limits',
       'offlineQueue',
+      'intake',
       'offline',
       'assistantFiles',
       'money',

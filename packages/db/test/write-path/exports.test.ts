@@ -137,6 +137,8 @@ const ENTRY_FUNCTIONS = [
   'pingDb',
   'planHash',
   'platformApi',
+  // TIMPS1S10c: a pure parse of a setting's text into a positive whole number; no database.
+  'positiveIntegerOr',
   'probeIsolation',
   'processOutbox',
   // T11FS01 (part 11, 2.10): one fixed owner-function call each on the admin pool of a tenant
@@ -204,6 +206,8 @@ const ENTRY_FUNCTIONS = [
   // TS6AS04a: the ids of the tenant databases the role can reach (environment and registry); it
   // reads the registry and the role's own credentials through platformApi, opens no tenant pool.
   'tenantDatabaseIds',
+  // TWS9-F1: one empty write of one tenant that is taken back; whether its database takes writes.
+  'tenantIsOpen',
   // Chain F, repairs 21 (part 11, 2.10): the names of the tables that hold a row of the tenant:
   // the owner function of `purgeTenantBatch` on the admin pool, in a transaction it always rolls
   // back; it hands out no row and no handle.

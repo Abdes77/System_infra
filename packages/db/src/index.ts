@@ -40,6 +40,7 @@ export {
   datedPartsStatus,
 } from './dated-parts.ts';
 export { currentDbRole, setDbRole } from './db-role.ts';
+export { positiveIntegerOr } from './env.ts';
 export {
   type ApplyGeneratedOptions,
   type ApplyGeneratedResult,
@@ -146,6 +147,7 @@ export {
   purgeOrder,
   purgeTenantBatch,
   TenantNotClosedError,
+  tenantIsOpen,
   tenantRowsLeft,
 } from './purge.ts';
 // The registry lookups (TS6AS04a, part 30 4.1); `databaseUrl` and the cache seams stay internal

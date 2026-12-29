@@ -29,6 +29,7 @@ describe('the task settings', () => {
       'assistant',
       'assistant.permit',
       'ads.text',
+      'intake.extract',
     ]);
     expect(AI_TASK_SETTINGS['ads.text']).toEqual({
       model: 'default',
@@ -113,6 +114,14 @@ describe('the task settings', () => {
       maxOutputTokens: 600,
     });
     expect(taskSettings('assistant')).toEqual(AI_TASK_SETTINGS.assistant);
+  });
+
+  it('give intake.extract the default model at high effort and 4000 output tokens (TIMPU2S01)', () => {
+    expect(AI_TASK_SETTINGS['intake.extract']).toEqual({
+      model: 'default',
+      effort: 'high',
+      maxOutputTokens: 4000,
+    });
   });
 
   it('merge the task entry of AI_TASK_OVERRIDES over the row, field by field', () => {

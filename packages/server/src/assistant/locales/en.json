@@ -571,6 +571,7 @@
       "part": "{{label}}: {{text}}",
       "settingModules": {
         "assistant": "Voice",
+        "intake": "Import",
         "knowledge": "Knowledge base",
         "shell": "Navigation"
       },
@@ -578,6 +579,17 @@
         "assistant": {
           "voice": {
             "keepRecordings": "Keep voice recordings"
+          }
+        },
+        "intake": {
+          "ai": {
+            "sends": "What an import may send to the AI provider",
+            "options": {
+              "off": "Nothing",
+              "names": "Names",
+              "examples": "Examples",
+              "rows": "Whole rows"
+            }
           }
         },
         "knowledge": {
@@ -607,7 +619,14 @@
       },
       "area": "Area",
       "through": "Closed up to and including",
-      "reason": "Reason"
+      "reason": "Reason",
+      "areaSales": "sales",
+      "areaPurchases": "purchases",
+      "areaInventory": "inventory",
+      "areaLedger": "general ledger",
+      "areaAll": "all areas",
+      "periodCloses": "Nothing dated up to that day can be posted in this area any more",
+      "periodOpens": "This lock no longer stops what is dated after that day"
     },
     "statement": {
       "create": "To be created: {{what}}.",

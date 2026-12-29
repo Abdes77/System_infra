@@ -26,6 +26,7 @@ import { finance } from './finance.ts';
 import { formulas } from './formulas.ts';
 import { importSchedules } from './import-schedules.ts';
 import { inbox } from './inbox.ts';
+import { intake } from './intake/index.ts';
 import { knowledge } from './knowledge.ts';
 import { limits } from './limits.ts';
 import { me } from './me.ts';
@@ -105,6 +106,7 @@ export const contract = {
   limits,
   schedule,
   knowledge,
+  intake,
   print,
   publicApi,
   apiKeys,

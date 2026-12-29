@@ -592,7 +592,7 @@ describe('capture, sweep and the process', () => {
   );
 
   it(
-    'the command loads the replay hook knowledge.audience, once',
+    'the command loads the replay hooks intake.stop and knowledge.audience, once each',
     async () => {
       // A process of its own that loads what `cli.ts` imports and nothing else.
       const { stdout } = await run(
@@ -609,7 +609,7 @@ describe('capture, sweep and the process', () => {
         ],
         { cwd: resolve(import.meta.dirname, '..'), timeout: 60_000 },
       );
-      expect(stdout.trim()).toBe('["knowledge.audience"]');
+      expect(stdout.trim()).toBe('["intake.stop","knowledge.audience"]');
     },
     CASE_MS,
   );

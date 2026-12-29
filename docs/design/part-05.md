@@ -915,13 +915,13 @@ protocol) in the browser suite; `webauthn-fake.ts` in the server suite. No devic
 **Lines to add** (added lines only; the documents step writes them):
 
 - Section 2 (accounts): "Google sign-in. In Google Cloud: a project, the OAuth consent screen
-  (external, the platform's name and logo, the authorised domain `vanyretechnologies.com`),
+  (external, the platform's name and logo, the authorised domain `vanyre.ai`),
   an OAuth client of type web application with the redirect address
-  `https://app.vanyretechnologies.com/api/auth/callback/google`. Publish the consent screen.
+  `https://app.vanyre.ai/api/auth/callback/google`. Publish the consent screen.
   Result: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`."
 - Section 2: "Microsoft sign-in. In Microsoft Entra: an app registration for accounts in any
   organisational directory and personal Microsoft accounts; redirect address (web)
-  `https://app.vanyretechnologies.com/api/auth/callback/microsoft`; under token
+  `https://app.vanyre.ai/api/auth/callback/microsoft`; under token
   configuration add the optional ID-token claims `email`, `verified_primary_email` and
   `verified_secondary_email`; a client secret (note its end date and renew it before);
   publisher verification. Result: `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`."

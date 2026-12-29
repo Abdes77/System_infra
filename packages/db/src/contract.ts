@@ -611,6 +611,17 @@ export interface PlatformApi {
    * the start), ascending, at most `limit`. `INVALID_LIMIT` outside 1 to 1000.
    */
   database_tenants(databaseId: string, after: string | null, limit: number): Promise<string[]>;
+  /**
+   * Whether rows of the tenant may still be written: it exists, and no deletion of it began to
+   * remove them (also one that failed since). Asked for a `closed` tenant by the few who settle
+   * there (`account: 'settles'` of `@erp/jobs`, the events of tenant payments).
+   */
+  tenant_settles(tenantId: string): Promise<boolean>;
+  /**
+   * Ids of the `closed` tenants whose tenant database is `databaseId` and for which `tenant_settles`
+   * is true, paged as `database_tenants`. `INVALID_LIMIT` outside 1 to 1000.
+   */
+  settling_tenants(databaseId: string, after: string | null, limit: number): Promise<string[]>;
   job_cursor_get(name: string): Promise<string | null>;
   job_cursor_set(name: string, cursor: string): Promise<void>;
   /**
