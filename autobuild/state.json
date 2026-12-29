@@ -2,7 +2,7 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-22T21:49:25Z",
-  "runner": "01LiNex2NBmJBkZYZ4NrVH3L",
+  "runner": "016VpDmkD8xyLyKCUfAGWwyY",
   "lean": true,
   "current": null,
   "steps": {
@@ -289,8 +289,8 @@
     "TS6DS15",
     "TS6DS16"
   ],
-  "watchdog": "trig_01VH93UpN29pbYyWwxnyL3q1",
+  "watchdog": null,
   "runner_started_at": "2026-12-22T21:49:30Z",
-  "taken_over_at": "2026-12-24T21:52:54Z",
+  "taken_over_at": "2026-12-29T12:23:05Z",
   "reason": "parked by chain E at 95 % of the week, 25 December 2026 15:05 UTC; next: K1 and the independent review of the merge of main fd342940e, then the briefs, then TS6DS11a"
 }
