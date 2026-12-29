@@ -2,11 +2,29 @@
 // proposals of a day and the oldest `due` row are shared as well, while test files run side by side:
 // a file of track TAB4 that writes any of them takes this lock first (after
 // packages/db/test/ads-managers-lock.ts), so that no two of them ever see each other's rows.
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { SqlRunner } from '@erp/db';
 import { withConn } from '@erp/db/testing';
 
-/** The key of the session advisory lock (`pg_advisory_lock`, int8). */
+/** The key of the session advisory lock (int8). */
 const AI_SETTINGS_LOCK_KEY = '4330000001';
+const ASK_AGAIN_MS = 100;
+
+/**
+ * Asks for the lock until it is free. `pg_advisory_lock` would wait in one statement, whose snapshot holds
+ * up every `create index concurrently` of the database for as long as this file waits, up to minutes
+ * (packages/server-admin/test/trials/lock-order.test.ts builds one).
+ */
+async function takeLock(c: SqlRunner): Promise<void> {
+  const ask = async () => {
+    const [row] = await c.query<{ taken: boolean }>(
+      'select pg_try_advisory_lock($1::int8) as taken',
+      [AI_SETTINGS_LOCK_KEY],
+    );
+    return row?.taken === true;
+  };
+  while (!(await ask())) await sleep(ASK_AGAIN_MS);
+}
 
 /** The settings as the migration made them; no use and no proposal. */
 async function clean(c: SqlRunner): Promise<void> {
@@ -42,7 +60,7 @@ export async function holdAiSettings(): Promise<() => Promise<void>> {
   let ended!: Promise<void>;
   await new Promise<void>((ready, failed) => {
     ended = withConn('migrator', 'platform', async (c) => {
-      await c.query('select pg_advisory_lock($1::int8)', [AI_SETTINGS_LOCK_KEY]);
+      await takeLock(c);
       await clean(c);
       ready();
       await finished;
