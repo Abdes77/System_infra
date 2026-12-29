@@ -3198,3 +3198,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-29 | TUI18S24 | KW1 | 23 contract cases on the fake and 23 on the real routes, W23 (sendFile) included; both files 188 of 188 tests, the whole of KW1's command 700 of 700 | target met (every case on both) |
 | 2026-12-29 | TUI18S24 | Browser time | 34.3 s (6 tests of e2e/channels, e2e/website-chat, e2e/a11y/channels; Playwright's JSON report) | target met (at most 40 s) |
 | 2026-12-29 | TUI18S24 | K6 | navigation p95 55.8 ms; shell 344.85 kB gzip | target met; visited p95 53 ms, hovered p95 55.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-29 | TUI18S24 | K6 | navigation p95 57.3 ms; shell 344.85 kB gzip | target met; visited p95 57.3 ms, hovered p95 52 ms; browser test e2e/perf/navigation.spec.ts |
