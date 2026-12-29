@@ -7,7 +7,8 @@
 //
 // WHAT THE POSTER MAY SEE. The right `post` decides, so the document is read as the system and a
 // field hidden from the poster never stops a posting. The customer and the products are read with
-// the poster's own store: nothing is copied from them that the poster may not see. A refusal that
+// the poster's own store: nothing is copied from them that the poster may not see. The invoice a
+// credit note credits must be one the poster may read, though not every value of it. A refusal that
 // rests on values of the document tells nothing about a hidden one: it is `hidden_field` alone.
 //
 // A CREDIT NOTE (Q15.66) is posted by the same two functions. It repeats the tax of the invoice it
@@ -563,7 +564,7 @@ export async function preparePosting(
   );
   if (read === null) throw new InvoicingNotFound();
   const { beside, ...document } = read;
-  const { customer, source } = beside ?? { customer: null, source: null };
+  const { customer, source: credited } = beside ?? { customer: null, source: null };
   const { header, lines } = document;
   const cells = cellsOf(types.invoice, header);
   if (cells.text('status') !== 'draft') return null;
@@ -602,12 +603,17 @@ export async function preparePosting(
     deps,
   );
   const { entity } = loaded;
+  // One the poster may not read is to them one that is not there, as `calculate` says it: the credit
+  // note would change its open amount and take its buyer over. A hidden value of it stops nothing.
+  const [shown] =
+    credited === null ? [] : await ctx.store.getMany(types.invoice.id, [credited.header.id]);
+  const source = shown === undefined ? null : credited;
   // Another engine may call a provider, and the change below computes the document once more.
   if (loaded.input.engine?.name !== 'pack') throw refused('legalEntityId', 'tax_engine_missing');
   if (loaded.vatIssue !== undefined) throw refused('buyer_vat_number', loaded.vatIssue);
-  const judged = await computeDocument(types, header, source, loaded, (credited) => ({
+  const judged = await computeDocument(types, header, source, loaded, (tax) => ({
     ...loaded.input,
-    ...(credited === undefined ? {} : { credited }),
+    ...(tax === undefined ? {} : { credited: tax }),
   }));
   const issues = judged === null ? [] : issuesOf(types, header, loaded, judged.computed);
   if (issues.length > 0) throw new ValidationError(issues);

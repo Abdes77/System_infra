@@ -56,6 +56,7 @@ import {
   templateRole,
   valuesOf,
   vies,
+  whileHeld,
 } from './support.ts';
 
 let w: InvoicingWorkspace;
@@ -665,6 +666,20 @@ describe('a posted credit note', () => {
     expect(await invoice(id)).toMatchObject({ status: 'reversed', credited_amount: 0 });
   });
 
+  it('of a part of an invoice of 0 does not reverse it, though its credited amount is its total', async () => {
+    const id = await sale({}, [
+      { unit_price: SEK(10_000) },
+      { unit_price: SEK(12_500), quantity: -1, tax_code: 'E' },
+    ]);
+    expect(await invoice(id)).toMatchObject({ total: 0, status: 'posted' });
+    const first = await part(id, [{ unit_price: SEK(4_000) }, { unit_price: SEK(5_000) }]);
+    await posted(first);
+    expect(await invoice(id)).toMatchObject({ status: 'posted', credited_amount: 0 });
+    const last = await part(id, [{ unit_price: SEK(6_000) }, { unit_price: SEK(7_500) }]);
+    await posted(last);
+    await expectSettled(id, [first, last]);
+  });
+
   it('of 0 or less, or of more VAT of one rate than was charged, is refused', async () => {
     const id = await sale({}, [{}, { tax_code: 'S12' }]);
     const zero = await part(id, [{ unit_price: SEK(0) }, null]);
@@ -1004,6 +1019,11 @@ describe('a refused credit note', () => {
       expect(await refusedPost(note, id, drafts)).toEqual(absent);
       expect((await calculated(note, drafts)).issues).toEqual(absent);
     }
+    // Also a sound one: posted, it would show them the buyer of an invoice they may not read.
+    const sound = await part(id, [{ unit_price: SEK(500) }]);
+    await to.change('invoice', sound, { buyer_name: null });
+    expect(await refusedPost(sound, id, drafts)).toEqual(absent);
+    expect((await calculated(sound, drafts)).issues).toEqual(absent);
     // Somebody who sees all of it is told; one whose rules hide something else too.
     const noNote = await memberOf(w, adminWithout({ invoice: ['note'] }));
     const [line] = await linesOf(over);
@@ -1129,6 +1149,23 @@ describe('credit notes at the same time', () => {
       await expectSettled(id, notes);
     }
   }, 60_000);
+
+  it('locks the two documents in the order of their ids: while it waits for one it holds no later one', async () => {
+    const id = await sale();
+    const note = await credit(id);
+    const [lower, higher] = [id, note].sort() as [string, string];
+    const lock = 'select id from tenant.rt_invoice where id = $1::uuid for update';
+    const outcome = await whileHeld(tenantId, lock, [lower], async (held) => {
+      const waiting = post(admin, { id: note });
+      await held.waiter();
+      // Whoever locks many documents in that order comes to this one next.
+      const free = await errorOf(() => sql(tenantId, `${lock} nowait`, [higher]));
+      return { waiting, free };
+    });
+    expect((await outcome.waiting).refused).toBeNull();
+    expect(outcome.free).toBe('no error was thrown');
+    await expectSettled(id, [note]);
+  });
 
   it('a draft made while the invoice is credited in full: whichever comes first', async () => {
     for (let round = 0; round < 6; round += 1) {
