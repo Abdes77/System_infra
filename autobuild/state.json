@@ -3,14 +3,14 @@
   "status": "running",
   "started_at": "2026-12-24T23:49:43Z",
   "runner": "01Mqro95PmBS38Td8vx5LuRr",
-  "lean": false,
+  "lean": true,
   "current": {
     "id": "TIP1S14",
     "phase": "review",
     "attempt": 1,
     "base": "3fb1488b32a1bcdd1f12e69376ab85e2b591fb6a",
-    "issued": false,
-    "issued_at": "2026-12-25T23:06:09Z",
+    "issued": true,
+    "issued_at": "2026-12-29T21:24:58Z",
     "idle": 0,
     "review_try": 1,
     "built": "5145395126459280e5c5254c126b4b2e6a33a346"
@@ -159,7 +159,7 @@
     "TIP1S13",
     "TIP1S14"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01W4pkhaKdzBH9zqQ5hPcVMF",
   "runner_started_at": "2026-12-24T23:49:46Z",
   "taken_over_at": "2026-12-29T21:24:54Z"
 }

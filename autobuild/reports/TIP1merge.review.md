@@ -1,0 +1,19 @@
+# Merge review: b1bdbb9c0 (main 4117a9995 into track TIP1; parent e31a2189e, merge base c235e15c79)
+
+Independent, read-only. **Verdict: PASS.** No MUST finding, four SHOULD findings, none a merge error.
+
+1. Main is whole: `git diff --numstat 4117a9995 b1bdbb9c0` removes 0 lines; no file of main deleted.
+2. TIP1 is whole: base to branch equals main to merge in every file outside `autobuild`, but for one blank line of `docs/DECISIONS.md`.
+3. `.dependency-cruiser.cjs` holds both sides; trial imports into and out of `industry-packs` were refused.
+4. `autobuild/kpi.json`: all 90 readings of main unchanged, TIP1-KIP1 and TIP1-KIP2 added.
+5. Documents: no conflict marker, no new doubled heading, no table cut.
+6. Meaning: units, posts, ui, nav icons and the 19 files of the allow file are unchanged in main since the base. No new second definition. The TIP1 test files need no undo block (`industry-packs.test.ts` runs in `node-isolated`, rightly).
+
+Findings:
+- SHOULD 1, `tools/test/count-baseline.json` names no TIP1 test: refresh it from the full run.
+- SHOULD 2, KIP2 says 3226 files, the merged tree has 3333: record it again at the close.
+- SHOULD 3 (cost only), `vitest.config.ts`, `MODULE_STATE_SEAMS`: `defineSection` and `defineWord` are not listed, so four files of the package get a process of their own.
+- SHOULD 4 (from TIP1), `packages/industry-packs/test/packs/services.test.ts:103` expects exactly 3 shipped packs; "Add a pack" in HOWTO did not say so.
+
+Run in a clean export: the package's 897 tests twice (once shuffled), six tool test files (206 tests), 15 checks among them selftest (267 fixtures), KIP1 and KIP2, type check, lint, a frozen offline install: all passed.
+Not run: database tests, browser tests, full `pnpm verify` (they ran in a worktree of the merged commit, see `TIP1S14.md`).

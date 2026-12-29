@@ -1,7 +1,18 @@
 # Hand-over of track TIP1 (the industry pack)
 
-Chain F, session session_016RdqYmK5KxQ2eMupviv89j, branch `claude/final-build-tip1`. The truth is
+Chain C continues the track on the copy `claude/final-build-tip1-c` (chain F built it on `claude/final-build-tip1`). The truth is
 `autobuild/state.json`; this page says what it does not.
+
+## State on 29 December 2026, 21:45 UTC (this section wins over what follows)
+
+- `main` 4117a9995 is merged (b1bdbb9c0), independently reviewed: PASS (`autobuild/reports/TIP1merge.review.md`).
+- TIP1S14's review is written (`autobuild/reports/TIP1S14.review.md`), documents only. Open: its gate.
+- The full verify and then the browser tests run detached on c4ff498a9 in the worktree `/home/user/wt-tip1`
+  (`.tmp/tip1s14-verify.log`, `.tmp/tip1s14-e2e.log`). The gate reads both logs and `.tmp/verify/vitest.json`
+  in the main checkout: copy them there. In a new container both have to be run again.
+- Then: gate, `ab.mjs finish`, archive, delete `autobuild/specs/TIP1/`, join the track's tests to
+  `tools/test/count-baseline.json`, measure KIP1 and KIP2 again, "ready" to the chain session. No pull request.
+- The pause until 31 December and chain F's session, named below, are over.
 
 ## State on 25 December 2026, 20:45 UTC
 

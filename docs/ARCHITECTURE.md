@@ -15086,6 +15086,7 @@ more than its length allows. `check` names a check digit (`iso3779`, `iso10087`)
 a field of an unknown or closed type. Retired fields and options stay in, because records hold their values;
 `group`, `unitOf`, the classes' `required` and every `retired` mark are not in the objects, so who shows a unit
 asks the pack. No formula is counted. `publicUnitFields(pack, class)` is the class's `publicFields` without retired fields.
+A field that no class lists, or whose type has no class field in its module, gets no `showWhen` and so is always shown.
 
 **Registry.** `createPackRegistry(packs)` checks each pack alone, then keys, prefixes and field ids against each
 other (`duplicate` at the later pack), keeps frozen copies and throws one `PackRegistryError` with every issue.

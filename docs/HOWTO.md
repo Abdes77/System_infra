@@ -4157,6 +4157,8 @@ of modules on a record's page"). Adding one changes no page.
 1. Create `packages/industry-packs/packs/<key>.json` (key `[a-z][a-z0-9_]{0,29}`, the name of the file). Take a
    shipped pack as the model. The `prefix` is 2 to 5 letters, not in `RESERVED_PREFIXES`, and every key the pack
    defines begins with it and an underscore.
+   That holds for the keys of fields, classes, identifiers and equipment; the `id` of an option, a `group` and
+   the key of a role set carry no prefix.
 2. Make each field's `id` once with `newId()` of `@erp/db/id` and never change it. An option's `id` is a key.
 3. Every fact the pack rests on (a number's form, a check digit) gets a row with its source in
    `docs/research/dealership/pack-facts.md`, with `confirmed: false` when the source was not opened or does not say
@@ -4164,6 +4166,8 @@ of modules on a record's page"). Adding one changes no page.
 4. Add one import and one entry to `packages/industry-packs/packs/index.ts`, in the order the registry gives them.
 5. Run `pnpm test packages/industry-packs`. `test/shipped.test.ts` takes the new pack in by itself (check, file
    name, all words, icons) and KIP1 counts it as a good pack; write `test/packs/<key>.test.ts` for what it says.
+   One number is changed by hand: the case `three:` of `test/packs/services.test.ts` counts the shipped packs
+   (`toHaveLength(3)`) and fails until it says the new number.
 6. **Retire, never remove**: after a pack is published, a field, class, identifier, piece of equipment or option
    gets `"retired": true`; `checkPack(next, before)` refuses a removal. Also take a retired field out of every
    class's `required`, and a retired identifier out of every `main` (name another or `null`): `checkPack` does not
@@ -4181,6 +4185,8 @@ word that the check shall refuse goes into the list `tools/checks/neutral-words.
 places of the three packs, and a change of a pack that moves an index is repaired in
 `tools/kpi/industry/packs/broken.mjs`. `pnpm verify` shows it through `tools/kpi/test/industry-packs.test.ts`,
 which runs the same 200 packs; the command shows it in seconds.
+The command writes a reading and a row of the log; put `INDUSTRY_STEP=<step id>` before it to name the step there,
+or add `--no-write` when nothing shall be written.
 
 ## Add a word
 
@@ -4189,6 +4195,9 @@ which runs the same 200 packs; the command shows it in seconds.
 2. Import it in `src/words/index.ts` and add its list to `wordTable([...])`.
 3. Add a row per word to `TABLE` in `test/words.test.ts`. A pack that gives the word also changes its content test
    in `test/packs/`.
+   The rows stand in the order of `wordTable`. `vehicles` and `boats` give every word there is, and their content
+   tests fail until the new one, with its five forms in `en` and `sv`, stands in `packs/vehicles.json` and
+   `packs/boats.json` too; then the figure KIP1 is run as under "Add a pack". Other packs may leave it out.
 4. Never put an adjective or pronoun beside a word, because Swedish would need the word's gender. A text names a
    form as `$t(words:<word>.<form>)`. Run `pnpm test packages/industry-packs`.
 
