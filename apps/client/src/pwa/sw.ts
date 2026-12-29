@@ -11,7 +11,7 @@
 // - A push shows the neutral text the app stored (message `PUSH_TEXT`) and a click opens the inbox
 //   (sw-push.ts). Its cache `push-text` is not a build's cache and is kept across builds.
 
-import { handlesRequest, navigateWithFallback } from './sw-navigate';
+import { handlesRequest, navigateWithFallback, wholeResponse } from './sw-navigate';
 import {
   onNotificationClick,
   onPush,
@@ -112,7 +112,7 @@ self.addEventListener('fetch', (event) => {
       caches
         .open(CACHE)
         .then((cache) => cache.match(url.pathname))
-        .then((hit) => hit ?? fetch(request)),
+        .then((hit) => (hit ? wholeResponse(hit) : fetch(request))),
     );
   }
 });
