@@ -6,8 +6,8 @@
 import { createHash, createHmac } from 'node:crypto';
 import { authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
-import { describe, expect, it } from 'vitest';
+import { closeConnections, withConn } from '@erp/db/testing';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   checkSignupCode,
   clientAddressHash,
@@ -22,6 +22,13 @@ import {
   SEND_CODE_PATH,
 } from '../../src/auth/rate-limit.ts';
 import { unique } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const rowsOf = (signupId: string) =>
   withConn('migrator', 'platform', (c) =>

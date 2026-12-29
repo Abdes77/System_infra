@@ -4,9 +4,9 @@
 
 import type { ConfigObject } from '@erp/config';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import en from '../../../i18n/locales/en.json' with { type: 'json' };
 import { registerServerJobs } from '../../src/jobs/index.ts';
 import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
@@ -17,6 +17,13 @@ import { startRun } from '../../src/workflows/runs.ts';
 import { setStepRuntime } from '../../src/workflows/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { crmWorkspace, DEAL, NAME, STAGE, type Workspace } from '../procedures/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const BOT_ROLE = '0190f300-0000-7000-8000-00000000e4b1';
 const STEP = newId();

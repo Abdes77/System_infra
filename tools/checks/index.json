@@ -34,6 +34,7 @@
   "settings-docs",
   "record-tables",
   "log-tables",
+  "region-sweeps",
   "knowledge-door",
   "json-types",
   "rollup-importers",
@@ -41,6 +42,7 @@
   "connector-call-sources",
   "ai-tasks",
   "ai-catalogue",
+  "assistant-actions",
   "experiments-imports",
   "site-script",
   "selftest"

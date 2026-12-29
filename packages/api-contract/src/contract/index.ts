@@ -6,6 +6,7 @@ import { ai } from './ai.ts';
 import { aiBuilder } from './ai-builder.ts';
 import { apiKeys } from './api-keys.ts';
 import { approvals } from './approvals.ts';
+import { assistant } from './assistant.ts';
 import { assistantFiles } from './assistant-files.ts';
 import { audit } from './audit.ts';
 import { billing } from './billing.ts';
@@ -25,6 +26,7 @@ import { finance } from './finance.ts';
 import { formulas } from './formulas.ts';
 import { importSchedules } from './import-schedules.ts';
 import { inbox } from './inbox.ts';
+import { intake } from './intake/index.ts';
 import { knowledge } from './knowledge.ts';
 import { limits } from './limits.ts';
 import { me } from './me.ts';
@@ -44,6 +46,7 @@ import { records } from './records.ts';
 import { reports } from './reports.ts';
 import { schedule } from './schedule.ts';
 import { screens } from './screens.ts';
+import { sharedScreens } from './screens-shared.ts';
 import { settings } from './settings.ts';
 import { shell } from './shell.ts';
 import { signin } from './signin.ts';
@@ -73,7 +76,7 @@ export const contract = {
   builder,
   ai,
   aiBuilder,
-  screens,
+  screens: { ...screens, ...sharedScreens },
   domains,
   people,
   notifications,
@@ -94,6 +97,7 @@ export const contract = {
   workflowHooks,
   webhooks,
   approvals,
+  assistant,
   device,
   design,
   offline,
@@ -103,6 +107,7 @@ export const contract = {
   limits,
   schedule,
   knowledge,
+  intake,
   print,
   publicApi,
   apiKeys,

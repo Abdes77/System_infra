@@ -8,10 +8,11 @@ import { argumentsOf, runParts, shardsOf } from './tpo1-parts.mjs';
 
 // For `main` 44bf6a0d12 (25 December 2026): the 221 of a6d7bb39b, two that came with chain F's bundles 2 and 3
 // (a11y/client, a11y/shell), and eleven with its repairs 23 (a11y/calendar 1, a11y/data-in 1, a11y/scan 6,
-// data-from-outside 3), confirmed by Playwright. After every merge of `main`, read it
+// data-from-outside 3), confirmed by Playwright. For `main` 4117a9995 (29 December 2026): 235 by the same list (a11y/shared-screens came), which
+// held no file of this track and does not show e2e/second-factor. After every merge of `main`, read it
 // again before this gate runs: `E2E_RESET_DONE=1 npx playwright test --list`, its total less this track's own files
 // (OWN, and what the track added to a11y/admin.spec.ts). Too low a number hides tests that vanished.
-const BEFORE = 234;
+const BEFORE = 235;
 const OWN = ['posts-channels.spec.ts', 'admin/posts.spec.ts', 'a11y/posts.spec.ts'];
 /** `timeout-minutes: 30` of the job `browser` in .github/workflows/ci.yml, which has to prepare itself in it too. */
 const PART_LIMIT_S = 1_800;

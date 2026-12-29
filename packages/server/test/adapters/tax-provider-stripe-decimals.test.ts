@@ -6,10 +6,11 @@
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
 import type { Egress } from '@erp/egress';
 import { CURRENCY_CODES } from '@erp/money';
 import * as fc from 'fast-check';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import {
   encodeTaxReversal,
@@ -25,6 +26,17 @@ import {
   transactionKey,
   transactionLinesKey,
 } from './fixtures/stripe-tax/index.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const ACCOUNT = 'acct_PlantedAcct7788';
 const CALC_ID = 'taxcalc_1Decimals0001';

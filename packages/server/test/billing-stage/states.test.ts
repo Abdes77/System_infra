@@ -12,7 +12,13 @@
 import { contract, contractToJson, type ProcedureMeta } from '@erp/api-contract';
 import { BILLING_STATES, type BillingStateName, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, type TestTenant, withConn } from '@erp/db/testing';
+import {
+  closeConnections,
+  createTestTenant,
+  purgeTenant,
+  type TestTenant,
+  withConn,
+} from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
 import { runtimeReaderWith } from '../../src/middleware/runtime.ts';
@@ -22,6 +28,13 @@ import { portalDomain } from '../../src/portal/domain.ts';
 import { portalApp, type TestApp, type TestSession, testApp } from '../../src/testing.ts';
 import { type StripeMock, testPlan } from '../billing/support.ts';
 import { crmWorkspace, type Workspace } from '../procedures/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const DAY = 86_400_000;
 const CLASSES = ['read', 'change', 'spend', 'lockExempt'] as const;

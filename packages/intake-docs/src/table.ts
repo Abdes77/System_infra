@@ -1,5 +1,5 @@
-// The table shape of docs/design/part-40.md 14.1, declared here word for word until track TIMPS
-// imports it from `@erp/intake` (design part-40-documents 10.1).
+// The table shape of docs/design/part-40.md 14.1. `@erp/intake` declares it, once for every source
+// (Q40.430); types only, so nothing of that package is loaded when Node runs this file.
 //
 // Every row has exactly `columns.length` cells. Column names are unique in a table and never empty:
 // a reader names an empty header `column_<n>` (n from 1) and a repeated one `<name>_2`, `<name>_3`.
@@ -8,10 +8,4 @@
 // an offset only when the source holds one); a boolean as `true` or `false`. Text is kept as it is,
 // not trimmed.
 
-/** One cell as text, exactly as read; `null` is an empty cell. */
-export type Cell = string | null;
-export interface SourceTable {
-  name: string;
-  columns: string[];
-  rows: Cell[][];
-}
+export type { Cell, SourceTable } from '@erp/intake';

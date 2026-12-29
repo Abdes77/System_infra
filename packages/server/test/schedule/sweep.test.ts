@@ -4,11 +4,11 @@
 
 import { commitChange, ForbiddenError, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
-import { jobByName, jobEvent, registeredSchedules } from '@erp/jobs';
+import { closeConnections, withConn } from '@erp/db/testing';
+import { configureJobs, jobByName, jobEvent, registeredSchedules } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import type { RecordStore } from '@erp/records';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { registerServerJobs } from '../../src/index.ts';
 import { bookSlot } from '../../src/schedule/book.ts';
 import {
@@ -38,6 +38,18 @@ import {
   setRules,
   testRules,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  configureJobs({});
+});
 
 const tenants: string[] = [];
 const MINUTE = 60_000;

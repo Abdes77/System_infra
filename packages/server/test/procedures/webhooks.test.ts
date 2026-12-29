@@ -4,7 +4,8 @@
 // event, the deliveries and what starts them again are in webhooks-deliveries.test.ts.
 import { applyDraftOps, getDraft } from '@erp/config/server';
 import { newId } from '@erp/db/id';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createSupportSession } from '../../src/auth/index.ts';
 import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
 import { unique } from '../inbox/support.ts';
@@ -28,6 +29,17 @@ import {
   WIDE_CLERK,
   webhookBench,
 } from './webhooks-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const NAMES = [
   'events',

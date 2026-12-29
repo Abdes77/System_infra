@@ -6,7 +6,12 @@
 // record store is watched through a seam of `@erp/records`; the stand-in for the copy is the test
 // database itself under this run's `application_name`.
 import { newId } from '@erp/db/id';
-import { endReportingPools, reportingStandInEnv, setReportingProbeForTests } from '@erp/db/testing';
+import {
+  closeConnections,
+  endReportingPools,
+  reportingStandInEnv,
+  setReportingProbeForTests,
+} from '@erp/db/testing';
 import type * as RecordsModule from '@erp/records';
 import { createTotalsMemory, type RecordStoreDeps } from '@erp/records';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -21,6 +26,14 @@ import {
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** What the seam saw and does: every store's deps, the action of every list, and which stores refuse their lists. */
 const seam = vi.hoisted(() => ({

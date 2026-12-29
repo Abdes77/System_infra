@@ -5,7 +5,7 @@
 import { getTenantDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { purgeTenant, withConn } from '@erp/db/testing';
-import { jobByName, registeredSchedules } from '@erp/jobs';
+import { configureJobs, jobByName, registeredSchedules } from '@erp/jobs';
 import { resetJobs } from '@erp/jobs/testing';
 import { insertRawRecord, sampleSchema } from '@erp/records/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -18,6 +18,12 @@ import {
 } from '../../src/jobs/limits-measure.ts';
 import { seedTenant } from '../../src/testing.ts';
 import { sweepTenantUsage } from '../../src/usage-sweep.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  resetJobs();
+  configureJobs({});
+});
 
 const schema = sampleSchema();
 const jsonType = schema.types.find((t) => t.storage === 'json');

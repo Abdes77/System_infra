@@ -3,7 +3,7 @@
 // policyFor (port 443 only), settingIssues, and the package export for server-admin.
 import { readFileSync } from 'node:fs';
 import { FEATURE_KEYS, type JsonObject } from '@erp/config';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   type ConnectorDef,
   connectorTypes,
@@ -18,6 +18,12 @@ import {
   slack,
 } from '../../src/connectors/index.ts';
 import * as published from '../../src/connectors/types/index.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+  vi.resetModules();
+});
 
 /** The advertising connectors (autobuild/SPEC.md Q41.405): a sign-in and no operation. */
 const ADS = ['google_ads', 'meta_ads', 'microsoft_ads', 'tiktok_ads', 'linkedin_ads'];
@@ -34,8 +40,11 @@ const KEYS = [
   'google_calendar',
   'microsoft_calendar',
   'pipedrive',
+  'airtable_signin',
+  'airtable',
   'monday',
   'notion',
+  'jobber',
   ...ADS,
   ...SOCIAL,
 ];
@@ -44,6 +53,8 @@ const KEYS_WITH_OAUTH: readonly string[] = [
   // one key per line: a track adds its own
   'google_calendar',
   'microsoft_calendar',
+  'airtable_signin',
+  'jobber',
   ...ADS,
   ...SOCIAL,
 ];

@@ -424,6 +424,7 @@ defineConnectionUse(tableUse('import_schedule', 'import_schedules'));
 defineConnectionUse(tableUse('schedule', 'schedule_calendly'));
 defineConnectionUse(tableUse('schedule_calendar', 'schedule_calendars'));
 defineConnectionUse(tableUse('inbox', 'inbox_channels'));
+defineConnectionUse(tableUse('intake_project', 'intake_projects'));
 // A removed channel is no use, so `tableUse`, which counts every row, does not fit.
 defineConnectionUse({
   kind: 'post_channel',

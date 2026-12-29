@@ -47,12 +47,19 @@ import { newId } from '@erp/db/id';
 import { rebuildPointers } from '@erp/jobs';
 import { type ObjectStore, objectStore } from '@erp/server/adapters';
 import { staffAudit } from '../audit.ts';
-import { lifecycleOperationGuard, removalBegunSql } from '../lifecycle/operations.ts';
+import {
+  lifecycleOperationGuard,
+  OTHER_REGION,
+  removalBegunSql,
+  servedElsewhere,
+} from '../lifecycle/operations.ts';
 import { lockTenant } from '../tenant-lock.ts';
 import { authPhase, noOwnerAfter } from './access.ts';
 import { COUNT_PAGE_KEYS, countingPhase } from './count.ts';
 import { type DeletedChoice, deletedChoice, dropDeletedIndex } from './deleted.ts';
 import { failureCode, REFUSAL_CODE, RestoreError, RestoreRefusal } from './errors.ts';
+// Registers the replay hook `intake.stop`: every way into a restore passes this file.
+import './intake.ts';
 import './knowledge-replay.ts';
 import { checkRestoreGuards } from './replay.ts';
 import { accessToReview } from './review.ts';
@@ -371,19 +378,21 @@ function timeOf(value: unknown): Date {
 interface TenantRow {
   id: string;
   subdomain: string;
+  region: string;
   createdAt: Date;
   databaseId: string;
 }
 
 async function tenantOf(tenantId: string): Promise<TenantRow | null> {
   const [row] = await platform().query(
-    'select id, subdomain, created_at, database_id from platform.tenants where id = $1::uuid',
+    'select id, subdomain, region, created_at, database_id from platform.tenants where id = $1::uuid',
     [tenantId],
   );
   if (!row) return null;
   return {
     id: String(row.id),
     subdomain: String(row.subdomain),
+    region: String(row.region),
     createdAt: asDate(row.created_at) as Date,
     databaseId: String(row.database_id).toLowerCase(),
   };
@@ -465,6 +474,9 @@ export async function requestRun(
     tenant = await tenantOf(input.tenantId);
     if (!tenant) throw new RestoreError('NOT_FOUND', 'tenant_not_found');
   }
+  // Its files are in its own region's object store, which this server does not reach: a run would
+  // count every one of them as missing (finding TS7B-F4).
+  if (servedElsewhere(tenant.region)) throw new RestoreError('CONFLICT', OTHER_REGION);
   if (at.getTime() < tenant.createdAt.getTime()) throw refuse('at_too_old');
 
   const source = opts.source ?? restoreSource();

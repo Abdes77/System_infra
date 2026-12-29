@@ -18,6 +18,11 @@ import { measureTenantUsage, sweepUsage, usageSweepJob } from '../../src/usage-s
 import { contextOf, fileRow, fileState, hasBytes, inTenant } from '../files/jobs-support.ts';
 import { useLocalStore } from '../files/support.ts';
 
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
+
 const schema = sampleSchema();
 const jsonType = schema.types.find((t) => t.storage === 'json');
 if (!jsonType) throw new Error('the sample schema has no json type');

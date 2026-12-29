@@ -209,6 +209,26 @@ export interface TenantIds {
   /** A `running` CSV import of the owner into `sharedTypeId`, with one chunk (`tenant.imports`). */
   importId: string;
   /**
+   * An open intake project of the owner (`tenant.intake_projects`, part 40), its name holding the
+   * sentinel. `seedIntake` of isolation/world.ts, called with these ids, puts it and everything in
+   * it back as it was seeded.
+   */
+  intakeProjectId: string;
+  /** The `collect` run of `intakeProjectId`, finished (`done`). */
+  intakeRunId: string;
+  /** The uploaded file of `intakeProjectId` (`tenant.intake_sources`, state `uploaded`). */
+  intakeSourceId: string;
+  /**
+   * The `tenant.file_objects` row of `intakeSourceId`: kind `intake_source`, status `scanning`,
+   * uploaded by the owner, its bytes (a small CSV with the sentinel) in the store.
+   */
+  intakeFileId: string;
+  /**
+   * The key of the one table staged in `intakeProjectId` (`object` of the procedures, `source` of
+   * a plan): `<subdomain> contacts`, with one row that holds the sentinel.
+   */
+  intakeObjectKey: string;
+  /**
    * A report page of this tenant alone (part 10, T10B): variables `from` and `to` (dates), a
    * `report.params` period, a `report.table` of `sharedTypeId` grouped by `nameFieldId` and ranged
    * on `createdAt`, and a `report.export`; its title carries the sentinel.
@@ -218,6 +238,17 @@ export interface TenantIds {
   reportPdfOutputId: string;
   /** A `queued` report output of the owner from `reportPageId`, format `xlsx`. */
   reportXlsxOutputId: string;
+  /** A link the owner shared (`tenant.shared_screens`), nobody mailed; its title, note and screen carry the sentinel. */
+  sharedScreenId: string;
+  /** A second such link of the owner, which `screens.sharedRevoke` takes back. */
+  spareSharedScreenId: string;
+  /**
+   * A link of the owner to be mailed to `link.<sentinel>@example.test`, `queued` without the event
+   * of its job; its address, title, note and a text carry the sentinel.
+   */
+  sharedScreenMailId: string;
+  /** Such a copy, to `copy.<sentinel>@example.test`, with the owner's rights of the seeding. */
+  sharedScreenCopyId: string;
   /**
    * An active offline device of the owner (`tenant.offline_devices`, part 21); its label carries
    * the sentinel. The tenant allows offline use (`tenant.offline_settings`).

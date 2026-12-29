@@ -5,7 +5,7 @@
 import type { ConfigObject } from '@erp/config';
 import { type PublicPlan, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stripeClient } from '../../src/billing/index.ts';
 import { publicPlanList, setPublicPlansForTests } from '../../src/shell/plans.ts';
@@ -26,6 +26,14 @@ import {
   shellAnswer,
   type TenantState,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const extra = vi.hoisted(() => ({ entries: [] as ShellEntry[] }));
 vi.mock('../../src/shell/registry.ts', async (importActual) => {
