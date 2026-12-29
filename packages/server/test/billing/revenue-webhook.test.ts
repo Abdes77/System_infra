@@ -5,7 +5,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { type PlatformApi, PlatformApiError, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { closeConnections, withConn } from '@erp/db/testing';
+import { withConn } from '@erp/db/testing';
 import { resetReportThrottle } from '@erp/jobs/testing';
 import type Stripe from 'stripe';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -32,13 +32,6 @@ import {
   paidTenant,
   recorded,
 } from './support.ts';
-
-// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
-vi.hoisted(() => vi.resetModules());
-afterAll(async () => {
-  await closeConnections();
-  vi.resetModules();
-});
 
 /** Part of every planted id: the rows outlive a run. */
 const RUN = newId().replaceAll('-', '').slice(-10);

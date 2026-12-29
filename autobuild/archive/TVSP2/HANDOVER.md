@@ -6,7 +6,7 @@ Read `reports/TVSP2-merge-main-2.md` first. Branch `claude/final-build-tvsp2-b-a
 
 - **Done:** merge of main 5067f0a71 (typecheck, lint, check green); 514 test files with an undo block; balanced shards; repair of the worker that got slower with every file (`closeConnections`).
 - **Open, in this order:**
-  1. GitHub's run of the pull request: the measurement of speed, and the first run of all files on this tree. The runs of f20875b39 and 1e19d166a were red in four files; both causes are repaired (report, "Checks"), which GitHub has not confirmed yet.
+  1. GitHub's run of the pull request: the measurement of speed, and the first run of all files on this tree. The runs of f20875b39 and 1e19d166a were red in four files, both causes repaired. The run of 5be5a3d6c no longer had them, but two others (`experiments/tenant-tick`, `billing/revenue-webhook`), which have a process of their own again; GitHub has not run that yet. More files with work that outlives them may show up the same way: take their undo block out, or make them wait for their work.
   2. An independent review of everything since 486ce89d9. No product code of sign-in, permissions or isolation differs from main, but about 40 test files of sign-in have a changed first hook.
   3. The new `node-fresh` files ran once with two workers, all together, and not yet all in one worker (`vitest run --project node-fresh --maxWorkers=1`, over 40 minutes here).
 - **Done and checked:** the count baseline (3,221 files, 142,667 tests; all 142,611 of main are in it by name).

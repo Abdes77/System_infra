@@ -44,9 +44,9 @@ Tests of ours removed (10), both for code that is gone:
 
 | Project | Before this step | Now |
 | --- | --- | --- |
-| `node` | 1,141 | 1,166 |
-| `node-fresh` | 220 | 691 |
-| `node-isolated` | 750 | 250 |
+| `node` | 1,141 | 1,165 |
+| `node-fresh` | 220 | 690 |
+| `node-isolated` | 750 | 251 |
 | `browser` | 792 | 803 |
 | `browser-isolated` | 317 | 306 |
 
@@ -62,6 +62,8 @@ Left in a process of their own, and why:
 - reads module state (1): `server/test/auth/adapter-functions.test.ts`
 - adds process listeners + changes the working directory + writes a global (1): `tools/test/vitest-projects.test.ts`
 - browser: module state (no fresh kind there) (42): `apps/admin/test/template-source.test.ts`, `apps/client/test/data-in-other-user.test.ts`, `apps/client/test/design-swaps.test.ts`, `apps/client/test/sw-navigate.test.ts`, `ads-wire-google/test/attacks.test.ts`, `ads-wire-google/test/lead-hook.test.ts`, `ads-wire-linkedin/test/currencies.test.ts`, `ads/test/calendar.test.ts`, `ads/test/diff-create.test.ts`, `ads/test/hard-limit.test.ts`, `ads/test/kad1/watchdog-faults.test.ts`, `ads/test/later.test.ts`, `ads/test/months.test.ts`, `automations/test/cases/define.run.test.ts`, `automations/test/define.test.ts`, `blocks/test/chat/markup.test.ts`, `blocks/test/panels.test.ts`, `finder/test/fixed.node.test.ts`, `finder/test/fixed.test.ts`, `finder/test/law.node.test.ts`, `finder/test/law.test.ts`, `formula/test/check.test.ts`, `formula/test/corpus-browser.test.ts`, `formula/test/dates-functions.test.ts`, `formula/test/eval.test.ts`, `formula/test/limits.test.ts`, `formula/test/registry.test.ts`, `formula/test/zone-cache.test.ts`, `intake-docs/test/doors.test.ts`, `intake-docs/test/host.test.ts`, `intake-docs/test/imports.test.ts`, `intake-docs/test/limits.test.ts`, `intake-docs/test/parent.test.ts`, `intake-docs/test/pdf-lines.test.ts`, `runtime/test/assistant/files.test.ts`, `runtime/test/feed-tabs.test.ts`, `runtime/test/meetings/not-loaded.test.ts`, `runtime/test/nav/ahead-names.test.ts`, `runtime/test/offline/harden.test.ts`, `runtime/test/offline/replay.test.ts`, `units/test/testing/stand-in.test.ts`, `workflow/test/registry.test.ts`
+- `server/test/experiments/tenant-tick.test.ts`: had the block, taken out again: "sends 1,100 index rows…" (2.3 to 2.9 s in three runs) ran out of its 5 s on a slow machine of GitHub (5be5a3d6c). Whether the shared worker had a part in it is not known.
+- `server/test/billing/revenue-webhook.test.ts`: had the block, taken out again: a request of its stand-in was still under way when the file had ended, and became an unhandled error in the next file (5be5a3d6c).
 - isolation or permission suite (162): never shared.
 - uses the page (260): one page per worker.
 - `server-admin/test/intake-profiles/locks.test.ts`: has an `envBefore` of its own; it can still be moved.
@@ -95,6 +97,7 @@ Two causes found by running the files together:
 | --- | --- | --- |
 | f20875b39, the merge, Vitest's split | 560 to 942 s a job, mean 767 s | the three files of cause 2 |
 | 1e19d166a, blocks and balanced shards | 599 to 841 s a job, mean 684 s | the same three and `settings-module/registry` |
+| 5be5a3d6c, with the repair of `crmWorkspace` | 578 to 910 s a job, mean 715 s | `experiments/tenant-tick` (time limit), one unhandled error of `billing/revenue-webhook`; both have a process of their own again |
 
 One run each, on machines of different speed; main's own two runs had shards of 624 to 1,125 s.
 
