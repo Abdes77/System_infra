@@ -106,3 +106,12 @@ Written by the orchestrator from each closed step's report and review; read by T
 - Then, between steps: merge T15D's head (its T15DS08b, a batch form of the system write for postings near 1,000 lines) before T18LS09 and put that function into the briefs of T18LS09 and T18LS10; the two notes under "T18LS07b" above go into the briefs of T18LS09 and T18LS14.
 - Helpers of the orchestrator: `autobuild/wip/helpers/` (rebuild of `erp_test`, merge scripts, the protect check). `autobuild/wip/` is deleted before the track closes.
 - The hourly check-in `trig_01FSZpaTYVT8u2FtZeSdp4rj` is switched off; switch it on again on waking.
+
+## The open briefs follow `main` 4117a9995 (29 December 2026)
+- Every note above that names an open step stands in that step's brief now. T15DS08b's batch write is `writeSystemRows` (T18LS09, through it T18LS10; T18LS11 needs no repair in `packages/records` any more; size case in T18LS21).
+- T18LS16 left the plan (`docs/design/part-60.md` D11, R-A; to TUI15). K6 against the start is measured in T18LS25 only; T18LS26 writes the list for TUI15 and the DECISIONS line.
+- Repaired in `main` since: `totalsKey` with `thenBy`; `request-path` "a locked tenant answers 402" and `inbox/ai/kpi.test.ts` KINB9, so a failure of these is no longer excused in the gate notes.
+- `main` has private copies of the check for texts PostgreSQL cannot store (`money/entities.ts`, `finance/periods.ts`, `connectors/store.ts`) beside the shared `unstorableText` of `packages/server/src/storable-text.ts`; ours uses the shared one, theirs are not ours.
+- For T18LS25, before it starts (coordinator): in `main` the last entries of `docs/acceptance/suites.json` for `kpi:k2` (limit 100 s) and `test:e2e` (2,400 s) ended on time. The gate asks both to pass within their limits and has an answer for time
+  only for `kpi:k1`. Nothing was loosened here; a decision like that for K1 is the coordinator's.
+- K6: the shell of `main` (about 344 kB) is above our start (320 kB) plus 1.0 kB, so T18LS25 will need its ceiling line; navigation in `main` read 95 ms against our bound of 98.2 ms.

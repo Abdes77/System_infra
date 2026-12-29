@@ -13,7 +13,7 @@
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro99H7SBeK21dTdaVkFZ",
   "requirements": {
-    "Q18.20": "Tables: migrations 1800 to 1803 with every column, check, index, grant and trigger; descriptions, factories, extras; tenancy.md 1.4",
+    "Q18.20": "Tables: migrations 1800 to 1804 with every column, check, index, grant and trigger; descriptions, factories, extras; tenancy.md 1.4",
     "Q18.21": "Database guarantee: an unbalanced or wrong posting, a change of a posted entry, a write of balances and a change of a used account are refused as the client role (KL2)",
     "Q18.22": "Registry of the three typed tables and the database refusals in the store's error map; records.md",
     "Q18.23": "Feature key ledger.core in no plan and the contract of every ledger procedure",
@@ -24,7 +24,7 @@
     "Q18.28": "Figures: fullLedgerReader, ledgerSums with two engines, ledgerSumsSystem, verifyBalances and its tool; permissions.md 5.2",
     "Q18.29": "System importers of the ledger in permissions.md 6.1 and 6.2 and in the allow list",
     "Q18.30": "Ledger settings per entity: roles, automatic posting and its start day; ledger.settings.get and set",
-    "Q18.31": "The optional hook member ledger for blocks, filled by the runtime (blocks deferred)",
+    "Q18.31": "Moved to TUI15 by docs/design/part-60.md, R-A (D11: no new hook member): the views and operations of the ledger; here only the list of what the server offers to them (docs/ARCHITECTURE.md)",
     "Q18.32": "Role rules: admin and finance with post; nothing for sales and viewer (pages deferred)",
     "Q18.33": "Isolation cases 1 to 5 and permission cases 1 to 4 of part 18",
     "Q18.34": "Upgrade: a tenant on the previous CRM template with own changes takes the ledger and keeps its data and changes",
@@ -77,7 +77,7 @@
     {
       "id": "K4",
       "name": "Upgrade without failed requests",
-      "target": "0 failed of at least 5,000 with migrations 1800 to 1803 applied under load",
+      "target": "0 failed of at least 5,000 with migrations 1800 to 1804 applied under load",
       "how": "pnpm kpi:k4 --gate and node autobuild/steps/t18l-checks.mjs k4 (T18LS02, again in T18LS25)",
       "step": "T18LS25"
     },
@@ -85,7 +85,7 @@
       "id": "K6",
       "name": "Navigation and shell size",
       "target": "at target and not worse than the start reading of T18LS01 (at most 1.0 kB and 30 ms more)",
-      "how": "node autobuild/steps/t18l-checks.mjs k6 start T18LS01, then k6 compare (T18LS16, T18LS25)",
+      "how": "node autobuild/steps/t18l-checks.mjs k6 start T18LS01, then k6 compare (T18LS25)",
       "step": "T18LS25"
     },
     {
@@ -111,7 +111,7 @@
     },
     {
       "id": "M4",
-      "title": "Isolation, hook, upgrade, seed with its tool, and integration"
+      "title": "Isolation, upgrade, seed with its tool, and integration"
     },
     {
       "id": "M5",
@@ -1990,12 +1990,8 @@
         "node autobuild/steps/t18l-checks.mjs verified T18LS09",
         "grep -q '^- T18LS09:' docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no line - T18LS09:\"; exit 1; }",
         {
-          "cmd": "node autobuild/steps/t18l-checks.mjs beside packages/server/test/ledger packages/permissions/test/contract packages/server/test/crm-template.test.ts packages/config/test/templates",
+          "cmd": "node autobuild/steps/t18l-checks.mjs beside 'with:300=pnpm seed:templates' packages/server/test/ledger packages/permissions/test/contract packages/server/test/crm-template.test.ts packages/config/test/templates",
           "timeout_s": 1800
-        },
-        {
-          "cmd": "pnpm seed:templates",
-          "timeout_s": 300
         }
       ],
       "protect": [
@@ -2676,7 +2672,7 @@
         "node autobuild/steps/t18l-checks.mjs verified T18LS14",
         "grep -q '^- T18LS14:' docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no line - T18LS14:\"; exit 1; }",
         {
-          "cmd": "node autobuild/steps/t18l-checks.mjs beside packages/server/test/ledger packages/api-contract packages/server/test/billing-stage packages/server/test/procedures packages/server/test/isolation/procedures.test.ts",
+          "cmd": "node autobuild/steps/t18l-checks.mjs beside packages/server/test/ledger packages/api-contract packages/server/test/billing-stage packages/server/test/procedures packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/procedures-2.test.ts packages/server/test/isolation/procedures-valid.test.ts packages/server/test/assistant packages/i18n",
           "timeout_s": 1800
         },
         "for l in 'K1 seconds:'; do grep -qF \"$l\" autobuild/reports/T18LS14.md || { echo \"autobuild/reports/T18LS14.md lacks the line $l\"; exit 1; }; done",
@@ -2821,137 +2817,6 @@
         {
           "cmd": "node autobuild/steps/t18l-checks.mjs alone pnpm kpi:k2 --gate",
           "timeout_s": 900
-        }
-      ],
-      "protect": [
-        ".dependency-cruiser.cjs",
-        "package.json",
-        "pnpm-workspace.yaml",
-        "pnpm-lock.yaml",
-        "vitest.config.ts",
-        "turbo.json",
-        "biome.json",
-        "tsconfig.base.json",
-        "playwright.config.ts",
-        "playwright.perf.config.ts",
-        "playwright.pwa.config.ts",
-        ".env.example",
-        ".env.test",
-        ".env.test.split",
-        ".env.e2e",
-        ".github",
-        "CLAUDE.md",
-        "THIRD_PARTY.md",
-        "docs/REQUIREMENTS.md",
-        "docs/OPEN_QUESTIONS.md",
-        "docs/SPEC.md",
-        "docs/design",
-        "docs/plan",
-        "docs/acceptance",
-        "docs/ARCHITECTURE.md",
-        "docs/BLOCKS.md",
-        "docs/BUILD_REPORT.md",
-        "docs/HOWTO.md",
-        "docs/HUMAN_TODO.md",
-        "docs/RUNBOOK.md",
-        "docs/THREAT_MODEL.md",
-        "docs/contracts/configuration.md",
-        "docs/contracts/permissions.md",
-        "docs/contracts/records.md",
-        "docs/contracts/tenancy.md",
-        "tools/accept",
-        "tools/ai",
-        "tools/ai-eval",
-        "tools/api",
-        "tools/autobuild",
-        "tools/backup",
-        "tools/build",
-        "tools/bundle",
-        "tools/checks",
-        "tools/config",
-        "tools/contract",
-        "tools/contract-baseline.json",
-        "tools/contract-frozen.json",
-        "tools/contract-pending.json",
-        "tools/credits",
-        "tools/db",
-        "tools/dev",
-        "tools/domains",
-        "tools/e2e",
-        "tools/e2e-gate-allow.json",
-        "tools/einvoice",
-        "tools/email",
-        "tools/files",
-        "tools/fx",
-        "tools/idp-mock",
-        "tools/isolation",
-        "tools/jobs",
-        "tools/kpi",
-        "tools/money",
-        "tools/perf",
-        "tools/print",
-        "tools/push",
-        "tools/records",
-        "tools/rehearse",
-        "tools/research",
-        "tools/script-sandbox",
-        "tools/search",
-        "tools/secrets",
-        "tools/seed",
-        "tools/settings",
-        "tools/staff",
-        "tools/stripe-mock",
-        "tools/tenant-restore",
-        "tools/test",
-        "tools/uptime",
-        "tools/verify-run.mjs",
-        "tools/verify.mjs",
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/records/test/contract",
-        "packages/server-admin/test/contract",
-        "packages/server/test/contract",
-        "packages/db/migrations",
-        "apps",
-        "e2e",
-        "templates",
-        "packages/country-packs",
-        "packages/ledger",
-        "autobuild/steps/t18l-checks.mjs"
-      ],
-      "skip_verify": true,
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      }
-    },
-    {
-      "id": "T18LS16",
-      "title": "The hook useLedger for blocks (check, post, reverse, settings)",
-      "milestone": "M4",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "A hook over two browser packages with cache and double-send rules, and the bundle bound: opus.",
-      "depends_on": [
-        "T18LS01",
-        "T18LS14"
-      ],
-      "covers": [
-        "Q18.31"
-      ],
-      "checks": [
-        "node autobuild/steps/t18l-checks.mjs verified T18LS16",
-        "grep -q '^- T18LS16:' docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no line - T18LS16:\"; exit 1; }",
-        {
-          "cmd": "node autobuild/steps/t18l-checks.mjs beside packages/blocks packages/runtime",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "node autobuild/steps/t18l-checks.mjs k6 compare T18LS16",
-          "timeout_s": 3600
         }
       ],
       "protect": [
@@ -3212,14 +3077,10 @@
         "node autobuild/steps/t18l-checks.mjs verified T18LS23",
         "grep -q '^- T18LS23:' docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no line - T18LS23:\"; exit 1; }",
         {
-          "cmd": "node autobuild/steps/t18l-checks.mjs beside tools/seed tools/ledger",
+          "cmd": "node autobuild/steps/t18l-checks.mjs beside 'with:900=pnpm seed && pnpm seed && node tools/ledger/verify-balances.mjs --target dev' tools/seed tools/ledger",
           "timeout_s": 1800
         },
-        "grep -q '^## Ledger (track T18L)$' docs/RUNBOOK.md && grep -q 'verify-balances' docs/RUNBOOK.md",
-        {
-          "cmd": "pnpm seed && pnpm seed && node tools/ledger/verify-balances.mjs --target dev",
-          "timeout_s": 900
-        }
+        "grep -q '^## Ledger (track T18L)$' docs/RUNBOOK.md && grep -q 'verify-balances' docs/RUNBOOK.md"
       ],
       "protect": [
         ".dependency-cruiser.cjs",
@@ -3339,7 +3200,6 @@
         "T18LS11",
         "T18LS14",
         "T18LS15",
-        "T18LS16",
         "T18LS18",
         "T18LS23"
       ],
@@ -3634,7 +3494,6 @@
         "Q18.28",
         "Q18.29",
         "Q18.30",
-        "Q18.31",
         "Q18.32",
         "Q18.33",
         "Q18.34",
@@ -3800,6 +3659,7 @@
         "T18LS25"
       ],
       "covers": [
+        "Q18.31",
         "Q18.35"
       ],
       "checks": [

@@ -5,14 +5,15 @@
 //   wait <id> [review] [for=<s>]   waits up to 8.5 minutes for that run and prints its last line.
 //                           Exit 0: it passed; 1: it failed; 2: it died without an end; 3: it still runs
 //   verified <id>           a full verify of the code as it is now exited 0 and is in the report
-//   beside <test path>...   `tools/db/ensure.mjs` once, then typecheck, lint and check beside
-//                           `pnpm test <paths>`; every failure is reported
+//   beside ['with:<seconds>=<command>'] <test path>...   `tools/db/ensure.mjs` once, then typecheck,
+//                           lint and check beside `pnpm test <paths>`, and beside them each command
+//                           after `with:`, which must not use the test database; every failure is reported
 //   alone <command>...      runs one command that uses the test database, with nothing else on it
 //   needs <part>...         what other tracks bring and a step stands on is in this branch
 //   kl <KL1|KL2|KL3|KL4>    runs that KPI at its full size and judges the line this very run printed
 //   k1 [tables=a,b] [procedures=x.y,z]   the last K1 reading covered everything, these included
 //   k1-time-only            the last accept:run of K1 stopped at its time limit without a failed test
-//   k4                      the last K4 run applied the four migrations of the track under load
+//   k4                      the last K4 run applied every migration of the track under load
 //   k6 start <id>           three K6 runs; their median is the start reading of the track
 //   k6 compare <id> [measured]   one K6 run (or the one just measured) against that start reading
 //   e2e                     the browser suite; run again only when it ended on time with no failed test
@@ -277,25 +278,36 @@ const LARGE = ['packages/db', 'packages/records'];
  * one after another beside the large sets, which need the CPUs. All must exit 0.
  */
 async function beside() {
-  if (args.length === 0) stop('usage: beside <test path>...');
-  for (const path of args) if (!path.startsWith('-') && !existsSync(join(root, path))) stop(`${path} does not exist`);
+  // `with:<seconds>=<command>`: a gate command on another database, with a time limit of its own.
+  const others = [];
+  const tested = [];
+  for (const arg of args) {
+    const m = /^with:(\d+)=(\S.*)$/s.exec(arg);
+    if (m) others.push({ seconds: m[1], command: m[2] });
+    else if (arg.startsWith('with')) stop(`"${arg}" is not with:<seconds>=<command>`);
+    else tested.push(arg);
+  }
+  if (tested.length === 0) stop("usage: beside ['with:<seconds>=<command>'] <test path>...");
+  for (const path of tested) if (!path.startsWith('-') && !existsSync(join(root, path))) stop(`${path} does not exist`);
   takeLock(`beside ${args.join(' ')}`);
   if ((await run('node', ['tools/db/ensure.mjs'])).code !== 0) stop('node tools/db/ensure.mjs failed');
   const phase = async (name) => ({ name: `pnpm ${name}`, ...(await run('pnpm', [name], 'keep')) });
+  const other = async ({ seconds, command }) => ({ name: `"${command}" (at most ${seconds} s)`, ...(await run('timeout', [seconds, 'bash', '-c', command], 'keep')) });
   const names = ['typecheck', 'lint', 'check'];
   const lane = async () => {
-    if (!args.some((a) => LARGE.includes(a.replace(/\/$/, '')))) return Promise.all(names.map(phase));
+    if (!tested.some((a) => LARGE.includes(a.replace(/\/$/, '')))) return Promise.all(names.map(phase));
     const done = [];
     for (const name of names) done.push(await phase(name));
     return done;
   };
-  const [phases, tests] = await Promise.all([lane(), run('pnpm', ['test', ...args])]);
-  const bad = phases.filter((p) => p.code !== 0);
+  const [phases, tests, more] = await Promise.all([lane(), run('pnpm', ['test', ...tested]), Promise.all(others.map(other))]);
+  for (const m of more) console.log(`\n--- ${m.name} exited ${m.code}\n${m.out.slice(-1500)}`);
+  const bad = [...phases, ...more].filter((p) => p.code !== 0);
   for (const b of bad) console.error(`\n--- ${b.name} exited ${b.code}\n${b.out.slice(-6000)}`);
   const failed = bad.map((b) => b.name);
-  if (tests.code !== 0) failed.push(`pnpm test ${args.join(' ')}`);
+  if (tests.code !== 0) failed.push(`pnpm test ${tested.join(' ')}`);
   if (failed.length) stop(`failed: ${failed.join('; ')}`);
-  ok('typecheck, lint, check and the tests passed');
+  ok(`typecheck, lint, check${others.map((o) => `, "${o.command}"`).join('')} and the tests passed`);
 }
 
 async function alone() {
@@ -393,10 +405,12 @@ function k1TimeOnly() {
   ok(`kpi:k1 stopped at its time limit after ${entry.seconds} s; it stays recorded as missed and now runs to its end`);
 }
 
-const MIGRATIONS = ['1800_ledger_accounts', '1801_ledger_balances', '1802_ledger_journal', '1803_ledger_settings'];
+const MIGRATIONS = ['1800_ledger_accounts', '1801_ledger_balances', '1802_ledger_journal', '1803_ledger_settings', '1804_ledger_guard_repair'];
 function k4() {
   const { detail } = kpi('K4');
-  const missing = MIGRATIONS.filter((name) => !detail.includes(name));
+  // A later repair of the track (18xx) counts too.
+  const repairs = readdirSync(join(root, MIGRATED)).filter((f) => /^18\d\d_.*\.sql$/.test(f)).map((f) => f.slice(0, -4));
+  const missing = [...new Set([...MIGRATIONS, ...repairs])].filter((name) => !detail.includes(name));
   if (missing.length) stop(`the run did not apply ${missing.join(', ')} under load: ${detail}`);
   ok(detail);
 }
@@ -411,8 +425,8 @@ async function k6Run(id) {
 
 /**
  * The rule, fixed before any measurement. Start: three runs, their median. Compare: the shell at
- * most 1.0 kB above the start, or at most the ceiling of a line `- <T18LS16 or T18LS25>: K6 at most
- * <X> kB: <why>` in docs/DECISIONS.md. Navigation at most 30 ms above the start; when the first
+ * most 1.0 kB above the start, or at most the ceiling of a line `- T18LS25: K6 at most <X> kB: <why>` in
+ * docs/DECISIONS.md. Navigation at most 30 ms above the start; when the first
  * run is above it, two more runs are made and the median of the three counts, whatever they say.
  */
 async function k6() {
@@ -438,7 +452,7 @@ async function k6() {
   if (values[0].navP95Ms > start.navP95Ms + 30) values.push(await k6Run(id), await k6Run(id));
   const nav = median(values.map((v) => v.navP95Ms));
   const shell = Math.max(...values.map((v) => v.shellKb));
-  const ceilings = [...text('docs/DECISIONS.md').matchAll(/^- (?:T18LS16|T18LS25): K6 at most ([\d.]+) kB: \S/gm)].map((m) => Number(m[1]));
+  const ceilings = [...text('docs/DECISIONS.md').matchAll(/^- T18LS25: K6 at most ([\d.]+) kB: \S/gm)].map((m) => Number(m[1]));
   const most = Math.min(350, Math.max(start.shellKb + 1, ...ceilings));
   const now = `shell ${shell} kB (start ${start.shellKb}, at most ${most.toFixed(2)}), p95 ${nav} ms of ${values.map((v) => v.navP95Ms).join(', ')} (start ${start.navP95Ms}, at most ${(start.navP95Ms + 30).toFixed(1)})`;
   if (shell > most + 1e-9) stop(`${now}: the shell is over`);
@@ -544,7 +558,7 @@ function docs() {
       'reverseSystemEntry', 'systemReads', 'postedSums', 'ledgerSums', 'ledgerSumsSystem', 'fullLedgerReader', 'verifyBalances', 'requirePack',
       'ledger.chart.install', 'ledger.entries.check', 'ledger.entries.post', 'ledger.entries.reverse',
       'ledger.settings.get', 'ledger.settings.set', 'ledger.entry.posted', 'ledger.entry.reversed',
-      'autobuild/UI_DEFERRED.md']],
+      '### What the server offers to TUI15', 'docs/design/part-60.md', 'autobuild/UI_DEFERRED.md']],
     ['docs/RUNBOOK.md', '## Ledger (track T18L)', [
       'verify-balances', 'period_locked', 'pack_not_applied', 'money.packs.apply', 'ledger.chart.install', 'finance.periods.lock']],
     ['docs/BUILD_REPORT.md', '## Final build, track T18L', [
@@ -562,6 +576,9 @@ function docs() {
   if (!text('docs/HUMAN_TODO.md').includes('`ledger.core`')) stop('docs/HUMAN_TODO.md does not name `ledger.core`');
   if (/no package imports it yet \(track T18L/.test(text('docs/ARCHITECTURE.md').replace(/\s+/g, ' '))) {
     stop('docs/ARCHITECTURE.md still says that no package imports @erp/ledger');
+  }
+  if (/The package is not used by the app yet\. `packages\/ledger`/.test(text('docs/ARCHITECTURE.md').replace(/\s+/g, ' '))) {
+    stop('docs/ARCHITECTURE.md still says that the app does not use packages/ledger');
   }
   ok('the documents hold their T18L text');
 }
