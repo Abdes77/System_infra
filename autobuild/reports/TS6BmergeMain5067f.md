@@ -159,7 +159,7 @@ So its phases stand one by one, the tests as verify's own two shards:
 | `pnpm lint` | c6c77e3361 | ok, 30.1 s, in the run that was cut |
 | `pnpm check` | c6c77e3361 | ok, 111.9 s, in the run that was cut |
 | `node tools/verify.mjs --only test --shard 1/2` | c6c77e3361 | exit 0, `verify: ok in 3077.7 s`: 1,611 files, 77,328 tests passed, 0 failed; 19 files, 33 tests skipped |
-| `node tools/verify.mjs --only test --shard 2/2` | started on c6c77e3361 | runs, the orchestrator fills it in (`.tmp/ts6bmerge/v2.log`) |
+| `node tools/verify.mjs --only test --shard 2/2` | started on c6c77e3361 | exit 0 in 3848.5 s: 65,995 passed, 0 failed (`.tmp/ts6bmerge/v2.log`) |
 
 The commit of this section came while shard 2/2 ran; it changes this report only.
 
