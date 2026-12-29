@@ -226,6 +226,8 @@ describe('the gate', () => {
       'overrides.setLimit',
       'overrides.setPlan',
       'overrides.setStage',
+      'payments.refunds.cancel',
+      'payments.refunds.open',
       'plans.get',
       'plans.list',
       'plans.save',
