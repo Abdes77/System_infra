@@ -23,10 +23,16 @@ export interface CatalogueEntry {
   slots?: 'children' | string[];
 }
 
+/** A dotted type names a flat text (`datasource.table`) or a nested one (`print.button`). */
 function blockTitle(type: string): string {
   const names = (en as { builder?: { pages?: { block?: Record<string, unknown> } } }).builder?.pages
     ?.block;
-  const name = names?.[type];
+  let name = names?.[type];
+  if (name === undefined) {
+    name = names;
+    for (const part of type.split('.'))
+      name = (name as Record<string, unknown> | undefined)?.[part];
+  }
   return typeof name === 'string' && name !== '' ? name : type;
 }
 

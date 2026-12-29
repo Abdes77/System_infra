@@ -20,13 +20,14 @@ const STANDARD = [
   'list',
   'meetings',
   'module_panels',
+  'print.button',
   'tabs',
   'text',
   'timeline',
 ];
 
 describe('block catalogue', () => {
-  it('holds the 17 standard types, sorted, each with feature, version, title and settings', () => {
+  it('holds the 18 standard types, sorted, each with feature, version, title and settings', () => {
     const list = buildCatalogue();
     expect(list.map((e) => e.type)).toEqual(STANDARD);
     for (const e of list) {
@@ -36,6 +37,9 @@ describe('block catalogue', () => {
       expect(e.settings).toMatchObject({ type: 'object' });
     }
     expect(list.find((e) => e.type === 'list')?.title).toBe('List');
+    // A dotted type finds its name, flat or nested.
+    expect(list.find((e) => e.type === 'datasource.table')?.title).toBe('Table of outside data');
+    expect(list.find((e) => e.type === 'print.button')?.title).toBe('Print button');
   });
 
   it('names the child lists of a block with slots', () => {

@@ -1111,6 +1111,19 @@
         }
       }
     },
+    "printButton": {
+      "close": "Close",
+      "tryAgain": "Try again",
+      "downloadAgain": "Download again",
+      "settings": {
+        "typeId": "Record type",
+        "recordId": "Record",
+        "recordValue": "Record id",
+        "recordVar": "Page variable",
+        "templatePageId": "Print template",
+        "label": "Button text"
+      }
+    },
     "email": {
       "document": {
         "settings": {
@@ -1459,7 +1472,10 @@
         "inboxConversation": "Inbox: conversation",
         "meetings": "Meetings",
         "module_panels": "Record panels",
-        "datasource.table": "Table of outside data"
+        "datasource.table": "Table of outside data",
+        "print": {
+          "button": "Print button"
+        }
       },
       "limit": "A page holds at most {{nodes}} blocks, {{depth}} levels deep.",
       "visual": {
@@ -3825,7 +3841,8 @@
       "print_member_missing": "Your access to this workspace has ended.",
       "print_preview": "Documents cannot be made in a preview.",
       "renderer_failed": "The document could not be made. Try again.",
-      "renderer_timeout": "Making the document took too long. Try again."
+      "renderer_timeout": "Making the document took too long. Try again.",
+      "forbidden": "You may not export this record."
     },
     "notice": {
       "error": "{{count}} blocks could not be printed and were left out.",

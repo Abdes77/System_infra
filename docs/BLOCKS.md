@@ -18,7 +18,7 @@ packages/blocks/test/<type>/   unit tests
 Register it with one line in `packages/blocks/src/standard.ts`. Staff-only blocks live in
 `packages/blocks-staff` instead. The standard set is `board`, `button`, `calendar`, `chart`,
 `chat`, `datasource.table`, `detail`, `figure`, `form`, `inboxConversation`, `inboxLeads`, `list`, `meetings`,
-`module_panels`, `tabs`, `text` and `timeline`; `packages/blocks/test/standard.test.ts` holds
+`module_panels`, `print.button`, `tabs`, `text` and `timeline`; `packages/blocks/test/standard.test.ts` holds
 every folder to this pattern (registered, labelled settings, lazy component, allowed imports,
 no literal text), so a new block passes it before anything else.
 
@@ -165,6 +165,26 @@ of an old rate; a total without a foreign currency has none. When the server ref
 `hasMoneyRates()` of `src/hooks.ts` says whether the workspace has `money.currencies`. Ask it before anything that converts
 mounts `useMoney`, which always calls the server: `ConvertGate` and `MoneyValue` do, so a workspace without rates is asked
 for no rate table. Only the money input (`MoneyControl`) calls `useMoney` without it, for the currencies one can choose.
+
+## Print button
+
+`print.button` (feature `print.templates`) makes the PDF of a print template for one record and
+downloads it. Settings `{ typeId, recordId: operand, templatePageId?, label? }`; no events, left out
+of a printed page. It shows nothing without printing in the runtime, without a record, while the
+templates load, and when the person has no template (or not the named one); a failed poll keeps the
+templates known before. One template is a button
+(`label`, else "Download PDF"), several are a menu of their titles.
+
+`ProgressDialog.tsx` follows one file and serves every "Download PDF": props
+`{ outputId, refusal?, onRetry, onClose }` (`outputId` null while the file is asked for, `refusal`
+the code of a refused `render`). It downloads once when the file is ready, takes the text of an error
+from `print:error.<code>` and leaves focus to its caller: return it to the pressed button after
+`onClose`.
+It closes with "Close" or Escape, not by a press beside it (the second press of a
+double press lands there). Keep it mounted until `onClose`: drawn anew it downloads the file again.
+
+`usePrintJob` (`packages/blocks/src/document/usePrintJob.ts`) holds the press, the one file at a time
+and the way back of the focus, for this button.
 
 ## Calendar
 

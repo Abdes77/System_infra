@@ -70,6 +70,7 @@ const SAMPLES: Record<string, Settings> = {
   },
   button: { label: { en: 'Go' }, style: 'primary' },
   chat: { title: { en: 'Ask' }, placeholder: { en: 'Hint' } },
+  'print.button': { typeId: TYPE, recordId: { var: 'page.item' } },
   'datasource.table': {
     dataSourceId: SOURCE,
     params: { city: { value: 'Gent' } },
@@ -142,6 +143,10 @@ const EDITS: Record<string, (host: HTMLElement) => Promise<(s: Settings) => unkn
     await setValue(byLabel(h, 'Text in en'), 'Ask me');
     return (s) => s.title;
   },
+  'print.button': async (h) => {
+    await setValue(byLabel(h, 'Print template'), PAGE_2);
+    return (s) => s.templatePageId;
+  },
   'datasource.table': async (h) => {
     await setValue(byLabel(h, 'Rows per page'), '50');
     return (s) => s.pageSize;
@@ -183,6 +188,7 @@ const EXPECTED: Record<string, unknown> = {
   button: 'outline',
   chat: { en: 'Ask me' },
   'datasource.table': 50,
+  'print.button': PAGE_2,
   calendar: 'week',
   timeline: 5,
   inboxLeads: { en: 'Leads' },

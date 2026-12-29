@@ -13290,6 +13290,7 @@ Defaults taken by the designs (`docs/design/part-49.md`, `part-53.md`, `part-55.
 - TUI09S11: The journey scans with `findings` as its brief says, not with `scanState` of `e2e/journey.ts`, whose quiet time it has no room for; the delete dialog's place is read with `placesOf`.
 - TUI09S11: Buttons of the timeline are at least 36 px high at every width, also the link of a related record; a long label of an `add` button wraps in the card.
 - TUI09S11 (review): the menu of a comment is not modal, as the menus of the shell (TUI01S04): a modal one is a serious finding of axe (`aria-hidden-focus`). A layer over the page takes the press outside, so nothing underneath is pressed and a drawer stays open; the focus goes back to the button. Its items are at least 36 px high.
+- TUI09S12: print.button and usePrintJob.ts are taken byte for byte from TUI10's commit 89904dede1 (branch claude/final-build-tui10-d-e-a), not built a second time; the dialog stays open at "Ready" with "Download again" and "Close" (the brief; QU09.12 says "and closes"), and a block's catalogue title looks up the flat name before the nested one.
 - TUI09 (merge): the timeline shows an amount as it was stored, without the value in the base currency that `FieldValue` shows by default since TUI06S05: today's rate says nothing of an old field change. The title of a related record goes the same way, as on a board card; design part 14 names only the money input and the detail block for the converted amount.
 
 ## Final build, track TIMPL1
