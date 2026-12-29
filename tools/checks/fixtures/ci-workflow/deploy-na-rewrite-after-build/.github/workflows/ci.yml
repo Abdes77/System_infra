@@ -486,6 +486,18 @@ jobs:
           ROLLBACK_TO: ${{ vars.RELEASE_ROLLBACK_TO }}
         run: node tools/deploy/release.mjs ask
 
+      # Again: a database opened since the look of job migrate, by an operator with an older checkout,
+      # would be served without this build's migrations. One that cannot be asked is red too. It
+      # stands before every `pnpm dlx`: the migrator's secrets come to a machine that has run the
+      # locked installation only, as in job migrate, and to no other step.
+      - name: Every database still has this build's migrations
+        if: steps.release.outputs.go == 'true'
+        env:
+          MIGRATOR_PLATFORM_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
+          MIGRATOR_TENANT_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
+          DATABASE_SECRET_KEYS: ${{ secrets.DATABASE_SECRET_KEYS }}
+        run: pnpm db:versions --gate
+
       - name: Build the client app
         if: steps.release.outputs.go == 'true'
         env:
@@ -494,17 +506,6 @@ jobs:
           pnpm dlx vercel@68.9.0 pull --yes --environment=production --token="$VERCEL_TOKEN"
           node tools/deploy/region-env.mjs --region eu
           pnpm dlx vercel@68.9.0 build --prod --token="$VERCEL_TOKEN"
-
-      # Again, right before anything goes live: a database opened since the look of job migrate, by an
-      # operator with an older checkout, would be served without this build's migrations. One that
-      # cannot be asked is red too. The secrets stand here only: the installation and the build run code of others.
-      - name: Every database still has this build's migrations
-        if: steps.release.outputs.go == 'true'
-        env:
-          MIGRATOR_PLATFORM_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
-          MIGRATOR_TENANT_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
-          DATABASE_SECRET_KEYS: ${{ secrets.DATABASE_SECRET_KEYS }}
-        run: pnpm db:versions --gate
 
       # From here on this commit may be live, whatever becomes of the steps below.
       - name: Note the release

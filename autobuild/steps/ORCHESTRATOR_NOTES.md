@@ -57,7 +57,7 @@ The repairs are three steps, split by file (the table in autobuild/steps/TS6BS14
 
 Merge d165b5a3c, repairs 992e442b6 and f26d5e96e, on branch `ts6b-merge-main-prep3`; report autobuild/reports/TS6BmergeMain5067f.md, independent review TS6BmergeMain5067f.review.md. It is joined after TS6BS14b is committed, by `git merge`, never by squash, rebase or cherry-pick (the merge line of tenancy.md in docs/DECISIONS.md needs that commit in the history), with the run paused as at "After TS6BS14". Then the part "Tests to run on the joined tree" of the report, in its order: **no database test ran on the merge**. The briefs of TS6BS14c, TS6BS14d, TS6BS15 and TS6BS16, plan.json and the check `suites` are corrected to that tree (briefs-6 of 25 December and this correction; review TS6B-briefs-6.review.md), so after the join only `validate` and `replan` are left of it.
 
-**C17 (c), which main left to this track, is built** on the same branch as a repair `TS6B: ` (report TS6BmergeMain5067f.md, "C17 (c)"): job `deploy` asks `pnpm db:versions --gate` again right before it notes the release, and with it the open half of F16 (C3, sequence B) is closed. **It still needs its independent review**, by an agent that did not make it, before TS6BS15: .github/workflows/ci.yml with its reviewed copy, tools/checks/ci-workflow.mjs (`checkLastLook`), tools/checks/test/ci-workflow, and `ci` in autobuild/steps/ts6b-checks.mjs. GitHub has not run the step.
+**C17 (c), which main left to this track, is built and reviewed** (report TS6BmergeMain5067f.md, "C17 (c)"; review TS6BmergeMain5067f.review.md, "Second round"): job `deploy` asks `pnpm db:versions --gate` again before it builds the first app, that is before any `pnpm dlx` (repair M1 of that round, made after the review), and with it the open half of F16 (C3, sequence B) is closed. GitHub has not run the step.
 
 ## Chain F's own repair on main
 
@@ -80,6 +80,8 @@ Order 748: on a host only the workers can become `erp_dispatch`. Two steps of th
 - TS6BS16 writes into the runbook that nobody stores a `dispatch` credential for a hosted database before both workers hold the ring.
 
 ## TS6BS15 (acceptance)
+
+The 31 planted cases of the check `suites` are autobuild/steps/ts6b-suites-cases.mjs: `node autobuild/steps/ts6b-suites-cases.mjs` runs the check of this tree against them in a scratch clone and changes nothing here. Run it whenever that check or `tools/accept/suites.json` changes (a commit as its argument takes the lists of that commit; `HEAD` for today's).
 
 Its builder makes every long run once and the gate reads the records; only K1, K2 and the split runs are made again by the gate. Its last command is the full `pnpm verify`; run no `tools/verify.mjs` command between its report and the end of the gate, because that empties `.tmp/verify`. The gate's own checks do not.
 

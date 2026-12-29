@@ -174,6 +174,7 @@ describe('ci-workflow: the North American step of job deploy', () => {
     'deploy-eu-without-region-check',
     'deploy-without-gate',
     'deploy-gate-after-deploy',
+    'deploy-gate-after-build',
   ])('fails on the fixture %s with exactly its one expected rule', (name) => {
     const fixture = join(repo, 'tools/checks/fixtures/ci-workflow', name);
     const broken = brokenBy(readFileSync(join(fixture, live, 'ci.yml'), 'utf8').split('\n'));
@@ -251,10 +252,11 @@ describe('ci-workflow: the North American step of job deploy', () => {
     ]);
   });
 
-  // C17 (c): the look at every database before the first deploy command.
+  // C17 (c): the look at every database, before the job runs a package outside the lockfile.
   const LOOK = "      - name: Every database still has this build's migrations";
   const GATE = '        run: pnpm db:versions --gate';
-  const HOLDS = 'must run "pnpm db:versions --gate" before its first deploy command';
+  const HOLDS =
+    'must run "pnpm db:versions --gate" before the first step that runs a package outside the lockfile or deploys';
   it.each([
     ['only prints the versions', GATE, ['        run: pnpm db:versions']],
     ['ignores its failure', GATE, [`${GATE} || true`]],
@@ -279,6 +281,18 @@ describe('ci-workflow: the North American step of job deploy', () => {
       expect.stringContaining(HOLDS),
     ]);
   });
+
+  it.each(['pnpm dlx some-tool', 'npx some-tool', 'npm exec some-tool'])(
+    'refuses %s before the last look',
+    (command) => {
+      const lines = own();
+      const at = lines.indexOf(LOOK);
+      const foreign = ['      - name: Something', `        run: ${command}`];
+      expect(brokenBy([...lines.slice(0, at), ...foreign, ...lines.slice(at)])).toEqual([
+        expect.stringContaining(HOLDS),
+      ]);
+    },
+  );
 
   it("asks the last look of a region's own deploy job too", () => {
     const put = `        run: ${VERCEL} deploy --prebuilt --prod --token="$VERCEL_TOKEN"`;
@@ -452,7 +466,7 @@ const ASK = step('Ask whether a newer commit is live', 'node tools/deploy/releas
   },
 });
 const ASKED = { if: "steps.release.outputs.go == 'true'" };
-/** What a step needs that looks at every database, and the look before the first deploy command. */
+/** What a step needs that looks at every database, and the second look, in job deploy. */
 const DIRECT = { [HOSTED]: HOSTED, MIGRATOR_TENANT_DATABASE_URL: HOSTED, [KEYS]: KEYS };
 const LOOK_AGAIN = step(
   "Every database still has this build's migrations",
@@ -697,8 +711,8 @@ fi`,
         ),
         ...start({ with: { ref: '${{ github.sha }}', 'persist-credentials': 'false' } }, GATED),
         ASK,
-        hosting('Build the client app', 'client', `|\n${build('eu')}`),
         LOOK_AGAIN,
+        hosting('Build the client app', 'client', `|\n${build('eu')}`),
         step('Note the release', 'node tools/deploy/release.mjs record', {
           ...ASKED,
           id: 'record',
@@ -1080,16 +1094,17 @@ const RULES: Record<string, (ci: Tree, hourly: Tree, finder: Tree) => boolean> =
       isDeepStrictEqual(permissions, { contents: 'read', deployments: 'write' })
     );
   },
-  // A database opened since the gate of migrate would be served without this build's migrations. After
-  // the note a red look would leave a release noted that never went live.
-  'deploy looks at every database again right before it notes the release': (ci) => {
+  // A database opened since the gate of migrate would be served without this build's migrations.
+  // What `pnpm dlx` fetches is in no lockfile and could change what the look runs with its secrets.
+  'deploy looks at every database again before it runs a package outside the lockfile': (ci) => {
     const { steps } = jobsOf(ci).deploy as Job;
     const look = steps.findIndex((s) => isDeepStrictEqual(s, LOOK_AGAIN));
-    const first = steps.findIndex((s) => /vercel@\S+ deploy\b/.test(String(s.run)));
+    const later = steps.findIndex((s) =>
+      /\bdlx\b|\bvercel\b|release\.mjs record/.test(String(s.run)),
+    );
     return (
       look >= 0 &&
-      look < first &&
-      steps[look + 1]?.run === 'node tools/deploy/release.mjs record' &&
+      look < later &&
       steps.filter((s) => /db:versions/.test(String(s.run))).length === 1
     );
   },
@@ -1544,6 +1559,12 @@ describe('the copies', () => {
       'still has',
       '        env:\n',
       '        continue-on-error: true\n        env:\n',
+    ],
+    [
+      'deploy looks',
+      'deploy:',
+      '      - name: Ask whether',
+      '      - run: pnpm dlx a\n      - name: Ask whether',
     ],
     ['deploy looks', 'still has', `          ${KEYS}: ${secret(KEYS)}\n`, ''],
     [

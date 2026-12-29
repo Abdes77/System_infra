@@ -220,16 +220,16 @@ function ci() {
     if (!stepWith(run).includes('DATABASE_SECRET_KEYS: ${{ secrets.DATABASE_SECRET_KEYS }}')) bad.push(`the step "${run}" of job migrate has no DATABASE_SECRET_KEYS from the secrets`);
   }
   if (/\bsecrets\b/.test(head)) bad.push('a secret stands in the env of the whole job migrate: only the steps that need it get it');
-  // Finding C17 (c): the look again before the first deploy command, not after the release is noted.
+  // Finding C17 (c): the look again, before job deploy runs a package outside the lockfile, notes the release or deploys.
   const deploy = (deployApart(flow)?.deploy ?? '').replace(/^\s*#.*$/gm, '').split(/\n(?= {6}- )/).slice(1);
   const looks = deploy.findIndex((s) => /^ {8}run: pnpm db:versions --gate\s*$/m.test(s));
-  const goesLive = deploy.findIndex((s) => /release\.mjs record|\bvercel(@\S+)?\s+deploy\b/.test(s));
-  if (looks < 0 || goesLive < 0 || looks > goesLive) bad.push('job deploy does not run "pnpm db:versions --gate" before it notes the release and before its first deploy command');
+  const goesLive = deploy.findIndex((s) => /release\.mjs record|\bdlx\b|\bnpx\b|\bvercel\b.*\bdeploy\b/.test(s));
+  if (looks < 0 || goesLive < 0 || looks > goesLive) bad.push('job deploy does not run "pnpm db:versions --gate" before its first "pnpm dlx", before it notes the release and before its first deploy command');
   else if (!deploy[looks].includes('DATABASE_SECRET_KEYS: ${{ secrets.DATABASE_SECRET_KEYS }}')) bad.push('the gate of job deploy has no DATABASE_SECRET_KEYS from the secrets');
-  for (const f of ['migrate-without-all', 'migrate-without-gate', 'migrate-gate-first', 'deploy-without-gate', 'deploy-gate-after-deploy']) {
+  for (const f of ['migrate-without-all', 'migrate-without-gate', 'migrate-gate-first', 'deploy-without-gate', 'deploy-gate-after-deploy', 'deploy-gate-after-build']) {
     if (!existsSync(at(`tools/checks/fixtures/ci-workflow/${f}/expect.txt`))) bad.push(`tools/checks/fixtures/ci-workflow/${f} is missing`);
   }
-  finish(bad, 'the release waits for every database, is asked again before the first deploy command, and the check has its five fixtures');
+  finish(bad, 'the release waits for every database, is asked again before job deploy runs foreign code, and the check has its six fixtures');
 }
 
 /** The hourly workflow of the generated tables holds the key of the sealed credentials where the phase runs, and only there. */

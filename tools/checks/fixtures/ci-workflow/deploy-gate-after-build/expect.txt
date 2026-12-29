@@ -1,0 +1,1 @@
+must run "pnpm db:versions --gate" before the first step that runs a package outside the lockfile or deploys

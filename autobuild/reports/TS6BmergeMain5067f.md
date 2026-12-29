@@ -72,13 +72,15 @@ The files are in groups 2 to 5 below; run these five first.
 
 ## C17 (c)
 
-Built after the review, so not read by it: **an independent review is still owed**. Main's repairs 18 left it to this track (docs/DECISIONS.md, "C17 (c) stays open for TS6B"), and the open half of F16 (C3, sequence B) hung on it.
+Reviewed in the "Second round" of the review; its M1 (the place) and M2 (the 31 cases) are repaired, not read again. Main's repairs 18 left it to this track (docs/DECISIONS.md, "C17 (c) stays open for TS6B"), and the open half of F16 (C3, sequence B) hung on it.
 
-- `.github/workflows/ci.yml`, job `deploy`: the step "Every database still has this build's migrations" runs `pnpm db:versions --gate` after the client app is built and right before "Note the release", so before the first deploy command. It waits for `steps.release.outputs.go`; the migrator's two addresses and `DATABASE_SECRET_KEYS` stand in its `env` alone. No time limit changed: the command gives up on a database after 10 s to connect and 10 s per statement.
+- `.github/workflows/ci.yml`, job `deploy`: the step "Every database still has this build's migrations" runs `pnpm db:versions --gate` after the question whether a newer commit is live and before "Build the client app", so before every `pnpm dlx`, whose packages are in no lockfile, and before the first deploy command. It waits for `steps.release.outputs.go`; the migrator's two addresses and `DATABASE_SECRET_KEYS` stand in its `env` alone. No time limit changed: the command gives up on a database after 10 s to connect and 10 s per statement.
 - It fails closed: `behind`, `changed`, `unreachable` (a credential that does not open included) and a platform database that cannot be read exit 1, and then nothing was noted or deployed. `ahead` is a warning, so a rollback goes on.
 - There is no deploy job of a region: North America is a later step of the same job. The rule in `tools/checks/ci-workflow.mjs` (`checkLastLook`) asks every job that deploys, so also one a region may get, and holds when the file and its copy are changed together. `ts6b-checks.mjs ci` asks for it too.
-- Planted: fixtures `deploy-without-gate` and `deploy-gate-after-deploy`. The check as it was named no rule for either. Nine cases more of the check and seven of the rules in `ci-workflow.test.ts`. The reviewed copy and the seven older `deploy-*` fixtures have the step.
-- What remains: a database opened from an older checkout between that look and the last deploy step (minutes; the admin and the North American app are built in between). The next release finds it. GitHub has not run the step.
+- Planted: fixtures `deploy-without-gate`, `deploy-gate-after-deploy` and `deploy-gate-after-build` (the first place, which M1 refused). Thirteen cases more of the check and eight of the rules in `ci-workflow.test.ts`. The reviewed copy and the seven older `deploy-*` fixtures have the step.
+- What remains: a database opened from an older checkout between that look and the last deploy step (minutes; the three apps are built in between, one more than at the first place). The next release finds it. GitHub has not run the step.
+
+The 31 planted cases of the check `suites` are in the tree again: `autobuild/steps/ts6b-suites-cases.mjs`. The keeper's four `two-users-*` files are back in `autobuild/wip` as main has them.
 
 ## Commands here
 

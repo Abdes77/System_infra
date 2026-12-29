@@ -14,7 +14,7 @@
 // region (tools/deploy/region-env.mjs) between `vercel pull` and `vercel build`, so a project never
 // runs as another region's. A job `deploy` that is not found, or that has no step for the EU's client
 // project, is an error: the rules would otherwise be silent about a form they cannot read.
-// The look at every database before the first deploy command (`checkLastLook`) has its rule here for
+// The look at every database before a job that deploys runs foreign code (`checkLastLook`) has its rule here for
 // the same reason.
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -57,7 +57,8 @@ const blockOf = (step, key) => {
 };
 
 // Every job that puts an app up, `deploy` or one of a region's own, looks at the databases once more
-// before its first deploy command (finding C17 (c)). The step is compared whole: with another
+// before it runs a package outside the lockfile or deploys (finding C17 (c)): the step has the
+// migrator's secrets, and what such a package left in the checkout would run with them. The step is compared whole: with another
 // condition, a flag that ignores its failure or a secret less it would not hold the release.
 const LOOK = {
   run: ['pnpm db:versions --gate'],
@@ -68,15 +69,19 @@ const LOOK = {
     'DATABASE_SECRET_KEYS: ${{ secrets.DATABASE_SECRET_KEYS }}',
   ],
 };
+// What fetches and runs a package that pnpm-lock.yaml does not hold.
+const FOREIGN =
+  /\b(pnpm\s+(dlx|add|create)|pnpx|npx|npm\s+(exec|x|i|install|create|init)|yarn\s+(dlx|add)|bunx|corepack)\b/;
 function checkLastLook(text) {
   const jobs = text.split('\n').flatMap((l) => /^ {2}([\w-]+):\s*$/.exec(l)?.[1] ?? []);
   for (const job of new Set(jobs)) {
     const steps = stepsOf(jobLines(text, job) ?? []);
     // `vercel` alone deploys too: whatever is no pull and no build counts.
+    const deploys = (l) => /\bvercel(@\S+)?(?!\S)(?!\s+(pull|build)\b)/.test(l);
+    if (!steps.some((s) => blockOf(s, 'run').some(deploys))) continue;
     const first = steps.findIndex((s) =>
-      blockOf(s, 'run').some((l) => /\bvercel(@\S+)?(?!\S)(?!\s+(pull|build)\b)/.test(l)),
+      blockOf(s, 'run').some((l) => FOREIGN.test(l) || deploys(l)),
     );
-    if (first < 0) continue;
     const looks = steps.slice(0, first).some(
       (s) =>
         s.every((l) => /^ {8}(name|run|if|env):|^ {10}/.test(l)) &&
@@ -89,7 +94,7 @@ function checkLastLook(text) {
     );
     if (!looks) {
       errors.push(
-        `${live}/ci.yml: job ${job} must run "${LOOK.run[0]}" before its first deploy command, in a step of its own with "if: ${LOOK.if[0]}" and exactly the migrator's secrets in its env`,
+        `${live}/ci.yml: job ${job} must run "${LOOK.run[0]}" before the first step that runs a package outside the lockfile or deploys, in a step of its own with "if: ${LOOK.if[0]}" and exactly the migrator's secrets in its env`,
       );
     }
   }

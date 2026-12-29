@@ -4524,9 +4524,9 @@ rollback on purpose names its commit in the repository variable `RELEASE_ROLLBAC
 (`docs/RUNBOOK.md`, "Roll a release back"), and its deployment remembers the newest commit there was,
 so the one taken back does not return by a late run.
 Both jobs also ask every database (`pnpm db:versions --gate`, track TS6B): `migrate` after its migration, and
-`deploy` again right before it notes the release and runs its first deploy command, because a database can be
-opened in between from an older checkout. One that cannot be asked is red too. The migrator's secrets stand in
-the `env` of that step alone. Check `ci-workflow` asks this of every job that deploys.
+`deploy` again before it builds the first app, because a database can be opened in between from an older
+checkout. One that cannot be asked is red too. The migrator's secrets stand in the `env` of that step alone, and
+it comes before every `pnpm dlx`, whose packages no lockfile holds. Check `ci-workflow` asks this of every job that deploys.
 
 Local data for browser tests comes from `pnpm seed`: tenants `acme` and `globex` (CRM, users
 `admin@`, `sales@`, `viewer@<name>.test`), `gallery` (a record type `item` with every field

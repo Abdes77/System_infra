@@ -242,7 +242,7 @@ Since track T02B the scheduled job `record-index-fill` is gone: the fill is the 
    `deploy` again. It is skipped
    while the Vercel secrets are missing. CI runs no online steps: after a release that adds one,
    Claude Code runs `pnpm db:online`.
-   Right before it notes the release, `deploy` asks `pnpm db:versions --gate` once more (track TS6B). When a
+   Before it builds the first app, `deploy` asks `pnpm db:versions --gate` once more (track TS6B). When a
    database is `behind`, `changed` or `unreachable`, the step "Every database still has this build's migrations"
    is red and names it, and nothing was deployed or noted: usually it was opened after job `migrate` had looked.
    Repair it, then run the jobs `migrate` and `deploy` of that run again.
