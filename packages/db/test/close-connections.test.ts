@@ -1,5 +1,7 @@
 // `closeConnections` and `restoreProcessEnv` of `@erp/db/testing`: what the last hook of a test
 // file calls that shares its worker and ends with fresh modules (vitest.config.ts).
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { hasSubscribers, subscribe } from 'node:diagnostics_channel';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getTenantDb, pingDb } from '../src/index.ts';
 import {
@@ -54,6 +56,25 @@ describe('closeConnections', () => {
     expect(await pollUntil(async () => !(await alive(before)))).toBe(true);
     const after = await open();
     expect(after).not.toBe(before);
+  });
+
+  it('switches off the storages used since the module was loaded; one used again works', async () => {
+    vi.resetModules();
+    const { closeConnections: close } = await import('../src/testing.ts');
+    const storage = new AsyncLocalStorage<string>();
+    storage.enterWith('a file');
+    expect(storage.getStore()).toBe('a file');
+    await close();
+    expect(storage.getStore()).toBeUndefined();
+    expect(storage.run('again', () => storage.getStore())).toBe('again');
+    storage.disable();
+  });
+
+  it("takes the listeners off Node's channel of requests", async () => {
+    const channel = 'http.server.request.start';
+    subscribe(channel, () => {});
+    await closeConnections();
+    expect(hasSubscribers(channel)).toBe(false);
   });
 });
 

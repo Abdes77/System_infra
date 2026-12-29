@@ -1,7 +1,8 @@
 // @erp/db/testing: what tests may use to reach the local databases (docs/contracts/tenancy.md
 // §9). Nothing outside tests imports this file.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { subscribe, unsubscribe } from 'node:diagnostics_channel';
+import { channel, subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { readdirSync, readFileSync } from 'node:fs';
 import type { Socket } from 'node:net';
 import { dirname, join, relative } from 'node:path';
@@ -423,13 +424,43 @@ const noteSocket = (message: unknown): void => {
 subscribe('net.client.socket', noteSocket);
 
 /**
+ * The storages of `AsyncLocalStorage` that came into use since this module was loaded. Node 22 keeps
+ * a list of every storage in use, `_enable` adds to it at a storage's first `run`, and each promise
+ * the process makes walks the whole list. A Node without `_enable` has no such list.
+ */
+const usedStorages = new Set<AsyncLocalStorage<unknown>>();
+const storages = AsyncLocalStorage.prototype as unknown as {
+  enabled?: boolean;
+  _enable?: () => void;
+};
+const { _enable: enableStorage } = storages;
+const noteStorage = function (this: typeof storages & AsyncLocalStorage<unknown>): void {
+  if (!this.enabled) usedStorages.add(this);
+  enableStorage?.call(this);
+};
+if (enableStorage) storages._enable = noteStorage;
+
+/** Node's channel of the requests its HTTP servers take; it keeps its listeners in a list. */
+const REQUESTS = 'http.server.request.start';
+type ChannelListener = Parameters<typeof unsubscribe>[1];
+
+/**
  * Closes every connection to PostgreSQL opened since this module was loaded, whichever pool holds
  * it. For the last hook of a test file that ends with `vi.resetModules()` (vitest.config.ts): the
  * pools go with their modules, and their idle connections would stay for the 20 seconds of the
- * pools' own timeout, beside those of the next files, until the server refuses more.
+ * pools' own timeout, beside those of the next files, until the server refuses more. The storages
+ * the file's modules used are switched off too: left on, those of every file before made each
+ * promise of the worker slower (41 % of its time after about 200 files) and kept their modules in
+ * memory. One that is used again switches itself on. The listeners on Node's channel of requests go
+ * too: `auth/after-answer.ts` of `@erp/server` adds one each time it loads, never to take it back.
  */
 export async function closeConnections(): Promise<void> {
   unsubscribe('net.client.socket', noteSocket);
+  if (storages._enable === noteStorage) storages._enable = enableStorage;
+  for (const storage of usedStorages) storage.disable();
+  usedStorages.clear();
+  const requests = channel(REQUESTS) as unknown as { _subscribers?: ChannelListener[] };
+  for (const listener of [...(requests._subscribers ?? [])]) unsubscribe(REQUESTS, listener);
   const ports = new Set(
     Object.entries(process.env)
       .filter(([name, value]) => name.includes('DATABASE_URL') && value)
