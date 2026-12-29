@@ -1,0 +1,89 @@
+# TS6B: merge of main 5067f0a71
+
+Prepared on branch `ts6b-merge-main-prep3`, in a worktree of its own, on ad0ac9937. Merge commit d165b5a3c, parents ad0ac9937 and 5067f0a71; repairs 992e442b6 and the commit of this report. Nothing was pushed, `ab.mjs` did not run. **No test that needs a database has run on the joined tree**, and TS6BS14b's last changes are not in it. **Owed: an independent review**; this work touches tenant isolation, sign-in and roles.
+
+**An event.** At 12:20:55 UTC on 29 December I ran one test file with the repository's vitest configuration, although no database was to be touched. Its global setup migrated the shared test databases with main's migrations and set the local PostgreSQL's server-wide settings (`tools/db/throwaway.mjs`: `fsync` and others off, by `alter system`). A first `pnpm check` also made and dropped a scratch database (`deploy-build`). Both were reported to the coordinator at once; the builder of TS6BS14b rebuilds the test databases from its tree. The server settings stay as set: rebuilding does not change them, and times measured since are not comparable with those before. After that, unit tests ran with a configuration without the global setup and with a closed port for `psql`.
+
+## Conflicts and what was kept
+
+| File | Kept |
+| --- | --- |
+| `.github/workflows/ci.yml` and its copy | main's question "is a newer commit live", `queue: max`, permissions, the noted release; ours: secrets per step, 90 and 60 minutes, `standby:migrate --all`, the gate `db:versions`, the comparison of regions, the North American step. All that migrates or deploys waits for main's yes. The two files are equal byte for byte |
+| `tools/checks/test/ci-workflow/ci-workflow.test.ts` | the rules and cases of both. New: the gate and the North American step wait for the yes; the EU never puts up what another project's step built last |
+| `packages/db/src/migrate.ts` | main's repeat after a lost lock (C19) with our limit of the wait (F28) and our label in the lines |
+| `packages/db/src/archive-drop.ts` | main's look at the lease (C12), our look at the database's own id (F13); only the head comment conflicted |
+| `packages/db/src/index.ts`, `packages/server/src/index.ts` | the exports of both |
+| `packages/jobs/src/schedules.ts` | our lists by region, main's `account.ts` |
+| `lifecycle/auto.ts`, `alert-rules.ts` | main's `dueSql`, `blockedSql` and the question about posted documents; our `servedHereSql` inside `dueSql`, so `deletion_stuck` leaves other regions out too |
+| `lifecycle/delete.ts`, `procedures/delete.ts` | `other_region` is asked before the posted documents |
+| `lifecycle/export.ts`, `restore/engine.ts` | the refusals of both |
+| `routes/handoff.ts`, `routes/sso.ts` | main's calls without features; our founder's rule and `WrongRegionError` |
+| `api-contract-admin/src/roles.ts` and its test, `staff-roles.test.ts`, `client-role.extras.json`, both catalogs, `isolation-inputs/platform-api.ts`, `client-functions.test.ts`, `pools.test.ts`, `export.test.ts`, `export-delete.test.ts` | the entries of both |
+| `tools/checks/index.json`, `egress-allow.json` | both; the Neon entry is ours (`packages/db/src/hosts/neon-api.ts`) |
+| `docs/contracts/tenancy.md` | §6.2 main's, §6.3 ours |
+| `docs/DECISIONS.md` | every line of both. One line changed its form: 06820b61 was the merge line of a hash that main's merge line of 2274d616 names as well, and a hash can be a merge parent once. It is a record line with its review now, as main did with 1a34143e |
+| `docs/ARCHITECTURE.md`, `RUNBOOK.md`, `THREAT_MODEL.md`, `KPI_LOG.md`, `autobuild/FINDINGS.md` | both |
+| `autobuild/kpi.json` | main's readings |
+| `tools/contract-frozen.json` | made anew, with one merge line for tenancy.md |
+
+No migration number is taken twice. No test limit, suite limit or `minPassed` was loosened.
+
+## Joined by text, repaired
+
+1. **Sign-in (look here first).** `handoffPolicyFor` said the policy of a workspace of another region is known from its feature keys. Since main's J-3 a saved policy holds without them, and the joined code would have opened the other region's database: the guard throws, and the platform address would answer 404. It answers null for every such workspace now; the workspace's own side decides.
+2. **Schedules.** Main reads the tenants before it claims, so that nothing is lost. Our guard answered "no tenants" for a database that is not served, or not known to be served while the list cannot be read, and the claim followed: the run was lost. It is not claimed any more.
+3. **`POST /api/hooks/payments`** (new in main) caught the region guard's refusal, answered 500 and raised an alarm. It answers 404 now, by the rule for open webhooks, and has its delivery in `isolation/regions.test.ts`, which would have been red without one. `GET /api/pay/:token` lets the refusal through as well.
+4. **Cron entries** `billing-meter` and `door-clean` are `perDeployment`.
+5. **Lists of databases.** The alert `signin_rule_unmet` and `pnpm signin:rules` left out a registry database without a usable credential; they walk every database in use now and say "not read". `signin:rules`, `tools/config/hidden-reads.ts` and `tools/documents/typed-check.mjs` read `DATABASE_SECRET_KEYS` with `--target` too.
+6. `withAdvisoryLock` is gone in main: our two users take `withTryLock`.
+7. Main's check `url-can-parse`: three places of `registry-write.ts`. Main's check `assistant-actions`: a rule row for `signup.regions`.
+8. `tools/standby/test/regions.test.ts` expects main's `jobs:rebuild --staff`, once for all regions.
+
+Main's new code was read for new sweeps, lists, platform-wide SQL and tenant connections (the greps of ORCHESTRATOR_NOTES, "Closing", 2). What else it brings goes through `getTenantDb`, `openTenantPool` or schedules. I read the hits of the greps, not every line of main's change.
+
+New findings: `TS6B-F15` (Stripe has one event address for connected accounts; it stands in `OPENING_WAITS_FOR`) and `TS6B-F16` (sign-in rules are judged by the EU's methods only).
+
+## For the independent reviewer
+
+`git show --remerge-diff d165b5a3c` shows what was written by hand in the merge; 992e442b6 is the repair.
+
+- Isolation: `packages/jobs/src/schedules.ts`; `packages/server/src/tenant-payments/events.ts`, `routes/payments-hook.ts`, `routes/payments-pay.ts`; `packages/server/test/isolation/regions.test.ts`; `lifecycle/{auto,delete,export,alert-rules}.ts`, `restore/engine.ts`, `procedures/delete.ts`.
+- Sign-in: `packages/server/src/auth/handoff.ts`, `routes/handoff.ts`, `routes/sso.ts`; two changed expectations in `packages/server/test/regions/handoff.test.ts` (without a key the early refusal is gone; a stored policy without its key refuses the founder).
+- Permissions and roles: `roles.ts`, `client-role.extras.json`, `client-functions.test.ts`.
+- Databases and releases: `migrate.ts`, `archive-drop.ts`, `registry-write.ts`, `fleet/signin-rules.ts`, `ci.yml`, `tools/checks/ci-workflow.mjs` (its rule on the region comparison has a new exception).
+- Contract: `docs/contracts/tenancy.md` (merge line, and the changed form of 06820b61).
+
+## Commands here
+
+| Command | Result |
+| --- | --- |
+| `pnpm install` | exit 0, `pnpm-lock.yaml` as main's merge left it |
+| `pnpm typecheck` | exit 0 |
+| `pnpm lint` | exit 0 |
+| every entry of `pnpm check` but `deploy-build` | ok; the self-test: 260 fixtures |
+| `deploy-build` | **not run on the final tree** (needs a database); it passed once on the merge before the repairs |
+| `pnpm check` as one command | not run to its end for that reason |
+| `frozen.mjs --reviewed`, `ts6b-checks.mjs frozen` | ok, 54 files |
+| `ts6b-checks.mjs docs` | red, as before: TS6BS16 writes these texts |
+| tests without a database | `tools/checks/test`, `tools/deploy/test`, `packages/api-contract-admin/test`, `exports.test.ts` and the unit tests of `tools/`: green after the repairs. `tools/standby/test/regions.test.ts`: 30 passed, 5 need a database; `tools/regions/test/set.test.ts` needs one and did not run |
+
+## Tests to run on the joined tree
+
+First join TS6BS14b's last changes, `pnpm install`, then `pnpm check` whole. Start no second vitest while the first one's global setup still migrates. Group 1 can run beside any other. Of groups 2 to 5 two at a time on 4 cores. Group 6 alone, last. Each group is one command, `pnpm test <paths>`.
+
+1. Hardly any database (two files make a scratch one): `tools/checks/test tools/deploy/test tools/regions/test tools/standby/test/regions.test.ts tools/standby/test/hosting.test.ts packages/api-contract-admin/test`
+2. Database package: `packages/db/test`
+3. Jobs and staff: `packages/jobs/test packages/server-admin/test`
+4. Isolation and regions: `packages/server/test/isolation packages/server/test/regions packages/server/test/auth packages/server/test/sso packages/server/test/handoff.test.ts packages/server/test/signup`
+5. The rest of the server that both changed: `packages/server/test/background packages/server/test/billing packages/server/test/billing-stage packages/server/test/tenant-payments packages/server/test/feed packages/server/test/health packages/server/test/domains packages/server/test/jobs packages/server/test/sites/door packages/server/test/portal packages/server/test/assistant tools/db tools/seed tools/signin tools/config tools/documents tools/backup tools/accept tools/dev`
+6. Slow, one after the other: `ERP_SLOW_TESTS=1 pnpm test packages/db/test/migrate packages/db/test/hosts packages/db/test/generated/registry.slow.test.ts packages/db/test/registry/no-leak-commands.slow.test.ts`, then `ERP_SLOW_TESTS=1 pnpm test packages/server-admin/test/fleet packages/server-admin/test/databases packages/server-admin/test/lifecycle tools/db`, then `ERP_SLOW_TESTS=1 pnpm test tools/dev/test/regions-signup.slow.test.ts tools/standby/test`; then `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, and last one `pnpm verify`.
+
+Expected red by time or date: `lifecycle/stack.slow.test.ts` in the last week of a month (TS6B-F9); `packages/server/test/sites/door/counters.test.ts` between 22:30 and 23:00 UTC. Look first at: `packages/jobs/test/{region-loops,schedules-outage,sleep}.test.ts`, `packages/server/test/regions/{handoff,loops}.test.ts`, `packages/server/test/isolation/regions.test.ts`, `packages/db/test/migrate/{lock-lost,online,all.slow}.test.ts`, `packages/server-admin/test/fleet/signin-rules.test.ts`.
+
+## Briefs still to come: what no longer fits
+
+- **TS6BS14c.** The lines of its table moved: `health/facts.ts` 182, 183, 188, 210; `server-admin/src/app.ts` 414, 417; `fleet/alert-rules.ts` 120, 140, 141. `health.ts`, `rollouts/gate.ts`, `procedures/jobs.ts` and `routes/cron.ts` are as named, and there is no new place that opens a queue. `packages/db/migrations/tenant/3011_queue_figures.sql` is still free. `queue.ts` has a new function, `dueSchedules`, for whoever holds the queue's login. Clauses 1.4 and 1.7 of tenancy.md have more text of main's (tables of T15D; `close_tenant_writes`): the added words go beside it, and the record line starts from 1e698245.
+- **TS6BS14d.** Its paths are all there. The new ring belongs in no step of `ci.yml`; the test "job migrate gives each step its own secrets" holds that.
+- **TS6BS15.** The sums are unchanged: core 12,596 of 12,600 s, all 15,851 of 16,200 s, 112 suites. `minPassed` is 217 (`test:e2e`) and 34 (`test:a11y`). The baseline of "not worse than before" is main's `kpi.json` of 5067f0a71 (K1 there: 4280 cases, 141 tables, 331 procedures, 74 jobs), not that of b069e2035.
+- **TS6BS16.** `OPENING_WAITS_FOR` has five names, `TS6B-F15` is new: its sentence "Still in ..." and `briefs-6.patch`, which names four, follow it. The CI job as the brief describes it lacks main's question before the migration (`release.mjs ask`, `RELEASE_ROLLBACK_TO`). A role other than the known ones is kept out by the standby's fence now. Chain F's repairs of C12, C17, C19 and C21 are in main: no line for them in FINDINGS, or as closed. New finding ids start at `TS6B-F17`.
+- **Closing.** `autobuild/archive/TS7B` is in main, so this track no longer waits for it.
