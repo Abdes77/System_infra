@@ -55,7 +55,7 @@ import {
   type RestoreSourceRef,
 } from '../restore/source.ts';
 import type { ExportSource } from './export.ts';
-import type { LifecyclePartContext, LifecyclePartReport } from './operations.ts';
+import type { LifecyclePartContext, LifecyclePartReport, LifecyclePartRun } from './operations.ts';
 
 type Env = Record<string, string | undefined>;
 
@@ -275,18 +275,19 @@ export const exportSource: ExportSource = createExportSource();
 /**
  * The hourly part `exportBranches` (`LIFECYCLE_HOURLY`): `sweep` of the `erp-export-*` branches
  * of every configured Neon project older than EXPORT_BRANCH_MAX_AGE_MS before `ctx.now`. Without
- * the key or a project it does nothing.
+ * the key or a project it does nothing, and the tick leaves its hour to a host that has them.
  */
-export function createExportBranchSweep(
-  options: ExportBranchOptions = {},
-): (ctx: LifecyclePartContext) => Promise<LifecyclePartReport> {
+export function createExportBranchSweep(options: ExportBranchOptions = {}): LifecyclePartRun {
   const envOf = options.env ?? (() => process.env);
-  return async (ctx): Promise<LifecyclePartReport> => {
+  const ready = (): string | null => {
     const env = envOf();
-    if (!env.NEON_API_KEY?.trim()) return { ran: false, units: 0, detail: { skipped: 'no_key' } };
-    if (neonProjectIdsFromEnv(env).length === 0) {
-      return { ran: false, units: 0, detail: { skipped: 'no_project' } };
-    }
+    if (!env.NEON_API_KEY?.trim()) return 'no_key';
+    return neonProjectIdsFromEnv(env).length === 0 ? 'no_project' : null;
+  };
+  const run = async (ctx: LifecyclePartContext): Promise<LifecyclePartReport> => {
+    const env = envOf();
+    const lacks = ready();
+    if (lacks !== null) return { ran: false, units: 0, detail: { skipped: lacks } };
     if (ctx.left() < SWEEP_RESERVE_MS) {
       return { ran: false, units: 0, detail: { skipped: 'budget' } };
     }
@@ -295,6 +296,7 @@ export function createExportBranchSweep(
     );
     return { ran: true, units: removed };
   };
+  return Object.assign(run, { ready });
 }
 
 /** The hourly part of LIFECYCLE_HOURLY. */

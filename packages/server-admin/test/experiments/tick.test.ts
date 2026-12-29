@@ -468,6 +468,7 @@ describe('closing', () => {
       );
     });
     const last = await newTenant();
+    const { databaseId } = last;
     const test = await running(last);
     const all = [...page1, last];
     const now = new Date();
@@ -478,7 +479,7 @@ describe('closing', () => {
     expect(first).toEqual({ units: 0, stopped: 'budget' });
     expect(new Set(seam.asked)).toEqual(new Set(page1));
     expect(await stateOf(last, test)).toBe('running');
-    expect(await readCursor(`${prefix}.experiments.closing`)).toEqual({
+    expect(await readCursor(`${prefix}.experiments.closing:${databaseId}`)).toEqual({
       start: now.toISOString(),
       after: page1[99],
       done: false,

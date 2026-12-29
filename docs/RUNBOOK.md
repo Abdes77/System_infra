@@ -2158,7 +2158,8 @@ for the owner's mockups); until then read the alert through `alerts.list`.
   than 20 are open.
 - `isolation_defect` (critical): the hourly isolation check found a defect, or could not run, in a
   database. Treat it as urgent: follow "The hourly isolation check" below. It resolves when the next
-  check of that database is clean.
+  check of that database is clean. While no host reaches the database it stays as it is, and
+  `database_unreached` is open.
 - `credits_pending` (info, no email): a month's service credits are computed and still not applied 6
   days after the month ended. Open the credits ("Service credits each month"), then apply, hold or
   waive them. It resolves when the month is applied or waived.
@@ -2186,7 +2187,8 @@ for the owner's mockups); until then read the alert through `alerts.list`.
   address which methods it offers, once an hour, then reads every workspace. Run
   `pnpm signin:rules --methods <the client's list>` to see which they are; put the method back, or help
   them as in "A workspace whose sign-in rule nobody can meet". The deployment stays ready: the other
-  workspaces are not concerned. It resolves at the next look that reached every workspace and found none.
+  workspaces are not concerned. Each database is looked at by a host that reaches it; the alert resolves when
+  the looks of the last two hours reached every workspace of every database and found none.
   While the client does not answer or a workspace cannot be read, the alert neither opens nor closes and
   the log says `alert.rule_failed rule signin_rule_unmet`; if that comes every hour, see that the staff
   project has the client's `APP_DOMAIN` and that `/api/signin/options` there answers without a sign-in to
@@ -2234,7 +2236,8 @@ manual run.
 ## The hourly isolation check (track T11D)
 
 Once an hour the fleet tick runs the isolation probe (`probeIsolation` of `@erp/db`, "Check tenant
-isolation on a running database") as `erp_admin` over every database listed in `platform.databases`.
+isolation on a running database") over every database listed in `platform.databases`, each by a host that
+reaches it and as the role it is reached by (a run may therefore hold a part of the databases).
 It reads the catalog and probes with live reads, in read-only transactions, with no tenant set and
 with a random one: every tenant table has security on and forced, the exact policy, `tenant_id` first
 in its key, and no app role sees a row where none may be. It writes nothing to tenant data and
@@ -2242,7 +2245,8 @@ changes no role or table.
 
 **Where results are kept.** One row per run in `platform.isolation_checks` (`checked_at`, `ok`,
 `duration_ms`, and `databases`: per database its defects, or an error code when the database could not
-be probed). Rows older than 90 days are deleted by the daily sweep. Read them with `isolation.checks`.
+be probed; one that the host does not reach is not in the row). The overview calls the last check good only when
+every listed database has a clean entry of the last two hours. Rows older than 90 days are deleted by the daily sweep. Read them with `isolation.checks`.
 A defect or an error opens the critical alert `isolation_defect` for that database at once and emails
 `ALERT_EMAILS`.
 
@@ -2336,8 +2340,8 @@ Two rows above, as the code has them (review of TKNWS13b): `knowledge_crawl_fail
 
 ## Dated parts: the hourly warnings
 
-The admin cron route looks at the parts of `tenant.outbox_v2` and `tenant.audit_log_v2` once per
-hour per tenant database (T11AS08) and never changes them: only the owner run makes parts and drops
+The admin cron route and the staff worker look at the parts of `tenant.outbox_v2` and `tenant.audit_log_v2`
+once per hour per tenant database between them (T11AS08; the worker not with `LIFECYCLE_TICKS=off`) and never changes them: only the owner run makes parts and drops
 old outbox days (`pnpm db:migrate` at every release, the daily `pnpm db:parts`). Each look writes
 one log line `lifecycle.parts` (database id, where the last parts end, the default parts'
 estimated rows, the warnings). A warning reaches the error reports as
@@ -2355,7 +2359,8 @@ For each: run the owner run with the direct `erp_migrator` URLs,
 schedule stopped. A `drops_late` that stays after the run means a day still holds a row to
 deliver: see "Failed jobs". An error of the look itself is reported as
 `admin cron: lifecycle.parts failed` and retried the next hour. A log line with `skipped` names the
-reason: `no admin connection is configured` (looked at again the next hour), or `the registry could
+reason: `not in service, and no address names it` (looked at again the next hour), `not reached from here`
+(another host may; it stays due, and the alert `database_unreached` tells when none does), or `the registry could
 not be read` (also reported; looked at again at the next call; check `DATABASE_SECRET_KEYS`, see
 "Rotate DATABASE_SECRET_KEYS").
 

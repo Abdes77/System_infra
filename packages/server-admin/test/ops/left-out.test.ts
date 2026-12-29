@@ -1,6 +1,6 @@
 // What a tick does with a database that this process does not reach, where more is asked of it than to
-// leave the claim out (T12HS04a): the look at the parts goes on behind it, the check of the isolation
-// finds a defect in state B, a deletion that loses its database after the claim keeps its attempts and
+// leave the claim out (T12HS04a; the claims per database of two hosts are in two-hosts.test.ts): the look
+// at the parts goes on behind it, the check of the isolation finds a defect in state B, a deletion that loses its database after the claim keeps its attempts and
 // is not past its line, the question about posted documents is asked once for all of its tenants, the
 // sign-in rule says nothing about workspaces that nobody looked at, and a restore run waits. Beside
 // them: a run whose "copy" is a live database ends with the code that says so.
@@ -97,7 +97,7 @@ describe('the parts and the isolation', () => {
     ]);
   });
 
-  it('finds a defect planted in a database in state B, and names one that it could not probe', async () => {
+  it('finds a defect planted in a database in state B, and leaves one out that it does not reach', async () => {
     const check = () => fleet([isolationPart({ databaseIds: ['b', 'main'], alert: { env: {} } })]);
     const newest = async () =>
       (
@@ -125,7 +125,8 @@ describe('the parts and the isolation', () => {
     }
     world.host(false);
     expect((await check()).unreached).toEqual(['b']);
-    expect((await newest()).databases[0]).toMatchObject({ id: 'b', error: 'no_credential' });
+    // Nobody looked at it, so the row does not speak of it.
+    expect((await newest()).databases.map((d) => d.id)).toEqual(['main']);
   });
 });
 
@@ -235,7 +236,7 @@ describe('an archive run whose database turns off after the claim', () => {
 });
 
 describe('the question about posted documents', () => {
-  it('is asked once for two tenants of a database that is off; the others get their deletion', async () => {
+  it('is asked once for two tenants of a database that turned off after its claim; the others get their deletion', async () => {
     world.prepare();
     const made: Record<string, string> = {};
     for (const [name, database] of [
@@ -259,7 +260,8 @@ describe('the question about posted documents', () => {
         cursorPrefix: newId(),
         tenantIds: Object.values(made),
         runners: {},
-        hourly: { autoDeletions: createAutoDeletions() },
+        // The claim is told that both are reached.
+        hourly: { autoDeletions: createAutoDeletions({ reachOf: async () => ({ role: 'ops' }) }) },
         perTick: [],
       },
     });

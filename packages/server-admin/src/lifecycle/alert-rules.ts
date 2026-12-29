@@ -28,9 +28,9 @@
 //
 // The rules read platform tables, and for the two parts rules the parts of each tenant database
 // (`datedPartsStatus` and `datedPartsReport`, the thresholds of the hourly warning of T11A). No
-// record and no tenant row is read. A database that cannot be read throws, so the rule writes and
-// resolves nothing; one that this process does not reach (T12H) is left out and named, and the ones
-// after it are looked at.
+// record and no tenant row is read. A database that cannot be read, or that this process does not
+// reach (T12H; it is named), throws, so the rule writes and resolves nothing. The `rules` part evaluates
+// the two for one database at a time, so none holds up another.
 import {
   authDb,
   type DatedPartsWarning,
@@ -187,14 +187,13 @@ async function partsDatabasesOf(ctx: AlertRuleContext): Promise<string[]> {
   return ids.filter((id) => fitsParamKind('databaseId', id) && configured.has(id.toLowerCase()));
 }
 
-/** The parts of a database; null when it is not reached from here, which `ctx` is told. */
+/** The parts of a database; `ctx` is told one that is not reached from here. */
 async function partsOf(ctx: AlertRuleContext, databaseId: string) {
   try {
     return await datedPartsStatus(databaseId);
   } catch (error) {
-    if (!(error instanceof TenantReachOffError)) throw error;
-    ctx.leftOut?.(databaseId);
-    return null;
+    if (error instanceof TenantReachOffError) ctx.leftOut?.(databaseId);
+    throw error;
   }
 }
 
@@ -205,9 +204,7 @@ async function partsWarnings(
 ): Promise<{ databaseId: string; table: string; warning: DatedPartsWarning }[]> {
   const out: { databaseId: string; table: string; warning: DatedPartsWarning }[] = [];
   for (const databaseId of await partsDatabasesOf(ctx)) {
-    const parts = await partsOf(ctx, databaseId);
-    if (!parts) continue;
-    const report = datedPartsReport(parts, ctx.now);
+    const report = datedPartsReport(await partsOf(ctx, databaseId), ctx.now);
     for (const warning of report.warnings) {
       if (warning.code !== code) continue;
       const table = warning.table.replace(/^tenant\./, '');
@@ -227,6 +224,7 @@ export const PARTITIONS_SHORT_RULE: AlertRule = defineAlertRule({
   subjectKind: 'database',
   everySeconds: 3600,
   params: { databaseId: 'databaseId', table: DATED_TABLES },
+  databases: partsDatabasesOf,
   async evaluate(ctx) {
     return (await partsWarnings(ctx, 'horizon_short')).map(({ databaseId, table }) => ({
       key: `partitions_short:${databaseId}:${table}`,
@@ -242,6 +240,7 @@ export const DEFAULT_ROWS_RULE: AlertRule = defineAlertRule({
   subjectKind: 'database',
   everySeconds: 3600,
   params: { databaseId: 'databaseId', table: DATED_TABLES, rows: 'count' },
+  databases: partsDatabasesOf,
   async evaluate(ctx) {
     return (await partsWarnings(ctx, 'overflow')).map(({ databaseId, table, warning }) => ({
       key: `default_rows:${databaseId}:${table}`,

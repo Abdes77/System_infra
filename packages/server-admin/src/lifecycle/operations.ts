@@ -6,7 +6,7 @@
 import type { FeatureKey } from '@erp/config';
 import { AUTOMATIC_DELETION_REASON, authDb, pausedDeletionSql, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
-import type { LeftOut } from '../fleet/unreached.ts';
+import type { LeftOut, ReachOf } from '../fleet/unreached.ts';
 import {
   type RestoreGuardContext,
   registerRestoreGuard,
@@ -426,6 +426,22 @@ export interface LifecyclePartContext {
   databaseIds?: readonly string[];
   /** Told each tenant database a part left out because this process does not reach it. */
   leftOut?: LeftOut;
+  /** The hour's claims, for a part with `ownClaims`; absent (a call without a tick): all is its own. */
+  claims?: PartClaims;
+}
+
+/** The claims of an hourly part that opens tenant databases (T12HS04c), made by the part itself. */
+export interface PartClaims {
+  /** Takes the hour of what reads and writes the platform only; true for one process. */
+  platform(): Promise<boolean>;
+  /** Those of `databaseIds` whose hour is due and that this process reaches. Claims nothing. */
+  due(databaseIds: readonly string[], reachOf?: ReachOf): Promise<string[]>;
+  /** Takes the hour of those of `databaseIds` it answers. */
+  take(databaseIds: readonly string[]): Promise<string[]>;
+  /** Gives the hour of a database back that is not reached any more. */
+  giveBack(databaseId: string): Promise<void>;
+  /** Those of `databaseIds` whose hour some process took in this hour or the one before. */
+  takenLately(databaseIds: readonly string[]): Promise<string[]>;
 }
 
 /** What a part did: counts and codes only. */
@@ -435,7 +451,16 @@ export interface LifecyclePartReport {
   detail?: Record<string, number | string>;
 }
 
-export type LifecyclePartRun = (ctx: LifecyclePartContext) => Promise<LifecyclePartReport>;
+export interface LifecyclePartRun {
+  (ctx: LifecyclePartContext): Promise<LifecyclePartReport>;
+  /**
+   * What this process lacks for the part (a code), or null. An hourly part is asked before its hour is
+   * claimed: one that could do nothing leaves the hour to a host that can.
+   */
+  ready?(): string | null;
+  /** The hourly part claims its hours itself, through `ctx.claims`. */
+  ownClaims?: true;
+}
 
 /** A part run on every tick after the operation slice. */
 export interface LifecyclePart {

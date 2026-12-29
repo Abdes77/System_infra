@@ -64,6 +64,7 @@ import {
   deletionRunning,
   type LifecyclePartContext,
   type LifecyclePartReport,
+  type LifecyclePartRun,
   type LifecycleRunner,
   type Operation,
   readOperationRow,
@@ -874,13 +875,14 @@ const EXPIRY_RESERVE_MS = 1_000;
 /**
  * The hourly part `exportExpiry` (`LIFECYCLE_HOURLY`): the file of every export that finished
  * more than EXPORT_KEEP_DAYS before `ctx.now` is removed from the ops store, and its operation's
- * `result` notes `removedAt`. Without an ops store it does nothing.
+ * `result` notes `removedAt`. Without an ops store it does nothing, and the tick leaves its hour to a
+ * host that has one.
  */
 export function createExportExpiry(
   options: { store?: () => OpsStore | null } = {},
-): (ctx: LifecyclePartContext) => Promise<LifecyclePartReport> {
+): LifecyclePartRun {
   const storeOf = options.store ?? opsStore;
-  return async (ctx): Promise<LifecyclePartReport> => {
+  const run = async (ctx: LifecyclePartContext): Promise<LifecyclePartReport> => {
     const store = storeOf();
     if (!store) return { ran: false, units: 0, detail: { skipped: 'no_store' } };
     const db = authDb('admin');
@@ -917,6 +919,7 @@ export function createExportExpiry(
       if (due.length < EXPIRY_BATCH) return { ran: true, units: removed };
     }
   };
+  return Object.assign(run, { ready: () => (storeOf() ? null : 'no_store') });
 }
 
 /** The hourly part of LIFECYCLE_HOURLY. */

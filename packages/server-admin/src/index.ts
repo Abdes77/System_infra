@@ -254,6 +254,7 @@ export {
   type LifecycleTickOptions,
   type LifecycleTickSummary,
   runLifecycleTick,
+  runLifecycleWorkerTick,
   runOperationInline,
   type SliceOutcome,
 } from './lifecycle/tick.ts';

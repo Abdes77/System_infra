@@ -13,7 +13,9 @@
 //     not hold back the notices, the expiries and the archive copies until it ends;
 //   2 runs each part of LIFECYCLE_HOURLY whose own hour slot it claims (job cursor
 //     `<prefix>.hourly.<name>`, one per part): before the archive copy, which takes nearly all it
-//     finds and goes on at the next tick, while an hourly part cut short waits an hour;
+//     finds and goes on at the next tick, while an hourly part cut short waits an hour. A part that
+//     lacks here what it needs (`ready`) says so and claims nothing; one that opens tenant databases
+//     (`ownClaims`) has a slot per database, with `:<id>` behind, for those reached from here;
 //   3 runs each part of LIFECYCLE_PER_TICK.
 //
 // The lease fences the holder: every write of a holder (checkpoint, end of slice, end of the
@@ -39,9 +41,16 @@
 import { authDb, type SqlRunner, TenantReachOffError, withTickReach } from '@erp/db';
 import { reportableError, throttledReport } from '@erp/jobs';
 import { reportError } from '@erp/server';
-import { claimSlot } from '../fleet/cursors.ts';
+import { claimSlot, databaseCursor, giveBackSlot, readCursors, slotDue } from '../fleet/cursors.ts';
 import { fleetErrorCode } from '../fleet/tick.ts';
-import { type ReachOf, unreachedIn, unreachedOf } from '../fleet/unreached.ts';
+import {
+  claimDatabases,
+  databasesDue,
+  type LeftOut,
+  type ReachOf,
+  unreachedIn,
+  unreachedOf,
+} from '../fleet/unreached.ts';
 import { LIFECYCLE_HOURLY, LIFECYCLE_PER_TICK, LIFECYCLE_RUNNERS } from './index.ts';
 import {
   type ClaimedOperation,
@@ -58,13 +67,14 @@ import {
   type OperationKind,
   type OperationRow,
   type OperationState,
+  type PartClaims,
   readDatabaseNow,
   readOperationRow,
   type SliceAnswer,
   type SliceContext,
   switchedOffSql,
 } from './operations.ts';
-import { hourOf } from './parts-tick.ts';
+import { hourOf, type PartsTickOptions, partsTick } from './parts-tick.ts';
 
 export const LIFECYCLE_STOP_MARGIN_MS = 2_000;
 /** What the operation's slice leaves of a tick to the parts, at most (a quarter of the tick). */
@@ -470,6 +480,26 @@ async function runSlice(run: Run, claimed: ClaimedOperation): Promise<SliceOutco
   }
 }
 
+/** The claims of the hour of `now` for the part whose slot is `slot`. */
+function partClaims(run: Run, slot: string, now: Date, leftOut: LeftOut | undefined): PartClaims {
+  const hour = hourOf(now);
+  const before = hourOf(new Date(now.getTime() - 3_600_000));
+  const { db } = run;
+  return {
+    platform: () => claimSlot(slot, hour, { db }),
+    due: (ids, reachOf) => databasesDue(slot, hour, ids, { db, reachOf, leftOut }),
+    take: (ids) => claimDatabases(slot, hour, ids, { db }),
+    giveBack: (id) => giveBackSlot(databaseCursor(slot, id), hour, { db }),
+    async takenLately(ids) {
+      const held = await readCursors(
+        ids.map((id) => databaseCursor(slot, id)),
+        { db },
+      );
+      return ids.filter((id) => !slotDue(held.get(databaseCursor(slot, id)), before));
+    },
+  };
+}
+
 /** One tick; see the top of this file. It never throws. */
 export function runLifecycleTick(options: LifecycleTickOptions): Promise<LifecycleTickSummary> {
   return withTickReach(() => lifecycleTick(options));
@@ -536,7 +566,12 @@ async function lifecycleTick(options: LifecycleTickOptions): Promise<LifecycleTi
       continue;
     }
     summary.hourly[name] = await runPart(run, `hourly.${name}`, async () => {
+      const lacks = partRun.ready?.() ?? null;
+      if (lacks !== null) return { ran: false, units: 0, detail: { skipped: lacks } };
       const slot = `${ctx.cursorPrefix}.hourly.${name}`;
+      if (partRun.ownClaims) {
+        return partRun({ ...ctx, claims: partClaims(run, slot, ctx.now, ctx.leftOut) });
+      }
       if (!(await claimSlot(slot, hour, { db: run.db }))) return { ran: false, units: 0 };
       return partRun(ctx);
     });
@@ -556,6 +591,28 @@ async function lifecycleTick(options: LifecycleTickOptions): Promise<LifecycleTi
 
   summary.elapsedMs = run.elapsed();
   return { ...summary, ...unreachedIn(run.unreached) };
+}
+
+/** How long the look at the dated parts may begin a further database, after a worker's tick. */
+const WORKER_PARTS_MS = 5_000;
+
+/**
+ * What the lifecycle loop of the staff worker runs: one tick, then the hourly look at the dated parts
+ * of the databases this host reaches, which the cron route has too (`parts-tick.ts`). The look has a
+ * time of its own, so a tick that used its budget never keeps it from its hour. It never throws.
+ */
+export async function runLifecycleWorkerTick(
+  options: LifecycleTickOptions,
+  parts: Partial<PartsTickOptions> = {},
+): Promise<LifecycleTickSummary> {
+  const summary = await runLifecycleTick(options);
+  await partsTick({
+    deadline: (parts.seams?.now?.() ?? new Date()).getTime() + WORKER_PARTS_MS,
+    report: reportError,
+    requestId: 'lifecycle',
+    ...parts,
+  });
+  return summary;
 }
 
 async function runPart(

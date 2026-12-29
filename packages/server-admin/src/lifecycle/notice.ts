@@ -16,6 +16,8 @@
 // (`postedDocuments`): with one nobody is told, and the deletion ends `cancelled` with
 // `posted_documents`, the hold of `auto.ts`. No answer: no email this hour, like a failed send, nor for the
 // other tenants of a database that hangs or cannot be reached (`posted-asks.ts`).
+// Only tenants of `ctx.databaseIds`, when given: the hourly part names those it claimed. A deletion made
+// before its tenant was closed again is left out: another host may not have withdrawn it yet (`auto.ts`).
 // When no email can leave this process (`canSendEmail`) nothing is sent or marked.
 // A tenant without a billing user, or whose user has no usable address (`canBeToldSql`), gets no
 // email and is not deleted by itself: the hourly part makes no operation for it (`auto.ts`), and one
@@ -116,7 +118,10 @@ function deletionDay(notBefore: Date, now: Date): Date {
 
 /** Sends the owed notices of the automatic deletions (see the top of this file); never throws for a send. */
 export async function sendDeletionNotices(
-  ctx: Pick<LifecyclePartContext, 'now' | 'left' | 'tenantIds' | 'databaseNow' | 'leftOut'>,
+  ctx: Pick<
+    LifecyclePartContext,
+    'now' | 'left' | 'tenantIds' | 'databaseIds' | 'databaseNow' | 'leftOut'
+  >,
   deps: NoticeDeps = {},
   asks: PostedAsks = postedAsks(ctx.leftOut),
 ): Promise<NoticeReport> {
@@ -143,12 +148,18 @@ export async function sendDeletionNotices(
       where o.kind = 'delete' and o.state = 'queued'
         and o.requested_by is null and o.reason = $2
         and o.notice_sent_at is null and not ${switchedOffSql('o')}
-        and t.status = 'closed'
+        and t.status = 'closed' and t.closed_at <= o.created_at
         and ${canBeToldSql('o.tenant_id')}
         and ($1::uuid[] is null or o.tenant_id = any($1::uuid[]))
+        and ($4::text[] is null or t.database_id = any($4::text[]))
       order by o.progress->>'noticeTriedAt' nulls first, o.created_at, o.id
       limit ${NOTICE_BATCH}`,
-    [ctx.tenantIds ? [...ctx.tenantIds] : null, AUTOMATIC_REASON, DEFAULT_AUDIT_KEEP_YEARS],
+    [
+      ctx.tenantIds ? [...ctx.tenantIds] : null,
+      AUTOMATIC_REASON,
+      DEFAULT_AUDIT_KEEP_YEARS,
+      ctx.databaseIds ? [...ctx.databaseIds] : null,
+    ],
   );
   // Tried in vain: it goes behind the others, and the next hour tries again.
   const later = async (id: string): Promise<void> => {

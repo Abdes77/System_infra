@@ -29,7 +29,10 @@
 //
 // The `rules` part evaluates each rule whose interval is due, one rule per unit: the claim of
 // `<prefix>.rule.<code>` moves its cursor to the start of the rule's current interval (one
-// statement), so of two ticks at once only one evaluates the rule in that interval.
+// statement), so of two ticks at once only one evaluates the rule in that interval. A rule that needs a
+// tenant database (`AlertRule.databases`) has a cursor per database, `<prefix>.rule.<code>:<id>`, and
+// is evaluated for one at a time, by a process that reaches it: the alerts of the others stay as
+// they are.
 import { authDb, type DatabaseEntry, listDatabases } from '@erp/db';
 import {
   dispatchConfigured,
@@ -45,6 +48,7 @@ import {
   type ServingKind,
   type SleepNote,
 } from '@erp/jobs';
+import { scrubError } from '@erp/server/adapters';
 import { pendingCreditMonths } from '../credits/run.ts';
 import {
   fullness,
@@ -66,7 +70,7 @@ import {
   fitsParamKind,
 } from './alerts.ts';
 import { BILLING_EVENT_OPEN_RULE } from './billing-events.ts';
-import { claimSlot } from './cursors.ts';
+import { claimSlot, databaseCursor, giveBackSlot } from './cursors.ts';
 import { FINDER_CANARY_RULE } from './finder-canary.ts';
 import { mapLimit } from './health.ts';
 import {
@@ -78,10 +82,12 @@ import { HEALTH_RULES, type HealthReason, type HealthReasonCode } from './rules.
 import { SIGNIN_RULE_UNMET_RULE } from './signin-rules.ts';
 import {
   FLEET_STOP_MARGIN_MS,
+  type FleetContext,
   type FleetPart,
   type FleetPartReport,
   STOPPED_FOR_BUDGET,
 } from './tick.ts';
+import { databasesDue, type LeftOut, type ReachOf } from './unreached.ts';
 
 /** The reason codes a health snapshot can carry: the closed list of `tenant_bad`'s `reason`. */
 export const HEALTH_REASON_CODES: readonly HealthReasonCode[] = [
@@ -501,6 +507,8 @@ export interface RulesPartDeps {
   databaseIds?: readonly string[];
   workerIds?: readonly string[];
   includePlatform?: boolean;
+  /** As which role this process opens a tenant database; default `tenantReach`. */
+  reachOf?: ReachOf;
   alert?: AlertDeps;
 }
 
@@ -511,9 +519,41 @@ export function ruleSlot(now: Date, everySeconds: number): string {
 }
 
 /**
+ * The databases for which `rule` (one with `databases`) is due at `slot` and that are reached from
+ * here. Under the part's restriction as the engine reads it (`scopeOf`): a rule it would not run is
+ * not claimed either. A list that cannot be read is a rule that failed; it stays due.
+ */
+async function ruleDatabasesDue(
+  rule: AlertRule,
+  name: string,
+  slot: string,
+  ctx: FleetContext,
+  deps: RulesPartDeps,
+): Promise<string[]> {
+  const restricted = [ctx.tenantIds, deps.databaseIds, deps.workerIds].some((x) => x !== undefined);
+  const only = rule.subjectKind === 'database' ? deps.databaseIds : undefined;
+  if (restricted && !(rule.subjectKind === 'database' ? only : deps.includePlatform)) return [];
+  try {
+    const ids =
+      (await rule.databases?.({
+        now: ctx.now,
+        ...(only ? { databaseIds: only } : {}),
+      })) ?? [];
+    return await databasesDue(name, slot, only ? ids.filter((id) => only.includes(id)) : ids, {
+      reachOf: deps.reachOf,
+      leftOut: ctx.leftOut,
+    });
+  } catch (error) {
+    console.error(`fleet: alert.rule_failed rule ${rule.code} ${scrubError(error)}`);
+    return [];
+  }
+}
+
+/**
  * The `rules` part of the fleet tick: each rule whose interval is due is claimed
  * (`<prefix>.rule.<code>`, one statement) and evaluated, one rule per unit, while at least
- * `FLEET_STOP_MARGIN_MS` is left. The tick's `tenantIds` pass through as the restriction.
+ * `FLEET_STOP_MARGIN_MS` is left; a rule with `databases` once for each database, on the claim of that
+ * one. The tick's `tenantIds` pass through as the restriction.
  */
 export function rulesPart(
   rules: readonly AlertRule[] = FLEET_RULES,
@@ -523,25 +563,26 @@ export function rulesPart(
     name: 'rules',
     async run(ctx): Promise<FleetPartReport> {
       const totals = { evaluated: 0, opened: 0, updated: 0, resolved: 0, emailed: 0 };
-      for (const rule of rules) {
-        if (ctx.left() < FLEET_STOP_MARGIN_MS) {
-          return {
-            ran: totals.evaluated > 0,
-            units: totals.evaluated,
-            detail: { ...totals, stopped: STOPPED_FOR_BUDGET },
-          };
-        }
-        const slot = ruleSlot(ctx.now, rule.everySeconds);
-        if (!(await claimSlot(`${ctx.cursorPrefix}.rule.${rule.code}`, slot))) continue;
+      const stopped = (): FleetPartReport => ({
+        ran: totals.evaluated > 0,
+        units: totals.evaluated,
+        detail: { ...totals, stopped: STOPPED_FOR_BUDGET },
+      });
+      const evaluate = async (
+        rule: AlertRule,
+        within: { databaseIds?: readonly string[] | undefined; includePlatform?: boolean },
+        leftOut: LeftOut | undefined,
+      ): Promise<void> => {
+        const { databaseIds, includePlatform = deps.includePlatform } = within;
         const result = await evaluateRules({
           rules: [rule],
           now: ctx.now,
           ...(ctx.tenantIds !== undefined ? { tenantIds: ctx.tenantIds } : {}),
-          ...(deps.databaseIds !== undefined ? { databaseIds: deps.databaseIds } : {}),
+          ...(databaseIds !== undefined ? { databaseIds } : {}),
           ...(deps.workerIds !== undefined ? { workerIds: deps.workerIds } : {}),
-          ...(deps.includePlatform !== undefined ? { includePlatform: deps.includePlatform } : {}),
+          ...(includePlatform !== undefined ? { includePlatform } : {}),
           ...(deps.queueOf ? { queueOf: deps.queueOf } : {}),
-          ...(ctx.leftOut ? { leftOut: ctx.leftOut } : {}),
+          ...(leftOut ? { leftOut } : {}),
           ...(deps.alert ? { deps: deps.alert } : {}),
         });
         totals.evaluated++;
@@ -549,6 +590,28 @@ export function rulesPart(
         totals.updated += result.updated;
         totals.resolved += result.resolved;
         totals.emailed += result.emailed;
+      };
+      for (const rule of rules) {
+        if (ctx.left() < FLEET_STOP_MARGIN_MS) return stopped();
+        const slot = ruleSlot(ctx.now, rule.everySeconds);
+        const name = `${ctx.cursorPrefix}.rule.${rule.code}`;
+        if (!rule.databases) {
+          if (!(await claimSlot(name, slot))) continue;
+          await evaluate(rule, { databaseIds: deps.databaseIds }, ctx.leftOut);
+          continue;
+        }
+        for (const databaseId of await ruleDatabasesDue(rule, name, slot, ctx, deps)) {
+          if (ctx.left() < FLEET_STOP_MARGIN_MS) return stopped();
+          const cursor = databaseCursor(name, databaseId);
+          if (!(await claimSlot(cursor, slot))) continue;
+          let off = false;
+          await evaluate(rule, { databaseIds: [databaseId], includePlatform: true }, (id) => {
+            off = true;
+            ctx.leftOut?.(id);
+          });
+          // Not reached any more since the question: the rule said nothing, and another host may.
+          if (off) await giveBackSlot(cursor, slot);
+        }
       }
       return totals.evaluated > 0
         ? { ran: true, units: totals.evaluated, detail: { ...totals } }

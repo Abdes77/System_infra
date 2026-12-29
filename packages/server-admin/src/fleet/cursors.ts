@@ -55,6 +55,26 @@ export async function readCursor(name: string, opts?: CursorDbOption): Promise<J
   return readCursorObject(await readRaw(dbOf(opts), name));
 }
 
+/** The cursor of the work `name` on one tenant database (T12H): each database has its own. */
+export const databaseCursor = (name: string, databaseId: string): string => `${name}:${databaseId}`;
+
+/** What the cursors `names` hold, in one statement; absent: no row, or a value that cannot be read. */
+export async function readCursors(
+  names: readonly string[],
+  opts?: CursorDbOption,
+): Promise<Map<string, Json>> {
+  const rows = await dbOf(opts).query<{ name: string; cursor: string | null }>(
+    'select name, cursor from platform.job_cursors where name = any($1::text[])',
+    [[...names]],
+  );
+  return new Map(
+    rows.flatMap((row): [string, Json][] => {
+      const value = readCursorObject(row.cursor);
+      return value ? [[row.name, value]] : [];
+    }),
+  );
+}
+
 /**
  * Moves cursor `name` from the value it holds to `next(old)` in one statement, only if no other
  * process changed it in between; `next` answering null leaves it as it is. Resolves to the value
@@ -100,15 +120,24 @@ export async function claimSlot(
   slot: string,
   opts?: CursorDbOption,
 ): Promise<boolean> {
-  const claimed = await updateCursor(
-    name,
-    (old) => {
-      const current = typeof old?.slot === 'string' ? old.slot : null;
-      return current !== null && current >= slot ? null : { slot };
-    },
-    opts,
-  );
+  const claimed = await updateCursor(name, (old) => (slotDue(old, slot) ? { slot } : null), opts);
   return claimed !== null;
+}
+
+/** Whether the cursor that holds `old` is still before `slot`. */
+export const slotDue = (old: Json | null | undefined, slot: string): boolean =>
+  typeof old?.slot !== 'string' || old.slot < slot;
+
+/**
+ * Gives `slot` of cursor `name` back: whoever claimed it could not do the work, and another host may.
+ * Nothing happens when the cursor stands at another slot by now.
+ */
+export async function giveBackSlot(
+  name: string,
+  slot: string,
+  opts?: CursorDbOption,
+): Promise<void> {
+  await updateCursor(name, (old) => (old?.slot === slot ? { slot: '' } : null), opts);
 }
 
 /** The state of a page walk: `{"start": <pass start>, "after": <last id or null>, "done": bool}`. */
@@ -145,14 +174,16 @@ export interface ClaimPageOptions extends CursorDbOption {
   /** A pass starts when this many seconds have gone by since the start of the previous one. */
   everySeconds: number;
   pageSize: number;
+  /** Walk only the tenants of this tenant database. */
+  databaseId?: string;
   /** Seam: walk only these tenants. */
   tenantIds?: readonly string[];
 }
 
 /**
- * The next page of active tenant ids (ordered by id, read on `tenants_status_id_idx`), moving
- * cursor `name` past it in the same claim; null when the pass is finished and the next one is not
- * due. A pass starts when `everySeconds` have gone by since the start of the previous one; it ends
+ * The next page of active tenant ids (ordered by id, read on `tenants_status_id_idx`, those of one
+ * database on `tenants_database_idx`), moving cursor `name` past it in the same claim; null when the
+ * pass is finished and the next one is not due. A pass starts when `everySeconds` have gone by since the start of the previous one; it ends
  * when a claim finds no tenant after the cursor.
  */
 export async function claimPage(name: string, opts: ClaimPageOptions): Promise<string[] | null> {
@@ -166,7 +197,7 @@ export async function claimPage(name: string, opts: ClaimPageOptions): Promise<s
       const from = duePass(old, opts.now, opts.everySeconds);
       if (from === null) return null;
       // Read for each attempt; only the attempt whose write wins hands its page out.
-      page = await pageFor(db, from.after, size, only);
+      page = await pageFor(db, from.after, size, only, opts.databaseId ?? null);
       return page.length === 0
         ? { start: from.start, after: from.after, done: true }
         : { start: from.start, after: page[page.length - 1] ?? null, done: false };
@@ -182,13 +213,15 @@ async function pageFor(
   after: string | null,
   size: number,
   only: string[] | null,
+  databaseId: string | null,
 ): Promise<string[]> {
   const rows = await db.query<{ id: string }>(
     `select id::text as id from platform.tenants
       where status = 'active' and ($1::uuid is null or id > $1::uuid)
         and ($3::uuid[] is null or id = any($3::uuid[]))
+        ${databaseId === null ? '' : 'and database_id = $4'}
       order by status, id limit $2`,
-    [after, size, only],
+    databaseId === null ? [after, size, only] : [after, size, only, databaseId],
   );
   return rows.map((r) => r.id);
 }

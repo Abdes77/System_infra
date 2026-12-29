@@ -1,6 +1,7 @@
 // The health snapshot of every active tenant (track T11D, docs/design/part-11.md section 2.20,
 // autobuild/steps/T11D-contract.md section 4): `platform.tenant_health`, one row per tenant,
-// refreshed every 15 minutes by the fleet tick in pages of 100 tenants.
+// refreshed every 15 minutes by the fleet tick in pages of 100 tenants, a walk for each tenant database
+// by a host that reaches it (T12HS04c).
 //
 // For one page: one query on `platform.usage_daily` (7- and 30-day sums, the latest value of each
 // metric, the last day with `api_calls`) beside the tenants' creation day and database; the open
@@ -21,7 +22,7 @@ import { getPublished } from '@erp/config/server';
 import { authDb, getTenantDb, platformApi, type TenantDb, TenantReachOffError } from '@erp/db';
 import { dispatchConfigured, type Queue } from '@erp/db/queue';
 import { jobsQueueOf } from '../procedures/jobs.ts';
-import { claimPage } from './cursors.ts';
+import { claimPage, databaseCursor } from './cursors.ts';
 import { type HealthReason, type HealthState, healthOf } from './rules.ts';
 import {
   dayOf,
@@ -30,7 +31,7 @@ import {
   type FleetPartReport,
   STOPPED_FOR_BUDGET,
 } from './tick.ts';
-import type { LeftOut } from './unreached.ts';
+import { EVERY_REACHED, type LeftOut, passesDue, type ReachOf } from './unreached.ts';
 
 export const HEALTH_PAGE_SIZE = 100;
 export const HEALTH_EVERY_SECONDS = 900;
@@ -59,6 +60,10 @@ export interface TenantHealth {
 export interface HealthDeps {
   tenantDb?: (tenantId: string) => TenantDb;
   queueOf?: (databaseId: string) => Promise<Queue>;
+  /** The databases whose tenants are walked; default every one with an active tenant. */
+  databaseIds?: readonly string[];
+  /** Default `tenantReach`; with `databaseIds` and `tenantDb` every one is walked. */
+  reachOf?: ReachOf;
 }
 
 /** The facts of one tenant the platform query gives. */
@@ -363,41 +368,70 @@ export async function readTenantHealth(tenantId: string): Promise<TenantHealth |
   };
 }
 
+/** The databases with an active tenant (of `only`, when given): those there is a page of. */
+async function databasesWithTenants(only: readonly string[] | undefined): Promise<string[]> {
+  const rows = await authDb('admin').query<{ id: string }>(
+    `select d.id from platform.databases d
+      where exists (select from platform.tenants t
+                     where t.database_id = d.id and t.status = 'active'
+                       and ($1::uuid[] is null or t.id = any($1::uuid[])))
+      order by d.id`,
+    [only ? [...only] : null],
+  );
+  return rows.map((r) => r.id);
+}
+
 /**
- * The `health` part of the fleet tick: claims pages of active tenants (`<prefix>.health`, a pass
- * every `HEALTH_EVERY_SECONDS`) and refreshes them, one page per unit, until the pass is finished
- * or less than `FLEET_STOP_MARGIN_MS` is left.
+ * The `health` part of the fleet tick: for each tenant database that this process reaches, claims pages
+ * of its active tenants (`<prefix>.health:<id>`, a pass every `HEALTH_EVERY_SECONDS`) and refreshes
+ * them, one page per unit, until the passes are finished or less than `FLEET_STOP_MARGIN_MS` is left.
+ * The tenants of a database that is not reached keep their rows and the age of them.
  */
 export function healthPart(deps: HealthDeps = {}): FleetPart {
+  const reachOf = deps.reachOf ?? (deps.databaseIds && deps.tenantDb ? EVERY_REACHED : undefined);
   return {
     name: 'health',
     async run(ctx): Promise<FleetPartReport> {
       let units = 0;
       let refreshed = 0;
       let unreadable = 0;
-      for (;;) {
-        if (ctx.left() < FLEET_STOP_MARGIN_MS) {
-          return {
-            ran: units > 0,
-            units,
-            detail: { refreshed, unreadable, stopped: STOPPED_FOR_BUDGET },
-          };
+      const stopped = (): FleetPartReport => ({
+        ran: units > 0,
+        units,
+        detail: { refreshed, unreadable, stopped: STOPPED_FOR_BUDGET },
+      });
+      if (ctx.left() < FLEET_STOP_MARGIN_MS) return stopped();
+      const name = `${ctx.cursorPrefix}.health`;
+      const pass = { now: ctx.now, everySeconds: HEALTH_EVERY_SECONDS };
+      const due = await passesDue(
+        name,
+        deps.databaseIds ?? (await databasesWithTenants(ctx.tenantIds)),
+        { ...pass, reachOf, leftOut: ctx.leftOut },
+      );
+      for (const databaseId of due) {
+        let off = false;
+        // One that stops being reached: the rest of its pass is for whoever reaches it.
+        while (!off) {
+          if (ctx.left() < FLEET_STOP_MARGIN_MS) return stopped();
+          const page = await claimPage(databaseCursor(name, databaseId), {
+            ...pass,
+            pageSize: HEALTH_PAGE_SIZE,
+            databaseId,
+            ...(ctx.tenantIds ? { tenantIds: ctx.tenantIds } : {}),
+          });
+          if (page === null) break;
+          const done = await refreshHealthPage(page, {
+            now: ctx.now,
+            deps,
+            leftOut: (id) => {
+              off ||= id.toLowerCase() === databaseId.toLowerCase();
+              ctx.leftOut?.(id);
+            },
+          });
+          units++;
+          refreshed += done.refreshed;
+          unreadable += done.unreadable;
         }
-        const page = await claimPage(`${ctx.cursorPrefix}.health`, {
-          now: ctx.now,
-          everySeconds: HEALTH_EVERY_SECONDS,
-          pageSize: HEALTH_PAGE_SIZE,
-          ...(ctx.tenantIds ? { tenantIds: ctx.tenantIds } : {}),
-        });
-        if (page === null) break;
-        const done = await refreshHealthPage(page, {
-          now: ctx.now,
-          deps,
-          ...(ctx.leftOut ? { leftOut: ctx.leftOut } : {}),
-        });
-        units++;
-        refreshed += done.refreshed;
-        unreadable += done.unreadable;
       }
       return units > 0
         ? { ran: true, units, detail: { refreshed, unreadable } }

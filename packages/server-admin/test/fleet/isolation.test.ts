@@ -201,7 +201,7 @@ describe('runIsolationCheck', () => {
         parts: [isolationPart({ probe, databaseIds: IDS })],
       });
       expect(summary.parts.isolation).toMatchObject({ ran: false, units: 0 });
-      expect(await readCursor(`${p}.isolation`)).toBeNull();
+      for (const id of IDS) expect(await readCursor(`${p}.isolation:${id}`)).toBeNull();
       expect(calls).toEqual([]);
       await releaseLease(`${p}.isolation.running`, other);
     } finally {
@@ -223,14 +223,14 @@ describe('isolationPart', () => {
     const short = await tick(NOW, ISOLATION_MIN_LEFT_MS - 1);
     expect(short.parts.isolation).toEqual({ ran: false, units: 0, detail: { stopped: 'budget' } });
     expect(short.stoppedEarly).toBe(true);
-    expect(await readCursor(`${p}.isolation`)).toBeNull();
+    expect(await readCursor(`${p}.isolation:${DB.clean}`)).toBeNull();
     expect(calls).toHaveLength(0);
 
     // The next tick with time runs it; two at once run it once.
     const both = await Promise.all([tick(at(10), 20_000), tick(at(10), 20_000)]);
     expect(calls).toHaveLength(1);
     expect(both.map((s) => s.parts.isolation?.units).sort()).toEqual([0, 1]);
-    expect(await readCursor(`${p}.isolation`)).toEqual({ slot: '2026-12-17T10' });
+    expect(await readCursor(`${p}.isolation:${DB.clean}`)).toEqual({ slot: '2026-12-17T10' });
 
     // Later in the same hour: nothing; the next hour: once more.
     await tick(at(3000), 20_000);

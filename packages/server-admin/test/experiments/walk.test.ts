@@ -163,7 +163,9 @@ const run = (
   tenantIds: readonly string[],
   { now = NOW, left = () => PLENTY }: { now?: Date; left?: () => number } = {},
 ) => step.run({ now, left, tenantIds, cursorPrefix: prefix });
-const cursorOf = (name = 'walker') => readCursor(`${prefix}.experiments.${name}`);
+/** The position among the tenants that are gone, or among those of `databaseId`. */
+const cursorOf = (databaseId?: string) =>
+  readCursor(`${prefix}.experiments.walker${databaseId ? `:${databaseId}` : ''}`);
 const times = (visited: readonly string[]) => {
   const counts = new Map<string, number>();
   for (const id of visited) counts.set(id, (counts.get(id) ?? 0) + 1);
@@ -187,6 +189,7 @@ describe('who is visited', () => {
     });
     const [stray] = await gone(1);
     const wanted = new Map<string, boolean>([[stray as string, false]]);
+    const home = new Map<string, string>();
     for (const { id: database } of tenantDatabases()) {
       for (const planKey of [undefined, plan]) {
         for (const status of ['active', 'closed'] as const) {
@@ -199,11 +202,14 @@ describe('who is visited', () => {
             if (on !== undefined) await override(tenantId, { [FEATURE]: on });
             await plantIndexRow(tenantId, newId(), 'running');
             wanted.set(tenantId, status === 'active' && (on ?? planKey !== undefined));
+            home.set(tenantId, database);
           }
         }
       }
     }
-    const ids = [...wanted.keys()].sort();
+    // The order of the walk: who is gone, then database by database.
+    const place = (id: string) => `${home.get(id) ?? ''} ${id}`;
+    const ids = [...wanted.keys()].sort((x, y) => (place(x) < place(y) ? -1 : 1));
     const without = ids.filter((id) => !wanted.get(id));
     for (const id of ids) {
       const runtime = await platformApi('admin').tenant_runtime(id);
@@ -245,13 +251,13 @@ describe('who is visited', () => {
   });
 
   it('a feature that is lost after the page was read is seen by the next pass', async () => {
-    const [stray] = await gone(1);
-    const t = await newTenant();
+    const { tenantId: stray, databaseId } = await newTenant();
+    const t = await newTenant({ database: databaseId });
     await grantTenantFeature(t.tenantId, FEATURE);
-    await plantIndexRow(t.tenantId, newId(), 'running');
-    const ids = [stray as string, t.tenantId];
+    for (const id of [stray, t.tenantId]) await plantIndexRow(id, newId(), 'running');
+    const ids = [stray, t.tenantId];
     const { step, visited } = walker();
-    // The id of the stray one is older, so it is asked for first.
+    // Both on one page. The id of the one without the feature is older, so it is asked for first.
     seam.beforeAnswer = (id) =>
       id === stray ? override(t.tenantId, {}).then(() => {}) : Promise.resolve();
     await run(step, ids);
@@ -463,8 +469,9 @@ describe('the time of the tick', () => {
   it('a database that does not answer is waited for once in a pass of several ticks', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const ids: string[] = [];
+    const { databaseId } = await newTenant();
     for (let i = 0; i < 4; i += 1) {
-      const { tenantId } = await newTenant();
+      const { tenantId } = await newTenant({ database: databaseId });
       await plantIndexRow(tenantId, newId(), 'running');
       ids.push(tenantId);
     }
@@ -486,7 +493,7 @@ describe('the time of the tick', () => {
       await run(step, ids, { now: later(tick * TICK_EVERY), left: clock.left });
     }
     expect(visited).toEqual(ids.slice(0, 1));
-    expect(await cursorOf()).toMatchObject({ done: true });
+    expect(await cursorOf(databaseId)).toMatchObject({ done: true });
     // The next pass asks it again.
     answers = true;
     await run(step, ids, { now: later(DAY) });

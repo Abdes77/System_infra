@@ -4085,7 +4085,7 @@ What one tenant's deletion, export, audit archive and retention are built of (co
 
 **The operations.** `platform.tenant_operations` holds one row per deletion or export. States: `queued` (due from `not_before`), `running` (held by a lease of 60 s), `done`, `failed` (with `error_code`), `cancelled`. A runner keeps its position in `cursor` and its counts in `progress`; every write of a holder matches only its own lease, so a staff cancel or a lease taken over stops the holder at its next checkpoint. A slice that throws keeps its lease and is tried again after it ended, from the last checkpoint; after 5 attempts the operation ends `failed`. A runner's `cleanup` (partial files, uploads, branches) runs when an operation ends `failed` or `cancelled`, also when nobody saw it end. Only a `queued` operation, or a `running` export, can be cancelled. Runners and parts are explicit lists in `lifecycle/index.ts`.
 
-**The tick** (`runLifecycleTick`, `lifecycle/tick.ts`) never throws and starts no unit with less than 2 s left. In this order: it runs the cleanup one ended operation still owes; one slice of the due operation whose last checkpoint is oldest (a waiting automatic deletion that is paused, or whose tenant's key is off, is never due); each hourly part whose own hour slot it claims (`autoDeletions`, `exportExpiry`, `exportBranches`, `archiveRuns`, `retainedExpiry`); then the part of every tick, `archiveSlice`. An operation's slice leaves a quarter of the tick, at most 5 s, to the parts. It runs from the admin cron route (after the rollout tick, with what is left of the cron budget) and from the staff worker every 30 s with a 20 s budget (`LIFECYCLE_TICKS=off` keeps a process from running it). `runOperationInline` runs the slices of one operation inside a request: `tenants.delete` and `tenants.export` give it 8 s, so a small tenant is finished at once and the tick goes on with a larger one.
+**The tick** (`runLifecycleTick`, `lifecycle/tick.ts`) never throws and starts no unit with less than 2 s left. In this order: it runs the cleanup one ended operation still owes; one slice of the due operation whose last checkpoint is oldest (a waiting automatic deletion that is paused, or whose tenant's key is off, is never due); each hourly part whose own hour slot it claims (`autoDeletions`, `exportExpiry`, `exportBranches`, `archiveRuns`, `retainedExpiry`; one that lacks here what it needs says so through `ready` and takes no hour, and the two that open tenant databases have an hour per database, see "Claims per database" in the section of the fleet tick); then the part of every tick, `archiveSlice`. An operation's slice leaves a quarter of the tick, at most 5 s, to the parts. It runs from the admin cron route (after the rollout tick, with what is left of the cron budget) and from the staff worker every 30 s with a 20 s budget (`LIFECYCLE_TICKS=off` keeps a process from running it). `runOperationInline` runs the slices of one operation inside a request: `tenants.delete` and `tenants.export` give it 8 s, so a small tenant is finished at once and the tick goes on with a larger one.
 
 **Deletion phases and the certificate:** `check`, `retain`, `objects`, `purge`, `platform` (see the section at the end). The certificate, `platform.deletion_certificates`, holds the workspace's name and subdomain, `closed_at`, `deleted_at`, the rows purged per table, the number of files removed, the retained files (key, rows, bytes, SHA-256) and the Stripe ids. A subscription Stripe does not cancel ends the operation before anything is removed.
 
@@ -7765,6 +7765,18 @@ are `<prefix>.<part>` (default prefix `fleet`): `fleet.isolation`, `fleet.isolat
 lease), `fleet.rule.<code>`, `fleet.credits`, `fleet.revenue`, `fleet.health`, `fleet.sweep`. A part that leaves
 work because the budget ran short reports `detail.stopped = 'budget'`.
 
+**Claims per database** (T12HS04c). Hosts may reach different tenant databases (T12H), so work that opens
+them is claimed for each one, by a host that reaches it: the cursor of the work with `:<database id>` behind it
+(`databaseCursor`; `databasesDue`, `claimDatabases` and `passesDue` in `fleet/unreached.ts`). An id that is `off` here
+is not claimed, stays due and is named in `unreached` of the tick's summary. So are claimed: `isolation`, `health`, the
+rules marked with `databases` in `defineAlertRule` (`partitions_short`, `default_rows`, `staff_rights_held`,
+`staff_rights_held_late`, `signin_rule_unmet`), the walks of the experiments (`experiments/walk.ts`; the tenants that
+are gone have a walk of their own on the cursor without an id), and in the lifecycle tick `archiveRuns`, the
+making and announcing of `autoDeletions`, and `lifecycle.parts`. What reads and writes the platform only keeps its
+one claim and runs on any host. A database that stops being reached after its claim gets its hour back
+(`giveBackSlot`). The seam `reachOf` of each part says what is reached; a caller that names databases of its own with
+its own probe, status or tenant handle claims every one of them.
+
 **Health.** `healthPart` refreshes every 15 minutes (`HEALTH_EVERY_SECONDS`) in pages of 100
 tenants (`HEALTH_PAGE_SIZE`), 8 reads at once, as `refreshHealthPage`: only active tenants, only
 reads (usage days, the open job failures through `QueueFailures.openCounts`, the published
@@ -7786,7 +7798,8 @@ resolved_at is null do update` (the partial unique index decides between evaluat
 codes from a closed list, ids and dates only (`fitsParamKind`: `uuid`, `day`, `month`, `time`,
 `count`, `number`, `databaseId`, or a list of codes); anything else throws a `TypeError` and writes
 nothing, so an alert never holds tenant data or free text. The `rules` part (`rulesPart`)
-evaluates each rule of `FLEET_RULES` once per its interval, claiming the interval on a cursor.
+evaluates each rule of `FLEET_RULES` once per its interval, claiming the interval on a cursor. A rule with
+`databases` is claimed and evaluated for one database at a time, so only the alerts of that one are reconciled.
 
 **The rules** (`fleet/alert-rules.ts`): `tenant_bad` (warning, tenant, every 15 minutes: an
 active tenant's snapshot is `bad`; key `tenant_bad:<tenantId>`), `worker_down` (critical, database,
@@ -7813,9 +7826,10 @@ rule the client cannot meet; param `count`, no workspace named; key `signin_rule
 not the client's `SIGNIN_METHODS`, so `fleet/client-methods.ts` asks the client's public
 `GET /api/signin/options` on `app.<APP_DOMAIN>` (3 s; its `methods` hold the deployed first factors, its
 `authenticator` says `totp`; an answer that is not the platform address's own throws). The rule then reads the
-workspaces database by database as the admin role, 8 at once, for at most 4 s, and keeps its position in the job
-cursor `fleet.signin_rule_unmet`. What was found counts at once; without a find the rule throws until a look
-reached every workspace, so silence neither opens nor resolves the alert.
+workspaces of the database it is evaluated for, 8 at once, for at most 4 s, and keeps its position and the last
+look that ended in the job cursor `fleet.signin_rule_unmet:<database id>`. There is one alert: its count is the sum over
+the databases, and what was found counts at once. Without a find the rule throws unless every listed database has a look
+that ended within two hours and read every workspace, so neither silence nor a database that no host reaches resolves it.
 
 **The figures of the platform's tests in the tick** (track TAB2, `packages/server-admin/src/experiments/figures.ts`).
 Two steps of the part `experiments`: `due-units` measures the units that are due, one slice per test in turn, and
@@ -7859,14 +7873,18 @@ to each address of `ALERT_EMAILS` (comma-separated, each checked with `plausible
 alerts send nothing. The link is `/alerts?id=<id>` (`alertLink`), a screen that is deferred. Without
 `ALERT_EMAILS` the alerts are only shown in the app and `notified_at` stays null.
 
-**The hourly isolation check** (`fleet/isolation.ts`). `isolationPart` runs once per hour (cursor
-`fleet.isolation`): with at least `ISOLATION_MIN_LEFT_MS` (6 s) of the budget left, and before it
-claims the hour, it runs `runIsolationCheck`: the lease `<prefix>.isolation.running` (15 minutes;
-a second check throws `IsolationRunningError`), then `probeIsolation` of `@erp/db` as `erp_admin`
-over each database of `platform.databases` (one call per database, so a failing database gets its
-own `error` code while the others are checked), one `platform.isolation_checks` row, and
-`isolation_defect` evaluated at once for those databases. The probe only reads and sets no role
-setting or tenant on a pooled connection. `isolation.run` runs the same check on request.
+**The hourly isolation check** (`fleet/isolation.ts`). `isolationPart` checks each database of
+`platform.databases` once per hour (cursor `fleet.isolation:<database id>`): with at least
+`ISOLATION_MIN_LEFT_MS` (6 s) of the budget left it takes the lease `<prefix>.isolation.running` (15
+minutes; a second check throws `IsolationRunningError`), then claims the hour of each database that is due
+and reached, so none goes by unprobed. One run covers those: `probeIsolation` of `@erp/db` by the reach of
+each (one call per database, so a failing database gets its own `error` code while the others are checked),
+one `platform.isolation_checks` row, and `isolation_defect` evaluated at once for the databases of that row.
+A database that is not reached is not in the row, so its alert stays as it is. A row may therefore hold a part
+of the databases: `lastIsolationCheck` of `fleet.overview` is `ok` only when the newest entry of every listed
+database is clean and not older than two hours. The probe only reads and sets no role setting or tenant on a
+pooled connection. `isolation.run` runs the check on request over all of them, whatever the hour, and its answer
+names those that are not reached.
 
 **The daily calls.** `creditsPart` calls `runMonthlyCredits` once a day (UTC day), carrying its
 `resume` across ticks until it answers `done`, with a lease inside the `fleet.credits` cursor so two
@@ -8604,10 +8622,12 @@ runs that DDL.
   the log tables) turns the status into the warnings `horizon_short`, `overflow` and `drops_late`;
   `datedPartsDatabaseIds()` lists the databases the process has a connection for (the environment's
   and the registry's; `{ registry: false }`: the environment's alone).
-- **The admin cron route** (`packages/server-admin/src/lifecycle/parts-tick.ts`, after the drain) looks
-  at each database of `platform.databases` once per UTC hour (job cursor `lifecycle.parts:<database
-  id>`), logs `lifecycle.parts` and reports each warning once per database and hour through
-  `throttledReport`. A database without an admin connection is skipped until the next hour. When the
+- **The admin cron route** (`packages/server-admin/src/lifecycle/parts-tick.ts`, after the drain) and the
+  staff worker (`runLifecycleWorkerTick`, after each lifecycle tick, off with `LIFECYCLE_TICKS=off`) look
+  at each database of `platform.databases` once per UTC hour between them (job cursor `lifecycle.parts:<database
+  id>`, claimed in one statement), log `lifecycle.parts` and report each warning once per database and hour through
+  `throttledReport`. A database that is not in service is skipped until the next hour; one that this process does not
+  reach is skipped with its hour still due, for a host that does. When the
   registry cannot be read, that is reported and only the databases of the environment are looked at;
   any other is logged as skipped with that reason and its cursor is not set, so the next call looks at
   it again. It creates and drops nothing. What the warnings mean and what to do:

@@ -5,9 +5,10 @@
 // runs the fleet tick every 30 seconds (part 11, 2.9), in a second loop the rollout tick every
 // 30 seconds (part 11, 2.23) and in a third the playbook runner (part 37, M9; without an AI model
 // it says so and the worker goes on), all three unless FLEET_TICKS=off, and in a fourth loop the
-// lifecycle tick (part 11, 2.9: deletions, exports, hourly parts) every 30 seconds, unless
-// LIFECYCLE_TICKS=off. A fifth loop looks at every tenant database once a minute, whatever those two
-// say, and logs as which role this host reaches each and why (T12HS04b). Start it with
+// lifecycle tick (part 11, 2.9: deletions, exports, hourly parts) and after it the hourly look at the
+// dated parts (part 11, 4.1) every 30 seconds, unless LIFECYCLE_TICKS=off. A fifth loop looks at every
+// tenant database once a minute, whatever those two say, and logs as which role this host reaches each
+// and why (T12HS04b). Start it with
 // `node --import tsx`. It refuses to start, with one line on stderr and exit code 1, under a
 // database role that could see across tenants or without the queue's connection URL.
 import { assertSafeDbRole, setDbRole, setTransactionLimitMs, UnsafeDbRoleError } from '@erp/db';
@@ -19,7 +20,7 @@ import {
   ROLLOUT_WORKER_BUDGET_MS,
   ROLLOUT_WORKER_EVERY_MS,
   registerStaffJobs,
-  runLifecycleTick,
+  runLifecycleWorkerTick,
   runRolloutTick,
   startDatabaseLooks,
   startFleetTicks,
@@ -71,7 +72,7 @@ const lifecycleLoop =
   process.env.LIFECYCLE_TICKS?.trim().toLowerCase() === 'off'
     ? null
     : startFleetTicks({
-        tick: (options) => runLifecycleTick(options),
+        tick: (options) => runLifecycleWorkerTick(options),
         everyMs: LIFECYCLE_WORKER_EVERY_MS,
         budgetMs: LIFECYCLE_WORKER_BUDGET_MS,
       });

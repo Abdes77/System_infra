@@ -3,8 +3,9 @@
 // each database is reached by (T12H) and never drops anything. Of a database that this process does not
 // reach nothing is read and no run is claimed; the tick names it. Three parts:
 //
-//   archiveRuns     hourly (LIFECYCLE_HOURLY): for each id of `platform.databases` that is in
-//                   service, one `platform.archive_runs` row (`queued`) per month part of the
+//   archiveRuns     hourly (LIFECYCLE_HOURLY), on a claim per database: for each id of
+//                   `platform.databases` that is in service and reached from here, one
+//                   `platform.archive_runs` row (`queued`) per month part of the
 //                   audit log that ended more than ARCHIVE_AFTER_MONTHS ago.
 //   archiveSlice    every tick (LIFECYCLE_PER_TICK): one slice of one open run. It copies the
 //                   part's rows of every tenant of that database (any status, in id order) to
@@ -47,7 +48,7 @@ import {
   TenantReachOffError,
 } from '@erp/db';
 import { fleetErrorCode } from '../fleet/tick.ts';
-import { type ReachOf, unreachedOf } from '../fleet/unreached.ts';
+import { EVERY_REACHED, type ReachOf, unreachedOf } from '../fleet/unreached.ts';
 import {
   LifecycleError,
   type LifecyclePart,
@@ -146,24 +147,34 @@ export function archiveDue(upperAt: Date, now: Date): boolean {
   return due.getTime() < now.getTime();
 }
 
+/** The reach of a claim: databases of a caller's own `status` need not exist, and none is asked. */
+const reachOfSeams = (seams: ArchiveSeams): ReachOf | undefined =>
+  seams.reachOf ?? (seams.status ? EVERY_REACHED : undefined);
+
 /**
- * The hourly part `archiveRuns`. A database that cannot be read does not stop the others; its
- * error is thrown after them, so the tick reports it. The same goes for a registry that cannot be
+ * The hourly part `archiveRuns`: it claims each database right before it reads it. A database that
+ * cannot be read does not stop the others; its error is thrown after them, so the tick reports it. The same goes for a registry that cannot be
  * read: the databases of the environment are looked at, then its error is thrown.
  */
 export function createArchiveRuns(seams: ArchiveSeams = {}): LifecyclePartRun {
   const status = seams.status ?? ((id: string) => datedPartsStatus(id));
-  return async (ctx): Promise<LifecyclePartReport> => {
+  const run = async (ctx: LifecyclePartContext): Promise<LifecyclePartReport> => {
+    const { claims } = ctx;
     const reachable = await configuredOf(seams, ctx);
     const configured = new Set(reachable.ids);
+    const ids = (await (seams.databaseIds ?? platformDatabaseIds)()).filter((id) =>
+      configured.has(id.toLowerCase()),
+    );
     const db = authDb('admin');
     let created = 0;
+    let ran = !claims;
     const failures: unknown[] = 'failure' in reachable ? [reachable.failure] : [];
-    for (const databaseId of await (seams.databaseIds ?? platformDatabaseIds)()) {
-      if (!configured.has(databaseId.toLowerCase())) continue;
+    for (const databaseId of claims ? await claims.due(ids, reachOfSeams(seams)) : ids) {
       if (ctx.left() < RESERVE_MS) {
-        return { ran: true, units: created, detail: { stopped: 'budget' } };
+        return { ran, units: created, detail: { stopped: 'budget' } };
       }
+      if (claims && (await claims.take([databaseId])).length === 0) continue;
+      ran = true;
       try {
         for (const p of await status(databaseId)) {
           // The default part has no bounds and is never archived.
@@ -179,13 +190,17 @@ export function createArchiveRuns(seams: ArchiveSeams = {}): LifecyclePartRun {
           created += made.length;
         }
       } catch (error) {
-        if (error instanceof TenantReachOffError) ctx.leftOut?.(databaseId);
-        else failures.push(error);
+        if (error instanceof TenantReachOffError) {
+          ctx.leftOut?.(databaseId);
+          await claims?.giveBack(databaseId);
+        } else failures.push(error);
       }
     }
-    if (failures.length > 0) throw failures[0];
-    return { ran: true, units: created };
+    // A registry that cannot be read is told once an hour, with the look, or when there is none to make.
+    if (failures.length > 0 && (ran || ids.length === 0)) throw failures[0];
+    return { ran, units: created };
   };
+  return Object.assign(run, { ownClaims: true as const });
 }
 
 /** Where a run stands between two pages: plain JSON in `archive_runs.cursor`. */
@@ -326,8 +341,7 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
   const status = seams.status ?? ((id: string) => datedPartsStatus(id));
   const storeOf = seams.store ?? opsStore;
   const pageSize = seams.pageSize ?? ARCHIVE_PAGE_ROWS;
-  const offOf = async (ids: readonly string[]): Promise<string[]> =>
-    seams.status && !seams.reachOf ? [] : unreachedOf(ids, seams.reachOf);
+  const reachOf = reachOfSeams(seams);
   const rest = seams.rest ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
 
   return async (ctx): Promise<LifecyclePartReport> => {
@@ -347,7 +361,7 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
     if (!room()) return { ran: false, units: 0, detail: { stopped: 'budget' } };
 
     const due = await databasesDue(databaseIds, at());
-    const off = await offOf(due);
+    const off = await unreachedOf(due, reachOf);
     for (const databaseId of off) ctx.leftOut?.(databaseId);
     const reached = due.filter((id) => !off.includes(id));
     const run = reached.length > 0 ? await claimRun(reached, at()) : null;
@@ -539,11 +553,11 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
 /**
  * The hourly part `retainedExpiry`: every retained file (of a deletion or an archive) whose
  * `expires_at` is before `ctx.now` is removed from the ops store, then its row gets `removed_at`.
- * Without an ops store it does nothing.
+ * Without an ops store it does nothing, and the tick leaves its hour to a host that has one.
  */
 export function createRetainedExpiry(seams: Pick<ArchiveSeams, 'store'> = {}): LifecyclePartRun {
   const storeOf = seams.store ?? opsStore;
-  return async (ctx): Promise<LifecyclePartReport> => {
+  const run = async (ctx: LifecyclePartContext): Promise<LifecyclePartReport> => {
     const store = storeOf();
     if (!store) return { ran: false, units: 0, detail: { skipped: 'no_store' } };
     const db = authDb('admin');
@@ -587,6 +601,7 @@ export function createRetainedExpiry(seams: Pick<ArchiveSeams, 'store'> = {}): L
       if (due.length < EXPIRY_BATCH) return { ran: true, units: removed };
     }
   };
+  return Object.assign(run, { ready: () => (storeOf() ? null : 'no_store') });
 }
 
 /** The parts of the tick's lists (`index.ts`). */

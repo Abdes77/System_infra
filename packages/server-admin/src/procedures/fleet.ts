@@ -57,9 +57,20 @@ export const fleetOverview = impl.fleet.overview.handler(async () => {
       `select severity, count(*) as n from platform.alerts
         where resolved_at is null group by severity`,
     ),
-    db.query<{ checked_at: string | Date; ok: boolean }>(
-      `select checked_at, ok from platform.isolation_checks
-        order by checked_at desc, id desc limit 1`,
+    // A check may hold a part of the databases (T12HS04c), so `ok` is about the newest entry of each:
+    // within two hours, without a defect and without an error.
+    db.query<{ checked_at: string | Date | null; ok: boolean }>(
+      `select (select max(checked_at) from platform.isolation_checks) as checked_at,
+              not exists (
+                select from platform.databases d
+                 where not coalesce((
+                   select not (e.value ? 'error')
+                          and coalesce(jsonb_array_length(e.value->'defects'), 0) = 0
+                     from platform.isolation_checks c
+                    cross join lateral jsonb_array_elements(
+                      case when jsonb_typeof(c.databases) = 'array' then c.databases else '[]'::jsonb end) e
+                    where c.checked_at > now() - interval '2 hours' and e.value->>'id' = d.id
+                    order by c.checked_at desc, c.id desc limit 1), false)) as ok`,
     ),
   ]);
   const counts = { ok: 0, watch: 0, bad: 0, unknown: 0 };
@@ -80,11 +91,13 @@ export const fleetOverview = impl.fleet.overview.handler(async () => {
     }
   }
   const last = checks[0];
+  const checkedAt = last?.checked_at ?? null;
   return {
     states: counts,
     oldestRefresh: oldest === null ? null : new Date(oldest).toISOString(),
     openAlerts: open,
-    lastIsolationCheck: last ? { checkedAt: iso(last.checked_at), ok: last.ok } : null,
+    lastIsolationCheck:
+      checkedAt === null ? null : { checkedAt: iso(checkedAt), ok: last?.ok === true },
   };
 });
 

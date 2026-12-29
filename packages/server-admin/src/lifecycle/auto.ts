@@ -43,6 +43,10 @@
 // is made and nobody is told of a day that cannot be kept, and a paused one stays; 1 and 2 need no
 // store. The same holds, `skipped: 'no_mail'`, when no email can leave this process: nobody would be
 // told, though every send answered "sent". Both are reported (`skippedAloud`) while an account waits.
+// The claims (T12HS04c): 1 and 2, the two sentences said aloud and the count of those nobody can tell
+// read and write the platform only and have the part's one hour, on any host. 3 and 4 open the tenants'
+// databases, so each database has an hour of its own; one run covers those just claimed. A host whose
+// clock is wrong, or that lacks a store or a mail provider, claims no database.
 // The re-check of 3 is part of the insert, made after the tenant's row is locked (so a
 // `lifecycle.setRetention` in progress is waited for), and the open-operation index refuses a
 // second open deletion, so two runs at once make one operation.
@@ -52,6 +56,7 @@ import { reportableError, throttledReport } from '@erp/jobs';
 import { reportError } from '@erp/server';
 import { canSendEmail, scrubError } from '@erp/server/adapters';
 import { canBeToldSql } from '../auth/tenant-data.ts';
+import type { ReachOf } from '../fleet/unreached.ts';
 import { AUTOMATIC_REASON, NOTICE_LEAD_MS } from './delete.ts';
 import { type NoticeDeps, sendDeletionNotices } from './notice.ts';
 import {
@@ -123,21 +128,43 @@ export const dueSql = (now: string): string => `t.status = 'closed' and t.closed
 export interface AutoDeletionsDeps extends NoticeDeps {
   /** The ops store a deletion keeps its files in; default `opsStore()`. */
   store?: () => OpsStore | null;
+  /** As which role this process opens a tenant database; default `tenantReach`. */
+  reachOf?: ReachOf;
+}
+
+/** The databases with a closed tenant (of `tenants`, when given): only these can have a deletion due. */
+async function closedDatabases(
+  db: AuthDb,
+  tenants: string[] | null,
+  only: readonly string[] | undefined,
+): Promise<string[]> {
+  const rows = await db.query<{ id: string }>(
+    `select d.id from platform.databases d
+      where ($2::text[] is null or d.id = any($2::text[]))
+        and exists (select from platform.tenants t
+                     where t.database_id = d.id and t.status = 'closed'
+                       and ($1::uuid[] is null or t.id = any($1::uuid[])))
+      order by d.id`,
+    [tenants, only ? [...only] : null],
+  );
+  return rows.map((row) => row.id);
 }
 
 /**
  * Says aloud that this hour made and told nothing for want of a store or of a mail provider, when an
  * account with the key waits for it: one that is due without a deletion, or whose deletion was not
- * announced. No alert rule sees this. While the key is off everywhere it is silent.
+ * announced. No alert rule sees this. While the key is off everywhere it is silent, and about the
+ * databases that a host which has both looks after (`claims`).
  */
 async function skippedAloud(
   db: AuthDb,
   now: string,
   tenants: string[] | null,
   why: 'no_store' | 'no_mail',
+  claims: LifecyclePartContext['claims'],
 ): Promise<void> {
-  const [owed] = await db.query(
-    `select 1 as one
+  const owed = await db.query<{ id: string }>(
+    `select distinct t.database_id as id
        from platform.tenants t
        left join platform.tenant_retention r on r.tenant_id = t.id
       where ${dueSql('$1')} and ($2::uuid[] is null or t.id = any($2::uuid[]))
@@ -145,11 +172,12 @@ async function skippedAloud(
              or exists (select 1 from platform.tenant_operations o
                          where o.tenant_id = t.id and o.kind = 'delete' and o.state = 'queued'
                            and o.requested_by is null and o.reason = $3
-                           and o.notice_sent_at is null))
-      limit 1`,
+                           and o.notice_sent_at is null))`,
     [now, tenants, AUTOMATIC_REASON],
   );
-  if (!owed) return;
+  const ids = owed.map(({ id }) => id);
+  const cared = ids.length > 0 && claims ? await claims.takenLately(ids) : [];
+  if (ids.every((id) => cared.includes(id))) return;
   console.error(`lifecycle: auto_deletion.skipped ${why}`);
   reportAutoDeletion(new Error(`lifecycle: automatic deletions wait, ${why}`));
 }
@@ -163,78 +191,117 @@ function reportAutoDeletion(error: Error): void {
   );
 }
 
+/** 1: what is withdrawn or marked, whatever this process's clock says. */
+async function withdraw(
+  db: AuthDb,
+  tenants: string[] | null,
+): Promise<{ cancelled: number; paused: number }> {
+  // a waiting automatic deletion of a tenant no longer closed, or closed again since
+  const stale = await db.query(
+    `update platform.tenant_operations o
+        set state = 'cancelled', error_code = $2, finished_at = now()
+      where o.kind = 'delete' and o.state = 'queued'
+        and o.requested_by is null and o.reason = $3
+        and ($1::uuid[] is null or o.tenant_id = any($1::uuid[]))
+        and not exists (select 1 from platform.tenants t
+                         where t.id = o.tenant_id and t.status = 'closed'
+                           and t.closed_at <= o.created_at)
+    returning o.id`,
+    [tenants, NOT_CLOSED, AUTOMATIC_REASON],
+  );
+  // and the mark of one whose key is or was off
+  const paused = await db.query(
+    `update platform.tenant_operations o
+        set progress = o.progress || jsonb_build_object('paused', $2::text)
+      where not ${pausedDeletionSql('o')}
+        and ($1::uuid[] is null or o.tenant_id = any($1::uuid[]))
+        and ${keyLostSql('o')}
+    returning o.id`,
+    [tenants, SWITCHED_OFF],
+  );
+  return { cancelled: stale.length, paused: paused.length };
+}
+
 /** The hourly part with `deps` (tests); the tick's default is `autoDeletions`. */
 export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePartRun {
-  return async (ctx: LifecyclePartContext): Promise<LifecyclePartReport> => {
+  const run = async (ctx: LifecyclePartContext): Promise<LifecyclePartReport> => {
     const db: AuthDb = deps.db ?? authDb('admin');
     const now = ctx.now.toISOString();
     const tenants = ctx.tenantIds ? [...ctx.tenantIds] : null;
+    const { claims } = ctx;
+    // The part's one hour: 1, 2 and what is said and counted.
+    const platform = claims ? await claims.platform() : true;
+    const { cancelled, paused } = platform
+      ? await withdraw(db, tenants)
+      : { cancelled: 0, paused: 0 };
+    const withdrawn = { cancelled, ...(paused > 0 ? { paused } : {}) };
 
-    // 1. what is withdrawn, whatever this process's clock says: a waiting automatic deletion of a
-    // tenant no longer closed, or closed again since
-    const stale = await db.query(
-      `update platform.tenant_operations o
-          set state = 'cancelled', error_code = $2, finished_at = now()
-        where o.kind = 'delete' and o.state = 'queued'
-          and o.requested_by is null and o.reason = $3
-          and ($1::uuid[] is null or o.tenant_id = any($1::uuid[]))
-          and not exists (select 1 from platform.tenants t
-                           where t.id = o.tenant_id and t.status = 'closed'
-                             and t.closed_at <= o.created_at)
-      returning o.id`,
-      [tenants, NOT_CLOSED, AUTOMATIC_REASON],
-    );
-    // and the mark of one whose key is or was off
-    const paused = await db.query(
-      `update platform.tenant_operations o
-          set progress = o.progress || jsonb_build_object('paused', $2::text)
-        where not ${pausedDeletionSql('o')}
-          and ($1::uuid[] is null or o.tenant_id = any($1::uuid[]))
-          and ${keyLostSql('o')}
-      returning o.id`,
-      [tenants, SWITCHED_OFF],
-    );
-    const withdrawn = {
-      cancelled: stale.length,
-      ...(paused.length > 0 ? { paused: paused.length } : {}),
-    };
+    // Without an ops store no deletion can keep the audit rows (`delete.ts` ends `no_store`): none is
+    // made and no notice names a day. Nor when nobody can be told: the stand-in for a mail provider
+    // answers "sent" too.
+    const lacks = !(deps.store ?? opsStore)() ? 'no_store' : canSendEmail() ? null : 'no_mail';
+    const due =
+      claims && lacks === null
+        ? await claims.due(await closedDatabases(db, tenants, ctx.databaseIds), deps.reachOf)
+        : [];
+    if (!platform && due.length === 0) {
+      return { ran: false, units: 0, ...(lacks ? { detail: { skipped: lacks } } : {}) };
+    }
 
     // A time that is not a number is apart too.
     const databaseNow = await (ctx.databaseNow ?? (() => readDatabaseNow(db)))();
     if (!(Math.abs(ctx.now.getTime() - databaseNow.getTime()) <= CLOCK_SKEW_MAX_MS)) {
+      if (!platform) return { ran: false, units: 0, detail: { skipped: 'clock' } };
       console.error('lifecycle: autoDeletions skipped, this clock and the database are apart');
       return { ran: true, units: 0, detail: { closedAtSet: 0, ...withdrawn, skipped: 'clock' } };
     }
 
     // 2. a closed tenant without `closed_at` counts from now
-    const dated = await db.query(
-      `update platform.tenants set closed_at = $1::timestamptz
-        where status = 'closed' and closed_at is null
-          and ($2::uuid[] is null or id = any($2::uuid[]))
-      returning id`,
-      [now, tenants],
-    );
+    const dated = platform
+      ? await db.query(
+          `update platform.tenants set closed_at = $1::timestamptz
+            where status = 'closed' and closed_at is null
+              and ($2::uuid[] is null or id = any($2::uuid[]))
+          returning id`,
+          [now, tenants],
+        )
+      : [];
+    // Those nobody can be told about: counted, never made.
+    const [untold] = platform
+      ? await db.query<{ n: number }>(
+          `select count(*)::int as n
+             from platform.tenants t
+             left join platform.tenant_retention r on r.tenant_id = t.id
+            where ${dueSql('$1')} and not ${canBeToldSql('t.id')} and not ${blockedSql('$1')}
+              and ($2::uuid[] is null or t.id = any($2::uuid[]))`,
+          [now, tenants],
+        )
+      : [];
+    const nobody = untold?.n ?? 0;
 
-    // Without an ops store no deletion can keep the audit rows (`delete.ts` ends `no_store`): none
-    // is made and no notice names a day.
-    if (!(deps.store ?? opsStore)()) {
-      await skippedAloud(db, now, tenants, 'no_store');
+    if (lacks !== null) {
+      await skippedAloud(db, now, tenants, lacks, claims);
       return {
         ran: true,
         units: 0,
-        detail: { closedAtSet: dated.length, ...withdrawn, skipped: 'no_store' },
+        detail: {
+          closedAtSet: dated.length,
+          ...withdrawn,
+          ...(nobody > 0 ? { noBillingUser: nobody } : {}),
+          skipped: lacks,
+        },
       };
     }
 
-    // Nor when nobody can be told: the stand-in for a mail provider answers "sent" too.
-    if (!canSendEmail()) {
-      await skippedAloud(db, now, tenants, 'no_mail');
-      return {
-        ran: true,
-        units: 0,
-        detail: { closedAtSet: dated.length, ...withdrawn, skipped: 'no_mail' },
-      };
-    }
+    // The databases of 3 and 4; null: all.
+    const databaseIds = claims ? await claims.take(due) : (ctx.databaseIds ?? null);
+    if (!platform && databaseIds?.length === 0) return { ran: false, units: 0 };
+    /** Those that stopped being reached since the question. */
+    const lost = new Set<string>();
+    const leftOut = (databaseId: string): void => {
+      lost.add(databaseId);
+      ctx.leftOut?.(databaseId);
+    };
 
     // 3. the deletions now due. The databases take turns, so that one that is away and has many tenants
     // due never fills the batch.
@@ -244,19 +311,11 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
          left join platform.tenant_retention r on r.tenant_id = t.id
         where ${dueSql('$1')} and ${canBeToldSql('t.id')} and not ${blockedSql('$1')}
           and ($2::uuid[] is null or t.id = any($2::uuid[]))
+          and ($3::text[] is null or t.database_id = any($3::text[]))
         order by row_number() over (partition by t.database_id order by t.closed_at, t.id),
                  t.closed_at, t.id
         limit ${CREATE_BATCH}`,
-      [now, tenants],
-    );
-    // Those nobody can be told about: counted, never made.
-    const [untold] = await db.query<{ n: number }>(
-      `select count(*)::int as n
-         from platform.tenants t
-         left join platform.tenant_retention r on r.tenant_id = t.id
-        where ${dueSql('$1')} and not ${canBeToldSql('t.id')} and not ${blockedSql('$1')}
-          and ($2::uuid[] is null or t.id = any($2::uuid[]))`,
-      [now, tenants],
+      [now, tenants, databaseIds ? [...databaseIds] : null],
     );
     let created = 0;
     let withheld = 0;
@@ -264,7 +323,7 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
     let createFailed = 0;
     let databaseSkipped = 0;
     let stopped = false;
-    const asks = postedAsks(ctx.leftOut);
+    const asks = postedAsks(leftOut);
     const reserve = Math.max(CREATE_RESERVE_MS, Math.min(NOTICE_RESERVE_MS, ctx.left() / 2));
     for (const candidate of candidates) {
       if (ctx.left() < reserve) {
@@ -340,14 +399,19 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
     }
 
     // 4. the notices
-    const notices = await sendDeletionNotices(ctx, deps, asks);
+    const notices = await sendDeletionNotices(
+      { ...ctx, ...(databaseIds ? { databaseIds } : {}), leftOut },
+      deps,
+      asks,
+    );
+    for (const databaseId of lost) await claims?.giveBack(databaseId);
     return {
       ran: true,
       units: created + notices.sent,
       detail: {
         closedAtSet: dated.length,
-        cancelled: stale.length,
-        paused: paused.length,
+        cancelled,
+        paused,
         replaced,
         created,
         ...(withheld + notices.withheld > 0 ? { withheld: withheld + notices.withheld } : {}),
@@ -355,11 +419,12 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
         ...(databaseSkipped > 0 ? { databaseSkipped } : {}),
         noticesSent: notices.sent,
         noticesFailed: notices.failed,
-        noBillingUser: (untold?.n ?? 0) + notices.noBillingUser,
+        noBillingUser: nobody + notices.noBillingUser,
         ...(stopped || notices.stopped ? { stopped: 'budget' } : {}),
       },
     };
   };
+  return Object.assign(run, { ownClaims: true as const });
 }
 
 /** The hourly part of `LIFECYCLE_HOURLY`. */

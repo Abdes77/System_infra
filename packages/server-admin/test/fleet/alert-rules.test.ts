@@ -13,6 +13,7 @@ import {
   purgeTenant,
   type ScratchQueue,
   scratchQueue,
+  tenantDatabases,
   withConn,
 } from '@erp/db/testing';
 import { readFakeInboxSince } from '@erp/server/adapters';
@@ -482,7 +483,9 @@ describe('rulesPart', () => {
       parts: [part],
     });
     expect(summary.errors).toEqual([]);
-    expect(summary.parts.rules).toMatchObject({ ran: true, units: 14 });
+    // One of them looks at each tenant database on a claim of its own (`signin_rule_unmet`).
+    const units = 13 + tenantDatabases().length;
+    expect(summary.parts.rules).toMatchObject({ ran: true, units });
     const rows = await withConn('admin', 'platform', (c) =>
       c.query<{ key: string; severity: string }>(
         `select key, severity from platform.alerts

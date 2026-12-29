@@ -74,6 +74,13 @@ export interface AlertRule {
    * The rule is evaluated with `databaseIds` set to them, and reconciles only their alerts.
    */
   speaksFor?(ctx: AlertRuleContext): readonly string[] | Promise<readonly string[]>;
+  /**
+   * Marks a rule that needs a tenant database to say something: the ids it is about. The `rules` part
+   * then claims it per database, only those this process reaches, and evaluates it for one at a time
+   * (`databaseIds`). A `platform` rule has one alert still: `databaseIds` is where it looks now, and
+   * what it answers is about all of them.
+   */
+  databases?(ctx: AlertRuleContext): readonly string[] | Promise<readonly string[]>;
   evaluate(ctx: AlertRuleContext): Promise<AlertCondition[]>;
 }
 
@@ -240,6 +247,9 @@ export function defineAlertRule(def: AlertRule): AlertRule {
   if (def.speaksFor !== undefined && def.subjectKind !== 'database') {
     throw new TypeError(`alerts: rule ${def.code} speaks for databases but is not about them`);
   }
+  if (def.databases !== undefined && !['database', 'platform'].includes(def.subjectKind)) {
+    throw new TypeError(`alerts: rule ${def.code} looks at databases but is not about them`);
+  }
   const params: Record<string, AlertParamKind> = {};
   const names = Object.keys(def.params ?? {});
   if (names.length > MAX_PARAMS)
@@ -258,6 +268,7 @@ export function defineAlertRule(def: AlertRule): AlertRule {
     everySeconds: def.everySeconds,
     params: Object.freeze(params),
     ...(def.speaksFor ? { speaksFor: def.speaksFor } : {}),
+    ...(def.databases ? { databases: def.databases } : {}),
     evaluate: def.evaluate,
   });
 }

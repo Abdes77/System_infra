@@ -8,7 +8,9 @@
 // The first two go by the state a database names itself, and only state B closes them. The third goes
 // by the rows of `platform.staff_reach_use`, not by what this host reaches, so two hosts of which one
 // has no address do not open and close it in turn. Each speaks only for the databases this process
-// has looked at (`speaksFor`): whoever could not read a state opens and closes nothing by it.
+// has looked at (`speaksFor`): whoever could not read a state opens and closes nothing by it. The first
+// two have a claim per database, of a host that reaches it (T12HS04c), so that one which cannot tell
+// never takes the minute from one that can.
 //
 // The evidence is what hosts say of themselves, and a host on an older build says nothing: no text
 // claims that nobody uses `erp_admin`.
@@ -121,6 +123,7 @@ export const STAFF_RIGHTS_HELD_RULE: AlertRule = defineAlertRule({
   everySeconds: 60,
   params: { databaseId: 'databaseId', role: Object.values(ROLE_NAMES), reason: REACH_REASONS },
   speaksFor: stateRead,
+  databases: stateRead,
   async evaluate(ctx) {
     return inStateA(ctx).map((look) => ({
       key: `${HELD}:${look.databaseId}`,
@@ -141,6 +144,7 @@ export const STAFF_RIGHTS_HELD_LATE_RULE: AlertRule = defineAlertRule({
   everySeconds: 60,
   params: { databaseId: 'databaseId', since: 'time' },
   speaksFor: stateRead,
+  databases: stateRead,
   async evaluate(ctx) {
     const looks = inStateA(ctx);
     if (looks.length === 0) return [];

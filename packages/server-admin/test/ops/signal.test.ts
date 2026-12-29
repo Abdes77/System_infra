@@ -343,16 +343,16 @@ describe('the staff API', () => {
         `insert into platform.databases (id, region, kind, host, state)
          select 'hangs', region, 'shared', 'local', 'active' from platform.databases where id = 'b'`,
       );
-      // Five looks of this hour are done. They open every database once an hour and wait for one that
-      // hangs as long as the driver does, so the tick that takes their turn has no time left for more:
-      // so it was before the look at the reach, which is asked about here (T12HS04c has their claims).
+      // Five looks of this hour at the one that hangs are done, each on its own claim (T12HS04c), which the
+      // others do not have. They wait as long as the driver does, 30 s, and a call has 12 s for the fleet:
+      // the call that takes one of these claims has no time left for more, and the next goes on.
       const later = new Date(Date.now() + 60 * MINUTE).toISOString();
       for (const [name, cursor] of [
         ['lifecycle.parts:hangs', later.slice(0, 13)],
-        ['fleet.isolation', JSON.stringify({ slot: later.slice(0, 13) })],
-        ['fleet.rule.partitions_short', JSON.stringify({ slot: later })],
-        ['fleet.rule.default_rows', JSON.stringify({ slot: later })],
-        ['lifecycle.hourly.archiveRuns', JSON.stringify({ slot: later.slice(0, 13) })],
+        ['fleet.isolation:hangs', JSON.stringify({ slot: later.slice(0, 13) })],
+        ['fleet.rule.partitions_short:hangs', JSON.stringify({ slot: later })],
+        ['fleet.rule.default_rows:hangs', JSON.stringify({ slot: later })],
+        ['lifecycle.hourly.archiveRuns:hangs', JSON.stringify({ slot: later.slice(0, 13) })],
       ]) {
         await t.sql('insert into platform.job_cursors (name, cursor) values ($1, $2)', [
           name,
