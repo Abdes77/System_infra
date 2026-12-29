@@ -2,14 +2,14 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T02:54:13Z",
-  "runner": "016RdqYhXR8TouPNe3pRWQwa",
+  "runner": "016VpDmkZGRnev3nM9EGQeC9",
   "lean": true,
   "current": {
     "id": "T15IS09",
     "phase": "review",
     "attempt": 3,
     "base": "60fe34cb4c8e49d51b845fcb33493def8eed5796",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-25T22:14:07Z",
     "idle": 0,
     "review_try": 1,
@@ -233,9 +233,9 @@
     "T15IS19",
     "T15IS20"
   ],
-  "watchdog": "trig_0173cACmc5466Az86NYE9xcH",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T02:54:16Z",
-  "taken_over_at": "2026-12-25T14:47:02Z",
+  "taken_over_at": "2026-12-29T12:17:44Z",
   "last_failure": {
     "id": "T15IS09",
     "phase": "build",
