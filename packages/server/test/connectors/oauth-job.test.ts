@@ -550,6 +550,19 @@ describe('a refused refresh', () => {
     });
   });
 
+  it('leaves out connections marked more than 60 days ago: they take no place of the 20', async () => {
+    for (let n = 0; n < 21; n += 1) await connect(await connectionOf(), 40 * MINUTE);
+    await asMigrator(
+      `update tenant.integration_oauth
+          set refresh_failed_code = 'oauth_refresh_refused', refresh_refused_code = 'http_403',
+              refresh_retry_at = now(), refresh_failed_at = now() - interval '61 days'`,
+    );
+    await connect(await connectionOf(), 40 * MINUTE);
+    // `again` would say that due rows were left behind.
+    expect((await run()).map((r) => r.outcome)).toEqual(['done']);
+    expect(tokenRequests()).toHaveLength(1);
+  });
+
   it('asks again for a row an earlier version marked for a fault of ours', async () => {
     const id = await connectionOf();
     await connect(id, 40 * MINUTE);

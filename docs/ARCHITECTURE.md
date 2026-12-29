@@ -7589,6 +7589,7 @@ A connector with an `oauth` member (`ConnectorDef.oauth`, `packages/server/src/c
 - `tenant.integration_oauth` (migration 3740): one row per connection (tenant id first, `tenant_fn.protect`), no token.
 - `platform.oauth_states` (migration 3741): the state hash, tenant, user, connection and the sealed verifier. Reached only through the definer functions `platform_api.oauth_state_put`, `oauth_state_peek` and `oauth_state_take`, granted by name to `erp_client` and `erp_admin`. Deleting a tenant removes its rows.
 - What `platform.oauth_states` holds, exactly: the state hash (never the state), tenant id, connection id and one sealed box (`code_verifier_box`) with the verifier, the starter's user id and the start host; the user is not a column of its own. A row lives 10 minutes; a tenant holds at most 20 live rows (`OAUTH_STATE_LIMIT`). `erp_client` holds no privilege on the table itself; `erp_admin` also has the table verbs, which the tenant deletion uses.
+- (track TIMPVH) Since TIMPVH `code_verifier_box` holds two sealed boxes: that one, and beside it the member `connection`, sealed for `oauth_state:<hash>:connection`, with the connection's id, its connector and, for account hosts, `apiHost` and `oauthHost`. No column and no migration was added.
 
 ### The lease
 
@@ -13942,9 +13943,7 @@ A notice is `{ code, object?, column?, count }`, never a cell's text; the senten
   and under a name that is not in the table above the answer is `bad_answer`, never a silent end.
 - The version `2026-10` leaves "current" on 15 January 2027. From `2027-04` the API takes OAuth 2.1 tokens only, and
   no page says whether a pasted token still works then.
-- Before the key is granted to anyone: a token sent back in JSON `\u` escapes reaches a page until the `call.ts` of
-  TIMPVG is in `main`, and a workflow step can call the `import_*` operations until `ConnectorOperation.sources`
-  (TIMPVH) is in `main` and these operations name it.
+- A token sent back in JSON `\u` escapes is cleaned from what is read (test A5 of `harden.test.ts`). No workflow step can call the `import_*` operations (`ConnectorOperation.sources`, TIMPVH).
 - For TIMPVW: nothing is to be deleted because a lookup or read says `not_found` alone (a plain HTTP 404 from anything
   in front of the vendor gives that too). A list of boards may end `cursor_expired` again on a new start, when the
   vendor gives fewer a page than asked and then answers `too_large`.
@@ -14484,10 +14483,9 @@ for a sign-in.
 - Nothing paces all workspaces together (Airtable's terms call more than 15 calls a second excessive).
 
 **For TIMPVH:** `readError` of every Airtable operation gives `{ error: <SourceErrorCode> }` (Q40.227), and the runner
-reads it. Every `import_*` operation needs `sources: ['import']`, which
-closes the known gaps of the direct call (H15: a workflow step can read a page with a colleague's sign-in, or with a
-pasted token although `intake.airtable` is off). Whether `connections.create` and `connections.test` should take a
-pasted token without `intake.airtable` has to be decided there.
+reads it. Every `import_*` operation lists `sources: ['import']`, so no workflow step can call one (H15), whatever
+features are on. `connections.create` and `connections.test` still take a pasted token without `intake.airtable`: like
+every connector they ask for its own feature only, and nothing but `current_user`, which gives no rows, can be called on the connection then.
 
 Proof: `packages/server/test/intake/sources/airtable*.test.ts`, the kit, and `live intake-airtable`, which has not
 been run with a token (`docs/HUMAN_TODO.md`, 12.TIMPVA-1 and 12.TIMPVA-3).
@@ -14564,7 +14562,7 @@ the product behind a quote line are not read and not counted.
 - Two cursors in turn, or new ones for ever, end only at the runner's limits (`fields` and `users` end at 200 and
   1,000 pages of their own). More than 6,000 parents in a row without a line or note, at size 1, are `bad_answer`.
 - A refresh whose answer is lost after a rotation needs a new sign-in. A removed connection leaves the grant at
-  Jobber. A workflow step can call the operations until TIMPVH.
+  Jobber.
 - `fields` answered at once with an empty 204 or 304 gives the standard fields only, without a notice of its own. A
   number field whose id ends in `_length` or `_width` gets no column, and its value can fall into that of another
   number field of the same name and unit.
@@ -14840,3 +14838,115 @@ The three are coded and not blocks: the shared page is no page of the configurat
 **The assistant** (`assistant/rules/screens.ts`): `share` and `sharedRevoke` are `always` (asked every time), `sharedList` is `read`, `sharedGet` is `never` (it notes that the person opened the link). The card of `share` (`assistant/screen-rows.ts`) shows the addresses and the screen as it will be stored, not its title.
 
 **Tests.** `packages/server/test/share/` (among them `generated.test.ts`, `crash.test.ts`, `kill.slow.test.ts`, `time.test.ts`), `apps/client/test/shared-screen.test.tsx`, `shared-sign-in.test.tsx`, `shared-list.test.tsx`, and the browser test `e2e/a11y/shared-screens.spec.ts` (one test, about 20 s). KPI lines: `TAS5 KPI viewers:`, `TAS5 KPI time:` and `TAS5 KAS15:`.
+
+## Hosts and clients that belong to a customer (track TIMPVH)
+
+How to write such a connector: `docs/HOWTO.md`, "Add a connector whose host belongs to the customer". The code is
+in `packages/server/src/connectors/` (`account.ts`, `registry.ts`, `call.ts`, `store.ts`, `oauth/`). No
+migration. No connector of `main` uses these members yet.
+
+### From a setting to a policy
+
+A tenant types or picks one setting. `accountHosts(def, settings)` (`registry.ts`) is the only way from it to a
+host: it gives `{ api, oauth }` or throws `invalid_setting` at `settings.<setting>`. The host is the listed one, or
+the name plus the fixed ending, and is checked as a full name by `isExactHost` whatever the connector's pattern
+said. `hostOf` gives `api`, stored in the row's `host` column; `policyFor` gives that host alone on port 443. An
+OAuth URL has `{oauth}` filled by `oauth/flow.ts` from the same settings, and the policy of that call names
+`accountHosts().oauth`, never a host read back from the filled URL; a filled URL on another host makes no request.
+The secret box is sealed for the connection's id, connector, host and settings (`boxOwner`).
+
+### Where the host is checked
+
+- **Create and update:** `hostIssues` (`store.ts`) puts both hosts to the gate's URL check and refuses a host of
+  the platform, at the setting.
+- **Call:** the settings must still give the row's `host`, before any token refresh.
+- **Start of a sign-in:** `signInTarget` (`oauth/store.ts`) gives connector, `apiHost` and `oauthHost`; they and
+  the connection's id are sealed in the state's second box.
+- **Finish:** the row as it is then must give the same values, before any token call (`targetFits`).
+- **Storing:** `storeTokens` compares under the row lock the connector, the flow, the lease and the `api` host the
+  request was built from, in that order, before it opens the box.
+- **Refresh:** `signInTarget` before the lease and again on the row read under it; a refusal is marked, or pauses
+  the connection, only while the row still names the connector and host that refused (`checkRefused`, asked under
+  the row lock by `markRefreshFailed`, `pauseRefresh` and, for the wait after a vendor that was away,
+  `releaseRefreshLease`).
+- **A read sent once more after a `401`** (`changedToken`): all checks of the call run again on the row as it is
+  then, and the row must have the same connector, `host` column, settings and `connectionPin` as the first try's.
+- **Revoke:** `openTokens` opens a box only on the host the settings give.
+
+### What drops a token
+
+An update that moves the connection (its host, or `auth` or `authHeader`) drops the tokens and the
+`integration_oauth` row, and every secret a person typed must be given again or cleared. Giving or clearing
+`clientId` or `clientSecret` of a connection with its own client does the same to the tokens and the row, also for
+the same value; this ends a running lease and the 15 minutes after a refusal. Removing the connection deletes
+both. Another update (name, status, a setting that moves no host) keeps them. A move asks no vendor to revoke.
+
+### Who sees which value
+
+| Value | The connector's code | The gate's secrets | Cleaned from what comes back |
+| --- | --- | --- | --- |
+| A secret a person types (`token` and the like) | yes | yes | yes, when the request used it or `cleanSecrets` names it |
+| The access token | `deriveSecrets`, `cleanSecrets` | `oauthAccessToken` | yes |
+| The refresh token | no | no (in the body of the token and revoke requests) | yes, second pass |
+| `clientId`, `clientSecret` of the connection | no | only as `oauthClientBasic` of a token or revoke request | yes, second pass, the secret also as a form and as the Basic header write it |
+| The secret of the platform's client | no | only as `oauthClientBasic` of a token or revoke request | yes, second pass (no connector has it beside a secret a person types) |
+| A value of `platformSecrets` | no | yes, by its name in an API call | yes, first pass, alone |
+
+With `platformSecrets` the code and the gate get nothing of the box but the access token.
+
+**Why a tenant's text and a platform value are never in one map of the gate.** The gate takes all values of its
+one map out of an answer or a redirect record in one pass. A typed text that overlaps a platform value by one
+character would cut it, or widen the stretch that is replaced, and either tells the tenant that the guess was
+right; no cleaning afterwards mends that, and refusing such a text tells the same. So a connector with platform
+values declares no typed secret but its own client, which the gate never gets in an API call. **Why the platform's
+values have a pass of their own, first** (`platformCleaner`): for the same reason in our own cleaning. They are
+looked for character by character in the forms an echo can have, before anything a tenant typed is looked for, and
+a token answer loses their scopes first with a step count of its own (`cleanTokenAnswer`).
+
+### A row that no longer fits
+
+A row changed by something other than the store (or a connector whose list changed) names a host its settings do
+not give.
+
+| Where | Answer |
+| --- | --- |
+| `callConnector`, `connections.test` | `secrets_unavailable`; no refresh, no request, no call record |
+| A due token refresh, also by the job | `secrets_unavailable`; no lease, no write, no request; it takes none of the job's 20 places |
+| Changed by hand while the vendor answers a refresh | `secrets_unavailable`, the lease given back, nothing stored or marked |
+| Moved by `connections.update` while the vendor answers | `oauth_refresh_busy`, nothing stored |
+| Start of a sign-in | `VALIDATION` `secrets_unavailable` at `connectionId` |
+| Finish, and the storing of its token | `oauth_state_invalid`, nothing stored |
+| Revoke on removal | the audit row says `secrets_unavailable` (`none` without a box); the removal goes on |
+| Settings that name no host, at create or update | `invalid_setting` at `settings.<setting>` |
+| An import that meets `secrets_unavailable` | the source code `signed_out` |
+
+A row without a secret box whose settings and host were both changed to another account that fits cannot be told
+from one the tenant made; it reaches that host of the constants with no secret of a connection. A connector with
+`platformSecrets` still sends its own value there, as it does to every host of its list.
+
+### Whose client the vendor refused
+
+What a token endpoint answers to the platform's client may be a fault of ours, so such a refusal pauses the
+connection and tells staff (`docs/RUNBOOK.md`, `oauth_client_refused`), also on account hosts. With
+`client: 'connection'` the client is the customer's, and so is the refusal: any answer that does not pass by itself
+marks the connection at once with its code (`oauth_invalid_client`, `http_401`, `http_403` and the like),
+administrators are told once, and the next try is 15 minutes later or as soon as the client is given anew. Neither
+staff's alert nor the outcomes noted per connector hear of it, a success neither, nor a customer's vendor that is
+away for hours (the wait between two tries grows as for every connection). The vendors' own words for a dead
+token (`ALSO_DEAD`, `oauth/refresh.ts`) go by the host the request went to, not by the URL of the definition, which
+says only `{oauth}` here.
+
+### The second try of a read
+
+A read that got a `401` while another caller stored a new token goes out once more (`callConnector`). Its answer is
+cleaned in the same two passes: the platform's values first and alone, then the caller's values, the client, and the
+access and refresh tokens of both tries. There is one call record, of the last answer; `response_bytes` is its size
+after the gate and the pass for the platform's values.
+
+### The connectors of the import
+
+Every `import_*` operation of Pipedrive, monday.com, Notion, Airtable and Jobber lists `sources: ['import']`. The
+sections of monday.com and Notion were written before this track was in `main`. Since the merge every one of
+both lists `sources: ['import']`, so no workflow step can call one, and the runner takes the code `readError` gives:
+a spent day at monday.com is `quota_spent` with HTTP 429 too, and a query dearer than the budget that is refused with
+429 and `too_large` is asked for with half the size (finding F8 there).

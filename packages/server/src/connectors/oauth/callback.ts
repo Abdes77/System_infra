@@ -11,7 +11,9 @@
 // 2. `finishOAuthFlow`: on that tenant host, the starter's own session (still a member, still
 //    holding `config.edit.workflows`, on an active workspace with the features on) takes the state
 //    (`oauth_state_take`, once), exchanges the code through the gate with no transaction open and
-//    seals the tokens into the connection (`storeTokens`).
+//    seals the tokens into the connection (`storeTokens`). A connection that is no longer the one
+//    the sign-in was opened for (another connector, or another account host) gets no token call,
+//    and one that changed during the exchange no token: both are `oauth_state_invalid`.
 //
 // A vendor that names its code `auth_code` (`codeParam` of the connector's dialect) may send a
 // `code` with another value beside it: for its connector `auth_code` alone counts, for every other
@@ -29,11 +31,23 @@ import type { HostInfo } from '../../middleware/context.ts';
 import { stageRefusal } from '../../middleware/rpc.ts';
 import { authenticate } from '../../middleware/session.ts';
 import { runtimeReader } from '../../middleware/tenant-state.ts';
-import { getConnector, oauthFeaturesOn, oauthFlowUsable } from '../registry.ts';
+import {
+  getConnector,
+  hostsForm,
+  oauthFeaturesOn,
+  oauthFlowUsable,
+  platformValues,
+} from '../registry.ts';
 import { openSecrets, type SecretBox, SecretsUnavailableError } from '../secret-box.ts';
-import { ConnectionInputError, ConnectionNotFoundError, readConnection } from '../store.ts';
+import {
+  ConnectionInputError,
+  ConnectionNotFoundError,
+  type ConnectionRow,
+  readConnection,
+} from '../store.ts';
 import { oauthDialect } from './dialects.ts';
 import {
+  cleanTokenAnswer,
   clientSecretValues,
   oauthClient,
   readTokenAnswer,
@@ -42,9 +56,9 @@ import {
 } from './flow.ts';
 import { isVerifierShape } from './pkce.ts';
 import { OAUTH_FINISH_PATH, oauthRedirectUri } from './redirect.ts';
-import { oauthStateOwner } from './start.ts';
+import { oauthStateOwner, openStateTarget } from './start.ts';
 import { isStateShape, stateHash } from './state.ts';
-import { storeTokens } from './store.ts';
+import { OAuthHostChangedError, signInTarget, storeTokens } from './store.ts';
 
 /** The grant of `connections.*`, read from the published configuration. */
 const GRANT = 'config.edit.workflows';
@@ -252,6 +266,28 @@ async function finisherOf(
 }
 
 /**
+ * Whether the connection as it is now is the one the state was opened for: the same id, the same
+ * connector, and for account hosts the same two hosts, which its row must still fit. A box that names
+ * no connection is good for none: no deployed code ever wrote one. A state without the second box
+ * (`null`), as all were before it existed, is still good for a connector with fixed hosts, and then
+ * its connector is not compared; whether the box was never there or was taken out, nothing here can
+ * tell.
+ */
+function targetFits(target: Record<string, string> | null, row: ConnectionRow): boolean {
+  const def = getConnector(row.connector);
+  if (target === null) return def === undefined || hostsForm(def).form !== 'account';
+  if (target.connectionId !== row.id) return false;
+  // A connector gone from the registry gets no token call either: `oauth_off`.
+  if (def === undefined) return true;
+  try {
+    return Object.entries(signInTarget(row, def)).every(([name, value]) => target[name] === value);
+  } catch (error) {
+    if (error instanceof OAuthHostChangedError) return false;
+    throw error;
+  }
+}
+
+/**
  * Hop 2, the finish on the tenant's host. Before the state is taken, a refusal leaves it alone (it
  * runs out after 10 minutes); from the take on the state is spent and every outcome is `ok` or a
  * failure code. The tenant is the state row's, and it must be the host's.
@@ -277,14 +313,20 @@ export async function finishOAuthFlow(input: FinishInput): Promise<FinishOutcome
   const box = openStateBox(taken.tenantId, hash, taken.codeVerifierBox);
   const verifier = box?.verifier;
   if (!isVerifierShape(verifier)) return failed('secrets_unavailable');
+  const target = openStateTarget(taken.tenantId, hash, taken.codeVerifierBox);
+  if (target === 'invalid') return failed('oauth_state_invalid');
 
   // 3. What the browser brought back.
   if (query.error !== undefined) {
     return failed(FORWARDED_ERROR.test(query.error) ? query.error : 'oauth_vendor_error');
   }
-  // The connection as it is now; its connector says under which name the code came.
+  // The connection as it is now, still the one the sign-in was opened for; its connector says
+  // under which name the code came.
   const db = getTenantDb(tenant.id);
   const connection = await readConnection(db, taken.connectionId);
+  if (connection !== null && !targetFits(target, connection)) {
+    return failed('oauth_state_invalid');
+  }
   const { code } = codeOf(query, connection?.connector);
   if (!codeOk(code)) return failed('oauth_bad_code');
 
@@ -297,19 +339,22 @@ export async function finishOAuthFlow(input: FinishInput): Promise<FinishOutcome
   const redirectUri = oauthRedirectUri();
   if (client === null || redirectUri === null) return failed('oauth_not_configured');
 
-  // 5. The exchange through the gate, no transaction open.
-  const { request, secrets, policy } = tokenRequest(def, client, {
-    type: 'authorization_code',
-    code,
-    verifier,
-    redirectUri,
-  });
+  // 5. The exchange through the gate, no transaction open, at the host of the row just compared.
+  const { request, secrets, policy } = tokenRequest(
+    def,
+    client,
+    { type: 'authorization_code', code, verifier, redirectUri },
+    connection.settings,
+  );
   let answer: ReturnType<typeof readTokenAnswer>;
   try {
     const res = await egress().request({ ...request, secrets }, policy);
-    answer = readTokenAnswer(res, new Date(), def.oauth.scopes, oauthDialect(def.key), {
-      sent: [code, ...clientSecretValues(def)],
+    const read = readTokenAnswer(res, new Date(), def.oauth.scopes, oauthDialect(def.key), {
+      sent: [code, ...clientSecretValues(def, client)],
+      platform: Object.values(platformValues(def).values),
+      defaultLifetimeSeconds: def.oauth.defaultLifetimeSeconds,
     });
+    answer = cleanTokenAnswer(def, read, { client });
   } catch (error) {
     if (error instanceof EgressError) return failed(error.code);
     throw error;
@@ -323,8 +368,10 @@ export async function finishOAuthFlow(input: FinishInput): Promise<FinishOutcome
       flow: 'code',
       tokens: answer.tokens,
       kind: 'connect',
+      ...signInTarget(connection, def),
     });
   } catch (error) {
+    if (error instanceof OAuthHostChangedError) return failed('oauth_state_invalid');
     if (error instanceof ConnectionNotFoundError) return failed('connection_missing');
     if (error instanceof SecretsUnavailableError) return failed('secrets_unavailable');
     if (error instanceof ConnectionInputError) {

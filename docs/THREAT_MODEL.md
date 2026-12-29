@@ -195,6 +195,7 @@ control is missing or unproven.
 | OAuth tokens (track TOAU) | an access or refresh token or the PKCE verifier reaches an answer of `connections.*` or `connections.oauth.*`, an audit or outbox row, a call record, a notification, a job failure or a log line, or reaches another tenant (a box copied between tenants or between states) | the verifier only sealed in the state's box (owner `oauth_state:<hash>`, so a copied box opens nowhere), the authorize URL carries only its S256 challenge; the tokens only in the connection's box (HKDF per tenant, additional data `<tenant>:<owner>`), never in `integration_oauth`, an audit detail, an event, an error or a log; `oauth.status` names no token; the refresh token is never handed to the gate or a connector and is cleaned from what a call gives back | `packages/server/test/isolation/oauth.test.ts`, `packages/server/test/connectors/oauth.test.ts`, `packages/server/test/connectors/oauth-store.test.ts` |
 | OAuth refresh (track TOAU) | two refreshes at once spend a rotated refresh token twice and lose the connection; the schedule `connections.oauth.refresh` of one tenant reads, refreshes or sends the token of another | one refresh at a time per connection through the refresh lease (`claimRefreshLease`: an upsert that also requires the connection of the run's own tenant id), a caller without the lease waits for the holder's token, a writer stores only while it holds the lease; before the vendor call the holder makes sure its lease outlives the call's timeout and the store of the answer (`ensureRefreshLease`, renewed when short, no call when lost), so no second holder can spend the same refresh token and a rotated one is always stored; the refresh and its schedule require `connectors.core` as the sign-in does (`oauthFlowUsable`); the job reads and writes through `ctx.db` of its own tenant under forced row-level security | `packages/server/test/isolation/oauth.test.ts`, `packages/server/test/connectors/oauth-refresh.test.ts`, `packages/server/test/connectors/oauth-job.test.ts`, `packages/server/test/isolation/jobs.test.ts` |
 | OAuth client credentials (track TOAU) | a client-credentials connector uses the platform's OAuth app, so a connector that chooses the vendor account by a tenant-typed setting (for example TINT2's ServiceTitan) could reach another customer's account | such a connector is not built on platform client credentials without its own review; per-connection client credentials are TINT2's to add | `docs/DECISIONS.md` |
+| OAuth client credentials, a client per connection (track TIMPVH) | a connection signs in with a client the customer typed, at a host the customer's setting names: the client secret reaches another host or tenant, or a token of an old client stays in use | allowed for `client_credentials` only; the id and secret are the connection's own secrets, sent to its own token and revoke address, never handed to the connector's code or an API call, cleaned from answers; giving or clearing one drops the token | `packages/server/test/connectors/account-oauth.test.ts`, `packages/server/test/isolation/account-hosts.test.ts` |
 | Workspace alias (track T19W) | another tenant, `app.<domain>` or an unknown name served on the workspace host; a tenant without `staff` reached there; a preview name moving it; a cookie of the tenant's own host, of `app.<domain>` or of another tenant used there; the client deployment resolving `WORKSPACE_HOST` | the option `workspace` of `createApp` (tenancy §4.4, §6.1, §7): every other hostname `404`; `host` resolved only as `tenantHost`, no preview name, `404` when it is itself a tenant's address; `/api/health` the only open route; `staffGate` (active tenant holding `staff`); sessions accepted only when `auth.session.host` equals `host`; the client deployment never sets the option. Residual risks: (a) a session issued on the workspace host is accepted on the tenant's own host by the frozen §6.2 rule (the cookie is host-only, so only a stolen cookie can be carried there); (b) the connector egress guard refuses only hosts that resolve to a tenant, so in the client deployment `WORKSPACE_HOST` is not refused as a connector target (later: give the guard the alias); (c) in production the workspace host is same-site with `app.` and `admin.` of the platform's domain, and the session cookies are not `__Host-` cookies; (d) the DNS of `WORKSPACE_HOST` is the owner's; (e) what the reviews of T19WS01 to T19WS04 accepted (the shared tenant-state reader proven by reading, the K1 fault `workspace-host` reading through the shared instance) | `packages/server/test/workspace/host.test.ts`, `packages/server/test/workspace/session.test.ts`, `packages/server/test/isolation/workspace.test.ts` |
 | Offline consent (track T21B) | a member without `customize`, a support session or a preview (whose configuration is the draft's) turns offline use on, widens its roles or window, or stores a working set naming another tenant's type, a field hidden from some reader of the type, or text the database cannot store; turning offline use off leaves a device of the tenant active, or revokes devices of another tenant; an enrolment racing the switch-off leaves an active device | `offline.settingsSet`, `offline.workingSetSet` and `offline.workingSetRemove` need `customize` and the feature `offline.use`, answer `FORBIDDEN` in a support session or a preview before any input is read, and check roles and types against the published configuration only (`unknown_role`, `unknown_type`; a filter as every reader of the type sees it, `unknown_field`; NUL or half a surrogate pair `invalid_shape`); `allowed` false revokes every active row of `tenant.offline_devices` of this tenant only (`revoked_reason` `settings`, `revoked_by` null) in the same `commitChange` as the audit row, after the settings row is locked `for update`, while `offline.enroll` reads it `for share` and checks eligibility again inside its transaction; `erp_client` may not delete the three tables, `erp_admin` only reads them (migration `2100`) (isolation cases T21B 1, 5, 7 and 8 in `offline.test.ts`) | `packages/server/test/offline/settings.test.ts`, `packages/server/test/isolation/offline.test.ts`, `packages/server/test/offline/harden.test.ts`, `packages/db/test/offline-tables.test.ts` |
 | Offline device list (track T21B) | a member revokes or lists another member's device, or a member of A revokes or lists a device of B (through `offline.deviceRevoke`, `offline.devices`, `offline.devicesAll`); an answer or error names another user's device or another tenant's type; a user enrols devices without bound, or revoked rows push an active device out of the list; a lost device cannot be revoked while the workspace is shut or read-only | `offline.deviceRevoke` revokes the caller's own row of `offline_devices` (`user`) or, with `manageMembers` from the published grants, any row of the tenant (`admin`); anything else, a malformed id or B's id is `NOT_FOUND` with no data and nothing written; `offline.devices` reads `user_id` of the session, `offline.devicesAll` needs `manageMembers`; both read through the request's tenant database, active devices first, then newest, at most 500; at most ten active devices per user, counted under a lock per tenant and user; `offline.deviceRevoke` is lock-exempt, `offline.settingsSet` is not (isolation cases T21B 2, T21B 3 and T21B grants in `offline.test.ts`) | `packages/server/test/offline/devices.test.ts`, `packages/server/test/isolation/offline.test.ts`, `packages/server/test/offline/harden.test.ts` |
@@ -1555,10 +1556,12 @@ TIMPVGS10a are in main, and before every row that TIMPVJS08 names under `Open at
 in main: TIMPVJ-P1 (one odd answer of the token address marks a connection as signed out until somebody
 signs in again).
 
-**The workflow gap, until TIMPVH.** A person with the right to build workflows can, where the feature is on, make a
-step call an `import_*` operation and keep a page in the run. The `http` connector gives that person the same
-ability today. TIMPVH closes it. A data source and a scheduled import (part 9) cannot call one: they refuse an
+**The workflow gap, closed.** Before TIMPVH a person with the right to build workflows could, where the feature is
+on, make a step call an `import_*` operation and keep a page in the run. The `http` connector gives that person the
+same ability today. A data source and a scheduled import (part 9) cannot call one: they refuse an
 operation that does not say it gives rows (`ConnectorOperation.rows`), and no `import_*` operation does.
+Closed by track TIMPVH, by `sources`: every `import_*` operation lists `['import']`, so a workflow step's call is
+`invalid_input` (cases P01, P03); the `http` connector's ability is as it was.
 
 **Rights.** `openSource` checks the tenant, the connection and the features, not the person. TIMPVW must check the
 person's right to use the connection and the project at the start of a read and again in each job slice.
@@ -1567,8 +1570,8 @@ Proof: `packages/server/test/intake/sources/harden.test.ts`, the kit (`kit.ts`, 
 `run.test.ts`, `pipedrive-connector.test.ts`; all against a made-up vendor.
 
 **Airtable (track TIMPVA).** A token sees every base it was given, so a read can bring in more than a person meant
-to move. A sign-in is one person's grant, and until TIMPVH whoever may build workflows can call it through a step.
-With `intake.airtable_token` alone a token connection works for a direct call although the source is off. A grant wider
+to move. A sign-in is one person's grant, and no workflow step can call its imports (`sources`, track TIMPVH).
+With `intake.airtable_token` alone a token connection can be made and tested although the source is off, not read. A grant wider
 than asked is stored as it comes; only the test of the connection fails. A refresh ends the previous tokens, so a wrong
 refresh can end the grant, and so does a refresh whose answer is lost: the used token is sent again, is refused and the
 connection is marked. The line on OAuth refresh above says that a rotated token is always stored; that does not hold
@@ -1802,3 +1805,75 @@ What is new: two tenant tables, four procedures, a mail job and a daily job (`do
 | SH-19 | a share queued in a workspace that stopped paying goes out later | `accountOpen` before each mail: the share ends `account_not_open` | closed: nothing goes out, the sender is told | `send.test.ts` ("stops between two addresses when the workspace becomes read-only") |
 | SH-20 | where mail to outsiders is held, `sent` beside `not_sent` shows who is a member | none | **accepted** (F-TAS5-10): colleagues see each other's names in the app anyway, and hiding the answer would hide the truth from every sender whose mail did not go out | `autobuild/archive/TAS5/reports/TAS5S14r.review.md` |
 | SH-21 | a client login could write to both tables when no code stood before it | rows are kept apart by tenant in the database; who may write is decided in the server, as for every table (`docs/contracts/tenancy.md` 1.4 and 1.7) | **accepted** (F-TAS5-11) | `packages/db/migrations/tenant/4640_shared_screens.sql` |
+
+## Hosts and clients that belong to a customer (track TIMPVH)
+
+A tenant's setting now chooses a host, a connection can bring its own OAuth client, and a value of the platform
+can travel in every tenant's call (`docs/ARCHITECTURE.md`, same title). No connector of `main` uses these yet; the
+proof is with made-up vendors. Case ids are those of `packages/server/test/connectors/account-cases.ts`, which are
+in the tests' names.
+
+| Threat | What stops it | Test |
+| --- | --- | --- |
+| A tenant types a text that makes the host leave the vendor (dot, slash, `@`, port, lookalike letters) | the finished host is checked by a fixed rule and the URL parser, whatever the pattern; nothing is repaired | H03 to H11, H19 |
+| A connector definition leaves the host open (wildcard, wide pattern, written OAuth host) | `defineConnector` refuses it | H12, H13, O01 |
+| The platform's client secret reaches a host a tenant named, or `client_credentials` picks another customer's account by a setting | such definitions are refused | O02, O03, O11 |
+| A token goes to the sign-in host or follows a redirect there | the policy of an API call is the `api` host alone | H21 |
+| A setting names a host of the platform or a blocked one | refused at create and update for both hosts | H17, H20 |
+| A row changed in the database, or a box moved to another account | the settings must give the row's host; the box is sealed for connector, host and settings | H14, O07 |
+| The connection moves, or is made again with another connector, during a sign-in or refresh | the second state box, the comparison under the row lock, the lost lease | O04, O05, O06, O12 |
+| Two tenants at one vendor account reach each other's token, state or lease | every row and box is per tenant | O08, K12 |
+| A customer's client secret reaches another host, the connector's code, an answer or a scope | it goes to the token and revoke address only, is kept back from code and gate, and is cleaned | K02, K03, K08, K09, K10, K13 |
+| A token of an old client is used beside the new one | a given or cleared client value drops the token; the client sent is read under the lease | K05, K07 |
+| A tenant names a platform value in a setting or input, to have it put where the vendor echoes it | a text that holds `{{` or `{secret:` is refused | V04, V05 |
+| A tenant reads the platform's value from the way it is cleaned | no typed secret beside it; its own first pass; values that cannot be cleaned are refused | V01, V02, V03, V04, V05, V06 |
+| A row is changed while a read is answered `401`, and the read goes to another account the second time | the second request needs every check of the first again, and the same connector, host column, settings and `connectionPin` | O07, K08 |
+| A customer's wrong client raises staff's alarm, or pauses other customers' connections | a refusal of the customer's own client is the connection's alone: no alert, no outcome noted | K06 |
+| A workflow reads a page of a customer's data through an import operation | `ConnectorOperation.sources` | P01, P03, P08 |
+
+**Known limits.**
+
+- Token requests with a customer's own client are not counted per host, so a tenant can try credentials at a
+  vendor's address: one new connection after another, or one connection whose client is given anew each time,
+  which also ends the 15 minutes after a refusal.
+- The client id of a customer's own client is cleaned from every answer, so a short numeric id also blanks numbers
+  that contain it. The track of the first connector with `client: 'connection'` decides whether the id needs hiding.
+- A connection that moves leaves the old grant alive at the vendor: an update asks for no revoke.
+- A token answer that names another account (`instance_url`, `api_domain`) is not compared with the setting.
+- A connector that joins three or more inputs, or an input and a brace of its own, with nothing between them could
+  still form a placeholder, so `build` never does.
+- A platform value is not found in an answer that repeats it in base64, in a named entity other than the five of
+  XML, in an entity without `;` or written twice, in JSON three deep, with JSON escapes for the digits of a percent
+  form or an entity or for a backslash, or in a UTF-16 body. In the scopes and the error of a token answer it is
+  found plain and percent-encoded, in its own case only. Of two values written over each other end to start only
+  the first is found whole.
+- The time of a call is not equal for every body; the first cleaning pass of a 5 MB answer made to be slow can take
+  about a second.
+- A vendor that needs a typed token and a value of ours in one request cannot be built until the gate cleans values
+  the caller names in a pass of their own (`packages/egress`). A vendor that lets its customer choose the text of an
+  access token is the same case, and no check of `defineConnector` can see that: whoever writes the connector must.
+- With account hosts, a sign-in begun on the code before the second state box has to be started again.
+- **A sign-in state without its second box is still taken for fixed hosts** (finding F1 of the independent review,
+  accepted in TIMPVHS07b; it was for the deploy). It leaves open, inside one tenant: a connection removed and made
+  again under its id with another fixed-host connector while a sign-in of the old code is open; and a writer of
+  `platform.oauth_states` who takes the second box out. That writer's state whose plain `connection_id` points at
+  another fixed-host connection of the tenant passes too, with nothing made again; with the same connector the
+  tokens then land in a connection the person did not start from. Reading `created_at` in `oauth_state_take` does
+  not end it, since that writer writes that column too. After the release it is ended by `withState` of
+  `packages/server/test/connectors/oauth-golden.test.ts` sealing the second box and `targetFits` refusing `null`.
+  Never for account hosts.
+- Without `defaultLifetimeSeconds`, a refresh answer with neither a lifetime nor a new refresh token, or a
+  `client_credentials` answer without a lifetime, gives a token without an end that is never renewed; a useless
+  `expires_in` counts as 3,600 seconds there, and refuses the whole answer only at a sign-in.
+- With a client of the connection, one token answer that is no OAuth answer (HTML, empty, a redirect, a 409) counts
+  as a refusal: the connection is marked, the next try waits 15 minutes, an import stops as `signed_out`. With the
+  platform's client such an answer pauses the connection and marks it only after a day.
+- After a token answer is lost (timeout, broken connection) and the vendor has rotated the refresh token, later
+  tries end in `invalid_grant`.
+- Of a token answer with more than 100 scopes the first 100 are kept, of a refresh with more than 4,096 characters
+  of scopes the first that fit; nobody is told of the rest. The cut comes after the cleaning.
+- After a `401` a read goes out once more only when the stored token has changed since. `callConnector` itself asks
+  for no new token: one that dies before its assumed end, with no other caller refreshing it, fails every call until
+  then. A write is never sent twice.
+- A token answer over 64 KiB counts as a refusal nobody listed: with the platform's client a pause, with a client of
+  the connection a mark and 15 minutes.
