@@ -6,10 +6,10 @@ Read `reports/TVSP2-merge-main-2.md` first. Branch `claude/final-build-tvsp2-b-a
 
 - **Done:** merge of main 5067f0a71 (typecheck, lint, check green); 514 test files with an undo block; balanced shards; repair of the worker that got slower with every file (`closeConnections`).
 - **Open, in this order:**
-  1. The count baseline is new; every file of main has main's number of tests in it. Still to do: compare the names, `checks/baseline-refresh.mjs --old HEAD~1 --main <main's report>`, main's report from a worktree of main 5067f0a71 (`vitest run -t '^$no-test-has-this-name^' --reporter=json --outputFile.json=<report>`, about 35 minutes with two workers).
-  2. The new `node-fresh` files ran once with two workers, all together, and not yet all in one worker.
-  3. GitHub's run of the pull request: the measurement of speed, and the first run of all files on this tree.
-  4. An independent review. No product code of sign-in, permissions or isolation differs from main, but about 40 test files of sign-in have a changed first hook.
+  1. GitHub's run of the pull request: the measurement of speed, and the first run of all files on this tree. The runs of f20875b39 and 1e19d166a were red in four files; both causes are repaired (report, "Checks"), which GitHub has not confirmed yet.
+  2. An independent review of everything since 486ce89d9. No product code of sign-in, permissions or isolation differs from main, but about 40 test files of sign-in have a changed first hook.
+  3. The new `node-fresh` files ran once with two workers, all together, and not yet all in one worker (`vitest run --project node-fresh --maxWorkers=1`, over 40 minutes here).
+- **Done and checked:** the count baseline (3,221 files, 142,667 tests; all 142,611 of main are in it by name).
 - **Not touched:** the points of the older note below.
 
 ## 24 December 2026, before the pause to 29 December 16:00 UTC

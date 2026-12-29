@@ -102,7 +102,9 @@ One run each, on machines of different speed; main's own two runs had shards of 
 
 New baseline: 3,221 files, 142,667 tests, 86 skipped. It is put together: the names from a run that only collects, the skipped ones from a real run of the 48 files that skip a test (76 passed, 0 failed).
 
-Compared with the eight logs of GitHub's run of main: all 3,216 files of main are there, each with at least main's number of tests and exactly main's number of skipped ones (main has 142,611 tests). Ours on top: 56 tests, in five new files and seven changed ones.
+`baseline-refresh.mjs --old 81ff8029e --main <main's list>`: ok. Main 5067f0a71 has 3,216 files and 142,611 tests, collected in a worktree of its own, and every one is in the new baseline by name. The eight logs of GitHub's run of main give the same number for each file, and the same number of skipped tests. Ours on top: 56 tests, in five new files and seven changed ones.
+
+The check prints 528 accepted differences, each as "main's own". That label is wrong for 10: the 8 and 2 cases of ours named under "Merge".
 
 ## Not proven
 
@@ -111,7 +113,7 @@ Compared with the eight logs of GitHub's run of main: all 3,216 files of main ar
 
 ## Open
 
-1. The comparison of names with main's own list (`baseline-refresh.mjs --main`), see "Counts".
+1. No run of GitHub is green yet on the last commit; no whole verify ran on this tree.
 2. The new `node-fresh` files have not all run in one single worker.
 3. `contractToJson` runs three times each time the server loads (`middleware/rpc.ts`, `api-keys/stage.ts`, `portal/rpc.ts`), 0.13 to 0.2 s each here. Every fresh and every isolated server file pays it. The repair would be in the request path of sign-in, so it was left alone.
 4. The seven files under `tools/seed` could share a worker again if `inbox-demo.mjs` did not set `globalThis.Date`.
