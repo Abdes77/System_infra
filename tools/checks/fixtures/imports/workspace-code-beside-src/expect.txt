@@ -1,0 +1,1 @@
+apps/workspace/src/main.tsx -> apps/workspace/own.ts: workspace-src-own-folder

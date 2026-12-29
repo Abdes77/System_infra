@@ -599,6 +599,16 @@ forbidden.push({
   to: { path: `^(${['packages/server', 'packages/db'].map(inFolder).join('|')})` },
 });
 
+// The three files of `apps/workspace/src` (`check:markers` holds them) import no code that stands
+// beside them: the app would grow code of its own there, unseen.
+forbidden.push({
+  name: 'workspace-src-own-folder',
+  comment: 'apps/workspace/src imports nothing of apps/workspace outside its own folder',
+  severity: 'error',
+  from: { path: '^apps/workspace/src/' },
+  to: { path: `^${inFolder('apps/workspace')}`, pathNot: '^apps/workspace/src/' },
+});
+
 // The staff workspace's blocks import nothing else of `packages/blocks-staff`: the rest is the
 // console's, and would reach the workspace app through `@erp/blocks-staff/workspace` unseen.
 forbidden.push({

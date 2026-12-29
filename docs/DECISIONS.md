@@ -15844,3 +15844,4 @@ The corrections of the payment events after their required review (R14c), decide
 - TUI19S13a: `pnpm dev:workspace` also stops when the shell pnpm started it from is gone, because a SIGTERM to pnpm never reaches the tool itself.
 - TUI19S13b: a file of `packages/blocks-staff/src/workspace` may import nothing of `blocks-staff` outside that folder (rule `workspace-blocks-own-folder`): the console's parts carry no mark of their own, so they would reach the staff workspace unseen by `check:markers`.
 - TUI19S13b: every fixture of `check:markers` holds a whole, clean workspace app (`apps/workspace/src`, `workspace-dist`), the four older ones too, so each fails for its own reason only.
+- TUI19S13b (review): `apps/workspace/src` may import nothing of `apps/workspace` outside that folder (rule `workspace-src-own-folder`): the three-file rule of `check:markers` reads `src` only, so a code file beside it, imported by `main.tsx`, passed every check.
