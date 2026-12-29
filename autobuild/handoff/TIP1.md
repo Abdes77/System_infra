@@ -10,6 +10,11 @@ Chain C continues the track on the copy `claude/final-build-tip1-c` (chain F bui
 - The full verify and then the browser tests run detached on c4ff498a9 in the worktree `/home/user/wt-tip1`
   (`.tmp/tip1s14-verify.log`, `.tmp/tip1s14-e2e.log`). The gate reads both logs and `.tmp/verify/vitest.json`
   in the main checkout: copy them there. In a new container both have to be run again.
+- First full verify (c4ff498a9): exit 1, 146,377 passed, 5 failed, none of this track. Four in
+  `packages/server-admin/test/revenue/deletion.test.ts` (rows left by `tools/db/prune-test-tenants.test.ts`; the
+  keeper's repair d2c1137d32 is taken over as 67939086f), one 5 s limit under load in
+  `tools/test/vitest-projects.test.ts`. The second full verify runs on 67939086f after the browser tests
+  (`.tmp/run2-done` says it ended).
 - Then: gate, `ab.mjs finish`, archive, delete `autobuild/specs/TIP1/`, join the track's tests to
   `tools/test/count-baseline.json`, measure KIP1 and KIP2 again, "ready" to the chain session. No pull request.
 - The pause until 31 December and chain F's session, named below, are over.
