@@ -50,7 +50,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MONEY = /^\s*(-?\d+(?:[.,]\d+)?)\s*([A-Za-z]{3})?\s*$/;
 
 /** The stored value the editor's raw input stands for; `undefined` while it is incomplete. */
-export function literalOf(field: FilterField, raw: unknown): Literal | undefined {
+export function literalOf(field: FilterField, raw: unknown, lang = 'en'): Literal | undefined {
   const s = typeof raw === 'string' ? raw.trim() : '';
   switch (field.type) {
     case 'text':
@@ -68,7 +68,7 @@ export function literalOf(field: FilterField, raw: unknown): Literal | undefined
       const m = MONEY.exec(s);
       if (!m) return undefined;
       const currency = (m[2] ?? DEFAULT_CURRENCY).toUpperCase();
-      const amount = majorToMinor(m[1] ?? '', currency);
+      const amount = majorToMinor(m[1] ?? '', currency, lang);
       return typeof amount === 'number' && Number.isSafeInteger(amount)
         ? { amount, currency }
         : undefined;
@@ -104,7 +104,11 @@ function idsOf(field: FilterField, raw: unknown): string[] {
   return [...new Set(ids)].slice(0, 200);
 }
 
-function ruleNode(rule: FilterRule, fields: ReadonlyMap<string, FilterField>): ExprNode | null {
+function ruleNode(
+  rule: FilterRule,
+  fields: ReadonlyMap<string, FilterField>,
+  lang: string,
+): ExprNode | null {
   const field = fields.get(rule.field);
   if (!field) return null;
   const op = rule.operator as FilterOp;
@@ -116,15 +120,19 @@ function ruleNode(rule: FilterRule, fields: ReadonlyMap<string, FilterField>): E
     const ids = idsOf(field, rule.value);
     return ids.length === 0 ? null : { op, left, right: ids.map((value) => ({ value })) };
   }
-  const value = literalOf(field, rule.value);
+  const value = literalOf(field, rule.value, lang);
   return value === undefined ? null : { op, left, right: { value } };
 }
 
-function groupNode(group: FilterGroup, fields: ReadonlyMap<string, FilterField>): ExprNode | null {
+function groupNode(
+  group: FilterGroup,
+  fields: ReadonlyMap<string, FilterField>,
+  lang: string,
+): ExprNode | null {
   const args: ExprNode[] = [];
   for (const r of group.rules) {
     if (typeof r === 'string') continue;
-    const node = 'rules' in r ? groupNode(r, fields) : ruleNode(r, fields);
+    const node = 'rules' in r ? groupNode(r, fields, lang) : ruleNode(r, fields, lang);
     if (node) args.push(node);
   }
   if (args.length === 0) return null;
@@ -135,9 +143,14 @@ function groupNode(group: FilterGroup, fields: ReadonlyMap<string, FilterField>)
 
 /**
  * The expression of the editor's rule tree. Rules that are not complete yet (no value, a value
- * that is not one the field can hold) are left out; `undefined` when nothing is left.
+ * that is not one the field can hold) are left out; `undefined` when nothing is left. An amount is
+ * read by the decimal sign of `lang`, the language it was typed in.
  */
-export function filterToExpr(group: FilterGroup, fields: readonly FilterField[]): Expr | undefined {
-  const root = groupNode(group, new Map(fields.map((f) => [f.id, f])));
+export function filterToExpr(
+  group: FilterGroup,
+  fields: readonly FilterField[],
+  lang = 'en',
+): Expr | undefined {
+  const root = groupNode(group, new Map(fields.map((f) => [f.id, f])), lang);
   return root ? { v: 1, root } : undefined;
 }

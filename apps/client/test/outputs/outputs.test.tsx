@@ -11,7 +11,6 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { outputsEntry } from '../../src/outputs/entry';
 import OutputsScreen, { access, loadData } from '../../src/screens/outputs';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -409,17 +408,6 @@ describe('the list', () => {
     await loadData(meOf('u7') as never, client);
     expect(list).toHaveBeenCalledTimes(2);
     expect(access).toBe('member');
-  });
-
-  it('gives the menu item with either feature only', () => {
-    const t = (k: string) => k;
-    const open = () => {};
-    for (const feature of ['print.templates', 'reports.export']) {
-      expect(outputsEntry({ features: [feature] }, t, open)).toEqual([
-        { key: 'outputs', label: 'print:myFiles', onSelect: open },
-      ]);
-    }
-    expect(outputsEntry({ features: ['core', 'print.emails'] }, t, open)).toEqual([]);
   });
 });
 

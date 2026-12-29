@@ -48,17 +48,6 @@ const PLAN = 'standard';
 const TEMPLATE = 'crm';
 const RECORDS_PER_TYPE = 10;
 const GALLERY_ITEMS = 30;
-/** The features the gallery has by override; no plan has them. */
-export const GALLERY_FEATURES = Object.freeze([
-  'calendar.view',
-  'settings.module',
-  'design.packs',
-  'print.templates',
-  'print.emails',
-  'reports.pages',
-  'reports.export',
-  'files.attachments',
-]);
 
 // A 1x1 PNG, the logo of acme.
 const LOGO_PNG = Buffer.from(
@@ -296,7 +285,7 @@ async function main({ storage, target }) {
   const { provision } = await import('../../packages/server/src/provision.ts');
   const { setUserRoles } = await import('../../packages/permissions/src/server/index.ts');
   const { createRecordStore } = await import('../../packages/records/src/index.ts');
-  const { galleryOps, readPageFiles } = await import('./gallery.mjs');
+  const { GALLERY_FEATURES, galleryOps, readPageFiles } = await import('./gallery.mjs');
   const staffAuth = await import('../../packages/server-admin/src/auth/index.ts');
 
   // ---- platform and templates (as erp_admin) ----
@@ -540,18 +529,18 @@ async function main({ storage, target }) {
     const tenantId = await ensureTenant('gallery', ownerId);
     await server.provisionOrganization(tenantId, 'Gallery', ownerId, undefined, hostOf('gallery'));
     await ensureConfig(tenantId, ownerId);
-    // The gallery shows blocks and pages by override that no plan has: the calendar, the pages
-    // Settings, Navigation and Settings, Design, print and e-mail templates, report pages and their
-    // export, and files attached to a record.
+    // The gallery has the features of its pages and browser tests by override: no plan has all of
+    // them.
     {
+      const features = JSON.stringify(Object.fromEntries(GALLERY_FEATURES.map((k) => [k, true])));
       const sql = connectSeed(loadDbEnv('admin', process.env).platformUrl);
       try {
         await sql.unsafe(
           `insert into platform.tenant_overrides (tenant_id, features)
            values ($1::uuid, $2::text::jsonb)
            on conflict (tenant_id) do update
-             set features = platform.tenant_overrides.features || excluded.features`,
-          [tenantId, JSON.stringify(Object.fromEntries(GALLERY_FEATURES.map((k) => [k, true])))],
+             set features = platform.tenant_overrides.features || $2::text::jsonb`,
+          [tenantId, features],
         );
         console.log(`seed: gallery has ${GALLERY_FEATURES.join(', ')}`);
       } finally {

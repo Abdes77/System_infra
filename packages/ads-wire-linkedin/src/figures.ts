@@ -2,6 +2,7 @@
 // spending guard counts with these figures: an answer that may be short or cannot be read in full
 // is an error, never a smaller number.
 import { MOST_DIGITS, minorDown, minorUp } from './amounts.ts';
+import { digitsOf } from './currencies.ts';
 import { addDays, dayStart } from './days.ts';
 import { parsing, unreadable } from './errors.ts';
 import { idOf, type UrnKind, urn } from './ids.ts';
@@ -93,8 +94,13 @@ function count(metric: unknown): number | null {
   return typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? Math.abs(n) : null;
 }
 
-/** One row, or null when any part of it cannot be read. */
-function readFigure(ctx: WireContext, name: WireFigure['level'], x: unknown): WireFigure | null {
+/** One row, or null when any part of it cannot be read. `digits`: those of the currency, checked. */
+function readFigure(
+  ctx: WireContext,
+  digits: number,
+  name: WireFigure['level'],
+  x: unknown,
+): WireFigure | null {
   if (!isObject(x)) return null;
   const { kind } = levelOf(name);
   const pivots: unknown[] = Array.isArray(x.pivotValues) ? x.pivotValues : [];
@@ -102,8 +108,8 @@ function readFigure(ctx: WireContext, name: WireFigure['level'], x: unknown): Wi
   // The request names one account, so the figures of another are not an answer to it.
   if (id === null || (kind === 'sponsoredAccount' && id !== ctx.accountId)) return null;
   const day = singleDay(x.dateRange);
-  const spendMinor = minorUp(plain(x.costInLocalCurrency), ctx.currencyDigits);
-  const valueMinor = minorDown(plain(x.conversionValueInLocalCurrency ?? 0), ctx.currencyDigits);
+  const spendMinor = minorUp(plain(x.costInLocalCurrency), digits);
+  const valueMinor = minorDown(plain(x.conversionValueInLocalCurrency ?? 0), digits);
   const [impressions, clicks, leads] = [x.impressions, x.clicks, x.oneClickLeads].map(count);
   if (day === null || spendMinor === null || valueMinor === null) return null;
   if (impressions == null || clicks == null || leads == null) return null;
@@ -113,6 +119,8 @@ function readFigure(ctx: WireContext, name: WireFigure['level'], x: unknown): Wi
 export const readFigures: WireOperation<FiguresInput, Paged<WireFigure>> = {
   effect: 'read',
   build: (ctx, input) => {
+    // What could not be read right is not asked for.
+    digitsOf(ctx);
     const { first, last } = windowOf(input);
     return restRequest({
       method: 'GET',
@@ -146,6 +154,8 @@ export const readFigures: WireOperation<FiguresInput, Paged<WireFigure>> = {
     });
   },
   parse: parsing([200], (ctx, input, { body }) => {
+    // Before any row: an answer without one would say that nothing was spent.
+    const digits = digitsOf(ctx);
     const { first, last, nextCursor } = windowOf(input);
     const json = readJson(body);
     if (!json.ok) return unreadable('The answer with the figures is not JSON');
@@ -159,7 +169,7 @@ export const readFigures: WireOperation<FiguresInput, Paged<WireFigure>> = {
     const items: WireFigure[] = [];
     const seen = new Set<string>();
     for (const row of rows) {
-      const figure = readFigure(ctx, input.level, row);
+      const figure = readFigure(ctx, digits, input.level, row);
       if (figure === null) {
         return unreadable(
           'A row of figures has no single day, no object, no cost or a wrong number',

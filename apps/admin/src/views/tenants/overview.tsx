@@ -4,6 +4,7 @@ import type { TenantDetail } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import {
   Button,
+  Checkbox,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -62,6 +63,15 @@ function withoutStore(error: unknown): boolean {
   return data?.reason === 'export_failed' && fields.includes('no_store');
 }
 
+/** What `tenants.delete` said of the tenant's posted documents: how many, 'unreadable', or nothing. */
+function postedDocuments(error: unknown): number | 'unreadable' | null {
+  const data = (error as { data?: { reason?: unknown; fields?: unknown } } | null)?.data;
+  if (data?.reason === 'posted_unreadable') return 'unreadable';
+  if (data?.reason !== 'posted_documents' || !Array.isArray(data.fields)) return null;
+  const count = Number(data.fields[0]);
+  return Number.isSafeInteger(count) && count > 0 ? count : null;
+}
+
 const when = (iso: string | null, lang: string): string =>
   iso ? new Date(iso).toLocaleString(lang) : '';
 
@@ -81,6 +91,8 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
   const [confirm, setConfirm] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [typed, setTyped] = useState('');
+  // The posted documents the system counted, and whether this person has confirmed that number.
+  const [posted, setPosted] = useState<{ count: number; confirmed: boolean } | null>(null);
   const close = useMutation({
     mutationFn: () => api.tenants.close({ tenantId: tenant.id }),
     onSuccess: async () => {
@@ -92,7 +104,16 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
     mutationFn: () => downloadArchive(tenant.id, `tenant-${tenant.subdomain}.tar.gz`),
   });
   const remove = useMutation({
-    mutationFn: () => api.tenants.delete({ tenantId: tenant.id, confirmSubdomain: typed.trim() }),
+    mutationFn: () =>
+      api.tenants.delete({
+        tenantId: tenant.id,
+        confirmSubdomain: typed.trim(),
+        ...(posted?.confirmed ? { confirmPostedDocuments: posted.count } : {}),
+      }),
+    onError: (error) => {
+      const count = postedDocuments(error);
+      if (typeof count === 'number') setPosted({ count, confirmed: false });
+    },
     onSuccess: async () => {
       setConfirmDelete(false);
       queryClient.removeQueries({ queryKey: ['tenants', 'get', tenant.id] });
@@ -181,7 +202,11 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
               open={confirmDelete}
               onOpenChange={(open) => {
                 setConfirmDelete(open);
-                if (!open) setTyped('');
+                if (!open) {
+                  setTyped('');
+                  setPosted(null);
+                  remove.reset();
+                }
               }}
             >
               <DialogTrigger asChild>
@@ -208,8 +233,26 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
                         ? t('delete.mismatch')
                         : withoutStore(remove.error)
                           ? t('delete.refused.no_store')
-                          : t('delete.failed')}
+                          : postedDocuments(remove.error) === 'unreadable'
+                            ? t('delete.refused.posted_unreadable')
+                            : postedDocuments(remove.error) !== null && posted
+                              ? t('delete.posted.found', { count: posted.count })
+                              : t('delete.failed')}
                     </p>
+                  ) : null}
+                  {posted ? (
+                    <div className="flex items-start gap-2">
+                      <Checkbox
+                        id="delete-posted"
+                        checked={posted.confirmed}
+                        onCheckedChange={(checked) =>
+                          setPosted({ count: posted.count, confirmed: checked === true })
+                        }
+                      />
+                      <Label htmlFor="delete-posted">
+                        {t('delete.posted.confirm', { count: posted.count })}
+                      </Label>
+                    </div>
                   ) : null}
                 </div>
                 <DialogFooter>
@@ -218,7 +261,11 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
                   </Button>
                   <Button
                     variant="destructive"
-                    disabled={remove.isPending || typed.trim() !== tenant.subdomain}
+                    disabled={
+                      remove.isPending ||
+                      typed.trim() !== tenant.subdomain ||
+                      posted?.confirmed === false
+                    }
                     onClick={() => remove.mutate()}
                   >
                     {t('delete.confirm')}

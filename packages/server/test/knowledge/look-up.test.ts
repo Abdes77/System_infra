@@ -7,7 +7,10 @@ import { MockLanguageModelV4 } from 'ai/test';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { modelHooks, runModelSteps } from '../../src/adapters/model.ts';
+import { UnknownKnowledgeReaderError } from '../../src/knowledge/errors.ts';
 import {
+  advertisingReader,
+  assistantReader,
   coreFacts,
   factsBlock,
   LOOK_UP_FACTS,
@@ -15,9 +18,18 @@ import {
   type LookUpFactsOptions,
   lookUpFactsTool,
   type PromptFact,
+  replyReader,
   retrieveKnowledge,
 } from '../../src/knowledge/index.ts';
-import { inChange, type KnowledgeTenant, knowledgeTenant } from './support.ts';
+import { type KnowledgeReader, searchReader } from '../../src/knowledge/readers.ts';
+import { AI_SENDS_VALUES } from '../../src/knowledge/settings.ts';
+import {
+  inChange,
+  type KnowledgeTenant,
+  knowledgeTenant,
+  seedFacts,
+  setAiSends,
+} from './support.ts';
 
 type GenerateResult = Awaited<ReturnType<MockLanguageModelV4['doGenerate']>>;
 
@@ -341,5 +353,71 @@ describe('a caller that is not a chat: an advertisement written by a workflow st
     expect(JSON.stringify(first?.prompt)).not.toContain('$45');
     expect(JSON.stringify(second?.prompt)).toContain('A shop front costs $45 a visit.');
     expect(seen.map((f) => f.title)).toContain('Shop front');
+  });
+});
+
+describe('who asks (TWS5S13)', () => {
+  const PUBLIC = 'A skylight costs $310.';
+  const INTERNAL = 'We buy a skylight for $120.';
+  const question = 'skylight';
+  let t: KnowledgeTenant;
+
+  beforeAll(async () => {
+    t = await knowledgeTenant('lookup');
+    const fact = { category: 'pricing', origin: 'manual' } as const;
+    await seedFacts(t, [
+      { ...fact, title: 'Skylight', content: PUBLIC },
+      { ...fact, title: 'Skylight purchase', content: INTERNAL, audience: 'internal' },
+    ]);
+  }, 60_000);
+
+  /** What one look-up as `reader` gives the model and the run. */
+  async function lookUpAs(reader: KnowledgeReader | undefined) {
+    const seen: PromptFact[] = [];
+    const output = await call(lookUpFactsTool(t.tenantId, seen, { reader }), { question });
+    return { output, seen: seen.map((f) => f.content).sort() };
+  }
+
+  it.each(AI_SENDS_VALUES)(
+    'at %s: internal facts only for assistantReader at all',
+    async (sends) => {
+      await setAiSends(t, sends);
+      for (const reader of [undefined, replyReader, advertisingReader, assistantReader]) {
+        const { output, seen } = await lookUpAs(reader);
+        const where = `${reader?.key ?? 'no reader'} at ${sends}`;
+        const internal = sends === 'all' && reader === assistantReader;
+        expect(seen, where).toEqual(
+          sends === 'off' ? [] : internal ? [PUBLIC, INTERNAL] : [PUBLIC],
+        );
+        expect(output.includes(PUBLIC), where).toBe(sends !== 'off');
+        expect(output.includes(INTERNAL), where).toBe(internal);
+        if (sends === 'off') {
+          expect(output, where).toBe(
+            'status: ok\nNo fact of the business matches this question. Do not guess.',
+          );
+        }
+      }
+    },
+  );
+
+  it('is refused when the tool is built: a reader that feeds no model, one that is not registered', () => {
+    const { asked, retrieve } = recorder();
+    const build = (reader: unknown, options: LookUpFactsOptions = {}) =>
+      lookUpFactsTool(t.tenantId, [], { ...options, reader: reader as KnowledgeReader });
+    expect(() => build(searchReader)).toThrow(TypeError);
+    // Whatever reads: the check does not depend on the retriever.
+    expect(() => build(searchReader, { retrieve })).toThrow(TypeError);
+    for (const made of [
+      { key: 'made', speaksTo: 'members', toModel: true },
+      { ...searchReader, toModel: true },
+      { ...assistantReader },
+      Object.create(assistantReader),
+      'assistant',
+      null,
+    ]) {
+      expect(() => build(made)).toThrow(UnknownKnowledgeReaderError);
+      expect(() => build(made, { retrieve })).toThrow(UnknownKnowledgeReaderError);
+    }
+    expect(asked).toEqual([]);
   });
 });

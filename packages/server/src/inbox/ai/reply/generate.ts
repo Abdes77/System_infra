@@ -8,7 +8,7 @@
 // (`inboxRecords`); the turn is one `inboxModelTurn` (the AI SDK runs the steps) checked by
 // `guardReply`; the after-hours directive and the turn's purpose are `describeSituation`'s;
 // attachments and enrichers are left out (the message record has text only). TKNW2S01: with
-// knowledge on, the context holds the business's core facts (`coreFacts` of the knowledge base)
+// knowledge on, the context holds the business's core facts (`readKnowledge` as `replyReader`)
 // and the turn gets the read-only tool `look_up_facts` of the knowledge module, with the inbox's texts (`../tools/knowledge.ts`).
 // TKNW2S07: with playbooks on, the context holds the published playbook of the tenant's trade with
 // the workspace's own sections (`playbookFor`); the prompt and the guard get that one snapshot.
@@ -25,11 +25,12 @@ import { type PlaybookSnapshot, tradeSegment } from '@erp/knowledge/playbooks';
 import type { RecordRow } from '@erp/records';
 import type { AiRoute } from '../../../adapters/model.ts';
 import {
-  coreFacts,
   LOOK_UP_FACTS,
   lookUpFactsTool,
   type PromptFact,
   playbookFor,
+  readKnowledge,
+  replyReader,
 } from '../../../knowledge/index.ts';
 import type { InboxBindings } from '../../binding.ts';
 import { CHANNEL_CAPABILITIES, CHANNEL_KINDS, type ChannelKind } from '../../channels/contract.ts';
@@ -293,11 +294,9 @@ export async function readContext(
   if (phone) leadKeys.push({ kind: 'phone', value: phone } as LeadKey);
   // The business's core facts, of this tenant only; no id of a fact is kept.
   const facts: PromptFact[] | null = input.knowledge
-    ? (await coreFacts(db.tenantId)).map(({ category, title, content }) => ({
-        category,
-        title,
-        content,
-      }))
+    ? (await readKnowledge(db, replyReader, { core: true })).facts.map(
+        ({ category, title, content }) => ({ category, title, content }),
+      )
     : null;
   // The playbook of the trade the settings name, with this tenant's own sections.
   const playbook = input.playbooks

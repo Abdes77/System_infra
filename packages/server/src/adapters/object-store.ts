@@ -112,6 +112,8 @@ export interface ReadRangeInput extends ObjectRef {
 export interface WriteInput extends ObjectRef {
   contentType: string;
   bytes: Uint8Array;
+  /** Ends a write under way, and the store client's further tries (S3; the stand-in writes at once). */
+  signal?: AbortSignal;
 }
 
 export interface ObjectStore {
@@ -337,7 +339,7 @@ export function localObjectStore(): LocalObjectStore | null {
 
 /** The part of an S3 client the store uses (a fake in tests). */
 export interface S3Like {
-  send(command: unknown): Promise<unknown>;
+  send(command: unknown, options?: { abortSignal?: AbortSignal }): Promise<unknown>;
 }
 export interface S3StoreOptions {
   bucket: string;
@@ -370,9 +372,11 @@ export function createS3ObjectStore(options: S3StoreOptions): ObjectStore {
   const presign =
     options.presign ??
     ((command, presignOptions) => getSignedUrl(client as S3Client, command, presignOptions));
-  const send = async <T>(action: string, command: unknown): Promise<T> => {
+  const send = async <T>(action: string, command: unknown, signal?: AbortSignal): Promise<T> => {
     try {
-      return (await client.send(command)) as T;
+      return (await (signal
+        ? client.send(command, { abortSignal: signal })
+        : client.send(command))) as T;
     } catch (e) {
       throw s3Failure(action, e);
     }
@@ -472,6 +476,7 @@ export function createS3ObjectStore(options: S3StoreOptions): ObjectStore {
           ContentLength: bytes.byteLength,
           ChecksumSHA256: createHash('sha256').update(bytes).digest('base64'),
         }),
+        input.signal,
       );
     },
     async signDownload(input) {

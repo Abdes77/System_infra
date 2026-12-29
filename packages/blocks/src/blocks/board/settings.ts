@@ -46,6 +46,10 @@ export const boardSettings = z.object({
     .optional()
     .meta(label('sumFieldId', 'Sum per column (money field)', { 'x-widget': 'field' })),
   pageSize: z.number().int().min(1).max(200).default(100).meta(label('pageSize', 'Cards per page')),
+  convertMoney: z
+    .boolean()
+    .optional()
+    .meta(label('convertMoney', 'Convert amounts to the base currency')),
 });
 
 export type BoardSettings = z.infer<typeof boardSettings>;

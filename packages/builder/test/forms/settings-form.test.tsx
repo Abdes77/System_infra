@@ -25,6 +25,7 @@ import {
   PAGE_2,
   PRICE,
   QTY,
+  SOURCE,
   STATUS,
   setValue,
   TITLE,
@@ -73,6 +74,12 @@ const SAMPLES: Record<string, Settings> = {
   'print.button': { typeId: TYPE, recordId: { var: 'page.item' } },
   'print.document': { typeId: TYPE },
   'email.document': { typeId: TYPE, subject: { en: 'Your invoice' } },
+  'datasource.table': {
+    dataSourceId: SOURCE,
+    params: { city: { value: 'Gent' } },
+    columns: ['name'],
+    pageSize: 25,
+  },
   // The test lookups have no date field; the schema checks only that the start is a field id.
   calendar: {
     sources: [{ typeId: TYPE, startFieldId: QTY, titleFieldId: TITLE, colorFieldId: STATUS }],
@@ -83,6 +90,7 @@ const SAMPLES: Record<string, Settings> = {
   inboxLeads: { label: { en: 'Inbox' } },
   inboxConversation: { leadId: { var: 'page.lead' } },
   meetings: { label: { en: 'Meetings' }, bookingId: { var: 'page.booking' } },
+  module_panels: { on: 'customer', typeId: TYPE, recordId: { var: 'page.item' } },
 };
 
 /** What a person does to one block's form, and the value the settings then hold. */
@@ -140,6 +148,10 @@ const EDITS: Record<string, (host: HTMLElement) => Promise<(s: Settings) => unkn
     await setValue(byLabel(h, 'Record type'), OTHER_TYPE);
     return (s) => s.typeId;
   },
+  'datasource.table': async (h) => {
+    await setValue(byLabel(h, 'Rows per page'), '50');
+    return (s) => s.pageSize;
+  },
   calendar: async (h) => {
     await setValue(byLabel(h, 'View'), 'week');
     return (s) => s.view;
@@ -156,6 +168,10 @@ const EDITS: Record<string, (host: HTMLElement) => Promise<(s: Settings) => unkn
     await setValue(byLabel(h, 'Page variable'), 'page.other');
     return (s) => s.bookingId;
   },
+  module_panels: async (h) => {
+    await setValue(byLabel(h, 'Place'), 'sale');
+    return (s) => s.on;
+  },
 };
 const EXPECTED: Record<string, unknown> = {
   list: 50,
@@ -168,6 +184,7 @@ const EXPECTED: Record<string, unknown> = {
   tabs: 'active',
   button: 'outline',
   chat: { en: 'Ask me' },
+  'datasource.table': 50,
   calendar: 'week',
   'print.button': PAGE_2,
   'print.document': 'A5',
@@ -175,6 +192,7 @@ const EXPECTED: Record<string, unknown> = {
   inboxLeads: { en: 'Leads' },
   inboxConversation: { var: 'page.other' },
   meetings: { var: 'page.other' },
+  module_panels: 'sale',
 };
 
 interface Seen {

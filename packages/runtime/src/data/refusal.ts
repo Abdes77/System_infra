@@ -24,7 +24,8 @@ export async function readAfterRefusal<T>(
   try {
     return await read();
   } catch (error) {
-    // While a query that holds an answer reads again, its state keeps the error of the last read.
+    // While a query reads again its state keeps the error of the last read: one that holds an answer
+    // by itself, one a refusal emptied, or that was refused at its first read, by `followRefusals`.
     const before = client.getQueryState(queryKey)?.error;
     throw isRefusal(before) && !isRefusal(error) ? before : error;
   }

@@ -11,11 +11,11 @@ export interface BuilderContextValue {
   store: DraftStore;
   /** The API the builder was given: the theme editor uploads its files through it. */
   api: BuilderApi;
-  /** The read-only preview client; the document preview reads the draft through it. */
-  previewApi?: PreviewApi | undefined;
   /** Where the document lives; the version history reads it too. */
   source: DraftSource;
   registry: BlockRegistry;
+  /** The read-only preview client; the document preview and "Try it" of a data source read through it. */
+  previewApi?: PreviewApi | undefined;
   /** The feature keys that are on for the tenant: the blocks to offer. */
   features: readonly string[];
   /** The page open in the page editor and the preview. */

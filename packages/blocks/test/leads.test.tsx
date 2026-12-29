@@ -123,7 +123,13 @@ async function useAll(): Promise<void> {
       seen.add(markOf(el));
       if (seen.size > MOST) throw new Error('the block has no end');
       if (how === 'mouse') {
-        await click(el);
+        // An icon in a button has no `click()`: a press on it reaches the button as an event.
+        const target: Element = el;
+        if (target instanceof HTMLElement) await click(target);
+        else {
+          const press = new MouseEvent('click', { bubbles: true, cancelable: true });
+          await act(async () => void target.dispatchEvent(press));
+        }
         continue;
       }
       await act(async () => el?.focus());

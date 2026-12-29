@@ -22,6 +22,7 @@ export const TITLE = '0190a2c4-0000-7000-8000-000000000011';
 export const QTY = '0190a2c4-0000-7000-8000-000000000012';
 export const PRICE = '0190a2c4-0000-7000-8000-000000000013';
 export const STATUS = '0190a2c4-0000-7000-8000-000000000014';
+export const SOURCE = '0190a2c4-0000-7000-8000-0000000000d1';
 export const PAGE = '0190a2c4-0000-7000-8000-0000000000a1';
 export const PAGE_2 = '0190a2c4-0000-7000-8000-0000000000a2';
 
@@ -50,6 +51,17 @@ export const lookups: FormLookups = {
   pages: [
     { id: PAGE, title: { en: 'Items' } },
     { id: PAGE_2, title: { en: 'Contacts' } },
+  ],
+  dataSources: [
+    {
+      id: SOURCE,
+      name: { en: 'Orders' },
+      params: [{ name: 'city', type: 'text', required: true }],
+      columns: [
+        { key: 'name', name: { en: 'Name' }, type: 'text' },
+        { key: 'total', name: { en: 'Total' }, type: 'number' },
+      ],
+    },
   ],
   languages: ['en', 'de'],
 };

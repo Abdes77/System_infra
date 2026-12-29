@@ -171,10 +171,10 @@ function elementAllowed(el: Element): boolean {
  * takes up the address of a `<base>` or a `<video>` (the page's policy reports it), so it is not
  * given one.
  */
-const OTHER_TAG = new RegExp(
-  `<(?!/?(?:${[...new Set([...Object.keys(HTML_NAMES), ...Object.keys(SVG_NAMES)])].join('|')})[\\s/>]|!doctype html>)`,
-  'i',
-);
+function hasOtherTag(text: string): boolean {
+  const listed = [...new Set([...Object.keys(HTML_NAMES), ...Object.keys(SVG_NAMES)])].join('|');
+  return new RegExp(`<(?!/?(?:${listed})[\\s/>]|!doctype html>)`, 'i').test(text);
+}
 
 /**
  * Whether the text, read as the frame will read it, holds only listed elements and attributes. A
@@ -199,7 +199,7 @@ export function treeAllowed(text: string): boolean {
 
 /** Whether the text holds only what our builders write. */
 export function isAllowed(text: string): boolean {
-  return !OTHER_TAG.test(text) && treeAllowed(text);
+  return !hasOtherTag(text) && treeAllowed(text);
 }
 
 /** The text to draw for a built document, or null when it may not be drawn. */

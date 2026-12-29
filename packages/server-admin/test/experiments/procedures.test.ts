@@ -806,9 +806,12 @@ describe('switch', () => {
       await expect
         .poll(
           () =>
-            sql('select 1 from pg_stat_activity where $1::int = any(pg_blocking_pids(pid))', [
-              own?.pid,
-            ]),
+            // Not an index built concurrently by another file, which waits for every open one.
+            sql(
+              `select 1 from pg_locks
+                where not granted and locktype <> 'virtualxid' and $1::int = any(pg_blocking_pids(pid))`,
+              [own?.pid],
+            ),
           { timeout: 20_000, interval: 20 },
         )
         .toHaveLength(1);

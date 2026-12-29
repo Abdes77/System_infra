@@ -11,6 +11,7 @@ const STANDARD = [
   'calendar',
   'chart',
   'chat',
+  'datasource.table',
   'detail',
   'email.document',
   'figure',
@@ -19,6 +20,7 @@ const STANDARD = [
   'inboxLeads',
   'list',
   'meetings',
+  'module_panels',
   'print.barcode',
   'print.button',
   'print.columns',
@@ -39,7 +41,7 @@ const STANDARD = [
 ];
 
 describe('block catalogue', () => {
-  it('holds the 17 standard types and the 13 inner print blocks, sorted, each with feature, version, title and settings', () => {
+  it('holds the 19 standard types and the 13 inner print blocks, sorted, each with feature, version, title and settings', () => {
     const list = buildCatalogue();
     expect(list.map((e) => e.type)).toEqual(STANDARD);
     for (const e of list) {

@@ -1,10 +1,16 @@
 // The gallery layer: all eighteen field types, the role `member`, one page and one navigation
 // item per page file, and the files named `admin-*` in the group "Admin area".
 import { describe, expect, it } from 'vitest';
-import { isFeatureKey } from '../../packages/config/src/features.ts';
+import { isFeatureKey } from '../../packages/config/src/feature-keys.ts';
 import { FIELD_TYPE_KEYS } from '../../packages/records/src/contract.ts';
-import { ADMIN_GROUP, galleryOps, readPageFiles, resolveRefs } from './gallery.mjs';
-import { GALLERY_FEATURES, valueFor } from './index.mjs';
+import {
+  ADMIN_GROUP,
+  GALLERY_FEATURES,
+  galleryOps,
+  readPageFiles,
+  resolveRefs,
+} from './gallery.mjs';
+import { valueFor } from './index.mjs';
 
 const admin = {
   id: 'a',
@@ -79,6 +85,31 @@ describe('seed gallery e-mail template', () => {
       'field',
     ]);
     expect(new Set(added.map((o: { id: string }) => o.id)).size).toBe(added.length);
+  });
+});
+
+describe('seed gallery features', () => {
+  it('switches on exactly these features, each one a key of the registry', () => {
+    expect([...GALLERY_FEATURES].sort()).toEqual([
+      'calendar.view',
+      'connectors.core',
+      'connectors.http',
+      'datasources.core',
+      'design.packs',
+      'email.domains',
+      'files.attachments',
+      'imports.scheduled',
+      'money.currencies',
+      'money.entities',
+      'money.packs',
+      'print.emails',
+      'print.templates',
+      'records.csv',
+      'reports.export',
+      'reports.pages',
+      'settings.module',
+    ]);
+    expect(GALLERY_FEATURES.filter((key) => !isFeatureKey(key))).toEqual([]);
   });
 });
 

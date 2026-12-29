@@ -4,4 +4,3 @@
 import { createContext } from 'react';
 
 export const ShowOnlyContext = createContext(false);
-ShowOnlyContext.displayName = 'ShowOnlyContext';

@@ -4,17 +4,35 @@
 import { phoneNumbers, webAddresses } from './contacts.ts';
 import acronyms from './data/acronyms.json' with { type: 'json' };
 import {
+  charactersOf,
   type FoldedLine,
-  isCapitalAt,
-  isMarkAt,
-  isSpaceAt,
-  isWordAt,
+  IS_CAPITAL,
+  IS_JOINED,
+  IS_LATIN,
+  IS_LETTER,
+  IS_MARK,
+  IS_PICTURE,
+  IS_PUNCTUATION,
+  IS_SECOND,
+  IS_SIGN,
+  IS_SPACE,
+  IS_WORD,
+  type Kinds,
+  kindsBetween,
+  kindsOf,
   type Place,
   placesOf,
   remembered,
   rememberedAt,
+  runsOf,
+  textOf,
 } from './match.ts';
+import type { ReadLine } from './readings.ts';
 import type { TextFacts, TextRule } from './types.ts';
+
+/** In a loop over a long line a constant of this file is quicker than an imported one. */
+const [WORD_KIND, MARK_KIND, CAPITAL_KIND] = [IS_WORD, IS_MARK, IS_CAPITAL];
+const [LETTER_KIND, LATIN_KIND, SPACE_KIND, SECOND] = [IS_LETTER, IS_LATIN, IS_SPACE, IS_SECOND];
 
 export type StyleRule = Extract<TextRule, { kind: 'style' }>;
 type Check = StyleRule['check'];
@@ -32,10 +50,12 @@ export const MOST_FOUND = 10_000;
 
 export interface StyleInput {
   text: string;
+  kinds: Kinds;
   folded: FoldedLine;
   pictures: readonly Place[];
   /** The text with spaces for its pictures: they are not signs too. */
   signs: string;
+  signKinds: Kinds;
   /** The line is `businessName`. */
   isName: boolean;
   /** Words that may stand in capitals, as written. */
@@ -46,18 +66,20 @@ export interface StyleInput {
 const beyond = (places: readonly Place[], max: number, count = places.length): Excess[] =>
   places.slice(max, max + MOST_FOUND).map(({ from, to }) => ({ from, to, count }));
 
+/** Most patterns for signs need one of these. */
+const hasSigns = ({ all }: Kinds): boolean => (all & (IS_PUNCTUATION | IS_SIGN)) !== 0;
+
 // Exclamation marks
 
 /** "‼" is two marks. The red and white marks are emoji. */
-const exclamationMarks = (text: string): Place[] =>
-  placesOf(text, /[!！‼⁉]/gu).flatMap((place) =>
+const exclamationMarks = ({ text, kinds }: StyleInput): Place[] =>
+  (hasSigns(kinds) ? placesOf(text, /[!！‼⁉]/gu) : []).flatMap((place) =>
     text[place.from] === '‼' ? [place, place] : [place],
   );
 
 // Capitals
 
 const WORD = /[\p{L}\p{M}]+(?:['’][\p{L}\p{M}]+)*/gu;
-const HAS_CAPITAL = /\p{Lu}/u;
 /** "FlOwErS": small letters go over into capitals twice. */
 const MIXED = /\p{Ll}\p{Lu}+\p{Ll}+\p{Lu}/u;
 /** "F.L.O.W.E.R.S", "S A L E": single capitals with the same sign between them. */
@@ -76,47 +98,74 @@ export function capitalWordsOf({ brands, proven }: TextFacts): Set<string> {
 }
 
 /** `max` is the number of capitals a word may have. */
-function capitals({ text, capitalWords }: StyleInput, max: number): Excess[] {
-  if (!HAS_CAPITAL.test(text)) return [];
-  const excess = ({ from, to }: Place): Excess => {
+function capitals({ text, kinds, capitalWords }: StyleInput, max: number): Excess[] {
+  if ((kinds.all & IS_CAPITAL) === 0) return [];
+  const capitalsIn = (from: number, to: number): number => {
     let count = 0;
-    for (let at = from; at < to; at++) if (isCapitalAt(text, at)) count += 1;
-    return { from, to, count };
+    for (let at = from; at < to; at++) {
+      if (((kinds.at[at] as number) & (CAPITAL_KIND | SECOND)) === CAPITAL_KIND) count += 1;
+    }
+    return count;
   };
   const isKnown = (word: string) =>
     capitalWords.has(word) || capitalWords.has(word.replace(PLURAL, ''));
-  const words: Excess[] = [];
-  for (const place of placesOf(text, WORD)) {
+  const found: Excess[] = [];
+  const isLetter = (at: number) => ((kinds.at[at] ?? 0) & (LETTER_KIND | MARK_KIND)) !== 0;
+  let from = -1;
+  for (let at = 0; at <= text.length; at++) {
+    if (isLetter(at)) {
+      if (from < 0) from = at;
+      continue;
+    }
+    // An apostrophe between two letters belongs to the word.
+    if (from < 0 || ("'’".includes(text[at] ?? ' ') && isLetter(at + 1))) continue;
     // A mixed word has four letters too: "aBcD".
-    if (place.to - place.from <= Math.min(max, 3)) continue;
-    const found = excess(place);
-    if (found.count < 2 && found.count <= max) continue;
-    const word = text.slice(place.from, place.to);
-    if ((found.count > max || MIXED.test(word)) && !isKnown(word)) words.push(found);
+    const count = at - from <= Math.min(max, 3) ? 0 : capitalsIn(from, at);
+    if (count >= 2 || count > max) {
+      const word = text.slice(from, at);
+      if ((count > max || MIXED.test(word)) && !isKnown(word)) found.push({ from, to: at, count });
+    }
+    from = -1;
   }
-  return [
-    ...words,
-    ...placesOf(text, SPELLED)
-      .map(excess)
-      .filter(({ from, to, count }) => count > max && !isKnown(text.slice(from, to))),
-  ];
+  for (const { from, to } of maySpell(kinds) ? placesOf(text, SPELLED) : []) {
+    const count = capitalsIn(from, to);
+    if (count > max && !isKnown(text.slice(from, to))) found.push({ from, to, count });
+  }
+  return found;
+}
+/** Whether two capitals stand with one other character between them, as `SPELLED` needs it. */
+function maySpell({ at }: Kinds): boolean {
+  for (let unit = 2; unit < at.length; unit++) {
+    const isBoth = (at[unit] as number) & (at[unit - 2] as number) & CAPITAL_KIND;
+    if (isBoth !== 0 && ((at[unit - 1] as number) & WORD_KIND) === 0) return true;
+  }
+  return false;
 }
 
 // Emoji
 
-/** A pictograph that is only sometimes an emoji (a heart, a telephone) counts as one; ©, ™ and ‼ do not. */
-const EMOJI =
-  /\p{Emoji_Presentation}|\p{Regional_Indicator}|\u20E3|(?![©®™‼⁉])(?=\p{Emoji})\p{Extended_Pictographic}|[©®™‼⁉]\uFE0F/u;
+/** ©, ™ and ‼ are an emoji only so. */
+const SELECTED = /[©®™‼⁉]\uFE0F/;
 /** ":)", ";-)", "<3". */
 const EMOTICON = /(?<!\d)[:;=]['’]?-?[)(DPp](?![\p{L}\p{N}])|<3(?!\d)/gu;
-const graphemes = new Intl.Segmenter('en', { granularity: 'grapheme' });
 
 /** One place for each emoji, joined ones and flags included. */
-function picturesOf(text: string): Place[] {
-  if (!EMOJI.test(text)) return [];
-  return Array.from(graphemes.segment(text))
-    .filter(({ segment }) => EMOJI.test(segment))
-    .map(({ segment, index }) => ({ from: index, to: index + segment.length }));
+function picturesOf({ text, kinds }: ReadLine, graphemes: () => Int32Array): Place[] {
+  const hasSelected = SELECTED.test(text);
+  if ((kinds.all & IS_PICTURE) === 0 && !hasSelected) return [];
+  // Each picture stands alone, as in most lines that have one.
+  if ((kinds.all & IS_JOINED) === 0) return charactersOf(kinds, IS_PICTURE);
+  const places: Place[] = [];
+  const starts = graphemes();
+  for (let at = 1; at < starts.length; at++) {
+    const from = starts[at - 1] as number;
+    const to = starts[at] as number;
+    const isPicture =
+      (kindsBetween(kinds, from, to) & IS_PICTURE) !== 0 ||
+      (hasSelected && SELECTED.test(text.slice(from, to)));
+    if (isPicture) places.push({ from, to });
+  }
+  return places;
 }
 
 function without(text: string, places: readonly Place[]): string {
@@ -129,8 +178,10 @@ function without(text: string, places: readonly Place[]): string {
   return rest + text.slice(at);
 }
 
-const emoji = ({ text, pictures }: StyleInput): Place[] =>
-  [...pictures, ...placesOf(text, EMOTICON)].sort((a, b) => a.from - b.from);
+const emoji = ({ text, kinds, pictures }: StyleInput): Place[] =>
+  hasSigns(kinds)
+    ? [...pictures, ...placesOf(text, EMOTICON)].sort((a, b) => a.from - b.from)
+    : [...pictures];
 
 // Repeated punctuation
 
@@ -142,23 +193,22 @@ const REPEATED = [
   /(?!(?<=(?<![\p{L}\p{N}])C)\+\+(?!\+)|[!?！？‼⁇⁈⁉¡¿])([\p{P}\p{S}])\1+/gu,
 ];
 
-const DOUBLE = /[‼⁇⁈⁉]/gu;
-const SPACES = /\s/g;
-const PLAIN_RUN = /^[^\s‼⁇⁈⁉]*$/;
+/** These are two marks each. */
+const DOUBLE = new Set([...'‼⁇⁈⁉'].map((sign) => sign.charCodeAt(0)));
 
 /** `max` is the number of signs that may stand in a row. */
-function repeatedPunctuation({ signs }: StyleInput, max: number): Excess[] {
-  return REPEATED.flatMap((pattern) => placesOf(signs, pattern))
-    .map((place) => {
-      const run = signs.slice(place.from, place.to);
-      return {
-        ...place,
-        count: PLAIN_RUN.test(run)
-          ? [...run].length
-          : [...run.replace(SPACES, '').replace(DOUBLE, '!!')].length,
-      };
-    })
-    .filter(({ count }) => count > max);
+function repeatedPunctuation({ signs, signKinds }: StyleInput, max: number): Excess[] {
+  const found: Excess[] = [];
+  if (!hasSigns(signKinds)) return found;
+  for (const { from, to } of REPEATED.flatMap((pattern) => placesOf(signs, pattern))) {
+    let count = 0;
+    for (let at = from; at < to; at++) {
+      if (((signKinds.at[at] as number) & (SPACE_KIND | SECOND)) !== 0) continue;
+      count += DOUBLE.has(signs.charCodeAt(at)) ? 2 : 1;
+    }
+    if (count > max) found.push({ from, to, count });
+  }
+  return found;
 }
 
 // Symbols
@@ -185,62 +235,84 @@ const SOMETIMES = new RegExp(
   ].join('|'),
   'uy',
 );
-const IS_SOMETIMES = /[%°×−#*«»‹›!¡013457]/;
+const IS_SOMETIMES = /[%°×−#*«»‹›!¡]/;
+const IS_LETTER_DIGIT = /[013457]/;
 /** A word pulled apart: "f.r.e.e", "f r e e". */
 const APART = /(?<![\p{L}\p{N}\p{M}])\p{L}([ .\-‐‑_])\p{L}(?:\1\p{L}){2,}(?![\p{L}\p{N}\p{M}])/uy;
-const isSeparator = (char: string | undefined): boolean =>
-  char !== undefined && ' .-‐‑_'.includes(char);
+const SEPARATORS = new Set([...' .-‐‑_'].map((sign) => sign.charCodeAt(0)));
 const MONEY = /\p{Sc}/u;
 const LETTER = /\p{L}/u;
 /** Look-alikes of another alphabet, wrong beside a Latin letter. */
 const LOOKALIKE = /[\p{Script=Cyrillic}\p{Script=Greek}]/u;
-const LATIN = /\p{Script=Latin}/u;
-const isLatin = rememberedAt((char) => LATIN.test(char));
-const isLatinAt = (text: string, at: number): boolean =>
-  at >= 0 && at < text.length && isLatin(text.codePointAt(at) as number);
-type Sign = 'always' | 'sometimes' | 'money' | 'lookalike' | 'letter' | 'none';
+const isLatinAt = ({ at: kinds }: Kinds, at: number): boolean =>
+  ((kinds[at] ?? 0) & (LATIN_KIND | SECOND)) === LATIN_KIND;
+type Sign = 'always' | 'sometimes' | 'digit' | 'money' | 'lookalike' | 'letter' | 'none';
 const signOf = rememberedAt((char): Sign => {
   if (ALWAYS.test(char)) return 'always';
   if (IS_SOMETIMES.test(char)) return 'sometimes';
+  if (IS_LETTER_DIGIT.test(char)) return 'digit';
   if (MONEY.test(char)) return 'money';
   if (LOOKALIKE.test(char)) return 'lookalike';
   return LETTER.test(char) ? 'letter' : 'none';
 });
 
 const isDigitAt = (text: string, at: number): boolean => {
-  const char = text[at] ?? '';
-  return char >= '0' && char <= '9';
+  const unit = text.charCodeAt(at);
+  return unit >= 0x30 && unit <= 0x39;
 };
 /** The first unit that is no space, from `at` on: one space may stand between an amount and its sign. */
-const overSpace = (text: string, at: number, step: 1 | -1): number =>
-  isSpaceAt(text, at) ? at + step : at;
+const overSpace = ({ at: kinds }: Kinds, at: number, step: 1 | -1): number =>
+  ((kinds[at] ?? 0) & SPACE_KIND) !== 0 ? at + step : at;
+
+/**
+ * Whether `SOMETIMES` can find a digit here: only behind a letter, or a "0" at the start of a word, and
+ * only before a letter, with one more digit between them at most. Most digits stand in numbers.
+ */
+function mayBeLetter(text: string, { at: kinds }: Kinds, at: number): boolean {
+  const isLetterAt = (unit: number) => ((kinds[unit] ?? 0) & LETTER_KIND) !== 0;
+  if (!isLetterAt(at - 1) && text[at] !== '0') return false;
+  return isLetterAt(at + 1) || (isDigitAt(text, at + 1) && isLetterAt(at + 2));
+}
 
 /** The sign of an amount with one: "$49", "$.50", "5 €"; not that of "$ave". */
-function hasAmount(text: string, from: number, to: number): boolean {
-  const after = overSpace(text, to, 1);
+function hasAmount(text: string, kinds: Kinds, from: number, to: number): boolean {
+  const after = overSpace(kinds, to, 1);
   return (
-    isDigitAt(text, after) || text[after] === '.' || isDigitAt(text, overSpace(text, from - 1, -1))
+    isDigitAt(text, after) || text[after] === '.' || isDigitAt(text, overSpace(kinds, from - 1, -1))
   );
 }
 
+/** Where what a pattern with the flag `y` finds here ends, or -1. */
+function endOf(pattern: RegExp, text: string, from: number): number {
+  pattern.lastIndex = from;
+  return pattern.test(text) ? pattern.lastIndex : -1;
+}
+
 /** Where what begins here and is no ordinary text ends, or -1. */
-function symbolEnd(text: string, from: number, to: number, codePoint: number): number {
-  const matchEnd = (pattern: RegExp): number => {
-    pattern.lastIndex = from;
-    return pattern.test(text) ? pattern.lastIndex : -1;
-  };
+function symbolEnd(
+  text: string,
+  kinds: Kinds,
+  from: number,
+  to: number,
+  codePoint: number,
+): number {
+  // No word pulled apart begins inside another one.
+  const mayBeApart = () =>
+    ((kinds.at[from - 1] ?? 0) & WORD_KIND) === 0 && SEPARATORS.has(text.charCodeAt(to));
   switch (signOf(codePoint)) {
     case 'always':
       return to;
+    case 'digit':
+      return mayBeLetter(text, kinds, from) ? endOf(SOMETIMES, text, from) : -1;
     case 'sometimes':
-      return matchEnd(SOMETIMES);
+      return endOf(SOMETIMES, text, from);
     case 'money':
-      return hasAmount(text, from, to) ? -1 : to;
+      return hasAmount(text, kinds, from, to) ? -1 : to;
     case 'lookalike':
-      if (isLatinAt(text, from - 1) || isLatinAt(text, to)) return to;
-      return isSeparator(text[to]) ? matchEnd(APART) : -1;
+      if (isLatinAt(kinds, from - 1) || isLatinAt(kinds, to)) return to;
+      return mayBeApart() ? endOf(APART, text, from) : -1;
     case 'letter':
-      return isSeparator(text[to]) ? matchEnd(APART) : -1;
+      return mayBeApart() ? endOf(APART, text, from) : -1;
     default:
       return -1;
   }
@@ -257,12 +329,12 @@ function keep(counted: Counted, from: number, to: number): void {
 }
 
 /** Signs, look-alikes and words pulled apart. One look at each character: a line may be all signs. */
-function symbolPlaces(text: string): Counted {
+function symbolPlaces(text: string, kinds: Kinds): Counted {
   const found: Counted = { places: [], count: 0 };
   for (let at = 0; at < text.length; ) {
     const codePoint = text.codePointAt(at) as number;
     const next = at + (codePoint > 0xffff ? 2 : 1);
-    const end = symbolEnd(text, at, next, codePoint);
+    const end = symbolEnd(text, kinds, at, next, codePoint);
     // "Y.M.C.A": initials are for `capitals` to judge, and right in a name.
     if (end > at && (end - at < 3 || !INITIALS.test(text.slice(at, end)))) keep(found, at, end);
     at = Math.max(end, next);
@@ -292,18 +364,24 @@ const isDressedPart = remembered(isDressed);
 /** The same for a character without a mark. */
 const isDressedChar = rememberedAt(isDressed);
 const isSuperscript = (codePoint: number): boolean => codePoint === 0xb2 || codePoint === 0xb3;
-function dressedIn(text: string): Counted {
+function dressedIn(text: string, { at: kinds }: Kinds): Counted {
   const found: Counted = { places: [], count: 0 };
   for (let at = 0; at < text.length; ) {
+    // Most characters are plain ones without a mark.
+    if (text.charCodeAt(at) < 0x80 && ((kinds[at + 1] ?? 0) & MARK_KIND) === 0) {
+      at += 1;
+      continue;
+    }
     const codePoint = text.codePointAt(at) as number;
     let next = at + (codePoint > 0xffff ? 2 : 1);
-    const isMarked = isMarkAt(text, next);
-    if ((codePoint >= 0x80 || isMarked) && isWordAt(text, at)) {
+    const isMarked = ((kinds[next] ?? 0) & MARK_KIND) !== 0;
+    const kind = kinds[at] as number;
+    if ((codePoint >= 0x80 || isMarked) && (kind & WORD_KIND) !== 0) {
       let dressed = false;
       if (!isMarked) {
         dressed = isSuperscript(codePoint)
           ? !POWER.test(text.slice(Math.max(0, at - 3), at))
-          : !isMarkAt(text, at) && isDressedChar(codePoint);
+          : (kind & MARK_KIND) === 0 && isDressedChar(codePoint);
       } else {
         LETTER_OR_NUMBER.lastIndex = at;
         const part = LETTER_OR_NUMBER.exec(text)?.[0] ?? '';
@@ -318,9 +396,10 @@ function dressedIn(text: string): Counted {
 }
 
 /** A name also has no "®", "©" or "™". */
-function symbols({ signs, isName }: StyleInput, max: number): Excess[] {
-  const rest = NOTE.test(signs) ? signs.replace(ASTERISK, ' ') : signs;
-  const found = [symbolPlaces(rest), dressedIn(rest)];
+function symbols({ signs, signKinds, isName }: StyleInput, max: number): Excess[] {
+  const rest = signs.includes('*') && NOTE.test(signs) ? signs.replace(ASTERISK, ' ') : signs;
+  const kinds = rest === signs ? signKinds : kindsOf(rest);
+  const found = [symbolPlaces(rest, kinds), dressedIn(rest, kinds)];
   const marks = isName ? placesOf(rest, NAME_MARK) : [];
   const places = [...found.flatMap((one) => one.places), ...marks];
   const count = marks.length + found.reduce((sum, one) => sum + one.count, 0);
@@ -337,7 +416,7 @@ const NAME_MARK = /[©®™]/gu;
 
 /** `duplicate` compares lines and stands in `check.ts`. */
 const EXCESS: Partial<Record<Check, (input: StyleInput, max: number) => Excess[]>> = {
-  exclamation: ({ text }, max) => beyond(exclamationMarks(text), max),
+  exclamation: (input, max) => beyond(exclamationMarks(input), max),
   capitals,
   repeated_punctuation: repeatedPunctuation,
   symbols,
@@ -346,14 +425,18 @@ const EXCESS: Partial<Record<Check, (input: StyleInput, max: number) => Excess[]
   url_in_text: ({ text, folded }, max) => beyond(webAddresses(text, folded), max),
 };
 
+/** `graphemes` gives the `graphemeStarts` of the text; it is asked only when they are needed. */
 export function styleInput(
-  text: string,
-  folded: FoldedLine,
+  line: ReadLine,
   isName: boolean,
   capitalWords: ReadonlySet<string>,
+  graphemes: () => Int32Array,
 ): StyleInput {
-  const pictures = picturesOf(text);
-  return { text, folded, pictures, signs: without(text, pictures), isName, capitalWords };
+  const { text, kinds, folded } = line;
+  const pictures = picturesOf(line, graphemes);
+  const signs = pictures.length === 0 ? text : without(text, pictures);
+  const signKinds = pictures.length === 0 ? kinds : kindsOf(signs);
+  return { text, kinds, folded, pictures, signs, signKinds, isName, capitalWords };
 }
 
 /** What of a line is above the limit of a rule. */
@@ -361,8 +444,16 @@ export function styleExcess({ check, max }: StyleRule, input: StyleInput): Exces
   return EXCESS[check]?.(input, max) ?? [];
 }
 
-const SAID = /[\p{L}\p{N}\p{M}\p{S}%#&@]+/gu;
 /** Two lines are the same when their words are: case, white space and punctuation do not count. */
-export function lineKey({ text }: FoldedLine): string {
-  return text.match(SAID)?.join(' ') ?? text.trim();
+export function lineKey({ text, kinds }: FoldedLine): string {
+  const words = runsOf(kinds, IS_WORD | IS_SIGN);
+  if (words.length === 0) return text.trim();
+  // Never longer than the text: something stands between two words.
+  const key = new Uint16Array(text.length);
+  let size = 0;
+  for (const { from, to } of words) {
+    if (size > 0) key[size++] = 0x20;
+    for (let at = from; at < to; at++) key[size++] = text.charCodeAt(at);
+  }
+  return textOf(key.subarray(0, size));
 }

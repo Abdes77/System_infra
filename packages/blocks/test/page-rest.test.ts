@@ -28,6 +28,8 @@ const SHOWS: Record<string, 'layout' | 'content'> = {
   calendar: 'content',
   chart: 'content',
   chat: 'content',
+  // Its rows come from an outside system, or it says there are none.
+  'datasource.table': 'content',
   detail: 'content',
   'email.document': 'content',
   // Its number stands above the blocks under it.
@@ -38,6 +40,9 @@ const SHOWS: Record<string, 'layout' | 'content'> = {
   inboxLeads: 'content',
   list: 'content',
   meetings: 'content',
+  // The panels of modules, which no setting of the page names; whether there is one is known only
+  // in the browser.
+  module_panels: 'content',
   'print.button': 'content',
   'print.document': 'content',
   tabs: 'layout',

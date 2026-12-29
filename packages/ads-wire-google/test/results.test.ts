@@ -1,6 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { DIGITS_NOT_TWO } from '../../money/src/currencies.ts';
+import {
+  CURRENCY_CODES,
+  DIGITS_NOT_TWO,
+  currencyDigits as digitsOfPlatform,
+} from '../../money/src/currencies.ts';
 import { accountOf } from '../src/account-of.ts';
 import { ACCOUNT_REASONS, TOO_NEW_REASON } from '../src/errors.ts';
 import { BODY_BYTES } from '../src/request.ts';
@@ -148,7 +152,7 @@ describe('the number of results', () => {
       {
         // Each takes the most bytes: quotes and control characters are written as escapes.
         key: `${'\u0001'.repeat(16)}kkkk`,
-        clickIds: { gbraid: '"'.repeat(100) },
+        clickIds: { gbraid: 'c'.repeat(200) },
         // 17 characters, one more than the largest amount has.
         valueMinor: 9_007_199_254_740_991,
         currency: 'CLF',
@@ -177,10 +181,12 @@ describe('the number of results', () => {
       const name = JSON.stringify(text);
       expect(codes({ key: fits(100) }), name).toEqual([null]);
       expect(codes({ key: fits(100) + text }), name).toEqual(['key_too_long']);
-      expect(codes({ clickIds: { wbraid: fits(200) } }), name).toEqual([null]);
-      expect(codes({ clickIds: { wbraid: fits(200) + text } }), name).toEqual([
-        'click_id_too_long',
-      ]);
+      // Of a click id only the signs that Google uses are taken, each of one byte.
+      const isSign = text === 'k';
+      const wanted = isSign ? null : 'no_match_key';
+      expect(codes({ clickIds: { wbraid: fits(200) } }), name).toEqual([wanted]);
+      const long = isSign ? 'click_id_too_long' : 'no_match_key';
+      expect(codes({ clickIds: { wbraid: fits(200) + text } }), name).toEqual([long]);
     }
   });
 
@@ -335,15 +341,37 @@ describe('the value', () => {
     expect(value(0, null)).toEqual([0, 'USD']);
   });
 
-  it("takes the digits of the account's currency from the context", () => {
+  it("throws when the digits of the context are not those of the account's currency", () => {
     const ctx = { ...CONTEXT, currency: 'HUF', currencyDigits: 2 };
-    expect(value(12_345, null, ctx)).toEqual([123.45, 'HUF']);
-    expect(value(12_345, 'HUF', ctx)).toEqual([123.45, 'HUF']);
+    expect(() => value(12_345, null, ctx)).toThrow(TypeError);
+    expect(() => value(12_345, 'HUF', ctx)).toThrow(TypeError);
+    expect(value(12_345, 'EUR', ctx)).toEqual([123.45, 'EUR']);
     expect(value(12_345, 'HUF')).toEqual([12_345, 'HUF']);
   });
 
-  it('knows the same currencies without two digits as the platform', () => {
-    expect(currencyDigits).toEqual(DIGITS_NOT_TWO);
+  it('knows the same currencies as the platform, all of them and no other, with the same digits', () => {
+    // The second list holds withdrawn codes that the first has no more.
+    const codes = [...new Set([...CURRENCY_CODES, ...Object.keys(DIGITS_NOT_TWO)])];
+    expect(codes.length).toBeGreaterThan(150);
+    expect(currencyDigits).toEqual(
+      Object.fromEntries(codes.map((code) => [code, digitsOfPlatform(code)])),
+    );
+  });
+
+  it('refuses a result in a currency nobody knows by itself, with and without a value', () => {
+    for (const currency of ['XYZ', 'ABC', 'TOS']) {
+      for (const valueMinor of [12_345, null]) {
+        const input = inputOf({ currency, valueMinor }, {});
+        expect(eventsOf(build(input))).toHaveLength(1);
+        expect(codesOf(input)).toEqual(['currency_not_valid', null]);
+      }
+    }
+  });
+
+  it('throws for a value in the currency of the account when nobody knows that one', () => {
+    const ctx = { ...CONTEXT, currency: 'XYZ' };
+    expect(() => value(12_345, null, ctx)).toThrow(TypeError);
+    expect(value(12_345, 'EUR', ctx)).toEqual([123.45, 'EUR']);
   });
 });
 

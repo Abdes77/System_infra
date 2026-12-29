@@ -3,6 +3,7 @@
 import { type Actor, getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
+import { UNCHECKABLE_DETAIL } from '@erp/records';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { heldConn } from '../../../db/test/held-conn.ts';
 import { keepBytes, scanKept } from '../../src/kept-files/keep.ts';
@@ -50,6 +51,8 @@ interface Spec {
   size: number;
   kind?: string;
   status?: string;
+  /** `scan_detail`. */
+  detail?: string;
   deleted?: boolean;
 }
 
@@ -64,9 +67,10 @@ async function files(specs: Spec[], t: TestTenant = tenant): Promise<void> {
     for (const spec of specs) {
       await c.query(
         `insert into tenant.file_objects
-           (tenant_id, id, kind, name, content_type, size, status, uploaded_by, deleted_at)
+           (tenant_id, id, kind, name, content_type, size, status, uploaded_by, deleted_at,
+            scan_detail)
          values ($1::uuid, $2::uuid, $3, 'file.txt', 'text/plain', $4, $5, $6::uuid,
-                 case when $7 then now() end)`,
+                 case when $7 then now() end, $8)`,
         [
           t.tenantId,
           newId(),
@@ -75,6 +79,7 @@ async function files(specs: Spec[], t: TestTenant = tenant): Promise<void> {
           spec.status ?? 'clean',
           newId(),
           spec.deleted === true,
+          spec.detail ?? null,
         ],
       );
     }
@@ -188,6 +193,21 @@ describe('the files in the sum', () => {
     ['a hand upload being scanned', { status: 'scanning' }, true],
     ['an attachment', {}, true],
     ['a failed attachment', { status: 'failed' }, false],
+    [
+      'an attachment nobody can check, kept with its record',
+      { status: 'failed', detail: UNCHECKABLE_DETAIL },
+      true,
+    ],
+    [
+      'an attachment nobody could check, removed',
+      { status: 'failed', detail: UNCHECKABLE_DETAIL, deleted: true },
+      false,
+    ],
+    [
+      'an attachment that failed for another reason',
+      { status: 'failed', detail: 'no verdict within 24 hours' },
+      false,
+    ],
     ['a deleted attachment', { deleted: true }, false],
     ['a logo', { kind: 'logo' }, true],
     ['a print output', { kind: 'print_output' }, true],

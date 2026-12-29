@@ -1,7 +1,16 @@
 // The accounts a person reaches, and one account. `manager.ts` searches with the same request.
 import { faultOf, unreadable } from './errors.ts';
+import { isKnownCurrency } from './money.ts';
 import type { WireNote } from './note.ts';
-import { customerRequest, idFrom, idText, isObject, readJson, refuse } from './request.ts';
+import {
+  customerRequest,
+  heldContext,
+  idFrom,
+  idText,
+  isObject,
+  readJson,
+  refuse,
+} from './request.ts';
 import { fromVendorZone } from './time-zones.ts';
 import type {
   Paged,
@@ -62,6 +71,7 @@ export function readAccount(raw: unknown): WireAccount | null {
     usable:
       raw.AccountLifeCycleStatus === 'Active' &&
       zone !== null &&
+      isKnownCurrency(currency) &&
       (raw.AccountMode ?? 'Expert') === 'Expert',
     payable: payableOf(raw),
     cap: null,
@@ -153,7 +163,7 @@ export const getAccount: WireOperations['getAccount'] = {
     if (fault !== null) return { ok: false, error: fault };
     const body = readJson(response);
     const account = isObject(body) ? readAccount(body.Account) : null;
-    return account === null || account.accountId !== ctx.accountId
+    return account === null || account.accountId !== heldContext(ctx).accountId
       ? { ok: false, error: unreadable('Account') }
       : { ok: true, value: account };
   },
@@ -162,11 +172,11 @@ export const getAccount: WireOperations['getAccount'] = {
 // ---------- notes ----------
 
 const READING =
-  'managerId is ParentCustomerId. usable: only with the life cycle Active, a known time zone and, ' +
+  'managerId is ParentCustomerId. usable: only with the life cycle Active, a known time zone, a currency we know and, ' +
   'when Microsoft names it, the AccountMode Expert. payable: false for Hold, WriteOff and a pause by ' +
   "Microsoft's billing, true for ClearFinancialStatus unless the reason of a pause is unknown, else " +
   'null. An unknown time zone keeps ' +
-  "Microsoft's name. cap is null: no answer holds one. Not seen here: that the person may only look " +
+  "Microsoft's name and an unknown currency its code: every amount in such an account is refused. cap is null: no answer holds one. Not seen here: that the person may only look " +
   '(role 100, viewer); such a person gets usable true and is refused at the first change.';
 
 export const ACCOUNT_NOTES: Record<string, WireNote> = {

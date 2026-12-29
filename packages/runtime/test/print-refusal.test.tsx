@@ -260,8 +260,8 @@ describe.each(Object.keys(WAYS))('%s', (name) => {
     seen.hides('a', refusal);
     seen.shows('b');
     await seen.next('server');
-    // Nothing stood, so nothing can come back; the failure itself is told.
-    seen.hides('a', 'INTERNAL_SERVER_ERROR');
+    // The refusal stands until a read succeeds, as after an answer (`followRefusals`).
+    seen.hides('a', refusal);
     seen.shows('b');
     await seen.next('ok');
     seen.shows('a');
