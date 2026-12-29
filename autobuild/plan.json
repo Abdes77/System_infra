@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-T20D",
-  "branch": "claude/final-build-t20d",
+  "branch": "claude/final-build-t20d-a",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 2,

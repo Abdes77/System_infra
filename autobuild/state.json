@@ -2,14 +2,14 @@
   "version": 1,
   "status": "running",
   "started_at": "2026-12-25T00:30:39Z",
-  "runner": "016RdqYhQ6b85sDCrLhPSQX7",
+  "runner": "016VpDmmHAqT8GvuF7CEtRaM",
   "lean": true,
   "current": {
     "id": "T20DS05",
     "phase": "build",
     "attempt": 1,
     "base": "414a69244630c36ddd69626fd2e43d727020a9a9",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-25T20:22:38Z"
   },
   "steps": {
@@ -111,7 +111,7 @@
     "T20DS06",
     "T20DS07"
   ],
-  "watchdog": "trig_012EBHb8aCwVo5VG1U2JofVZ",
+  "watchdog": null,
   "runner_started_at": "2026-12-25T00:30:41Z",
-  "taken_over_at": "2026-12-25T20:22:36Z"
+  "taken_over_at": "2026-12-29T12:16:46Z"
 }
