@@ -1,8 +1,10 @@
 // The Stripe calls of a plan or seat change, its preview, a cancellation and a Checkout with
 // trial days (T06BS05), each against the stand-in of tools/stripe-mock through the billing rig,
 // whose webhooks reach the whole app.
+
+import { closeConnections } from '@erp/db/testing';
 import type Stripe from 'stripe';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   BillingError,
   cancelSubscription,
@@ -13,6 +15,13 @@ import {
   updateSubscription,
 } from '../../src/billing/index.ts';
 import { type BillingRig, billingRig, ensureStandardPlan, startSignup } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let rig: BillingRig;
 beforeAll(async () => {

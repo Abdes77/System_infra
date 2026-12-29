@@ -1,8 +1,9 @@
 // The 17 stories of a test's figures, told to the reference home in memory, and the proof that they bite;
 // and the stand-in kinds with which the other homes tell them.
 import { readdirSync, readFileSync } from 'node:fs';
+import { closeConnections } from '@erp/db/testing';
 import { checkTest, type DueUnit, type Goal } from '@erp/experiments';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { type GateTest, startGate } from '../../../server/src/experiments/gates.ts';
 import { type Reader, testKind } from '../../../server/src/experiments/kinds.ts';
 import {
@@ -13,6 +14,13 @@ import {
 import { type FigureStory, goal, money } from './figure-stories/home.ts';
 import { FIGURE_STORIES, figureStoriesOf, tellFigureStories } from './figure-stories/tell.ts';
 import { type FigureFault, figuresMemory } from './figures-memory.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const home = figuresMemory();
 tellFigureStories(() => home, 'memory', ['units', 'handed', 'verdict']);

@@ -42,6 +42,8 @@ export const STAFF_TENANT_ACCESS = [
   'totals_write',
   'tests_read',
   'tests_write',
+  'payments_read',
+  'payments_write',
 ] as const;
 export type StaffTenantAccess = (typeof STAFF_TENANT_ACCESS)[number];
 

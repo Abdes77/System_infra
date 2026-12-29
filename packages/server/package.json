@@ -22,6 +22,7 @@
     "./experiments": "./src/experiments/index.ts",
     "./intake/settings": "./src/intake/settings.ts",
     "./knowledge/restore": "./src/knowledge/restore.ts",
+    "./payments/settling": "./src/tenant-payments/settling.ts",
     "./portal": "./src/portal/index.ts",
     "./settings-module/preset": "./src/settings-module/preset.ts",
     "./shutdown": "./src/shutdown.ts",

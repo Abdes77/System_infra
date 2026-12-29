@@ -4,7 +4,7 @@
 // erp_test is shared: the kinds here are this file's own, as in figures.test.ts.
 import { authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import type { VersionKey } from '@erp/experiments';
 import { defineTestKind, sizesToKeep, type TestKind } from '@erp/server/experiments';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -23,6 +23,13 @@ import { readCursor } from '../../src/fleet/cursors.ts';
 import { FLEET_STOP_MARGIN_MS, runFleetTick } from '../../src/fleet/tick.ts';
 import { at, crowd, evenly, goal, iso, planned, stage } from './figure-stories/home.ts';
 import { deleteFigures, detailsOf, eventsOf, plantUnits } from './figures-platform-home.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The clock every tick of this file runs on, and what the work of a tick takes on it. */
 const clock = vi.hoisted(() => ({ ms: 0, sliceMs: 0, verdictMs: 0, judged: [] as string[] }));

@@ -41,8 +41,11 @@
   "EXECUTE on platform_api.payment_account_find",
   "EXECUTE on platform_api.payment_account_put",
   "EXECUTE on platform_api.payment_account_set",
+  "EXECUTE on platform_api.tenant_settles",
+  "EXECUTE on platform_api.settling_tenants",
   "EXECUTE on platform_api.databases_list",
   "EXECUTE on platform_api.database_endpoint",
+  "EXECUTE on platform_api.database_region",
   "EXECUTE on platform_api.experiments_open",
   "EXECUTE on platform_api.experiment_unit_note",
   "EXECUTE on platform_api.experiment_index_put",
@@ -197,6 +200,10 @@
   "EXECUTE on platform_api.signup_set_offer",
   "EXECUTE on platform_api.signup_mark_trial",
   "EXECUTE on platform_api.billing_subscription_attach",
+  "EXECUTE on platform_api.regions_open",
+  "EXECUTE on platform_api.signup_set_region",
+  "EXECUTE on platform_api.sweep_region_tenants",
+  "EXECUTE on platform_api.billing_notices_claim_region",
   "EXECUTE on platform_api.meter_open",
   "EXECUTE on platform_api.meter_due",
   "EXECUTE on platform_api.meter_subscribed",
@@ -265,5 +272,7 @@
   "SELECT, INSERT, UPDATE on tenant.rt_invoice",
   "SELECT, INSERT, UPDATE on tenant.rt_invoice_line",
   "SELECT, INSERT, UPDATE on tenant.rt_invoice_tax",
-  "SELECT, INSERT on tenant.document_renders"
+  "SELECT, INSERT on tenant.document_renders",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.shared_screens",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.shared_screen_opens"
 ]

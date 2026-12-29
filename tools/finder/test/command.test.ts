@@ -15,8 +15,9 @@ import {
   ListObjectVersionsCommand,
   PutObjectCommand,
 } from '@aws-sdk/client-s3';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { connect } from '../../../packages/db/src/migrate.ts';
+import { closeConnections, restoreProcessEnv } from '../../../packages/db/src/testing.ts';
 import { psql } from '../../db/lib.mjs';
 import datasets from '../datasets.json';
 import { runImport } from '../import.mjs';
@@ -40,6 +41,17 @@ import {
   type Sql,
 } from './import-support.ts';
 import { writeParquet } from './parquet.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const fixtures = join(repoRoot, 'tools/finder/fixtures');

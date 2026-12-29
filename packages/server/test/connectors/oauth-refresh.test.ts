@@ -9,7 +9,7 @@
 import type { Actor, TenantDb } from '@erp/db';
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import {
   type Egress,
   EgressError,
@@ -41,6 +41,15 @@ import {
 } from '../../src/connectors/index.ts';
 import { type SeededTenant, seedTenant } from '../../src/testing.ts';
 import { defineFakeOAuthConnector, type FakeVendor, startFakeVendor } from './oauth-fake.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const VENDOR_HOST = 'id.toaus06.example.test';
 const codeDef = defineFakeOAuthConnector({ key: 'toaus06_code', host: VENDOR_HOST, flow: 'code' });

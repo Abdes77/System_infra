@@ -2,12 +2,20 @@
 // `syncSchedules` writes them into the queue's `jobs.schedules`; `runSchedules` claims the due ones
 // with one `update … returning` and queues one job per active tenant of the queue's database whose
 // features include the job's feature (a job without it would only be skipped when it runs). The
-// tenants come from `database_tenants`, so a pass costs what its own database holds. Two
+// tenants come from `database_tenants`, so a pass costs what its own database holds; the closed ones
+// of a job that `settles` (`account.ts`) from `settling_tenants`, asked for only then. Two
 // processes never both claim one due row, and the queue's exclusive key (`<job>:<tenant id>#0`)
 // keeps a second job away while an earlier run for that tenant still waits or runs.
-import { type PlatformApi, platformApi } from '@erp/db';
+import {
+  appRegionProblem,
+  type PlatformApi,
+  platformApi,
+  servesDatabase,
+  sweepLocalTenants,
+} from '@erp/db';
+
 import type { Queue, QueueJobData, QueueSchedule } from '@erp/db/queue';
-import { accountDecision, accountOpen, jobFeatures } from './account.ts';
+import { accountDecision, accountOpen, goesOn, jobFeatures } from './account.ts';
 import { accountOf, registeredSchedules, type ScheduleDef } from './registry.ts';
 
 /** How often a worker claims its due schedules (milliseconds). */
@@ -79,8 +87,9 @@ let missingLogged = false;
 
 /**
  * One page of active tenant ids for `databaseId`, ascending, after `after`. New code can run
- * before platform migration 3022 is applied, and no schedule may stop for it: when `database_tenants` does not exist the page comes from `sweep_tenants`, which
- * also names tenants of other databases (the caller drops them). Any other error is thrown.
+ * before platform migration 3022 is applied, and no schedule may stop for it: when
+ * `database_tenants` does not exist the page comes from `sweepLocalTenants`, which also names the
+ * tenants of the region's other databases (the caller drops them). Any other error is thrown.
  */
 async function tenantPage(
   api: PlatformApi,
@@ -94,45 +103,87 @@ async function tenantPage(
     if (!missingLogged) {
       missingLogged = true;
       console.warn(
-        `schedules.fallback ${JSON.stringify({ databaseId, missing: 'platform_api.database_tenants', using: 'platform_api.sweep_tenants' })}`,
+        `schedules.fallback ${JSON.stringify({ databaseId, missing: 'platform_api.database_tenants', using: 'platform_api.sweep_region_tenants' })}`,
       );
     }
-    return api.sweep_tenants(after, TENANT_PAGE);
+    return sweepLocalTenants(after, TENANT_PAGE, { api });
+  }
+}
+
+/** True once this process logged that `settling_tenants` is missing. */
+let settlingMissingLogged = false;
+
+/**
+ * One page of the closed tenants of `databaseId` that still settle. Without the function (platform
+ * migration 4534 is not applied yet) there is none, as before it, and no schedule stops for it.
+ */
+async function settlingPage(
+  api: PlatformApi,
+  databaseId: string,
+  after: string | null,
+): Promise<string[]> {
+  try {
+    return await api.settling_tenants(databaseId, after, TENANT_PAGE);
+  } catch (error) {
+    if ((error as { code?: unknown } | null)?.code !== UNDEFINED_FUNCTION) throw error;
+    if (!settlingMissingLogged) {
+      settlingMissingLogged = true;
+      console.warn(
+        `schedules.fallback ${JSON.stringify({ databaseId, missing: 'platform_api.settling_tenants', using: 'none' })}`,
+      );
+    }
+    return [];
   }
 }
 
 /**
- * An active tenant of the queue's database, the features a job of it may count on now and whether
- * its account is open (`account.ts`).
+ * A tenant of the queue's database, the features a job of it may count on now and whether its
+ * account is open (`account.ts`).
  */
 interface ScheduledTenant {
   id: string;
   features: readonly string[];
-  /** The features the plan gives: what a job that `records` reads. */
+  /** The features the plan gives: what a job that `records` or `settles` reads. */
   planFeatures: readonly string[];
   open: boolean;
+  /** Closed, and its deletion has not begun to remove rows: only a job that `settles` runs. */
+  closed: boolean;
 }
 
 /**
- * The active tenants whose database is `databaseId`, walked in pages, with their features. Each is
- * looked at again: one that was closed or moved to another database after its page was read is
- * left out.
+ * The active tenants whose database is `databaseId`, walked in pages, with their features, then,
+ * `withClosed`, its closed ones that still settle. Each is looked at again: an active one that was
+ * closed, or one that moved to another database, after its page was read is left out.
  */
 async function tenantsOf(
   databaseId: string,
   only: ReadonlySet<string> | null,
+  withClosed: boolean,
 ): Promise<ScheduledTenant[]> {
   const api = platformApi();
+  const active = await walk(api, databaseId, only, tenantPage, 'active');
+  if (!withClosed) return active;
+  return active.concat(await walk(api, databaseId, only, settlingPage, 'closed'));
+}
+
+/** The tenants the pages of `page` name that have `status` and are in `databaseId` still. */
+async function walk(
+  api: PlatformApi,
+  databaseId: string,
+  only: ReadonlySet<string> | null,
+  page: typeof tenantPage,
+  status: 'active' | 'closed',
+): Promise<ScheduledTenant[]> {
   const out: ScheduledTenant[] = [];
   let after: string | null = null;
   for (;;) {
-    const ids = await tenantPage(api, databaseId, after);
+    const ids = await page(api, databaseId, after);
     if (ids.length === 0) return out;
     for (const id of ids) {
       after = id;
       if (only && !only.has(id)) continue;
       const runtime = await api.tenant_runtime(id);
-      if (runtime && runtime.status === 'active' && runtime.databaseId === databaseId) {
+      if (runtime && runtime.status === status && runtime.databaseId === databaseId) {
         let billing: Awaited<ReturnType<typeof api.billing_state>>;
         try {
           billing = await api.billing_state(id);
@@ -148,6 +199,7 @@ async function tenantsOf(
           features: jobFeatures(runtime.features, billing),
           planFeatures: runtime.features,
           open: accountOpen({ status: runtime.status, stage: billing.stage }),
+          closed: status === 'closed',
         });
       }
     }
@@ -163,18 +215,27 @@ async function tenantsOf(
  * drain with skipped jobs).
  */
 function wouldRun(job: ScheduleDef['job'], tenant: ScheduledTenant): boolean {
+  if (tenant.closed && !settles(job)) return false;
   if (job.queue === 'staff') return true;
-  // An account that is not open: only a job that `records` is queued, so nothing is queued hour
+  // An account that is not open: only a job that goes on is queued, so nothing is queued hour
   // after hour for a company that stays shut for years.
   const account = accountOf(job);
   if (accountDecision(account, tenant.open, true) !== 'run') return false;
-  return (account === 'records' ? tenant.planFeatures : tenant.features).includes(job.feature);
+  return (goesOn(account) ? tenant.planFeatures : tenant.features).includes(job.feature);
 }
+
+/** Whether the job also runs for a closed tenant. */
+const settles = (job: ScheduleDef['job']): boolean =>
+  job.queue !== 'staff' && accountOf(job) === 'settles';
 
 /**
  * Claims the due schedules of this process (or `scheduleNames`, a subset of them) and sends one
- * queue job per active tenant of the queue's database that has the job's feature. A row this
- * process did not register is never claimed.
+ * queue job per active tenant of the queue's database that has the job's feature (and per closed
+ * one, for a job that `settles`). A row this process did not register is never claimed. Throws,
+ * before it claims anything, while `APP_REGION` is unfit (`appRegionProblem`): such a process serves
+ * no tenant, and a schedule it claimed would be lost for the tenants of the region. For the same
+ * reason it claims nothing in the queue of a database another region's deployment serves
+ * (`servesDatabase`); the closed tenants, too, are asked for by that database alone.
  */
 export async function runSchedules(
   queue: Queue,
@@ -183,15 +244,18 @@ export async function runSchedules(
   const counts: ScheduleCounts = { claimed: 0, sent: 0, waiting: 0 };
   const scope = inScope(options);
   if (scope.length === 0) return counts;
+  const problem = appRegionProblem();
+  if (problem) throw new Error(problem);
   const byName = new Map(scope.map((s) => [s.name, s]));
   // Whether anything is due is asked first and changes nothing; the tenants are read next and
   // the claim comes last (review G, G5). A claim before the read lost the run when the platform
   // was away at that moment: the schedule had moved on a whole interval, a daily job a day.
   const due = await queue.dueSchedules([...byName.keys()]);
-  if (due.length === 0) return counts;
+  if (due.length === 0 || !(await servesDatabase(queue.databaseId))) return counts;
   const tenants = await tenantsOf(
     queue.databaseId,
     options.tenantIds ? new Set(options.tenantIds) : null,
+    due.some((name) => settles((byName.get(name) as ScheduleDef).job)),
   );
   const claimed = await queue.claimSchedules(due);
   if (claimed.length === 0) return counts;
@@ -222,7 +286,7 @@ export async function runSchedules(
 
 /**
  * The names of the schedules a sleeping database has to wake for: registered (within `options`),
- * without `mayWait`, and with a job that would run for at least one active tenant of `databaseId`.
+ * without `mayWait`, and with a job that would run for at least one tenant of `databaseId`.
  * For `Queue.nextWork`; a due row of any other schedule leaves the database asleep.
  */
 export async function wakingSchedules(
@@ -234,6 +298,7 @@ export async function wakingSchedules(
   const tenants = await tenantsOf(
     databaseId,
     options.tenantIds ? new Set(options.tenantIds) : null,
+    waking.some((s) => settles(s.job)),
   );
   return waking.filter((s) => tenants.some((t) => wouldRun(s.job, t))).map((s) => s.name);
 }

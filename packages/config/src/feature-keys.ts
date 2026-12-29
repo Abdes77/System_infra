@@ -112,6 +112,7 @@ const KEYS = [
   'assistant.voice',
   'intake.monday',
   'intake.documents',
+  'assistant.share',
   'inbox.ai.leads',
 ] as const;
 

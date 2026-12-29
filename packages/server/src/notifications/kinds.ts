@@ -381,3 +381,33 @@ export const STAFF_READ_TESTS = defineNotificationKind({
   titleKey: 'staff.read_tests.title',
   bodyKey: 'staff.read_tests.body',
 });
+
+// The kinds of a shared screen (docs/design/part-46.md, track TAS5): the sender is told when the
+// job that mails a share could not do all of it. Neither names an address, a title or a reason; both
+// lead to the page of one's own shares, which lists every share with the state of each address.
+
+/** Where a notification about a share leads: one's own shares. */
+const sharedLink = (): string => '/settings/shared';
+
+/**
+ * The sender's rights or the set-up of the workspace changed since they shared a copy, so a mail
+ * that had not gone out yet was not sent; others of the same share may be out.
+ */
+export const SCREEN_SHARE_RIGHTS_CHANGED = defineNotificationKind({
+  key: 'screens.share.rights_changed',
+  feature: 'assistant.share',
+  defaults: { inbox: true, email: 'off', push: false },
+  titleKey: 'screens.share.rights_changed.title',
+  bodyKey: 'screens.share.rights_changed.body',
+  link: sharedLink,
+});
+
+/** Some or all mails of a share did not go out, or nobody knows whether they did. */
+export const SCREEN_SHARE_NOT_SENT = defineNotificationKind({
+  key: 'screens.share.not_sent',
+  feature: 'assistant.share',
+  defaults: { inbox: true, email: 'off', push: false },
+  titleKey: 'screens.share.not_sent.title',
+  bodyKey: 'screens.share.not_sent.body',
+  link: sharedLink,
+});

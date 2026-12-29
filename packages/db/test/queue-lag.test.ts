@@ -2,10 +2,15 @@
 // how old a pointer is; `count` is every pointer. In a database of its own, because the numbers are
 // over all of `jobs.due` and other files leave pointers in the shared one.
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CLAIM_SECONDS, openQueue, type Queue } from '../src/queue.ts';
 import { psql } from './dated/scratch.ts';
 import { createScratch, dropScratch, envFor, SCRATCH_TIMEOUT_MS } from './registry/scratch.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 let db = '';
 let queue: Queue | undefined;

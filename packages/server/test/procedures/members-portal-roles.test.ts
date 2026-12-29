@@ -15,7 +15,7 @@ import {
 } from '@erp/config/server';
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { ROLES_PER_USER_DEFAULT } from '@erp/permissions';
 import { createRoleCache, getUserRoleIds, setUserRoles } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -36,6 +36,13 @@ import {
   ROLE_IDS,
   type Workspace,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** Runs once, at the next read of the members list: after the first look, before the lock. */
 const hook = vi.hoisted(() => ({ beforeLock: null as (() => Promise<void>) | null }));
