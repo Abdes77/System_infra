@@ -3188,3 +3188,13 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | S081 | K6 | navigation p95 75.7 ms; shell 327.46 kB gzip | target met; visited p95 75.7 ms, hovered p95 50.9 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | TUI18S22 (second run) | K6 | navigation p95 57.7 ms; shell 325.28 kB gzip | target met; visited p95 57.7 ms, hovered p95 43.1 ms; browser test e2e/perf/navigation.spec.ts; the first run recorded nothing: e2e/perf/warm-start.spec.ts red once (docs/DECISIONS.md) |
 | 2026-12-25 | S081 | K6 | navigation p95 58.7 ms; shell 346.1 kB gzip | target met; visited p95 58.7 ms, hovered p95 51.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-29 | TUI18S24 | K6 | navigation p95 80.5 ms; shell 344.86 kB gzip | target met; visited p95 62.9 ms, hovered p95 80.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-29 | TUI18S24 | K1 | 0 leaks (4547 cases, 0 failed; tables 155 of 155, procedures 349 of 349, jobs 77 of 77) | target met in the complete run `pnpm kpi:k1 --gate` (243 s); the suite run `accept:run` was stopped at its 240 s of 240 first (missed on time) |
+| 2026-12-29 | TUI18S24 | K2 | 100 % (24383 of 24383 matrix cases) | target met (100 % of at least 23,830); accept suite kpi:k2, 84.4 s of 100 |
+| 2026-12-29 | TUI18S24 | K1 self-test | green without a fault (4547 cases), red for each of the four faults and for a job without a case | target met in the complete run `pnpm kpi:k1:selftest` (564 s); the suite run was stopped at 300 s of 300 first (missed on time) |
+| 2026-12-29 | TUI18S24 | test:e2e | 240 passed, 0 failed, 0 flaky in 2081.7 s | target met (at most 2,400 s, floor raised from 217 to 240) |
+| 2026-12-29 | TUI18S24 | test:a11y | 46 passed, 0 failed, 0 flaky in 354 s | target met (at most 566 s, floor raised from 34 to 46) |
+| 2026-12-29 | TUI18S24 | KW3 | 15,124 bytes gzipped (KW2 8,127) | target met (at most 15,360), `pnpm build:widget` |
+| 2026-12-29 | TUI18S24 | KW1 | 23 contract cases on the fake and 23 on the real routes, W23 (sendFile) included; both files 188 of 188 tests, the whole of KW1's command 700 of 700 | target met (every case on both) |
+| 2026-12-29 | TUI18S24 | Browser time | 34.3 s (6 tests of e2e/channels, e2e/website-chat, e2e/a11y/channels; Playwright's JSON report) | target met (at most 40 s) |
+| 2026-12-29 | TUI18S24 | K6 | navigation p95 55.8 ms; shell 344.85 kB gzip | target met; visited p95 53 ms, hovered p95 55.8 ms; browser test e2e/perf/navigation.spec.ts |
