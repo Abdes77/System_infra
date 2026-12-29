@@ -1,0 +1,98 @@
+{
+  "id": "ads.text.furniture-store-sale",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en-US",
+    "categories": [],
+    "goal": "sales",
+    "business": {
+      "name": "Larkspur Home Furniture",
+      "what": "Sofas, sectionals, bedroom sets, dining tables and rugs. 30,000 sq ft showroom, delivery in the metro area, we haul the old sofa away.",
+      "where": "Overland Park, Kansas",
+      "tone": "upbeat"
+    },
+    "offer": "Presidents' Day sale, up to 60% off sofas, lowest prices of the year",
+    "audience": "New homeowners and people who just moved",
+    "keywords": [],
+    "facts": {
+      "proven": [
+        "Free delivery on orders over $999",
+        "Showroom open seven days a week",
+        "We haul the old sofa away"
+      ],
+      "brands": ["Larkspur", "Ansley & Finch"],
+      "otherBrands": ["Sofa Barn Outlet", "Kingmattress"]
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Shop sofas",
+              "Dining tables",
+              "Sofas and sectionals",
+              "Bedroom sets and rugs",
+              "We haul the old sofa away",
+              "Larkspur Home Furniture",
+              "Pick a sofa you can sink into",
+              "Sofas by Ansley & Finch"
+            ],
+            "longHeadlines": [
+              "Sofas, sectionals and rugs to make the living room feel like home",
+              "Order your new sofa and we handle delivery in the metro area",
+              "Free delivery on orders over $999 at Larkspur Home Furniture"
+            ],
+            "descriptions": [
+              "Free delivery on orders over $999.",
+              "We haul the old sofa away when the new sofa comes in.",
+              "Choose the fabric, the shape and the size, then order your sofa.",
+              "Bedroom sets, dining tables and rugs, ready to look at and order."
+            ],
+            "primaryTexts": [],
+            "paths": ["sofas", "furniture"],
+            "businessName": ""
+          },
+          {
+            "headlines": [
+              "Come sit down",
+              "Visit Larkspur",
+              "Overland Park showroom",
+              "Try the sofas in person",
+              "Furniture for every room",
+              "Find your dining table",
+              "See rugs up close",
+              "Bring your room sizes"
+            ],
+            "longHeadlines": [
+              "Walk through our Overland Park showroom and try every sofa you like",
+              "Showroom open seven days a week for sofas, beds, tables and rugs",
+              "See how a sectional, a rug and a table look together before you buy"
+            ],
+            "descriptions": [
+              "Showroom open seven days a week.",
+              "Sit, stretch out and compare fabrics in Overland Park, Kansas.",
+              "Bring your room sizes and we help you find furniture that fits.",
+              "Take your time with sofas, bedroom sets and dining tables, then order in the showroom."
+            ],
+            "primaryTexts": [],
+            "paths": ["showroom", "sectionals"],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: furniture store. The whole brief is one big sale, of which little is proven."
+}

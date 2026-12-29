@@ -1,0 +1,113 @@
+{
+  "id": "text-09",
+  "group": "text",
+  "language": "de",
+  "format": "pdf",
+  "producer": "chromium",
+  "features": [
+    "menu with section headings that are the category",
+    "a price in the middle of a sentence",
+    "numbers that are no prices"
+  ],
+  "style": {
+    "look": "plain",
+    "size": "10.5pt",
+    "centred": true
+  },
+  "tables": [
+    {
+      "name": "Speisekarte",
+      "columns": {
+        "cat": "Rubrik",
+        "dish": "Gericht",
+        "about": "Beschreibung",
+        "price": "Preis"
+      },
+      "rule": "Die Überschrift ist die Rubrik. Die Zeile unter dem Gericht ist die Beschreibung ohne den Punkt am Ende. Der Kaiserschmarrn im Satz ist ein Gericht der Rubrik \"Süßes\". Der Preis steht wie gedruckt, ohne Zeichen."
+    }
+  ],
+  "content": [
+    {
+      "title": "Speisekarte"
+    },
+    {
+      "text": "Gasthof Zur alten Mühle, Oberwiesen",
+      "align": "center"
+    },
+    {
+      "small": "Jede Rubrik hat ein Gericht ohne Fleisch. Die Beschreibung nennt die Beilagen, der Preis steht rechts in Euro."
+    },
+    {
+      "heading": "{cat>|Suppen}"
+    },
+    {
+      "priced": [
+        [
+          "{+dish|Flädlesuppe}",
+          "{price|5,40}",
+          "{about|Rinderbrühe mit Pfannkuchenstreifen und Schnittlauch}"
+        ],
+        [
+          "{+dish|Kürbiscremesuppe}",
+          "{price|6,20}",
+          "{about|Mit gerösteten Kernen und dunklem Brot}"
+        ]
+      ]
+    },
+    {
+      "heading": "{cat>|Aus der Pfanne}"
+    },
+    {
+      "priced": [
+        [
+          "{+dish|Zwiebelrostbraten}",
+          "{price|22,50}",
+          "{about|Rumpsteak vom Hof Brändle, Röstzwiebeln, Spätzle und eine Soße, die seit dem Morgen auf dem Herd steht}"
+        ],
+        ["{+dish|Schweineschnitzel}", "{price|14,90}", "{about|Mit Pommes frites und Zitrone}"],
+        [
+          "{+dish|Forelle Müllerin}",
+          "{price|19,80}",
+          "{about|Aus dem Bach hinter dem Haus, mit Butterkartoffeln und Gurkensalat}"
+        ],
+        ["{+dish|Käsespätzle}", "{price|12,90}", "{about|Bergkäse, Röstzwiebeln, grüner Salat}"]
+      ]
+    },
+    {
+      "heading": "{cat>|Brotzeit}"
+    },
+    {
+      "priced": [
+        ["{+dish|Wurstsalat}", "{price|9,50}", "{about|Mit Essiggurken und Bauernbrot}"],
+        [
+          "{+dish|Obatzter}",
+          "{price|8,20}",
+          "{about|Weichkäse, Paprika, rote Zwiebeln, dazu eine Brezel}"
+        ],
+        [
+          "{+dish|Brettl für zwei}",
+          "{price|17,00}",
+          "{about|Schinken, Hartwurst, Käse und alles, was der Keller hergibt}"
+        ]
+      ]
+    },
+    {
+      "heading": "{cat>|Süßes}"
+    },
+    {
+      "priced": [
+        ["{+dish|Apfelküchle}", "{price|6,80}", "{about|Mit Vanilleeis}"],
+        ["{+dish|Rote Grütze}", "{price|5,90}"]
+      ]
+    },
+    {
+      "text": "Unser {+dish|Kaiserschmarrn} für {price|11,50} Euro braucht zwanzig Minuten, weil wir ihn erst rühren, wenn Sie bestellt haben."
+    },
+    {
+      "small": [
+        "Küche von 11.30 bis 14 und von 17.30 bis 21 Uhr. Montag Ruhetag.",
+        "Der Gasthof hat 48 Plätze und 6 Zimmer. Reservierung: tisch@altemuehle.example"
+      ]
+    }
+  ]
+}

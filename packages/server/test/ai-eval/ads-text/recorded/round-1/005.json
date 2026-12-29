@@ -1,0 +1,44 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Shine that turns heads",
+        "Ceramic coating, done right",
+        "Get your coating quote"
+      ],
+      "longHeadlines": [],
+      "descriptions": ["Las Vegas and Henderson", "Gloss you can see", "Ask us about coating"],
+      "primaryTexts": [
+        "Ceramic coating with a 5-year warranty. Deep gloss, slick paint, and water that beads right off. Send us a message for a quote!",
+        "That paint deserves a real shine. SHINE KINGZ preps, polishes and coats it by hand. Tell us what you drive.",
+        "Desert sun, dust and hard water are rough on paint. Ask us how a ceramic coating helps keep the gloss."
+      ],
+      "paths": [],
+      "businessName": ""
+    },
+    {
+      "headlines": ["The detail comes to you", "Your driveway, our shop", "Book a mobile detail"],
+      "longHeadlines": [],
+      "descriptions": ["Interior and exterior", "No waiting room needed", "Mobile car detailing"],
+      "primaryTexts": [
+        "We come to your home or office. You hand over the keys, we bring the shine!",
+        "Stay on the couch or stay at your desk. Shine Kingz rolls up with the gear and gets to work on the car.",
+        "Mobile detailing in Las Vegas and Henderson. Message us with the car and the spot, and we set up a visit."
+      ],
+      "paths": [],
+      "businessName": ""
+    },
+    {
+      "headlines": ["Over 900 five-star reviews", "Pet hair? Bring it on", "Cloudy headlights?"],
+      "longHeadlines": [],
+      "descriptions": ["Seats, carpets, dash", "Headlight restoration", "Send us a message"],
+      "primaryTexts": [
+        "Over 900 five-star reviews, and we still sweat the small stuff. Ask Shine Kingz for a quote!",
+        "Pet hair in the seats, crumbs in the console, coffee on the carpet. We dig in and clean it out.",
+        "Foggy headlights make a clean car look tired. We restore them right where the car is parked."
+      ],
+      "paths": [],
+      "businessName": ""
+    }
+  ]
+}

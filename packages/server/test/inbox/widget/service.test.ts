@@ -40,6 +40,7 @@ import {
   rows,
   unique,
 } from '../support.ts';
+import { address } from './http-support.ts';
 
 const SITE = 'https://shop.widget.test';
 const OTHER_SITE = 'https://blog.widget.test';
@@ -117,10 +118,6 @@ afterAll(async () => {
     await platformApi().inbox_route_release(route.tenantId, 'widget', route.key);
   }
 });
-
-/** A fresh client address, so the per-address limit of one case never reaches another's. */
-const address = () =>
-  `198.51.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
 
 async function start(
   ch: WidgetChannel,

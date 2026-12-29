@@ -12,7 +12,7 @@ import {
 import { assertEgressConfig, assertTaxProviderConfig } from '@erp/server/adapters';
 import { API_SERVER_OPTIONS } from '@erp/server/api-server';
 import { afterAnswerDone, assertSigninConfig } from '@erp/server/auth';
-import { SHUTDOWN_GRACE_MS, shutdown } from '@erp/server/shutdown';
+import { stopOnSignals } from '@erp/server/shutdown';
 import { warnSsoSecretsConfig } from '@erp/server/sso/secrets';
 import { serve } from '@hono/node-server';
 
@@ -100,11 +100,7 @@ export async function start(port: number): Promise<void> {
     serverOptions: API_SERVER_OPTIONS,
   }) as Server;
   console.log(`client API listening on ${port}`);
-  for (const signal of ['SIGTERM', 'SIGINT'] as const) {
-    process.once(signal, () => {
-      void shutdown(server, SHUTDOWN_GRACE_MS, afterAnswerDone).then(() => process.exit(0));
-    });
-  }
+  stopOnSignals(server, afterAnswerDone);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

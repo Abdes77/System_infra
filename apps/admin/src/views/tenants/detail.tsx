@@ -68,6 +68,7 @@ export function TenantPage({ tenantId }: { tenantId: string }) {
           <MembersTab
             tenant={data}
             canSignInAs={permissions.includes('support.signin') && data.status === 'active'}
+            staffId={me.data?.staffId ?? null}
           />
         </TabsContent>
         <TabsContent value="configuration">

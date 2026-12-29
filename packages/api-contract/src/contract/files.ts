@@ -7,30 +7,19 @@
 // see it and serve only ids found in the visible field value (permissions.md §5.4).
 import { z } from 'zod';
 import { procedure } from '../meta.ts';
+import {
+  fileDownloadInputSchema,
+  fileInfoSchema,
+  fileLinkSchema,
+  fileStatusSchema,
+  recordFilesInputSchema,
+  recordFilesSchema,
+} from '../schemas/files.ts';
 
 const attachments = { feature: 'files.attachments', scope: 'tenant' } as const;
 
 /** The most ids one `files.pending` call takes. */
 export const MAX_PENDING_IDS = 20;
-
-/** `uploading` until completed, `scanning` until the scan answered, then `clean` or `infected`; `failed` when the bytes were not what was announced. */
-export const fileStatusSchema = z.enum(['uploading', 'scanning', 'clean', 'infected', 'failed']);
-export type FileStatus = z.infer<typeof fileStatusSchema>;
-
-/** One file as its uploader, or a reader of the record holding it, sees it. */
-export const fileInfoSchema = z.object({
-  id: z.string(),
-  /** The cleaned name, at most 255 characters. */
-  name: z.string(),
-  /** Bytes. */
-  size: z.number().int(),
-  /** The type found in the bytes (before completion: the type announced). */
-  contentType: z.string(),
-  status: fileStatusSchema,
-  /** ISO time (UTC). */
-  createdAt: z.string(),
-});
-export type FileInfo = z.infer<typeof fileInfoSchema>;
 
 export const files = {
   /**
@@ -82,32 +71,19 @@ export const files = {
    * that is not an `attachment` field of the type or is hidden from the caller is `NOT_FOUND`.
    */
   info: procedure({ ...attachments, effect: 'read' })
-    .input(z.object({ typeId: z.string(), recordId: z.string(), fieldId: z.string() }))
-    .output(z.object({ files: z.array(fileInfoSchema) })),
+    .input(recordFilesInputSchema)
+    .output(recordFilesSchema),
   /**
    * A link to the bytes of one file of an `attachment` field, valid for 60 seconds. The record is
    * read as for `files.info`, and `fileId` must be in the field value the caller sees, otherwise
-   * `NOT_FOUND`. A file still being scanned is `CONFLICT` `reason: 'file_not_ready'`; an infected
+   * `NOT_FOUND`. A file still being scanned is `CONFLICT` `reason: 'file_not_ready'`; one that
+   * could not be checked for malware is `reason: 'file_not_checkable'`; an infected
    * or failed file, or one whose bytes are deleted, is `CONFLICT` `reason: 'file_blocked'`. With
    * `inline`, a PNG, JPEG, GIF, WebP or PDF is shown in the browser; every other file, and every
    * file without `inline`, is a download of type `application/octet-stream`. No object storage
    * configured: `CONFLICT` `reason: 'files_not_configured'`.
    */
   download: procedure({ ...attachments, effect: 'read' })
-    .input(
-      z.object({
-        typeId: z.string(),
-        recordId: z.string(),
-        fieldId: z.string(),
-        fileId: z.string(),
-        inline: z.boolean().optional(),
-      }),
-    )
-    .output(
-      z.object({
-        url: z.string(),
-        /** ISO time the link stops working. */
-        expiresAt: z.string(),
-      }),
-    ),
+    .input(fileDownloadInputSchema)
+    .output(fileLinkSchema),
 };

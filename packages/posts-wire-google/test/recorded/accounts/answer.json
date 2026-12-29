@@ -1,0 +1,31 @@
+{
+  "page": "https://developers.google.com/my-business/reference/accountmanagement/rest/v1/accounts/list",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "answer": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "accounts": [
+        {
+          "name": "accounts/1001",
+          "accountName": "Sam Example",
+          "type": "PERSONAL"
+        },
+        {
+          "name": "accounts/1002",
+          "accountName": "Example Group",
+          "type": "LOCATION_GROUP"
+        }
+      ],
+      "nextPageToken": "t2"
+    }
+  },
+  "value": {
+    "items": [],
+    "next": "{\"open\":[\"accounts/1001\",\"accounts/1002\"],\"places\":null,\"accounts\":\"t2\"}"
+  }
+}

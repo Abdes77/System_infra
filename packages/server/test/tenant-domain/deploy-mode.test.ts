@@ -32,7 +32,8 @@ import {
 } from '../../src/domain.ts';
 import { tenantLink } from '../../src/jobs/tenant-link.ts';
 import { ProvisionError, provision } from '../../src/provision.ts';
-import { type SeededTenant, seedTenant, signInAs, testApp } from '../../src/testing.ts';
+import { type SeededTenant, seedTenant, testApp } from '../../src/testing.ts';
+import { signInAtDeployment as signInAs } from '../auth/support.ts';
 import { ensureStandardPlan } from '../signup/support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).

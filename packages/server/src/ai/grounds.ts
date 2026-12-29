@@ -28,6 +28,8 @@ export interface GroundsCollector {
   add(rows: readonly { typeId: string; id: string }[]): void;
   /** The model was given data of records that cannot all be noted: the answer has overflowed. */
   markOverflow(): void;
+  /** Whether `rows` can all be noted without an overflow (false once it has overflowed). */
+  fits(rows: readonly { typeId: string; id: string }[]): boolean;
   /** The ids noted so far, and whether more distinct ids than `max` were read. */
   result(): { grounds: Grounds; overflow: boolean };
 }
@@ -56,6 +58,13 @@ export function collectGrounds(max: number = MAX_GROUNDS): GroundsCollector {
     },
     markOverflow() {
       overflow = true;
+    },
+    fits(rows) {
+      const added = new Set<string>();
+      for (const row of rows) {
+        if (!byType.get(row.typeId)?.has(row.id)) added.add(JSON.stringify([row.typeId, row.id]));
+      }
+      return !overflow && count + added.size <= max;
     },
     result() {
       return {

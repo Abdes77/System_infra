@@ -1,0 +1,30 @@
+{
+  "page": "https://developers.google.com/data-manager/api/devguides/concepts/understand-errors",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The page names the status; no page shows this body.",
+  "context": {},
+  "input": null,
+  "status": 401,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8"
+  },
+  "body": {
+    "error": {
+      "code": 401,
+      "message": "Request had invalid authentication credentials.",
+      "status": "UNAUTHENTICATED"
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "auth",
+      "code": "UNAUTHENTICATED",
+      "message": "Request had invalid authentication credentials.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

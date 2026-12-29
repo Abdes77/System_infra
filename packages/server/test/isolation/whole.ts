@@ -18,7 +18,44 @@ const mark = (entries: Fingerprint): Fingerprint => {
 /** The tables of schema `tenant` that the catalog names now. */
 export async function catalogTables(c: SqlRunner): Promise<string[]> {
   const rows = await c.query<{ name: string }>(
-    `select tablename::text as name from pg_tables where schemaname = 'tenant'`,
+    `select c.relname::text as name from pg_class c
+      where c.relnamespace = 'tenant'::regnamespace and c.relkind in ('r', 'p')`,
+  );
+  return rows.map((r) => String(r.name));
+}
+
+const STAFF_ONLY =
+  'staff code alone writes it: erp_client has no privilege on it and no function for it';
+
+/**
+ * The tables of the platform database that name a tenant and that a fingerprint leaves out, with the
+ * reason. Every other one must have its entry (`whole`): a track that adds such a table adds the
+ * entry to `readFingerprint` (world.ts), or a line here.
+ */
+export const NOT_COMPARED: Readonly<Record<string, string>> = {
+  'platform.deletion_certificates': STAFF_ONLY,
+  'platform.retained_archives': STAFF_ONLY,
+  'platform.rollout_targets': STAFF_ONLY,
+  'platform.service_credits': STAFF_ONLY,
+  'platform.tenant_health': STAFF_ONLY,
+  'platform.tenant_operations': STAFF_ONLY,
+  'platform.tenant_restore_runs': STAFF_ONLY,
+  'platform.tenant_retention': STAFF_ONLY,
+};
+
+/**
+ * The tables of schemas `platform` and `auth` with a column that names a tenant, by the catalog. It
+ * knows three column names: a table that holds a tenant's id under another name (or inside text or
+ * jsonb) is not found here, and its track adds the entry by hand.
+ */
+export async function catalogPlatformTables(c: SqlRunner): Promise<string[]> {
+  const rows = await c.query<{ name: string }>(
+    `select distinct n.nspname::text || '.' || c.relname::text as name
+       from pg_class c
+       join pg_namespace n on n.oid = c.relnamespace
+       join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+      where n.nspname in ('platform', 'auth') and c.relkind in ('r', 'p') and not c.relispartition
+        and a.attname in ('tenant_id', 'organization_id', 'reference_id')`,
   );
   return rows.map((r) => String(r.name));
 }
@@ -29,11 +66,14 @@ export async function catalogTables(c: SqlRunner): Promise<string[]> {
  * Throws with the names of the tables that are missing, and when the catalog names none. `also`
  * names entries outside schema `tenant` that it must hold as well: the reading of the platform
  * rows is a statement of its own, and one that is dropped would leave every comparison equal there.
+ * `platformTables` names the tables outside it that name a tenant: each has an entry or a reason in
+ * `NOT_COMPARED`.
  */
 export async function whole(
   read: () => Promise<Fingerprint>,
   tables: () => Promise<string[]>,
-  also: readonly string[] = [],
+  also: readonly string[],
+  platformTables: () => Promise<string[]>,
 ): Promise<Fingerprint> {
   const before = await tables();
   const entries = await read();
@@ -45,7 +85,10 @@ export async function whole(
     throw new Error(
       `fingerprint: compares nothing of ${missing.length} of ${there.length} tenant tables: ${missing.join(', ')}`,
     );
-  const absent = also.filter((name) => typeof entries[name] !== 'string');
+  const named = await platformTables();
+  if (named.length === 0) throw new Error('fingerprint: the catalog names no platform table');
+  const must = [...also, ...named.filter((name) => !Object.hasOwn(NOT_COMPARED, name)).sort()];
+  const absent = must.filter((name) => typeof entries[name] !== 'string');
   if (absent.length > 0) throw new Error(`fingerprint: compares nothing of ${absent.join(', ')}`);
   return mark(entries);
 }

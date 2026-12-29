@@ -14,7 +14,7 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { enqueueJob, type JobContext, jobByName } from '@erp/jobs';
+import { enqueueJob, type JobContext, jobByName, nameJobAccounts } from '@erp/jobs';
 import {
   closeJobsHarness,
   type RanJob,
@@ -24,6 +24,7 @@ import {
 } from '@erp/jobs/testing';
 import type { RecordStore } from '@erp/records';
 import { sealSecrets } from '../../src/connectors/secret-box.ts';
+import { SERVER_JOB_ACCOUNTS } from '../../src/jobs/accounts.ts';
 import { WEBHOOKS_DELIVER_JOB } from '../../src/webhooks/deliver.ts';
 import { registerWebhookJobs } from '../../src/webhooks/jobs.ts';
 import { principalOf } from '../../src/workflows/principal.ts';
@@ -502,6 +503,8 @@ export async function deliverBench(extra: ConfigObject[] = []): Promise<DeliverB
   const ws = await crmWorkspace('standard', [...roles, ...extra]);
   await grantFeatures(ws.tenantId, ['webhooks.core']);
   resetJobs();
+  // As `registerServerJobs` does: what each job does for an account that is not open.
+  nameJobAccounts(SERVER_JOB_ACCOUNTS);
   registerWebhookJobs();
   const receiver = await startWebhookReceiver();
   openBenches += 1;

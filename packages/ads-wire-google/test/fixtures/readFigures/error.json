@@ -1,0 +1,65 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/reporting/zero-metrics",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Status 200, but the second row has no `costMicros`. Google writes a cost of zero (OP20), so a missing one is not a zero: the whole answer is unreadable, and the row before it is not given either.",
+  "context": {},
+  "input": {
+    "level": "account",
+    "from": "2026-12-01",
+    "to": "2026-12-21",
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00213"
+  },
+  "body": {
+    "results": [
+      {
+        "customer": {
+          "resourceName": "customers/1234567890",
+          "id": "1234567890"
+        },
+        "metrics": {
+          "costMicros": "12340000",
+          "impressions": "1500",
+          "clicks": "42",
+          "conversions": 3,
+          "conversionsValue": 450.5
+        },
+        "segments": {
+          "date": "2026-12-01"
+        }
+      },
+      {
+        "customer": {
+          "resourceName": "customers/1234567890",
+          "id": "1234567890"
+        },
+        "metrics": {
+          "impressions": "900",
+          "clicks": "20",
+          "conversions": 1,
+          "conversionsValue": 0
+        },
+        "segments": {
+          "date": "2026-12-02"
+        }
+      }
+    ],
+    "fieldMask": "customer.id,segments.date,metrics.costMicros,metrics.impressions,metrics.clicks,metrics.conversions,metrics.conversionsValue"
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "unknown",
+      "code": "unreadable_answer",
+      "message": "The answer of Google cannot be read: costMicros is missing.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "unknown"
+    }
+  }
+}

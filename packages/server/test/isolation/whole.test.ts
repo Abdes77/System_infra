@@ -10,6 +10,7 @@ const db = vi.hoisted(() => ({
   read: [] as string[],
   drop: '',
   platform: true,
+  named: [] as string[],
 }));
 
 vi.mock('../../../db/test/held-conn.ts', () => ({
@@ -22,6 +23,8 @@ vi.mock('../../../db/test/held-conn.ts', () => ({
         if (made?.[1]) texts.set(made[1], String(made[2]));
         const sql = texts.get(/^execute (\w+)$/.exec(text)?.[1] ?? '') ?? text;
         if (made) return [];
+        if (target === 'platform' && sql.includes('pg_attribute'))
+          return db.named.map((name) => ({ name }));
         if (/pg_tables|pg_class/.test(sql)) {
           const names = db.catalog.map((name) => ({ name }));
           // A table another test file drops: it is in the catalog of the first reading only.
@@ -47,6 +50,7 @@ vi.mock('../../../db/test/held-conn.ts', () => ({
 }));
 
 const { changed, fingerprint, partOf } = await import('./world.ts');
+const { NOT_COMPARED } = await import('./whole.ts');
 type Tenant = import('./world.ts').Tenant;
 
 const id = '00000000-0000-4000-8000-000000000001';
@@ -55,6 +59,7 @@ const b = { ids: { tenantId: id, ownerId: id } } as Tenant;
 beforeEach(() => {
   Object.assign(db, { catalog: ['files', 'records', 'users'], drop: '', platform: true });
   db.read = [...db.catalog];
+  db.named = ['auth.member', 'platform.ads_alarms', 'platform.ads_pace_tenants'];
 });
 
 describe('fingerprint holds every tenant table', () => {
@@ -86,6 +91,24 @@ describe('fingerprint holds every tenant table', () => {
     await expect(fingerprint(b)).rejects.toThrow(
       'compares nothing of auth.organization, platform.tenants',
     );
+  });
+
+  it('throws when a platform table that names a tenant has no entry, naming it', async () => {
+    db.named = [...db.named, 'platform.zz_new', 'platform.aa_new'];
+    await expect(fingerprint(b)).rejects.toThrow(
+      'compares nothing of platform.aa_new, platform.zz_new',
+    );
+  });
+
+  it('leaves out the platform tables with a reason, and compares none of them', async () => {
+    db.named = [...db.named, ...Object.keys(NOT_COMPARED)];
+    const one = await fingerprint(b);
+    expect(Object.keys(one).filter((name) => Object.hasOwn(NOT_COMPARED, name))).toEqual([]);
+  });
+
+  it('throws when the catalog names no platform table', async () => {
+    db.named = [];
+    await expect(fingerprint(b)).rejects.toThrow('the catalog names no platform table');
   });
 
   it('does not ask for a table another file dropped while it was read', async () => {

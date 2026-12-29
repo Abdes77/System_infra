@@ -23,6 +23,9 @@
 // It also counts its writes per host (`stats.writes`: `ok`, the creates and updates answered 2xx,
 // each one audit row; `unknown`, those without a good answer, which may have been stored all the
 // same): `pnpm rehearse:logs` compares them with the audit rows of its users (KL1).
+//
+// The marks `drop` and `dropped` (`{ type: 'phase' }` too; no phase of `latencyBy`) give the totals
+// `savesDuringDrop` (`savesBetween`): `pnpm rehearse:archive` takes its longest save from it (KL5).
 import { fileURLToPath } from 'node:url';
 import { apiSession, keepAliveAgent } from './lib.mjs';
 
@@ -132,6 +135,19 @@ export function latencyBy(samples, marks = {}, startedAt = 0) {
     phases: Object.fromEntries(PHASES.map((p) => [p, describe(groups[p])])),
     steady: summary(STEADY.flatMap((p) => groups[p].map((s) => s.ms))),
   };
+}
+
+/**
+ * The saves (`create`, `update`) of `samples` that were open at any moment from `from` to `to`,
+ * also those that began before or ended after: their `summary`.
+ */
+export function savesBetween(samples, from, to) {
+  return summary(
+    samples
+      .filter((s) => s.op === 'create' || s.op === 'update')
+      .filter((s) => s.at <= to && s.at + s.ms >= from)
+      .map((s) => s.ms),
+  );
 }
 
 /** What one session needs: the record type it writes, the one it lists and ids to read. */
@@ -343,6 +359,9 @@ export function createLoad(states, { rate = 60, label = 'load' } = {}) {
         rate,
         latencyMs: percentiles(latencies),
         latencyBy: latencyBy(samples, marks, started),
+        ...(marks.drop !== undefined && marks.dropped !== undefined
+          ? { savesDuringDrop: savesBetween(samples, marks.drop, marks.dropped) }
+          : {}),
         records: [...seen.values()],
       };
     },

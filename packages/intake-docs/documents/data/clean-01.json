@@ -1,0 +1,147 @@
+{
+  "id": "clean-01",
+  "group": "clean",
+  "language": "en",
+  "format": "pdf",
+  "producer": "chromium",
+  "features": ["a table over three pages with a repeated header"],
+  "style": {
+    "look": "ruled",
+    "size": "9.5pt"
+  },
+  "content": [
+    {
+      "title": "Trade price list, spring 2026"
+    },
+    {
+      "text": "Hadley & Thorne Tool Supply, 14 Foundry Yard, Marlow Bridge ZZ4 7QT. Telephone 020 7946 0138, orders@hadleythorne.example."
+    },
+    {
+      "text": "Prices are in pounds, without VAT, and hold until the end of June."
+    },
+    {
+      "table": {
+        "name": "Trade price list, spring 2026",
+        "columns": [
+          {
+            "name": "Article no.",
+            "width": "17%"
+          },
+          {
+            "name": "Description",
+            "width": "53%"
+          },
+          {
+            "name": "Unit",
+            "width": "12%"
+          },
+          {
+            "name": "Price (GBP)",
+            "width": "18%"
+          }
+        ],
+        "rows": [
+          ["HT-101", "Claw hammer, 12 oz", "each", "9.40"],
+          ["HT-104", "Claw hammer, 16 oz", "each", "11.22"],
+          ["HT-107", "Claw hammer, 20 oz", "each", "13.22"],
+          ["HT-109", "Club hammer, 2 lb", "each", "11.20"],
+          ["HT-111", "Club hammer, 3 lb", "each", "14.56"],
+          ["HT-113", "Club hammer, 4 lb", "each", "17.36"],
+          ["HT-118", "Rubber mallet, small", "each", "5.80"],
+          ["HT-123", "Rubber mallet, medium", "each", "6.99"],
+          ["HT-125", "Rubber mallet, large", "each", "8.98"],
+          ["SP-102", "Combination spanner, 8 mm", "each", "3.10"],
+          ["SP-107", "Combination spanner, 10 mm", "each", "3.72"],
+          ["SP-108", "Combination spanner, 12 mm", "each", "4.91"],
+          ["SP-109", "Combination spanner, 13 mm", "each", "5.96"],
+          ["SP-111", "Combination spanner, 15 mm", "each", "6.77"],
+          ["SP-116", "Combination spanner, 17 mm", "each", "7.65"],
+          ["SP-117", "Combination spanner, 19 mm", "each", "9.63"],
+          ["SP-119", "Combination spanner, 22 mm", "each", "12.10"],
+          ["SP-121", "Combination spanner, 24 mm", "each", "14.42"],
+          ["SP-123", "Combination spanner, 27 mm", "each", "16.78"],
+          ["SP-125", "Adjustable spanner, 150 mm", "each", "8.90"],
+          ["SP-126", "Adjustable spanner, 200 mm", "each", "11.04"],
+          ["SP-131", "Adjustable spanner, 250 mm", "each", "13.59"],
+          ["SP-133", "Adjustable spanner, 300 mm", "each", "15.68"],
+          ["SD-102", "Slotted screwdriver, 3 mm", "each", "2.30"],
+          ["SD-104", "Slotted screwdriver, 4 mm", "each", "3.02"],
+          ["SD-105", "Slotted screwdriver, 5.5 mm", "each", "3.69"],
+          ["SD-108", "Slotted screwdriver, 6.5 mm", "each", "4.31"],
+          ["SD-111", "Slotted screwdriver, 8 mm", "each", "5.00"],
+          ["SD-112", "Cross-head screwdriver, PH0", "each", "2.60"],
+          ["SD-117", "Cross-head screwdriver, PH1", "each", "3.31"],
+          ["SD-119", "Cross-head screwdriver, PH2", "each", "3.82"],
+          ["SD-121", "Cross-head screwdriver, PH3", "each", "4.42"],
+          ["SD-124", "Screwdriver set, insulated / 6 pieces", "set", "19.50"],
+          ["SD-125", "Screwdriver set, insulated / 8 pieces", "set", "22.51"],
+          ["PL-102", "Water pump pliers, 180 mm", "each", "12.40"],
+          ["PL-104", "Water pump pliers, 250 mm", "each", "16.00"],
+          ["PL-109", "Water pump pliers, 300 mm", "each", "18.63"],
+          ["PL-114", "Side cutters, 140 mm", "each", "9.90"],
+          ["PL-119", "Side cutters, 160 mm", "each", "12.39"],
+          ["PL-124", "Side cutters, 180 mm", "each", "13.88"],
+          ["PL-125", "Long-nose pliers, straight / 160 mm", "each", "10.20"],
+          ["PL-128", "Long-nose pliers, straight / 200 mm", "each", "12.75"],
+          ["SW-101", "Hand saw, fine teeth / 400 mm", "each", "13.70"],
+          ["SW-104", "Hand saw, fine teeth / 500 mm", "each", "15.69"],
+          ["SW-105", "Hand saw, fine teeth / 550 mm", "each", "18.68"],
+          ["SW-107", "Hacksaw blades, pack of ten / 18 teeth", "pack", "4.60"],
+          ["SW-108", "Hacksaw blades, pack of ten / 24 teeth", "pack", "5.19"],
+          ["SW-113", "Hacksaw blades, pack of ten / 32 teeth", "pack", "6.44"],
+          ["DB-103", "Masonry drill bit, 5 mm", "each", "1.90"],
+          ["DB-108", "Masonry drill bit, 6 mm", "each", "2.19"],
+          ["DB-111", "Masonry drill bit, 7 mm", "each", "2.85"],
+          ["DB-114", "Masonry drill bit, 8 mm", "each", "3.21"],
+          ["DB-116", "Masonry drill bit, 10 mm", "each", "4.22"],
+          ["DB-117", "Masonry drill bit, 12 mm", "each", "4.87"],
+          ["DB-122", "HSS drill bit, 2 mm", "each", "1.20"],
+          ["DB-124", "HSS drill bit, 3 mm", "each", "1.57"],
+          ["DB-125", "HSS drill bit, 4 mm", "each", "1.94"],
+          ["DB-128", "HSS drill bit, 5 mm", "each", "2.42"],
+          ["DB-130", "HSS drill bit, 6 mm", "each", "3.07"],
+          ["DB-133", "HSS drill bit, 8 mm", "each", "3.96"],
+          ["DB-138", "HSS drill bit, 10 mm", "each", "4.50"],
+          ["DB-139", "Hole saw, 35 mm", "each", "8.30"],
+          ["DB-144", "Hole saw, 51 mm", "each", "9.67"],
+          ["DB-145", "Hole saw, 68 mm", "each", "12.10"],
+          ["TM-103", "Tape measure, 3 m", "each", "4.20"],
+          ["TM-108", "Tape measure, 5 m", "each", "4.88"],
+          ["TM-113", "Tape measure, 8 m", "each", "5.80"],
+          ["TM-118", "Tape measure, 10 m", "each", "7.12"],
+          ["TM-121", "Spirit level, aluminium / 400 mm", "each", "14.50"],
+          ["TM-126", "Spirit level, aluminium / 600 mm", "each", "17.32"],
+          ["TM-127", "Spirit level, aluminium / 1,200 mm", "each", "20.53"],
+          ["CL-102", "G-clamp, 75 mm", "each", "6.70"],
+          ["CL-104", "G-clamp, 100 mm", "each", "8.26"],
+          ["CL-105", "G-clamp, 150 mm", "each", "10.07"],
+          ["CL-108", "Quick-release bar clamp, 300 mm", "each", "9.10"],
+          ["CL-111", "Quick-release bar clamp, 450 mm", "each", "11.19"],
+          ["CL-113", "Quick-release bar clamp, 600 mm", "each", "13.28"],
+          ["SF-105", "Work gloves, leather palm / size 8", "pair", "3.80"],
+          ["SF-107", "Work gloves, leather palm / size 9", "pair", "4.80"],
+          ["SF-109", "Work gloves, leather palm / size 10", "pair", "5.44"],
+          ["SF-111", "Work gloves, leather palm / size 11", "pair", "6.44"],
+          ["SF-116", "Safety glasses, clear", "each", "4.40"],
+          ["SF-117", "Safety glasses, tinted", "each", "5.64"],
+          ["SF-120", "Dust masks, box of twenty / FFP2", "box", "16.90"],
+          ["SF-121", "Dust masks, box of twenty / FFP3", "box", "20.03"],
+          ["AB-103", "Sanding sheets, pack of ten / 60 grit", "pack", "3.30"],
+          ["AB-106", "Sanding sheets, pack of ten / 80 grit", "pack", "3.71"],
+          ["AB-109", "Sanding sheets, pack of ten / 120 grit", "pack", "4.73"],
+          ["AB-114", "Sanding sheets, pack of ten / 240 grit", "pack", "6.21"],
+          ["AB-119", "Cutting disc, steel / 115 mm", "each", "1.60"],
+          ["AB-121", "Cutting disc, steel / 125 mm", "each", "1.84"],
+          ["AB-122", "Cutting disc, steel / 230 mm", "each", "2.36"],
+          ["GB-101", "Wheelbarrow, 85 litres", "each", "64.00"],
+          ["GB-104", "Site barrow with solid tyre, 120 litres", "each", "1,049.50"],
+          ["GB-106", "Builder's bucket, black", "each", "1.85"]
+        ],
+        "pages": [1, 2, 3]
+      }
+    },
+    {
+      "text": "Orders over 250 pounds are delivered free of charge."
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "operation": "setBudget",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/updatecampaigns?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "input": {
+    "kind": "campaign",
+    "id": "9000000301",
+    "dailyMinor": 800
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "PartialErrors": [
+        {
+          "Index": 0,
+          "Code": 1123,
+          "ErrorCode": "CampaignServiceCampaignBudgetAmountIsLessThanSpendAmount",
+          "Message": "The new campaign budget is less than the amount already spent for the current month.",
+          "Details": null,
+          "FieldPath": null,
+          "ForwardCompatibilityMap": null,
+          "Type": "BatchError"
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "1123",
+      "message": "The new campaign budget is less than the amount already spent for the current month.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

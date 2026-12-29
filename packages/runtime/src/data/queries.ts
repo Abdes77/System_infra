@@ -20,6 +20,7 @@ import type { PendingView } from '../offline/overlay.ts';
 import type { OfflineRuntime } from '../offline-app/runtime.ts';
 import {
   hasEnded,
+  isDoubted,
   isFresh,
   isWithheld,
   noteLocalAnswer,
@@ -88,7 +89,7 @@ async function answerWithOffline<T>(
     }
   };
   const held = (): T | undefined =>
-    query && query.state.data !== undefined && !isWithheld(query, offline)
+    query && query.state.data !== undefined && !isWithheld(query, offline) && !isDoubted(query)
       ? read.cached(query.state.data)
       : undefined;
 
@@ -99,7 +100,9 @@ async function answerWithOffline<T>(
   // The window is open, and offline use was not taken away since this read began.
   const mayAnswer = () => source.open() && !hasEnded(offline);
   let found = held();
-  if (found === undefined && read.device && mayAnswer() && !(query && wasRefused(query))) {
+  // After a refusal, of this read or of a related one, the device's copy is from before it.
+  const refused = () => query !== undefined && (wasRefused(query) || isDoubted(query));
+  if (found === undefined && read.device && mayAnswer() && !refused()) {
     const away = connection.state() === 'offline';
     const stored = await read.device(offline);
     // The connection returned, or offline use ended, while the store was read: the re-read that
@@ -111,7 +114,7 @@ async function answerWithOffline<T>(
     // The server's row may have come into the cache meanwhile (a queued change that was sent),
     // and the window may have closed.
     found = held();
-    if (found === undefined && stored !== undefined && mayAnswer()) {
+    if (found === undefined && stored !== undefined && mayAnswer() && !refused()) {
       if (query) noteLocalAnswer(query, fetch, true);
       return stored;
     }

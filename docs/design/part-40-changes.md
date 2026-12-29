@@ -736,8 +736,16 @@ offer that was not withdrawn stands behind it too **and has the same body**. Two
 signature and differ in the text, and `replace: true` puts the newer one's text into the profile, so
 another offer alone proves nothing about whose text it holds. When the profile goes, the other
 offers behind it return to `offered`, for staff to publish again. Plans already made from it belong to the
-workspaces that made them. Switching the setting off stops new offers and withdraws nothing;
-deleting a workspace deletes its offers, and what is published stays, as it holds nothing of it.
+workspaces that made them. Switching the setting off stops new offers and withdraws nothing.
+Deleting a workspace withdraws each of its published offers by this same rule and then deletes all
+its offers: the text it gave leaves with it (changed by TIMPL1R1 on 24 December 2026; before, what was
+published stayed, and nobody could have removed a deleted customer's text any more). Restoring such a workspace from a backup
+publishes nothing again.
+
+"The text" is the body and the list of unfamiliar headers. The signatures of an offer and of a
+profile (hashes, from which no header can be read, though who guesses all headers of a table can
+prove the guess) and the name staff gave the profile outlive a withdrawal, beside the state and the times; a deleted workspace's offers go
+as whole rows, its profile stays as such a row without a text.
 
 **L10. No procedure for "staff run an import".** Part design section 8 names `staff.intake.run`.
 `support.start` (built) already lets staff with `support.signin` open a workspace as one of its
@@ -769,12 +777,12 @@ Definer functions, for `erp_client` and `erp_admin`, by the rules of `docs/HOWTO
 | --- | --- |
 | `platform_api.intake_profile_offer(p_tenant_id, p_offer_id, p_offered_by, p_signatures, p_body, p_unfamiliar)` | inserts; the same id again: nothing; more than 50 open offers of the tenant: `too_many` |
 | `platform_api.intake_profile_offers_of(p_tenant_id)` | that tenant's offers: id, state, times, reason, the profile's name; the body while `offered` |
-| `platform_api.intake_profile_withdraw(p_tenant_id, p_offer_id)` | L9 in one statement; an offer of another tenant: nothing |
-| `platform_api.intake_profiles_by_signature(p_signatures)` | published profiles with one of them: id, name, version, signatures, body; at most 20; no tenant, no count |
+| `platform_api.intake_profile_withdraw(p_tenant_id, p_offer_id)` | L9 in one statement; an offer of another tenant: nothing; the tenant's row held for more than 5 seconds: `SHELF_BUSY`, nothing changed, try again (`4033`) |
+| `platform_api.intake_profiles_by_signature(p_signatures)` | published profiles with one of them: id, name, version, signatures, body; at most 20; no tenant, no count; asked with more than 20 signatures or with one that is none: nothing (`4033`) |
 
-One line each: `deleteTenant` (`packages/server-admin/src/procedures/delete.ts`, before the row of
-`platform.tenants`, which the
-offers reference), `RESTORE_OUTSIDE` (`platform.intake_profile_offers`: `keep`; a restore must not undo a withdrawal).
+`deleteTenant` (`packages/server-admin/src/lifecycle/delete.ts`, before the row of
+`platform.tenants`, which the offers reference): withdraws the published offers with the function
+above, then deletes them all (L9). One line: `RESTORE_OUTSIDE` (`platform.intake_profile_offers`: `keep`; a restore must not undo a withdrawal).
 
 **Staff side (TIMPL1)**, permission `intake.profiles` (new in `STAFF_PERMISSIONS`; `owner` has it,
 `support` does not get it): `staff.intakeProfiles.offers` `{ state?, cursor? }`, `.offer` `{ offerId

@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-22T02:39:42Z",
+  "runner": "01Mqro96pEcNuxqzDFYQ7V5z",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TIMPCOS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T02:50:41Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TIMPCOS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T03:37:38Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPCOS03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T08:24:24Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPCOS04": {
+      "status": "done",
+      "attempts": 1,
+      "rescued": true,
+      "done_at": "2026-12-22T10:07:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPCOS05": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-22T21:45:52Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPCOS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T13:06:11Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TIMPCOS01",
+    "TIMPCOS02",
+    "TIMPCOS03",
+    "TIMPCOS04",
+    "TIMPCOS05",
+    "TIMPCOS06"
+  ],
+  "watchdog": "trig_01PqVXhEzLNsCVE2zpu3Y2Sy",
+  "runner_started_at": "2026-12-22T02:39:45Z",
+  "finished_at": "2026-12-23T13:06:19Z"
+}

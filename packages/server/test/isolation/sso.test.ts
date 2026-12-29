@@ -124,8 +124,13 @@ const subject = () => `sub-${newId()}`;
 interface Person {
   sub: string;
   email: string;
+  emailVerified: boolean;
 }
-const person = (c: Company): Person => ({ sub: subject(), email: newAddress(c) });
+const person = (c: Company): Person => ({
+  sub: subject(),
+  email: newAddress(c),
+  emailVerified: true,
+});
 
 /** A sign-in begun at `c`, stopped where the provider sends the browser back. */
 async function oidcAnswer(c: Company, who: Person) {
@@ -304,7 +309,7 @@ async function company(t: Tenant, idp: Idp): Promise<Company> {
     domain,
     oidc,
     saml,
-    known: { sub: subject(), email: `known.${t.sentinel}@${domain}` },
+    known: { sub: subject(), email: `known.${t.sentinel}@${domain}`, emailVerified: true },
     token: { id: '', token: '' },
     person: { id: '', userId: '', userName: '' },
     groupId: t.ids.directoryGroupId,

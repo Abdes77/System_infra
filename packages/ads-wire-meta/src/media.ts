@@ -2,6 +2,7 @@
 import { isObject, part, readId } from './answers.ts';
 import { member, readAnswer } from './errors.ts';
 import { actPath, digits, getRequest, postRequest } from './request.ts';
+import { isUrl } from './url.ts';
 import type { WireOperations } from './wire.ts';
 
 type Mime = Parameters<WireOperations['uploadImage']['build']>[1]['mime'];
@@ -26,8 +27,7 @@ export function imageHash(hash: unknown): string {
 /** A link as it will be sent: a name before the host (`@`) or a `\` makes it look like another one. */
 export function webLink(link: string): string {
   const plain = /^https?:\/\/[^\s\p{Cc}\\@/?#]+(?:[/?#][^\s\p{Cc}\\]*)?$/u;
-  // Not `URL.canParse`: Node 22 answers false for a link whose host has an `ü` once the call is optimised.
-  if (typeof link !== 'string' || !plain.test(link) || URL.parse(link) === null) {
+  if (typeof link !== 'string' || !plain.test(link) || !isUrl(link)) {
     throw new TypeError('a link must be a plain web address');
   }
   return link;

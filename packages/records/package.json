@@ -13,7 +13,8 @@
     "./testing": "./src/testing.ts",
     "./formula": "./src/formula/index.ts",
     "./formula/server": "./src/formula/server.ts",
-    "./rollup-plan": "./src/rollup/index.ts"
+    "./rollup-plan": "./src/rollup/index.ts",
+    "./rollup-maintenance": "./src/store/rollup/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

@@ -1,0 +1,11 @@
+{
+  "id": "intake.map.file-of-three-calls",
+  "task": "intake.map",
+  "kind": "quality",
+  "tables": ["en-04", "mx-12", "sv-13", "en-10", "sv-05"],
+  "samples": "examples",
+  "allowNewFields": true,
+  "standIn": "expected",
+  "expect": {},
+  "note": "More than 24 columns to ask, 12 a call: three calls with the right answers too."
+}

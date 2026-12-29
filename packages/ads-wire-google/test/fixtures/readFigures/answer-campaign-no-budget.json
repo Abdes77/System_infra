@@ -1,0 +1,58 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The definition calls the budget optional: without one the id says `0`, as in listObjects, and the spending still counts.",
+  "context": {},
+  "input": {
+    "level": "campaign",
+    "from": "2026-12-01",
+    "to": "2026-12-21",
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00201"
+  },
+  "body": {
+    "results": [
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/111",
+          "id": "111",
+          "advertisingChannelType": "SEARCH"
+        },
+        "metrics": {
+          "costMicros": "1000000",
+          "impressions": "10",
+          "clicks": "1",
+          "conversions": 0,
+          "conversionsValue": 0
+        },
+        "segments": {
+          "date": "2026-12-01"
+        }
+      }
+    ],
+    "fieldMask": "campaign.id,campaign.campaignBudget,campaign.advertisingChannelType,segments.date,metrics.costMicros,metrics.impressions,metrics.clicks,metrics.conversions,metrics.conversionsValue"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "day": "2026-12-01",
+          "level": "campaign",
+          "id": "111~0~S",
+          "spendMinor": 100,
+          "impressions": 10,
+          "clicks": 1,
+          "leads": 0,
+          "valueMinor": 0
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

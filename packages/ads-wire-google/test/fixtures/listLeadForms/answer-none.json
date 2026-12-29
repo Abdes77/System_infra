@@ -1,0 +1,30 @@
+{
+  "page": "https://developers.google.com/google-ads/api/rest/common/search",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "No form. That an answer without rows has no `results` is on no page (research, section 7).",
+  "context": {},
+  "input": {
+    "cursor": {
+      "$cursor": {
+        "stage": "lead_form",
+        "token": "667"
+      }
+    }
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00224"
+  },
+  "body": {
+    "fieldMask": "asset.id,asset.name,asset.leadFormAsset.headline"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [],
+      "nextCursor": null
+    }
+  }
+}

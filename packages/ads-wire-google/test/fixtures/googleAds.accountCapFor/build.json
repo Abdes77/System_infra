@@ -1,0 +1,36 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/billing/account-budgets",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The limit is what was spent and what may still be spent: 90 and 50 give 140. A proposal is always a `create`; an `UPDATE` names the changed field in the mask beside it (C13). The names are from the definition; Google shows no JSON of it.",
+  "context": {},
+  "input": {
+    "ids": {
+      "billingSetupId": "555",
+      "accountBudgetId": "999"
+    },
+    "value": {
+      "moreMinor": 5000,
+      "spentMinor": 9000
+    }
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/accountBudgetProposals:mutate",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "operation": {
+        "updateMask": "proposedSpendingLimitMicros",
+        "create": {
+          "proposalType": "UPDATE",
+          "accountBudget": "customers/1234567890/accountBudgets/999",
+          "proposedSpendingLimitMicros": "140000000"
+        }
+      }
+    }
+  }
+}

@@ -193,6 +193,8 @@ describe('the hourly look of the cron route', () => {
       // The merge of main: the fleet tick (T11D) and the rollout tick (T11E) run after this look;
       // none here.
       fleetTick: false,
+      // T11FS05: the real lifecycle tick would claim deletions of other test files.
+      lifecycleTick: false,
       rolloutTick: false,
       ...deps,
       cronPartsSeams: {
@@ -418,6 +420,8 @@ describe('the hourly look of the cron route', () => {
       // The merge of main: the fleet tick (T11D) and the rollout tick (T11E) run after this look;
       // none here.
       fleetTick: false,
+      // T11FS05: the real lifecycle tick would claim deletions of other test files.
+      lifecycleTick: false,
       rolloutTick: false,
       cronPartsSeams: {
         databaseIds: async () => {

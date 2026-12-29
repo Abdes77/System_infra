@@ -1,0 +1,49 @@
+{
+  "id": "text-19",
+  "group": "text",
+  "language": "sv",
+  "format": "eml",
+  "features": ["an e-mail without rows"],
+  "style": {
+    "look": "plain",
+    "size": "11pt"
+  },
+  "email": {
+    "from": "Kerstin Åhlén <kerstin.ahlen@example.com>",
+    "to": "Snickeri Björk <info@bjorksnickeri.example>",
+    "date": "Sun, 11 Jan 2026 19:05:00 +0100",
+    "subject": "Tack för köket!",
+    "bodies": ["plain"],
+    "charset": "iso-8859-1",
+    "encoding": "quoted-printable"
+  },
+  "tables": [],
+  "content": [
+    {
+      "text": "Hej Mattias,"
+    },
+    {
+      "text": [
+        "nu har vi haft köket i en månad och jag måste bara skriva och tacka. Lådorna",
+        "går så tyst att barnen har slutat smälla i dem, och bänken vid fönstret har",
+        "blivit det ställe där alla vill sitta."
+      ]
+    },
+    {
+      "text": [
+        "Dörren till skafferiet tog i lite när det blev kallt, men den har rätat på",
+        "sig av sig själv. Du behöver alltså inte komma ut igen. Om du ändå har vägen",
+        "förbi bjuder vi gärna på kaffe och visar hur det blev med färgen."
+      ]
+    },
+    {
+      "text": [
+        "Min syster går i samma tankar och undrar om du tar uppdrag efter sommaren.",
+        "Jag har sagt att hon får höra av sig själv, så du slipper jaga henne."
+      ]
+    },
+    {
+      "text": ["Varma hälsningar", "Kerstin"]
+    }
+  ]
+}

@@ -8,8 +8,8 @@
 import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { secureCookies } from '../../src/auth/instance.ts';
-import { type SeededTenant, seedTenant, signInAs, testApp } from '../../src/testing.ts';
-import { cookieOf } from './support.ts';
+import { type SeededTenant, seedTenant, testApp } from '../../src/testing.ts';
+import { cookieOf, signInAtDeployment as signInAs } from './support.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());

@@ -1,0 +1,567 @@
+[
+  {
+    "run": 1,
+    "step": "T20BS01",
+    "by": "agent",
+    "at": "2026-12-23T04:26:10.999Z",
+    "pid": 11825,
+    "seconds": 1287,
+    "exit": 0,
+    "testFiles": 1558,
+    "passed": 63856,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "38be2960871a10b6aa35202f587f9f049e98a9b20f1fdb183f9ca080165311c6",
+    "log": "41163ef6136485a80d66198db50b3ee756f89ff9990dbdbadbda469b5fa63aaf",
+    "json": "f54240ff66851b4eedcebea262d97d0d0ae49404e63e9d633433880b2588e9d4"
+  },
+  {
+    "run": 2,
+    "step": "T20BS02",
+    "by": "agent",
+    "at": "2026-12-23T05:07:06.944Z",
+    "pid": 6948,
+    "seconds": 1280,
+    "exit": 0,
+    "testFiles": 1558,
+    "passed": 64892,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "15d5ff2db960ee671c263c0114920574ec0d419417a7f64675b80edf64c2f0c6",
+    "log": "dcc7e804563a08e1c6585b5e5ea65fc498ec6c8320c4b29f5dcfbceae63f6fca",
+    "json": "4116eb583ec5be59694de1fef90cc7689eaa3616edf1ac110c76a901777fde74"
+  },
+  {
+    "run": 3,
+    "step": "T20BS03a",
+    "by": "agent",
+    "at": "2026-12-23T06:29:25.997Z",
+    "pid": 1336,
+    "seconds": 1188,
+    "exit": 0,
+    "testFiles": 1558,
+    "passed": 64892,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "8852a1ad13156bb9ef7e277234c1b0fbaab84797e24fe4710138497ea62589e9",
+    "log": "b7899d588c937777f2873aea122a4579912a6d96415e1a7e787600b9ad9cef4d",
+    "json": "09be0c631530cde765c0cc13f6eed41f63c712f59b5848104be07c2668e4fba5"
+  },
+  {
+    "run": 4,
+    "step": "T20BS03",
+    "by": "agent",
+    "at": "2026-12-23T07:50:07.969Z",
+    "pid": 27528,
+    "seconds": 1418,
+    "exit": 1,
+    "testFiles": 1563,
+    "passed": 64927,
+    "failed": [
+      "tools/db/prune-test-tenants.test.ts"
+    ],
+    "changedWhileRunning": false,
+    "code": "9a42feb6c0539f3576efb07965751edf936e83c5f2671c3c89729bf2ff44cf2f",
+    "log": "799d818c95fa34f724bd2259de3fc5912e11ac12d81d76557dc32c8dd5a329db",
+    "json": "8901901c93e21706784e83b34e2379b8faf88e87c39e80d282f8c9ceeb5b14b5",
+    "alone": {
+      "at": "2026-12-23T08:14:15.610Z",
+      "files": {
+        "tools/db/prune-test-tenants.test.ts": {
+          "changedByTrack": false,
+          "passesAlone": true
+        }
+      },
+      "qualifies": true,
+      "why": ""
+    }
+  },
+  {
+    "run": 5,
+    "step": "T20BS03",
+    "by": "agent",
+    "at": "2026-12-23T08:20:24.619Z",
+    "pid": 27776,
+    "seconds": 1270,
+    "exit": 0,
+    "testFiles": 1563,
+    "passed": 64928,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "9a42feb6c0539f3576efb07965751edf936e83c5f2671c3c89729bf2ff44cf2f",
+    "log": "31ff61f48d7979901b2744a99b10b8a8007d3cf5446bbc205880bcbdb2202b3b",
+    "json": "451cf80fc47dcc733e60de16868088ef8f758a54239c51890dcbfd10c3b8675f"
+  },
+  {
+    "run": 6,
+    "step": "T20BS03",
+    "by": "gate",
+    "at": "2026-12-23T09:03:30.711Z",
+    "pid": 23221,
+    "seconds": 1272,
+    "exit": 0,
+    "testFiles": 1563,
+    "passed": 64929,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "fa862424a597e4fb998056f89b3f507ed180b9ba385c7bc97fa4ff01f8b07205",
+    "log": "3949f1f2abd3307557d89aab56f0a171a1dd5da5a301e798bc34d4ba6a0abb16",
+    "json": "22d90d73fd075eadf8106a5b291ffe5f68949283a4ca8755fc881092dd7f169a"
+  },
+  {
+    "run": 7,
+    "step": "T20BS04",
+    "by": "agent",
+    "at": "2026-12-23T09:37:06.581Z",
+    "pid": 32543,
+    "seconds": 1180,
+    "exit": 1,
+    "testFiles": 1566,
+    "passed": 64961,
+    "failed": [
+      "packages/server/test/portal/tenant-busy.test.ts"
+    ],
+    "changedWhileRunning": false,
+    "code": "8666184e0b8b4f5db56cff285c72cea083ffcbe6b36cba7e93312d9c17ad1a02",
+    "log": "f7601efba1761a9810bf271febdcd5955df236d9c76909e1718db1dc5e0048b8",
+    "json": "7f84347a665950f40283bb33a0fcdba47596be263cace714c8644ff70c8a22b2",
+    "alone": {
+      "at": "2026-12-23T09:57:06.198Z",
+      "files": {
+        "packages/server/test/portal/tenant-busy.test.ts": {
+          "changedByTrack": false,
+          "passesAlone": false
+        }
+      },
+      "qualifies": false,
+      "why": "packages/server/test/portal/tenant-busy.test.ts fails alone"
+    }
+  },
+  {
+    "run": 8,
+    "step": "T20BS04a",
+    "by": "agent",
+    "at": "2026-12-23T10:03:40.573Z",
+    "pid": 8848,
+    "seconds": 1060,
+    "exit": 0,
+    "testFiles": 1566,
+    "passed": 64962,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "302dd6d8b5cf6734ce53d238a8e542286804532671a6e944847b15282bdfbc10",
+    "log": "264b32f04d4ed7d7bf8b5cd0c34d5da6cfbbba84a3fa9626955ebb5363cb58b9",
+    "json": "309dd7818a71d55dd679fe5dfb0432de28da060baf041cc386ef173a8c575c1a"
+  },
+  {
+    "run": 9,
+    "step": "T20BS04a",
+    "by": "gate",
+    "at": "2026-12-23T10:39:21.655Z",
+    "pid": 20693,
+    "seconds": 1175,
+    "exit": 0,
+    "testFiles": 1566,
+    "passed": 64964,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "3a934a6180fc20f7b77fcc06e6359fe0ceb75d4e4ad701478ddccb3562f4c5c6",
+    "log": "30162f1de7dfe22483776c31fea769099bc188674fd36df9d2f9e6ee98b89e6f",
+    "json": "86b3e393af77266fb762849975a514ff9ff7020ab64a719d9a822946c03876c1"
+  },
+  {
+    "run": 10,
+    "step": "T20BS05a",
+    "by": "agent",
+    "at": "2026-12-23T11:02:07.910Z",
+    "pid": 24060,
+    "seconds": 1130,
+    "exit": 0,
+    "testFiles": 1567,
+    "passed": 64970,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "1181b4037c1c3f04603cc78b879633a578a56f19924d0f890971e8b4e57819cb",
+    "log": "74a357c53eaf6fbd949a8271e012765c1c328c9c5ba8db394ba73fcaca27d831",
+    "json": "adf92ea548d41d816c376646aa899e24e6ff130c9449c1f943328fffc230a08d"
+  },
+  {
+    "run": 11,
+    "step": "T20BS05b",
+    "by": "agent",
+    "at": "2026-12-23T11:36:32.461Z",
+    "pid": 16176,
+    "seconds": 1317,
+    "exit": 0,
+    "testFiles": 1568,
+    "passed": 65022,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "4d1cac9dd93ff3d118f0d6f4ca9fd4ae83736b369e470fc6a20ae473477efbec",
+    "log": "a0a1d4c729558e530e56c4db42d211e95bd6ed9f0902f88b6a2e469b80cdbd5f",
+    "json": "510058143745d3616b71ce7a182e53cf4013161516b4236142febbd1f3c0d3d2"
+  },
+  {
+    "run": 12,
+    "step": "T20BS05c",
+    "by": "agent",
+    "at": "2026-12-23T12:20:04.942Z",
+    "pid": 19993,
+    "seconds": 1426,
+    "exit": 0,
+    "testFiles": 1570,
+    "passed": 65077,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "d9678b984219bdd38487ee99163a0d46dfff6adbd6ac1141239b94e2445168b6",
+    "log": "7530aa885554ae32e4f8a0c7879102d1c3dd931f53d3aafe733c0fd5bb6e9a05",
+    "json": "ed44c4cda1bc0fc8fcea8cba3560e3d90139c983eee001b624c0183fed5f5402"
+  },
+  {
+    "run": 13,
+    "step": "T20BS05c",
+    "by": "gate",
+    "at": "2026-12-23T13:06:05.612Z",
+    "pid": 28541,
+    "seconds": 1234,
+    "exit": 0,
+    "testFiles": 1570,
+    "passed": 65077,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "5fbc3e5a54ed2c34c5c40296d66d5692a0a9abe9ef1db35ee423521b9c47a2e1",
+    "log": "ff16f0a334c37db4b4fd731d39cfde2c1407f8ffec5743734f67143b5756b2b5",
+    "json": "c1ea43f144ba3e3df307f6e8c85859537b3551e16a36b04a6bc2cca852d41cdd"
+  },
+  {
+    "run": 14,
+    "step": "T20BS06",
+    "by": "agent",
+    "at": "2026-12-23T13:39:34.183Z",
+    "pid": 10363,
+    "seconds": 1472,
+    "exit": 1,
+    "testFiles": 1572,
+    "passed": 65152,
+    "failed": [
+      "packages/permissions/test/matrix/delegation.test.ts",
+      "packages/server-admin/test/plans/billing-policies.test.ts"
+    ],
+    "changedWhileRunning": false,
+    "code": "e5dffbbd23c134c4b1ec8965c53871ff9467e646ad13de318c9fce0bdbab1fa3",
+    "log": "eeda01c60a2893bd06cf215476513ebccd5267496adf31650b58c779016ffbdd",
+    "json": "8109c0355d6e28bc3cbfdb63b3602de62e0d1984c78856574557bc7c076ce9c3",
+    "alone": {
+      "at": "2026-12-23T14:05:19.187Z",
+      "files": {
+        "packages/permissions/test/matrix/delegation.test.ts": {
+          "changedByTrack": true,
+          "passesAlone": false
+        },
+        "packages/server-admin/test/plans/billing-policies.test.ts": {
+          "changedByTrack": false,
+          "passesAlone": true
+        }
+      },
+      "qualifies": false,
+      "why": "packages/permissions/test/matrix/delegation.test.ts was changed by this track"
+    }
+  },
+  {
+    "run": 15,
+    "step": "T20BS06a",
+    "by": "agent",
+    "at": "2026-12-23T14:32:33.597Z",
+    "pid": 24987,
+    "seconds": 1383,
+    "exit": 0,
+    "testFiles": 1572,
+    "passed": 65158,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "b0a6ec24ee4393adcf061f348160e3379e70ad61b901997cbdced8f4ba303d19",
+    "log": "2b221d185a2862db85c258143cafa1a14a09c6c3b07bb41b98308b2ac8269af2",
+    "json": "072f7e51db1f352a4e99fa6b395d8ea066310a56eac0aa248c81f4835cdff224"
+  },
+  {
+    "run": 16,
+    "step": "T20BS07",
+    "by": "agent",
+    "at": "2026-12-23T15:21:53.264Z",
+    "pid": 27400,
+    "seconds": 1240,
+    "exit": 0,
+    "testFiles": 1573,
+    "passed": 66328,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "bc3e1377e8d18e09b75c08c23157172edaaed8046f390d17a6fa5ab80fafd602",
+    "log": "8fa6b017c90cb9b522d75a9a22ac57e62dccd5336067c089360f2debb76d1de3",
+    "json": "6455f2a91c3616729a51e6122bd7dea6c1bc0b20608b4c5472139b215071a1de"
+  },
+  {
+    "run": 17,
+    "step": "T20BS07",
+    "by": "agent",
+    "at": "2026-12-23T16:55:51.073Z",
+    "pid": 2542,
+    "seconds": 2044,
+    "exit": 0,
+    "testFiles": 1831,
+    "passed": 74869,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "758ed3441e863756cfd78e80e40d1b94336d8600740a45aece32801c8f1447df",
+    "log": "91dde8b42d963b343a8e3c90a7547c8d1f9181a4ea4a2bf0a3dbed59c0b6f54b",
+    "json": "f5876bf8c3611a2a670f71646f01fe4f173e1f1524427f8e2159a11fd727dbc2"
+  },
+  {
+    "run": 18,
+    "step": "T20BS07",
+    "by": "gate",
+    "at": "2026-12-23T17:53:18.229Z",
+    "pid": 23828,
+    "seconds": 1726,
+    "exit": 1,
+    "testFiles": 1831,
+    "passed": 74933,
+    "failed": [
+      "packages/server/test/isolation/cross-cutting.test.ts"
+    ],
+    "changedWhileRunning": false,
+    "code": "2e3a9eae04cb4f0ec530bac7c68324822f21fec2c87fcbea29d2d3069b37606f",
+    "log": "048529730601dbbf6efc0498d49aac8702d7af4118e4b7d1870411d394858d7c",
+    "json": "95d4fbe51a3a29cd18933d2eb66e9dba1a5af0de768a3bd9828cf96a716460c3",
+    "alone": {
+      "at": "2026-12-23T18:22:24.908Z",
+      "files": {
+        "packages/server/test/isolation/cross-cutting.test.ts": {
+          "changedByTrack": false,
+          "passesAlone": true
+        }
+      },
+      "qualifies": true,
+      "why": ""
+    }
+  },
+  {
+    "run": 19,
+    "step": "T20BS07",
+    "by": "gate",
+    "at": "2026-12-23T18:22:25.125Z",
+    "pid": 23828,
+    "seconds": 1759,
+    "exit": 1,
+    "testFiles": 1831,
+    "passed": 74933,
+    "failed": [
+      "packages/runtime/test/feed.test.ts"
+    ],
+    "changedWhileRunning": false,
+    "code": "2e3a9eae04cb4f0ec530bac7c68324822f21fec2c87fcbea29d2d3069b37606f",
+    "log": "eec0efde4d61b6b60d245a3c3eda91f4c7ba8d5e9b0a4504cb352bd0a211c1da",
+    "json": "c54416915ad6d0ec227466a453d100ed6c7c42a6df4c4371493c4fdb38a3b3bc"
+  },
+  {
+    "run": 20,
+    "step": "T20BS07",
+    "by": "gate",
+    "at": "2026-12-23T19:32:51.275Z",
+    "pid": 26162,
+    "seconds": 1871,
+    "exit": 0,
+    "testFiles": 1832,
+    "passed": 74935,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "f1049780ffd8e0bc392e072d35daf81d48068e94d7649cb117888835fbecd187",
+    "log": "a4733cc35d424d2ca3160d50b26e0f640f43c4bbc3b2e52e42fc6c484acad2c5",
+    "json": "c3db35b4f53fb5a063edacc0ef1f9af8640d0e3437f2388248f4071abcc65765"
+  },
+  {
+    "run": 21,
+    "step": "T20BS08",
+    "by": "agent",
+    "at": "2026-12-23T20:20:47.118Z",
+    "pid": 10745,
+    "seconds": 1595,
+    "exit": 0,
+    "testFiles": 1834,
+    "passed": 74952,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "5f46039b7daa0f2cf38d5d1be6309c48c238f584905f8c8f95179db986640150",
+    "log": "9e1161b5ff1a1ea6ea1e0685238a8873184e182496284ce7b3217326237cd842",
+    "json": "1bce4cb9b921575ea19fd83220c587d7120a865d299c97603b7755c19464dfa2"
+  },
+  {
+    "run": 22,
+    "step": "T20BS09",
+    "by": "agent",
+    "at": "2026-12-23T21:35:29.273Z",
+    "pid": 11194,
+    "seconds": 1513,
+    "exit": 0,
+    "testFiles": 1835,
+    "passed": 74973,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "77f61015dabecd10e3201f3b2c811215e8e7853fdb6c173ac18ef769cbc93913",
+    "log": "7434bd6224436376a39c12a768c20ba7f5b7bc2895db4379339eb1c6e7862875",
+    "json": "2f4202ceec497e17d88cb8b62d73f0c343f69f6b3095abc5b1102e5fcd39479b"
+  },
+  {
+    "run": 23,
+    "step": "T20BS09a",
+    "by": "agent",
+    "at": "2026-12-23T22:35:46.156Z",
+    "pid": 29906,
+    "seconds": 1446,
+    "exit": 0,
+    "testFiles": 1835,
+    "passed": 74973,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "e45530e6ed4abd663f735756a7a3a2c3d66f4350cbdafb228e260e5cea021fc5",
+    "log": "abe44a30e200a7070e20b031eb71a706b891ef86600af69f38b8dcca2b83d3e7",
+    "json": "d03677a6064d173b94180f0e61380419ea01f268f03d6b9d8ee3e473e32b6641"
+  },
+  {
+    "run": 24,
+    "step": "T20BS09a",
+    "by": "gate",
+    "at": "2026-12-23T23:33:52.549Z",
+    "pid": 19652,
+    "seconds": 1584,
+    "exit": 1,
+    "testFiles": 1835,
+    "passed": 74973,
+    "failed": [
+      "tools/db/prune-test-tenants.test.ts"
+    ],
+    "changedWhileRunning": false,
+    "code": "2abf738651e6c3f79fd8512b9268ed572104618a27bf3848a9b9d27a7babe6d9",
+    "log": "f26938a9bbba6e526cd22d5660b2246c64f35ba66c1d2edba6771df2199d5995",
+    "json": "a4bed2cba3f1556b3e1f64ddf51ce7ba8d7da97ae0891eef6f4da06da7e61963",
+    "alone": {
+      "at": "2026-12-24T00:00:44.244Z",
+      "files": {
+        "tools/db/prune-test-tenants.test.ts": {
+          "changedByTrack": false,
+          "passesAlone": true
+        }
+      },
+      "qualifies": true,
+      "why": ""
+    }
+  },
+  {
+    "run": 25,
+    "step": "T20BS09a",
+    "by": "gate",
+    "at": "2026-12-24T00:00:44.423Z",
+    "pid": 19652,
+    "seconds": 1618,
+    "exit": 0,
+    "testFiles": 1835,
+    "passed": 74974,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "2abf738651e6c3f79fd8512b9268ed572104618a27bf3848a9b9d27a7babe6d9",
+    "log": "ac5a44ed89db6a58bb00730ca1661bbeff302768e621ea02dad9a21c6f07cbd1",
+    "json": "37a14c02f8799fdf8112a2844210afb951d706e0959038b59a0d65eb158cb0e2"
+  },
+  {
+    "run": 26,
+    "step": "T20BS09b",
+    "by": "agent",
+    "at": "2026-12-24T01:21:02.450Z",
+    "pid": 27095,
+    "seconds": 1505,
+    "exit": 0,
+    "testFiles": 1835,
+    "passed": 74992,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "e6cb93813ba28d33affaae1e5164e9862f09c7791ec09e7d8fa4f684b8dedddf",
+    "log": "f03ef7d3923342b99101f8bfbac2bb5df552830006fb30fb7df658b8ea9e8198",
+    "json": "2bfab9b502bfcd91e34852922a6bd8415fb4b740e0c58c9bc3ffa25ed7ad389d"
+  },
+  {
+    "run": 27,
+    "step": "T20BS09b",
+    "by": "gate",
+    "at": "2026-12-24T03:01:35.996Z",
+    "pid": 32311,
+    "seconds": 1522,
+    "exit": 1,
+    "testFiles": 1835,
+    "passed": 75009,
+    "failed": [
+      "tools/db/prune-test-tenants.test.ts"
+    ],
+    "changedWhileRunning": false,
+    "code": "50520b61750cf2850c688ebf6d9f4ed374893cc51fafb810fe81f9687e4fe6c4",
+    "log": "e237c2b41c1775121187f9daf6ba98e8d67e5acdcb034af81d3fee7354fc983c",
+    "json": "f6e16bdbc19ddba519dff0db4dcad6f32ec5e152c9dabc32199c0cf6ca1218aa",
+    "alone": {
+      "at": "2026-12-24T03:27:21.947Z",
+      "files": {
+        "tools/db/prune-test-tenants.test.ts": {
+          "changedByTrack": false,
+          "passesAlone": true
+        }
+      },
+      "qualifies": true,
+      "why": ""
+    }
+  },
+  {
+    "run": 28,
+    "step": "T20BS09b",
+    "by": "gate",
+    "at": "2026-12-24T03:27:22.133Z",
+    "pid": 32311,
+    "seconds": 1429,
+    "exit": 0,
+    "testFiles": 1835,
+    "passed": 75010,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "50520b61750cf2850c688ebf6d9f4ed374893cc51fafb810fe81f9687e4fe6c4",
+    "log": "23306272f9232ef9e56f1f73c4d50eb263db2fd191ab41edae1bc658009aa825",
+    "json": "d692a316b27c9cccd8f68d1fd2955f9924c2284b01cf0d32a81e2110fe74a738"
+  },
+  {
+    "run": 29,
+    "step": "T20BS10",
+    "by": "gate",
+    "at": "2026-12-24T03:55:51.935Z",
+    "pid": 28652,
+    "seconds": 1359,
+    "exit": 0,
+    "testFiles": 1835,
+    "passed": 75010,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "50520b61750cf2850c688ebf6d9f4ed374893cc51fafb810fe81f9687e4fe6c4",
+    "log": "97570839581e552dbf48ab12b5c78cfd90e1652dbeaa166196f8fba0b9c6226a",
+    "json": "7771d93e6b9edf3a8637115d43499be69730a4bee43a790fcc9b42ab633bddf0"
+  },
+  {
+    "run": 30,
+    "step": "T20BS10a",
+    "by": "gate",
+    "at": "2026-12-24T05:33:56.147Z",
+    "pid": 19199,
+    "seconds": 1293,
+    "exit": 0,
+    "testFiles": 1835,
+    "passed": 75010,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "50520b61750cf2850c688ebf6d9f4ed374893cc51fafb810fe81f9687e4fe6c4",
+    "log": "4fbe644bae31e06252d6c5be053d18c98ad2938fb7e3b7efd9dfdd82e44843c9",
+    "json": "2e31f49b007826cb3975dd86f3d743bc39c40b75ceab0abd161c6a13b18ecc9a"
+  }
+]

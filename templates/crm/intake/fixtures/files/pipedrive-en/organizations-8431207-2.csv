@@ -1,0 +1,46 @@
+Organization - ID,Organization - Name,Organization - Label,Organization - Owner,Organization - Address,Organization - Snow clearing
+3,Brindlefax Joinery,Customer,marcus.tell@northfold.example,"138 Larkspur Lane, Austin, TX, 78701, United States",
+5,Quillmoor Analytics,,sanna.ohrn@northfold.example,"179 Old Mill Road, Floor 7, Denver, CO, 80202, United States",By their caretaker
+7,"Tavrik & Daughters, Bakers",Supplier,ingrid.vale@northfold.example,"Övre Kvarnvägen 157, Göteborg, 411 03, Sweden",
+9,Ösmo Kakelverk,"Customer, Key account",marcus.tell@northfold.example,"155 Juniper Street, Seattle, WA, 98101, United States",
+11,Pellworth Dental,,sanna.ohrn@northfold.example,"76 Larkspur Lane, Atlanta, GA, 30303, United States",
+13,Hazelgrip Tools,Customer,ingrid.vale@northfold.example,"41 Old Mill Road, Boston, MA, 02108, United States",
+15,Nordvinge Måleri,,marcus.tell@northfold.example,"Björkstigen 165, Floor 4, Stockholm, 111 20, Sweden",By their caretaker
+17,Cobblewick Schoolhouse,Supplier,sanna.ohrn@northfold.example,"95 Juniper Street, Chicago, IL, 60601, United States",
+19,Larkenby Accounts,"Customer, Key account",ingrid.vale@northfold.example,"91 Larkspur Lane, Austin, TX, 78701, United States",
+21,Fennimore's Lock Shop,,,"56 Old Mill Road, Denver, CO, 80202, United States",
+23,Svaltinge Åkeri,Customer,sanna.ohrn@northfold.example,"Ångbåtsgatan 122, Göteborg, 411 03, Sweden",
+25,Mirrowfield Gardens,,ingrid.vale@northfold.example,"12 Juniper Street, Floor 6, Seattle, WA, 98101, United States",By their caretaker
+27,Dunstrake Roofing,Supplier,marcus.tell@northfold.example,"122 Larkspur Lane, Atlanta, GA, 30303, United States",
+29,Ottermoss Software,"Customer, Key account",sanna.ohrn@northfold.example,"140 Old Mill Road, Boston, MA, 02108, United States",
+31,Klövertorp Bageri,,ingrid.vale@northfold.example,,
+33,Wexcombe Vets,Customer,marcus.tell@northfold.example,"37 Juniper Street, Chicago, IL, 60601, United States",
+35,Tamblyn-Roe Interiors,,sanna.ohrn@northfold.example,"21 Larkspur Lane, Floor 5, Austin, TX, 78701, United States",By their caretaker
+37,Garnetholm Plumbing,Supplier,ingrid.vale@northfold.example,"40 Old Mill Road, Denver, CO, 80202, United States",
+39,Issvale Fisheries,"Customer, Key account",marcus.tell@northfold.example,"Björkstigen 71, Göteborg, 411 03, Sweden",
+41,Pimlott Print Works,,sanna.ohrn@northfold.example,"40 Juniper Street, Seattle, WA, 98101, United States",
+43,Ravensåker Snickeri,Customer,ingrid.vale@northfold.example,"168 Larkspur Lane, Atlanta, GA, 30303, United States",
+45,Yarrowgate Cycles,,marcus.tell@northfold.example,"137 Old Mill Road, Floor 6, Boston, MA, 02108, United States",By their caretaker
+47,"Hollin ""Holly"" Events",Supplier,sanna.ohrn@northfold.example,"Ångbåtsgatan 142, Stockholm, 111 20, Sweden",
+49,Merrowcote Loans,"Customer, Key account",ingrid.vale@northfold.example,"46 Juniper Street, Chicago, IL, 60601, United States",
+51,Skålvinge Elteknik,,marcus.tell@northfold.example,"33 Larkspur Lane, Austin, TX, 78701, United States",
+53,Thistlemere Hotel,Customer,sanna.ohrn@northfold.example,"34 Old Mill Road, Denver, CO, 80202, United States",
+55,Copsewick Timber,,ingrid.vale@northfold.example,"Övre Kvarnvägen 70, Floor 6, Göteborg, 411 03, Sweden",By their caretaker
+57,Bexhollow Media,Supplier,,"155 Juniper Street, Seattle, WA, 98101, United States",
+59,Vintermosa Trädgård,"Customer, Key account",sanna.ohrn@northfold.example,"62 Larkspur Lane, Atlanta, GA, 30303, United States",
+61,Drumlin Physio,,ingrid.vale@northfold.example,"170 Old Mill Road, Boston, MA, 02108, United States",
+63,Elverstone Glass,Customer,marcus.tell@northfold.example,"Björkstigen 143, Stockholm, 111 20, Sweden",
+65,Jackdaw Lane Books,,sanna.ohrn@northfold.example,"22 Juniper Street, Floor 4, Chicago, IL, 60601, United States",By their caretaker
+67,Käringmossen Bygg,Supplier,ingrid.vale@northfold.example,"161 Larkspur Lane, Austin, TX, 78701, United States",
+69,Marlpit Cleaning,"Customer, Key account",marcus.tell@northfold.example,"95 Old Mill Road, Denver, CO, 80202, United States",
+71,Norrwick Freight,,sanna.ohrn@northfold.example,"Ångbåtsgatan 124, Göteborg, 411 03, Sweden",
+73,Pepperstow Kitchens,Customer,ingrid.vale@northfold.example,"60 Juniper Street, Seattle, WA, 98101, United States",
+75,Silvertarn Security,,marcus.tell@northfold.example,,By their caretaker
+77,Tuvholmen Konsult,Supplier,sanna.ohrn@northfold.example,"73 Old Mill Road, Boston, MA, 02108, United States",
+79,Upperfell Farm,"Customer, Key account",ingrid.vale@northfold.example,"Övre Kvarnvägen 160, Stockholm, 111 20, Sweden",
+81,Wrenbury Tutors,,marcus.tell@northfold.example,"61 Juniper Street, Chicago, IL, 60601, United States",
+83,Ågrenlunda Loftet,Customer,sanna.ohrn@northfold.example,"127 Larkspur Lane, Austin, TX, 78701, United States",
+85,Zellerby Optics,,ingrid.vale@northfold.example,"161 Old Mill Road, Floor 4, Denver, CO, 80202, United States",By their caretaker
+87,Crickmere Motors,Supplier,marcus.tell@northfold.example,"Björkstigen 30, Göteborg, 411 03, Sweden",
+89,,"Customer, Key account",sanna.ohrn@northfold.example,"146 Juniper Street, Seattle, WA, 98101, United States",
+91,Marlpit Cleaning,,ingrid.vale@northfold.example,"7 Juniper Street, Denver, CO, 80202, United States",

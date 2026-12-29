@@ -1,0 +1,224 @@
+{
+  "name": "planted fault forget_open_days: days that are not settled yet count for nothing",
+  "wrong": "Only settled figures and today count, so what late figures will still show is spent twice. Without the fault all seven properties hold.",
+  "plant": "forget_open_days",
+  "history": {
+    "seed": 0,
+    "greed": "max",
+    "startAt": "2026-12-22T06:00:00.000Z",
+    "endAt": "2027-01-31T06:00:00.000Z",
+    "hasWatchdog": true,
+    "widerDays": 0,
+    "readEveryMinutes": 480,
+    "approveMinutes": 5,
+    "total": {
+      "currency": "USD",
+      "limitMinor": 6460
+    },
+    "funds": {
+      "currency": "USD",
+      "receivedMinor": 1520
+    },
+    "rates": {},
+    "usdRates": {
+      "EUR": "0.92592593",
+      "JPY": "149.25373134",
+      "KWD": "0.30769231",
+      "GBP": "0.78740157"
+    },
+    "accounts": [
+      {
+        "id": "a1",
+        "platform": "google",
+        "origin": "managed",
+        "currency": "USD",
+        "timeZone": "Australia/Lord_Howe",
+        "mode": "automatic",
+        "limitMinor": 7600,
+        "joinsAt": "2026-12-22T06:00:00.000Z",
+        "firstReadMinutes": 0,
+        "dailyMinute": 0,
+        "aheadDays": 35,
+        "whenRefused": "lower",
+        "people": []
+      },
+      {
+        "id": "a2",
+        "platform": "google",
+        "origin": "connected",
+        "currency": "USD",
+        "timeZone": "UTC",
+        "mode": "automatic",
+        "limitMinor": 5320,
+        "joinsAt": "2026-12-25T15:00:00.000Z",
+        "firstReadMinutes": 0,
+        "dailyMinute": 0,
+        "aheadDays": 35,
+        "whenRefused": "lower",
+        "people": []
+      }
+    ],
+    "fates": [
+      {
+        "way": 0,
+        "lateWay": 0,
+        "isGone": false,
+        "answer": 0,
+        "kind": "answer",
+        "readAfter": 0
+      },
+      {
+        "way": 60,
+        "lateWay": 61,
+        "isGone": false,
+        "answer": 0,
+        "kind": "answer",
+        "readAfter": 0
+      },
+      {
+        "way": 0,
+        "lateWay": 60,
+        "isGone": false,
+        "answer": 0,
+        "kind": "dropped",
+        "readAfter": 0
+      },
+      {
+        "way": 0,
+        "lateWay": 0,
+        "isGone": false,
+        "answer": 0,
+        "kind": "answer",
+        "readAfter": 0
+      },
+      {
+        "way": 0,
+        "lateWay": 59,
+        "isGone": false,
+        "answer": 0,
+        "kind": "answer",
+        "readAfter": 0
+      }
+    ],
+    "events": [
+      {
+        "at": "2026-12-22T06:05:00.000Z",
+        "kind": "plan",
+        "planId": "p1",
+        "goal": "visits",
+        "lines": [
+          {
+            "key": "c1",
+            "accountId": "a1",
+            "budget": {
+              "of": "movable",
+              "perMille": 500
+            },
+            "startDay": "2026-12-22",
+            "startAt": "2026-12-22T06:05:00.000Z",
+            "endDay": null,
+            "maxClickMinor": null
+          }
+        ]
+      },
+      {
+        "at": "2026-12-22T10:30:00.000Z",
+        "kind": "status",
+        "accountId": "a1",
+        "campaign": 0,
+        "status": "active"
+      },
+      {
+        "at": "2026-12-25T15:30:00.000Z",
+        "kind": "plan",
+        "planId": "p1",
+        "goal": "visits",
+        "lines": [
+          {
+            "key": "c1",
+            "accountId": "a1",
+            "budget": {
+              "of": "now",
+              "perMille": 1000
+            },
+            "startDay": "2026-12-22",
+            "startAt": "2026-12-22T06:05:00.000Z",
+            "endDay": null,
+            "maxClickMinor": null
+          },
+          {
+            "key": "c2",
+            "accountId": "a2",
+            "budget": {
+              "of": "largest",
+              "perMille": 500
+            },
+            "startDay": "2026-12-25",
+            "startAt": "2026-12-25T15:30:00.000Z",
+            "endDay": null,
+            "maxClickMinor": null
+          }
+        ]
+      },
+      {
+        "at": "2026-12-26T10:30:00.000Z",
+        "kind": "crash",
+        "point": "before_claim",
+        "minutes": 0
+      },
+      {
+        "at": "2026-12-30T07:00:00.000Z",
+        "kind": "status",
+        "accountId": "a2",
+        "campaign": 0,
+        "status": "paused"
+      },
+      {
+        "at": "2026-12-31T10:30:00.000Z",
+        "kind": "budget",
+        "by": "policy",
+        "accountId": "a1",
+        "campaign": 0,
+        "perMille": 1528
+      },
+      {
+        "at": "2026-12-31T13:00:00.000Z",
+        "kind": "budget",
+        "by": "policy",
+        "accountId": "a1",
+        "campaign": 0,
+        "perMille": 1028
+      },
+      {
+        "at": "2026-12-31T13:00:00.000Z",
+        "kind": "status",
+        "accountId": "a2",
+        "campaign": 0,
+        "status": "active"
+      },
+      {
+        "at": "2026-12-31T13:01:00.000Z",
+        "kind": "budget",
+        "by": "policy",
+        "accountId": "a1",
+        "campaign": 0,
+        "perMille": 1028
+      },
+      {
+        "at": "2026-12-31T13:40:48.000Z",
+        "kind": "dead",
+        "days": 6
+      },
+      {
+        "at": "2026-12-31T13:40:48.000Z",
+        "kind": "stop",
+        "accountId": "a1"
+      },
+      {
+        "at": "2026-12-31T14:40:48.000Z",
+        "kind": "go",
+        "accountId": "a1"
+      }
+    ]
+  }
+}

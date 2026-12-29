@@ -1,10 +1,18 @@
 export {
   clearRuntimeCache,
   createRuntimeQueryClient,
+  endOwnWork,
   FEED_ME_POLL_MS,
   FRESH_MS,
   feedPolling,
   followConnection,
+  followOwner,
+  followRefusals,
+  leaveTo,
+  type OwnCache,
+  onOtherUser,
+  onRuntimeCacheCleared,
+  ownCache,
   POLL_MS,
   type RuntimeQueryClientOptions,
   setFeedPolling,
@@ -20,7 +28,10 @@ export {
   useFeedSubject,
 } from './feed.ts';
 export { COMPUTED_CHUNK, COMPUTED_STALE_MS, type FormulasApi } from './formulas.ts';
+export type { InboxApi } from './inbox.ts';
+export type { ScheduleApi } from './meetings.ts';
 export { invalidateMoney, MONEY_MUTATION, watchMoneyChanges } from './money.ts';
+export { type Ask, askedThrough, askFor } from './own.ts';
 export { browserTimeZone, PRINT_POLL_MS, PRINT_WAIT_MS, type PrintApi } from './print.ts';
 export {
   type RecordChanges,
@@ -28,6 +39,7 @@ export {
   RuntimeDataProvider,
   type RuntimeDataProviderProps,
   type RuntimeExtension,
+  useOwnerOf,
   useRecordChanges,
 } from './RuntimeDataProvider.tsx';
 export { createReportsRuntime, type ReportsApi } from './reports.ts';

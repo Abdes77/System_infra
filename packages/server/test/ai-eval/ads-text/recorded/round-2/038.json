@@ -1,0 +1,25 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Locksmith in Tulsa",
+        "Locked out of the car?",
+        "House lockout help",
+        "Rekey your locks",
+        "Broken key in the lock?",
+        "Marrow Lock & Key",
+        "Call a Tulsa locksmith",
+        "New keys for old locks"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Car and house lockouts in Tulsa. Call and tell us where the car or door is.",
+        "Moved in or lost a key? We rekey the locks so the old keys stop working.",
+        "Key snapped off in the door? Call Marrow Lock & Key and we take it from there."
+      ],
+      "primaryTexts": [],
+      "paths": ["locksmith", "lockouts"],
+      "businessName": ""
+    }
+  ]
+}

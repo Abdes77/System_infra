@@ -1048,12 +1048,15 @@ describe('computed values sent, rules read as the system, the formula jobs, limi
     expect(row.values[w.a.ids.uniqueFieldId]).toBe(script);
     expect(row.values[k.len]).toBe(sql.length * 10);
     expect(await counts()).toBe((n ?? 0) + 1);
+    await expectBUnchanged();
+  });
+
+  it('T07D attack 8: the code that reads formulas holds no eval or new Function', () => {
     // `pnpm check` still finds no eval or new Function in the code.
     const root = join(import.meta.dirname, '..', '..', '..', '..');
     const scan = spawnSync(process.execPath, [join(root, 'tools/checks/no-eval.mjs'), root], {
       encoding: 'utf8',
     });
     expect(scan.status, `${scan.stdout}${scan.stderr}`).toBe(0);
-    await expectBUnchanged();
   });
 });

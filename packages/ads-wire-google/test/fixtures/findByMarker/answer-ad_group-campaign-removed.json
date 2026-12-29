@@ -1,0 +1,60 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/query/cookbook",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The ad group still says `ENABLED`, its campaign is removed (correction C4). That removed objects come back follows from Google's samples, not from a sentence (research, OP7).",
+  "context": {},
+  "input": {
+    "kind": "ad_group",
+    "parentId": "111~777~S",
+    "marker": "abcdefgh2345",
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00068"
+  },
+  "body": {
+    "results": [
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/111",
+          "id": "111",
+          "campaignBudget": "customers/1234567890/campaignBudgets/777",
+          "advertisingChannelType": "SEARCH",
+          "status": "REMOVED"
+        },
+        "adGroup": {
+          "resourceName": "customers/1234567890/adGroups/222",
+          "id": "222",
+          "name": "Roofs [abcdefgh2345]",
+          "status": "ENABLED"
+        }
+      }
+    ],
+    "fieldMask": "campaign.id,campaign.campaignBudget,campaign.advertisingChannelType,adGroup.id,adGroup.name,adGroup.status,campaign.status"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "ad_group",
+          "id": "222",
+          "parentId": "111~777~S",
+          "name": "Roofs [abcdefgh2345]",
+          "status": "removed",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

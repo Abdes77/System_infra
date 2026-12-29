@@ -14,8 +14,15 @@ import {
 } from '@erp/db/testing';
 import { configureJobs, defineJob, type JobDef } from '@erp/jobs';
 import { resetJobs } from '@erp/jobs/testing';
+import { CRON_BUDGET_MS } from '@erp/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { type AdminDeps, createAdminApp } from '../../src/app.ts';
+import {
+  type AdminDeps,
+  createAdminApp,
+  lifecycleCronBudgetMs,
+  lifecycleDidWork,
+} from '../../src/app.ts';
+import type { LifecycleTickSummary } from '../../src/lifecycle/tick.ts';
 import {
   ADMIN_TEST_HOST,
   adminTestApp,
@@ -145,6 +152,7 @@ describe('the cron route of the admin API', () => {
       const app = adminTestApp({
         session: null,
         fleetTick,
+        lifecycleTick: false,
         rolloutTick: false,
         cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),
@@ -160,6 +168,7 @@ describe('the cron route of the admin API', () => {
       const app = adminTestApp({
         session: null,
         fleetTick,
+        lifecycleTick: false,
         rolloutTick: false,
         cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),
@@ -180,6 +189,7 @@ describe('the cron route of the admin API', () => {
     it('a valid staff session without the secret is refused, and no session is read', async () => {
       const staff = staffApp({
         fleetTick,
+        lifecycleTick: false,
         rolloutTick: false,
         cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),
@@ -197,6 +207,7 @@ describe('the cron route of the admin API', () => {
       const app = createAdminApp({
         getStaffSession: reader,
         fleetTick,
+        lifecycleTick: false,
         rolloutTick: false,
         cronPartsSeams: NO_PARTS,
         cronDrainSeams: seams(),
@@ -213,6 +224,7 @@ describe('the cron route of the admin API', () => {
     const app = createAdminApp({
       getStaffSession: reader,
       fleetTick,
+      lifecycleTick: false,
       rolloutTick: false,
       cronPartsSeams: NO_PARTS,
       cronDrainSeams: seams(),
@@ -251,6 +263,7 @@ describe('the cron route of the admin API', () => {
     const live = await adminTestApp({
       session: null,
       fleetTick,
+      lifecycleTick: false,
       rolloutTick: false,
       cronPartsSeams: NO_PARTS,
       cronDrainSeams: seams([staffBeat]),
@@ -267,6 +280,7 @@ describe('the cron route of the admin API', () => {
     const res = await adminTestApp({
       session: null,
       fleetTick,
+      lifecycleTick: false,
       rolloutTick: false,
       cronPartsSeams: NO_PARTS,
       cronDrainSeams: seams([workerBeat]),
@@ -288,6 +302,7 @@ describe('the cron route of the admin API', () => {
     const app = createAdminApp({
       getStaffSession: reader,
       fleetTick,
+      lifecycleTick: false,
       rolloutTick: false,
       cronPartsSeams: NO_PARTS,
       cronDrainSeams: seams(),
@@ -357,4 +372,82 @@ describe('the cron route of the admin API', () => {
     expect(ran).toEqual([`staff:${t.tenantId}`]);
     expect(await state()).toEqual([{ state: 'completed' }]);
   }, 30_000);
+
+  // T11FS04: the lifecycle tick runs after the fleet and the rollout tick, with what is left of the cron budget.
+  describe('the lifecycle tick', () => {
+    const ROLLOUTS = { rollouts: {}, stoppedEarly: false, elapsedMs: 0, errors: [] };
+    const LIFECYCLE: LifecycleTickSummary = {
+      cleanup: null,
+      operation: { kind: 'export', outcome: 'more' },
+      perTick: {},
+      hourly: {},
+      stoppedEarly: false,
+      elapsedMs: 3,
+      errors: {},
+    };
+
+    it('runs after the fleet and the rollout tick with the time left of the cron budget and answers its summary', async () => {
+      const order: string[] = [];
+      const fleet = vi.fn(async (_budgetMs: number) => {
+        order.push('fleet');
+        return FLEET;
+      });
+      const rolloutTick = vi.fn(async (_budgetMs: number) => {
+        order.push('rollouts');
+        return ROLLOUTS;
+      });
+      const lifecycleTick = vi.fn(async (_budgetMs: number) => {
+        order.push('lifecycle');
+        return LIFECYCLE;
+      });
+      const started = Date.now();
+      const res = await createAdminApp({
+        getStaffSession: async () => null,
+        fleetTick: fleet,
+        rolloutTick,
+        lifecycleTick,
+        cronPartsSeams: NO_PARTS,
+        cronDrainSeams: seams(),
+      }).fetch(cronRequest({ 'x-cron-secret': SECRET }));
+      const spent = Date.now() - started;
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as Record<string, unknown>;
+      expect(body.fleet).toEqual(FLEET);
+      expect(body.rollouts).toEqual(ROLLOUTS);
+      expect(body.lifecycle).toEqual(LIFECYCLE);
+      expect(order).toEqual(['fleet', 'rollouts', 'lifecycle']);
+      expect(lifecycleTick).toHaveBeenCalledTimes(1);
+      const budget = lifecycleTick.mock.calls[0]?.[0] ?? -1;
+      expect(budget).toBeLessThanOrEqual(CRON_BUDGET_MS);
+      expect(budget).toBeGreaterThanOrEqual(Math.max(0, CRON_BUDGET_MS - spent));
+    }, 30_000);
+
+    it('the budget is what is left of the cron budget, never below 0; an idle tick adds no key', () => {
+      expect(lifecycleCronBudgetMs(1_000, 1_000)).toBe(CRON_BUDGET_MS);
+      expect(lifecycleCronBudgetMs(1_000, 6_000)).toBe(CRON_BUDGET_MS - 5_000);
+      expect(lifecycleCronBudgetMs(1_000, 1_000 + CRON_BUDGET_MS + 5_000)).toBe(0);
+      expect(lifecycleDidWork(LIFECYCLE)).toBe(true);
+      expect(lifecycleDidWork({ ...LIFECYCLE, operation: null })).toBe(false);
+      expect(lifecycleDidWork({ ...LIFECYCLE, operation: null, errors: { claim: 1 } })).toBe(true);
+      expect(lifecycleDidWork({ ...LIFECYCLE, operation: null, cleanup: { kind: 'export' } })).toBe(
+        true,
+      );
+    });
+
+    it('with lifecycleTick false none runs and the answer has no lifecycle', async () => {
+      const app = createAdminApp({
+        getStaffSession: async () => null,
+        fleetTick,
+        rolloutTick: false,
+        lifecycleTick: false,
+        cronPartsSeams: NO_PARTS,
+        cronDrainSeams: seams(),
+      });
+      const res = await app.fetch(cronRequest({ 'x-cron-secret': SECRET }));
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as Record<string, unknown>;
+      expect(body.fleet).toEqual(FLEET);
+      expect('lifecycle' in body).toBe(false);
+    }, 30_000);
+  });
 });
