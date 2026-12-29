@@ -97,6 +97,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | verify | `pnpm verify` | fail | 1001.1 | the acceptance run of T14CS09 (2026-12-21T07:38:32Z): timed out at the 1,000 s cap on time only, every test that ran passed; the full run of T14CS09a exited 0 in 1239 s (`autobuild/reports/T14CS09a.md`; track T14C) |
 | verify | `pnpm verify` | fail | 1001.1 | timed out at the 1,000 s limit after the merge of main a4b11da4; run directly it passed every test (1,186 files, 38,298 tests) in 1,029.4 s (docs/DECISIONS.md, T10D closing) |
 | verify | `pnpm verify` | pass | 967.2 | reading of `docs/acceptance/suites.json` of 2026-12-18T08:29:46Z (main's entry, kept at the T15V closing merge); earlier it timed out at the 1,000 s limit after the merge of main a4b11da4, while run directly it passed every test (1,186 files, 38,298 tests) in 1,029.4 s (docs/DECISIONS.md, T10D closing) |
+| test:e2e | `pnpm test:e2e` | fail | 2400.1 | main's entry of `docs/acceptance/suites.json` (2026-12-25T20:20:08Z), kept at the second closing merge of track TS9C: stopped at its limit of 2,400 s, no result. GitHub runs the same tests in three parts on the pull request; the older row of this id below stays |
 | test:e2e | `pnpm test:e2e` | pass | 587.4 | the browser suite of the client and admin apps, extras included: 96 passed, 0 failed, 0 flaky, 0 skipped |
 | test:a11y | `pnpm test:a11y` | pass | 77.1 | accessibility scan of the main screens (R27): 13 passed, 0 failed, 0 flaky, 0 skipped (the search box was repaired in track T00) |
 | test:pwa | `pnpm test:pwa` | pass | 20 | installability, offline shell, service worker rules (R25, R45) |
@@ -8925,6 +8926,12 @@ Deploy: nothing (no migration, no variable a process needs, no start-up check).
 | `pnpm test:rollups`, `pnpm test:replica` | pass, 109.1 s and 40.8 s |
 | `pnpm kpi:k1` | **over its limit** of 240 s; run to its end 250 s, exit 0 (TS9C-11-1) |
 | `pnpm test:legacy` | **over its limit** of 225 s; run to its end 501 s, exit 0 (TS9C-11-2) |
+
+Run again on 29 December 2026 on the second merge of main (5067f0a71): K1 0 leaks in 4,539 cases (the
+suite `kpi:k1` ended on its 240 s, `pnpm kpi:k1 --gate` run to its end exit 0); K2 24,545 of 24,545;
+`pnpm test:rollups` 87.3 s and `pnpm test:replica` 16.6 s, both pass, the second after the repair of
+TS9C-M3; TS9B-KT2 0 differences in 5,129 comparisons. `test:legacy` ended on its 225 s again. K3 to K7,
+KT1 and KT4 were not measured again.
 
 **Reviews.** The whole track was reviewed by an agent that did not see the work (TS9CS09). It found two
 faults of weight high in the export and repaired both.

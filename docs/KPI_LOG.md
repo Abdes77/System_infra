@@ -3197,3 +3197,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | TS9CS10 | K5 | signup 8.08 s; provisioning 1.23 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-25 | TS9CS10 | K6 | navigation p95 92.9 ms; shell 323.38 kB gzip | target met; visited p95 92.9 ms, hovered p95 55.9 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | TS9C-closing | TS9B-KT2 | 0 differences in 5,129 comparisons answered from stored totals (1,407 more answered live) | target met |
+| 2026-12-29 | manual | TS9B-KT2 | 0 differences in 5,129 comparisons answered from stored totals (1,407 more answered live) | target met |

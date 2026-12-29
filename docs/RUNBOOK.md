@@ -4846,6 +4846,11 @@ its own admin URL, and a healthy copy reads `error`.
 
 From a shell, `pnpm db:reporting status` shows the same state ("Reporting copy").
 
+**Keep `synchronous_commit` on at the primary** (added by track TS9C, finding TS9C-M3). It is
+PostgreSQL's default. With it off, a commit returns before its record is in the log, and the copy can
+count as caught up without it: "Data as of" can then be later than the data, by up to about 0.6 s.
+`show synchronous_commit` on the primary tells the value.
+
 **What reads the copy** (added by track TS9C). The older section "Reporting copy" says: "The CSV export
 (`records.exportCsv`) only". Report exports (`reports.export`) read the copy too. Their files say "Data
 as of". When the copy is slow or hangs, the export is made from the database itself after 5 of its 15
