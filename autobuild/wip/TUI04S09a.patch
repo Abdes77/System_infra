@@ -1,0 +1,427 @@
+diff --git a/autobuild/FINDINGS.md b/autobuild/FINDINGS.md
+index 8b85d58412..bc0deb54ac 100644
+--- a/autobuild/FINDINGS.md
++++ b/autobuild/FINDINGS.md
+@@ -771,3 +771,4 @@ that touches the code named, which repairs the cause with a test and never loose
+ - 2026-12-25 (chain F, review R27 of repairs 26, finding 4; OPEN, low): packages/server/src/connectors/oauth/refresh.ts, `saidNo`: the mark `oauth_refresh_refused` of a client-credentials connection is taken away by the next refusal 15 minutes later (`pauseRefresh`), and a day later the administrators are told again. No connector of ours uses this flow. Repair with the first that does: treat the mark as in the code flow.
+ - 2026-12-25 (chain F, repairs 26; a test that was red now and then, CLOSED): packages/server/test/connectors/oauth-changed-token.test.ts, "two calls at once": the token could change before the second call had read its row. The change now waits until both are sent.
+ - 2026-12-29 (TUI04S08-F1, medium, OPEN, in `main` before this track; whose: the chain session decides): packages/server/src/workflows/steps/callConnector.ts:72 sends a `json` input as rendered text, so a workflow cannot fill an input that must be an object: `query` and `headers` of the general connector (connectors/types/http.ts:97, :113) and the required `message` of WhatsApp's `send_message` (whatsapp-cloud.ts:175). The run is refused there; the form takes the input, so the author learns it only from the failed run. Repair: parse the text of a `json` input on the server, placeholder values escaped so that a record's text cannot add members. Not built in TUI04 (autobuild/reports/TUI04S08.review.md).
++- 2026-12-29 (TUI04S09a-F1, medium, OPEN, older than this track's step; whose: the chain session decides): in both page editors the kind of an action cannot be switched in the action list (seen: "Run a workflow" to "Open a page"): the draft refuses the new action's empty id and keeps the old action, so the person has to remove it and add another. Existing tests expect the empty id. The suggested repair is in autobuild/reports/TUI04S09a.review.md.
+diff --git a/autobuild/reports/TUI04S09a.review.md b/autobuild/reports/TUI04S09a.review.md
+new file mode 100644
+index 0000000000..dc01564d25
+--- /dev/null
++++ b/autobuild/reports/TUI04S09a.review.md
+@@ -0,0 +1,42 @@
++# Review of TUI04S09a · A button runs a workflow
++
++Verify: to run
++
++I changed product files after the builder's full verify, so its result does not cover the code as it is now. I did not run the full verify (rule of the chain since 29 December) and did not check the builder's line about it.
++
++## Found and repaired
++
++1. **Medium: a workspace without the feature was offered "Run a workflow".** The brief says such a workspace sees what it saw. The code relied on its draft holding no workflow, but the draft keeps its workflows when `workflows.core` is switched off, and the server then answers "not found". The builder's test of both editors ran without that feature and passed.
++   - Now it is offered only with `workflows.core` on (`EventScope.workflowsOn`, set by `eventScopeOf` from the builder's features in `BlockPanel` and in `EventsField` of Puck).
++   - A stored action stays, under its name, with the sentence of a workflow that is off.
++   - Tests: "offers nothing in a workspace without workflows, though its draft holds some", and "does not offer it in a workspace without workflows" in the tree and in the visual editor. The session of the both-editors tests now has `workflows.core`.
++2. **Low: the record's value could be a number, a yes or no, or an amount.** `packages/runtime/src/actions.ts:131-135` uses only a text and treats the rest as no record, so such a button could never work. The value is now a text only. A stored value of another type is shown as "none is chosen yet" and is not rewritten. Test: "takes only a text for the value of a record: nothing else names one".
++3. **Low: two rules had no test.** Breaking either one left all tests green.
++   - A block with its own record type leaves out the other types of the page: "leaves out the other record types of the page for a block that names its own".
++   - The first choice is a workflow that is on: "starts with a workflow that is on, also when one that is off comes first".
++
++Two lines were added at the end of `docs/DECISIONS.md`. No frozen contract file and no path of the "do not change" lists was changed.
++
++## Open, not repaired
++
++- **Medium: "Run a workflow" cannot be changed to another action in the list.** I ran it in both editors: after choosing "Open a page", the draft still holds the `runWorkflow` action. The new action has an empty page id, which the draft refuses. The person has to remove the action and add one. The cause was there before this step and concerns every kind of action (the builder's report names it too). The existing tests of the action editor expect the empty id, and the brief keeps other kinds of action unchanged, so I left it. Repair: start a page action with the first page, as "Add an action" now does, and keep the other kinds on screen until they are complete.
++
++## The three questions about the form
++
++1. Opened and left untouched, it sends nothing; there is no save button, each change is written as it is made.
++2. An untouched stored action is not changed: the tests for a removed workflow, one that does not fit, a feature that is off and a value of another type each assert that nothing was emitted.
++3. A missing `recordId` means no record. The form says so when the workflow needs one. I did not test what the server answers then.
++
++State kept on the client: only the half-typed record, inside the component.
++
++## What I ran
++
++- `pnpm test packages/builder/test packages/i18n`: 68 files, 1,106 tests passed.
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: ok. After typecheck and lint only `docs/DECISIONS.md` changed.
++- 15 planted faults, one at a time, all taken out. 13 turned a test red at once; the other two are finding 3 and turn one red now. They covered the feature gate (list, sentence, Puck), the text-only value, the first choice, the preset by event and by parameter, the preset after a change of workflow, the half-typed variable, the block's own type, blocks in slots, the page handed on in each editor, and the first page of "Add an action".
++- 390 px: the rendered markup of the final code with a 120-character workflow name and four states of the record, in Chromium with the CSS of the existing `apps/client/dist`: `scrollWidth 390, clientWidth 390` each time. This was by hand; no automated test holds it.
++- Not run: `pnpm test:e2e`, `pnpm test:a11y`.
++
++## What I read
++
++The diff; `button.ts`, `list.ts`, `OperandEditor.tsx`, `lookups.ts`, `PuckEditor.tsx`, `PageEditor.tsx`; the callers of `lookupsOf`, `ActionEditor`, `BlockPanel` and `eventScopeOf`; the action and operand schemas of `@erp/config`; `actions.ts` and the start of a workflow in `OpenPageProvider.tsx`; the events and `typeId` settings of the blocks. No built-in block uses the `action` widget in its settings, so the event editors are the only place of the action editor today. No file was copied from elsewhere and no package was added.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 336ad62014..99162f6961 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -15833,3 +15833,5 @@ The corrections of the payment events after their required review (R14c), decide
+ - TUI04S09a: "Add action" starts with "Open a page" on the first page, not with no page: the draft refused the empty one and the button did nothing, so no workflow could be bound from a block.
+ - TUI04S09a: a stored workflow that does not fit the block's record types stays in the list under its name with a sentence saying so; only a removed one is "Unknown workflow".
+ - TUI04S09a: a record operand that is empty or a half-typed page variable is kept on screen and left out of the action; the kind select of a literal value is 128 px wide again (`cn`), it filled the line and pushed its input out at 390 px.
++- TUI04S09a review: "Run a workflow" is offered only with `workflows.core` on (`EventScope.workflowsOn`), also when the draft still holds button workflows; a stored action then stays, with the sentence of a workflow that is off, since the server answers "not found" to both.
++- TUI04S09a review: the value of the record operand of "Run a workflow" is a text only: the runtime takes a number, a yes or no or an amount for no record.
+diff --git a/packages/builder/src/forms/context.tsx b/packages/builder/src/forms/context.tsx
+index 34c6b6e3a9..8bdaac3899 100644
+--- a/packages/builder/src/forms/context.tsx
++++ b/packages/builder/src/forms/context.tsx
+@@ -71,6 +71,8 @@ export const useDataSourceScope = (): string | undefined => useContext(DataSourc
+ export interface EventScope {
+   event: string;
+   recordTypeIds: readonly string[];
++  /** Whether the tenant has workflows; without them none is offered and none runs. */
++  workflowsOn: boolean;
+   /** The page's first parameter of type `id`. */
+   pageParam?: string | undefined;
+ }
+diff --git a/packages/builder/src/page-editor/BlockPanel.tsx b/packages/builder/src/page-editor/BlockPanel.tsx
+index b9b026a182..b3527e3177 100644
+--- a/packages/builder/src/page-editor/BlockPanel.tsx
++++ b/packages/builder/src/page-editor/BlockPanel.tsx
+@@ -3,6 +3,7 @@ import type { AnyBlockDefinition } from '@erp/blocks';
+ import type { Action, BlockNode, PageBody } from '@erp/config';
+ import { useTranslation } from '@erp/i18n';
+ import { Button } from '@erp/ui';
++import { useBuilder } from '../context.tsx';
+ import { EventScopeProvider } from '../forms/context.tsx';
+ import {
+   ActionEditor,
+@@ -46,6 +47,7 @@ export function BlockPanel({
+   onRoles,
+ }: BlockPanelProps) {
+   const { t } = useTranslation('builder');
++  const { features } = useBuilder();
+   if (!def) {
+     return (
+       <p role="status" className="text-sm text-muted-foreground">
+@@ -80,7 +82,7 @@ export function BlockPanel({
+                 <div key={event} className="flex flex-col gap-2">
+                   {action ? (
+                     <>
+-                      <EventScopeProvider value={eventScopeOf(page, node, event)}>
++                      <EventScopeProvider value={eventScopeOf(page, node, event, features)}>
+                         <ActionEditor
+                           label={t('pages.event', { name: event })}
+                           value={action}
+diff --git a/packages/builder/src/puck/config.tsx b/packages/builder/src/puck/config.tsx
+index 48ea4504a3..3e021d15a4 100644
+--- a/packages/builder/src/puck/config.tsx
++++ b/packages/builder/src/puck/config.tsx
+@@ -16,6 +16,7 @@ import { useTranslation } from '@erp/i18n';
+ import { Button, InlineActions } from '@erp/ui';
+ import { type Config, createUsePuck } from '@puckeditor/core';
+ import { type ReactNode, useMemo } from 'react';
++import { useBuilder } from '../context.tsx';
+ import { EventScopeProvider } from '../forms/context.tsx';
+ import { ActionEditor, emptySettings, FormLookupsProvider, SettingsForm } from '../forms/index.ts';
+ import { addedAction } from '../page-editor/BlockPanel.tsx';
+@@ -132,6 +133,7 @@ function SettingsField({
+ function EventsField({ def, value, onChange }: CustomRenderProps & { def: AnyBlockDefinition }) {
+   const { t } = useTranslation('builder');
+   const { lookups, page } = useVisualEnv();
++  const { features } = useBuilder();
+   const item = usePuckSelector((s) => s.selectedItem);
+   const node = (item?.props ?? {}) as Props;
+   const on = (value ?? {}) as Record<string, Action>;
+@@ -151,7 +153,7 @@ function EventsField({ def, value, onChange }: CustomRenderProps & { def: AnyBlo
+             <div key={event} className="flex flex-col gap-2">
+               {action ? (
+                 <>
+-                  <EventScopeProvider value={eventScopeOf(page, node, event)}>
++                  <EventScopeProvider value={eventScopeOf(page, node, event, features)}>
+                     <ActionEditor
+                       label={t('pages.event', { name: event })}
+                       value={action}
+diff --git a/packages/builder/src/workflow-editor/RunWorkflowFields.tsx b/packages/builder/src/workflow-editor/RunWorkflowFields.tsx
+index 433a5b035d..46b28f7f59 100644
+--- a/packages/builder/src/workflow-editor/RunWorkflowFields.tsx
++++ b/packages/builder/src/workflow-editor/RunWorkflowFields.tsx
+@@ -5,7 +5,7 @@ import { text, useTranslation } from '@erp/i18n';
+ import type { Operand } from '@erp/records/expr';
+ import { useId, useState } from 'react';
+ import { type EventScope, useEventScope, useLookups } from '../forms/context.tsx';
+-import { OperandEditor } from '../forms/OperandEditor.tsx';
++import { OperandEditor, useDefaultKinds } from '../forms/OperandEditor.tsx';
+ import { Row, selectClass } from '../forms/parts.tsx';
+ import { type WorkflowButtonChoice, workflowRunAction } from './button.ts';
+ 
+@@ -22,11 +22,17 @@ const EVENTS_WITH_ID: ReadonlySet<string> = new Set([
+ // The page variables a draft accepts (`operandSchema` of @erp/config, which does not export it).
+ const PAGE_VARIABLE = /^(user\.id|now|today|(page|vars)\.[A-Za-z][A-Za-z0-9_]{0,63})$/;
+ 
+-/** The workflows an event here can run: those without a record type, or of a type at hand. */
++const fitsIn = (scope: EventScope | undefined, w: WorkflowButtonChoice): boolean =>
++  w.typeId === undefined || scope?.recordTypeIds.includes(w.typeId) === true;
++
++/**
++ * The workflows an event here can run: those without a record type, or of a type at hand. None
++ * in a workspace without workflows, also when its draft still holds some: the server runs none.
++ */
+ export function useOfferedWorkflows(): WorkflowButtonChoice[] {
+   const { workflows = [] } = useLookups();
+-  const types = useEventScope()?.recordTypeIds ?? [];
+-  return workflows.filter((w) => w.typeId === undefined || types.includes(w.typeId));
++  const scope = useEventScope();
++  return scope?.workflowsOn === false ? [] : workflows.filter((w) => fitsIn(scope, w));
+ }
+ 
+ function recordPreset(scope: EventScope | undefined): Operand | undefined {
+@@ -49,7 +55,7 @@ function says(operand: Operand | undefined): operand is Operand {
+   if (operand === undefined) return false;
+   if ('var' in operand) return PAGE_VARIABLE.test(operand.var);
+   if ('field' in operand) return operand.field !== '';
+-  return operand.value !== '';
++  return typeof operand.value === 'string' && operand.value !== '';
+ }
+ 
+ export function RunWorkflowFields({
+@@ -64,11 +70,15 @@ export function RunWorkflowFields({
+   const offered = useOfferedWorkflows();
+   const scope = useEventScope();
+   const id = useId();
++  // A record id is a text: the runtime takes a number, a yes or no or an amount for no record.
++  const kinds = useDefaultKinds().map((k) =>
++    k.kind === 'value' ? { ...k, literals: ['text'] as const } : k,
++  );
+   // What is being typed for the record; a half-typed page variable is not written to the draft.
+   const [typed, setTyped] = useState<Operand>();
+   const current = workflows.find((w) => w.id === value.workflowId);
+-  const fits = offered.some((w) => w.id === value.workflowId);
+-  const options = current && !fits ? [...offered, current] : offered;
++  const listed = offered.some((w) => w.id === value.workflowId);
++  const options = current && !listed ? [...offered, current] : offered;
+   const nameOf = (w: WorkflowButtonChoice) => text(w.name, i18n.language) || w.key;
+   const written = JSON.stringify(value.recordId);
+   const kept =
+@@ -76,9 +86,9 @@ export function RunWorkflowFields({
+       ? typed
+       : value.recordId;
+   const note =
+-    current && !current.enabled
++    current && (!current.enabled || scope?.workflowsOn === false)
+       ? t('run.off')
+-      : current && !fits
++      : current && !fitsIn(scope, current)
+         ? t('run.otherType')
+         : !current && value.workflowId !== ''
+           ? t('run.removed')
+@@ -123,6 +133,7 @@ export function RunWorkflowFields({
+           <OperandEditor
+             id={`${id}-record`}
+             label={t('run.record')}
++            kinds={kinds}
+             value={kept as Record<string, unknown> | undefined}
+             onChange={(next) => {
+               const operand = next as Operand;
+diff --git a/packages/builder/src/workflow-editor/block-types.ts b/packages/builder/src/workflow-editor/block-types.ts
+index 08a5bd6cec..dc83cb90bc 100644
+--- a/packages/builder/src/workflow-editor/block-types.ts
++++ b/packages/builder/src/workflow-editor/block-types.ts
+@@ -26,10 +26,16 @@ export function blockTypesOf(page: PageBody | undefined, node: Block): string[]
+   return [...found];
+ }
+ 
+-export function eventScopeOf(page: PageBody | undefined, node: Block, event: string): EventScope {
++export function eventScopeOf(
++  page: PageBody | undefined,
++  node: Block,
++  event: string,
++  features: readonly string[],
++): EventScope {
+   return {
+     event,
+     recordTypeIds: blockTypesOf(page, node),
++    workflowsOn: features.includes('workflows.core'),
+     pageParam: page?.params.find((p) => p.type === 'id')?.name,
+   };
+ }
+diff --git a/packages/builder/test/workflow-editor/run-workflow.test.tsx b/packages/builder/test/workflow-editor/run-workflow.test.tsx
+index 2b48636221..5be7eccbde 100644
+--- a/packages/builder/test/workflow-editor/run-workflow.test.tsx
++++ b/packages/builder/test/workflow-editor/run-workflow.test.tsx
+@@ -139,13 +139,14 @@ async function show(
+   block: BlockNode,
+   event: string,
+   initial: Action = newAction('openPage'),
++  features: readonly string[] = ['workflows.core'],
+ ): Promise<Shown> {
+   const seen: Action[] = [];
+   function Harness() {
+     const [value, set] = useState(initial);
+     return (
+       <FormLookupsProvider lookups={lookupsOf(objects)}>
+-        <EventScopeProvider value={eventScopeOf(pageBody, block, event)}>
++        <EventScopeProvider value={eventScopeOf(pageBody, block, event, features)}>
+           <ActionEditor
+             value={value}
+             onChange={(a) => {
+@@ -186,6 +187,19 @@ describe('which record types a block hands on', () => {
+     expect(blockTypesOf(slotted, contactButton)).toEqual([CONTACT]);
+   });
+ 
++  it('leaves out the other record types of the page for a block that names its own', async () => {
++    const both = body(
++      'Both',
++      node(1, 'text', {}, { children: [listNode, node(2, 'list', { typeId: CONTACT })] }),
++    );
++    expect(blockTypesOf(both, listNode)).toEqual([DEAL]);
++    expect(blockTypesOf(both, contactButton)).toEqual([DEAL, CONTACT]);
++    const greet = workflow(id(15), 'greet', 'Greet', { kind: 'button', typeId: CONTACT });
++    const { host } = await show(objectsWith(approve, greet), both, listNode, 'rowClick');
++    await setValue(actionSelect(host), 'runWorkflow');
++    expect(offeredIn(host)).toEqual([APPROVE]);
++  });
++
+   it('lists every button workflow of the draft once, by key', () => {
+     const objects = objectsWith(approve, anything, off, call);
+     expect(lookupsOf(objects).workflows?.map((w) => w.id)).toEqual([APPROVE, ANY, OFF]);
+@@ -287,6 +301,14 @@ describe('choosing and changing', () => {
+     expect(seen.at(-1)).toEqual({ do: 'openPage', pageId: '' });
+   });
+ 
++  it('starts with a workflow that is on, also when one that is off comes first', async () => {
++    const first = workflow(OFF, 'a_off', 'Sleeping', { kind: 'button', typeId: DEAL }, false);
++    const { seen, host } = await show(objectsWith(approve, first), dealsPage, listNode, 'rowClick');
++    await setValue(actionSelect(host), 'runWorkflow');
++    expect(offeredIn(host)).toEqual([OFF, APPROVE]);
++    expect(seen.at(-1)).toEqual(run(APPROVE, { field: 'id' }));
++  });
++
+   it('marks a workflow that is off', async () => {
+     const { host } = await show(objects, dealsPage, listNode, 'rowClick', run(OFF));
+     expect(workflowSelect(host).selectedOptions[0]?.textContent).toBe('Sleeping (off)');
+@@ -332,6 +354,39 @@ describe('choosing and changing', () => {
+     expect(offersRun(host)).toBe(false);
+   });
+ 
++  it('offers nothing in a workspace without workflows, though its draft holds some', async () => {
++    const { host } = await show(objects, dealsPage, listNode, 'rowClick', undefined, ['core']);
++    expect(offersRun(host)).toBe(false);
++    // An action stored before the feature was switched off stays, and says what happens.
++    const stored = await show(
++      objects,
++      dealsPage,
++      listNode,
++      'rowClick',
++      run(APPROVE, { field: 'id' }),
++      ['core'],
++    );
++    expect(offeredIn(stored.host)).toEqual([APPROVE]);
++    expect(stored.host.textContent).toContain('the button will say that it was not found');
++    expect(stored.host.textContent).not.toContain('a kind of record that this block');
++    expect(stored.seen).toEqual([]);
++  });
++
++  it('takes only a text for the value of a record: nothing else names one', async () => {
++    const { host } = await show(
++      objects,
++      dealsPage,
++      listNode,
++      'rowClick',
++      run(APPROVE, { value: 'abc' }),
++    );
++    expect((byLabel(host, 'Value') as HTMLInputElement).value).toBe('abc');
++    expect(byLabel(host, 'Type')).toBeNull();
++    const stored = await show(objects, dealsPage, listNode, 'rowClick', run(APPROVE, { value: 5 }));
++    expect(stored.host.textContent).toContain('none is chosen yet');
++    expect(stored.seen).toEqual([]);
++  });
++
+   it('uses native controls with their labels tied to them, reachable by keyboard', async () => {
+     const { host } = await show(objects, dealsPage, listNode, 'rowClick', run(APPROVE));
+     for (const label of ['Workflow', 'Record']) {
+@@ -399,10 +454,10 @@ const settle = (ms = 400) =>
+     await new Promise((r) => setTimeout(r, ms));
+   });
+ 
+-async function openBuilder() {
++async function openBuilder(more: string[] = ['workflows.core']) {
+   const memory = memorySource();
+   const api = {
+-    me: { get: vi.fn(async () => ({ features: ['core', 'builder', 'editor.visual'] })) },
++    me: { get: vi.fn(async () => ({ features: ['core', 'builder', 'editor.visual', ...more] })) },
+     builder: {},
+   } as unknown as BuilderApi;
+   view = mount();
+@@ -413,38 +468,54 @@ async function openBuilder() {
+   return { ...memory, host: view.host };
+ }
+ 
+-async function bindAndRun(host: HTMLElement) {
++async function addAction(host: HTMLElement) {
+   await click(button(host, 'Add an action (On click)'));
+   await settle();
++}
++
++async function bindAndRun(host: HTMLElement) {
++  await addAction(host);
+   await setValue(actionSelect(host), 'runWorkflow');
+   await settle();
+ }
+ 
+-describe('in the editors of a page', () => {
+-  it('the tree editor writes the action to the draft', async () => {
+-    const { host, storedAction } = await openBuilder();
+-    await click(
+-      host.querySelector(`[data-slot="block-row"][data-block-type="button"] button`) as Element,
+-    );
+-    await bindAndRun(host);
+-    expect(storedAction()).toEqual(run(APPROVE, { var: 'page.deal' }));
+-  });
++async function pickInTree(host: HTMLElement) {
++  await click(
++    host.querySelector(`[data-slot="block-row"][data-block-type="button"] button`) as Element,
++  );
++}
++
++async function pickInCanvas(host: HTMLElement) {
++  await click(host.querySelector('[data-mode="visual"]'));
++  const drawn = await vi.waitFor(
++    async () => {
++      await settle(100);
++      const found = host.querySelector(`[data-block-id="${BUTTON}"]`);
++      expect(found, host.innerHTML.slice(0, 600)).not.toBeNull();
++      return found;
++    },
++    { timeout: 15_000 },
++  );
++  await click(drawn?.closest('[data-puck-component]'));
++  await settle(100);
++}
+ 
+-  it('the visual editor writes the action to the draft', async () => {
++describe.each([
++  ['tree', pickInTree],
++  ['visual', pickInCanvas],
++])('in the %s editor of a page', (_name, pick) => {
++  it('writes the action to the draft', async () => {
+     const { host, storedAction } = await openBuilder();
+-    await click(host.querySelector('[data-mode="visual"]'));
+-    const drawn = await vi.waitFor(
+-      async () => {
+-        await settle(100);
+-        const found = host.querySelector(`[data-block-id="${BUTTON}"]`);
+-        expect(found, host.innerHTML.slice(0, 600)).not.toBeNull();
+-        return found;
+-      },
+-      { timeout: 15_000 },
+-    );
+-    await click(drawn?.closest('[data-puck-component]'));
+-    await settle(100);
++    await pick(host);
+     await bindAndRun(host);
+     expect(storedAction()).toEqual(run(APPROVE, { var: 'page.deal' }));
+   }, 20_000);
++
++  it('does not offer it in a workspace without workflows', async () => {
++    const { host } = await openBuilder([]);
++    await pick(host);
++    await addAction(host);
++    expect(actionSelect(host).value).toBe('openPage');
++    expect(offersRun(host)).toBe(false);
++  }, 20_000);
+ });
