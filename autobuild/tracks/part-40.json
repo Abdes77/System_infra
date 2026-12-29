@@ -116,7 +116,7 @@
     "TIMPP",
     "TIMPS2"
    ],
-   "steps_estimate": 10,
+   "steps_estimate": 11,
    "branch": "claude/final-build-timpsc",
    "priority": 2
   },
@@ -431,7 +431,7 @@
     "TIMPS",
     "TIMPK"
    ],
-   "steps_estimate": 11,
+   "steps_estimate": 10,
    "branch": "claude/final-build-timpd2",
    "priority": 2
   },
