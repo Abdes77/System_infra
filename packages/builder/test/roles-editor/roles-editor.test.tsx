@@ -19,6 +19,7 @@ import {
   NAME_FIELD,
   openRuleRole,
   openSection,
+  RULE_ROLE,
   roleButton,
   ruleRoleIn,
   ruleSource,
@@ -194,6 +195,42 @@ describe('a condition beside links, and one that is "own records"', () => {
     expect(ruleRoleIn(source).rules[TYPE_ID]?.update).toStrictEqual({ allow: true, when: own });
     expect(area()?.value).toBe(JSON.stringify(own));
     expect(mayPublish(host)).toBe(true);
+  });
+});
+
+describe('a half-typed condition when another person changes the draft', () => {
+  const when = { v: 1, root: { op: 'eq', left: { field: TITLE }, right: { value: 'Roof' } } };
+  const note = (host: ParentNode) => actionOf(host, 'update').textContent ?? '';
+
+  /** A second line is begun; meanwhile the draft gets `update`, which a refused change brings in. */
+  async function changedMeanwhile(update: unknown) {
+    const source = await ruleSource({ update: { allow: true, when } });
+    const opened = await openSection('Roles', source);
+    view = opened.view;
+    const { host } = opened;
+    await openRuleRole(host);
+    await click(byText(actionOf(host, 'update'), 'Add condition'));
+    expect(rules(actionOf(host, 'update'))).toHaveLength(2);
+    const body = { ...ruleRoleIn(source), rules: { [TYPE_ID]: { update } } };
+    await source.apply(source.state(), [{ op: 'update', id: RULE_ROLE, body } as DraftOp]);
+    await click(host.querySelector('[data-slot="role-grants"] input[type="checkbox"]'));
+    await settle();
+    expect(host.querySelector('[data-slot="builder-error"]')?.textContent).toContain('stale');
+    return host;
+  }
+
+  it('goes when only the links of the rule are others: never on screen without its hold', async () => {
+    const host = await changedMeanwhile({ allow: true, when, via: [{ field: COMPANY_FIELD }] });
+    expect(rules(actionOf(host, 'update'))).toHaveLength(1);
+    expect(note(host)).not.toContain('Not stored yet');
+    expect(mayPublish(host)).toBe(true);
+  });
+
+  it('stays, with its hold, when the rule is the same in another order of members', async () => {
+    const host = await changedMeanwhile({ when: { root: when.root, v: 1 }, allow: true });
+    expect(rules(actionOf(host, 'update'))).toHaveLength(2);
+    expect(note(host)).toContain('Not stored yet');
+    expect(mayPublish(host)).toBe(false);
   });
 });
 

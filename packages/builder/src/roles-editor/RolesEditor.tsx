@@ -537,7 +537,7 @@ function ActionRule({
   roleId,
   type,
   words,
-  rule,
+  rule: given,
   onRule,
 }: {
   action: RuleAction;
@@ -551,15 +551,21 @@ function ActionRule({
   const { t } = useTranslation('builder');
   const { invalid, setInvalid } = useBuilder().store;
   const { fields } = type;
+  // The draft may give the same rule with its members in another order: that is no other rule, and
+  // the condition editor, which goes by the text of its value, must not start over for it.
+  const rule = useKept(given);
   const stored = (rule ?? {}) as { when?: Expr; via?: unknown };
   const reach = useMemo(() => reachOf(rule, fields, 'none'), [rule, fields]);
   const mode = modeOf(reach);
   const [edit, setEdit] = useState({ editing: false, chosen: false, open: false });
+  /** Counts the times the condition editor starts anew from what is stored. */
+  const [round, setRound] = useState(0);
   const shown: ActionMode = edit.editing ? 'condition' : mode;
   const actionName = t(`roles.action.${action}`);
 
   // Another rule than the one this control made (a refusal, a newer draft), or other fields: the
-  // condition editor shows what is stored again, so nothing is half made any more.
+  // condition editor shows what is stored again, so nothing is half made any more. It is made anew,
+  // since its own value may be the one it had: only the links beside it changed.
   const shape = JSON.stringify(fields.map((f) => [f.id, f.type, f.options?.map((o) => o.id)]));
   const known = useRef({ rule, shape });
   useEffect(() => {
@@ -567,6 +573,7 @@ function ActionRule({
     known.current = { rule, shape };
     if (before.shape === shape && same(before.rule, rule)) return;
     setEdit({ editing: false, chosen: false, open: false });
+    setRound((n) => n + 1);
   }, [rule, shape]);
 
   // The hold on publishing. The store forgets it with a refused page save while the lines are still
@@ -628,6 +635,7 @@ function ActionRule({
       {shown === 'condition' ? (
         <>
           <ConditionOfRule
+            key={round}
             label={t('roles.condition', { action: actionName, type: typeName })}
             value={edit.chosen ? undefined : stored.when}
             onChange={onChange}
