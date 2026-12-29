@@ -25,7 +25,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-29T16:04:48.834Z",
+   "beat": "2026-12-29T16:05:14.227Z",
    "slots": 25,
    "read": 999
   },
@@ -593,14 +593,6 @@
  },
  "lane": [
   {
-   "pr": 238,
-   "track": "TIMPVM",
-   "branch": "claude/final-build-timpvm",
-   "chain": "d",
-   "deploy": "nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET",
-   "at": "2026-12-25T05:27:02.656Z"
-  },
-  {
    "pr": 280,
    "what": "repair of main: rehearse:restore and the voice recordings (TS7B-F9)",
    "branch": "claude/keeper-repairs-10-a",
@@ -624,9 +616,17 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-25T04:07:19.305Z"
+  },
+  {
+   "pr": 238,
+   "track": "TIMPVM",
+   "branch": "claude/final-build-timpvm",
+   "chain": "d",
+   "deploy": "nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET",
+   "at": "2026-12-25T05:27:02.656Z"
   }
  ],
- "laneHeadSince": "2026-12-29T12:19:47.178Z",
+ "laneHeadSince": "2026-12-29T16:05:14.227Z",
  "orders": [
   {
    "n": 1,
