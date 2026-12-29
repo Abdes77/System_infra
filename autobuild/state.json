@@ -179,7 +179,7 @@
     "TUI02S18",
     "TUI02S19"
   ],
-  "watchdog": "trig_01TiQsMnmj66FvV51NF51sbb",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T21:21:52Z",
   "last_failure": {
     "id": "TUI02S04a",
@@ -189,6 +189,6 @@
     "log": null,
     "at": "2026-12-24T06:20:55Z"
   },
-  "taken_over_at": "2026-12-29T12:17:03Z",
+  "taken_over_at": "2026-12-29T13:23:45Z",
   "reason": "chain E parked until its weekly reset, 31 December 2026 21:00 UTC; TUI02S07a is a patch in autobuild/handoff/TUI02"
 }
