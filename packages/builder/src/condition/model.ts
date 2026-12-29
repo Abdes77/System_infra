@@ -282,7 +282,7 @@ function read(node: unknown, fields: Fields, depth: number, lang: string): Line 
 }
 
 /** Deep equality of two JSON values, the order of members free. */
-function same(a: unknown, b: unknown): boolean {
+export function same(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
   if (Array.isArray(a) !== Array.isArray(b)) return false;

@@ -45,6 +45,11 @@ export interface DraftStore {
   /** The pages held back because an edit of theirs is invalid. */
   held: ReadonlySet<string>;
   saving: boolean;
+  /**
+   * How many times the draft was discarded. An editor that keeps something half typed of its own
+   * drops it when this grows, and shows what is stored.
+   */
+  discards: number;
   editPage(id: string, change: (body: PageBody) => PageBody | undefined, o?: EditOptions): void;
   /**
    * Sends operations on any object (navigation, record types, fields, roles, new pages) in one
@@ -55,7 +60,8 @@ export interface DraftStore {
   applyOps(ops: DraftOp[], onRefused?: (error: unknown) => void): Promise<boolean>;
   /**
    * Marks a cause of invalid input (or clears it) without an edit. With `pageId`, that page is
-   * held back while the cause is invalid.
+   * held back while the cause is invalid. A refused page save and a discard forget every cause
+   * (`invalid` is empty then): an editor whose input is still on screen sets its own again.
    */
   setInvalid(source: string, invalid: boolean, pageId?: string): void;
   flush(): Promise<void>;
@@ -188,6 +194,7 @@ export function useDraftStore(
   const [working, setWorking] = useState<ReadonlyMap<string, PageBody>>(new Map());
   const [invalid, setInvalidSet] = useState<ReadonlySet<string>>(new Set());
   const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
+  const [discards, setDiscards] = useState(0);
 
   const issueTextRef = useRef(issueText);
   issueTextRef.current = issueText;
@@ -199,6 +206,8 @@ export function useDraftStore(
   const invalidRef = useRef(new Set<string>());
   /** Cause of an invalid edit -> the page it holds back. */
   const heldRef = useRef(new Map<string, string>());
+  /** The page saves the draft refused so far. */
+  const refusedRef = useRef(0);
   const chain = useRef<Promise<unknown>>(Promise.resolve());
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const sourceRef = useRef(source);
@@ -275,6 +284,7 @@ export function useDraftStore(
           setWorking(new Map(workingRef.current));
         } catch (e) {
           // What the server refused is not kept: the draft is shown as it is.
+          refusedRef.current += 1;
           dropEdits();
           setError(describeError(e));
           try {
@@ -365,9 +375,13 @@ export function useDraftStore(
 
   const publish = useCallback(
     async (note?: string) => {
+      const refused = refusedRef.current;
       await flush();
       const now = stateRef.current;
       if (!now || invalidRef.current.size > 0) return false;
+      // A save refused on the way dropped its edits and forgot what holds publishing, so what is on
+      // screen is not what the person asked to publish: the error stays and they decide again.
+      if (refusedRef.current !== refused) return false;
       try {
         await sourceRef.current.publish(now, note);
       } catch (e) {
@@ -390,6 +404,7 @@ export function useDraftStore(
     dropEdits();
     try {
       adopt(await sourceRef.current.discard(now));
+      setDiscards((n) => n + 1);
       setError(null);
       return true;
     } catch (e) {
@@ -425,6 +440,7 @@ export function useDraftStore(
     invalid,
     held,
     saving,
+    discards,
     editPage,
     applyOps,
     setInvalid,

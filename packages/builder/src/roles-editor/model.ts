@@ -59,6 +59,9 @@ function allowing(when: Expr | undefined, from: TypeRule[RuleAction]): ActionRul
 }
 
 /**
+ * For `setActionMode` and `setActionWhen` alone; the screen changes a rule with `withRule`
+ * (`reach.ts`), which leaves everything else as it is.
+ *
  * What is left of a type rule: only allowed actions (with their condition and links), its fields,
  * its tag rules (`tags`, design part 12, 2.12) and its named actions (`actions`, 2.14). The editor
  * has no control for the last two and keeps them as they are: dropping one would widen the role.
@@ -82,6 +85,16 @@ function withType(rules: RoleRules, typeId: string, next: TypeRule): RoleRules {
   const { [typeId]: _old, ...rest } = rules;
   const kept = tidy(next);
   return kept ? { ...rest, [typeId]: kept } : rest;
+}
+
+/**
+ * The rules with the rule of one type replaced as it is, in its place; an empty one, which allows
+ * and hides nothing, takes the entry away.
+ */
+export function withTypeRule(rules: RoleRules, typeId: string, next: TypeRule): RoleRules {
+  if (Object.keys(next).length > 0) return { ...rules, [typeId]: next };
+  const { [typeId]: _old, ...rest } = rules;
+  return rest;
 }
 
 /**
@@ -130,16 +143,19 @@ export function fieldAccess(
   return rules[typeId]?.fields?.[fieldId] ?? 'visible';
 }
 
+/** Sets one field's access; every other member of the type rule stays as it is. */
 export function setFieldAccess(
   rules: RoleRules,
   typeId: string,
   fieldId: string,
   access: FieldAccess | 'visible',
 ): RoleRules {
-  const rule: TypeRule = { ...(rules[typeId] ?? {}) };
+  const rule: TypeRule = rules[typeId] ?? {};
   const { [fieldId]: _old, ...others } = rule.fields ?? {};
-  rule.fields = access === 'visible' ? others : { ...others, [fieldId]: access };
-  return withType(rules, typeId, rule);
+  const fields = access === 'visible' ? others : { ...others, [fieldId]: access };
+  if (Object.keys(fields).length > 0) return withTypeRule(rules, typeId, { ...rule, fields });
+  const { fields: _none, ...rest } = rule;
+  return withTypeRule(rules, typeId, rest);
 }
 
 export function setGrant(body: RoleBody, key: GrantKey, on: boolean): RoleBody {

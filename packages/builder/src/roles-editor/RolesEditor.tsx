@@ -1,28 +1,27 @@
 // The roles editor (S062): the roles of the workspace, a new role, and for one role its name,
 // its grants, a rule per record type (read, create, update, delete, each for every record, for
 // own records only or under a condition) and a choice per field (visible, read-only, hidden).
-// Every change is one `draftApply` of the whole role; the screen shows it at once.
-import type { LiveObject, RoleBody } from '@erp/config';
+// Every change is one `draftApply` of the whole role; the screen shows it at once. A rule nobody
+// changed goes back as it was, and a condition that is not finished is never sent: it holds
+// publishing back until it is finished or left (`reach.ts`, `ActionRule`).
+import { type LiveObject, parseRoleCondition, type RoleBody } from '@erp/config';
 import { newId } from '@erp/db/id';
 import { text, useTranslation } from '@erp/i18n';
 import type { Expr } from '@erp/records/expr';
+import { SYSTEM_FIELDS } from '@erp/records/model';
 import { Button, Label } from '@erp/ui';
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { ConditionEditor } from '../condition/ConditionEditor.tsx';
+import { roleVariables, same } from '../condition/model.ts';
+import type { ConditionChange, ConditionField, ConditionNames } from '../condition/types.ts';
 import { useBuilder, useKeyPrefix } from '../context.tsx';
-import {
-  ExprEditor,
-  FormLookupsProvider,
-  LocalizedTextEditor,
-  TypeScopeProvider,
-} from '../forms/index.ts';
+import { LocalizedTextEditor } from '../forms/index.ts';
 import { selectClass } from '../forms/parts.tsx';
-import { lookupsOf } from '../page-editor/lookups.ts';
 import { textValid } from '../schema-editor/model.ts';
 import { CopyRole } from './CopyRole.tsx';
 import { batchOps } from './copy.ts';
 import {
   type ActionMode,
-  actionMode,
   addRoleOps,
   type FieldAccess,
   fieldAccess,
@@ -35,19 +34,19 @@ import {
   RULE_ACTIONS,
   type RuleAction,
   rolesOf,
-  setActionMode,
-  setActionWhen,
   setFieldAccess,
   setGrant,
   updateRoleOps,
   withHomePage,
 } from './model.ts';
+import { type Reach, type RuleChange, reachOf, ruleAt, ruleOf, withRule } from './reach.ts';
 
 interface TypeView {
   id: string;
   key: string;
   name: Record<string, string>;
-  fields: { id: string; key: string; name: Record<string, string> }[];
+  /** The fields of the type; what a condition of today may name. */
+  fields: (ConditionField & { key: string; name: Record<string, string> })[];
 }
 
 function typeViews(objects: readonly LiveObject[]): TypeView[] {
@@ -61,9 +60,23 @@ function typeViews(objects: readonly LiveObject[]): TypeView[] {
       fields: fields
         .filter((f) => f.body.typeId === o.id)
         .sort((a, b) => a.body.order - b.body.order || (a.id < b.id ? -1 : 1))
-        .map((f) => ({ id: f.id, key: f.key, name: f.body.name })),
+        .map((f) => ({
+          id: f.id,
+          key: f.key,
+          type: f.body.type,
+          name: f.body.name,
+          options: f.body.options,
+          targetTypeId: f.body.targetTypeId,
+        })),
     }))
     .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+}
+
+/** The value as long as it stays deep equal: a saved draft builds every object anew. */
+function useKept<T>(value: T): T {
+  const kept = useRef(value);
+  if (!same(kept.current, value)) kept.current = value;
+  return kept.current;
 }
 
 export function RolesEditor() {
@@ -71,49 +84,53 @@ export function RolesEditor() {
   const { store } = useBuilder();
   const prefix = useKeyPrefix();
   const roles = useMemo(() => rolesOf(store.objects), [store.objects]);
-  const types = useMemo(() => typeViews(store.objects), [store.objects]);
-  const lookups = useMemo(() => lookupsOf(store.objects), [store.objects]);
+  const types = useKept(useMemo(() => typeViews(store.objects), [store.objects]));
   const [roleId, setRoleId] = useState<string | null>(null);
   const role = roles.find((r) => r.id === roleId);
   const nameOf = (r: RoleObject) => text(r.body.name, i18n.language) || r.key;
 
   return (
-    <FormLookupsProvider lookups={lookups}>
-      <div data-slot="roles-editor" className="grid gap-4 lg:grid-cols-[14rem_1fr]">
-        <nav aria-label={t('roles.list')} data-slot="role-list" className="flex flex-col gap-1">
-          <h2 className="m-0 text-lg font-semibold">{t('roles.title')}</h2>
-          {roles.map((r) => (
-            <Button
-              key={r.id}
-              type="button"
-              size="sm"
-              variant={r.id === roleId ? 'secondary' : 'ghost'}
-              className="justify-start"
-              data-role-key={r.key}
-              aria-current={r.id === roleId ? 'true' : undefined}
-              onClick={() => setRoleId(r.id)}
-            >
-              {nameOf(r)}
-            </Button>
-          ))}
-          <NewRole
-            onCreate={async (name) => {
-              const id = newId();
-              const ok = await store.applyOps(
-                addRoleOps({ id, name }, new Set(roles.map((r) => r.key)), prefix),
-              );
-              if (ok) setRoleId(id);
-              return ok;
-            }}
-          />
-        </nav>
-        {role ? (
-          <RoleDetail key={role.id} role={role} roles={roles} types={types} onCopied={setRoleId} />
-        ) : (
-          <p className="text-sm text-muted-foreground">{t('roles.choose')}</p>
-        )}
-      </div>
-    </FormLookupsProvider>
+    <div data-slot="roles-editor" className="grid gap-4 lg:grid-cols-[14rem_1fr]">
+      <nav aria-label={t('roles.list')} data-slot="role-list" className="flex flex-col gap-1">
+        <h2 className="m-0 text-lg font-semibold">{t('roles.title')}</h2>
+        {roles.map((r) => (
+          <Button
+            key={r.id}
+            type="button"
+            size="sm"
+            variant={r.id === roleId ? 'secondary' : 'ghost'}
+            className="justify-start"
+            data-role-key={r.key}
+            aria-current={r.id === roleId ? 'true' : undefined}
+            onClick={() => setRoleId(r.id)}
+          >
+            {nameOf(r)}
+          </Button>
+        ))}
+        <NewRole
+          onCreate={async (name) => {
+            const id = newId();
+            const ok = await store.applyOps(
+              addRoleOps({ id, name }, new Set(roles.map((r) => r.key)), prefix),
+            );
+            if (ok) setRoleId(id);
+            return ok;
+          }}
+        />
+      </nav>
+      {role ? (
+        // A discard starts the role anew: what was half typed goes, the stored rules stand there.
+        <RoleDetail
+          key={`${role.id}:${store.discards}`}
+          role={role}
+          roles={roles}
+          types={types}
+          onCopied={setRoleId}
+        />
+      ) : (
+        <p className="text-sm text-muted-foreground">{t('roles.choose')}</p>
+      )}
+    </div>
   );
 }
 
@@ -243,6 +260,7 @@ function RoleDetail({
       {types.map((type) => (
         <TypeRules
           key={type.id}
+          roleId={role.id}
           type={type}
           rules={body.rules}
           onRules={(rules) => change({ ...body, rules })}
@@ -365,11 +383,48 @@ function RoleApp({
   );
 }
 
+/** The names a condition's words use; no variable is offered yet, a stored one is said in words. */
+function useConditionNames(type: TypeView) {
+  const { t, i18n } = useTranslation('builder');
+  const lang = i18n.language;
+  return useMemo(() => {
+    const variables = roleVariables((key) => t(key)).map((v) => ({ ...v, fits: () => false }));
+    const names: ConditionNames = {
+      fields: Object.fromEntries([
+        ...Object.entries(SYSTEM_FIELDS).map(([id, field]) => [
+          id,
+          {
+            name: t(`records:list.system.${id}`),
+            type: field.type,
+            ...(id === 'id' ? { targetTypeId: type.id } : {}),
+          },
+        ]),
+        ...type.fields.map((f) => [
+          f.id,
+          {
+            name: text(f.name, lang) || t('condition.gone.field'),
+            type: f.type,
+            ...(f.targetTypeId === undefined ? {} : { targetTypeId: f.targetTypeId }),
+            options: Object.fromEntries(
+              (f.options ?? []).map((o) => [o.id, text(o.label ?? {}, lang) || o.id]),
+            ),
+          },
+        ]),
+      ]),
+      variables: Object.fromEntries(variables.map((v) => [v.name, v.label])),
+    };
+    return { variables, names };
+  }, [type, t, lang]);
+}
+type TypeWords = ReturnType<typeof useConditionNames>;
+
 function TypeRules({
+  roleId,
   type,
   rules,
   onRules,
 }: {
+  roleId: string;
   type: TypeView;
   rules: RoleBody['rules'];
   onRules(rules: RoleBody['rules']): void;
@@ -378,100 +433,184 @@ function TypeRules({
   const [fieldsOpen, setFieldsOpen] = useState(false);
   const name = text(type.name, i18n.language) || type.key;
   const hiddenCount = Object.keys(rules[type.id]?.fields ?? {}).length;
+  const words = useConditionNames(type);
   return (
-    <TypeScopeProvider value={type.id}>
-      <section
-        data-slot="role-type"
-        data-type-key={type.key}
-        className="flex flex-col gap-3 rounded-md border p-3"
-      >
-        <h4 className="m-0 text-sm font-semibold">{name}</h4>
-        <div className="grid gap-3 md:grid-cols-2">
-          {RULE_ACTIONS.map((action) => (
-            <ActionRule
-              key={action}
-              action={action}
-              typeName={name}
-              typeId={type.id}
-              rules={rules}
-              onRules={onRules}
-            />
-          ))}
-        </div>
-        <div>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            aria-expanded={fieldsOpen}
-            onClick={() => setFieldsOpen(!fieldsOpen)}
-          >
-            {t('roles.fields', { limited: hiddenCount })}
-          </Button>
-        </div>
-        {fieldsOpen ? (
-          <ul data-slot="role-fields" className="m-0 flex list-none flex-col gap-1 p-0">
-            {type.fields.length === 0 ? (
-              <li className="text-sm text-muted-foreground">{t('roles.noFields')}</li>
-            ) : null}
-            {type.fields.map((f) => {
-              const fieldName = text(f.name, i18n.language) || f.key;
-              return (
-                <li
-                  key={f.id}
-                  data-field-key={f.key}
-                  className="flex items-center justify-between gap-2"
+    <section
+      data-slot="role-type"
+      data-type-key={type.key}
+      className="flex flex-col gap-3 rounded-md border p-3"
+    >
+      <h4 className="m-0 text-sm font-semibold">{name}</h4>
+      <div className="grid gap-3 md:grid-cols-2">
+        {RULE_ACTIONS.map((action) => (
+          <ActionRule
+            key={action}
+            action={action}
+            typeName={name}
+            roleId={roleId}
+            type={type}
+            words={words}
+            rule={ruleAt(rules, type.id, action)}
+            onRule={(change) => onRules(withRule(rules, type.id, action, change))}
+          />
+        ))}
+      </div>
+      <div>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          aria-expanded={fieldsOpen}
+          onClick={() => setFieldsOpen(!fieldsOpen)}
+        >
+          {t('roles.fields', { limited: hiddenCount })}
+        </Button>
+      </div>
+      {fieldsOpen ? (
+        <ul data-slot="role-fields" className="m-0 flex list-none flex-col gap-1 p-0">
+          {type.fields.length === 0 ? (
+            <li className="text-sm text-muted-foreground">{t('roles.noFields')}</li>
+          ) : null}
+          {type.fields.map((f) => {
+            const fieldName = text(f.name, i18n.language) || f.key;
+            return (
+              <li
+                key={f.id}
+                data-field-key={f.key}
+                className="flex items-center justify-between gap-2"
+              >
+                <span className="text-sm">{fieldName}</span>
+                <select
+                  className={`${selectClass} w-auto`}
+                  aria-label={t('roles.fieldAccess', { field: fieldName, type: name })}
+                  value={fieldAccess(rules, type.id, f.id)}
+                  onChange={(e) =>
+                    onRules(
+                      setFieldAccess(
+                        rules,
+                        type.id,
+                        f.id,
+                        e.target.value as FieldAccess | 'visible',
+                      ),
+                    )
+                  }
                 >
-                  <span className="text-sm">{fieldName}</span>
-                  <select
-                    className={`${selectClass} w-auto`}
-                    aria-label={t('roles.fieldAccess', { field: fieldName, type: name })}
-                    value={fieldAccess(rules, type.id, f.id)}
-                    onChange={(e) =>
-                      onRules(
-                        setFieldAccess(
-                          rules,
-                          type.id,
-                          f.id,
-                          e.target.value as FieldAccess | 'visible',
-                        ),
-                      )
-                    }
-                  >
-                    <option value="visible">{t('roles.access.visible')}</option>
-                    <option value="readonly">{t('roles.access.readonly')}</option>
-                    <option value="hidden">{t('roles.access.hidden')}</option>
-                  </select>
-                </li>
-              );
-            })}
-          </ul>
-        ) : null}
-      </section>
-    </TypeScopeProvider>
+                  <option value="visible">{t('roles.access.visible')}</option>
+                  <option value="readonly">{t('roles.access.readonly')}</option>
+                  <option value="hidden">{t('roles.access.hidden')}</option>
+                </select>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+    </section>
   );
 }
 
+/** The choice that shows a reach: units, colleagues, links and kept rules are conditions today. */
+function modeOf(reach: Reach): ActionMode {
+  return reach.kind === 'none' || reach.kind === 'all' || reach.kind === 'own'
+    ? reach.kind
+    : 'condition';
+}
+
+const checkRoleCondition = (raw: unknown): void => {
+  // For its refusal only: its answer holds stand-in ids.
+  parseRoleCondition(raw);
+};
+
+/**
+ * A condition may have a hundred lines, and every change of the role renders the role several
+ * times: the editor is drawn again only when something of its own changed.
+ */
+const ConditionOfRule = memo(ConditionEditor);
+
+/**
+ * The rule of one action. While a condition is being made, `editing` keeps its lines on screen
+ * whatever the rule is; `chosen` says that it began empty, and `open` that it is not finished: then
+ * nothing of the action is sent, what is stored stays, and publishing waits.
+ */
 function ActionRule({
   action,
   typeName,
-  typeId,
-  rules,
-  onRules,
+  roleId,
+  type,
+  words,
+  rule,
+  onRule,
 }: {
   action: RuleAction;
   typeName: string;
-  typeId: string;
-  rules: RoleBody['rules'];
-  onRules(rules: RoleBody['rules']): void;
+  roleId: string;
+  type: TypeView;
+  words: TypeWords;
+  rule: unknown;
+  onRule(change: RuleChange): void;
 }) {
   const { t } = useTranslation('builder');
-  const rule = rules[typeId]?.[action];
-  const mode = actionMode(rule);
-  // "A condition" with no rule in it yet looks like "every record" in the data.
-  const [asCondition, setAsCondition] = useState(false);
-  const shown: ActionMode = mode === 'all' && asCondition ? 'condition' : mode;
+  const { invalid, setInvalid } = useBuilder().store;
+  const { fields } = type;
+  const stored = (rule ?? {}) as { when?: Expr; via?: unknown };
+  const reach = useMemo(() => reachOf(rule, fields, 'none'), [rule, fields]);
+  const mode = modeOf(reach);
+  const [edit, setEdit] = useState({ editing: false, chosen: false, open: false });
+  const shown: ActionMode = edit.editing ? 'condition' : mode;
   const actionName = t(`roles.action.${action}`);
+
+  // Another rule than the one this control made (a refusal, a newer draft), or other fields: the
+  // condition editor shows what is stored again, so nothing is half made any more.
+  const shape = JSON.stringify(fields.map((f) => [f.id, f.type, f.options?.map((o) => o.id)]));
+  const known = useRef({ rule, shape });
+  useEffect(() => {
+    const before = known.current;
+    known.current = { rule, shape };
+    if (before.shape === shape && same(before.rule, rule)) return;
+    setEdit({ editing: false, chosen: false, open: false });
+  }, [rule, shape]);
+
+  // The hold on publishing. The store forgets it with a refused page save while the lines are still
+  // on screen: it is set again. Leaving the role takes it away with the lines.
+  const cause = `role:${roleId}:${type.id}:${action}`;
+  const held = invalid.has(cause);
+  useEffect(() => {
+    if (held !== edit.open) setInvalid(cause, edit.open);
+  }, [held, edit.open, cause, setInvalid]);
+  useEffect(() => () => setInvalid(cause, false), [cause, setInvalid]);
+
+  const send = (next: unknown) => {
+    if (same(next, rule)) return;
+    known.current = { rule: next, shape };
+    onRule(next === undefined ? { remove: true } : { set: next });
+  };
+  const choose = (next: ActionMode) => {
+    if (next === 'condition') {
+      setEdit({ editing: true, chosen: true, open: true });
+      return;
+    }
+    setEdit({ editing: false, chosen: false, open: false });
+    if (next === mode) return;
+    const change = ruleOf({ kind: next }, 'none');
+    if ('remove' in change) send(undefined);
+    // Links narrow "own records" too, so they stay with it, as they always did.
+    else if (next === 'own' && stored.via !== undefined) {
+      send({ ...(change.set as object), via: stored.via });
+    } else send(change.set);
+  };
+  const onCondition = (change: ConditionChange) => {
+    if (change.status !== 'complete') {
+      setEdit((e) => ({ ...e, editing: true, open: true }));
+      return;
+    }
+    setEdit({ editing: true, chosen: false, open: false });
+    // The links of the rule stay: with the condition both must hold.
+    const links = stored.via === undefined ? {} : { via: stored.via };
+    send({ allow: true, when: change.value, ...links });
+  };
+  const latest = useRef(onCondition);
+  latest.current = onCondition;
+  const onChange = useCallback((change: ConditionChange) => latest.current(change), []);
+
   return (
     <div data-slot="role-action" data-action={action} className="flex flex-col gap-1.5">
       <span className="text-sm font-medium">{actionName}</span>
@@ -479,11 +618,7 @@ function ActionRule({
         className={selectClass}
         aria-label={t('roles.actionLabel', { action: actionName, type: typeName })}
         value={shown}
-        onChange={(e) => {
-          const next = e.target.value as ActionMode;
-          setAsCondition(next === 'condition');
-          onRules(setActionMode(rules, typeId, action, next));
-        }}
+        onChange={(e) => choose(e.target.value as ActionMode)}
       >
         <option value="none">{t('roles.mode.none')}</option>
         <option value="all">{t('roles.mode.all')}</option>
@@ -491,11 +626,24 @@ function ActionRule({
         <option value="condition">{t('roles.mode.condition')}</option>
       </select>
       {shown === 'condition' ? (
-        <ExprEditor
-          label={t('roles.condition', { action: actionName, type: typeName })}
-          value={rule?.when as Expr | undefined}
-          onChange={(when) => onRules(setActionWhen(rules, typeId, action, when))}
-        />
+        <>
+          <ConditionOfRule
+            label={t('roles.condition', { action: actionName, type: typeName })}
+            value={edit.chosen ? undefined : stored.when}
+            onChange={onChange}
+            fields={fields}
+            variables={words.variables}
+            names={words.names}
+            check={checkRoleCondition}
+          />
+          <p
+            role="status"
+            data-slot="role-action-open"
+            className="m-0 text-sm text-muted-foreground"
+          >
+            {edit.open ? t('roles.notStored') : ''}
+          </p>
+        </>
       ) : null}
     </div>
   );

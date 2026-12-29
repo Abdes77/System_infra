@@ -4,17 +4,24 @@ import type { DraftOp } from '@erp/config';
 import { afterEach, describe, expect, it } from 'vitest';
 import { allGrants } from '../../src/index.tsx';
 import { OWN_RECORDS, ROLE_APPS_FEATURE } from '../../src/roles-editor/model.ts';
+import { BRANCH, COMPANY as COMPANY_FIELD, TITLE, TYPE_ID } from '../condition/cases.ts';
+import { byText, choose, rules } from '../condition/kit.tsx';
 import { click, type Mounted, setValue } from '../forms/helpers.tsx';
 import {
   ADMIN,
+  actionOf,
   COMPANIES_PAGE,
   COMPANY,
   HOME_PAGE,
   live,
+  mayPublish,
   memorySource,
   NAME_FIELD,
+  openRuleRole,
   openSection,
   roleButton,
+  ruleRoleIn,
+  ruleSource,
   SALES,
   select,
   settle,
@@ -96,17 +103,38 @@ describe('roles editor', () => {
     });
   });
 
-  it('edits a condition with the expression editor and keeps the grants', async () => {
+  it('edits a condition with the condition editor and keeps the grants', async () => {
     const { host, source } = await open();
     await click(roleButton(host, 'sales'));
     await setValue(select(host, 'Update: Companies'), 'condition');
     await settle();
-    expect(host.querySelector('[data-slot="expr-editor"]')).not.toBeNull();
+    const editor = host.querySelector('[data-slot="condition-editor"]') as HTMLElement;
+    expect(editor).not.toBeNull();
+    // Nothing is stored before the condition is finished (it was "every record" before).
+    expect(source.calls).toHaveLength(0);
     const grants = host.querySelectorAll('[data-slot="role-grants"] input[type="checkbox"]');
     await click(grants[1]);
     await settle();
     expect(roleOf(source, SALES)).toMatchObject({
-      body: { grants: { manageMembers: true }, rules: { [COMPANY]: { update: { allow: true } } } },
+      body: { grants: { manageMembers: true }, rules: {} },
+    });
+    expect(roleOf(source, SALES)?.body).not.toHaveProperty(['rules', COMPANY]);
+    await click(named(editor, 'Add condition'));
+    await setValue(editor.querySelector('input.rule-value'), 'Nordic');
+    await settle();
+    expect(roleOf(source, SALES)?.body).toMatchObject({
+      grants: { manageMembers: true },
+      rules: {
+        [COMPANY]: {
+          update: {
+            allow: true,
+            when: {
+              v: 1,
+              root: { op: 'eq', left: { field: NAME_FIELD }, right: { value: 'Nordic' } },
+            },
+          },
+        },
+      },
     });
   });
 
@@ -118,6 +146,54 @@ describe('roles editor', () => {
     await settle();
     expect(select(host, 'Read: Companies').value).toBe('none');
     expect(host.querySelector('[data-slot="builder-error"]')).not.toBeNull();
+  });
+});
+
+describe('a condition beside links, and one that is "own records"', () => {
+  /** A role with this rule for changing deals, opened. */
+  async function openRule(update: unknown) {
+    const source = await ruleSource({ update });
+    const opened = await openSection('Roles', source);
+    view = opened.view;
+    await openRuleRole(opened.host);
+    return { host: opened.host, source };
+  }
+  it('a finished condition keeps the links of its rule', async () => {
+    const via = [{ field: COMPANY_FIELD }];
+    const { host, source } = await openRule({ allow: true, via });
+    await click(byText(actionOf(host, 'update'), 'Add condition'));
+    const row = rules(actionOf(host, 'update'))[0] as HTMLElement;
+    await choose(row, '.rule-fields', TITLE);
+    await settle();
+    expect(source.calls).toEqual([]);
+    expect(mayPublish(host)).toBe(false);
+    await setValue(row.querySelector('input.rule-value'), 'Roof');
+    await settle();
+    expect(ruleRoleIn(source).rules[TYPE_ID]?.update).toStrictEqual({
+      allow: true,
+      when: { v: 1, root: { op: 'eq', left: { field: TITLE }, right: { value: 'Roof' } } },
+      via,
+    });
+  });
+
+  it('that is "own records" stays on screen as a condition while it is made', async () => {
+    const own = { v: 1, root: { op: 'eq', left: { field: 'ownerId' }, right: { var: 'user.id' } } };
+    const { host, source } = await openRule({
+      allow: true,
+      when: {
+        v: 1,
+        root: { op: 'ne', left: { field: BRANCH }, right: { var: 'user.primaryOrgUnit' } },
+      },
+    });
+    await click(byText(actionOf(host, 'update'), 'Edit as text'));
+    const area = () => actionOf(host, 'update').querySelector('textarea');
+    await setValue(area(), '{');
+    expect(mayPublish(host)).toBe(false);
+    await setValue(area(), JSON.stringify(own));
+    await settle();
+    expect(ruleRoleIn(source).rules[TYPE_ID]?.update).toStrictEqual({ allow: true, when: own });
+    expect(area()?.value).toBe(JSON.stringify(own));
+    expect(mayPublish(host)).toBe(true);
   });
 });
 

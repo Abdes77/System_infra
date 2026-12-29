@@ -1568,6 +1568,7 @@
         "condition": "Records that match a condition"
       },
       "condition": "Condition for {{action}} on {{type}}",
+      "notStored": "Not stored yet: finish the condition.",
       "fields": "Fields ({{limited}} limited)",
       "noFields": "This record type has no fields.",
       "fieldAccess": "{{field}} in {{type}}",
