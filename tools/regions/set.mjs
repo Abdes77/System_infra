@@ -32,7 +32,8 @@ const USAGE =
  *   tenant's database when the query has an `auth_code`: for a tenant of another region the guard
  *   throws, and the browser gets a 500 instead of the redirect;
  * - TS6B-F15: Stripe knows one event address for connected accounts, the EU's, which answers 404 for
- *   a payment of a tenant of another region: Stripe repeats the event, then gives up.
+ *   a payment of a tenant of another region: Stripe repeats the event, then gives up, and a dispute
+ *   or a refund of a payment older than the daily look's 3 days is lost.
  * A track takes its own name out when it lands, a finding goes out with its repair. Track TS6C is in:
  * the jobs, the staff jobs and the nightly copy reach every registered database, on two conditions
  * the operator keeps (docs/RUNBOOK.md, "Open the North American region", steps 3 and 6): the queue

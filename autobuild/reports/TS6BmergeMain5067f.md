@@ -41,7 +41,7 @@ No migration number is taken twice. No test limit, suite limit or `minPassed` wa
 
 Main's new code was read for new sweeps, lists, platform-wide SQL and tenant connections (the greps of ORCHESTRATOR_NOTES, "Closing", 2). What else it brings goes through `getTenantDb`, `openTenantPool` or schedules. I read the hits of the greps, not every line of main's change.
 
-New findings: `TS6B-F15` (Stripe has one event address for connected accounts; it stands in `OPENING_WAITS_FOR`) and `TS6B-F16` (sign-in rules are judged by the EU's methods only).
+New findings: `TS6B-F15` (Stripe has one event address for connected accounts; a dispute or refund of an older payment is lost for another region; it stands in `OPENING_WAITS_FOR`) and `TS6B-F16` (sign-in rules are judged by the EU's methods only).
 
 ## For the independent reviewer
 
@@ -52,6 +52,23 @@ New findings: `TS6B-F15` (Stripe has one event address for connected accounts; i
 - Permissions and roles: `roles.ts`, `client-role.extras.json`, `client-functions.test.ts`.
 - Databases and releases: `migrate.ts`, `archive-drop.ts`, `registry-write.ts`, `fleet/signin-rules.ts`, `ci.yml`, `tools/checks/ci-workflow.mjs` (its rule on the region comparison has a new exception).
 - Contract: `docs/contracts/tenancy.md` (merge line, and the changed form of 06820b61).
+
+## Repairs of the review
+
+All five of `TS6BmergeMain5067f.review.md` are built; I disagree with none. Only the case of N2 has run (`ci-workflow.test.ts`, 272 passed). The others need a database: written, typechecked and linted, **not run**.
+
+| Point | Repair | Case |
+| --- | --- | --- |
+| N1 | FINDINGS (`TS6B-F15`), RUNBOOK, HUMAN_TODO, `tools/regions/set.mjs` and DECISIONS say that disputes and refunds made at Stripe for a payment older than the daily look's 3 days are lost, and FINDINGS says what the repair of F15 is and its test; THREAT_MODEL has the route under RG-1 | none until F15 is repaired; FINDINGS holds the case |
+| N2 | `tools/checks/ci-workflow.mjs`: `!builds(s)`, so only a step that does nothing but put up goes without the comparison | `tools/checks/test/ci-workflow/ci-workflow.test.ts`, "refuses a step that pulls, builds and puts up the EU client in one line" (**ran, green**) |
+| N3 | cases only | `packages/jobs/test/region-loops.test.ts`, "a database not known to be served is not claimed: it stays due until the list answers, and runs once" |
+| N3 | | `packages/server-admin/test/fleet/signin-rules.test.ts`, "a database in use without a credential is looked at: its workspace is unread, so \"none\" is not said" |
+| N3 | | `tools/signin/test/rules.test.ts`, "a database without a credential is not left out: its workspace counts as not read, exit 1" |
+| N3 | | `packages/server/test/regions/pool-guard.test.ts`, "on the address where somebody pays" |
+| N4 | `packages/db/src/migrate.ts`: `requireLock` before `planned.finish` | `packages/db/test/migrate/lock-lost.test.ts`, "records what a database has only with the lock, also when it was cut during its dated parts" |
+| N5 | `migrate.ts`: the waits of all tries on one database count towards the one limit of 20 minutes; no limit was raised, and the comment in `ci.yml` is true again | the same file, "waits for the lock within one limit, however often it loses it" |
+
+The files are in groups 2 to 5 below; run these five first.
 
 ## Commands here
 

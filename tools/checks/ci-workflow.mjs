@@ -85,7 +85,7 @@ function checkNorthAmerica(deploy) {
   const na = steps.flatMap((s, i) => (takes(s, project) ? [i] : []));
   if (na.length === 0) return;
   // With two client projects their settings can be mixed up, so both steps compare.
-  // The step that only puts up what is built may stand alone: then the last build before it has to be
+  // The step that puts up what is built, and does nothing else, may stand alone: then the last build before it has to be
   // one of the EU's client project, whose step compares.
   const builds = (step) =>
     blockOf(step, 'run').some((l) => /\bvercel(@\S+)?\s+(pull|build)\b/.test(l));
@@ -96,7 +96,7 @@ function checkNorthAmerica(deploy) {
   steps.forEach((s, i) => {
     if (!takes(s, 'VERCEL_CLIENT_PROJECT_ID')) return;
     const built = steps.slice(0, i).findLast(builds);
-    if (putsUp(s) && built && takes(built, 'VERCEL_CLIENT_PROJECT_ID')) return;
+    if (putsUp(s) && !builds(s) && built && takes(built, 'VERCEL_CLIENT_PROJECT_ID')) return;
     comparesRegion(s, 'eu');
   });
   for (const i of na) comparesRegion(steps[i], 'na');

@@ -9,6 +9,7 @@ import { newId } from '@erp/db/id';
 import type { Queue } from '@erp/db/queue';
 import { type ScratchQueue, scratchQueue, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetRegistryCaches } from '../../db/src/registry.ts';
 import {
   SCRATCH_TIMEOUT_MS,
   type TwoRegions,
@@ -167,6 +168,57 @@ describe('schedules', () => {
     expect(await runSchedules(queue, options)).toEqual({ claimed: 1, sent: eu.length, waiting: 0 });
     for (const j of await queue.fetch('interactive', { batchSize: 50 })) {
       await queue.complete('interactive', j.id);
+    }
+  });
+});
+
+describe('schedules while the list of the databases cannot be read', () => {
+  it('a database not known to be served is not claimed: it stays due until the list answers, and runs once', async () => {
+    const job = defineJob({
+      name: `regionloops.${suffix}.unlisted`,
+      queue: 'interactive',
+      feature: 'core',
+      handler: async () => {},
+    });
+    const name = `regionloops.${suffix}.unlisted-every`;
+    defineSchedule({ name, job, everySeconds: 86_400 });
+    const options = { scheduleNames: [name] };
+    const own = scratches.find((s) => s.queue.databaseId === 'na1')?.queue as Queue;
+    await syncSchedules(own, options);
+    const nextRun = () =>
+      withConn('migrator', DATABASES.na1, (c) =>
+        c.query('select next_run_at::text as at from jobs.schedules where name = $1', [name]),
+      );
+    const due = await nextRun();
+    expect(due).toHaveLength(1);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const list = 'platform_api.databases_list';
+    await db.sql('platform', `alter function ${list}() rename to databases_list_later`);
+    try {
+      await db.sql(
+        'platform',
+        `create function ${list}() returns table (id text) language plpgsql as $$
+         begin raise exception 'the database is starting up' using errcode = '57P03'; end $$`,
+      );
+      await db.sql('platform', `grant execute on function ${list}() to erp_client`);
+      deploy('na');
+      // A process that never read the list.
+      resetRegistryCaches();
+      expect(await runSchedules(own, options)).toEqual({ claimed: 0, sent: 0, waiting: 0 });
+      expect(log.mock.calls.flat().join(' ')).toContain('regions.list_failed');
+      expect(await nextRun()).toEqual(due);
+    } finally {
+      log.mockRestore();
+      await db.sql('platform', `drop function if exists ${list}()`);
+      await db.sql('platform', `alter function ${list}_later() rename to databases_list`);
+      resetRegistryCaches();
+    }
+    const here = na.filter((id) => databaseOf.get(id) === 'na1');
+    expect(here).toHaveLength(1);
+    expect(await runSchedules(own, options)).toEqual({ claimed: 1, sent: 1, waiting: 0 });
+    expect((await runSchedules(own, options)).claimed).toBe(0);
+    for (const j of await own.fetch('interactive', { batchSize: 50 })) {
+      await own.complete('interactive', j.id);
     }
   });
 });

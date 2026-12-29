@@ -226,6 +226,21 @@ describe('ci-workflow: the North American step of job deploy', () => {
     ]);
   });
 
+  it('refuses a step that pulls, builds and puts up the EU client in one line', () => {
+    const lines = own();
+    const put = lines.indexOf(
+      '        run: pnpm dlx vercel@68.9.0 deploy --prebuilt --prod --token="$VERCEL_TOKEN"',
+      lines.indexOf('      - name: Deploy the client app'),
+    );
+    expect(put).toBeGreaterThan(0);
+    const all = ['pull --yes --environment=production', 'build --prod', 'deploy --prebuilt --prod']
+      .map((what) => `pnpm dlx vercel@68.9.0 ${what} --token="$VERCEL_TOKEN"`)
+      .join(' && ');
+    expect(
+      brokenBy([...lines.slice(0, put), `        run: ${all}`, ...lines.slice(put + 1)]),
+    ).toEqual([expect.stringContaining('must run "node tools/deploy/region-env.mjs --region eu"')]);
+  });
+
   it('refuses the step when the job does not give its condition the variable', () => {
     const entry = `      ${PROJECT}: \${{ secrets.${PROJECT} }}`;
     expect(own()).toContain(entry);

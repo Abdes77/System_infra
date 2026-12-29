@@ -69,7 +69,10 @@ export interface MigrateOptions {
   databaseId?: string;
   /** With `all`: how many tenant databases at a time, 1 to 16; default 4. */
   parallel?: number;
-  /** With `all`: how long to wait for the migration lock of one database; default `ALL_LOCK_WAIT_MS`. */
+  /**
+   * With `all`: how long to wait for the migration lock of one database, all tries of the run
+   * together; default `ALL_LOCK_WAIT_MS`.
+   */
   lockWaitMs?: number;
   log?: (line: string) => void;
   /**
@@ -695,14 +698,26 @@ async function migrateDatabase(
         await maintainParts(sql, shown, s);
       }
       planned.doing = 'its versions could not be recorded';
+      // Cut during the parts, this run may be behind a newer one by now, whose record must stand.
+      await requireLock(sql, holder);
       await planned.finish?.(sql);
     };
-    const limit = s.lockWaitMs === undefined ? undefined : { ms: s.lockWaitMs, busy: lockHeld };
+    // The limit holds for all the waiting on this database together, however often the lock is lost.
+    let waited = 0;
     // The driver opens a new connection when one is cut, and the lock is gone with the old one:
     // it is taken again, behind a run that has it by now, and `work` reads anew what is applied.
     for (let lost = 0; ; lost++) {
+      const asked = performance.now();
+      const locked = (holder: number): Promise<void> => {
+        waited += performance.now() - asked;
+        return work(holder);
+      };
+      const limit =
+        s.lockWaitMs === undefined
+          ? undefined
+          : { ms: Math.max(0, s.lockWaitMs - waited), busy: lockHeld };
       try {
-        await withTryLock(sql, `erp:migrate:${s.schema}`, work, limit, () =>
+        await withTryLock(sql, `erp:migrate:${s.schema}`, locked, limit, () =>
           s.log(`migrate: ${shown}: another run holds the migration lock; waiting for it`),
         );
         break;
