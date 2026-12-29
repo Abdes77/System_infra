@@ -20,6 +20,7 @@ import {
   TableHeader,
   TableRow,
 } from '@erp/ui';
+import { conflictReason, issuesOf } from '@erp/ui/problem';
 import { type QueryClient, useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -49,7 +50,6 @@ import { type ScheduleAction, ScheduleRow } from './imports/ScheduleRow';
 import { unseenOf } from './imports/unseen';
 import { usePhone } from './parts/controls';
 import { PageFrame, type PageState } from './parts/PageFrame';
-import { conflictReason, issuesOf } from './parts/problem';
 import { useReturnFocus } from './parts/return-focus';
 
 const CONNECTORS = 'connectors.core';

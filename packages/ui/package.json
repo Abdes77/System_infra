@@ -9,6 +9,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./formula-editor": "./src/formula-editor/index.ts",
+    "./problem": "./src/problem.ts",
     "./styles.css": "./src/styles.css"
   },
   "scripts": {

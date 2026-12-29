@@ -1,18 +1,18 @@
 // The pure helpers of the Connections page (step T08AS09): field kinds, the settings object of a
 // form, the secrets of an update, the issues of a refusal and the display of a call row.
+import { issuesOf } from '@erp/ui/problem';
 import { MutationObserver, QueryClient } from '@tanstack/react-query';
 import { describe, expect, it } from 'vitest';
 import {
   buildUpdate,
   callRow,
+  connectionProblem,
   editTarget,
   emptyValues,
   formatWhen,
   formPaths,
   hasChanges,
   inputKind,
-  issuesOf,
-  problemOf,
   SECRET_MUTATION,
   secretsForCreate,
   secretsForUpdate,
@@ -148,11 +148,11 @@ describe('issues and problems', () => {
   });
 
   it('names the catalog key of a refusal', () => {
-    expect(problemOf(refusal)).toBe('host');
-    expect(problemOf({ code: 'CONFLICT' })).toBe('conflict');
-    expect(problemOf({ code: 'NOT_FOUND' })).toBe('notFound');
-    expect(problemOf({ code: 'FORBIDDEN' })).toBe('forbidden');
-    expect(problemOf(new Error('x'))).toBe('generic');
+    expect(connectionProblem(refusal)).toBe('host');
+    expect(connectionProblem({ code: 'CONFLICT' })).toBe('conflict');
+    expect(connectionProblem({ code: 'NOT_FOUND' })).toBe('notFound');
+    expect(connectionProblem({ code: 'FORBIDDEN' })).toBe('forbidden');
+    expect(connectionProblem(new Error('x'))).toBe('generic');
   });
 
   it('lists the paths a form shows an issue at', () => {

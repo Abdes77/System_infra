@@ -2,54 +2,43 @@
 // T09CS07 wrote in docs/DECISIONS.md), the copy button and the error notice.
 import { useTranslation } from '@erp/i18n';
 import { Alert, AlertDescription, Button } from '@erp/ui';
+import { problemOf } from '@erp/ui/problem';
 import { useState } from 'react';
-import { errorCode } from '../../../api';
 
-/** The codes of a `VALIDATION` issue the Email procedures name; each has a text `errors.<code>`. */
-const ISSUE_CODES = new Set([
-  'invalid_domain',
-  'reserved_domain',
-  'too_many_domains',
-  'trial_no_domain',
-  'provider_error',
-  'rate_limited',
-  'domain_not_verified',
-  'invalid_local_part',
-  'invalid_display_name',
-  'invalid_address',
-  'invalid_id',
-  'id_taken',
-  'invalid_cursor',
-]);
+/** The keys (under `email:errors`) for what the API refused with. */
+export const EMAIL_PROBLEMS = {
+  'CONFLICT:domain_taken': 'domain_taken',
+  'CONFLICT:address_taken': 'address_taken',
+  'CONFLICT:stale_version': 'stale_version',
+  NOT_FOUND: 'not_found',
+  FORBIDDEN: 'forbidden',
+  'VALIDATION:invalid_domain': 'invalid_domain',
+  'VALIDATION:reserved_domain': 'reserved_domain',
+  'VALIDATION:too_many_domains': 'too_many_domains',
+  'VALIDATION:trial_no_domain': 'trial_no_domain',
+  'VALIDATION:provider_error': 'provider_error',
+  'VALIDATION:rate_limited': 'rate_limited',
+  'VALIDATION:domain_not_verified': 'domain_not_verified',
+  'VALIDATION:invalid_local_part': 'invalid_local_part',
+  'VALIDATION:invalid_display_name': 'invalid_display_name',
+  'VALIDATION:invalid_address': 'invalid_address',
+  'VALIDATION:invalid_id': 'invalid_id',
+  'VALIDATION:id_taken': 'id_taken',
+  'VALIDATION:invalid_cursor': 'invalid_cursor',
+} as const;
 
-/** The `CONFLICT` reasons; each has a text `errors.<reason>`. */
-const CONFLICT_REASONS = new Set(['domain_taken', 'address_taken', 'stale_version']);
-
-/** The key (under `email:errors`) for what the API refused with. */
-export function problemOf(error: unknown): string {
-  const code = errorCode(error);
-  const data = (error as { data?: unknown } | null)?.data as
-    | { issues?: { code?: string }[]; reason?: string }
-    | undefined;
-  if (code === 'CONFLICT' && data?.reason && CONFLICT_REASONS.has(data.reason)) return data.reason;
-  if (code === 'VALIDATION') {
-    const issue = data?.issues?.[0]?.code;
-    if (issue && ISSUE_CODES.has(issue)) return issue;
-  }
-  if (code === 'NOT_FOUND') return 'not_found';
-  if (code === 'FORBIDDEN') return 'forbidden';
-  return 'generic';
-}
+/** The key of the text for a refused call of the Email page. */
+export const emailProblem = (error: unknown): string => problemOf(error, EMAIL_PROBLEMS).key;
 
 /** Whether the API refused because the settings changed since they were read. */
-export const isStale = (error: unknown): boolean => problemOf(error) === 'stale_version';
+export const isStale = (error: unknown): boolean => emailProblem(error) === 'stale_version';
 
 export function ErrorNotice({ error }: { error: unknown }) {
   const { t } = useTranslation('email');
   if (!error) return null;
   return (
-    <Alert variant="destructive" data-slot="email-error" data-problem={problemOf(error)}>
-      <AlertDescription>{t(`errors.${problemOf(error)}`)}</AlertDescription>
+    <Alert variant="destructive" data-slot="email-error" data-problem={emailProblem(error)}>
+      <AlertDescription>{t(`errors.${emailProblem(error)}`)}</AlertDescription>
     </Alert>
   );
 }

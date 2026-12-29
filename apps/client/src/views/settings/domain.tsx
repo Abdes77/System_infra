@@ -22,9 +22,10 @@ import {
   TableHeader,
   TableRow,
 } from '@erp/ui';
+import { problemOf } from '@erp/ui/problem';
 import { type QueryClient, useMutation, useQuery } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
-import { api, errorCode, meQuery, queryClient } from '../../api';
+import { api, meQuery, queryClient } from '../../api';
 import type { PageMe } from '../../page-chunk';
 import { loadFresh } from '../../page-data';
 import { NotFound } from '../not-found';
@@ -43,23 +44,15 @@ export async function loadData(me: PageMe, client: QueryClient): Promise<void> {
   await loadFresh(KEY, () => client.prefetchQuery(domainsQuery()));
 }
 
-/** The translation key (under `shell:domain.errors`) for what the API refused with. */
-function problemOf(error: unknown): string {
-  const code = errorCode(error);
-  const data = (error as { data?: unknown } | null)?.data as
-    | { issues?: { code?: string }[]; reason?: string }
-    | undefined;
-  if (code === 'CONFLICT' && data?.reason === 'hostname_taken') return 'taken';
-  if (code === 'NOT_FOUND') return 'notFound';
-  if (code === 'FORBIDDEN') return 'forbidden';
-  if (code === 'VALIDATION') {
-    const issue = data?.issues?.[0]?.code;
-    if (issue === 'invalid') return 'invalid';
-    if (issue === 'reserved') return 'reserved';
-    if (issue === 'too_many') return 'tooMany';
-  }
-  return 'generic';
-}
+/** The keys (under `shell:domain.errors`) for what the API refused with. */
+export const DOMAIN_PROBLEMS = {
+  'CONFLICT:hostname_taken': 'taken',
+  NOT_FOUND: 'notFound',
+  FORBIDDEN: 'forbidden',
+  'VALIDATION:invalid': 'invalid',
+  'VALIDATION:reserved': 'reserved',
+  'VALIDATION:too_many': 'tooMany',
+} as const;
 
 const FAILURE_LIMIT_MS = 48 * 60 * 60 * 1000;
 
@@ -170,7 +163,9 @@ export function DomainPage() {
 
       {notice?.kind === 'error' ? (
         <Alert variant="destructive">
-          <AlertDescription>{t(`domain.errors.${problemOf(notice.error)}`)}</AlertDescription>
+          <AlertDescription>
+            {t(`domain.errors.${problemOf(notice.error, DOMAIN_PROBLEMS).key}`)}
+          </AlertDescription>
         </Alert>
       ) : null}
       {notice && notice.kind !== 'error' ? (

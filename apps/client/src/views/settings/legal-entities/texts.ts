@@ -1,7 +1,7 @@
 // The text of ours for a refusal of `money.entities.*`, chosen by its code and path; the server's
 // message is never shown. Keys are under `money:entities.errors`.
+import { conflictReason, issuesOf } from '@erp/ui/problem';
 import { errorCode } from '../../../api';
-import { conflictReason, issuesOf } from '../parts/problem';
 import { ADDRESS_FIELDS, ENTITY_FIELDS, type EntityField } from './entity-form';
 
 const ANY_FIELD = new Set(['too_long', 'invalid_value', 'required']);

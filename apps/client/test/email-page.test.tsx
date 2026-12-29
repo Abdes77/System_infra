@@ -10,7 +10,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EmailPage } from '../src/views/settings/email';
-import { problemOf } from '../src/views/settings/email/common';
+import { emailProblem } from '../src/views/settings/email/common';
 import { DmarcAdvice, DomainsTab, RecordsTable } from '../src/views/settings/email/domains';
 import { LogTab } from '../src/views/settings/email/log';
 import { SettingsTab } from '../src/views/settings/email/settings';
@@ -225,13 +225,13 @@ describe('paused banner', () => {
 describe('errors', () => {
   it('maps a code of the API to its catalog key', () => {
     const refusal = (code: string, data: unknown) => ({ code, data });
-    expect(problemOf(refusal('VALIDATION', { issues: [{ code: 'reserved_domain' }] }))).toBe(
+    expect(emailProblem(refusal('VALIDATION', { issues: [{ code: 'reserved_domain' }] }))).toBe(
       'reserved_domain',
     );
-    expect(problemOf(refusal('CONFLICT', { reason: 'stale_version' }))).toBe('stale_version');
-    expect(problemOf(refusal('NOT_FOUND', {}))).toBe('not_found');
-    expect(problemOf(refusal('VALIDATION', { issues: [{ code: 'surprise' }] }))).toBe('generic');
-    expect(problemOf(new Error('x'))).toBe('generic');
+    expect(emailProblem(refusal('CONFLICT', { reason: 'stale_version' }))).toBe('stale_version');
+    expect(emailProblem(refusal('NOT_FOUND', {}))).toBe('not_found');
+    expect(emailProblem(refusal('VALIDATION', { issues: [{ code: 'surprise' }] }))).toBe('generic');
+    expect(emailProblem(new Error('x'))).toBe('generic');
   });
 
   it('shows the text of a refused domain', async () => {

@@ -13,6 +13,7 @@ import {
   wipeOnSignOut,
   wipeOnUnauthenticated,
 } from '@erp/runtime';
+import { errorCode } from '@erp/ui/problem';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
 import type { ContractRouterClient } from '@orpc/contract';
@@ -53,11 +54,8 @@ export function onAppEvent<T = undefined>(
   return () => events.removeEventListener(name, handler);
 }
 
-/** The error code of an API answer, when it is one of ours. */
-export function errorCode(error: unknown): string | undefined {
-  const code = (error as { code?: unknown } | null)?.code;
-  return typeof code === 'string' ? code : undefined;
-}
+/** The error code of an API answer; its importers find it here, beside the client. */
+export { errorCode };
 
 /** Hears how the requests of the API client end: what the page's connection is told (offline.ts). */
 export interface RequestWatcher {

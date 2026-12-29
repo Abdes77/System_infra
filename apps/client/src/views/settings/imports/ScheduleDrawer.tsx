@@ -18,12 +18,12 @@ import {
   Input,
   Label,
 } from '@erp/ui';
+import { conflictReason, issuesOf } from '@erp/ui/problem';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { api, errorCode, limitsRefusalOf, limitsTextKey, queryClient } from '../../../api';
 import { SELECT_CLASS } from '../parts/controls';
 import { FormDrawer } from '../parts/FormDrawer';
-import { conflictReason, issuesOf } from '../parts/problem';
 import { useReturnFocus } from '../parts/return-focus';
 import { Mapping } from './Mapping';
 import { type Preview, PreviewRows } from './PreviewRows';

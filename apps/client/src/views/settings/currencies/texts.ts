@@ -1,6 +1,6 @@
 // What the sections of the currencies page share: the text of a refusal by its code and the look
 // of a section's head.
-import { issuesOf } from '../parts/problem';
+import { issuesOf } from '@erp/ui/problem';
 
 /** The heading of a section of the page. */
 export const SECTION_TITLE = 'text-base font-bold';

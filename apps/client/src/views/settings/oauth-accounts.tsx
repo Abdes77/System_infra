@@ -6,10 +6,10 @@
 import { useTranslation } from '@erp/i18n';
 import { ownCache } from '@erp/runtime';
 import { Alert, AlertDescription, Button } from '@erp/ui';
+import { issuesOf } from '@erp/ui/problem';
 import { useMutation, useQueries, useQuery } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { api, queryClient } from '../../api';
-import { issuesOf } from './parts/problem';
 
 type Status = Awaited<ReturnType<typeof api.connections.oauth.status>>;
 type Translate = ReturnType<typeof useTranslation>['t'];
