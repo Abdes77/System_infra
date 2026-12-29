@@ -254,9 +254,8 @@ describe('screen.chart', () => {
 
   it('names the currency alone without a title, and the time once at the end', () => {
     const { lines } = chartOf(chart(), answers(two, { computedAt: '2026-03-05T09:30:00.000Z' }));
-    expect(lines.slice(0, 4)).toEqual(['EUR', '<svg>', 'USD', '<svg>']);
-    expect(lines).toHaveLength(5);
-    expect(lines[4]).toMatch(/^As of /);
+    const time = 'Figures as of Mar 5, 2026, 10:30 AM';
+    expect(lines).toEqual(['EUR', '<svg>', 'USD', '<svg>', time]);
   });
 
   it('gives each currency its pie', () => {
