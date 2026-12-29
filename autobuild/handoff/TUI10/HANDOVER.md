@@ -12,7 +12,8 @@ chunk groups `settings` and `contracts` were reviewed on Opus (accept with repai
 load 346.02 of 349.25 kB, tight for S14 and S15. Who continues: copy the branch, `branch` in `plan.json`,
 `node autobuild/ab.mjs takeover --lean`, `resume`, `start`. What stands below is of 25 December.
 
-**29 December, 19:20 UTC: S12 closed (built, reviewed, full verify exit 0), 16 of 24; S13 is being built.** The shared context, loader,
+**30 December: S12 and S13a (in place of S13) closed, built, reviewed, full verify exit 0: 17 of 24; S14 is next.** No agent waits for a
+full verify: the session does and enters the result (gate notes). The shared context, loader,
 frame and table for S13 to S15 (also for TS9C and TUI15, which reuse `ReportFrame`) stand in `packages/blocks/src/report/`. A full verify
 takes about 105 minutes here.
 
