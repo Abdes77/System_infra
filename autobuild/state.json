@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T02:54:13Z",
   "runner": "016VpDmkZGRnev3nM9EGQeC9",
   "lean": true,
-  "current": {
-    "id": "T15IS15",
-    "phase": "review",
-    "attempt": 1,
-    "base": "dd2ce63c60053ccfa2015f1bbe9dbae6cff8700d",
-    "issued": false,
-    "issued_at": "2026-12-29T21:54:45Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T15IS05a": {
       "status": "done",
@@ -185,8 +176,12 @@
       "review": "applied"
     },
     "T15IS15": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T22:14:24Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "T15IS16": {
       "status": "todo",
@@ -258,5 +253,6 @@
   ],
   "watchdog": "trig_01S5yfpTDxTsPCtm1A34QzPb",
   "runner_started_at": "2026-12-23T02:54:16Z",
-  "taken_over_at": "2026-12-29T12:17:44Z"
+  "taken_over_at": "2026-12-29T12:17:44Z",
+  "reason": "briefs of T15IS16 and T15IS20"
 }

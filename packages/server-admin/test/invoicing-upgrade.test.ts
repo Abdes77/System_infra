@@ -336,6 +336,8 @@ describe('a tenant on the CRM version before invoices moves to the new one', () 
   let records: string[];
   let shown: { pages: unknown; navigation: unknown }[];
   let invoice = '';
+  let payment = '';
+  let legalEntity = '';
 
   const screens = async (by: Member) => {
     const answer = await ok<{ config: { pages: unknown; navigation: unknown } }>(
@@ -346,14 +348,42 @@ describe('a tenant on the CRM version before invoices moves to the new one', () 
     return { pages, navigation };
   };
   const everyScreen = () => Promise.all([admin, sales, clerk].map(screens));
-  /** Staff turn a feature on for the tenant, on the staff page of its features and limits. */
-  const turnOn = async (key: string) => {
-    await staffCall('overrides.setFeature', { tenantId: c.tenantId, key, enabled: true });
+  /** Staff turn a feature on or off for the tenant, on the staff page of its features and limits. */
+  const turn = async (key: string, enabled: boolean) => {
+    await staffCall('overrides.setFeature', { tenantId: c.tenantId, key, enabled });
   };
   const post = async (by: Member, documentId: string): Promise<Answer> => {
     const { version } = (await get(admin, INVOICE, documentId)) as Row;
     const input = { id: documentId, expectedVersion: version, commandId: newId() };
     return by.call('invoicing.documents.post', input);
+  };
+  /** Every procedure of `invoicing.*` answers an admin what one of a feature that is off answers. */
+  const expectNoInvoicing = async (of: { invoice: string; payment: string; entity: string }) => {
+    const commandId = newId();
+    const inputs: Record<string, unknown> = {
+      'invoicing.documents.calculate': { id: of.invoice },
+      'invoicing.documents.post': { id: of.invoice, expectedVersion: 1, commandId },
+      'invoicing.documents.credit': { id: of.invoice, commandId },
+      'invoicing.payments.list': { documentId: of.invoice },
+      'invoicing.payments.record': {
+        documentId: of.invoice,
+        paidOn: '2026-06-20',
+        amount: { amount: 1, currency: 'SEK' },
+        method: 'bank',
+        commandId,
+      },
+      'invoicing.payments.void': { id: of.payment, reason: 'wrong' },
+      'invoicing.settings.get': { legalEntityId: of.entity },
+      'invoicing.settings.set': { legalEntityId: of.entity, patch: {} },
+    };
+    const paths = procedurePaths(contract).filter((path) => path.startsWith('invoicing.'));
+    expect(Object.keys(inputs).sort()).toEqual([...paths].sort());
+    const off = await admin.call('invoicing.settings.get', inputs['invoicing.settings.get']);
+    for (const path of paths) {
+      const answer = await admin.call(path, inputs[path]);
+      expect(answer, path).toEqual(off);
+      expect(answer, path).toMatchObject({ status: 404, data: { code: 'NOT_FOUND' } });
+    }
   };
   const value = (row: Row | null, key: string) => row?.values[idOf(after, 'field', key, INVOICE)];
 
@@ -548,31 +578,7 @@ describe('a tenant on the CRM version before invoices moves to the new one', () 
     const now = await everyScreen();
     expect(now).toEqual(shown);
     for (const typeId of NEW_TYPES) expect(JSON.stringify(now)).not.toContain(typeId);
-    const document = { id: newId(), commandId: newId() };
-    const inputs: Record<string, unknown> = {
-      'invoicing.documents.calculate': { id: document.id },
-      'invoicing.documents.post': { ...document, expectedVersion: 1 },
-      'invoicing.documents.credit': document,
-      'invoicing.payments.list': { documentId: document.id },
-      'invoicing.payments.record': {
-        documentId: document.id,
-        paidOn: '2026-06-20',
-        amount: { amount: 1, currency: 'SEK' },
-        method: 'bank',
-        commandId: document.commandId,
-      },
-      'invoicing.payments.void': { id: document.id, reason: 'wrong' },
-      'invoicing.settings.get': { legalEntityId: newId() },
-      'invoicing.settings.set': { legalEntityId: newId(), patch: {} },
-    };
-    const paths = procedurePaths(contract).filter((path) => path.startsWith('invoicing.'));
-    expect(Object.keys(inputs).sort()).toEqual([...paths].sort());
-    const off = await admin.call('invoicing.settings.get', inputs['invoicing.settings.get']);
-    for (const path of paths) {
-      const answer = await admin.call(path, inputs[path]);
-      expect(answer, path).toEqual(off);
-      expect(answer, path).toMatchObject({ status: 404, data: { code: 'NOT_FOUND' } });
-    }
+    await expectNoInvoicing({ invoice: newId(), payment: newId(), entity: newId() });
   });
 
   it('saves a company without a country as before, and refuses one that is no code', async () => {
@@ -608,7 +614,7 @@ describe('a tenant on the CRM version before invoices moves to the new one', () 
   });
 
   it('lets nobody post before `finance` is assigned, but an admin; then an invoice is posted and paid', async () => {
-    for (const key of ['invoicing.core', 'money.entities', 'money.packs']) await turnOn(key);
+    for (const key of ['invoicing.core', 'money.entities', 'money.packs']) await turn(key, true);
     const entity = await ok<{ id: string }>(
       admin.call('money.entities.create', {
         code: 'MAIN',
@@ -619,6 +625,7 @@ describe('a tenant on the CRM version before invoices moves to the new one', () 
       }),
       'money.entities.create',
     );
+    legalEntity = entity.id;
     await ok(admin.call('money.packs.apply', { legalEntityId: entity.id }), 'money.packs.apply');
     // The admin fills the new field: nothing did it for them.
     const filled = await change(admin, COMPANY, id.company, valuesOf(COMPANY, { country: 'SE' }));
@@ -689,7 +696,7 @@ describe('a tenant on the CRM version before invoices moves to the new one', () 
       total: '50003',
     });
 
-    await ok(
+    const recorded = await ok<{ id: string }>(
       clerk.call('invoicing.payments.record', {
         documentId: invoice,
         paidOn: '2026-06-20',
@@ -699,7 +706,19 @@ describe('a tenant on the CRM version before invoices moves to the new one', () 
       }),
       'invoicing.payments.record',
     );
+    payment = recorded.id;
     expect(value(await get(admin, INVOICE, invoice), 'payment_state')).toBe('paid');
+  });
+
+  // An id nobody has is NOT_FOUND with the feature on too, so the proof needs an invoice, a payment
+  // and a legal entity that are there.
+  it('answers NOT_FOUND for what is there too, as soon as `invoicing.core` is off', async () => {
+    const documents = await storedDocuments(c.tenantId);
+    await turn('invoicing.core', false);
+    await expectNoInvoicing({ invoice, payment, entity: legalEntity });
+    expect(await storedDocuments(c.tenantId)).toEqual(documents);
+    await turn('invoicing.core', true);
+    await ok(admin.call('invoicing.settings.get', { legalEntityId: legalEntity }), 'settings.get');
   });
 
   it('rolls back with a posted invoice there: the document is kept out of sight, and is whole after the next upgrade', async () => {
