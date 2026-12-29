@@ -1,0 +1,45 @@
+# TIMPSS12a · The independent review
+
+## Outcome
+
+Somebody who did not see the work has tried to break the rights and the isolation of preview, load and report, and what they found is repaired with a test each.
+
+## Read
+
+- autobuild/steps/_common.md; autobuild/SPEC.md, "Requirements" and "Decisions"; the design section 6, "What the independent reviewer examines", TIMPS; docs/REQUIREMENTS.md section 12; docs/contracts/permissions.md
+- The whole change: `git diff origin/main...HEAD -- packages apps tools`. Read it before any report. The reports only after your own findings are written down. A shallow clone cannot show it: `STATUS: BLOCKED`, the session makes the clone whole
+
+## Owns
+
+- packages/server/test/isolation/intake.test.ts and the folder isolation/intake-cases/ (the switch goes); packages/permissions/test/matrix/part-40-load.test.ts, part-40-load-oracle.ts, part-40-load-ready/; packages/server/test/intake/review-load.test.ts (new); autobuild/FABLE_OWED.md (one line)
+- Repairs in this track's files, each on a line `Outside Owns:`; first ask `… owner <file>`
+
+## Do not change
+
+- T06C's files, frozen tests, TIMPS2's files. A test or check is never made weaker.
+
+## Interfaces
+
+Examine, by trying and not only by reading:
+
+1. Whose rights a batch is written with, and when they are read: role, field, membership, a role given and taken between batches, a support session, an API key, a configuration preview.
+2. The insert into `tenant.imports` against `importStart`: list each refusal of one and where the other has it.
+3. Ids: a source that chooses them (case 6), equal ids in two projects, two workspaces, a command id that is known (TIMPS1-F3).
+4. Settling reads without a person's rights: does any answer, audit entry, event, error or notice carry what it read?
+5. Cases 4, 5, 7, 16, 17; two people, one type, one moment; a forged event of each topic the load listens to.
+6. Empty cells and defaults, cleared fields, unused columns and unmapped tables: is there a way to write or drop something the confirmation did not name? Can a link's hash belong to cells that were never written?
+7. Exactly once: each commit, each end, the sweep and a turn at the same moment.
+
+Remove `ready.ts`, both ready folders and `TIMPS_CASES`: every case runs always. **One** line in FABLE_OWED.md for the whole track: `| TIMPS | TIMPSS12a | whole track: isolation, permissions, the import mark (steps S02, S03, S05 to S09b), done on Opus at high | <commits> |`.
+
+## Done when
+
+- The gate's `cases preview:7 preview:13 preview:16 load:2 load:4 load:5 load:6 load:16 load:17 load:18 report:14`, `matrix preview load`, `switched`, `owed`, `untouched` and `owns TIMPSS12a` pass
+- `pnpm test packages/server/test/intake` passes
+- `pnpm kpi:k1 --gate` (0 leaks, every procedure and job covered) and `pnpm kpi:k2 --gate` pass, after the prune
+- The report has `Examined:` (the seven points, what was tried), `Findings:` (MUST, SHOULD, each with file and test, or why not), `K1:`, `K2:`, `Tenants:`, `Verdict:`
+- typecheck, lint and check pass; no open MUST. The reviewer of this step reads the repairs and looks for what the seven points missed; it never runs the full verify
+
+## Out of scope
+
+- Undo (S11). The page (TIMPSB). New features. The full verify: S13's run covers this step.
