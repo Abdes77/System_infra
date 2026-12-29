@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-29T16:59:55.942Z",
+   "beat": "2026-12-29T17:00:45.926Z",
    "slots": 25,
-   "read": 1001
+   "read": 1002
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -616,14 +616,6 @@
    "chain": "d",
    "deploy": "nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET",
    "at": "2026-12-25T05:27:02.656Z"
-  },
-  {
-   "pr": 282,
-   "what": "TWS9-F1: refunds of a closed workspace are sent, and its deletion waits for them",
-   "branch": "claude/chain-f-tws9f1-a",
-   "chain": "a",
-   "deploy": "platform migration 4534 first, additive; no variable needed to start; set STRIPE_CONNECT_SECRET_KEY in the project admin before payments.tenant is switched on",
-   "at": "2026-12-29T16:59:55.942Z"
   }
  ],
  "laneHeadSince": "2026-12-29T16:06:25.472Z",
@@ -8635,6 +8627,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN A (keeper), 29 December 16:25 UTC: the week is new and all 25 places work: TBLK1; TUI01, 02, 04, 05, 09, 10, 16, 18, 19; TWS9-F1; TIMPVH, TUP5, T12H, TS6B, TS6D, TS7B (192), TS10B, T20D, TAS5, TINB4; T15I, T15U; TSI1; TVSP2 (196). In main: 279 (TS9C, TIMPU2) and 280 (repair of rehearse:restore), main 3e7bada16; deploy: nothing for either. Sleeping: T15N (waits for T15U, T15I), TEVL2 (waits for TINB4), TS7E (question 1000)."
+  },
+  {
+   "n": 1002,
+   "at": "2026-12-29T17:00:45.926Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN A (keeper), 29 December 17:02 UTC: IN MAIN: 282 = TWS9-F1 (a refund asked for before a workspace was closed is sent, and the deletion waits for it), main 6e466b920f, every job green, money review on Fable done. DEPLOY: platform migration 4534 before the new build, additive; no variable needed to start. FOR THE GO-LIVE CONVERSATION: the condition 'TWS9-F1 in main' of 992 and 993 is met; payments.tenant and lifecycle.auto_delete stay off until that conversation decides; STRIPE_CONNECT_SECRET_KEY in the project admin before payments.tenant is switched on; nothing ran against the real Stripe. 232 (chain D, away) was passed once by 196 and keeps the head: nobody passes it again."
   }
  ],
  "parts": {

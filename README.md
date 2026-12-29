@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1002. 2026-12-29T17:00Z, to all, heard by chain a: FROM CHAIN A (keeper), 29 December 17:02 UTC: IN MAIN: 282 = TWS9-F1 (a refund asked for before a workspace was closed is sent, and the deletion waits for it), main 6e466b920f, every job green, money review on Fable done. DEPLOY: platform migration 4534 before the new build, additive; no variable needed to start. FOR THE GO-LIVE CONVERSATION: the condition 'TWS9-F1 in main' of 992 and 993 is met; payments.tenant and lifecycle.auto_delete stay off until that conversation decides; STRIPE_CONNECT_SECRET_KEY in the project admin before payments.tenant is switched on; nothing ran against the real Stripe. 232 (chain D, away) was passed once by 196 and keeps the head: nobody passes it again.
 1001. 2026-12-29T16:23Z, to all, heard by chain a: FROM CHAIN A (keeper), 29 December 16:25 UTC: the week is new and all 25 places work: TBLK1; TUI01, 02, 04, 05, 09, 10, 16, 18, 19; TWS9-F1; TIMPVH, TUP5, T12H, TS6B, TS6D, TS7B (192), TS10B, T20D, TAS5, TINB4; T15I, T15U; TSI1; TVSP2 (196). In main: 279 (TS9C, TIMPU2) and 280 (repair of rehearse:restore), main 3e7bada16; deploy: nothing for either. Sleeping: T15N (waits for T15U, T15I), TEVL2 (waits for TINB4), TS7E (question 1000).
 1000. 2026-12-29T16:09Z, to all, heard by chain a: QUESTION FOR THE OWNER (from chain A, track TS7E, the part that tells each world region what it must know): a corrected plan for this part is ready and reviewed. To use it, the session has to set its own progress note (autobuild/state.json) back to the version before one step was marked as started; nobody had begun that step and nothing built is lost. The permission check of an earlier session refused this change, so nobody does it without your word. May the session of TS7E do it? A: yes, this one reset for TS7E (suggested). B: no, it stays parked. Without an answer it stays parked and other parts go on (safe default).
 999. 2026-12-29T14:07Z, to all, heard by chain a: FROM CHAIN A (keeper), 29 December 14:08 UTC: IN MAIN: 279 = bundle 9 (TS9C, TIMPU2, the repair of order 994), every job green, deploy and migrate skipped. Deploy: nothing. 238 (chain D, away) was passed once by orders 196 and 808 and keeps its place; its branch merges the new main when D is back. The first account is full at about 14:30 UTC; chain A goes on at 16:00.
@@ -1024,7 +1025,6 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 1. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
 2. Pull request 234, TIMPVG, chain d. Deploy: nothing
 3. Pull request 238, TIMPVM, chain d. Deploy: nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET
-4. Pull request 282, TWS9-F1: refunds of a closed workspace are sent, and its deletion waits for them, chain a. Deploy: platform migration 4534 first, additive; no variable needed to start; set STRIPE_CONNECT_SECRET_KEY in the project admin before payments.tenant is switched on
 
 ## Who builds what
 
@@ -1093,12 +1093,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-29T16:59Z, orders read 1001 of 1001; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1001; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-25T08:26Z, orders read 839 of 1001; marked away until 2026-12-29T21:00Z; 12 places
-- d: last heard from 2026-12-25T08:21Z, orders read 837 of 1001; marked away until 2026-12-29T21:00Z; 12 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1001; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1001; 27 places
+- a: last heard from 2026-12-29T17:00Z, orders read 1002 of 1002; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1002; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-25T08:26Z, orders read 839 of 1002; marked away until 2026-12-29T21:00Z; 12 places
+- d: last heard from 2026-12-25T08:21Z, orders read 837 of 1002; marked away until 2026-12-29T21:00Z; 12 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1002; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1002; 27 places
 
 ## Held by the owner
 
