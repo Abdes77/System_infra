@@ -555,3 +555,4 @@ build moved from the owner's conversation to a session of its own on Opus.
   - TWS9F1 session_016VpDmkFDyKWLYPZTv2mzfc claude/chain-f-tws9f1-a
 - 2026-12-29 12:19 UTC: T15N looked, only steps that wait for T15U and T15I are left; its place went to TINB4 (session_016VpDmn21J8iQZvfzpg1hfh sleeps, wake it when both are done). The hold of 323 on TS7B and TVSP2 lifted by order 995.
 - 2026-12-29 12:25 UTC: order 994: cause found, test only (it crossed midnight UTC); pull request 275, at the head of the lane.
+- 2026-12-29 12:22 UTC: TEVL2 (session_016VpDmoLMdG9uAU1HK7CjjD, 13 of 13, reviewed) told to sleep until TINB4 is in main: it contains TINB4's code. Its place: TS6D (session_016VpDmkD8xyLyKCUfAGWwyY, claude/final-build-ts6d-e-a). TVSP2: gain of its import cache not proven; now splits the test shards by measured time.
