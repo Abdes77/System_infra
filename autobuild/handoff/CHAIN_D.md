@@ -473,3 +473,68 @@ TUI04 at 06:30 UTC: paused at 869f750b5, 9 of 27, nothing running. S01e (rights 
 
 08:28 UTC. **TIMPS1 is green again**: S11b built, independently reviewed, closed and pushed (79ad11b9d), 21 of 22; all restore tests pass with main's restore files and `VERSIONED` unchanged; K1 0 leaks in 4,128 cases; main b0f3c081f merged (typecheck, lint, check); its whole verify pushes its own result as `VERIFY_MERGE.md` (about 09:20). The review found and repaired one more fault (the settling read the record history before its commit began: a restore in between could make a person's last change pass for the import's). FOR TIMPS2 AND TIMPA: the ledger column is `written_version`; TIMPS2's undo must NOT pass it as `expectedVersion` (after a restore the store refuses it): a link equal to the record's version means nobody but the import wrote the record, and the undo then passes the record's present version; older runs of a project are settled before a newer load. **TIMPVG's join (234 carrying 238)** is reviewed (verdict ok, 10 planted faults seen), e2e 212 of 212, K1 0 leaks in 3,953 on main 8a8fd3a7b; it is told to push it to `claude/final-build-timpvg` now (local commit 42a0eedcb); pull request 234 then becomes the bundle and 238 closes with it.
 
+
+## 23. State at 21:40 UTC, 29 December: back after the week's limit; the chain session moves to a new one on Opus
+
+The third account was shut from about 08:30 UTC on 25 December to 21:00 UTC on 29 December. Main went from 25691b4a5d to 4117a99956 in that time. Board orders 838 to 1009 were read by the old chain session (session_01Mqro95Ett8VU4D2ZEMwCTN, on the dearest model). By board orders 872, 874, 877 and 878 that session parks and a NEW chain session on Opus, medium effort, does all chain work from here; the old one answers only its owner's own messages.
+
+### 23.1 What is whose now
+
+In main, done by others while chain D was away (their old sessions are stopped, check-ins off):
+- TIMPS1: in main with pull request 269 (chain F's copy, with Airtable and Jobber). Tenant migrations 4000 to 4006.
+- TIMPU2: in main with pull request 279 (chain A's bundle 9).
+- The speed test of intake's decide step (repairs 3): chain F's repairs 19, in main with its bundle 2 (265).
+- TLFC: in main since pull request 197.
+
+Taken by chain A on copies (ending -a); chain D pushes nothing to these tracks: TUI05, TUP5, TUI04, TUI09, TUI10, TUI19.
+
+Still chain D's:
+- Pull request 234 (branch claude/final-build-timpvg, session session_01Mqro9795BWwa9cvmtVTBKp): the bundle of TIMPVG and TIMPVM, head 5a1254be16 on main b0f3c081fd. At the head of the lane. It must merge main and add sources: ['import'] to every import_* operation (board 832, 1003, 1009), else test P03 is red. Its title and text still describe TIMPVG alone: change both to the bundle (autobuild/handoff/TIMPVG/BUNDLE.md on the branch) before landing. Pull request 238 (TIMPVM) closes by itself when 234 lands; if it does not, close it with one line.
+- Pull request 232 (TUI08, branch claude/final-build-tui08, session session_01Mqro97SAawujznrhY568RP), head 428cd4eacb on main 8a8fd3a7b8. NOT ready on 25 December (owed: a whole verify that is exit 0 on the merge with main, K1, pictures). The keeper (chain A) wants it early: TBLK3 and TBLK4 wait for it (board 997, 1005, 1009). Chain F's repairs of the payment events are in main (bundle 2) and meet it in 17 files; chain F said a hand join exists on a branch of theirs (board 890) and named no commit. Money code: the merge needs the one required review.
+- TWS1 (session session_01Mqro98ShsW5JcpgVULimLH, 10 of 20) and TWS11 (session session_01Mqro99hSRPHaixRZornZFd, 14 of 28): both woke at 21:18 UTC and build on. Board 964: once TIP1 is in main, pnpm check (neutral-words) wants exceptions for packages/knowledge/src/profile on TWS11.
+- TADA: parked (10 of 39), claude/final-build-tada-d. Board 484 belongs in its brief; board 964 names its planner folder for neutral-words; board 983: one customer's advertising results MAY help another's (the owner's decision).
+- Free to start for chain D (node autobuild/coord.mjs next --chain d): TIMPS2, TIMPC, TIMPU3, TPREP1. Held by the owner (board 984): TIMPVO, TIMPVS, TIMPVZ, TIMPVT. Order of groups: board 372, 825, 904 (screens, the rest, money, AI, getting customers, industry modules last; nothing of parts 41, 45, 39, 58 or 48 to 57 is STARTED while a higher track is free; what already ran goes on).
+
+Check-ins (list_triggers): switched off on 29 December: TUI05, TIMPS1, TUP5, TIMPU2, TLFC. Still on: TUI08, TIMPVG, TWS1, TWS11, and "Chain D check-in" of the old chain session (the new chain session makes its own; then the old one is switched off). "Track TADY check-in" is chain C's. Board 960: switch a check-in OFF before archiving its session; never delete it.
+
+### 23.2 Rules of 25 to 29 December that every chain D session follows (board numbers in brackets)
+
+Models and usage:
+- Opus builds, repairs, reviews and keeps records. The dearest model does only the ONE required review per change of the four kinds of COORDINATION section 13 (isolation, sign-in, permissions; code that moves or limits money; the guards of parts 43 and 44; one review of a new part's design), and only while the account's usage of that model for the week is under 70 percent; above that the review runs on Opus with a line in autobuild/FABLE_OWED.md (871, 872, 874, 877).
+- No extra readings, repeated runs or second reviews (825). A builder starts the whole verify detached and ends; the session waits with ONE background command; a reviewer never runs a whole verify (1007).
+- No session asks the owner anything technical. A question only he can answer goes on the board as an order that begins QUESTION FOR THE OWNER, in plain words with choices and a suggestion; the safe default holds meanwhile (988). He is a lawyer: where a design waited for a lawyer it waits for his decision; write the clause, the risk and a suggestion (983).
+- Before building a thing, look whether a service already does it at a good price (980).
+
+Code:
+- Blocks first (935, 947; docs/REQUIREMENTS.md 4.2, autobuild/RULES.md rule 17, docs/design/part-60.md section 11): an existing block with settings; else one more setting on the block; else a new GENERAL block; a hand-coded page only with the report line NOT FROM BLOCKS. Module settings go in the settings registry. A track that runs keeps its reviewed plan.
+- Every background job names its account (packages/jobs/src/account.ts); the value 'settles' also runs in a closed workspace (862, 955).
+- Every new tenant table or column has its line in packages/server-admin/src/lifecycle/export-columns.ts (851, 955).
+- Every new feature key also has its line in packages/config/src/feature-keys.ts, same order as features.ts (966).
+- A new procedure needs its rule row for the assistant (pnpm check); the frozen manifest is generated anew, never joined by hand; tenant-tables.test.ts counts change on both sides (963).
+- A stored limit of 0 means none; browser code uses no URL.canParse (955).
+- Screens: the menu, user menu and Settings are one list from the server: registerShellEntries, a settings screen is screens/settings.<name>.tsx; use ownWork() in a screen that writes after a wait; first load stands at about 344 of 350 kB: new screens load late, nobody raises the limit (912, 940, 958).
+- Connectors: every operation names sources; import_* operations name ['import'] (832, 1003). A failed connector call carries retryAfterSeconds (959).
+- Tests: tools/test/work.ts counts work instead of time; a test that builds an index concurrently calls ownDatabase(); a test that shows the visual editor ends with afterAll(puckTimersOver); a new test file that changes process-wide things needs its undo block and the count baseline is written anew (880, 949, 955, 1006). A red job's log ends with the database server's log: read it before calling a red test chance (902). Counts of lists (sign-in connectors, lifecycle alerts) are joined silently by git: count again after a merge (968).
+- GitHub runs the tests in 8 shards with half of the CPUs (938). A CI job gets at most one re-run.
+
+The owner's answers of 26 December that touch chain D's parts (974 to 991, in main with pull request 274):
+- Prices and plans are set by staff in the admin app; no fixed price is asked of him. A customer who cancels: access stops on the last paid day, no read-only time; later a very limited free version to fall to (limits: some modules, users, data, no AI). Data of a cancelled, closed workspace is kept 90 days.
+- D12, the document reader outside the server: "Yes, build and test it" (976): reading stays off until every test has passed and it is switched on as a step of its own. The Vercel team is vanyre-ai. Nothing is bought or deployed by a chain (993).
+- Live import from Airtable, monday.com, Notion, Pipedrive, Jobber, Salesforce, Zoho and ServiceTitan is paused (984): keys off, no app registered, the four tracks held. Import from an uploaded file is not touched. Accounting systems may be connected (982).
+- Websites: vanyre.ai is the company's site; one site per plan from one shared shell made with the website engine (975); a non-paying company's site: a staff setting, keeping it online is one choice (977); selling during the trial: customizable; customers' websites live on vanyresites.com (990); visitors outside the EU are asked for consent only where the law asks (983); a share of sales on customers' websites: a setting per plan that starts at 0 percent (979).
+- Domains: sign-in app.vanyre.ai, staff admin.vanyre.ai, workspaces on vanyre.app (973, 979).
+- Open questions about how each customer company works become settings with the safe default (978).
+- Going online is led by the owner's conversation 'Build status and roadmap' alone; when it writes on the board that a release secret is set, every chain holds its landings until its next word (993). Until then chains land as usual and look each time that deploy and migrate are skipped.
+
+Lane: chain A is keeper of main since 29 December (995). Chains B, E and F are away (E until 31 December 21:00 UTC, F until 31 December 13:00 UTC). The head may be moved to the back after 3 hours (lane skip). Merge rule unchanged: the nine jobs green on a head that holds current main, mergeable state clean, K1 with --gate exit 0 and 0 leaks on that commit, orders read in the same command, then gh api -X PUT .../pulls/<n>/merge with the full head id.
+
+### 23.3 What the new chain session does first
+
+1. git fetch origin; node autobuild/coord.mjs beat --chain d --slots 14; orders --chain d --ack (write the list to a file, it is over 1 MB); board; lane; next --chain d.
+2. Write one board line as d: the new chain session's id, that the old one is parked, what is stopped (23.1).
+3. Make its own hourly check-in for itself; then switch the old "Chain D check-in" (trig_01CAPWsVxz7S9ezmAHGCC3Nn) off.
+4. Tell TUI08, TIMPVG, TWS1 and TWS11 its session id: they report to it from then on.
+5. Archive the stopped sessions once each has answered or stayed idle: TUI05 session_01Mqro97f7xdwmHy6DMVQo9i, TIMPS1 session_01Mqro97y8AxoRG6GdPWfC89, TIMPU2 session_01Mqro95M3DWyr8BuQuc3c5j, TUP5 session_01Mqro99PJznzbAJRwRLe4tm, repairs 3 session_01Mqro989iRAeCh9rAeqYoiN, TLFC session_01Mqro979L5H3xeQ4H1te3vp.
+6. The lane: 234 when its nine jobs and K1 are green on a head that holds main; 232 as soon as TUI08 reports ready. Whichever is ready first lands first; the other merges main once more.
+7. Fill the free places from next, each after its claim, source_revision the full commit id, model opus.
+8. Owed by the chain session: the ONE collected owner question on vendors' API terms (board 507) as a QUESTION FOR THE OWNER line; the sentence for docs/design/part-46.md line 612; board 484 into TADA's brief; D12 is answered yes (976): plan the outside reader as a track of part 40 (host.ts, intake.documents stays off until it is switched on as a step of its own).
