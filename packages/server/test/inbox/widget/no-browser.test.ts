@@ -2,7 +2,8 @@
 // because the `Origin` header is the only proof of the site. This shows what still bounds a program
 // that forges it, and what an administrator can do. That the forged start is taken at all stands in
 // autobuild/FINDINGS.md (TUI18, L4).
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { rotateWidgetKey } from '../../../src/inbox/widget/connection.ts';
 import { WIDGET_MESSAGE_LIMIT, WIDGET_SESSION_LIMIT } from '../../../src/inbox/widget/limits.ts';
 import { grantFeatures, type InboxTenant, inboxTenant, inChange } from '../support.ts';
@@ -17,6 +18,13 @@ import {
   widgetApp,
   widgetChannel,
 } from './http-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const app = widgetApp();
 let t: InboxTenant;

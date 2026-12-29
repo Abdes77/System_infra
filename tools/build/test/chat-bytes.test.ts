@@ -12,7 +12,8 @@ import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseEnv } from 'node:util';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '../../../packages/db/src/testing.ts';
 import { createAuth } from '../../../packages/server/src/auth/index.ts';
 import { instanceOf } from '../../../packages/server/src/auth/instance.ts';
 import { STEP_COOKIE } from '../../../packages/server/src/auth/signin-step.ts';
@@ -26,6 +27,13 @@ import { STAFF_COOKIE_PREFIX } from '../../../packages/server-admin/src/auth/ins
 import { serverOptions, viteOf } from '../../dev/vite-app.mjs';
 import { CHAT_PATH, chatScript } from '../chat-plugin.mjs';
 import { bundleChat } from '../widget.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const repoRoot = join(import.meta.dirname, '..', '..', '..');
 /** The names of two workspaces, each on its own host. */

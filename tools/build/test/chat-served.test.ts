@@ -24,9 +24,18 @@ import { join, relative } from 'node:path';
 import { getTransformedRoutes } from '@vercel/routing-utils';
 import { Window } from 'happy-dom';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '../../../packages/db/src/testing.ts';
 import { serverOptions, viteOf } from '../../dev/vite-app.mjs';
 import { CHAT_HEADERS, CHAT_PATH, chatScript } from '../chat-plugin.mjs';
 import { bundleChat, CHAT_SOURCES, GZIP_BUDGET_BYTES } from '../widget.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllGlobals();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const repoRoot = join(import.meta.dirname, '..', '..', '..');
 const HOSTS = ['acme.ws.localhost:3000', 'globex.ws.localhost:3000'] as const;
