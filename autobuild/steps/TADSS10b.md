@@ -92,6 +92,10 @@ to a platform.
   once a day and account; `readWire` answers `error`, and no caller may take it for "no budget" or for an empty list.
 - **Wrong digits are ours, never the platform's** (TADG): on a change Google's build throws a `TypeError` without a `WireError` as cause, on a read its answer is of class `unknown`. Both end as `our_mistake`: nothing written, alarm, **no retry**. `wireContext` (TADSS10d) refuses such a currency before the request, so a real `unknown` keeps its retries.
 
+**Replan of 29 December 2026:**
+
+- `ReadEnv` gets `readBackOf?: string`, the id of our change, and `readWire` hands it to `sendWire` as it is (TADSS07e). `readWire` alone does; `callWire` and a changing request never have it. It means "the read-back of this change" and is given by TADSS17 and 19c alone. A case: given, it arrives at the door; left out, it is not there.
+
 ## Done when
 
 - **a managed request the door refuses because it could leave the account** (`staysInAccount`), through the core: exactly **one** alarm `wrong_account` in `platform.ads_alarms` (the door's own; the core notes none), nothing left, the change ends `failed` with the step named and never counts as sent. Planted fault: a second note by the core turns it red

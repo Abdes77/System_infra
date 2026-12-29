@@ -50,10 +50,8 @@ A lost answer is cleared up by reading back, never by hoping, and what is found 
   (contract section 15). Another key, null or a throw: alarm `our_mistake`, once, the row stays `unknown`, so its money is counted; **no other
   step is ever sent in its place**. A pause is excepted as always: it is sent again.
 - Without an `open_step` no changing request had left: the change goes back to `ready` and nothing is counted as unapplied.
-- **Without the feature the read-back still works** once the door has its list of reads (TADHS16e; not in `main` on 29 December 2026: contract section 8, last look before you build): the door lets the reads of one object, its list
-  and its figures out for an account we hold. So a change in doubt, a pause above all, comes to its end by itself. Should the door
-  refuse all the same (`feature_off`), nothing is concluded from it: the change stays `unknown`, its money counted, asked again
-  every 30 minutes.
+- **Without the feature the read-back of a pause still works** (TADSS07e; contract section 8): the read names the change (`readBackOf` in `ReadEnv`) and is sent while its `open_step` stands, so before the step is recorded. A read-back of any other change stays in. Should the door
+  refuse (`feature_off`; also when the token has run out), nothing is concluded from it: the change stays `unknown`, its money counted, asked again every 30 minutes.
 
 **From the finished steps (23 December 2026, chain C):**
 

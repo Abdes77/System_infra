@@ -1814,6 +1814,71 @@
    ]
   },
   {
+   "id": "TADSS07e",
+   "title": "[needs TADH] The door lets the read-back of a pause out",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "A guard on spending of another track is opened by one read; what it lets through must be proven by the door itself, so opus and an independent review on the strongest model.",
+   "depends_on": [
+    "TADSS07b",
+    "TADSS15a"
+   ],
+   "covers": [
+    "Q41.1107",
+    "Q41.1143"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs needs tadk tadh",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/transport",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs only TADSS07e",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS07e",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS07e 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS07e",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS07e",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/phases.mjs pnpm kpi:k1 --gate",
+     "timeout_s": 1800
+    }
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tads-checks.mjs",
+    "autobuild/steps/phases.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
    "id": "TADSS04b",
    "title": "Tables for the platforms' fees and for the country of a place",
    "milestone": "M2",
@@ -2616,6 +2681,7 @@
    "why": "The single place from which anything reaches a platform; every way round it must be closed and every answer read right, so opus and an independent review.",
    "depends_on": [
     "TADSS05d",
+    "TADSS07e",
     "TADSS08b",
     "TADSS09b",
     "TADSS10d"
@@ -3596,6 +3662,7 @@
    "effort": "high",
    "why": "The brake everybody relies on; it must win every race with a change being sent, so opus and an independent review.",
    "depends_on": [
+    "TADSS07e",
     "TADSS17b"
    ],
    "covers": [
@@ -4347,6 +4414,7 @@
    "effort": "high",
    "why": "Ads that run where nobody can stop them are the worst case of the track; it edits shared staff code, so opus and an independent review.",
    "depends_on": [
+    "TADSS07e",
     "TADSS19d",
     "TADSS24a"
    ],

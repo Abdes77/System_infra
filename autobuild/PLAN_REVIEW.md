@@ -728,13 +728,15 @@ Paths without a folder are below `packages/server/src/advertising/`. `index.ts` 
 
 | File | What changed |
 | --- | --- |
-| contract | section 3: `advertising/platforms/**` is TADL2's; 4: undo block, count baseline; 5: 13 databases, the export's two files, six exported columns without a writer, assistant rows; 8: the four values of `account`, two jobs that settle, schedules and sleeping databases, the reads the door does not let out; 12: only where the new reading of the cap rule comes from; LinkedIn's stricter door |
+| contract | section 3: `advertising/platforms/**` is TADL2's; 4: undo block, count baseline; 5: 13 databases, the export's two files, six exported columns without a writer, assistant rows; 8: the four values of `account`, two jobs that settle, schedules and sleeping databases, reads without the features; 12: only where the new reading of the cap rule comes from; LinkedIn's stricter door |
 | `tads-checks.mjs` | `ALLOWED`: the two export files added, `advertising/platforms/**` taken out |
 | 04b | what the customer gets of the new table and three columns (rate, fee and two marks left out); counts and lists of tests after the merge |
 | 05d | where the test of the lock order is, and that its last group fails beside another run; `claim_check` is raised from the claim's catch |
 | 12b | the three open points of the money's view: the month's tax, a renewal above `maxTotalMinor`, the reason of a null tax. A total not known or higher than agreed: nothing charged, nothing started, and the answer says so |
 | 14, 16, 19d, 20b, 24a | the job's `account` is written now: `records` (20b: this line alone) |
-| 17, 19c | the door lets no read out without the features yet |
+| 07e | new: the door lets the read-back of a pause out (below) |
+| 10b, 17, 19c | the read-back names its change (`readBackOf`) |
+| 22b, 24b | the last days' figures without the keys are an open point |
 | 19c, 22b | `advertising.pause` and `advertising.read-figures` have `settles`; a case each for a closed workspace |
 | 23 | `wakes` on a schedule: the every-minute schedules keep only the database of live advertising awake |
 | 24a | `wakes` on the sweep; the rule for a deletion that waits for advertising |
@@ -743,13 +745,17 @@ Paths without a folder are below `packages/server/src/advertising/`. `index.ts` 
 | 26b | `utcText` and `afterSql` are in this checkout |
 | 27 | `advertising.month` waits; its name in the exact list |
 | 28, 31, 33 | the closed workspace in K1; `account` strict; what the documents say about closing and sleep |
-| 02b, 07c, 08a, 08b, 08c, 09a, 09b, 09c, 10b, 10c, 11b, 11c, 13, 13b, 13c, 14b, 15b, 15c, 15d, 16b, 17b, 18a to 18c, 20a, 21, 22c, 22d, 23b, 26a, 29a to 30, 32 | brief unchanged; the contract holds |
+| 02b, 07c, 08a, 08b, 08c, 09a, 09b, 09c, 10c, 11b, 11c, 13, 13b, 13c, 14b, 15b, 15c, 15d, 16b, 17b, 18a to 18c, 20a, 21, 22c, 22d, 23b, 26a, 29a to 30, 32 | brief unchanged; the contract holds |
 
-**Order.** 10d, 04b, 05d, 15b, 02b, 13, 12b, 07c, 08a, 08c, 08b, 09a, 09c, then **09b, 10b, 10c, 11b, 11c, 14, 14b, 15d, 18a**, and only now 13b, the first that waits for the cap rule. The nine in bold depend on none of 13b, 13c, 15c (dependencies and briefs read), so 22 steps can be built before the rule is needed. Everything after 13b hangs on it
+**Order.** 10d, **07e**, 04b, 05d, 15b, 02b, 13, 12b, 07c, 08a, 08c, 08b, 09a, 09c, then **09b, 10b, 10c, 11b, 11c, 14, 14b, 15d, 18a**, and only now 13b, the first that waits for the cap rule. The nine after 09c depend on none of 13b, 13c, 15c (dependencies and briefs read), so 23 steps can be built before the rule is needed. Everything after 13b hangs on it
 through 15c; its order is as before, 18a left out. First stand the steps other tracks wait for: 10d (TADI), 04b, 05d, 15b, 13 (TADM, TADP, TADX), 12b (TADY). `autobuild/LANE_2.md` holds as it is for 07c to 09c.
+
+**A step more, the same day (78 steps): TADSS07e**, right after 10d; 10b, 19c and 24b depend on it. TADH is closed, so the chain session gave this track the change of the door: the read-back of a pause under way leaves without the feature keys, nothing else does. The door knows the lowering from the workspace's own journal (`ads_changes`: `sending` or `unknown`, `open_step` set, this
+account, this campaign), not from the caller; it was weighed against a note in the process's memory (gone after a restart, unknown to the next worker) and against the pacing windows (30 seconds, Meta alone). Changed with it: contract sections 3 and 8, briefs 10b, 17, 19c, 22b, 24b, `ALLOWED` and `ONLY`, a row in `SPEC.md`, a line in docs/DECISIONS.md. `ALLOWED` also has the
+assistant's rule rows for 25c now. It merges with TADR's edit: that one is in `fake.ts` and `page.ts`.
 
 **For the orchestrator, before it issues a step:**
 
-- 19c, at the latest 24b: ask the owner of `advertising/transport/**` for the reads the door lets out without the features (decided 23 December, not built). Without it 24b cannot pass.
-- 25c: add `packages/server/src/assistant/rules/` to `ALLOWED` in `tads-checks.mjs`; the order for this replan named two files only, so it was left out.
+- **22b (and with it 24b): the last days' figures of a workspace that lost the keys.** The leave of 07e does not hold them, the line of 23 December 2026 in docs/DECISIONS.md did. 22b, "without `advertising.core`: only unsettled days of managed accounts are asked for", and 24b, "the feature gone for good ... every spent day is booked ... without anybody's help", cannot pass without them. Either the
+  door gets a second purpose of its own (figures of a managed account, for days not settled yet, checked by the door against our own rows), or staff give the keys back by an override and the two items are ruled anew. No item was changed here.
 - 13b, 15c, 20b: not before the report of TADF2 (branch `claude/final-build-tadf2-a`) is taken into contract section 12 by a reviewed replan.

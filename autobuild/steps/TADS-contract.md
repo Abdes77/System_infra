@@ -67,7 +67,7 @@ done. The gate still runs `needs`. What `main` has under another name than the s
 from the specs", TADSS01) and in autobuild/PLAN_REVIEW.md, "Replan of 25 December 2026"; the merged code wins over a brief.
 `main` 4117a9995 was merged on 29 December 2026 (autobuild/reports/TADS-merge-main-2.md and its review).
 Not in `main`: `advertising/funds/` (TADY), TADM, TADI, TADR, TINT, every binding (of TADL2's the pure rules alone are there, `platforms/linkedin/`).
-- Never edited by any step: `packages/ads*/**` (except the files TADSS02c and TADSS02d name; `tads-checks.mjs only <step>` holds each to its own), `advertising/transport/**` (except `wire-types.ts` in TADSS07b),
+- Never edited by any step: `packages/ads*/**` (except the files TADSS02c and TADSS02d name; `tads-checks.mjs only <step>` holds each to its own), `advertising/transport/**` (except `wire-types.ts` in TADSS07b, and the files TADSS07e names),
   `advertising/funds/**`, `packages/server/src/advertising/platforms/**` and `packages/server/test/advertising/platforms/**` (TADL2's, in `main`), `connectors/registry.ts`, `connectors/call.ts`, `inbox/**`, `routes/inbox-*.ts`,
   `templates/crm/**`, `tools/checks/**`, `docs/design/**`, `docs/plan/**`, `autobuild/specs/**`, an applied migration of
   another track. A need there: `STATUS: BLOCKED` with the exact need.
@@ -218,10 +218,12 @@ Written for TADY, TADA and TADO too.
 | --- | --- | --- |
 | our jobs (`runJob`, and the schedules before it) | the job's feature in `tenant_runtime`: plan and override, for a job that `records` **not** the billing stage, a trial's offer or `readonly_features` | a plan or override without the key. For a job that `waits` the stage and a trial's offer count too (`packages/jobs/src/account.ts`). A closed tenant runs only jobs that `settles`, until its deletion begins to remove rows |
 | our procedures | stage first (`lockExempt` passes), then the feature, reduced by a trial's offer and in stage `restricted` by `readonly_features`, but never by a key that a `lockExempt` procedure names | all of these; a tenant that is closed, or whose trial has run out, answers `NOT_FOUND` |
-| the door (TADH, TADHS16e) | the keys of platform, account kind and connector | the same; without them only **pauses and removals** leave (no lower budget, cap or end day), and by its own list **reads of an account the row already holds**: one object, its list, its figures |
+| the door (TADH, TADHS16e) | the keys of platform, account kind and connector | the same; without them only **pauses and removals** leave (no lower budget, cap or end day), and, with TADSS07e, **the read-back of a pause under way**, of that one campaign |
 
-**The door in `main` 4117a9995 lets no read out without the features** (read on 29 December 2026: `closedFor` in `transport/connected.ts` skips them for `onlyReduces` alone; `send-wire.test.ts`, "a read and a start stay in"). The list of reads was decided on 23 December (docs/DECISIONS.md, "reads for a workspace that lost the feature") and is not built.
-`transport/**` is not ours. The orchestrator asks for it before TADSS19c is issued; until it is there TADSS17, 19c and 22b take the way their briefs have for a door that refuses, and say so under `Open points:`; TADSS24b needs it and is not issued without it. An unpaid, locked or closed workspace keeps its plan's features, so its reads leave.
+**Reads without the features.** The door in `main` 4117a9995 lets none out (`closedFor` in `transport/connected.ts` skips the features for `onlyReduces` alone). **TADSS07e opens it for one read**: that of the campaign a pause or removal of our journal is under way for. The caller names the change (`readBackOf`), the door looks it up in `ads_changes` itself: this workspace, this account,
+this campaign, state `sending` or `unknown`, `open_step` set. So a read-back is sent **before** the step is recorded; a stopped or unavailable platform stays closed, and a token that has run out is not renewed: then `feature_off`, and the steps keep their way for a door that refuses. An unpaid, locked or closed workspace keeps its plan's features, so all its reads leave.
+**Open: the last days' figures.** On 23 December the chain session let out one object, its list and its figures (docs/DECISIONS.md, "reads for a workspace that lost the feature"); on 29 December the leave of TADSS07e was held to the read-back. So a workspace that **lost the keys** cannot have its last days read, settled and booked until somebody gives them back. TADSS22b and 24b
+have a "Done when" item each that needs those figures. The items stand; the chain session decides before TADSS22b is issued (autobuild/PLAN_REVIEW.md, "Replan of 29 December 2026").
 
 There is no stage "closing": the stages are `ok`, `past_due`, `restricted`, `shut`.
 
@@ -247,7 +249,7 @@ There is no stage "closing": the stages are `ok`, `past_due`, `restricted`, `shu
 - **What happens to running ads** (the written rule, Q41.1143): `past_due`: they go on; `restricted`, `shut`: the next watch stops them; closed: `tenants.close` refuses
   while one may run and makes the stop itself; module gone: as above. **There is no state "suspended"**: `platform.tenants.status` is `active` or `closed` (migration 0002); the word
   stands in one comment (3610) and means the billing stage.
-- **What was open ends by itself:** pauses are read back, the last days are read, settled and booked, then `advertisingSettled` is true.
+- **What was open ends by itself:** pauses are read back, the last days are read, settled and booked, then `advertisingSettled` is true. (Without the keys the last days need the open point above.)
 - **For TADY:** so a refund or a deletion waits for the last days as after any stop, no longer. Only when the door refuses a read does it
   wait until staff give the key back; an alarm says so. **A trial that ends unpaid is closed by `billing_advance` in the database, past
   `tenants.close`, and there only jobs that settle run (below):** the watch stops advertising when `close_at` of `billing_state` is less than 48

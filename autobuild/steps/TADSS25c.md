@@ -91,7 +91,7 @@ right it needs, and nothing by an API key.
 
 - **One rule row for each procedure that is mounted** (check `assistant-actions`; `docs/HOWTO.md`, "Tell the assistant about a new procedure"). Reads are `read`. Whatever charges, starts, raises, connects, disconnects or accepts terms is `always` or `never`, never less: `start` and `budget.set` spend. When in doubt `never`, with `why`. No row of class `write`: that list is closed.
   Nothing here reads record events, so nothing registers a reaction.
-- The orchestrator adds `packages/server/src/assistant/rules/` to the files of the track (`tads-checks.mjs`) before this step is issued.
+- `packages/server/src/assistant/rules/` is among the files of the track (`tads-checks.mjs`); `assistant/index.ts` is not and needs no edit.
 
 ## Done when
 

@@ -77,6 +77,9 @@ The spending of every account is read when it is due, by whichever way its platf
 - **A completed reading may set a cap free**, that of **any** account of the tenant: in its transaction `nextCaps(capFacts)` is asked for the tenant; when it would write or end something, `end_days` is made due now. No amount is kept from it.
 - `defineJob` names `account: 'settles'` for `advertising.read-figures` (contract section 8; the check `job-account` refuses a job without it). Its line with the reason goes into `SETTLES` of `packages/server/test/jobs/accounts.test.ts`; why: contract section 8. In a closed workspace it reads and books the last days of managed accounts and nothing else, as without the feature.
 
+**Open, decided by the chain session before this step is issued** (replan of 29 December 2026, contract section 8): the door lets no figures out without the keys; TADSS07e opens it for the read-back of a pause alone. Until that is decided "only unsettled days of managed accounts" cannot be read for a workspace that lost the keys, and the item below for it cannot pass. It is not to be proven past
+the real door, and not to be weakened.
+
 ## Done when
 
 - a counter with another `counterId`, and a lower one with the same: what was spent stays spent, no figure of the account changes; figures 60 minutes behind the counter; a counter that begins anew at midnight on the 1st: read within minutes

@@ -103,6 +103,7 @@ remote branches.
 | --- | --- | --- |
 | `.dependency-cruiser.cjs`, `packages/server/package.json` | `T('ads')` (and `T('ads-text')` when it is in `main`) for `packages/server` | TADW, TADP: one line each |
 | `packages/server/src/advertising/transport/wire-types.ts` | One line: it re-exports `../wire.ts` (design 14.3) | TADH, merged |
+| `packages/server/src/advertising/transport/{index,connected}.ts`, a new `read-back.ts`, and their tests | TADSS07e alone (leave of the chain session, 29 December 2026): without the feature keys the door also lets the read-back of a pause under way out, for that one campaign, and nothing else | TADH, closed; TADR edits `{fake,page}.ts` |
 | `packages/server/src/jobs/index.ts` | One line for `advertising/jobs.ts`; later tracks add inside that file | TADY has its own line; TINT works there |
 | `packages/server/src/procedures/index.ts`, `packages/api-contract/src/contract/index.ts` | One entry `advertising` each | every chain: added lines |
 | `packages/server/src/index.ts` | Exports for the staff side | every chain: added lines |

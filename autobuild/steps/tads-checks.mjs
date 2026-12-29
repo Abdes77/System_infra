@@ -86,6 +86,10 @@ const ALLOWED = [
   /^packages\/server\/src\/advertising\/transport\/wire-types\.ts$/,
   /^packages\/server\/test\/advertising\/(?!transport\/|funds\/|platforms\/)/,
   /^packages\/server\/test\/advertising\/transport\/wire-types\.test\.ts$/,
+  // TADSS07e alone, held to its files by `only`: the read-back of a pause (docs/DECISIONS.md, replan of 29 December 2026).
+  /^packages\/server\/(src\/advertising\/transport\/(index|connected|read-back)|test\/advertising\/transport\/(send-wire|managed|read-back)\.test)\.ts$/,
+  // The assistant's rule rows for the procedures TADSS25c mounts (check `assistant-actions`).
+  /^packages\/server\/src\/assistant\/rules\//,
   /^packages\/server\/src\/procedures\/(advertising\/|index\.ts$)/,
   /^packages\/server\/src\/(index|testing)\.ts$/, /^packages\/server\/src\/jobs\/index\.ts$/,
   /^packages\/server\/src\/connectors\/uses\.ts$/,
@@ -111,8 +115,9 @@ const ALLOWED = [
   /^autobuild\/(plan\.json|state\.json|kpi\.json|SPEC\.md|PLAN_REVIEW\.md|LANE_2\.md|FABLE_OWED\.md|FINDINGS\.md|UI_DEFERRED\.md|steps\/|reports\/|failed\/|handoff\/TADS\/HANDOVER\.md$)/,
 ];
 
-/** Steps that can land on `main` alone (contract section 16): what each may change, reports and FINDINGS.md aside. */
+/** Steps held to their own files (all but 07e can land on `main` alone, contract section 16), reports and FINDINGS.md aside. */
 const ONLY = {
+  TADSS07e: /^(packages\/server\/(src\/advertising\/transport\/(index|connected|read-back)|test\/advertising\/transport\/(send-wire|managed|read-back)\.test)\.ts|docs\/(ARCHITECTURE|DECISIONS)\.md|tools\/test\/count-baseline\.json)$/,
   TADSS02c: /^packages\/ads\/(src\/(capabilities|plan-rules)|test\/(capabilities|plan-rules)\.test)\.ts$/,
   TADSS02d: /^packages\/ads\/(src\/(guard|index)|test\/(spend-effect|exports|hostile)\.test)\.ts$/,
   TADSS25a: /^(packages\/api-contract\/(src\/(schemas\/(advertising|index)|contract\/advertising\/core|index)|test\/advertising-schemas\.test)|packages\/api-contract-admin\/(src\/(advertising\/(schemas|tenant|plans|changes)|index)|test\/advertising-schemas\.test))\.ts$/,
@@ -122,11 +127,11 @@ const commands = {
   /** The step changed nothing but its own files: its commits and what is not committed yet. */
   only(step) {
     const mine = ONLY[step];
-    if (!mine) { bad.push(`${step} is no step that lands alone`); return; }
+    if (!mine) { bad.push(`${step} is no step held to its own files`); return; }
     const files = new Set(lines(git('log', '--first-parent', '--no-merges', '--format=', '--name-only', `--grep=^${step}\\b`, `${base()}..HEAD`)));
     for (const l of lines(git('status', '--porcelain', '--untracked-files=all', '--no-renames'))) files.add(l.slice(3));
     const code = [...files].filter((f) => !f.startsWith('autobuild/')).sort();
-    for (const f of code) need(mine.test(f), `${step} lands alone and may not change ${f}`);
+    for (const f of code) need(mine.test(f), `${step} may not change ${f}`);
     if (bad.length === 0) console.log(`only ${step}: ${code.length} files, all its own`);
   },
 

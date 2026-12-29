@@ -13,7 +13,7 @@ stage and in every plan.
 
 - autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
 - packages/db/migrations/platform/{0641_billing_state,0644_billing_notices}.sql;
-  packages/server/src/middleware/{allowance,stage}.ts; `transport/reduces.ts` (TADHS16e) when it is in `main`
+  packages/server/src/middleware/{allowance,stage}.ts; `transport/{reduces,read-back}.ts` (TADHS16e, TADSS07e)
 - packages/server-admin/src/procedures/{tenants,delete}.ts (`tenants.close`, `tenants.delete`); lifecycle/delete.ts: its head comment, `endWritesUnless`, the phases `check`, `retain` and `objects`; lifecycle/open-refunds.ts (**the pattern**), lifecycle/auto.ts
 - packages/db/src/purge.ts (`closeTenantUnless`); packages/jobs/src/account.ts (the comment on `settles`)
 - packages/server/src/advertising/watch/job.ts, core/state.ts, changes/stop.ts; packages/jobs/src/run.ts (what is skipped)
@@ -53,7 +53,7 @@ stage and in every plan.
   less than 48 hours ahead, reason `unpaid`.
 - `stopped` and `unpaid` come from `billing_state`; a stage is `ok`, `past_due`, `restricted` or `shut`. In `past_due` advertising
   goes on.
-- **What is open ends by itself without the feature** (TADHS16e lets those reads out): the pauses are read back (TADSS17), the last
+- **What is open ends by itself without the feature**: the pauses are read back (TADSS07e, 17), the last
   days are read, settled and booked (TADSS22b, 22c), and then `advertisingSettled` is true and nothing is read any more. Only when
   the door refuses a read: it stays unsettled, which is said and not guessed, with one alarm to staff; giving the key back by an
   override is then the way, and starts nothing.
@@ -83,7 +83,7 @@ stage and in every plan.
   unpaid without asking us, and a schedule with `due` never names a closed workspace. Without this a pause that failed at that moment would be tried by nobody, and the last days would keep refund and deletion waiting for ever. Spending must be able to stop after a workspace is unpaid or closed (Q41.1143). Both only pause or record; nothing else of ours runs there.
 - A change still in doubt when the workspace is closed is not sent again. The daily run raises `change_stuck` for it, and it counts as not settled: staff open the workspace again or decide it.
 - `jobs-account.test.ts` is strict from the start: `account` and the check `job-account` are in `main`.
-- **Not issued while the door in `main` lets no read out without the features** (contract section 8): "the feature gone for good" below cannot pass before.
+- **Depends on TADSS07e**: the pause of a workspace without the keys is read back through the real door. Its last days' figures are the open point of contract section 8, decided before TADSS22b is issued; "the feature gone for good" below needs that decision, and stands.
 
 ## Done when
 

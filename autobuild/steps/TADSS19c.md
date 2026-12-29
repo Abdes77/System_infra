@@ -48,7 +48,7 @@ and a pause that fails is tried until it works.
 - A stop cancels no cap that is under way (`isCapUnderWay`, TADSS15a): it is read back and ended, and sends nothing new.
 - **Registered with the feature `core`** (contract section 8): `runJob` skips a job whose feature is not in the plan. The first act
   is not a check of a feature. **A stop only pauses or removes, never lowers.**
-- Without the feature a pause leaves and is read back like any other (TADHS16e; the reads are not in the door of `main` on 29 December 2026: contract section 8). Only when the door refuses that read
+- Without the feature a pause leaves and is read back like any other (TADSS07e: the read names the change, `readBackOf`, and is sent while its `open_step` stands, before the step is recorded; contract section 8). Only when the door refuses that read, as with a token that has run out
   (`feature_off`): the platform's good answer counts, `noted.unread` true, and the alarm `pause_failed` tells staff to look once; a
   lost answer is sent again as always; where a good answer proves nothing (TikTok), it is sent once more after an hour and then
   counted so.
