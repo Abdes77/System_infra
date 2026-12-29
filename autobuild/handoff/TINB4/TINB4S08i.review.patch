@@ -527,7 +527,7 @@ index 07654591b..6915ba0f8 100644
        [tx.tenantId, slice, direction, after, SWEEP_BATCH + 1, typeId],
      ),
 diff --git a/packages/server/test/inbox/ai/lost-turn.test.ts b/packages/server/test/inbox/ai/lost-turn.test.ts
-index 12b9e170f..b63ee6011 100644
+index 12b9e170f..bea4c2f3d 100644
 --- a/packages/server/test/inbox/ai/lost-turn.test.ts
 +++ b/packages/server/test/inbox/ai/lost-turn.test.ts
 @@ -15,14 +15,16 @@ import { afterAll, beforeAll, expect, it, vi } from 'vitest';
@@ -562,7 +562,7 @@ index 12b9e170f..b63ee6011 100644
  } from '../support.ts';
  import { callTools, type GenerateResult, say } from './conversations.ts';
  import { TEST_BUSINESS } from './fixtures.ts';
-+import { newCustomer, toldMeeting } from './told-meeting.ts';
++import { newCustomer, offered, toldMeeting } from './told-meeting.ts';
 +
 +vi.mock('../../../src/binding/by-keys.ts', async (original) =>
 +  (await import('../published-once.ts')).publishedOnce(await original()),
@@ -570,7 +570,37 @@ index 12b9e170f..b63ee6011 100644
  
  // The real code; the next cancel of a booking in `cancels`, and the next notification about a
  // conversation in `notices`, loses the connection first.
-@@ -177,11 +184,14 @@ async function writes(from: string, text = 'Can someone come?', email?: string):
+@@ -80,7 +87,9 @@ vi.mock('../../../src/notifications/notify.ts', async (original) => {
+ });
+ 
+ type CallOptions = MockLanguageModelV4['doGenerateCalls'][number];
+-type Step = GenerateResult | ((call: CallOptions) => GenerateResult | Promise<GenerateResult>);
++type Step =
++  | GenerateResult
++  | ((call: CallOptions, conversationId: string) => GenerateResult | Promise<GenerateResult>);
+ 
+ const CALENDAR = 'owner@acme-calendar.test';
+ const actor = { userId: null, staffId: null, requestId: 'lost-turn-test' };
+@@ -93,6 +102,8 @@ let fake: CalendarFake;
+ let free: ScheduleSlot[];
+ /** The steps of the turns under way, by the customer's mark; the last one is asked. */
+ const scripts = new Map<string, Step[][]>();
++/** The conversation of each mark. */
++const conversations = new Map<string, string>();
+ 
+ beforeAll(async () => {
+   fake = await startCalendarFake();
+@@ -151,7 +162,8 @@ beforeAll(async () => {
+         ?.at(-1)
+         ?.shift();
+       if (step === undefined) throw new Error('no step left');
+-      return typeof step === 'function' ? step(options) : step;
++      if (typeof step !== 'function') return step;
++      return step(options, conversations.get(mark ?? '') ?? '');
+     },
+   });
+ }, 60_000);
+@@ -177,11 +189,15 @@ async function writes(from: string, text = 'Can someone come?', email?: string):
      channel,
      testMessage({ from, text: written, ...(email ? { email } : {}) }),
    );
@@ -581,12 +611,44 @@ index 12b9e170f..b63ee6011 100644
  async function customer(email?: string): Promise<Customer> {
    const from = `v-${newId()}`;
 +  if (email === undefined) {
-+    return { from, ...(await newCustomer(t, channel, from, `Can someone come? (${from})`)) };
++    const text = `Can someone come? (${from})`;
++    return { from, ...(await newCustomer(t, channel, from, text, ws.members.admin.userId)) };
 +  }
    const conversationId = await writes(from, undefined, email);
    const [row] = await rows<{ id: string }>(
      t,
-@@ -300,24 +310,30 @@ function booking(when: { label: string }, last: Step = DONE): Step[] {
+@@ -201,6 +217,7 @@ async function reply(
+ ) {
+   const left = [...steps];
+   scripts.set(c.from, [...(scripts.get(c.from) ?? []), left]);
++  conversations.set(c.from, c.conversationId);
+   const id = newId();
+   const context: JobContext = {
+     job: INBOX_REPLY_JOB,
+@@ -284,46 +301,61 @@ const SILENT = say('<no_reply/>');
+ 
+ const DAY = new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' });
+ const TIME = new Intl.DateTimeFormat('en-US', { timeStyle: 'short', timeZone: 'UTC' });
+-/** Offers a time and books it; `when.label` is the time as the tool said it. */
++/** Books a time an earlier turn offered; `when.label` is the time as the tool said it. */
+ function booking(when: { label: string }, last: Step = DONE): Step[] {
+   const slot = free.shift();
+   if (!slot) throw new Error('no free time left');
+-  const at = new Date(slot.startsAt);
+   return [
+-    offer(`${DAY.format(at)} from ${TIME.format(at)}`),
+-    callTools({ name: 'book_meeting', input: { slot_id: slot.id } }),
+-    async (options) => {
++    async (_options, conversationId) => {
++      await offered(t, conversationId, slot.id);
++      return callTools({ name: 'book_meeting', input: { slot_id: slot.id } });
++    },
++    async (options, conversationId) => {
+       const said = resultsOf(options, 'book_meeting').at(-1) ?? '';
+       when.label = /^Booked: (.*)\.$/m.exec(said)?.[1] ?? '';
+       expect(when.label, said).not.toBe('');
+-      return typeof last === 'function' ? last(options) : last;
++      return typeof last === 'function' ? last(options, conversationId) : last;
      },
    ];
  }
@@ -624,7 +686,30 @@ index 12b9e170f..b63ee6011 100644
      .filter((h) => h.caller_key === c.leadId)
      .map((h) => h.booking_id)
      .sort();
-@@ -365,7 +381,7 @@ const sync = (topic: string) =>
+   const records = await store.getMany(typeId, ids);
+   return ids.map((id) => records.find((r) => r.id === id)?.values[fields.status]);
+ }
++/** A member's own access, made once: no case changes what one may see. */
++const readers = new Map<string, ReturnType<typeof recipientAccess>>();
++const readerOf = (userId: string) => {
++  const access =
++    readers.get(userId) ?? recipientAccess(ws.db, t.tenantId, userId, 'lost-turn-test');
++  readers.set(userId, access);
++  return access;
++};
+ /** What `as` reads of the AI's notices about the conversation, through their own store. */
+ async function told(c: Customer, { userId }: Member = ws.members.admin): Promise<string[]> {
+   const found = await rows<RenderRow>(
+@@ -336,7 +368,7 @@ async function told(c: Customer, { userId }: Member = ws.members.admin): Promise
+     [c.conversationId, userId],
+   );
+   if (found.length === 0) return [];
+-  const reader = await recipientAccess(ws.db, t.tenantId, userId, 'lost-turn-test');
++  const reader = await readerOf(userId);
+   if (!reader) throw new Error('no member of the workspace');
+   return (await renderMany(found, reader.store, 'en', t.tenantId)).map((n) => n.body ?? '');
+ }
+@@ -365,7 +397,7 @@ const sync = (topic: string) =>
    });
  /** The calendar's events of the customer's bookings. */
  async function events(c: Customer) {
@@ -633,7 +718,7 @@ index 12b9e170f..b63ee6011 100644
    return (fake.google.calendars.get(CALENDAR)?.events ?? []).filter(
      (e) =>
        e.status !== 'cancelled' &&
-@@ -744,6 +760,66 @@ it.concurrent('the meeting of a turn under way in another conversation is left t
+@@ -744,6 +776,66 @@ it.concurrent('the meeting of a turn under way in another conversation is left t
    expect(await bookings(c)).toEqual(['confirmed']);
  });
  
@@ -700,7 +785,7 @@ index 12b9e170f..b63ee6011 100644
  it.concurrent('a turn that outlived its lease does not tell of the meeting the next turn has just taken back', async () => {
    const c = await customer();
    let second: Promise<unknown> = Promise.resolve();
-@@ -776,6 +852,25 @@ it.concurrent('a turn that outlived its lease does not tell of the meeting the n
+@@ -776,6 +868,25 @@ it.concurrent('a turn that outlived its lease does not tell of the meeting the n
    expect(await bookings(c)).toEqual(['cancelled']);
  });
  
@@ -726,7 +811,7 @@ index 12b9e170f..b63ee6011 100644
  it.concurrent('a turn that outlived its lease leaves alone what the turn under way has booked', async () => {
    const c = await customer();
    let third: Promise<unknown> = Promise.resolve();
-@@ -868,3 +963,118 @@ it('the AI cannot answer and the notice that names the meeting is held back: the
+@@ -868,3 +979,118 @@ it('the AI cannot answer and the notice that names the meeting is held back: the
    expect(await told(c)).toEqual([]);
    expect(await bookings(c)).toEqual(['cancelled']);
  });
@@ -981,10 +1066,10 @@ index c467f90ff..0deef7b8b 100644
  it('a flood of strangers holds back their own notices, and no notice of a customer', async () => {
 diff --git a/packages/server/test/inbox/ai/told-meeting.ts b/packages/server/test/inbox/ai/told-meeting.ts
 new file mode 100644
-index 000000000..2dbfbbb8d
+index 000000000..b73979a15
 --- /dev/null
 +++ b/packages/server/test/inbox/ai/told-meeting.ts
-@@ -0,0 +1,160 @@
+@@ -0,0 +1,168 @@
 +// A customer's meeting as an earlier turn of the AI leaves it, for tests of what comes after it: booked
 +// by the schedule's own module for the lead of the conversation, and told in a message that arrived. The
 +// turn itself (its model, its tools, the send job) is not run again for each of them; the tests of a
@@ -998,6 +1083,12 @@ index 000000000..2dbfbbb8d
 +import { keepOffers } from '../../../src/schedule/offers.ts';
 +import { type InboxTenant, inChange } from '../support.ts';
 +
++const actor = { userId: null, staffId: null, requestId: 'told-meeting' };
++
++/** The time `slotId` was offered in the conversation, as `offer_times` of an earlier turn leaves it. */
++export const offered = (t: InboxTenant, conversationId: string, slotId: string) =>
++  keepOffers(t.db, actor, { kind: 'inbox_lead', key: conversationId }, [slotId], new Date());
++
 +/** Books `slotId` for the lead of the conversation; the time as a customer is told it. */
 +export async function toldMeeting(
 +  t: InboxTenant,
@@ -1006,7 +1097,6 @@ index 000000000..2dbfbbb8d
 +): Promise<string> {
 +  const { db } = t;
 +  const now = new Date();
-+  const actor = { userId: null, staffId: null, requestId: 'told-meeting' };
 +  const [lead] = await db.read((tx) =>
 +    tx.query<{ id: string }>(
 +      `select i.lead_id::text as id from tenant.inbox_threads th
@@ -1015,7 +1105,7 @@ index 000000000..2dbfbbb8d
 +      [tx.tenantId, conversationId],
 +    ),
 +  );
-+  await keepOffers(db, actor, { kind: 'inbox_lead', key: conversationId }, [slotId], now);
++  await offered(t, conversationId, slotId);
 +  const booked = await bookOffered(
 +    {
 +      kind: 'inbox_lead',
@@ -1069,13 +1159,15 @@ index 000000000..2dbfbbb8d
 +
 +/**
 + * Somebody whose first message waits, as the ingest leaves them: lead, conversation and message by the
-+ * record store, and the rows beside them. The ingest itself has tests of its own.
++ * record store, and the rows beside them. The ingest itself has tests of its own. With an `assignee` that
++ * member alone is told of the conversation: whom else a notice goes to is asked of every member anew.
 + */
 +export async function newCustomer(
 +  t: InboxTenant,
 +  channel: StageChannel,
 +  from: string,
 +  text: string,
++  assignee?: string,
 +): Promise<{ conversationId: string; leadId: string }> {
 +  const { store, bindings: b } = await inboxRecords(t.tenantId, { schemaOf: async () => t.schema });
 +  const at = new Date().toISOString();
@@ -1098,6 +1190,7 @@ index 000000000..2dbfbbb8d
 +    channel: channel.kind,
 +    customer_name: 'Pat',
 +    status: 'open',
++    ...(assignee ? { assignee } : {}),
 +    lead: leadId,
 +  });
 +  const messageId = await create('inbox_message', {
@@ -1266,7 +1359,7 @@ index 9d2b5cd5c..933a0d586 100644
  export interface InboxTenant {
    tenantId: string;
 diff --git a/packages/server/test/inbox/unsent-meeting.test.ts b/packages/server/test/inbox/unsent-meeting.test.ts
-index 8896fb63f..651e230fc 100644
+index 8896fb63f..68b31ec13 100644
 --- a/packages/server/test/inbox/unsent-meeting.test.ts
 +++ b/packages/server/test/inbox/unsent-meeting.test.ts
 @@ -17,6 +17,8 @@ import { publishedSchema } from '../../src/binding/by-keys.ts';
@@ -1286,11 +1379,11 @@ index 8896fb63f..651e230fc 100644
 +import { asMigrator, type HoldRowOfTest, setRules, testRules } from '../schedule/support.ts';
  import { callTools, type GenerateResult, say } from './ai/conversations.ts';
  import { TEST_BUSINESS } from './ai/fixtures.ts';
-+import { newCustomer, toldMeeting } from './ai/told-meeting.ts';
++import { newCustomer, offered, toldMeeting } from './ai/told-meeting.ts';
  import {
    addChannel,
    grantFeatures,
-@@ -46,6 +49,10 @@ import {
+@@ -46,8 +49,14 @@ import {
    testMessage,
  } from './support.ts';
  
@@ -1299,9 +1392,38 @@ index 8896fb63f..651e230fc 100644
 +);
 +
  type CallOptions = MockLanguageModelV4['doGenerateCalls'][number];
- type Step = GenerateResult | ((call: CallOptions) => GenerateResult | Promise<GenerateResult>);
+-type Step = GenerateResult | ((call: CallOptions) => GenerateResult | Promise<GenerateResult>);
++type Step =
++  | GenerateResult
++  | ((call: CallOptions, conversationId: string) => GenerateResult | Promise<GenerateResult>);
  
-@@ -129,7 +136,7 @@ async function writes(c: Pick<Customer, 'from' | 'channel'>, text: string): Prom
+ const FEATURES = ['schedule.core', 'inbox.core', 'inbox.ai.reply', 'notifications.inbox'];
+ const actor = { userId: null, staffId: null, requestId: 'unsent-meeting-test' };
+@@ -59,6 +68,8 @@ let t: InboxTenant;
+ let free: ScheduleSlot[];
+ /** The steps of the turns under way, by the customer's mark. */
+ const scripts = new Map<string, Step[]>();
++/** The conversation of each mark. */
++const conversations = new Map<string, string>();
+ const transport = new MemoryTestTransport();
+ /** The conversations whose next send fails, and whether trying again may help. */
+ const failing = new Map<string, boolean>();
+@@ -102,10 +113,11 @@ beforeAll(async () => {
+   modelHooks.languageModel = new MockLanguageModelV4({
+     doGenerate: async (options) => {
+       const prompt = JSON.stringify(options.prompt);
+-      const mark = [...scripts.keys()].find((from) => prompt.includes(from));
+-      const step = scripts.get(mark ?? '')?.shift();
++      const mark = [...scripts.keys()].find((from) => prompt.includes(from)) ?? '';
++      const step = scripts.get(mark)?.shift();
+       if (step === undefined) throw new Error('no step left');
+-      return typeof step === 'function' ? step(options) : step;
++      if (typeof step !== 'function') return step;
++      return step(options, conversations.get(mark) ?? '');
+     },
+   });
+ }, 60_000);
+@@ -129,16 +141,20 @@ async function writes(c: Pick<Customer, 'from' | 'channel'>, text: string): Prom
    const written = text === 'STOP' ? text : `${text} (${c.from})`;
    const message = testMessage({ from: c.from, text: written });
    const { messageId } = await stageInbound(ws.db, c.channel, message);
@@ -1310,17 +1432,32 @@ index 8896fb63f..651e230fc 100644
    return (await messageRow(t, messageId))?.conversation_id as string;
  }
  async function customer(): Promise<Customer> {
-@@ -138,7 +145,8 @@ async function customer(): Promise<Customer> {
-     'update tenant.inbox_channels set ai_mode = $3 where tenant_id = $1::uuid and id = $2::uuid',
-     [c.channel.id, 'auto'],
+-  const c = { from: `u-${newId()}`, channel: await addChannel(t, 'test') };
++  const id = newId();
+   await write(
+-    'update tenant.inbox_channels set ai_mode = $3 where tenant_id = $1::uuid and id = $2::uuid',
+-    [c.channel.id, 'auto'],
++    `insert into tenant.inbox_channels (tenant_id, id, kind, name, external_id, ai_mode)
++     values ($1::uuid, $2::uuid, 'test', 'test channel', $2::text, 'auto')`,
++    [id],
    );
 -  return { ...c, conversationId: await writes(c, 'Can someone come?') };
++  const c = { from: `u-${newId()}`, channel: { id, kind: 'test' as const } };
 +  const text = `Can someone come? (${c.from})`;
-+  return { ...c, conversationId: (await newCustomer(t, c.channel, c.from, text)).conversationId };
++  const { userId } = ws.members.admin;
++  return { ...c, ...(await newCustomer(t, c.channel, c.from, text, userId)) };
  }
  
  function context(job: string, payload: Json | null, lastAttempt = false): JobContext {
-@@ -174,9 +182,12 @@ async function reply(c: Customer, script: Step[]): Promise<string> {
+@@ -162,6 +178,7 @@ function context(job: string, payload: Json | null, lastAttempt = false): JobCon
+ async function reply(c: Customer, script: Step[]): Promise<string> {
+   const steps = [...script];
+   scripts.set(c.from, steps);
++  conversations.set(c.from, c.conversationId);
+   const { conversationId } = c;
+   await runReply(context(INBOX_REPLY_JOB, { conversationId, messageId: newId(), direction: 'in' }));
+   expect(steps, 'steps not asked for').toEqual([]);
+@@ -174,9 +191,12 @@ async function reply(c: Customer, script: Step[]): Promise<string> {
    return turn?.id as string;
  }
  const send = (messageId: string, lastAttempt = false) =>
@@ -1335,7 +1472,25 @@ index 8896fb63f..651e230fc 100644
  
  const api = async (path: string, input: unknown) => {
    const as = ws.members.admin;
-@@ -212,18 +223,11 @@ const when = (slot: ScheduleSlot) => {
+@@ -198,12 +218,13 @@ const takeSlot = (): ScheduleSlot => {
+   if (!slot) throw new Error('no free time left');
+   return slot;
+ };
+-/** The steps that book the time `slot`. */
++/** The steps that book the time `slot`, which an earlier turn offered. */
+ function booking(slot: ScheduleSlot, last: Step = DONE): Step[] {
+-  const at = new Date(slot.startsAt);
+   return [
+-    offer(`${DAY.format(at)} from ${TIME.format(at)}`),
+-    callTools({ name: 'book_meeting', input: { slot_id: slot.id } }),
++    async (_options, conversationId) => {
++      await offered(t, conversationId, slot.id);
++      return callTools({ name: 'book_meeting', input: { slot_id: slot.id } });
++    },
+     last,
+   ];
+ }
+@@ -212,23 +233,24 @@ const when = (slot: ScheduleSlot) => {
    const at = new Date(slot.startsAt);
    return `${DAY.format(at)} at ${TIME.format(at)}`;
  };
@@ -1356,7 +1511,25 @@ index 8896fb63f..651e230fc 100644
    return { c, slot };
  }
  
-@@ -246,14 +250,30 @@ async function told(c: Customer): Promise<string[]> {
+ // ---------- what is there after it ----------
+ 
++/** A member's own access, made once: no case changes what one may see. */
++const readers = new Map<string, ReturnType<typeof recipientAccess>>();
++const readerOf = (userId: string) => {
++  const access =
++    readers.get(userId) ?? recipientAccess(ws.db, t.tenantId, userId, 'unsent-meeting-test');
++  readers.set(userId, access);
++  return access;
++};
+ /** What the administrator reads of the AI's notices about the conversation, through their own store. */
+ async function told(c: Customer): Promise<string[]> {
+   const { userId } = ws.members.admin;
+@@ -242,18 +264,34 @@ async function told(c: Customer): Promise<string[]> {
+     [c.conversationId, userId],
+   );
+   if (found.length === 0) return [];
+-  const reader = await recipientAccess(ws.db, t.tenantId, userId, 'unsent-meeting-test');
++  const reader = await readerOf(userId);
    if (!reader) throw new Error('the administrator is no member');
    return (await renderMany(found, reader.store, 'en', t.tenantId)).map((n) => n.body ?? '');
  }
@@ -1389,7 +1562,7 @@ index 8896fb63f..651e230fc 100644
      (h) => h.starts_at.toISOString() === new Date(slot.startsAt).toISOString(),
    )?.booking_id as string;
  const HOUR = 3_600_000;
-@@ -371,12 +391,63 @@ it.concurrent('a meeting that a member cancelled since, or that is over, is told
+@@ -371,12 +409,63 @@ it.concurrent('a meeting that a member cancelled since, or that is over, is told
  });
  
  it.concurrent('another message told the customer of the meeting: that one is lost gives no notice', async () => {
@@ -1455,7 +1628,7 @@ index 8896fb63f..651e230fc 100644
  });
  
  // ---------- what no send job sees ----------
-@@ -466,11 +537,36 @@ it.concurrent('a channel that stays paused: after an hour staff are told; resume
+@@ -466,11 +555,36 @@ it.concurrent('a channel that stays paused: after an hour staff are told; resume
    const c = await customer();
    const slot = takeSlot();
    const messageId = await reply(c, booking(slot));
@@ -1494,7 +1667,7 @@ index 8896fb63f..651e230fc 100644
    await write(
      `update tenant.inbox_messages set queued_at = now() - interval '61 minutes'
        where tenant_id = $1::uuid and message_id = $2::uuid`,
-@@ -485,6 +581,29 @@ it.concurrent('a channel that stays paused: after an hour staff are told; resume
+@@ -485,6 +599,29 @@ it.concurrent('a channel that stays paused: after an hour staff are told; resume
    expect(await told(c)).toHaveLength(1);
  });
  
@@ -1524,7 +1697,7 @@ index 8896fb63f..651e230fc 100644
  // ---------- a run that died for good ----------
  
  /** Moves what became of the time's hold into the past, as if the run had been over for so long. */
-@@ -521,6 +640,9 @@ it.concurrent('a run died after the booking and none follows: the sweep takes th
+@@ -521,6 +658,9 @@ it.concurrent('a run died after the booking and none follows: the sweep takes th
    // Another case's sweep may be at it just now.
    await vi.waitFor(async () => expect(await hold(slot)).toEqual(['cancelled']));
    expect(await told(c)).toEqual([]);
@@ -1534,7 +1707,7 @@ index 8896fb63f..651e230fc 100644
    // The conversation is free for the next turn, and there is nothing left to do.
    const thread =
      'select reply_lease_until as until from tenant.inbox_threads where tenant_id = $1::uuid and conversation_id = $2::uuid';
-@@ -528,11 +650,15 @@ it.concurrent('a run died after the booking and none follows: the sweep takes th
+@@ -528,11 +668,15 @@ it.concurrent('a run died after the booking and none follows: the sweep takes th
      expect(await rows(t, thread, [c.conversationId])).toEqual([{ until: null }]),
    );
    await sweep();
@@ -1551,7 +1724,7 @@ index 8896fb63f..651e230fc 100644
    await expect(reply(c, [cancel(), cut])).rejects.toThrow('cut off');
    // As if that attempt had died before it told them.
    await write(
-@@ -549,6 +675,8 @@ it.concurrent('a run died after the cancel and none follows: the sweep tells sta
+@@ -549,13 +693,16 @@ it.concurrent('a run died after the cancel and none follows: the sweep tells sta
    await vi.waitFor(async () => expect(await told(c)).toEqual([isOff(slot)]));
    await sweep();
    expect(await told(c)).toHaveLength(1);
@@ -1559,8 +1732,18 @@ index 8896fb63f..651e230fc 100644
 +  expect(await jobsFor('job.inbox.reply', { conversationId: c.conversationId })).toBe(0);
  });
  
- it('the provider says while the message is being sent that it does not deliver it: staff are told at once', async () => {
-@@ -590,8 +718,11 @@ it('a meeting of a run that died, which a member changed since, stays', async ()
+-it('the provider says while the message is being sent that it does not deliver it: staff are told at once', async () => {
++it.concurrent('the provider says while the message is being sent that it does not deliver it: staff are told at once', async () => {
+   const c = await customer();
+   const slot = takeSlot();
+   const messageId = await reply(c, booking(slot));
+-  sendHooks.afterPart = () =>
++  sendHooks.afterPart = (_part, sending) =>
++    sending === messageId &&
+     write(
+       `update tenant.inbox_message_parts set state = 'failed', error_code = 'undeliverable'
+         where tenant_id = $1::uuid and message_id = $2::uuid`,
+@@ -590,8 +737,11 @@ it('a meeting of a run that died, which a member changed since, stays', async ()
    expect(await hold(slot)).toEqual(['confirmed']);
  });
  
@@ -1572,7 +1755,7 @@ index 8896fb63f..651e230fc 100644
    // One of eight is cancelled by a member, and is looked at each time; of the others a turn told.
    await write(
      `with made as (
-@@ -626,7 +757,13 @@ it('200 conversations of the day with a meeting do not hold up the sweep, nor wh
+@@ -626,7 +776,13 @@ it('200 conversations of the day with a meeting do not hold up the sweep, nor wh
              case when off then 'cancelled' else 'confirmed' end, 'ai', 'inbox_lead', lead::text,
              now() - interval '1 hour', now() - make_interval(mins => case when off then 30 else 60 end)
         from made`,
@@ -1587,7 +1770,7 @@ index 8896fb63f..651e230fc 100644
    );
    const c = await customer();
    const slot = takeSlot();
-@@ -643,7 +780,145 @@ it('200 conversations of the day with a meeting do not hold up the sweep, nor wh
+@@ -643,7 +799,146 @@ it('200 conversations of the day with a meeting do not hold up the sweep, nor wh
    process.stdout.write(`a sweep with 200 conversations of the day: ${Math.round(each)} ms\n`);
    expect(await hold(slot)).toEqual(['cancelled']);
    // Those the customers were told of are left alone.
@@ -1719,12 +1902,13 @@ index 8896fb63f..651e230fc 100644
 +    );
 +  const unsent = async (limit: number) =>
 +    (await unsentMessages(ws.db, { limit })).map((m) => m.conversationId);
-+  await failed('25 hours');
-+  const others = (await unsent(100_000)).length;
 +  await failed('1 minute');
-+  expect((await unsent(100_000)).length - others).toBe(200);
 +  const [messages, conversations] = [await unsent(10), await leftConversations(ws.db, 10)];
 +  expect([messages.length, conversations.length]).toEqual([10, 10]);
++  const all = (await unsent(100_000)).length;
++  await failed('25 hours');
++  expect(all - (await unsent(100_000)).length).toBe(200);
++  await failed('1 minute');
 +  // The draw is another one with each second.
 +  await vi.waitFor(
 +    async () => {
