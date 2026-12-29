@@ -8486,9 +8486,13 @@ Closing merge of `main` f4948a84c (25 December 2026, `autobuild/reports/TWS9merg
 passed**; K2 24,131 of 24,131 in 101 s against 100 s; KWS20 all five counts 0 in two runs (206.7 and
 199.9 s). The other readings above are of the tree before that merge.
 
-**Known gap: a refund asked for before a workspace is closed is never sent today** (finding TWS9-F1 in
-`autobuild/FINDINGS.md`). The jobs of a closed workspace are skipped, and the row goes with the workspace. The rule and
-the follow-up are in `docs/DECISIONS.md`; until then `docs/HUMAN_TODO.md`, 12.TWS9-1, says what not to do.
+**The deletion of a workspace waits for its refunds** (finding TWS9-F1 in `autobuild/FINDINGS.md`, steps TWS9F1S01 and
+TWS9F1S02, 25 December 2026). A closed workspace settles its payments: a refund that was asked for is sent after the
+closing. A deletion waits while one is open, staff are told after 30 days, and staff can cancel one with a reason; Stripe
+is asked first. KWS20 has a second part since 29 December 2026 (`tools/kpi/payments-closings.mjs`): 60 workspaces of their own are
+closed, opened again or deleted between any two steps of a payment, with killed senders and killed deletions, and a sixth
+count, refunds asked for and lost. Proof that it can fail: without step 1 it finds 6 lost refunds in 21 workspaces, without
+step 2 it finds 14 in 28. The readings stand in `docs/KPI_LOG.md`, step TWS9F1.
 
 Closing runs on the final code (25 December 2026, four CPUs, `main` f4948a84c merged in):
 
@@ -8507,9 +8511,8 @@ Merge at the head of the lane (25 December 2026, TWS18's pull request 252 with `
 74 jobs in 251 s of 240 s, and K2 24,205 of 24,205 in 108 s of 100 s, both **missed on time, complete run passed**; KWS20
 all five counts 0. The whole `pnpm verify` and the browser suite of that tree are GitHub's run on the pull request.
 
-After a closed workspace is opened again, a first refund made in Stripe's dashboard, or a dispute, on a payment older
-than three days that came while it was closed stays unknown (`autobuild/reports/TWS9closed.review.md`); the follow-up
-of TWS9-F1 can end this too.
+What came for the payments of a workspace while it was closed used to stay unknown for payments older than three
+days (`autobuild/reports/TWS9closed.review.md`); step 1 of TWS9-F1 ended this.
 
 Not built: screens (`autobuild/UI_DEFERRED.md`, "Track TWS9"), a procedure that lists payments, a procedure that
 accepts a sum that differs (TWS10 offers it).

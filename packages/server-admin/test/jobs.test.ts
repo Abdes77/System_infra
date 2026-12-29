@@ -912,3 +912,15 @@ describe.skipIf(!split)('several tenant databases (pnpm test:split)', () => {
     );
   });
 });
+
+it('a staff job cannot settle for a closed workspace (step TWS9F1S01)', () => {
+  expect(() =>
+    defineJob({
+      name: 'staff.jobstest.settles',
+      queue: 'staff',
+      feature: 'core',
+      account: 'settles',
+      handler: async () => {},
+    }),
+  ).toThrow(/a staff job does not settle/);
+});
