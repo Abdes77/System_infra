@@ -69,9 +69,18 @@ const LOOK = {
     'DATABASE_SECRET_KEYS: ${{ secrets.DATABASE_SECRET_KEYS }}',
   ],
 };
-// What fetches and runs a package that pnpm-lock.yaml does not hold.
-const FOREIGN =
-  /\b(pnpm\s+(dlx|add|create)|pnpx|npx|npm\s+(exec|x|i|install|create|init)|yarn\s+(dlx|add)|bunx|corepack)\b/;
+// What fetches and runs a package that pnpm-lock.yaml does not hold. Flags may stand between a tool
+// and its command. Of the installations by pnpm only `pnpm install --frozen-lockfile`, with nothing
+// after it, is none of these; a download piped to a shell is one.
+const FLAGS = String.raw`(?:\s+-\S+(?:\s+[^-\s]\S*)?)*\s+`;
+const FOREIGN = new RegExp(
+  [
+    String.raw`\b(pnpm${FLAGS}(dlx|add|create)|pnpx|npx|bunx|corepack)\b`,
+    String.raw`\b(npm${FLAGS}(exec|x|i|install|create|init)|yarn${FLAGS}(dlx|add|create))\b`,
+    String.raw`\bpnpm${FLAGS}(install|i)(?![\w:-])(?!\s+--frozen-lockfile\s*$)`,
+    String.raw`\b(curl|wget)\b.*\|\s*(sudo\s+)?(\S*\/)?(ba|da|z)?sh(?![\w-])`,
+  ].join('|'),
+);
 function checkLastLook(text) {
   const jobs = text.split('\n').flatMap((l) => /^ {2}([\w-]+):\s*$/.exec(l)?.[1] ?? []);
   for (const job of new Set(jobs)) {

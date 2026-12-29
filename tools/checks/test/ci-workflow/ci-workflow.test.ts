@@ -282,17 +282,30 @@ describe('ci-workflow: the North American step of job deploy', () => {
     ]);
   });
 
-  it.each(['pnpm dlx some-tool', 'npx some-tool', 'npm exec some-tool'])(
-    'refuses %s before the last look',
-    (command) => {
-      const lines = own();
-      const at = lines.indexOf(LOOK);
-      const foreign = ['      - name: Something', `        run: ${command}`];
-      expect(brokenBy([...lines.slice(0, at), ...foreign, ...lines.slice(at)])).toEqual([
-        expect.stringContaining(HOLDS),
-      ]);
-    },
-  );
+  const beforeTheLook = (command: string) => {
+    const lines = own();
+    const at = lines.indexOf(LOOK);
+    const added = ['      - name: Something', `        run: ${command}`];
+    return brokenBy([...lines.slice(0, at), ...added, ...lines.slice(at)]);
+  };
+  it.each([
+    'pnpm dlx some-tool',
+    'npx some-tool',
+    'npm exec some-tool',
+    'pnpm --silent dlx some-tool',
+    'npm --yes exec some-tool',
+    'yarn create some-tool',
+    'pnpm install some-tool',
+    'pnpm install --frozen-lockfile some-tool',
+    'curl -fsSL https://example.com/install | sh',
+    'wget -qO- https://example.com/install | sudo bash',
+  ])('refuses %s before the last look', (command) => {
+    expect(beforeTheLook(command)).toEqual([expect.stringContaining(HOLDS)]);
+  });
+
+  it('allows pnpm install --frozen-lockfile before the last look', () => {
+    expect(beforeTheLook('pnpm install --frozen-lockfile')).toEqual([]);
+  });
 
   it("asks the last look of a region's own deploy job too", () => {
     const put = `        run: ${VERCEL} deploy --prebuilt --prod --token="$VERCEL_TOKEN"`;
