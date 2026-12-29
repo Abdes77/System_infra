@@ -9,11 +9,16 @@ import {
   jobByName,
   onEvent,
 } from '@erp/jobs';
+import { registerRecordReaction } from '../assistant/reactions.ts';
 import { releaseSiteSubdomain } from './domains.ts';
 import { forgetOutcomeRecord, hasOutcomeOf } from './outcomes.ts';
 
 /** Empties a deleted record out of the outcomes that name it. */
 export const SITES_FORGET_JOB = 'sites.forget';
+
+// Never a reason to ask before a save: `sites.forget` takes `record.deleted` only, which no save
+// writes.
+registerRecordReaction(SITES_FORGET_JOB, async () => false);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
