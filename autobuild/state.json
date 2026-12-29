@@ -189,7 +189,7 @@
     "TPO10S14b",
     "TPO10S15a"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01N86kZLioQaTzWW5wyQQQ1u",
   "runner_started_at": "2026-12-24T05:55:58Z",
   "taken_over_at": "2026-12-29T21:26:56Z",
   "last_failure": {

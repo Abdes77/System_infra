@@ -11,7 +11,7 @@
     "opus",
     "fable"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYkb3F4VSHaVFsZbpDj",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro96gZFDdbFDJTUhNpPS",
   "requirements": {
     "Q58.1001": "Facts first: docs/research/posting-meta.md, every request with its page, date and confirmed; what is open is on the list of the live check",
     "Q58.1002": "Accounts: Pages the person can post for (task CREATE_CONTENT), the Instagram account joined to each, granted permissions",

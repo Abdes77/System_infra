@@ -1,4 +1,13 @@
-# TPO10: hand-over, 25 December 2026 (chain F, branch claude/final-build-tpo10-f)
+# TPO10: hand-over
+
+**Now (29 December 2026): chain C finishes the track on the copy `claude/final-build-tpo10-f-c`.** What the notes below say about waiting for 31 December and about chain F's session is over. Rules: `autobuild/COORDINATION.md`, `autobuild/CHAIN.md`, `autobuild/CHAIN_C.md` differences 5 to 9.
+- Main 4117a9995 is merged (`92c7814aa`; documents and `autobuild/kpi.json` in conflict, both sides kept; no code of the track touched, so no review of the merge was needed).
+- A new container needs `git fetch --unshallow origin` before `frozen.mjs --reviewed`: in a shallow clone it finds no old merges and fails.
+- Running: TPO10S15a (documents), and beside it the full verify of the merge commit in a worktree; its line `Verify: exit <n>` goes into the report of TPO10S15a before the gate. Then the review, `finish`, the closing (CHAIN.md step 6 a to c), "ready" to the chain session; no pull request.
+
+---
+
+# Before: hand-over, 25 December 2026 (chain F, branch claude/final-build-tpo10-f)
 
 Chain session: `session_016RdqYhGuzd8qWTWriut11c`. Rules: `autobuild/CHAIN_F.md` on `claude/compassionate-lovelace-r7jxjf`.
 
