@@ -25,7 +25,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-29T16:06:25.472Z",
+   "beat": "2026-12-29T16:06:28.976Z",
    "slots": 25,
    "read": 999
   },
@@ -203,8 +203,8 @@
   "TS10B": {
    "chain": "a",
    "at": "2026-12-29T16:05:42.024Z",
-   "branch": "claude/final-build-ts10b-e-a",
-   "from": "e"
+   "session": "session_016VpDmjwb5yH8whsiYYDi6r",
+   "branch": "claude/final-build-ts10b-e-a"
   },
   "TADO": {
    "chain": "e",
