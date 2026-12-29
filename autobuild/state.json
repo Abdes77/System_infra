@@ -4,14 +4,7 @@
   "started_at": "2026-12-23T00:09:29Z",
   "runner": "016VpDmjwb5yH8whsiYYDi6r",
   "lean": true,
-  "current": {
-    "id": "TS10BS16a",
-    "phase": "build",
-    "attempt": 1,
-    "base": "fef7b56b1b101b4845a893ab14f39a4635bb1e02",
-    "issued": false,
-    "issued_at": "2026-12-25T13:17:17Z"
-  },
+  "current": null,
   "steps": {
     "TS10BS01": {
       "status": "done",
@@ -279,6 +272,24 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "TS10BS16b": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true,
+      "corrected": 1
+    },
+    "TS10BS28b": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true,
+      "corrected": 1
+    },
+    "TS10BS32a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true,
+      "corrected": 1
     }
   },
   "known": [
@@ -301,7 +312,7 @@
     "TS10BS14a",
     "TS10BS15",
     "TS10BS16",
-    "TS10BS16a",
+    "TS10BS16b",
     "TS10BS17",
     "TS10BS18",
     "TS10BS19",
@@ -312,6 +323,7 @@
     "TS10BS24",
     "TS10BS25",
     "TS10BS28",
+    "TS10BS28b",
     "TS10BS26",
     "TS10BS27",
     "TS10BS28a",
@@ -319,6 +331,7 @@
     "TS10BS30",
     "TS10BS31",
     "TS10BS32",
+    "TS10BS32a",
     "TS10BS33",
     "TS10BS33a",
     "TS10BS34",
