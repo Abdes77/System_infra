@@ -115,9 +115,9 @@ The check prints 528 accepted differences, each as "main's own". That label is w
 
 ## After the review
 
-The review passed with notes. What became of them, and of two more merges of main (7215d8ee0 and 3e7bada16):
+The review passed with notes. What became of them, and of three more merges of main (7215d8ee0, 3e7bada16 and 6e466b920):
 
-- **Merges.** 7215d8ee0: conflicts in `docs/DECISIONS.md` (both sides) and `sites/door/counters.test.ts` (main's, with an undo block). Nine of main's new or changed files got a block; the 51 test files of that merge passed (1,822 tests). 3e7bada16: no conflict, no test file.
+- **Merges.** 7215d8ee0: conflicts in `docs/DECISIONS.md` (both sides) and `sites/door/counters.test.ts` (main's, with an undo block). Nine of main's new or changed files got a block; the 51 test files of that merge passed (1,822 tests). 3e7bada16: no conflict, no test file. 6e466b920: conflict in `docs/DECISIONS.md` only; four new test files got a block; the test files of that merge passed (523 tests). Typecheck, lint and check are green on the last tree.
 - **Work that outlives a file.** A finder, not committed, noted every timer, socket, server and process a `node-fresh` file had made and that was still there 0.15 s after its last hook, over all 697 files (exit 0). Repaired, so that nothing is left: `db/test/reporting`, `server-admin/test/lifecycle/line-pool`, `server/test/email/dmarc`, `jobs/test/sleep-others` (timers), `advertising/transport/send-wire` (a socket). In a process of their own again: `assistant/card` and `assistant/grounds` (the isolation world's stand-in server is never closed), `tenant-payments/provider` (Stripe's client goes on with its retries after our time budget), `overrides/no-record-data` (a job queue stays open), `shell/registration` (esbuild's process). Left, because they start nothing: the time limits of requests that have ended (`AbortSignal.timeout`, they do not hold the process), the idle timers of database pools whose connections are closed, and in `procedures/signin` and `auth/signin-session` one idle connection each after a sign-in through a social account.
 - **What the finder cannot see:** work that waits on nothing but a promise, and code that ran less than it does on a slower machine.
 - **All 692 `node-fresh` files together,** in a shuffled order (seed 41), two workers, beside another run: 15,807 passed, 0 failed, no unhandled error, 2,009 s.
@@ -128,12 +128,18 @@ The review passed with notes. What became of them, and of two more merges of mai
 
 | Project | Files now |
 | --- | --- |
-| `node` | 1,179 |
-| `node-fresh` | 692 |
+| `node` | 1,180 |
+| `node-fresh` | 696 |
 | `node-isolated` | 262 |
 | `node-alone` | 5 |
 
+**Predicted shards of the last tree:** 757 s for each of the eight, 406 or 407 files, 37 of 3,253 files without a duration (1 %).
+
+**Last count baseline:** 3,253 files, 143,784 tests, 86 skipped. Main 6e466b920 has 3,248 files and 143,724 tests by name. All are in the baseline but one: the renamed case of `shards.test.ts`. `baseline-refresh.mjs` therefore ends with exit 1 and names that one line; it was not given an exception. Main's list and ours were collected whole on 3e7bada16 and, for the files main changed and the folders whose test names come from the product's lists, again on 6e466b920. The numbers under "Counts" are those of the first merge.
+
 ## Not proven
+
+- The four newest `node-fresh` files ran with the other changed files only, not in the shuffled run, and not under the finder.
 
 - The speed on GitHub, and every test file that was not run here (list above).
 - The durations come from main's layout, where the files with undo blocks had a process of their own.

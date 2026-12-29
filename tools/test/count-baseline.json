@@ -1,6 +1,6 @@
 {
- "taken": "2026-12-29T17:27:02.859Z",
- "commit": "198c03014",
+ "taken": "2026-12-29T17:54:20.058Z",
+ "commit": "207a2f2c5",
  "sources": [
   "/tmp/claude-0/s/892665889555/scratchpad/m.8RGj/combined.json"
  ],
@@ -148,6 +148,32 @@
      0
     ],
     "the admin app applies the platform default design pack > keeps default without an error when the answer is fail": [
+     1,
+     0
+    ]
+   }
+  },
+  "apps/admin/test/open-refunds.test.tsx": {
+   "tests": 5,
+   "skipped": 0,
+   "names": {
+    "the open refunds of a closed tenant > are offered for a closed tenant to staff with the permission, and to nobody else": [
+     1,
+     0
+    ],
+    "the open refunds of a closed tenant > are listed on the button, and one is cancelled with a reason": [
+     1,
+     0
+    ],
+    "the open refunds of a closed tenant > when the provider could not be asked, only with the box": [
+     1,
+     0
+    ],
+    "the open refunds of a closed tenant > says that the provider made it when only that cannot be recorded any more": [
+     1,
+     0
+    ],
+    "the open refunds of a closed tenant > says to sign in again after an old sign-in": [
      1,
      0
     ]
@@ -326,7 +352,7 @@
    }
   },
   "apps/admin/test/staff-catalog.test.ts": {
-   "tests": 60,
+   "tests": 62,
    "skipped": 0,
    "names": {
     "catalog en > tenants.read has a label and a description": [
@@ -449,6 +475,10 @@
      1,
      0
     ],
+    "catalog en > payments.refunds has a label and a description": [
+     1,
+     0
+    ],
     "catalog ar-XB > tenants.read has a label and a description": [
      1,
      0
@@ -566,6 +596,10 @@
      0
     ],
     "catalog ar-XB > advertising.money has a label and a description": [
+     1,
+     0
+    ],
+    "catalog ar-XB > payments.refunds has a label and a description": [
      1,
      0
     ]
@@ -107678,10 +107712,10 @@
    }
   },
   "packages/api-contract-admin/test/contract.test.ts": {
-   "tests": 36,
+   "tests": 37,
    "skipped": 0,
    "names": {
-    "staff contract > has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, recordTypeMoves, totalsRollups, reporting, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, assistantSwitch, lifecycle, rollouts, changeSets, experiments, finder and advertisingManagers": [
+    "staff contract > has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, recordTypeMoves, totalsRollups, reporting, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, assistantSwitch, lifecycle, rollouts, changeSets, experiments, finder, advertisingManagers and payments": [
      1,
      0
     ],
@@ -107734,6 +107768,10 @@
      0
     ],
     "staff roles > advertising.read is held by owner and support, advertising.money by owner only": [
+     1,
+     0
+    ],
+    "the payments group > needs payments.refunds for both, held by owner only": [
      1,
      0
     ],
@@ -156656,6 +156694,24 @@
      0
     ],
     "what the app roles may do with the state tables > admin reads its own state and the default, never another tenant’s state": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/db/test/tenant-settles.test.ts": {
+   "tests": 3,
+   "skipped": 0,
+   "names": {
+    "platform_api.tenant_settles and settling_tenants > are security definer with pg_temp last, owned by the migrator, granted by name to erp_client and erp_admin only": [
+     1,
+     0
+    ],
+    "platform_api.tenant_settles and settling_tenants > name the closed tenants whose rows may still be written, page by page": [
+     1,
+     0
+    ],
+    "platform_api.tenant_settles and settling_tenants > both app roles call them; a limit of 0, 1001 or null raises INVALID_LIMIT": [
      1,
      0
     ]
@@ -209890,14 +209946,14 @@
    }
   },
   "packages/jobs/test/account.test.ts": {
-   "tests": 10,
+   "tests": 13,
    "skipped": 0,
    "names": {
     "the rule > an account is open when it is active and neither read-only nor shut": [
      1,
      0
     ],
-    "the rule > open: every job runs; not open: only `records` runs, `drops` is passed by, `waits` waits": [
+    "the rule > open: every job runs; not open: only `records` and `settles` run, `drops` is passed by, `waits` waits": [
      1,
      0
     ],
@@ -209930,6 +209986,18 @@
      0
     ],
     "runJob and runSchedules for an account that is not open > a schedule passes a tenant that is not open by, unless its job `records`": [
+     1,
+     0
+    ],
+    "runJob and runSchedules for an account that is not open > a closed workspace runs exactly the jobs that settle, until its deletion removes rows": [
+     1,
+     0
+    ],
+    "runJob and runSchedules for an account that is not open > a run that settles and is overtaken by the deletion ends quietly, any other failure is one": [
+     1,
+     0
+    ],
+    "runJob and runSchedules for an account that is not open > a schedule queues a closed workspace for a job that settles only, and wakes its database for it": [
      1,
      0
     ]
@@ -355838,7 +355906,7 @@
    }
   },
   "packages/server-admin/test/jobs.test.ts": {
-   "tests": 30,
+   "tests": 31,
    "skipped": 4,
    "names": {
     "the permission rows of jobs.* > jobs.overview: owner answers 200": [
@@ -355960,6 +356028,10 @@
     "several tenant databases (pnpm test:split) > jobs.overview counts both databases": [
      1,
      1
+    ],
+    "a staff job cannot settle for a closed workspace (step TWS9F1S01)": [
+     1,
+     0
     ]
    }
   },
@@ -357415,6 +357487,88 @@
     ]
    }
   },
+  "packages/server-admin/test/lifecycle/refunds.test.ts": {
+   "tests": 19,
+   "skipped": 0,
+   "names": {
+    "refunds nobody knows the end of > a deletion waits for a refund that is asked, and goes on when it is done: staff": [
+     1,
+     0
+    ],
+    "refunds nobody knows the end of > a deletion waits for a refund that is asked, and goes on when it is done: automatic": [
+     1,
+     0
+    ],
+    "refunds nobody knows the end of > a refund asked for after check is seen before anything is removed: staff": [
+     1,
+     0
+    ],
+    "refunds nobody knows the end of > a refund asked for after check is seen before anything is removed: automatic": [
+     1,
+     0
+    ],
+    "refunds nobody knows the end of > one whose reservation is not committed at the line is waited for, and holds it": [
+     1,
+     0
+    ],
+    "refunds nobody knows the end of > an event that comes while the mark stands, before it is taken back, is not lost": [
+     1,
+     0
+    ],
+    "refunds nobody knows the end of > after 30 days staff are told once, and it still waits": [
+     1,
+     0
+    ],
+    "refunds nobody knows the end of > a refund whose account is closed holds the deletion until it is cancelled": [
+     1,
+     0
+    ],
+    "refunds nobody knows the end of > staff cancel it while the deletion waits, and the deletion ends": [
+     1,
+     0
+    ],
+    "refunds nobody knows the end of > no answer about them: nothing is removed, and it says so": [
+     1,
+     0
+    ],
+    "refunds nobody knows the end of > its database gives no answer while it waits: staff are told that, and the wait counts on": [
+     1,
+     0
+    ],
+    "refunds nobody knows the end of > an invoice posted while it waits at the line is kept: the documents are written anew": [
+     1,
+     0
+    ],
+    "refunds nobody knows the end of > reopened while it waits, it ends and nothing was done": [
+     1,
+     0
+    ],
+    "refunds nobody knows the end of > an earlier deletion closed the database for good: it does not wait for ever, and says how many": [
+     1,
+     0
+    ],
+    "refunds nobody knows the end of > a tenant without a payment account is asked nothing in its own database before the line": [
+     1,
+     0
+    ],
+    "the rows of the tables a deletion keeps > a row changed in place after they were written is kept as it stood last": [
+     1,
+     0
+    ],
+    "the rows of the tables a deletion keeps > a row changed in place, not committed at the line after they were written is kept as it stood last": [
+     1,
+     0
+    ],
+    "the rows of the tables a deletion keeps > unchanged: written once": [
+     1,
+     0
+    ],
+    "the rows of the tables a deletion keeps > changed each time: it fails after the third pass, open and with nothing removed": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server-admin/test/lifecycle/runners.test.ts": {
    "tests": 2,
    "skipped": 0,
@@ -357424,6 +357578,20 @@
      0
     ],
     "the runners of the lifecycle tick > runs the export runner and the hourly exportExpiry by default": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server-admin/test/lifecycle/settles.test.ts": {
+   "tests": 2,
+   "skipped": 0,
+   "names": {
+    "tenant_settles and removalBegun > say the same of every place a deletion can stand at, but the mark alone, which may be taken back": [
+     1,
+     0
+    ],
+    "events beside the real deletion > one that is writing at the line is waited for, one that writes later is refused: done, no row": [
      1,
      0
     ]
@@ -357958,6 +358126,80 @@
      0
     ],
     "overrides.setStage > a tenant policy changes the dates: a tenant on a 7-day policy shows 7 days in overrides.get and the tenant view": [
+     1,
+     0
+    ]
+   }
+  },
+  "packages/server-admin/test/payments-cancel.test.ts": {
+   "tests": 17,
+   "skipped": 0,
+   "names": {
+    "payments.refunds.open > shows the open refunds with amount, age and code, and no person": [
+     1,
+     0
+    ],
+    "payments.refunds.cancel > the provider does not have it: failed, with the reason in both logs, and the admins are told": [
+     1,
+     0
+    ],
+    "payments.refunds.cancel > the provider already has it: settled, not cancelled": [
+     1,
+     0
+    ],
+    "payments.refunds.cancel > the provider has it and this process does not know its purpose: a job settles it": [
+     1,
+     0
+    ],
+    "payments.refunds.cancel > the account was gone and answers again: the job settles what the provider has": [
+     1,
+     0
+    ],
+    "payments.refunds.cancel > an earlier deletion keeps every job from settling: it says so, and staff can end it": [
+     1,
+     0
+    ],
+    "payments.refunds.cancel > opened again while the provider is asked: refused, and the refund stands": [
+     1,
+     0
+    ],
+    "payments.refunds.cancel > the provider cannot be asked: it says so, and only a second, explicit word cancels": [
+     1,
+     0
+    ],
+    "payments.refunds.cancel > an account that is gone: the same, and no look is planned": [
+     1,
+     0
+    ],
+    "payments.refunds.cancel > cancelled while the job sends: the money that left is found and the state is done": [
+     1,
+     0
+    ],
+    "payments.refunds.cancel > 100 rounds against the job, every third one dies with its answer: never lost, never twice": [
+     1,
+     0
+    ],
+    "who may, and of what > of another tenant: not found": [
+     1,
+     0
+    ],
+    "who may, and of what > of an open workspace: refused, the list too": [
+     1,
+     0
+    ],
+    "who may, and of what > without a reason, or with one that is too long: refused": [
+     1,
+     0
+    ],
+    "who may, and of what > without the permission: refused": [
+     1,
+     0
+    ],
+    "who may, and of what > with an old sign-in, or one that does not say its time: refused": [
+     1,
+     0
+    ],
+    "who may, and of what > from a tenant's member, or without a session: refused": [
      1,
      0
     ]
@@ -360744,7 +360986,7 @@
    }
   },
   "packages/server-admin/test/staff-roles/matrix.test.ts": {
-   "tests": 480,
+   "tests": 486,
    "skipped": 0,
    "names": {
     "the staff contract and the matrix > has the seven staffRoles and staffUsers procedures": [
@@ -361036,6 +361278,14 @@
      0
     ],
     "the gate refuses exactly what a role does not hold > overrides.setStage as owner": [
+     1,
+     0
+    ],
+    "the gate refuses exactly what a role does not hold > payments.refunds.cancel as owner": [
+     1,
+     0
+    ],
+    "the gate refuses exactly what a role does not hold > payments.refunds.open as owner": [
      1,
      0
     ],
@@ -361675,6 +361925,14 @@
      1,
      0
     ],
+    "the gate refuses exactly what a role does not hold > payments.refunds.cancel as support": [
+     1,
+     0
+    ],
+    "the gate refuses exactly what a role does not hold > payments.refunds.open as support": [
+     1,
+     0
+    ],
     "the gate refuses exactly what a role does not hold > plans.get as support": [
      1,
      0
@@ -362308,6 +362566,14 @@
      0
     ],
     "the gate refuses exactly what a role does not hold > overrides.setStage as usage-only": [
+     1,
+     0
+    ],
+    "the gate refuses exactly what a role does not hold > payments.refunds.cancel as usage-only": [
+     1,
+     0
+    ],
+    "the gate refuses exactly what a role does not hold > payments.refunds.open as usage-only": [
      1,
      0
     ],
@@ -363122,7 +363388,7 @@
    }
   },
   "packages/server-admin/test/tenant-access/logged.test.ts": {
-   "tests": 94,
+   "tests": 98,
    "skipped": 0,
    "names": {
     "the source guard > finds no opener outside tenant-access.ts and the named entries": [
@@ -363198,6 +363464,14 @@
      0
     ],
     "each moved procedure logs in its tenant first > totalsRollups.rebuild": [
+     1,
+     0
+    ],
+    "each moved procedure logs in its tenant first > payments.refunds.open": [
+     1,
+     0
+    ],
+    "each moved procedure logs in its tenant first > payments.refunds.cancel": [
      1,
      0
     ],
@@ -363322,6 +363596,14 @@
      0
     ],
     "while the deletion of the tenant runs > totalsRollups.rebuild is refused in it, unlogged and unopened": [
+     1,
+     0
+    ],
+    "while the deletion of the tenant runs > payments.refunds.open is refused in it, unlogged and unopened": [
+     1,
+     0
+    ],
+    "while the deletion of the tenant runs > payments.refunds.cancel is refused in it, unlogged and unopened": [
      1,
      0
     ],
@@ -444009,15 +444291,15 @@
      1,
      0
     ],
-    "the tables a fingerprint leaves out > platform.tenant_operations: erp_client has no privilege on it and no view is over it": [
-     1,
-     0
-    ],
     "the tables a fingerprint leaves out > platform.tenant_restore_runs: erp_client has no privilege on it and no view is over it": [
      1,
      0
     ],
     "the tables a fingerprint leaves out > platform.tenant_retention: erp_client has no privilege on it and no view is over it": [
+     1,
+     0
+    ],
+    "the tables a fingerprint leaves out > platform.tenant_operations: erp_client has no privilege on it and no view is over it": [
      1,
      0
     ],
@@ -444732,7 +445014,7 @@
    }
   },
   "packages/server/test/isolation/platform-api.test.ts": {
-   "tests": 817,
+   "tests": 824,
    "skipped": 0,
    "names": {
     "the platform functions, as erp_client > reads the functions from the catalog, and the registry names no other": [
@@ -447535,6 +447817,18 @@
      1,
      0
     ],
+    "the platform functions, as erp_client > platform function settling_tenants: argument 2 is B's memberRowId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function settling_tenants: argument 2 is B's invitationId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function settling_tenants: argument 2 is B's subscriptionId in place of A's tenantId": [
+     1,
+     0
+    ],
     "the platform functions, as erp_client > platform function signin_handoff_create: argument 2 is B's memberRowId in place of A's tenantId": [
      1,
      0
@@ -447876,6 +448170,22 @@
      0
     ],
     "the platform functions, as erp_client > platform function tenant_set_plan: argument 1 is B's subscriptionId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function tenant_settles: argument 1 is B's tenantId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function tenant_settles: argument 1 is B's memberRowId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function tenant_settles: argument 1 is B's invitationId in place of A's tenantId": [
+     1,
+     0
+    ],
+    "the platform functions, as erp_client > platform function tenant_settles: argument 1 is B's subscriptionId in place of A's tenantId": [
      1,
      0
     ],
@@ -454930,7 +455240,7 @@
    }
   },
   "packages/server/test/isolation/staff.test.ts": {
-   "tests": 259,
+   "tests": 263,
    "skipped": 0,
    "names": {
     "the staff boundary > reads the staff contract": [
@@ -455218,6 +455528,14 @@
      0
     ],
     "the staff boundary > staff procedure overrides.setStage: a session of the client app is refused (401)": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure payments.refunds.cancel: a session of the client app is refused (401)": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure payments.refunds.open: a session of the client app is refused (401)": [
      1,
      0
     ],
@@ -455698,6 +456016,14 @@
      0
     ],
     "the staff boundary > staff procedure overrides.setPlan: the role support is refused (403), with no audit row": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure payments.refunds.cancel: the role support is refused (403), with no audit row": [
+     1,
+     0
+    ],
+    "the staff boundary > staff procedure payments.refunds.open: the role support is refused (403), with no audit row": [
      1,
      0
     ],
@@ -458714,7 +459040,7 @@
    }
   },
   "packages/server/test/jobs/accounts.test.ts": {
-   "tests": 7,
+   "tests": 8,
    "skipped": 0,
    "names": {
     "the list of job accounts > names every registered tenant job, and only registered jobs": [
@@ -458722,6 +459048,10 @@
      0
     ],
     "the list of job accounts > exactly these jobs wait and exactly these are dropped; every other tenant job records": [
+     1,
+     0
+    ],
+    "exactly these jobs settle in a closed workspace, each with its reason": [
      1,
      0
     ],
@@ -485589,6 +485919,80 @@
     ]
    }
   },
+  "packages/server/test/tenant-payments/closed.test.ts": {
+   "tests": 17,
+   "skipped": 0,
+   "names": {
+    "a refund asked for before the closing > is sent after it, once: the caller died with it reserved": [
+     1,
+     0
+    ],
+    "a refund asked for before the closing > is sent after it, once: the caller died with it sent": [
+     1,
+     0
+    ],
+    "a refund asked for before the closing > whose job is lost is found by the daily run of the closed workspace": [
+     1,
+     0
+    ],
+    "a refund asked for before the closing > that failed here although its money left becomes done, and holds its amount again": [
+     1,
+     0
+    ],
+    "an event of a closed workspace > a payment that arrives late is stored": [
+     1,
+     0
+    ],
+    "an event of a closed workspace > whose event was lost is found by its look": [
+     1,
+     0
+    ],
+    "an event of a closed workspace > a dispute and its end are stored, once each": [
+     1,
+     0
+    ],
+    "an event of a closed workspace > a returned refund is stored, and the money counts as ours again": [
+     1,
+     0
+    ],
+    "an event of a closed workspace > opened again, an older payment knows the dispute of the closing": [
+     1,
+     0
+    ],
+    "the deletion > before its line changes nothing: queued, looking, keeping the audit log, cancelled": [
+     1,
+     0
+    ],
+    "the deletion > from the purge on an event writes nothing, and no job runs": [
+     1,
+     0
+    ],
+    "the deletion > events of the account go on as before": [
+     1,
+     0
+    ],
+    "the deletion > begins while an event that passed the gate asks Stripe: 200, no row, no alarm": [
+     1,
+     0
+    ],
+    "the deletion > waits for an event that is writing, and takes its row with the others": [
+     1,
+     0
+    ],
+    "the deletion > begins while a refund is sent: one refund, a quiet end, no second try": [
+     1,
+     0
+    ],
+    "the deletion > of one workspace leaves the events and jobs of another closed one alone": [
+     1,
+     0
+    ],
+    "a closed workspace that is being moved is no deletion: 500, and the repeat works": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/tenant-payments/config.test.ts": {
    "tests": 12,
    "skipped": 0,
@@ -485865,7 +486269,7 @@
      1,
      0
     ],
-    "a payment that was paid > of a closed workspace is ignored, and worked off once the workspace is open again": [
+    "a payment that was paid > of a closed workspace is worked off, and ignored once its deletion removes rows": [
      1,
      0
     ],
@@ -485993,7 +486397,7 @@
      1,
      0
     ],
-    "a closed workspace > takes no dispute and notes no other event of a paid payment; its account is still stored": [
+    "a closed workspace > takes a dispute and notes another event of a paid payment, until its deletion removes rows; its account is stored throughout": [
      1,
      0
     ],
@@ -486286,7 +486690,7 @@
    }
   },
   "packages/server/test/tenant-payments/notices.test.ts": {
-   "tests": 19,
+   "tests": 20,
    "skipped": 0,
    "names": {
     "runs for every tenant, also for one whose payments were switched off": [
@@ -486354,6 +486758,10 @@
      0
     ],
     "a tenant with the notification centre > refund_unclear: one notice for each admin (payments.refund_failed, null), and no second mail": [
+     1,
+     0
+    ],
+    "a closed workspace that has the notification centre is told by mail: nobody can open its centre": [
      1,
      0
     ],
@@ -568062,7 +568470,7 @@
    }
   },
   "tools/kpi/test/payments.test.ts": {
-   "tests": 57,
+   "tests": 63,
    "skipped": 0,
    "names": {
     "the reading of KWS20: what is right counts nothing > a paid payment, one that ended, and one nobody was sent to": [
@@ -568290,6 +568698,30 @@
      0
     ],
     "the environment of the children > leads to the database of the measurement and holds no key": [
+     1,
+     0
+    ],
+    "the closings of KWS20 > a refund that was asked for and that nobody will make": [
+     1,
+     0
+    ],
+    "the closings of KWS20 > what is right counts nothing, also of a deleted workspace": [
+     1,
+     0
+    ],
+    "the closings of KWS20 > money that went back twice, or although the row says it did not": [
+     1,
+     0
+    ],
+    "the closings of KWS20 > a refund beside a dispute is refused by the provider; without one it is lost": [
+     1,
+     0
+    ],
+    "the closings of KWS20 > each form meets each kind of first refund, and every gap comes in its order": [
+     1,
+     0
+    ],
+    "the closings of KWS20 > reads the rows a deletion took beside those that are there": [
      1,
      0
     ]
@@ -576286,6 +576718,6 @@
    }
   }
  },
- "tests": 143685,
+ "tests": 143784,
  "skipped": 86
 }

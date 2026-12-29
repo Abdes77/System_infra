@@ -1,10 +1,10 @@
 # TVSP2: handover note
 
-## 29 December 2026, evening: main 3e7bada16 merged, undo blocks, balanced shards, repairs after the review
+## 29 December 2026, evening: main 6e466b920 merged, undo blocks, balanced shards, repairs after the review
 
 Read `reports/TVSP2-merge-main-2.md` first. Branch `claude/final-build-tvsp2-b-a`, pull request 196.
 
-- **Done:** three merges of main (5067f0a71, 7215d8ee0, 3e7bada16); undo blocks for about 500 more test files; balanced shards; the repair of the worker that got slower with every file (`closeConnections`); no `node-fresh` file leaves a server, a request under way or a timer that does something to the next one; the count baseline.
+- **Done:** four merges of main (5067f0a71, 7215d8ee0, 3e7bada16, 6e466b920); undo blocks for about 500 more test files; balanced shards; the repair of the worker that got slower with every file (`closeConnections`); no `node-fresh` file leaves a server, a request under way or a timer that does something to the next one; the count baseline.
 - **Reviewed:** everything up to 4e85cfd8f, pass with notes; the notes are repaired.
 - **Open, in this order:**
   1. GitHub's run on the last commit. `verify` was green on 7912b7840.
