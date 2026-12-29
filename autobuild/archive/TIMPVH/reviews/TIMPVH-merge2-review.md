@@ -131,5 +131,29 @@ R1 to R5 ran against `account.test.ts` (80 tests), 21c against `oauth-job.test.t
 Not run, as the task says: the full verify, browser tests. Also not run: `lint` and `check`. Not checked: the 1,026 ms
 of GitHub's run and the 6 million texts the decision line names.
 
+## Repairs
+
+Commit 1b4bde2d95e4be0d037100dedb257a599528bce1, "TIMPVH: repairs from the review of the second merge". Read only, no
+test was run for this section: the full verify was running.
+
+| Finding | State |
+| --- | --- |
+| 1 | repaired. `secretsOf` hands `clientSecretValues` the connection's own client from the opened box, and none for the platform's. The forms go to the second pass, after the platform's values, and to a second try; a blank secret adds nothing. K08 holds the Basic form. The line of `docs/DECISIONS.md` is true now. |
+| 2 | repaired where a write follows: `passed`, a refusal of a day, and a marked connection with a new code. The write comes first, so a changed row throws before any note. Nobody is told less: if the process ends between the write and the note, the next question notes it again. O06 holds the first two, each with the unchanged row beside it. |
+| 3 | repaired: the K13 test compares the hour. Without an end the comparison fails. |
+| 4 | repaired: 21 rows marked 61 days ago and one that is due. A longer bound would leave rows behind and end the run with `again`. The update without a `where` stays in the test's own tenant. |
+| 5, 6, 7 | repaired, the sentences are true. |
+| 8 | repaired. "The slowest there is" is so for most values, not for each: of some, the value's own text is as slow. |
+| 9 | open, for its own track |
+
+Two low points that need no change now:
+
+- The form that K08 adds for finding 1 is, for that secret, the same text as `encodeURIComponent` gives, so it proves
+  nothing new; a secret with a space would. The same function is held with such a secret by
+  `oauth-client-secret.test.ts`, for the platform's client.
+- Staff are still told without a check of the row where no check is made or its answer is not looked at: a marked
+  connection whose code did not change (nothing is written), and a vendor away for hours whose lease was lost
+  meanwhile (`releaseRefreshLease` answers false). Both notes are true of the vendor, and both were so before.
+
 Reviewed on: opus at high
 Verdict: approved
