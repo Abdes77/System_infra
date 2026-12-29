@@ -140,7 +140,7 @@
     "T15US15",
     "T15US16"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01ScCHFgwMJkfN3RfVWLBpCZ",
   "runner_started_at": "2026-12-23T02:45:14Z",
   "taken_over_at": "2026-12-29T12:17:50Z",
   "last_failure": {

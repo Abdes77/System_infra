@@ -40,3 +40,10 @@ exit 0 in 6703 s
   again: it took 6703 s here against 1756 s for T15US04, for a reason nobody has looked into.
 - Then: gate, the one independent review from `ad7087a1c` (isolation and guards), the head to chain F, the merge of main (`c235e15c79` or newer),
   T15US06, T15US07.
+
+## Chain A, 29 December 2026, 12:25 UTC (the pause above is over)
+
+- Session `016VpDmo9WGWiaf1V2PbLP4o` on branch `claude/final-build-t15u-f-a`. Push only there.
+- Order of work: merge main `5067f0a71` first (START_29DEC, point 3) while the run is still `paused`, with its independent review; then
+  `node autobuild/ab.mjs resume`, `next`: T15US05 (its one full verify runs on the merged head), its review, T15US06 and on.
+- T15US09, 11 and 12 wait for T15IS09, T15IS13 and T15IS12 of track T15I (branch `claude/final-build-t15i-f-a`).
