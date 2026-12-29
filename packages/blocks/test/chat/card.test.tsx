@@ -1,0 +1,352 @@
+// The card of a proposed change (step TUI16S09): it says all that Confirm would do, or it offers
+// no Confirm.
+import { FIELD_TYPES } from '@erp/records/model';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { cardOf, type ProposalPart } from '../../src/blocks/chat/proposal.ts';
+import { formatDateTime } from '../../src/fields/format.ts';
+import { type Mounted, mount } from '../contract/helpers.tsx';
+import { click, itemType, QTY, row, STATUS, TITLE, TYPE } from '../list/helpers.tsx';
+import {
+  button,
+  card,
+  cells,
+  extraField,
+  fakeDecisions,
+  heads,
+  OTHER,
+  proposal,
+  show,
+  typeWith,
+  UNTIL,
+  UUID,
+  world,
+} from './proposal-helpers.tsx';
+
+let page: Mounted;
+beforeEach(() => {
+  page = mount();
+});
+afterEach(() => {
+  page.unmount();
+});
+
+type Values = ProposalPart['values'];
+type FieldType = keyof typeof FIELD_TYPES;
+const INCOMPLETE =
+  'This proposal cannot be shown in full, so it cannot be confirmed here. Ask again, or make the change yourself.';
+const text = () => page.host.textContent ?? '';
+const buttons = () => [...page.host.querySelectorAll('button')].map((b) => b.textContent);
+
+describe('the card of a proposal', () => {
+  it('shows every field with its old and new value', async () => {
+    const decisions = fakeDecisions();
+    const part = proposal({ values: { [TITLE]: 'New name', [QTY]: 1, [STATUS]: null } });
+    await show(page, [part], world(), decisions);
+    expect(card(page)?.getAttribute('data-state')).toBe('proposed');
+    const heading = page.host.querySelector('h3');
+    expect(heading?.textContent).toBe('Update Item');
+    expect(card(page)?.getAttribute('aria-labelledby')).toBe(heading?.id);
+    expect(page.host.querySelector('[data-variant="signal"]')?.textContent).toBe('Suggested by AI');
+    expect(page.host.querySelector('[data-slot="record-chip"]')?.textContent).toBe('Item 1 Item');
+    expect(heads(page)).toEqual(['Field', 'Current value', 'Proposed value']);
+    expect(cells(page)).toEqual([
+      ['Title', 'Item 1', 'New name'],
+      ['Quantity', '1', '1No change'],
+      ['Status', 'Open', 'Empty'],
+    ]);
+    // The narrow card says the same as label and value pairs.
+    expect([...page.host.querySelectorAll('dl > div')].map((d) => d.textContent)).toEqual([
+      'TitleCurrent valueItem 1Proposed valueNew name',
+      'QuantityCurrent value1Proposed value1No change',
+      'StatusCurrent valueOpenProposed valueEmpty',
+    ]);
+    expect(text()).toContain(`Can be confirmed until ${formatDateTime(UNTIL, 'en')}`);
+    expect(text()).toContain(
+      'Nothing changes until you confirm. It is then recorded as done by you.',
+    );
+    expect(text()).not.toContain(INCOMPLETE);
+    expect(buttons()).toEqual(['Dismiss', 'Confirm']);
+    await click(button(page, 'Confirm'));
+    await click(button(page, 'Dismiss'));
+    expect(decisions.confirm).toHaveBeenCalledExactlyOnceWith(part, 2);
+    expect(decisions.dismiss).toHaveBeenCalledExactlyOnceWith(part, 2);
+  });
+
+  it('draws no button while nothing can be decided', async () => {
+    await show(page, [proposal()], world(), null);
+    expect(card(page)).not.toBeNull();
+    expect(page.host.querySelector('button')).toBeNull();
+  });
+
+  it('a create has the proposed values only', async () => {
+    await show(page, [
+      proposal({ action: 'create', recordId: undefined, values: { [TITLE]: 'Lamp' } }),
+    ]);
+    expect(page.host.querySelector('h3')?.textContent).toBe('Create Item');
+    expect(page.host.querySelector('[data-slot="record-chip"]')).toBeNull();
+    expect(heads(page)).toEqual(['Field', 'Proposed value']);
+    expect(cells(page)).toEqual([['Title', 'Lamp']]);
+    expect(text()).toContain('Other fields get their default value or stay empty.');
+    expect(button(page, 'Confirm')).toBeDefined();
+  });
+
+  it('cannot be confirmed when a value has no field', async () => {
+    for (const part of [
+      proposal({ values: { [TITLE]: 'New name', [OTHER]: 'x' } }),
+      proposal({ values: {} }),
+      proposal({ values: undefined }),
+      proposal({ typeId: OTHER }),
+      proposal({ recordId: undefined }),
+    ]) {
+      await show(page, [part]);
+      expect(text()).toContain(INCOMPLETE);
+      expect(buttons()).toEqual(['Dismiss']);
+      expect(text()).not.toMatch(UUID);
+    }
+    // The record is there and its name is not.
+    const w = world();
+    w.labels = {};
+    await show(page, [proposal()], w);
+    expect(text()).toContain(INCOMPLETE);
+    expect(buttons()).toEqual(['Dismiss']);
+  });
+
+  it('cannot be confirmed before the record was read', async () => {
+    const w = world();
+    w.status = 'pending';
+    await show(page, [proposal()], w);
+    expect(page.host.querySelector('[data-slot="skeleton"]')).not.toBeNull();
+    expect(text()).toContain('Loading the record…');
+    expect(text()).not.toContain(INCOMPLETE);
+    expect(buttons()).toEqual(['Dismiss']);
+
+    w.status = 'error';
+    await show(page, [proposal()], w);
+    expect(text()).toContain('The record could not be loaded.');
+    expect(buttons()).toEqual(['Try again', 'Dismiss']);
+    await click(button(page, 'Try again'));
+    expect(w.refetch).toHaveBeenCalledTimes(1);
+
+    w.status = 'success';
+    await show(page, [proposal()], w);
+    expect(buttons()).toEqual(['Dismiss', 'Confirm']);
+
+    w.rows = [];
+    await show(page, [proposal()], w);
+    expect(text()).toContain('Not available');
+    expect(text()).toContain(INCOMPLETE);
+    expect(buttons()).toEqual(['Dismiss']);
+  });
+
+  it('a current value that cannot be said does not stop Confirm', async () => {
+    const record = row(1);
+    Object.assign(record.values, { [STATUS]: 'gone' });
+    await show(page, [proposal({ values: { [STATUS]: 'open' } })], world({ rows: [record] }));
+    expect(cells(page)).toEqual([['Status', 'Not available', 'Open']]);
+    expect(button(page, 'Confirm')).toBeDefined();
+  });
+
+  it('names the workflow', async () => {
+    const run = proposal({
+      action: 'workflow',
+      typeId: undefined,
+      recordId: undefined,
+      values: undefined,
+      workflowName: 'Close the task',
+    });
+    await show(page, [run]);
+    expect(page.host.querySelector('h3')?.textContent).toBe('Start Close the task');
+    expect(page.host.querySelector('h3 bdi')?.textContent).toBe('Close the task');
+    expect(text()).toContain('This starts the workflow Close the task.');
+    expect(page.host.querySelector('table, dl')).toBeNull();
+    expect(buttons()).toEqual(['Dismiss', 'Confirm']);
+
+    await show(page, [{ ...run, typeId: TYPE, recordId: row(1).id } as typeof run]);
+    expect(page.host.querySelector('[data-slot="record-chip"]')?.textContent).toBe('Item 1 Item');
+    expect(button(page, 'Confirm')).toBeDefined();
+
+    // Without its name, or with a record that cannot be named, nothing is offered.
+    for (const part of [
+      { ...run, workflowName: undefined } as typeof run,
+      { ...run, typeId: TYPE, recordId: OTHER } as typeof run,
+    ]) {
+      await show(page, [part]);
+      expect(text()).toContain(INCOMPLETE);
+      expect(buttons()).toEqual(['Dismiss']);
+    }
+  });
+
+  it('every state in words', async () => {
+    const states: [Parameters<typeof proposal>[0], string][] = [
+      [{}, 'Waiting for you to confirm.'],
+      [
+        { begun: true },
+        'Confirm was pressed and the result is not known. Confirm again to find out; it is done once at most.',
+      ],
+      [{ state: 'confirmed' }, 'Confirmed.'],
+      [{ state: 'dismissed' }, 'Dismissed. Nothing was changed.'],
+      [{ state: 'expired' }, 'Expired. Ask again.'],
+      ...(
+        [
+          ['conflict', 'The record changed in the meantime. Ask again.'],
+          ['forbidden', 'You may not make this change, or what it is about no longer exists.'],
+          ['not_found', 'You may not make this change, or what it is about no longer exists.'],
+          ['invalid', 'This change is not valid, so it was not made. Ask again.'],
+          ['limit_runs', 'A limit of this workspace is reached, so this cannot be done now.'],
+          ['quota', 'A limit of this workspace is reached, so this cannot be done now.'],
+          ['command_used', 'This did not work. Try again.'],
+          ['constructor', 'This did not work. Try again.'],
+          [undefined, 'This did not work. Try again.'],
+        ] as const
+      ).map(([code, reason]): [Parameters<typeof proposal>[0], string] => [
+        { state: 'failed', ...(code ? { code } : {}) },
+        `Failed. ${reason}`,
+      ]),
+    ];
+    for (const [more, words] of states) {
+      await show(page, [proposal(more)]);
+      const line = page.host.querySelector('[data-slot="proposal-state"] p');
+      expect(line?.textContent).toBe(words);
+      expect(line?.querySelector('svg[aria-hidden="true"] path')?.getAttribute('d')).toBeTruthy();
+      expect(card(page)?.getAttribute('data-state')).toBe(
+        more?.begun ? 'begun' : (more?.state ?? 'proposed'),
+      );
+      const open = (more?.state ?? 'proposed') === 'proposed';
+      expect(text().includes('Can be confirmed until')).toBe(open);
+      expect(buttons()).toEqual(
+        !open ? [] : more?.begun ? ['Confirm again'] : ['Dismiss', 'Confirm'],
+      );
+      // The value now stands only while it can be confirmed, and after a conflict.
+      expect(heads(page).includes('Current value')).toBe(open || more?.code === 'conflict');
+      expect(heads(page)).toContain(more?.state === 'confirmed' ? 'Set to' : 'Proposed value');
+    }
+  });
+
+  it('a confirmed card shows only what was set', async () => {
+    // The record was read again: it holds what was set.
+    const record = row(1);
+    Object.assign(record.values, { [TITLE]: 'New name', [QTY]: 5, [STATUS]: 'closed' });
+    const w = world({ rows: [record] });
+    await show(page, [proposal({ state: 'confirmed' })], w);
+    expect(heads(page)).toEqual(['Field', 'Set to']);
+    expect(cells(page)).toEqual([
+      ['Title', 'New name'],
+      ['Quantity', '5'],
+      ['Status', 'Closed'],
+    ]);
+    expect(text()).not.toContain('No change');
+    expect(text()).not.toContain('Current value');
+    expect(text()).toContain('Updated');
+    expect(page.host.querySelectorAll('[data-slot="record-chip"]')).toHaveLength(1);
+    expect(page.host.querySelector('button')).toBeNull();
+
+    await show(page, [proposal({ state: 'confirmed', action: 'create' })], w);
+    expect(text()).toContain('Created');
+    expect(text()).not.toContain('Other fields');
+
+    await show(page, [
+      proposal({
+        state: 'confirmed',
+        action: 'workflow',
+        values: undefined,
+        workflowName: 'Close the task',
+        runId: OTHER,
+      }),
+    ]);
+    expect(text()).toContain('Started');
+    expect(card(page)?.getAttribute('data-run-id')).toBe(OTHER);
+  });
+
+  it('makes hidden characters visible', async () => {
+    const record = row(1);
+    Object.assign(record.values, { [TITLE]: 'Old\u200bname' });
+    const w = world({ rows: [record] });
+    const hidden = 'a\u202Eb\u2066c\uFEFFd\u0007e\tf\u200Bg\nh';
+    await show(page, [proposal({ values: { [TITLE]: hidden } })], w);
+    expect(cells(page)).toEqual([
+      ['Title', 'Old[U+200B]name', 'a[U+202E]b[U+2066]c[U+FEFF]d[U+0007]e[U+0009]f[U+200B]g\nh'],
+    ]);
+    expect(page.host.querySelector('[data-slot="record-chip"]')?.textContent).toBe(
+      'Old[U+200B]name Item',
+    );
+    await show(page, [
+      proposal({
+        action: 'workflow',
+        values: undefined,
+        recordId: undefined,
+        workflowName: 'Pay\u202Eroll',
+      }),
+    ]);
+    expect(page.host.querySelector('h3')?.textContent).toBe('Start Pay[U+202E]roll');
+    expect(text()).toContain('This starts the workflow Pay[U+202E]roll.');
+    expect(text()).not.toContain('\u202E');
+  });
+
+  it('a link stays text', async () => {
+    const url = extraField(1, 'url', 'Site');
+    const type = typeWith(url);
+    await show(
+      page,
+      [proposal({ values: { [url.id]: 'https://evil.example/a' } })],
+      world({ type }),
+    );
+    expect(cells(page)).toEqual([['Site', 'Empty', 'https://evil.example/a']]);
+    expect(page.host.querySelector('a')).toBeNull();
+  });
+
+  it('cannot be confirmed when a value cannot be said', async () => {
+    const options = { options: [{ id: 'a', label: { en: 'Alpha' } }] };
+    const to = { targetTypeId: TYPE };
+    // A value of each field type that has no words, or no exact ones.
+    const unsayable: Record<FieldType, [object, unknown]> = {
+      text: [{}, 5],
+      longText: [{}, 5],
+      email: [{}, 5],
+      phone: [{}, 5],
+      url: [{}, 5],
+      number: [{}, 'five'],
+      money: [{}, 5],
+      date: [{}, 5],
+      dateTime: [{}, 5],
+      boolean: [{}, 'yes'],
+      choice: [options, 'gone'],
+      multiChoice: [options, ['a', 'gone']],
+      reference: [to, OTHER],
+      multiReference: [to, [row(1).id, OTHER]],
+      user: [{}, OTHER],
+      orgUnit: [{}, OTHER],
+      legalEntity: [{}, OTHER],
+      attachment: [{}, [OTHER]],
+    };
+    expect(Object.keys(unsayable).sort()).toEqual(Object.keys(FIELD_TYPES).sort());
+    for (const [kind, [more, value]] of Object.entries(unsayable)) {
+      const field = extraField(1, kind as FieldType, 'Extra', more);
+      const w = world({ type: typeWith(field) });
+      await show(page, [proposal({ values: { [TITLE]: 'New', [field.id]: value } as Values })], w);
+      expect(text(), kind).toContain(INCOMPLETE);
+      expect(buttons(), kind).toEqual(['Dismiss']);
+      expect(text(), kind).not.toMatch(UUID);
+    }
+  });
+
+  it('decides without React', () => {
+    const words = { lang: 'en', label: 'Item 1' };
+    const part = proposal({ values: { [TITLE]: 'New' } });
+    const said = (exact: boolean) =>
+      new Map([[TITLE, { status: 'ready' as const, text: 'New', exact }]]);
+    const full = cardOf(part, itemType(), row(1), { ...words, proposed: said(true) });
+    expect(full).toMatchObject({
+      title: { key: 'proposal.update', name: 'Item' },
+      chip: { typeId: TYPE, id: row(1).id },
+      complete: true,
+      notes: [],
+    });
+    expect(full.lines).toMatchObject([
+      { fieldId: TITLE, name: 'Title', now: { value: 'Item 1' }, proposed: 'New', same: false },
+    ]);
+    expect(cardOf(part, itemType(), row(1), { ...words, proposed: said(false) }).complete).toBe(
+      false,
+    );
+    expect(cardOf(part, itemType(), null, { ...words, proposed: said(true) }).complete).toBe(false);
+  });
+});

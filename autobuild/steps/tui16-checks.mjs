@@ -2,7 +2,9 @@
 // Checks of the gates of track TUI16 (autobuild/plan.json). Plain Node; the parser is @swc/core, which the repository
 // has (TypeScript 7 has no JavaScript parser API). No builder edits it.
 //   report <step>              the builder's report has the line "Verify: exit 0 in <n> s" of one full
-//                              `pnpm verify`; a review that changed product files has that line too
+//                              `pnpm verify`; a review that changed product files has that line too. Or, by order 1031,
+//                              it says "Verify: on GitHub, before the step closes": then the gate of the review asks
+//                              GitHub for the run its report names, green in every job on exactly this tree
 //   lines <step> <text>...     the builder's report holds each text
 //   titles <file> <title>...   the test file holds a test or a test.step whose title contains each text
 //   awaited <file>...          no promise of Playwright is started and dropped
@@ -36,6 +38,9 @@ const stop = (message) => {
 const run = (command, a, env = {}) =>
   spawnSync(command, a, { cwd: root, encoding: 'utf8', maxBuffer: 256 << 20, env: { ...process.env, ...env } });
 const reportOf = (step, review = false) => `autobuild/reports/${step}${review ? '.review' : ''}.md`;
+/** Order 1031: a run with every job green on the pushed head of the track's draft pull request is the whole verify. */
+const ON_GITHUB = /^Verify: on GitHub, before the step closes\s*$/m;
+const GREEN = /^Verify: GitHub run (\d+) green on ([0-9a-f]{40})\s*$/m;
 const VERIFIED = /^Verify: exit 0 in \d+ s\s*$/m;
 
 /** The pictures of the acceptance step: `<name>-desktop.jpg` and `<name>-phone.jpg`. */
@@ -51,10 +56,39 @@ const MARKERS = ['chat-block', 'conversation-list', 'answer-chart', 'proposal-ca
 // A pattern with a star must match the whole path: `packages/*/src` alone would match nothing.
 const PRODUCT = ['packages/*/src/*', 'packages/i18n/locales', 'packages/*/package.json', 'apps', 'templates', ':(exclude)apps/*/test/*'];
 
+/** Asks GitHub, not the report: the run ended green in every job, on a head that holds the content of this tree. */
+function greenOnGitHub(step) {
+  const line = GREEN.exec(read(reportOf(step, true)));
+  if (!line) stop(`${reportOf(step, true)} lacks the line "Verify: GitHub run <id> green on <sha>"`);
+  const [, id, sha] = line;
+  const api = (path) => {
+    const r = run('gh', ['api', `repos/Abdes77/System_infra/actions/runs/${id}${path}`]);
+    if (r.status !== 0) stop(`GitHub does not answer about run ${id}: ${r.stderr.trim()}`);
+    return JSON.parse(r.stdout);
+  };
+  const seen = api('');
+  if (seen.head_sha !== sha || seen.event !== 'pull_request') stop(`run ${id} is not a pull request's run on ${sha}`);
+  if (seen.status !== 'completed' || seen.conclusion !== 'success') stop(`run ${id} is ${seen.status}, ${seen.conclusion}`);
+  const { jobs, total_count: total } = api('/jobs?per_page=100');
+  const ran = (name) => jobs.some((j) => j.name === name && j.conclusion === 'success');
+  if (jobs.length !== total || !ran('verify') || !ran('e2e')) stop(`run ${id}: the jobs verify and e2e are not both green`);
+  const red = jobs.filter((j) => !['success', 'skipped'].includes(j.conclusion)).map((j) => j.name);
+  if (red.length) stop(`run ${id}: not green: ${red.join(', ')}`);
+  const paths = ['--', '.', ':(exclude)autobuild'];
+  const differs = run('git', ['diff', '--name-only', sha, ...paths]);
+  const fresh = run('git', ['ls-files', '--others', '--exclude-standard', ...paths]);
+  if (differs.status !== 0 || fresh.status !== 0) stop(`git cannot compare the tree with ${sha}`);
+  if (differs.stdout.trim() || fresh.stdout.trim()) stop(`the tree differs from ${sha}: ${(differs.stdout + fresh.stdout).trim()}`);
+  return `GitHub run ${id} is green on ${sha}`;
+}
+
 function report() {
   const [step] = args;
   const touched = () => run('git', ['status', '--porcelain', '--', 'packages', 'apps', 'tools', 'templates', 'e2e']).stdout.trim();
   if (state().current?.phase !== 'review' && /^Verify: no product file changed\s*$/m.test(read(reportOf(step))) && !touched()) return 'no product file changed';
+  const reviewing = state().current?.phase === 'review';
+  if (!reviewing && ON_GITHUB.test(read(reportOf(step)))) return 'the whole verify runs on GitHub; the gate of the review asks for it';
+  if (reviewing && ON_GITHUB.test(read(reportOf(step)))) return greenOnGitHub(step);
   const spared = state().current?.phase === 'review' && /^Verify: no product file changed\s*$/m.test(read(reportOf(step)));
   if (!spared && !VERIFIED.test(read(reportOf(step))))
     stop(`${reportOf(step)} lacks the line "Verify: exit 0 in <n> s" (one full pnpm verify, run to its end)`);

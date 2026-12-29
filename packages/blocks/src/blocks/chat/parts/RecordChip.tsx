@@ -9,13 +9,15 @@ import { useLabels, useRecordOpener, useRecordTypes } from '../../../hooks.ts';
 export interface RecordChipProps {
   typeId: string;
   id: string;
+  /** How the record's label is written, where it needs more care than as it is. */
+  show?: (label: string) => string;
 }
 
 const CHIP = 'inline-flex max-w-full items-center gap-2 rounded-lg border px-2.5 py-1.5 text-sm';
 
-export function RecordChip({ typeId, id }: RecordChipProps) {
+export function RecordChip({ typeId, id, show }: RecordChipProps) {
   const type = useRecordTypes().find((t) => t.id === typeId);
-  return type ? <KnownChip type={type} id={id} /> : <Missing />;
+  return type ? <KnownChip type={type} id={id} show={show} /> : <Missing />;
 }
 
 function Missing() {
@@ -27,7 +29,15 @@ function Missing() {
   );
 }
 
-function KnownChip({ type, id }: { type: ResolvedRecordType; id: string }) {
+function KnownChip({
+  type,
+  id,
+  show,
+}: {
+  type: ResolvedRecordType;
+  id: string;
+  show: RecordChipProps['show'];
+}) {
   const { i18n } = useTranslation('records');
   const opener = useRecordOpener();
   const { status, labels } = useLabels(type.id, [id]);
@@ -40,7 +50,7 @@ function KnownChip({ type, id }: { type: ResolvedRecordType; id: string }) {
     <>
       <RecordIcon />
       <span dir="auto" className="min-w-0 font-medium wrap-anywhere">
-        {label}
+        {show ? show(label) : label}
       </span>
       {/* The space parts the two words in the chip's name, which is what it shows. */}{' '}
       <span className="text-muted-foreground text-xs">{typeName}</span>

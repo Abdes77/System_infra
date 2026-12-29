@@ -10,7 +10,7 @@
     "attempt": 1,
     "base": "f426bdd35789c7b67fd6b4b40980696a97067606",
     "issued": false,
-    "issued_at": "2026-12-29T20:10:50Z"
+    "issued_at": "2026-12-29T20:17:43Z"
   },
   "steps": {
     "TUI16S01": {
@@ -153,5 +153,5 @@
   ],
   "watchdog": null,
   "runner_started_at": "2026-12-24T03:32:36Z",
-  "taken_over_at": "2026-12-29T20:17:40Z"
+  "taken_over_at": "2026-12-29T23:45:17Z"
 }

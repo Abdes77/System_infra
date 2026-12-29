@@ -13,9 +13,10 @@ import {
 } from 'react';
 import type { AskPart } from '../../hooks.ts';
 import { AnswerText } from './AnswerText.tsx';
-import type { Decisions } from './decisions.ts';
+import type { Decisions, ProposalCardProps } from './decisions.ts';
 import type { PartChartProps } from './parts/PartChart.tsx';
 import { PartTable } from './parts/PartTable.tsx';
+import { ProposalCard } from './parts/ProposalCard.tsx';
 import { RecordChip } from './parts/RecordChip.tsx';
 import { answerNotice, type ShownMessage, textOf } from './shown.ts';
 
@@ -39,7 +40,7 @@ export interface AnswerPartsProps {
   decisions: Decisions | null;
 }
 
-export function AnswerParts({ message }: AnswerPartsProps) {
+export function AnswerParts({ message, question, decisions }: AnswerPartsProps) {
   const { t } = useTranslation('records');
   const notice = answerNotice(message);
   const text = textOf(message.parts);
@@ -55,7 +56,7 @@ export function AnswerParts({ message }: AnswerPartsProps) {
       {others.map((part, i) => (
         // The parts of an answer keep their order.
         <PartBoundary key={`${i}`}>
-          <Part part={part} />
+          <Part part={part} seq={message.seq} question={question} decisions={decisions} />
         </PartBoundary>
       ))}
     </>
@@ -69,7 +70,12 @@ function Unknown() {
 
 // Part 46 (TAS5, TAS7): a part of the kind of a screen is drawn here with `AnswerScreen` of the
 // runtime; not built.
-function Part({ part }: { part: AskPart }) {
+function Part({
+  part,
+  seq,
+  question,
+  decisions,
+}: { part: AskPart } & Omit<ProposalCardProps, 'part'>) {
   switch (part.kind) {
     case 'text': {
       const { text }: Extract<AskPart, { kind: 'text' }> = part;
@@ -92,6 +98,16 @@ function Part({ part }: { part: AskPart }) {
         </Suspense>
       );
     }
+    case 'proposal':
+      return (
+        <ProposalCard
+          key={part.proposalId}
+          part={part}
+          seq={seq}
+          question={question}
+          decisions={decisions}
+        />
+      );
     default:
       return <Unknown />;
   }
