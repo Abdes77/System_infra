@@ -3269,3 +3269,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-29 | TSI1S13 | TSI1-unreadable | every case of unreadable.test.ts | target met; node autobuild/archive/TSI1/steps/tsi1-checks.mjs tests packages/server/test/automations/unreadable.test.ts |
 | 2026-12-29 | TSI1S13 | TSI1-builds | every case of register.test.ts | target met; node autobuild/archive/TSI1/steps/tsi1-checks.mjs tests packages/server-admin/test/automations/register.test.ts |
 | 2026-12-29 | TSI1S13 | TSI1-browser | 23.3 s | target met; e2e/admin/automations.spec.ts, e2e/a11y/automations.spec.ts |
+| 2026-12-29 | S081 | K6 | navigation p95 104.1 ms; shell 344.85 kB gzip | target met; visited p95 89.8 ms, hovered p95 104.1 ms; browser test e2e/perf/navigation.spec.ts |
