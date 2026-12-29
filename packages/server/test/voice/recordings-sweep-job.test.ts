@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { commitChange, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { enqueueJob, jobByName } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -15,6 +16,14 @@ import { changeOf } from '../notifications/plain.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { freshTenant } from '../settings-module/rows.ts';
 import { GONE, seedRecording, WHOLE, whatIsLeft } from './recordings-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const user = newId();
 let a: string;

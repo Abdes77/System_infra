@@ -3,7 +3,8 @@
 // faults, the judge of requests, the counting, the clock) do what they say.
 import { readFileSync, rmSync } from 'node:fs';
 import type { JsonObject } from '@erp/config';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { callConnector } from '../../../src/connectors/index.ts';
 import { getIntakeSource, intakeSources } from '../../../src/intake/sources/index.ts';
 import { startFakeVendor } from '../../connectors/oauth-fake.ts';
@@ -28,6 +29,14 @@ import {
   startSource,
   writeFigures,
 } from './kit.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 sourceCases(sample, sampleFake);
 

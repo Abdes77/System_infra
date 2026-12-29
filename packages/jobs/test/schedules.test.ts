@@ -13,6 +13,7 @@
 import { newId } from '@erp/db/id';
 import type { Queue, QueueJob } from '@erp/db/queue';
 import {
+  closeConnections,
   createTestTenant,
   purgeTenant,
   type ScratchQueue,
@@ -34,6 +35,14 @@ import {
   type WorkerHandle,
   wakingSchedules,
 } from '../src/index.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** What the platform calls of `runSchedules` were, and what they are to answer. */
 const platform = vi.hoisted(() => ({
@@ -94,6 +103,12 @@ beforeEach(() => {
 });
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+/**
+ * The pause between two schedule passes of a test worker (the product's 10 s, SCHEDULE_EVERY_MS,
+ * through the seam `scheduleEveryMs`): a schedule made due again is claimed within it, and the
+ * 2 s pauses of the cases below hold several passes of each worker.
+ */
+const SCHEDULE_PASS_MS = 500;
 const split = tenantDatabases().length > 1;
 const suffix = newId().replaceAll('-', '').slice(-12);
 let counter = 0;
@@ -205,6 +220,7 @@ describe('schedules', () => {
       databaseIds: ['main'],
       tenantIds,
       superviseIntervalSeconds: 1,
+      scheduleEveryMs: SCHEDULE_PASS_MS,
       stopGraceMs: 3_000,
       ...options,
     });

@@ -7,10 +7,12 @@
 // plus `totp` or `backup-code`. Removing the authenticator keeps the session's sign-in time and
 // emails "authenticator removed". `totp` and `password` count as built through the instance's seam
 // (`createAuth({ builtMethods })`) and are switched on with `SIGNIN_METHODS`.
+
 import { base32 } from '@better-auth/utils/base32';
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { afterAnswerDone } from '../../src/auth/after-answer.ts';
 import { findOrCreateUser } from '../../src/auth/index.ts';
 import { instanceOf } from '../../src/auth/instance.ts';
@@ -44,6 +46,13 @@ import {
   userIdOf,
 } from './second-factor-support.ts';
 import { post, sql, unique } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const PASSWORD = 'correct horse battery staple';
 

@@ -3,9 +3,9 @@
 // the conversations of its tenant whose `expires_at` is past, with their messages, and nothing
 // else.
 import { newId } from '@erp/db/id';
-import { createTestTenant, withConn } from '@erp/db/testing';
+import { closeConnections, createTestTenant, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { jobByName, registeredSchedules } from '@erp/jobs';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   AI_CONVERSATIONS_EXPIRE_JOB,
   conversationsExpireRun,
@@ -13,6 +13,17 @@ import {
 } from '../../src/jobs/ai-conversations-expire.ts';
 import { seedTenant } from '../../src/testing.ts';
 import { rows, runContext, write } from './expire-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const NOW = new Date('2026-06-01T12:00:00Z');
 const at = (ms: number) => new Date(NOW.getTime() + ms).toISOString();

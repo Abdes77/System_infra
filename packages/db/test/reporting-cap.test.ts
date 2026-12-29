@@ -25,6 +25,7 @@ import {
 } from '../src/index.ts';
 import { transactionDatabaseKey } from '../src/tenant-db.ts';
 import {
+  closeConnections,
   createTestTenant,
   endReportingPools,
   newTenantId,
@@ -35,6 +36,15 @@ import {
   testLogFlag,
 } from '../src/testing.ts';
 import { runOutboxTransaction } from '../src/write-path.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const NAME = 'erp_reporting_ts9a_cap';
 const REPORTING = { copy: 'reporting' } as const;

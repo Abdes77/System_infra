@@ -43,6 +43,7 @@ import {
   openTenantPool,
   setTransactionLimitMs,
 } from '../../src/tenant-db.ts';
+import { closeConnections } from '../../src/testing.ts';
 import {
   createScratch,
   dropScratch,
@@ -51,6 +52,16 @@ import {
   SCRATCH_TIMEOUT_MS,
   superuserSql,
 } from './scratch.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const run = `d${randomBytes(4).toString('hex')}`;
 const id = (suffix: string): string => `${run}${suffix}`;

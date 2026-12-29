@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import type { TestTenant } from '../../../packages/db/src/contract.ts';
 import { newId } from '../../../packages/db/src/id.ts';
 import { commitChange, getTenantDb } from '../../../packages/db/src/index.ts';
+import { closeConnections, restoreProcessEnv } from '../../../packages/db/src/testing.ts';
 import {
   SCRATCH_TIMEOUT_MS,
   type TwoRegions,
@@ -18,6 +19,17 @@ import { main, parseRebuildArgs, REGION_LEFT_OUT, rebuildEnv } from '../rebuild.
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
+});
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
 });
 
 describe('jobs:rebuild command', () => {

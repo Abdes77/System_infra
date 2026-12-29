@@ -8,7 +8,7 @@ import type { ScreenDoc } from '@erp/api-contract/screen';
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createRoleCache } from '@erp/permissions/server';
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkScreen } from '../../src/assistant/screens.ts';
 import { recipientAccess } from '../../src/notifications/recipient.ts';
 import { makeScreenCopy } from '../../src/share/copy.ts';
@@ -26,6 +26,11 @@ import {
   type Workspace,
 } from '../procedures/support.ts';
 import { reportEnv } from '../reports/support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 const FULL = process.env.SHARE_KPI === '1';
 const DEALS = FULL ? 2_000 : 200;

@@ -20,7 +20,7 @@ import { randomBytes } from 'node:crypto';
 import { createServer, type Server, type Socket } from 'node:net';
 import { ERRORS } from '@erp/api-contract';
 import { authDb, getTenantDb } from '@erp/db';
-import { createFromScratchTemplate, dbUrlEnv, withConn } from '@erp/db/testing';
+import { closeConnections, createFromScratchTemplate, dbUrlEnv, withConn } from '@erp/db/testing';
 import { ORPCError } from '@orpc/server';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFakeInboxSince } from '../../src/adapters/email.ts';
@@ -35,6 +35,14 @@ import { procedures } from '../../src/procedures/index.ts';
 import { type SeededTenant, seedTenant, signInAs, testApp } from '../../src/testing.ts';
 import { type FencingRelay, fatalMessage, fencingRelay } from './fencing-relay.ts';
 import { unique } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();

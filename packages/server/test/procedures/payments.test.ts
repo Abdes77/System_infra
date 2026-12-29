@@ -4,7 +4,7 @@
 // may give money back; how it is done is proven in ../tenant-payments/refunds.test.ts.
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setPaymentProviderForTests } from '../../src/tenant-payments/provider/index.ts';
 import type { AccountState } from '../../src/tenant-payments/types.ts';
@@ -20,6 +20,18 @@ import {
 } from '../tenant-payments/payments-rig.ts';
 import { giveAccount, setStage } from '../tenant-payments/support.ts';
 import { answer, crmWorkspace, type Workspace } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const GET = 'payments.account.get';
 const CONNECT = 'payments.account.connect';

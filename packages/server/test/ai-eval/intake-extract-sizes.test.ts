@@ -1,6 +1,7 @@
 // The sizes command of `intake.extract` (TIMPU2S06B): the choice of the size from given figures
 // and the refusal of a live run without a key. The stand-in run itself is the command's.
-import { describe, expect, it } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   chooseSizes,
   main,
@@ -9,6 +10,17 @@ import {
   shareWithin,
   sizeLines,
 } from './intake-extract-sizes.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const [small, middle, large] = SIZES;
 const figures = (

@@ -1,7 +1,8 @@
 // T07AS02: the kinds of notification, their texts and the VAPID configuration. Every defined
 // kind has its title, its title without a record, its body (if any) and its label in the
 // English catalog; keys are checked when a kind is defined; texts fall back to English.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
   defineNotificationKind,
   getKind,
@@ -10,6 +11,17 @@ import {
 import { hasNotificationText, notificationText } from '../../src/notifications/text.ts';
 import { vapidConfig } from '../../src/notifications/vapid.ts';
 import { setVapid } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterEach(() => setVapid(false));
 

@@ -1,6 +1,7 @@
 // Operations for one caller (docs/design/part-40-sources.md 6.5, TIMPVHS06): P01 to P05 and P08 of
 // `account-cases.ts` (P06 and P07 are in `../intake/sources/read-error.test.ts`).
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import {
@@ -20,6 +21,14 @@ import {
   staffConnectorTypes,
   startAccountVendor,
 } from './account-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The built-in connectors, read before this file registers its own. */
 const BUILT_IN = [...connectorTypes()];

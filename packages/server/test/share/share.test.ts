@@ -8,8 +8,9 @@ import type { BlockNode, ConfigObject } from '@erp/config';
 import { getDraft } from '@erp/config/server';
 import { AUDIT_LOG_SOURCE, type Json, OUTBOX_SOURCE, registerPreCommitCheck } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { samlTestCredentials } from '../../../../tools/idp-mock/saml.mjs';
 import { createSsoSession, createSupportSession } from '../../src/auth/index.ts';
 import { PREVIEW_HEADER } from '../../src/context.ts';
@@ -38,6 +39,19 @@ import {
   type Workspace,
 } from '../procedures/support.ts';
 import { auditOf, screenBlock as block, commandsOf, eventsOf, sharesOf } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const CLOSE = objectOf('field', 'expected_close', DEAL).id;
 const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
