@@ -7,8 +7,17 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '../../packages/db/src/testing.ts';
 import config from '../../vitest.config.ts';
+import { readDurations, splitShards } from './shard-split.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const root = join(import.meta.dirname, '..', '..');
 const dir = mkdtempSync(join(tmpdir(), 'shards-'));
@@ -58,8 +67,18 @@ describe('the shards of the test phase on GitHub', () => {
     expect(seen).toContain('node-alone');
   });
 
+  // Of one size in time, by the committed durations (shard-split.mjs): the gate waits for the slowest.
   it('are of one size, give or take a file', () => {
-    const sizes = shards.map((s) => s.length);
-    expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThanOrEqual(1);
+    const costOf = (shard: string[]) => {
+      const files = shard.map((f) => ({
+        project: f.slice(0, f.indexOf(' ')),
+        path: f.slice(f.indexOf(' ') + 1),
+      }));
+      return splitShards(files, 1, readDurations())[0]?.cost as number;
+    };
+    const costs = shards.map(costOf);
+    const mean = costs.reduce((sum, cost) => sum + cost, 0) / count;
+    expect(Math.max(...costs), costs.join(', ')).toBeLessThanOrEqual(mean * 1.03);
+    expect(Math.min(...costs), costs.join(', ')).toBeGreaterThanOrEqual(mean * 0.97);
   });
 });

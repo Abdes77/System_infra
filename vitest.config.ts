@@ -12,6 +12,7 @@ import { dirname, join, matchesGlob, relative, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 import { configDefaults, defineConfig } from 'vitest/config';
 import type { TestSequencer, TestSpecification, Vitest } from 'vitest/node';
+import { readDurations, splitShards } from './tools/test/shard-split.mjs';
 
 // The `node` side takes these packages and `tools/`; the `browser` side takes every other package
 // (including ones added later) and the apps. The projects of a side have the same environment and
@@ -973,15 +974,24 @@ export class SlowFirstSequencer implements TestSequencer {
   constructor(private readonly ctx: Vitest) {}
 
   /**
-   * Vitest's own sharding (`--shard`), loaded only when asked for. GitHub runs every shard on a
-   * machine of its own, and each works out the split by itself: it must depend only on the list of
-   * files and their paths, as Vitest's does (a hash of the path). Never on anything that can differ
+   * The files of one shard (`--shard <n>/<count>`), balanced by time: GitHub's gate waits for the
+   * slowest shard, and Vitest's own split, by a hash of the path, gave shards of 624 to 1,125 s.
+   * GitHub runs every shard on a machine of its own, and each works out the split by itself: it must
+   * depend only on the list of files, their projects and the committed durations
+   * (`tools/test/shard-split.mjs`, `shard-durations.json`). Never on anything that can differ
    * between machines, such as the durations of earlier runs (`sort` may use those: it orders one
    * machine's files): a file could then fall between the shards and run nowhere.
    */
   async shard(files: TestSpecification[]): Promise<TestSpecification[]> {
-    const { BaseSequencer } = await import('vitest/node');
-    return new BaseSequencer(this.ctx).shard(files);
+    const { shard } = this.ctx.config;
+    if (!shard) return files;
+    const specs = files.map((spec) => ({
+      project: spec.project.name,
+      path: relOf(spec.moduleId),
+      spec,
+    }));
+    const mine = splitShards(specs, shard.count, readDurations())[shard.index - 1];
+    return mine?.files.map(({ spec }) => spec) ?? [];
   }
 
   async sort(files: TestSpecification[]): Promise<TestSpecification[]> {
