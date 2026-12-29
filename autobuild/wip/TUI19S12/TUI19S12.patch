@@ -1,0 +1,632 @@
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 8931b1a1a..38010510b 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -15830,3 +15830,7 @@ The corrections of the payment events after their required review (R14c), decide
+ - OWNER (26 December 2026): 12.TIMP-1, live import from the eight vendors whose terms restrict it: "pause this for now until I figure out"; import from an export file goes on. C11F-1: "this should be an option in the setting but pause the build for now".
+ - OWNER (26 December 2026): the one Vercel account is the team "Vanyre AI", the one Neon organisation "VANYRE AI"; every mention of the accounts before them leaves the files. Alerts about important matters go to `admin@vanyre.ai`. CACC-1: "Pay for a faster machine", after he has approved a price.
+ - TUI19, merge of main 5067f0a71 (29 December 2026): `apps/admin/test/style-sources.test.ts` names `blocks-staff` among the packages the console draws with, because the console draws the shared parts of that package since TUI19S01; its classes are checked like those of the others.
++- TUI19S12: the builder drew a plain string with `x-widget: markdown` as a one-line field, which drops line breaks on the first edit; it is now a field of several lines (`longText` in `packages/builder/src/forms`), because `staffws.note` has such a setting.
++- TUI19S12: both settings of `staffws.note` are required without a default in the schema: a new block gets empty text and `info`, and the form offers no empty choice for the tone.
++- TUI19S12: a `staffws.note` without text is drawn with its tone and the sentence that it has no text yet, so it can be seen and picked in the builder; on paper it is the tone's word and the text as written, as the text block prints.
++- TUI19S12: `zod` joins the dependencies of `@erp/blocks-staff` (the settings schema), and `builder.forms.option.info` and `.warning` name the tones in the settings form.
+diff --git a/packages/blocks-staff/package.json b/packages/blocks-staff/package.json
+index a49b18c26..e23a1564e 100644
+--- a/packages/blocks-staff/package.json
++++ b/packages/blocks-staff/package.json
+@@ -8,7 +8,8 @@
+     ".": "./src/index.ts",
+     "./chart": "./src/chart/index.ts",
+     "./parts": "./src/parts/index.ts",
+-    "./progress": "./src/progress/index.ts"
++    "./progress": "./src/progress/index.ts",
++    "./workspace": "./src/workspace/index.ts"
+   },
+   "scripts": {
+     "typecheck": "tsc --noEmit"
+@@ -17,7 +18,8 @@
+     "@erp/blocks": "workspace:*",
+     "@erp/i18n": "workspace:*",
+     "@erp/ui": "workspace:*",
+-    "react": "catalog:"
++    "react": "catalog:",
++    "zod": "catalog:"
+   },
+   "devDependencies": {
+     "@types/react": "catalog:",
+diff --git a/packages/blocks-staff/src/index.ts b/packages/blocks-staff/src/index.ts
+index 5eceeb476..36d57c11e 100644
+--- a/packages/blocks-staff/src/index.ts
++++ b/packages/blocks-staff/src/index.ts
+@@ -1,7 +1,10 @@
+ // @erp/blocks-staff: block types only the admin app registers, next to the standard ones.
+ import type { BlockRegistry } from '@erp/blocks';
++import { registerWorkspaceBlocks } from './workspace';
+ 
+ export { STAFF_ONLY_MARKER } from './marker';
+ 
+-/** Registers the staff-only block types; none exist yet. */
+-export function registerStaffBlocks(_registry: BlockRegistry): void {}
++/** Registers the staff block types: those of the workspace, so staff can edit its pages here. */
++export function registerStaffBlocks(registry: BlockRegistry): void {
++  registerWorkspaceBlocks(registry);
++}
+diff --git a/packages/blocks-staff/src/workspace/index.ts b/packages/blocks-staff/src/workspace/index.ts
+new file mode 100644
+index 000000000..469390f88
+--- /dev/null
++++ b/packages/blocks-staff/src/workspace/index.ts
+@@ -0,0 +1,11 @@
++// @erp/blocks-staff/workspace: the block types of the staff's own workspace. Nothing here imports
++// the console's part of this package, so an app can take these blocks without it.
++import type { BlockRegistry } from '@erp/blocks';
++import { noteBlock } from './note/definition.ts';
++
++export { STAFF_WORKSPACE_MARKER } from './marker.ts';
++
++/** Registers the staff workspace block types. */
++export function registerWorkspaceBlocks(registry: BlockRegistry): void {
++  registry.register(noteBlock);
++}
+diff --git a/packages/blocks-staff/src/workspace/marker.ts b/packages/blocks-staff/src/workspace/marker.ts
+new file mode 100644
+index 000000000..aee101d06
+--- /dev/null
++++ b/packages/blocks-staff/src/workspace/marker.ts
+@@ -0,0 +1,3 @@
++// The mark of the staff workspace blocks in a bundle: the workspace app holds it, the client app
++// never does (`pnpm check:markers`). The note block draws it, so it reaches the bundle.
++export const STAFF_WORKSPACE_MARKER = 'STAFF_WORKSPACE::blocks-staff::7f3a';
+diff --git a/packages/blocks-staff/src/workspace/note/Component.tsx b/packages/blocks-staff/src/workspace/note/Component.tsx
+new file mode 100644
+index 000000000..a9c7f2843
+--- /dev/null
++++ b/packages/blocks-staff/src/workspace/note/Component.tsx
+@@ -0,0 +1,36 @@
++// The team note in the page: its tone as a word, then its text as the text block draws Markdown
++// (elements, never HTML). A note without text says so, so it can still be seen and picked in the
++// builder.
++import type { BlockProps } from '@erp/blocks';
++import { MarkdownView } from '@erp/blocks/markdown';
++import { useTranslation } from '@erp/i18n';
++import { Badge } from '@erp/ui';
++import { STAFF_WORKSPACE_MARKER } from '../marker.ts';
++import type { NoteSettings } from './settings.ts';
++
++const LOOK = {
++  info: { badge: 'secondary', box: 'border-border' },
++  warning: { badge: 'outline', box: 'border-2 border-foreground' },
++} as const satisfies Record<NoteSettings['tone'], unknown>;
++
++export default function TeamNoteBlock({ id, settings }: BlockProps<NoteSettings>) {
++  const { t } = useTranslation('staffws');
++  const look = LOOK[settings.tone];
++  return (
++    <div
++      role="note"
++      data-slot="staffws-note"
++      data-block-id={id}
++      data-tone={settings.tone}
++      data-origin={STAFF_WORKSPACE_MARKER}
++      className={`flex min-w-0 flex-col gap-2 break-words rounded-lg border p-4 ${look.box}`}
++    >
++      <Badge variant={look.badge}>{t(`note.tone.${settings.tone}`)}</Badge>
++      {settings.markdown.trim() === '' ? (
++        <p className="text-sm text-muted-foreground">{t('note.empty')}</p>
++      ) : (
++        <MarkdownView source={settings.markdown} />
++      )}
++    </div>
++  );
++}
+diff --git a/packages/blocks-staff/src/workspace/note/definition.ts b/packages/blocks-staff/src/workspace/note/definition.ts
+new file mode 100644
+index 000000000..f8bb63438
+--- /dev/null
++++ b/packages/blocks-staff/src/workspace/note/definition.ts
+@@ -0,0 +1,19 @@
++// `staffws.note`: a note for the team, in Markdown, with a tone. It reads no data.
++import { defineBlock } from '@erp/blocks';
++import { type NoteSettings, noteSettings } from './settings.ts';
++
++export const noteBlock = defineBlock<NoteSettings>({
++  type: 'staffws.note',
++  version: 1,
++  feature: 'staff',
++  settings: noteSettings,
++  migrate: (settings) => noteSettings.parse(settings),
++  print: ({ settings }, ctx) => ({
++    kind: 'stack',
++    children: [
++      { kind: 'text', text: ctx.t(`staffws:note.tone.${settings.tone}`), style: 'heading' },
++      { kind: 'text', text: settings.markdown },
++    ],
++  }),
++  component: () => import('./Component.tsx'),
++});
+diff --git a/packages/blocks-staff/src/workspace/note/settings.ts b/packages/blocks-staff/src/workspace/note/settings.ts
+new file mode 100644
+index 000000000..7fbb833d4
+--- /dev/null
++++ b/packages/blocks-staff/src/workspace/note/settings.ts
+@@ -0,0 +1,16 @@
++// The settings of the team note: one Markdown text and its tone. Both are required and have no
++// default in the schema, so the builder offers no empty choice for the tone.
++import { z } from 'zod';
++
++export const noteSettings = z.object({
++  markdown: z.string().max(5000).meta({
++    title: 'Text',
++    'x-label': 'staffws:note.settings.markdown',
++    'x-widget': 'markdown',
++  }),
++  tone: z.enum(['info', 'warning']).meta({
++    title: 'Tone',
++    'x-label': 'staffws:note.settings.tone',
++  }),
++});
++export type NoteSettings = z.infer<typeof noteSettings>;
+diff --git a/packages/blocks-staff/test/workspace/imports.test.ts b/packages/blocks-staff/test/workspace/imports.test.ts
+new file mode 100644
+index 000000000..d276651e8
+--- /dev/null
++++ b/packages/blocks-staff/test/workspace/imports.test.ts
+@@ -0,0 +1,64 @@
++// The workspace part brings nothing of the console with it: every import of `src/workspace/**`
++// stays inside that folder or names a shared package.
++import { readdirSync, readFileSync } from 'node:fs';
++import { dirname, join, resolve, sep } from 'node:path';
++import { describe, expect, it } from 'vitest';
++
++const ROOT = resolve('packages/blocks-staff/src/workspace');
++const SHARED = new Set([
++  '@erp/blocks',
++  '@erp/blocks/markdown',
++  '@erp/i18n',
++  '@erp/ui',
++  'react',
++  'zod',
++]);
++const IMPORT = /(?:\bfrom|\bimport)\s*\(?\s*['"]([^'"]+)['"]/g;
++
++/** The imports of a file of the folder that leave what it may take. */
++function refused(file: string, source: string): string[] {
++  return [...source.matchAll(IMPORT)]
++    .map((m) => m[1] as string)
++    .filter((spec) =>
++      spec.startsWith('.')
++        ? !resolve(dirname(file), spec).startsWith(ROOT + sep)
++        : !SHARED.has(spec),
++    );
++}
++
++const files = readdirSync(ROOT, { recursive: true, encoding: 'utf8' })
++  .filter((f) => /\.tsx?$/.test(f))
++  .map((f) => join(ROOT, f));
++
++describe('the imports of the workspace blocks', () => {
++  it('reach neither the marker, the index nor another entry of the console', () => {
++    expect(files.length).toBeGreaterThanOrEqual(5);
++    for (const file of files) {
++      expect(refused(file, readFileSync(file, 'utf8')), file).toEqual([]);
++    }
++  });
++
++  it('would refuse each of them', () => {
++    const file = join(ROOT, 'note', 'Component.tsx');
++    for (const spec of [
++      '../../marker',
++      '../../index.ts',
++      '../..',
++      '../../parts',
++      '../../chart',
++      '../../progress',
++      '../../icon',
++      '@erp/blocks-staff',
++      '@erp/blocks-staff/parts',
++    ]) {
++      for (const source of [
++        `import { x } from '${spec}';`,
++        `export * from '${spec}';`,
++        `import '${spec}';`,
++        `await import('${spec}');`,
++      ]) {
++        expect(refused(file, source), source).toEqual([spec]);
++      }
++    }
++  });
++});
+diff --git a/packages/blocks-staff/test/workspace/note.test.tsx b/packages/blocks-staff/test/workspace/note.test.tsx
+new file mode 100644
+index 000000000..1337cde92
+--- /dev/null
++++ b/packages/blocks-staff/test/workspace/note.test.tsx
+@@ -0,0 +1,153 @@
++// The staff workspace's first block, `staffws.note`: its settings, how it is drawn in both tones,
++// empty, with links and markup, in the test language, and on paper.
++import { readFileSync } from 'node:fs';
++import {
++  BlockDefinitionError,
++  BlockMigrationError,
++  createRegistry,
++  migrateNode,
++  type PrintContext,
++  registerStandardBlocks,
++  settingsJsonSchema,
++} from '@erp/blocks';
++import { initI18n } from '@erp/i18n';
++import { afterEach, describe, expect, it } from 'vitest';
++import { registry as consoleRegistry } from '../../../../apps/admin/src/blocks.ts';
++import { registerStaffBlocks } from '../../src';
++import { registerWorkspaceBlocks, STAFF_WORKSPACE_MARKER } from '../../src/workspace';
++import { noteBlock } from '../../src/workspace/note/definition.ts';
++import { foreignWords, type Lang, type Mounted, mount } from '../helpers.tsx';
++
++const registry = createRegistry();
++registerWorkspaceBlocks(registry);
++
++let ui: Mounted | undefined;
++afterEach(() => ui?.unmount());
++
++const node = (settings: Record<string, unknown>) => ({
++  id: 'n1',
++  type: 'staffws.note',
++  v: 1,
++  settings: settings as never,
++});
++
++const { default: Note } = await noteBlock.component();
++
++async function draw(settings: Record<string, unknown>, lang: Lang = 'en') {
++  const stored = migrateNode(noteBlock, node(settings)).settings;
++  ui = mount();
++  ui.render(<Note id="n1" settings={stored} emit={() => undefined} />, lang);
++  return ui.host.querySelector('[data-slot=staffws-note]') as HTMLElement;
++}
++
++describe('staffws.note', () => {
++  it.each([
++    ['info', 'Information'],
++    ['warning', 'Warning'],
++  ])('says the tone %s in words', async (tone, word) => {
++    const note = await draw({ markdown: 'Lunch at **noon**', tone });
++    expect(note.querySelector('[data-slot=badge]')?.textContent).toBe(word);
++    expect(note.getAttribute('data-tone')).toBe(tone);
++    expect(note.getAttribute('data-origin')).toBe(STAFF_WORKSPACE_MARKER);
++    expect(STAFF_WORKSPACE_MARKER).toBe('STAFF_WORKSPACE::blocks-staff::7f3a');
++    expect(note.querySelector('strong')?.textContent).toBe('noon');
++  });
++
++  it.each(['', '  \n '])('a new note without text %j can still be seen', async (markdown) => {
++    const note = await draw({ markdown, tone: 'info' });
++    expect(note.textContent).toContain('Information');
++    expect(note.textContent).toContain('This note has no text yet.');
++  });
++
++  it('keeps lines apart: headings and lists are drawn', async () => {
++    const note = await draw({ markdown: '# Today\n\n- one\n- two', tone: 'info' });
++    expect(note.querySelector('h2')?.textContent).toBe('Today');
++    expect(note.querySelectorAll('li')).toHaveLength(2);
++  });
++
++  it('follows safe links only and never builds HTML from the text', async () => {
++    const note = await draw({
++      markdown:
++        '[ok](https://example.com) [bad](javascript:alert) [data](data:text/html,x) <img src=x onerror=alert(1)> <script>x</script>',
++      tone: 'info',
++    });
++    const links = [...note.querySelectorAll('a')];
++    expect(links.map((a) => a.getAttribute('href'))).toEqual(['https://example.com']);
++    expect(links[0]?.getAttribute('rel')).toBe('noopener noreferrer');
++    expect(note.querySelector('img, script')).toBeNull();
++    expect(note.textContent).toContain('<img src=x onerror=alert(1)> <script>x</script>');
++  });
++
++  it('holds no word of its own outside the catalog', async () => {
++    for (const settings of [
++      { markdown: 'Zyx', tone: 'warning' },
++      { markdown: '', tone: 'info' },
++    ]) {
++      const note = await draw(settings, 'ar-XB');
++      expect(note.textContent).toContain('⟦');
++      expect(foreignWords(ui?.host as HTMLElement, ['Zyx'])).toEqual([]);
++      ui?.unmount();
++      ui = undefined;
++    }
++  });
++
++  it('takes 5,000 characters and refuses 5,001, and any other tone', () => {
++    const at = (markdown: string, tone = 'info') =>
++      migrateNode(noteBlock, node({ markdown, tone }));
++    expect(at('a'.repeat(5000)).settings.markdown).toHaveLength(5000);
++    expect(() => at('a'.repeat(5001))).toThrow(BlockMigrationError);
++    expect(() => at('a', 'danger')).toThrow(BlockMigrationError);
++    expect(() => migrateNode(noteBlock, node({ markdown: 'a' }))).toThrow(BlockMigrationError);
++  });
++
++  it('asks for both settings, so the form offers no empty tone', () => {
++    const schema = settingsJsonSchema(noteBlock);
++    expect(schema.required).toEqual(['markdown', 'tone']);
++    expect(schema.properties).toMatchObject({
++      markdown: { type: 'string', maxLength: 5000, 'x-widget': 'markdown' },
++      tone: { enum: ['info', 'warning'] },
++    });
++  });
++
++  it('is a block of the staff feature that reads nothing', () => {
++    expect(noteBlock.feature).toBe('staff');
++    expect(noteBlock.data).toBeUndefined();
++    expect(noteBlock.ahead).toBeUndefined();
++  });
++
++  it('prints its tone as a word and then its text', async () => {
++    const i18n = await initI18n({
++      fetcher: async (url) => ({
++        ok: true,
++        json: async () => JSON.parse(readFileSync(`packages/i18n${url}`, 'utf8')) as unknown,
++      }),
++    });
++    const t = i18n.getFixedT('en', 'records');
++    const ctx = { t: (key: string) => t(key) } as PrintContext;
++    const printed = noteBlock.print?.(
++      { id: 'n1', settings: { markdown: 'Door code', tone: 'warning' }, emit: () => undefined },
++      ctx,
++    );
++    expect(printed).toEqual({
++      kind: 'stack',
++      children: [
++        { kind: 'text', text: 'Warning', style: 'heading' },
++        { kind: 'text', text: 'Door code' },
++      ],
++    });
++    // The namespace is loaded by `initI18n` itself, not only written in the file.
++    expect(i18n.t('note.tone.info', { ns: 'staffws' })).toBe('Information');
++    expect(i18n.getFixedT('en', 'builder')('pages.block.staffws.note')).toBe('Team note');
++  });
++
++  it('is registered once, and only where the staff blocks are', () => {
++    expect(() => registerWorkspaceBlocks(registry)).toThrow(BlockDefinitionError);
++    const standard = createRegistry();
++    registerStandardBlocks(standard);
++    expect(standard.get('staffws.note')).toBeUndefined();
++    registerStaffBlocks(standard);
++    expect(standard.get('staffws.note')).toBe(noteBlock);
++    expect(() => registerStaffBlocks(standard)).toThrow(BlockDefinitionError);
++    expect(consoleRegistry.get('staffws.note')).toBe(noteBlock);
++  });
++});
+diff --git a/packages/builder/src/forms/SettingsForm.tsx b/packages/builder/src/forms/SettingsForm.tsx
+index 58052cd13..82bc1df85 100644
+--- a/packages/builder/src/forms/SettingsForm.tsx
++++ b/packages/builder/src/forms/SettingsForm.tsx
+@@ -5,7 +5,7 @@ import { type AnyBlockDefinition, settingsJsonSchema } from '@erp/blocks';
+ import { useTranslation } from '@erp/i18n';
+ import type { Expr } from '@erp/records/expr';
+ import type { FieldTypeKey } from '@erp/records/model';
+-import { Input, Switch } from '@erp/ui';
++import { Input, Switch, Textarea } from '@erp/ui';
+ import { type ReactNode, useId, useMemo } from 'react';
+ import type { ZodError } from 'zod';
+ import { ActionEditor } from './ActionEditor.tsx';
+@@ -209,6 +209,18 @@ function Node(props: NodeProps) {
+         />
+       );
+       break;
++    case 'longText':
++      control = (
++        <Textarea
++          id={id}
++          aria-invalid={errors.length > 0 || undefined}
++          aria-describedby={errors.length > 0 ? errorId : undefined}
++          value={typeof value === 'string' ? value : ''}
++          {...(typeof schema.maxLength === 'number' ? { maxLength: schema.maxLength } : {})}
++          onChange={(e) => clear(e.target.value)}
++        />
++      );
++      break;
+     case 'number':
+       control = (
+         <Input
+diff --git a/packages/builder/src/forms/schema.ts b/packages/builder/src/forms/schema.ts
+index 858703fd4..e54dbe3b4 100644
+--- a/packages/builder/src/forms/schema.ts
++++ b/packages/builder/src/forms/schema.ts
+@@ -10,6 +10,7 @@ export type WidgetKind =
+   | 'select'
+   | 'localizedText'
+   | 'markdown'
++  | 'longText'
+   | 'recordType'
+   | 'dataSource'
+   | 'field'
+@@ -77,6 +78,8 @@ export function widgetOf(schema: Schema): WidgetKind {
+   if (hint === 'action') return 'action';
+   if (hint === 'operand' && operandBranches(schema)) return 'operand';
+   if (hint === 'markdown' && isLanguageMap(schema)) return 'markdown';
++  // Markdown in one language: a text of several lines.
++  if (hint === 'markdown' && type === 'string') return 'longText';
+   if (
+     Array.isArray(schema.enum) &&
+     (schema.enum.every((v) => typeof v === 'string') ||
+diff --git a/packages/builder/test/forms/settings-form.test.tsx b/packages/builder/test/forms/settings-form.test.tsx
+index 6cd3c8e7e..7840f32b2 100644
+--- a/packages/builder/test/forms/settings-form.test.tsx
++++ b/packages/builder/test/forms/settings-form.test.tsx
+@@ -11,7 +11,7 @@ import {
+ import { act, useState } from 'react';
+ import { afterEach, describe, expect, it } from 'vitest';
+ import { z } from 'zod';
+-import { SettingsForm } from '../../src';
++import { emptySettings, SettingsForm } from '../../src';
+ import {
+   button,
+   byLabel,
+@@ -594,3 +594,42 @@ describe('widgets', () => {
+     await act(async () => {});
+   });
+ });
++
++describe('a Markdown text in one language (`x-widget: markdown` on a string)', () => {
++  const settings = z.object({
++    markdown: z.string().max(5000).meta({ title: 'Text', 'x-widget': 'markdown' }),
++    tone: z.enum(['info', 'warning']).meta({ title: 'Tone' }),
++  });
++  const def = defineBlock<z.infer<typeof settings>>({
++    type: 'test.markdown',
++    version: 1,
++    feature: 'core',
++    settings,
++    migrate: (value) => settings.parse(value),
++    component: async () => ({ default: () => null }),
++  });
++
++  it('is a field of several lines; a new block starts complete and nothing changes untouched', async () => {
++    const start = emptySettings(settingsJsonSchema(def));
++    expect(start).toEqual({ markdown: '', tone: 'info' });
++    expect(def.settings.parse(start)).toEqual(start);
++    const changes: unknown[] = [];
++    const stored = { markdown: 'one\n\n- two', tone: 'warning' };
++    const ui = mount();
++    await ui.render(
++      <SettingsForm def={def} value={stored} lookups={lookups} onChange={(v) => changes.push(v)} />,
++    );
++    const field = ui.host.querySelector('textarea') as HTMLTextAreaElement;
++    expect(field.value).toBe(stored.markdown);
++    expect(field.maxLength).toBe(5000);
++    const tone = ui.host.querySelector('select') as HTMLSelectElement;
++    expect([...tone.options].map((o) => o.value)).toEqual(['info', 'warning']);
++    expect([...tone.options].map((o) => o.text)).toEqual(['Information', 'Warning']);
++    expect(changes).toEqual([]);
++    await setValue(field, 'one\nthree');
++    expect(changes.at(-1)).toEqual({ markdown: 'one\nthree', tone: 'warning' });
++    await setValue(field, '');
++    expect(changes.at(-1)).toEqual({ markdown: '', tone: 'warning' });
++    ui.unmount();
++  });
++});
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index c8ef72c1a..efd830364 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -1230,7 +1230,9 @@
+         "purchase": "⟦Þüŕçĥášé⟧",
+         "work_order": "⟦Ŵöŕķ öŕðéŕ⟧",
+         "rental": "⟦Ŕéñţáļ⟧",
+-        "storage_set": "⟦Šţöŕáĝé šéţ⟧"
++        "storage_set": "⟦Šţöŕáĝé šéţ⟧",
++        "info": "⟦Íñƒöŕɱáţíöñ⟧",
++        "warning": "⟦Ŵáŕñíñĝ⟧"
+       },
+       "dataSource": {
+         "none": "⟦Ţĥéŕé áŕé ñö ðáţá šöüŕçéš ýéţ.⟧",
+@@ -1347,7 +1349,8 @@
+         "inboxConversation": "⟦Íñƀöẋ: çöñṽéŕšáţíöñ⟧",
+         "meetings": "⟦Ṁééţíñĝš⟧",
+         "module_panels": "⟦Ŕéçöŕð þáñéļš⟧",
+-        "datasource.table": "⟦Ţáƀļé öƒ öüţšíðé ðáţá⟧"
++        "datasource.table": "⟦Ţáƀļé öƒ öüţšíðé ðáţá⟧",
++        "staffws.note": "⟦Ţéáɱ ñöţé⟧"
+       },
+       "limit": "⟦Å þáĝé ĥöļðš áţ ɱöšţ {{nodes}} ƀļöçķš, {{depth}} ļéṽéļš ðééþ.⟧",
+       "visual": {
+@@ -7447,5 +7450,18 @@
+         "csv": "⟦ÇŠṼ⟧"
+       }
+     }
++  },
++  "staffws": {
++    "note": {
++      "empty": "⟦Ţĥíš ñöţé ĥáš ñö ţéẋţ ýéţ.⟧",
++      "tone": {
++        "info": "⟦Íñƒöŕɱáţíöñ⟧",
++        "warning": "⟦Ŵáŕñíñĝ⟧"
++      },
++      "settings": {
++        "markdown": "⟦Ţéẋţ⟧",
++        "tone": "⟦Ţöñé⟧"
++      }
++    }
+   }
+ }
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index e05c25783..593b9bca5 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -1230,7 +1230,9 @@
+         "purchase": "Purchase",
+         "work_order": "Work order",
+         "rental": "Rental",
+-        "storage_set": "Storage set"
++        "storage_set": "Storage set",
++        "info": "Information",
++        "warning": "Warning"
+       },
+       "dataSource": {
+         "none": "There are no data sources yet.",
+@@ -1347,7 +1349,8 @@
+         "inboxConversation": "Inbox: conversation",
+         "meetings": "Meetings",
+         "module_panels": "Record panels",
+-        "datasource.table": "Table of outside data"
++        "datasource.table": "Table of outside data",
++        "staffws.note": "Team note"
+       },
+       "limit": "A page holds at most {{nodes}} blocks, {{depth}} levels deep.",
+       "visual": {
+@@ -7447,5 +7450,18 @@
+         "csv": "CSV"
+       }
+     }
++  },
++  "staffws": {
++    "note": {
++      "empty": "This note has no text yet.",
++      "tone": {
++        "info": "Information",
++        "warning": "Warning"
++      },
++      "settings": {
++        "markdown": "Text",
++        "tone": "Tone"
++      }
++    }
+   }
+ }
+diff --git a/packages/i18n/src/init.ts b/packages/i18n/src/init.ts
+index e91706887..7e3e755c6 100644
+--- a/packages/i18n/src/init.ts
++++ b/packages/i18n/src/init.ts
+@@ -30,6 +30,7 @@ export const NAMESPACES = [
+   'datasources',
+   'imports',
+   'assistant',
++  'staffws',
+ ] as const;
+ 
+ export type InitOptions = {
+diff --git a/packages/i18n/test/i18n.test.ts b/packages/i18n/test/i18n.test.ts
+index 0cc456cb5..a0881123a 100644
+--- a/packages/i18n/test/i18n.test.ts
++++ b/packages/i18n/test/i18n.test.ts
+@@ -54,6 +54,7 @@ describe('catalogs', () => {
+       'meetings',
+       'datasources',
+       'imports',
++      'staffws',
+     ]);
+   });
+   it('has a text for each refusal of a write on a document, beside `id_taken`', () => {
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index 0ee70f5c1..1132a696d 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -1034,6 +1034,9 @@ importers:
+       react:
+         specifier: 'catalog:'
+         version: 19.3.1
++      zod:
++        specifier: 'catalog:'
++        version: 4.6.7
+     devDependencies:
+       '@types/react':
+         specifier: 'catalog:'
