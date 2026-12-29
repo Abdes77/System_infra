@@ -2,7 +2,11 @@
 # PID = the unshare process of the run
 S=/tmp/claude-0/s/853202466120/scratchpad; K=$1; W=$2; shift 2
 L=/tmp/tui05-iso-$K/dottmp/TUI05${@: -1}-verify.log; F=/tmp/tui05-iso-$K/dottmp/TUI05$1-verify.log
-until tail -n1 $L 2>/dev/null | grep -qE '^exit [0-9]+ in [0-9]+ s$'; do kill -0 $PID 2/dev/null || { sleep 15; [ -s $L ] || { echo "verify is gone without an end"; tail -5 $F; exit 1; }; }; sleep 10; done
+alive(){ [ -d /proc/$PID ]; }
+until tail -n1 $L 2>/dev/null | grep -qE '^exit [0-9]+ in [0-9]+ s$'; do
+  alive || { sleep 15; tail -n1 $L 2>/dev/null | grep -qE '^exit [0-9]+ in' && break; echo "verify is gone without an end"; tail -5 $F; exit 1; }
+  sleep 10
+done
 sleep 5; r=$(tail -n1 $L); echo "$r"; sed 's/\x1b\[[0-9;]*m//g' $L | grep -E "^ *FAIL|Test Files|  Tests |verify: FAILED" | sort -u | head -20
 mkdir -p $S/proof/$K; cp /tmp/tui05-iso-$K/dottmp/TUI05S* $S/proof/$K/
 [[ $r == "exit 0 in"* ]] || exit 1
