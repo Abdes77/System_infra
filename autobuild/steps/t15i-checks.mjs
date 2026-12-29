@@ -515,7 +515,7 @@ function retention() {
   const s5a = places.length === 2;
   if (places.length === 1) why.push(`only ${places[0]} knows the kind documentfiles: S5a of T15D is in the tree in part`);
   if (s5a) {
-    if (!payments) why.push(`S5a of T15D is in the tree, but ${kept} does not keep invoicing_payments (T15IS17, point 4)`);
+    if (!payments) why.push(`S5a of T15D is in the tree, but ${kept} does not keep invoicing_payments (T15IS17b)`);
     else {
       // The last migration that sets the check decides which kinds the table takes.
       const last = readdirSync(join(root, platform))

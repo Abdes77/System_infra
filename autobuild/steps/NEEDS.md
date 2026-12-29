@@ -1,32 +1,32 @@
 # Track T15I: what the waiting steps need, the last merge, and the prepared drafts
 
-Read by the orchestrator, not by the build tool. State of 25 December 2026: T15IS05a to T15IS08 (in plan order) are done and reviewed; merges 1, 2a, 2b, 4 and 5 are made, with T15K, T14K, T14N, T14F, T12D and T15D up to `3e9fce74e` and `main` `dc560ea14`. Waiting: T15IS06, 07, 09, 10, 12, 13, 15, 16, 16b, 17, 18, 19, 20, in this order.
+Read by the orchestrator, not by the build tool. State of 29 December 2026: T15IS05a to T15IS09 (in plan order) are done and reviewed; the last merge is number 8, with `main` `5067f0a71` (T15D whole, its S5a included). Waiting: T15IS10, 12, 13, 15, 16, 16b, 17, 17b, 18, 19, 20, in this order.
 `checks` below is `node autobuild/steps/t15i-checks.mjs`.
 
 | Step | Needs, beside earlier steps | There? |
 | --- | --- | --- |
-| T15IS06, 07, 09, 10 | nothing more; one full verify at the end of T15IS10 | yes |
+| T15IS10 | nothing more; one full verify at the end of T15IS10 | yes |
 | T15IS12, 13, 15, 16 | T15IS10; one full verify at the end of T15IS16 | yes |
 | T15IS16b | the column `service_place` and `servicePlace` in `packages/tax` | yes |
-| T15IS17, 18, 19 | the line `- T15I merge3:` and the K6 row `T15IMAIN` ("Merge point 3"); one full verify for 16b and 17, one of its own for 19 | after T15IS16 |
-| T15IS17 point 4 (payments kept at a deletion) | **S5a of T15D** in the tree; without it a DECISIONS line, and the point waits | not yet |
+| T15IS17, 17b, 18, 19 | the line `- T15I merge3:` and the K6 row `T15IMAIN` ("Merge point 3"); one full verify for 16b, 17 and 17b at the end of 17b, one of its own for 19 | after T15IS16 |
+| T15IS17b (payments kept at a deletion) | **S5a of T15D** in the tree | yes, since merge 8 |
 | T15IS20 | T15IS19 | - |
 
 **One verify for a group:** until the run at the end of the group is green, nothing of its steps is reported outside this session (no message to the chain, no "done" on the board). Commits and pushes of the steps go on.
 
-**Reviews:** T15IS06, 09, 10, 12, 16b and 17 change money, permissions or isolation: `autobuild/COORDINATION.md` section 13 says on which reviewer their independent review runs. The plan cannot name that reviewer without letting a builder climb to it (`retry` after a block takes the top of `models`), so the orchestrator starts these review agents by hand as section 13 says. `ab.mjs` prints a reviewer and records none. No builder runs there, also not at a retry or a rescue. Afterwards add `done <date>` to the step's row in `autobuild/FABLE_OWED.md`; the row stays, the gate looks for it.
+**Reviews:** T15IS06, 09, 10, 12, 16b, 17 and 17b change money, permissions or isolation: `autobuild/COORDINATION.md` section 13 says on which reviewer their independent review runs. The plan cannot name that reviewer without letting a builder climb to it (`retry` after a block takes the top of `models`), so the orchestrator starts these review agents by hand as section 13 says. `ab.mjs` prints a reviewer and records none. No builder runs there, also not at a retry or a rescue. Afterwards add `done <date>` to the step's row in `autobuild/FABLE_OWED.md`; the row stays, the gate looks for it.
 
-## Posting waits for S5a of T15D
+## Posting waits for what a deletion keeps
 
-**Hard rule:** T15I switches posting on for a workspace only when T15D's step S5a is in `main` and released on every server; before that a deleted workspace loses its posted invoices. S5a and S5b: `autobuild/handoff/T15D/S5.brief.md` on `origin/claude/final-build-t15d-f`. The track itself may reach `main` earlier, since `invoicing.core` is in no plan.
-- S5a keeps the posted documents with lines, tax rows and files. This track adds `tenant.invoicing_payments` alone (T15IS17 point 4).
-- Run `checks retention` after every merge from T15IS17 on. It turns red when S5a has come and the payments are not kept: then plan point 4 as a step of its own (T15IS17b, with an independent review).
+**Hard rule:** T15I switches posting on for a workspace only when T15D's step S5a (in `main` since `5067f0a71`) and T15IS17b are in `main` and released on every server; before that a deleted workspace loses its posted invoices or their payments. `invoicing.payments.record` is released to nobody before T15IS17b. S5a and S5b: `autobuild/handoff/T15D/S5.brief.md` on `origin/claude/final-build-t15d-f`. The track itself may reach `main` earlier, since `invoicing.core` is in no plan.
+- S5a keeps the posted documents with lines, tax rows and files. This track adds `tenant.invoicing_payments` alone (T15IS17b).
+- `checks retention` is red until T15IS17b is built. Run it after every merge from then on.
 
 ## Merge point 3, after T15IS16
 
 T15IS16 has kind `integrate`: when it passes, `ab.mjs` answers `milestone_closed` and issues nothing. **Never run `next` before the line `- T15I merge3:` exists.**
-- **Merge `origin/main` only when** T15D is in it by then, or it holds something this track needs. Otherwise the merge happens at closing.
-- **Without a merge** the line names the newest `main` this branch holds: `- T15I merge3: main dc560ea14 (held since merge 5, no new merge); T15IMAIN <n> kB; K1 on main <s> s.` The K6 start reading is then taken on `3e9fce74e`, the last merged commit without this track.
+- **Merge `origin/main` only when** it holds something more this track needs; T15D came with merge 8. Otherwise the merge happens at closing.
+- **Without a merge** the line names the newest `main` this branch holds: `- T15I merge3: main 5067f0a71 (held since merge 8, no new merge); T15IMAIN <n> kB; K1 on main <s> s.` The K6 start reading is then taken on `5067f0a71` too, the last merged commit without this track.
 - **With a merge** it names the merged commit of `main`, and the reading is taken on that commit.
 - Every later merge of `main` gets a new reading and a new line; the last one counts.
 
@@ -71,7 +71,7 @@ After the merge:
 ```sh
 pg_ctlcluster 16 main start; pnpm db:setup && pnpm db:migrate && pnpm db:migrate --target test
 node autobuild/steps/t15i-checks.mjs beside packages/db packages/api-contract/ packages/config packages/records/test/index-plan-statements.test.ts packages/server/test   # all of packages/server/test
-node autobuild/steps/t15i-checks.mjs retention   # from T15IS17 on
+node autobuild/steps/t15i-checks.mjs retention   # from T15IS17b on
 node tools/checks/frozen.mjs --reviewed
 ```
 
@@ -84,7 +84,7 @@ node tools/checks/frozen.mjs --reviewed
 
 ## The prepared drafts in `autobuild/side`
 
-T15IS06, 07, 09, 10, 12, 13 and 15 are written ahead as `t15i-side-<id>.patch` with `side-<id>.lines` (for `docs/DECISIONS.md`) and `side-<id>.handback.md` (T15IS12 has no hand-back). They were made before merge 5. The brief counts where a draft differs.
+T15IS06, 07, 09, 10, 12, 13 and 15 are written ahead as `t15i-side-<id>.patch` with `side-<id>.lines` (for `docs/DECISIONS.md`) and `side-<id>.handback.md` (T15IS12 has no hand-back). They were made before merge 5; newer ones for T15IS10, 12, 13, 15, 16, 16b and 17 stand in `drafts6`. On merge 8 those of T15IS10, 13 and 16b no longer apply plainly; 12, 15, 16 and 17 do. The brief counts where a draft differs: that of T15IS17 was made before S5a came and before T15IS17b was split off, so leave out its line that waits for S5a.
 
 1. When `next` has issued the step and the tree is clean: `git apply --index --3way <patch> && git reset -q`, append the lines, and give the builder the brief, the hand-back and one sentence more: "the code is there; read it against the brief, run the checks of the Gate note, write the report". Gate and review run as for any other step.
 2. Conflicts to expect: 06 (`autobuild/FABLE_OWED.md`, `tools/contract-frozen.json`), 10 (`billing-stage/matrix.test.ts`), 13 (`en.json`, `ar-XB.json`, `packages/i18n/src/init.ts` and its test, `RuntimeDataProvider.tsx`, `packages/runtime/src/data/index.ts`). The others apply by git's word only; nothing was compiled on this tree.
@@ -104,4 +104,4 @@ Not taken: a computation handed into the change as finished. Posting computes fr
 - T15D: `documentTypeOf`, `fieldOfColumn`, `typedTable`, `isSystemField` from `@erp/records/model`; `lockDocument`, `readChildren` (throws above 1,000), `writeSystemColumns(c, typeId, id, values, { expectedVersion?, fillEmpty? })`, `writeSystemRows(c, typeId, rows, { fillEmpty? })` (up to 1,000 rows of one document), `insertSystemRows`, `replaceSystemRows(c, typeId, parentFieldId, parentId, rows, keyOf)`, `takePostingNumber` (answers `{ fieldId, value }`, the caller writes it) from `@erp/records/system`;
   `assertPeriodOpen(tx, entityId, area, day, path)`; `tenant_fn.period_guard`; feature `finance.periods`; column `posted_tax_code`; lock order: every document of the change in ascending id order, lines, legal entity, counter.
 - T12D: `TypeRule.actions`, `store.allows(typeId, key, recordId?)`, `covers`, `readOnlyPolicy`.
-- Deletion and erasure: T15D's S5a (kinds `documents`, `documentfiles`) and T12I (`retainOnErasure`): T15IS17 point 4, with the one platform migration 1522; confirm that number with the chain session before T15IS17.
+- Deletion and erasure: T15D's S5a (kinds `documents`, `documentfiles`) and T12I (`retainOnErasure`): the payments by T15IS17b, with the one platform migration 1522 (free on every fetched branch at merge 8; look again before T15IS17b), the mark by T15IS17 point 4.

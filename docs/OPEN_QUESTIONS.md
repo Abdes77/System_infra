@@ -245,4 +245,4 @@ One question. Nothing waits for it; the default is built.
 
 ## Added 24 December 2026 (part 15, invoicing)
 
-- **C15I-1. In which language does an invoice to a customer abroad explain why it has no VAT?** (For example "reverse charge".) Default: customers in the seller's own country read it in the seller's language, everybody else in English. Whether English alone is enough in every country was not checked with an accountant or lawyer; ask one before the first invoice abroad.
+- **C15I-1. In which language does an invoice to a customer abroad explain why it has no VAT?** (For example "reverse charge".) Default: customers in the seller's own country read it in the seller's language, everybody else in English. Whether English alone is enough in every country was not checked with an accountant; ask one before the first invoice abroad. For the law, the owner decides on a written suggestion.
