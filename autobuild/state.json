@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-24T08:20:16Z",
   "runner": "016VpDmmUF5iWgtTYHNWcpMu",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TUP5S09c",
+    "phase": "review",
+    "attempt": 1,
+    "base": "5c62f6cf2b64b7ec3448dca4a3b7c699d1fa84f4",
+    "issued": false,
+    "issued_at": "2026-12-29T19:51:21Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TUP5S01": {
       "status": "done",
@@ -120,6 +129,10 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "TUP5S09c": {
+      "status": "todo",
+      "attempts": 1
     }
   },
   "known": [
@@ -142,6 +155,5 @@
   ],
   "watchdog": null,
   "runner_started_at": "2026-12-24T08:20:25Z",
-  "taken_over_at": "2026-12-29T12:16:57Z",
-  "reason": "merge of main before the acceptance step"
+  "taken_over_at": "2026-12-29T12:16:57Z"
 }
