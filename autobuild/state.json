@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T21:49:43Z",
   "runner": "016VpDmp4CZjarB4QvfcVe9H",
   "lean": true,
-  "current": {
-    "id": "TS6BS14b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "e04fb328498cf31787c38ef0e993728ca6d0936a",
-    "issued": false,
-    "issued_at": "2026-12-29T12:18:12Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS6BS01": {
       "status": "done",
@@ -191,8 +182,12 @@
       "review": "applied"
     },
     "TS6BS14b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T14:58:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS6BS14c": {
       "status": "todo",
@@ -232,5 +227,6 @@
   ],
   "watchdog": "trig_01ETatC7oaAka9Kx1CdorHN3",
   "runner_started_at": "2026-12-22T21:49:45Z",
-  "taken_over_at": "2026-12-29T12:18:06Z"
+  "taken_over_at": "2026-12-29T12:18:06Z",
+  "reason": "main 5067f0a71 is merged"
 }

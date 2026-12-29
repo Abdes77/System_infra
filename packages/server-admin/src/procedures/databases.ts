@@ -175,7 +175,7 @@ export const databasesUpdate = impl.databases.update.handler(async ({ input, err
 
       // `pnpm db:create` and `pnpm db:databases` alone take a database out of `preparing` and into
       // or out of `retired`; staff may only give up a creation that broke off. A row whose removal
-      // has begun is dropped without another look inside it, so it never comes back into use.
+      // has begun can be dropped at any moment, so it does not come back into use with that mark.
       const newState = changed.includes('state') ? wanted.state : undefined;
       const opens = newState !== undefined || wanted.acceptsNew === true;
       const givesUp =

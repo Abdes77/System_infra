@@ -1012,8 +1012,10 @@ const NO_SUCH_DATABASE = '3D000';
  *  * an earlier run of this removal asked for its deletion after its looks (`asked`), and every
  *    migrator URL of the database, where there is one, is answered `3D000`. No key of another
  *    account can bring that about. `28P01` comes from a server that is alive, and no answer at all
- *    can be the operator's own network. A creation without a credential rests on the note alone: no
- *    data of a tenant is in its project, and the project's id stays in `removed_ref`;
+ *    can be the operator's own network. A creation that broke off before its credentials were stored
+ *    rests on the note alone: no data of a tenant is in its project, and the project's id stays in
+ *    `removed_ref`. A migrated database never does: the URL of the earlier run can have stood in
+ *    that run's environment only;
  *  * or the operator says so (`word`), and no migrator URL opens a database.
  * Answers which of the two it was.
  */
@@ -1038,6 +1040,13 @@ async function requireGone(
     if (!(error instanceof DatabasesError) || !env.DATABASE_SECRET_KEYS) throw error;
     answers.push('unopened');
   }
+  if (asked && answers.length === 0) {
+    const [version] = await sql.unsafe(
+      'select 1 from platform.database_versions where database_id = $1',
+      [id],
+    );
+    if (version) answers.push('missing');
+  }
   if (asked && answers.every((answer) => answer === NO_SUCH_DATABASE)) return 'asked';
   const open = answers.includes('open');
   if (word && !open) return 'word';
@@ -1047,6 +1056,10 @@ async function requireGone(
     );
   }
   const other = answers.find((answer) => answer !== NO_SUCH_DATABASE);
+  if (other === 'missing') {
+    const why = '; it was migrated, and no migrator credential of it is stored';
+    throw unseen(id, row.host, projectId, why);
+  }
   const said = open
     ? 'still opens a database'
     : other === 'unopened'
