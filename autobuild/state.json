@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T00:06:37Z",
   "runner": "016VpDmmFMCcnsgrqUf5fiMG",
   "lean": true,
-  "current": {
-    "id": "TAB4M2",
-    "phase": "review",
-    "attempt": 2,
-    "base": "4460613a46441bdfead5989e342e40d881ab28e9",
-    "issued": false,
-    "issued_at": "2026-12-29T22:29:22Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAB4S01": {
       "status": "done",
@@ -90,8 +81,12 @@
       "review": "applied"
     },
     "TAB4M2": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-29T23:15:51Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TAB4S06a": {
       "status": "todo",
@@ -179,12 +174,5 @@
   "watchdog": "trig_015YFeWLcoCLxPMzCBi2gGwL",
   "runner_started_at": "2026-12-25T00:06:40Z",
   "taken_over_at": "2026-12-29T17:58:47Z",
-  "last_failure": {
-    "id": "TAB4M2",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: autobuild/steps/tab4-checks.mjs, autobuild/steps/tab4-verify.sh (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit ecceb3c25f19950ace2093e3c7939895f9d11941 (git show ecceb3c25f19950ace2093e3c7939895f9d11941:<file>). Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-29T22:29:22Z"
-  }
+  "reason": "plan changes"
 }
