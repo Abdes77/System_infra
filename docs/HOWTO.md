@@ -3952,6 +3952,7 @@ of modules on a record's page"). Adding one changes no page.
 3. Save, set the title and the colour beside the line, copy the line and paste it into the site's pages, before
    `</body>`. The title and the colour live in the line, not on the server.
 4. Messages arrive in the Inbox. Whether the AI answers or drafts is the channel's mode on `/settings/ai-replies`.
+   That page needs `inbox.ai.reply`; while its main switch is off, the AI does neither.
 
 **A site with a content policy of its own** needs the workspace's address under `script-src` and `connect-src`.
 When visitors send files it also needs the **file store's address** under `connect-src`; the address is named
@@ -3970,6 +3971,8 @@ the local file store signs relative addresses. The chat alone, on a stand-in ser
 - Texts: `packages/inbox-widget-chat/locales/en.json`.
 - Colour of one site: `data-color` in its line. Colours of all: the design pack `vanyre`, named as
   `var(--name)` in `packages/inbox-widget-chat/src/chat.css`.
+  The build takes the light values from the pack; the dark ones stand as numbers in `src/color.ts` beside it
+  (`color.test.ts` compares them with the pack).
 - Limits of the server: `packages/server/src/inbox/widget/limits.ts` (new sessions, messages),
   `connection.ts` and `origins.ts` beside it (greeting, sites), `service.ts` (unfinished files), and
   `packages/server/src/middleware/route-limiter.ts` (session calls a minute). The client's copies are in

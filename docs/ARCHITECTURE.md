@@ -14640,6 +14640,7 @@ to the signed address without token or cookie, and the message with the `fileId`
 address until it expires, where `412` or `409` after an earlier `PUT` means stored. A message whose answer was
 lost is `unknown` and is never sent again. A session holds at most 3 unfinished uploads. A file listed after a
 reload has no name.
+(`unknown` is only for a message with a file: a text alone is `failed` then and can be sent again.)
 
 **The served script.** `/widget/v1/chat.js` is a static file of the client app (`tools/build/chat-plugin.mjs`),
 the same bytes on every host, with no route of the server. `apps/client/vercel.json` gives it
