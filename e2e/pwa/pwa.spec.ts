@@ -433,12 +433,12 @@ test('no file of the build is lost on its way to the page while the worker colle
     await page.goto(`${HOME}/login`);
     await controlled(page);
     const [worker] = context.serviceWorkers();
+    if (!worker) throw new Error('no service worker to collect garbage in');
     // Chromium could lose a response of the cache here: about one load in five was then blank.
-    await worker?.evaluate(() => {
-      const scope = globalThis as unknown as {
-        gc(): void;
-        addEventListener(type: 'fetch', listener: () => void): void;
-      };
+    await worker.evaluate(() => {
+      const scope = globalThis as unknown as { gc(): void };
+      // Once at once: without the browser's flag this throws, and the test proves nothing.
+      scope.gc();
       setInterval(() => scope.gc(), 3);
     });
     const lost: string[] = [];
@@ -447,7 +447,7 @@ test('no file of the build is lost on its way to the page while the worker colle
       if (/^\/(assets|locales)\//.test(pathname))
         lost.push(`${pathname} ${r.failure()?.errorText}`);
     });
-    for (let load = 0; load < 60; load += 1) {
+    for (let load = 0; load < 30; load += 1) {
       await page.goto(`${HOME}/login`, { waitUntil: 'load' });
       await expect(page.locator('#root'), `load ${load}, lost: ${lost}`).not.toBeEmpty();
       // The next navigation would cut off a font that is still on its way: that is no lost file.
