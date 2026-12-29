@@ -13,7 +13,10 @@ rows after the run was `copied`.
 
 - An archive run of a database is not claimed for a part, and `finishArchiveRuns`
   (`packages/db/src/archive-drop.ts`) answers `waits`, `for: 'move'`, as it does for a deletion, while a move
-  that is not `done`, `aborted` or `failed` has the database as its source or target and has started to copy.
+  that is not `done`, `aborted` or `failed` has the database as its source or target and has started to copy. `finishRun`
+  asks where it asks `deletionsOf`: before the mark `dropping`, and again after `unexpected_rows`. Its lease is checked at
+  each write (`lost`): a wait gives the lease back as the wait for a deletion does (`release` after the mark), so a mark
+  it found stays.
 - The other way round, a cleaning or an abort (`packages/db/src/copy/clean.ts`) does not call `emptyTenant` while a
   run of that database is `running` or `copied` and its `expected` names the tenant; it asks again before each table
   (`beforeTable`), and the runner goes on with other work and comes back. The purge itself (`purge.ts`) is not
@@ -30,11 +33,11 @@ rows after the run was `copied`.
 ## Read
 
 - `packages/server-admin/src/lifecycle/archive.ts` (header, `configuredOf`: which databases it
-  reaches, the claim, the walk over tenants), `packages/db/src/archive-drop.ts` (`deletionsOf`, `waits`,
-  `unreachedArchiveRuns`), `tools/db/parts.mjs` (`WAITS`, `formatArchiveRun`), `packages/db/src/dated-parts.ts`
+  reaches, `claimRun`, the walk over tenants), `packages/db/src/archive-drop.ts` (`deletionsOf`, which leaves out paused
+  deletions, `finishRun`, `unreachedArchiveRuns`), `tools/db/parts.mjs` (`WAITS`, `formatArchiveRun`), `packages/db/src/dated-parts.ts`
   (`dropArchivedPartOn`)
 - `packages/db/src/copy/{clean,move}.ts`, `packages/db/src/move-guard.ts`
-- `packages/server-admin/test/lifecycle/archive.test.ts`, `packages/db/test/lifecycle/support.ts`
+- `packages/server-admin/test/lifecycle/archive.test.ts`, `packages/db/test/lifecycle/{archive-finish.test,support}.ts`
 
 ## Owns
 
@@ -65,20 +68,18 @@ rows after the run was `copied`.
 - Orders of 25 December 2026. (679) No `URL.canParse` in code you add or change: `new URL` in a try. (685) The repository is
   public: a fault of sign-in, permissions, isolation or money that is not yet repaired in `main` is written in reports,
   documents and commits only as number, area, severity and who repairs it, never with the steps to use it. (684) A new job
-  names what it does in an account that does not pay (`account: 'waits' | 'drops' | 'records'` of `defineJob`) if that field
-  exists; if not, its report says the wanted value.
+  names what it does in an account that does not pay: `account: 'waits' | 'drops' | 'records'` of `defineJob` (check `job-account`).
 - Known red in `main`, not this track's (run that file once more alone, name both results, weaken nothing):
-  `records/test/totals-tenant-parallel`, `records/test/rollup/store-answer`, `records/test/owner/stored-totals`,
+  `records/test/rollup/store-answer`, `records/test/owner/stored-totals`,
   `server/test/billing-stage/states`, `intake/test/plan-size`, `server/test/isolation/resolved-cache` (set-up),
   `export-delete.test.ts` and `isolation/cross-cutting.test.ts` (sign-in cases at 5,000 ms), KINB9,
   `ads-text/test/hardening`, `server/test/knowledge/profile`, `tools/db/prune-test-tenants` (120 s),
-  `server-admin/test/plans/billing-policies`, `server/test/isolation/experiments.test.ts` (TAB1 attack 6),
   `server/test/assistant-files/readers.test.ts` (2 s), `server-admin/test/restore/import-schedules.test.ts` (A10),
   `server/test/isolation/schedule.test.ts` (TSCH2 attack 13).
 - Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
 - Run tests only as `pnpm test <path>` from the repository root: vitest started inside a package folder leaves
   files behind that break lint.
-- After your last change, one full `pnpm verify` to its end (about 2,300 s since main was merged), in the background
+- After your last change, one full `pnpm verify` to its end (2,448 s at the last measured merge of main), in the background
   with a timeout of 3,600 s (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it
   passed, run none of them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line,
   and below it `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there. If
@@ -92,7 +93,7 @@ rows after the run was `copied`.
   0` alone on its line. The gate looks for one of the two.
 - Before the report, `ps -ef | grep -c "[v]itest"` prints 0 and every process you started has ended.
 - No new screen and no new browser test: this track's two screens were put off before 23 December 2026 and are built
-  by part 59 (TUI20, TUI24).
+  by part 59 (TUI20, TUI24), as configured pages made of blocks (`autobuild/RULES.md`, rule 17).
 - Every `postgres(` call names `types: JSON_TYPES` (`packages/db/src/json-types.ts`; the check `json-types`; `connect`
   of `migrate.ts` has them). A JSON text given for `$n::jsonb` is stored as the document: encode once, and a test reads
   `jsonb_typeof`. Every `fc.assert` of an async property is awaited.

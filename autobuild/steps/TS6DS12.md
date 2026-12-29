@@ -24,8 +24,8 @@ stopped at the points a case needs, not one per case.
    keeps the `moved` row, and the live copy and B are unchanged. After A moved back, `emptyTenant` for the first
    move deletes nothing and throws. B has a generated table (`rt_m_…`) in the source: not read, not changed.
 7. `hosting.notice` answers for the caller's tenant; ids of another tenant beside the call change nothing.
-8. `tenant job on.hosting.move_scheduled` has its generated case (TS6DS10a); here: the mail names A's window
-   only while B and C have moves of their own.
+8. `tenant job on.hosting.move_scheduled` has its generated case (TS6DS10a; as every `on.` job it counts as
+   `records`); here: the mail names A's window only while B and C have moves of their own.
 9. The sweep writes each notice event into its own move's tenant and into no other.
 10. The staff matrix holds the four `moves` procedures (TS6DS11a): the report names the cases.
 
@@ -37,16 +37,15 @@ roles, not copied; the report's table names both.
 write there (`tenant_move_notice_sent`); but no tenant of `world.ts` has a row, so nothing is compared. This step plants
 one of B: `scheduled`, its window a year ahead (no sweep, tool or runner takes it). A table a repair adds gets an entry.
 
-If a case reads records back page by page, it takes id order or direct sums: a list sorted by `createdAt` or `updatedAt`
-can repeat or leave out a record (T20B-F17) until the keeper has repaired `packages/records/src/store/list.ts`.
+If a case reads records back page by page, it takes id order or direct sums.
 
 ## Read
 
 - `docs/design/part-30.md` 5.4
-- `packages/server/test/isolation/hosting.test.ts` (top 140 lines; slices of 64 procedures),
+- `packages/server/test/isolation/hosting.test.ts` (top 140 lines; slices of 32 procedures),
   `packages/server/test/hosting/notice.test.ts`, `packages/db/test/copy/kit.ts`
 - `packages/db/src/copy/index.ts`, `packages/db/test/copy/purge.test.ts`;
-  `packages/server/test/isolation/world.ts` (top; the platform rows from line 1060 on), `whole.ts`
+  `packages/server/test/isolation/world.ts` (top; the platform rows from line 1082 on), `whole.ts`
 
 ## Owns
 
@@ -66,7 +65,8 @@ can repeat or leave out a record (T20B-F17) until the keeper has repaired `packa
 - `pnpm kpi:k1 --gate` exits 0 (0 leaks, every table, procedure and job covered) and `pnpm kpi:k2 --gate` exits
   0
 - a changed row of B in `platform.tenant_moves` is seen by the fingerprint (shown once in the working tree)
-- the generated list holds main's newer procedures and jobs (single sign-on, SCIM, webhooks, API keys, stored totals)
+- the generated list holds main's newer procedures and jobs (single sign-on, SCIM, webhooks, API keys, stored
+  totals, voice, payments, intake)
 - each case fails when its protection is taken out in the working tree and put back (the report says what was
   taken out for cases 1, 2, 5 and 6)
 - the report has the table of the ten cases with the tests that prove them, and each defect found with its
@@ -82,20 +82,18 @@ can repeat or leave out a record (T20B-F17) until the keeper has repaired `packa
 - Orders of 25 December 2026. (679) No `URL.canParse` in code you add or change: `new URL` in a try. (685) The repository is
   public: a fault of sign-in, permissions, isolation or money that is not yet repaired in `main` is written in reports,
   documents and commits only as number, area, severity and who repairs it, never with the steps to use it. (684) A new job
-  names what it does in an account that does not pay (`account: 'waits' | 'drops' | 'records'` of `defineJob`) if that field
-  exists; if not, its report says the wanted value.
+  names what it does in an account that does not pay: `account: 'waits' | 'drops' | 'records'` of `defineJob` (check `job-account`).
 - Known red in `main`, not this track's (run that file once more alone, name both results, weaken nothing):
-  `records/test/totals-tenant-parallel`, `records/test/rollup/store-answer`, `records/test/owner/stored-totals`,
+  `records/test/rollup/store-answer`, `records/test/owner/stored-totals`,
   `server/test/billing-stage/states`, `intake/test/plan-size`, `server/test/isolation/resolved-cache` (set-up),
   `export-delete.test.ts` and `isolation/cross-cutting.test.ts` (sign-in cases at 5,000 ms), KINB9,
   `ads-text/test/hardening`, `server/test/knowledge/profile`, `tools/db/prune-test-tenants` (120 s),
-  `server-admin/test/plans/billing-policies`, `server/test/isolation/experiments.test.ts` (TAB1 attack 6),
   `server/test/assistant-files/readers.test.ts` (2 s), `server-admin/test/restore/import-schedules.test.ts` (A10),
   `server/test/isolation/schedule.test.ts` (TSCH2 attack 13).
 - Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
 - Run tests only as `pnpm test <path>` from the repository root: vitest started inside a package folder leaves
   files behind that break lint.
-- After your last change, one full `pnpm verify` to its end (about 2,300 s since main was merged), in the background
+- After your last change, one full `pnpm verify` to its end (2,448 s at the last measured merge of main), in the background
   with a timeout of 3,600 s (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it
   passed, run none of them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line,
   and below it `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there. If
@@ -109,7 +107,7 @@ can repeat or leave out a record (T20B-F17) until the keeper has repaired `packa
   0` alone on its line. The gate looks for one of the two.
 - Before the report, `ps -ef | grep -c "[v]itest"` prints 0 and every process you started has ended.
 - No new screen and no new browser test: this track's two screens were put off before 23 December 2026 and are built
-  by part 59 (TUI20, TUI24).
+  by part 59 (TUI20, TUI24), as configured pages made of blocks (`autobuild/RULES.md`, rule 17).
 - Every `postgres(` call names `types: JSON_TYPES` (`packages/db/src/json-types.ts`; the check `json-types`; `connect`
   of `migrate.ts` has them). A JSON text given for `$n::jsonb` is stored as the document: encode once, and a test reads
   `jsonb_typeof`. Every `fc.assert` of an async property is awaited.

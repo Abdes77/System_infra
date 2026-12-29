@@ -18,9 +18,9 @@ is in the staff audit log (Q30.62; design 4.4). No page is built.
     row stays locked while a tenant's database answers). A staff procedure opens a tenant only through `staffTenantDb`
     (`tenant-access.ts`; the source guard of `logged.test.ts` refuses `getTenantDb`): a new access `move` in
     `STAFF_TENANT_ACCESS`, so the tenant's log says that staff looked; no `exempt` entry. It answers `CONFLICT`
-    `deletion_running` while the tenant's deletion runs, which is right here; `noticeHours` 0 to 720, default 48; each
-    problem of the function is a `VALIDATION` issue with its code. Staff cannot measure: the runner's `--watch` adds
-    the expected minutes.
+    `deletion_running` or `deletion_begun` beside the tenant's deletion, which is right here; within one region the
+    function says `operation_open`, also for a failed deletion past its line. `noticeHours` 0 to 720, default 48; each
+    problem of the function is a `VALIDATION` issue with its code. The runner's `--watch` adds the expected minutes.
   - `moves.reschedule` (`databases.move`): `rescheduleTenantMove`; `too_soon` is a `VALIDATION` issue, a wrong
     state `CONFLICT`.
   - `moves.cancel` (`databases.move`): `scheduled` → `aborted` in the same transaction; `copying` and `ready` →
@@ -28,15 +28,15 @@ is in the staff audit log (Q30.62; design 4.4). No page is built.
     runner aborts (TS6DS07d); from `read_only` on `CONFLICT` with the state.
 - **Permissions**: `databases.move` in `STAFF_PERMISSIONS` (`packages/api-contract-admin/src/roles.ts`), held by
   `owner` only, with its label and description in the catalog (`docs/HOWTO.md` "Add a staff permission").
-  `databases.read` does not exist in main as merged: add it here in the same way, for `owner` only too (a permission
-  for `support` would need a migration; `STAFF_PERMISSIONS` has 27 other names by now). If track TS6B brought it
-  meanwhile, use that one and say so in the report.
+  `databases.read` does not exist yet: add it here in the same way, for `owner` only too (a permission for `support`
+  would need a migration); the 30 names become 32. Put both before the three `advertising` names (`contract.test.ts`
+  pins those as the last) and into `OWNER_BY_DEFINITION` of `packages/db/test/platform/staff-roles.test.ts`. If track
+  TS6B brought `databases.read` meanwhile, use that one and say so in the report. No rule row of the assistant is needed.
 - One staff audit row per change (`moves.schedule`, `moves.reschedule`, `moves.cancel`: move id, databases,
   window, notice hours, reason), written in the transaction of the change; a refused call writes none.
 - **One lock order.** Every transaction of these procedures takes the tenant's row in `platform.tenants` first
-  (`lockTenant` of `packages/server-admin/src/tenant-lock.ts`, which comes with pull request 216; if the file is not
-  there when the step starts, the same `select … for update` in the procedure, and a line in the report), then
-  `tenant_moves`. The engine has the same order (`changeRoute` in `copy/switch.ts`, which waits 5 s at most: these
+  (`lockTenant` of `packages/server-admin/src/tenant-lock.ts`), then the target's row in `platform.databases` (below),
+  then `tenant_moves`. The engine has the same order (`changeRoute` in `copy/switch.ts`, which waits 5 s at most: these
   transactions are short).
 - The staff API does not import `@erp/db/copy` (the engine and its owner connections stay out of the apps);
   `pnpm check` proves it by the rule of TS6DS01a.
@@ -48,7 +48,8 @@ is in the staff audit log (Q30.62; design 4.4). No page is built.
   the call, the staff member goes in as `staffId`. `moves.reschedule` maps `too_soon` to `VALIDATION` and `not_reschedulable` to
   `CONFLICT`; the command has no reschedule, so this is the only way to a new time. Two tenants scheduled to one target at the
   same moment can both pass `target_full` and `target_not_empty`: lock the target's row in `platform.databases` before
-  `scheduleTenantMove` is called, for the command too, with a test of two at once.
+  `scheduleTenantMove` is called, after the tenant's row, in one transaction with it, for the command too
+  (`tools/db/move.mjs` calls it outside a transaction today), with a test of two at once.
 
 ## Read
 
@@ -68,7 +69,8 @@ is in the staff audit log (Q30.62; design 4.4). No page is built.
   `packages/api-contract-admin/src/`; the catalog entries (and `pnpm i18n:test-language`);
   `packages/server-admin/test/moves.test.ts`; `STAFF_TENANT_ACCESS` in `tenant-access.ts`; added entries in
   `packages/server-admin/test/tenant-access/logged.test.ts`, `test/gate/gate.test.ts`,
-  `test/overrides/no-record-data.test.ts`, and `moves.list` in `READ_ONLY_PROCEDURES` (`src/audit.ts`)
+  `test/overrides/no-record-data.test.ts`, and `moves.list` in `READ_ONLY_PROCEDURES` (`src/audit.ts`);
+  `packages/db/test/platform/staff-roles.test.ts` (the two names); `tools/db/move.mjs` (the lock) and its test
 
 ## Done when
 
@@ -83,7 +85,7 @@ is in the staff audit log (Q30.62; design 4.4). No page is built.
 - no answer holds `postgres://` or a sealed value (a case over every answer of the file)
 - `pnpm kpi:k2 --gate` exits 0
 - the report has the `UI_DEFERRED:` line for the page `/databases/moves` and the tenant page's action, for the row that
-  stands there already (TS6DS13; track TUI20 builds them): what they must do, the four procedures
+  stands there already (TS6DS13; track TUI20 builds them, of blocks): what they must do, the four procedures
 - typecheck, lint and check pass, and the report has the line `Verify: exit 0`
 
 ## Out of scope
@@ -96,20 +98,18 @@ is in the staff audit log (Q30.62; design 4.4). No page is built.
 - Orders of 25 December 2026. (679) No `URL.canParse` in code you add or change: `new URL` in a try. (685) The repository is
   public: a fault of sign-in, permissions, isolation or money that is not yet repaired in `main` is written in reports,
   documents and commits only as number, area, severity and who repairs it, never with the steps to use it. (684) A new job
-  names what it does in an account that does not pay (`account: 'waits' | 'drops' | 'records'` of `defineJob`) if that field
-  exists; if not, its report says the wanted value.
+  names what it does in an account that does not pay: `account: 'waits' | 'drops' | 'records'` of `defineJob` (check `job-account`).
 - Known red in `main`, not this track's (run that file once more alone, name both results, weaken nothing):
-  `records/test/totals-tenant-parallel`, `records/test/rollup/store-answer`, `records/test/owner/stored-totals`,
+  `records/test/rollup/store-answer`, `records/test/owner/stored-totals`,
   `server/test/billing-stage/states`, `intake/test/plan-size`, `server/test/isolation/resolved-cache` (set-up),
   `export-delete.test.ts` and `isolation/cross-cutting.test.ts` (sign-in cases at 5,000 ms), KINB9,
   `ads-text/test/hardening`, `server/test/knowledge/profile`, `tools/db/prune-test-tenants` (120 s),
-  `server-admin/test/plans/billing-policies`, `server/test/isolation/experiments.test.ts` (TAB1 attack 6),
   `server/test/assistant-files/readers.test.ts` (2 s), `server-admin/test/restore/import-schedules.test.ts` (A10),
   `server/test/isolation/schedule.test.ts` (TSCH2 attack 13).
 - Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
 - Run tests only as `pnpm test <path>` from the repository root: vitest started inside a package folder leaves
   files behind that break lint.
-- After your last change, one full `pnpm verify` to its end (about 2,300 s since main was merged), in the background
+- After your last change, one full `pnpm verify` to its end (2,448 s at the last measured merge of main), in the background
   with a timeout of 3,600 s (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it
   passed, run none of them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line,
   and below it `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there. If
@@ -123,7 +123,7 @@ is in the staff audit log (Q30.62; design 4.4). No page is built.
   0` alone on its line. The gate looks for one of the two.
 - Before the report, `ps -ef | grep -c "[v]itest"` prints 0 and every process you started has ended.
 - No new screen and no new browser test: this track's two screens were put off before 23 December 2026 and are built
-  by part 59 (TUI20, TUI24).
+  by part 59 (TUI20, TUI24), as configured pages made of blocks (`autobuild/RULES.md`, rule 17).
 - Every `postgres(` call names `types: JSON_TYPES` (`packages/db/src/json-types.ts`; the check `json-types`; `connect`
   of `migrate.ts` has them). A JSON text given for `$n::jsonb` is stored as the document: encode once, and a test reads
   `jsonb_typeof`. Every `fc.assert` of an async property is awaited.

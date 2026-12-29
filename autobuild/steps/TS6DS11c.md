@@ -5,9 +5,9 @@ Group 2.
 ## Outcome
 
 Staff are told when a move needs them and when a database takes no more tenants (Q30.62; design 2.12, 4.4).
-`packages/server-admin/src/databases/alert-rules.ts` with `DATABASE_RULES`, added to `rulesPart([...])` in
-`packages/server-admin/src/fleet/tick.ts`. The engine compares conditions, so nothing calls `raiseAlert` by
-hand, and rule codes hold no dot.
+`packages/server-admin/src/databases/alert-rules.ts` with `DATABASE_RULES` (the folder exists: `capacity.ts` of TS6C, whose
+`fullness` is the 90 % rule), added to `rulesPart([...])` in `packages/server-admin/src/fleet/tick.ts`. The engine
+compares conditions, so nothing calls `raiseAlert` by hand, and rule codes hold no dot.
 
 | Rule | Severity, subject, seconds | True while | Key and params |
 | --- | --- | --- | --- |
@@ -15,7 +15,8 @@ hand, and rule codes hold no dot.
 | `database_capacity` | `warning`, `database`, 3,600 | a shared, active database does not accept new tenants and is at 90 % or more of `max_tenants` or `max_bytes` | key by database id; `databaseId`, `tenants`, `limit` |
 
 `database_capacity` reads `platform.databases` and `platform.tenants` only, so it is right whether staff or the
-tick of track TS6C closed the database. The texts go into `packages/server-admin/src/fleet/locales/en.json`; the
+tick of track TS6C closed the database. Main's `database_last_open` (`fleet/alert-rules.ts`) speaks of a database that
+stays open and is not changed. The texts go into `packages/server-admin/src/fleet/locales/en.json`; the
 text of `runner_gone` says that the workspace cannot save and which command goes on (`pnpm db:move run --id`).
 So does the text of `route_differs` and `not_hosted` in `read_only`, `verifying` or `switching`, which no run ends
 by itself: a person has to look at where the tenant is served. These two, and `verify_failed`, are in the closed
@@ -24,6 +25,8 @@ A cleaning stopped by a code of `MoveSafetyError` is an open move with an `error
 deleted and that a person has to look.
 - **From TS6DS08b and its review** (autobuild/reports/TS6DS08b.md, .review.md). The closed list of codes also needs `window_missed` and `notice_missing`; their text says that the
   move needs a new time.
+- Main's `deletion_stuck` (`lifecycle/alert-rules.ts`) also fires for an automatic deletion that waits more than a day for
+  a move, but its text speaks of posted documents only: add a sentence on the move to the text; the rule stays.
 
 ## Read
 
@@ -37,10 +40,10 @@ deleted and that a person has to look.
 
 ## Owns
 
-- `packages/server-admin/src/databases/alert-rules.ts`, the line in `fleet/tick.ts` (226: `rulesPart([...FLEET_RULES,
+- `packages/server-admin/src/databases/alert-rules.ts`, the line in `fleet/tick.ts` (235: `rulesPart([...FLEET_RULES,
   ...LIFECYCLE_RULES])`), the texts, `packages/server-admin/test/databases/alert-rules.test.ts`;
-  `packages/server-admin/test/lifecycle/alert-rules.test.ts` line 323 only: it counts the rules of the default part, 12
-  become 14, with its comment
+  `packages/server-admin/test/lifecycle/alert-rules.test.ts` line 410 only: it counts the rules of the default part, 23
+  become 25, with its comment
 
 ## Done when
 
@@ -60,20 +63,18 @@ deleted and that a person has to look.
 - Orders of 25 December 2026. (679) No `URL.canParse` in code you add or change: `new URL` in a try. (685) The repository is
   public: a fault of sign-in, permissions, isolation or money that is not yet repaired in `main` is written in reports,
   documents and commits only as number, area, severity and who repairs it, never with the steps to use it. (684) A new job
-  names what it does in an account that does not pay (`account: 'waits' | 'drops' | 'records'` of `defineJob`) if that field
-  exists; if not, its report says the wanted value.
+  names what it does in an account that does not pay: `account: 'waits' | 'drops' | 'records'` of `defineJob` (check `job-account`).
 - Known red in `main`, not this track's (run that file once more alone, name both results, weaken nothing):
-  `records/test/totals-tenant-parallel`, `records/test/rollup/store-answer`, `records/test/owner/stored-totals`,
+  `records/test/rollup/store-answer`, `records/test/owner/stored-totals`,
   `server/test/billing-stage/states`, `intake/test/plan-size`, `server/test/isolation/resolved-cache` (set-up),
   `export-delete.test.ts` and `isolation/cross-cutting.test.ts` (sign-in cases at 5,000 ms), KINB9,
   `ads-text/test/hardening`, `server/test/knowledge/profile`, `tools/db/prune-test-tenants` (120 s),
-  `server-admin/test/plans/billing-policies`, `server/test/isolation/experiments.test.ts` (TAB1 attack 6),
   `server/test/assistant-files/readers.test.ts` (2 s), `server-admin/test/restore/import-schedules.test.ts` (A10),
   `server/test/isolation/schedule.test.ts` (TSCH2 attack 13).
 - Start the database first: `pg_ctlcluster 16 main start`. Nothing runs against a hosted database.
 - Run tests only as `pnpm test <path>` from the repository root: vitest started inside a package folder leaves
   files behind that break lint.
-- After your last change, one full `pnpm verify` to its end (about 2,300 s since main was merged), in the background
+- After your last change, one full `pnpm verify` to its end (2,448 s at the last measured merge of main), in the background
   with a timeout of 3,600 s (3600000 ms), and wait for it. It contains typecheck, lint, check and all tests: after it
   passed, run none of them again. Only when it exited 0 the report has the line `Verify: exit 0`, alone on its line,
   and below it `Verify time: <n> s`. No test, check, limit or timeout is loosened, skipped or retried to get there. If
@@ -87,7 +88,7 @@ deleted and that a person has to look.
   0` alone on its line. The gate looks for one of the two.
 - Before the report, `ps -ef | grep -c "[v]itest"` prints 0 and every process you started has ended.
 - No new screen and no new browser test: this track's two screens were put off before 23 December 2026 and are built
-  by part 59 (TUI20, TUI24).
+  by part 59 (TUI20, TUI24), as configured pages made of blocks (`autobuild/RULES.md`, rule 17).
 - Every `postgres(` call names `types: JSON_TYPES` (`packages/db/src/json-types.ts`; the check `json-types`; `connect`
   of `migrate.ts` has them). A JSON text given for `$n::jsonb` is stored as the document: encode once, and a test reads
   `jsonb_typeof`. Every `fc.assert` of an async property is awaited.
