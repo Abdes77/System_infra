@@ -1,0 +1,1171 @@
+diff --git a/autobuild/reports/TUI04S09a.md b/autobuild/reports/TUI04S09a.md
+new file mode 100644
+index 0000000000..09d09e747f
+--- /dev/null
++++ b/autobuild/reports/TUI04S09a.md
+@@ -0,0 +1,58 @@
++STATUS: DONE
++
++Step TUI04S09a, "A button runs a workflow".
++
++Verify runs: .tmp/TUI04S09a-verify.log
++
++The full verify was started on the final code and had not finished when this report was written (on the coordinator's instruction no agent waits for it). No result of it is claimed here; the track session writes it in. Nothing under `packages`, `apps`, `tools`, `templates` or `e2e` was changed after its start.
++
++## Done when
++
++Seen before the full verify was started, on the final code:
++
++- `pnpm test packages/builder/test packages/i18n`: `Test Files 68 passed (68)`, `Tests 1100 passed (1100)`.
++- `node tools/verify.mjs --only typecheck` and `--only lint`: `ok`, after the last product edit.
++- `node tools/verify.mjs --only check`: `check ok` (run before a one-line type fix in `block-types.ts`; the full verify covers it again).
++
++Tests are in `packages/builder/test/workflow-editor/run-workflow.test.tsx`.
++
++- A workflow on Deal: "is offered for a deal list, preset to the row's record", "is offered for a button on the page of one deal, preset to the page's record", "is not offered on a page without deals", "leaves only the workflows without a type on a page without deals".
++- Both editors: "the tree editor writes the action to the draft", "the visual editor writes the action to the draft" (both through the real `applyOps`).
++- Presets: "is the id of the event for rowClick / cardClick / open / edit / saved", "is the page's parameter for click / create / cancelled / conversation", "is empty, and said to be missing, on a page without a parameter of type id".
++- Changing to a workflow without a record drops it: "keeps the record between workflows on a record and drops it for one without".
++- Choose, change, off, removed, none: the test above, "marks a workflow that is off", "shows a removed workflow as unknown and writes nothing by itself", "keeps a stored action when none is available, and says which block it does not fit", "offers nothing when there is no workflow".
++- Untouched save changes nothing: the "removed" and "none available" tests assert that no change is emitted on showing.
++- Other actions: the existing tests of `action-editor.test.tsx` pass. One was adjusted, see Deviations.
++- Keyboard and labels: "uses native controls with their labels tied to them, reachable by keyboard".
++- 390 px: no automated test (the component environment has no layout). Checked once by hand: the editor's rendered markup with a very long workflow name, with the CSS of the existing `apps/client/dist` build, in Chromium at 390 px. It first read `scrollWidth 408`, caused by the literal-value kind select; with that select's class merged as the fix does (applied to the dumped markup, not re-rendered) it read `scrollWidth 390, clientWidth 390`.
++- Full verify: see the line above.
++
++## States
++
++The action editor loads nothing, so it has no loading, error or own no-permission state. Empty: "offers nothing when there is no workflow". Without the feature the draft holds no workflow to offer, so the list is as before. Read-only is the page editor's existing handling (no new test).
++
++## Blocks
++
++Case (b): the action editor shared by every block's events got one more action. No new block.
++
++## Existing code
++
++No search and no package: platform-specific glue. Used `workflowButtonChoices`, `workflowRunAction`, `OperandEditor`, `Row`.
++
++## Deviations
++
++Each default is also a line in `docs/DECISIONS.md`.
++
++- Choosing "Run a workflow" takes the first offered workflow that is on. The draft refuses an empty `workflowId`, so an unchosen state would be undone at once.
++- "Add action" (tree and Puck) now starts with "Open a page" on the first page. It started with an empty page id, which the draft refuses, so the button had no effect and no workflow could be bound.
++- A stored workflow that does not fit the block's record types keeps its name in the list, with a sentence. Only a removed one is "Unknown workflow".
++- A half-typed page variable for the record stays on screen and is not written to the action.
++- `forms/OperandEditor.tsx` (outside "Owns"): the literal kind select uses `cn(selectClass, 'w-32 shrink-0')`, for the 390 px overflow.
++- `action-editor.test.tsx`: "offers exactly the six actions" is now "... when there is no workflow to run"; `ACTION_DOS` has seven, and the seventh is offered only when a workflow is available.
++
++## Found outside this step, not repaired
++
++- In both page editors, choosing another action kind in the list (create record, set variable, a page action and so on) produces empty ids or names that `applyOps` refuses, so the draft reloads and the choice is undone. The same holds for switching an operand to "Page variable" elsewhere (`{var: ''}` is refused). This also means a "Run a workflow" action cannot be switched to another kind in the list; remove it and add one.
++- `selectClass` carries `w-full`, which also overrides `w-40` on the operand kind select (it fills its line; no overflow).
++
++Skipped: none.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 15c6e49672..336ad62014 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -15829,3 +15829,7 @@ The corrections of the payment events after their required review (R14c), decide
+ - TUI04S08: "What later steps can use" of a call stays optional while rows of outputs exist; the form says they need a name, since the format takes rows without one.
+ - TUI04S08 review: a key of `callConnector.input` may hold capitals (`INPUT_KEY_PATTERN`): it is the connector's own name, read by no formula, and with the lowercase rule of variable names 33 inputs of 15 operations of the built-in connectors could not be stored (`recipientId`, `calendarId`, ...).
+ - TUI04S08 review: an operation with an input that is a secret of the server (`signingKey`, Calendly's webhook) is not offered to a step, by the input's name, since the contract does not mark such inputs; `connections.types` could mark them later.
++- TUI04S09a: choosing "Run a workflow" takes the first offered workflow that is on (else the first) with the preset record, because the draft refuses an action with an empty workflow id and the choice would be undone at once.
++- TUI04S09a: "Add action" starts with "Open a page" on the first page, not with no page: the draft refused the empty one and the button did nothing, so no workflow could be bound from a block.
++- TUI04S09a: a stored workflow that does not fit the block's record types stays in the list under its name with a sentence saying so; only a removed one is "Unknown workflow".
++- TUI04S09a: a record operand that is empty or a half-typed page variable is kept on screen and left out of the action; the kind select of a literal value is 128 px wide again (`cn`), it filled the line and pushed its input out at 390 px.
+diff --git a/packages/builder/src/forms/ActionEditor.tsx b/packages/builder/src/forms/ActionEditor.tsx
+index 60fb42c1fd..145e57bdaa 100644
+--- a/packages/builder/src/forms/ActionEditor.tsx
++++ b/packages/builder/src/forms/ActionEditor.tsx
+@@ -1,11 +1,16 @@
+-// The action editor: one of the actions of `@erp/config` with its parameters (the list offers
+-// six; `runWorkflow` joins it with the workflow editor, track T08D). The values the action hands
+-// on are operands: a value, a page variable or a field of the event.
++// The action editor: one of the actions of `@erp/config` with its parameters (`runWorkflow` is
++// offered only where a workflow can be run). The values the action hands on are operands: a
++// value, a page variable or a field of the event.
+ import type { Action } from '@erp/config';
+ import { useTranslation } from '@erp/i18n';
+ import type { Operand } from '@erp/records/expr';
+ import { Input } from '@erp/ui';
+-import { TypeScopeProvider, useLookups } from './context.tsx';
++import {
++  firstRunAction,
++  RunWorkflowFields,
++  useOfferedWorkflows,
++} from '../workflow-editor/RunWorkflowFields.tsx';
++import { TypeScopeProvider, useEventScope, useLookups } from './context.tsx';
+ import { OperandEditor } from './OperandEditor.tsx';
+ import { ErrorList, Group, Row, SmallButton, selectClass } from './parts.tsx';
+ import { FieldPicker, PagePicker, RecordTypePicker } from './pickers.tsx';
+@@ -17,6 +22,7 @@ export const ACTION_DOS = [
+   'createRecord',
+   'updateRecord',
+   'setVariable',
++  'runWorkflow',
+ ] as const satisfies readonly Action['do'][];
+ 
+ type OperandMap = Record<string, Operand>;
+@@ -135,6 +141,8 @@ export interface ActionEditorProps {
+ export function ActionEditor({ value, onChange, label, errors = [] }: ActionEditorProps) {
+   const { t } = useTranslation('builder');
+   const action = value ?? newAction('openPage');
++  const offered = useOfferedWorkflows();
++  const scope = useEventScope();
+   return (
+     <fieldset
+       data-slot="action-editor"
+@@ -146,9 +154,14 @@ export function ActionEditor({ value, onChange, label, errors = [] }: ActionEdit
+           aria-label={t('forms.action.do')}
+           className={selectClass}
+           value={action.do}
+-          onChange={(e) => onChange(newAction(e.target.value as Action['do']))}
++          onChange={(e) => {
++            const kind = e.target.value as Action['do'];
++            onChange(kind === 'runWorkflow' ? firstRunAction(offered, scope) : newAction(kind));
++          }}
+         >
+-          {ACTION_DOS.map((d) => (
++          {ACTION_DOS.filter(
++            (d) => d !== 'runWorkflow' || d === action.do || offered.length > 0,
++          ).map((d) => (
+             <option key={d} value={d}>
+               {t(`forms.action.${d}`)}
+             </option>
+@@ -220,6 +233,9 @@ export function ActionEditor({ value, onChange, label, errors = [] }: ActionEdit
+           </Row>
+         </>
+       ) : null}
++      {action.do === 'runWorkflow' ? (
++        <RunWorkflowFields value={action} onChange={onChange} />
++      ) : null}
+       <ErrorList errors={errors} />
+     </fieldset>
+   );
+diff --git a/packages/builder/src/forms/OperandEditor.tsx b/packages/builder/src/forms/OperandEditor.tsx
+index 412a58ca53..2c78bf1112 100644
+--- a/packages/builder/src/forms/OperandEditor.tsx
++++ b/packages/builder/src/forms/OperandEditor.tsx
+@@ -2,7 +2,7 @@
+ // same editor serves the `operand` hint of the settings form, where the kinds are the branches of
+ // the schema's union with their own labels, and the parameters of an action.
+ import { useTranslation } from '@erp/i18n';
+-import { Input, Switch } from '@erp/ui';
++import { cn, Input, Switch } from '@erp/ui';
+ import { useId } from 'react';
+ import { ErrorList, selectClass } from './parts.tsx';
+ 
+@@ -58,7 +58,7 @@ export function LiteralInput({
+       {allowed.length > 1 ? (
+         <select
+           aria-label={t('forms.literal.kind')}
+-          className={`${selectClass} w-32 shrink-0`}
++          className={cn(selectClass, 'w-32 shrink-0')}
+           value={kind}
+           onChange={(e) => onChange(startValue(e.target.value as LiteralKind))}
+         >
+diff --git a/packages/builder/src/forms/context.tsx b/packages/builder/src/forms/context.tsx
+index 7daf8b7443..34c6b6e3a9 100644
+--- a/packages/builder/src/forms/context.tsx
++++ b/packages/builder/src/forms/context.tsx
+@@ -4,6 +4,7 @@ import type { ResolvedDataSource } from '@erp/config';
+ import type { LocalizedText } from '@erp/i18n';
+ import type { FieldTypeKey } from '@erp/records/model';
+ import { createContext, type ReactNode, useContext } from 'react';
++import type { WorkflowButtonChoice } from '../workflow-editor/button.ts';
+ import { type Path, pathKey } from './schema.ts';
+ 
+ /** A field of a record type, as the field picker needs it (a `ResolvedField` fits). */
+@@ -31,6 +32,8 @@ export interface FormLookups {
+   pages: readonly PickerPage[];
+   /** The data sources of the draft; none when absent. */
+   dataSources?: readonly PickerDataSource[];
++  /** The draft's workflows a button can run; none when absent. */
++  workflows?: readonly WorkflowButtonChoice[];
+   /** The languages a language map may get a text in; `['en']` when absent. */
+   languages?: readonly string[];
+ }
+@@ -64,6 +67,17 @@ const DataSourceScope = createContext<string | undefined>(undefined);
+ export const DataSourceScopeProvider = DataSourceScope.Provider;
+ export const useDataSourceScope = (): string | undefined => useContext(DataSourceScope);
+ 
++/** The event of a block whose action is edited, with what it can hand on to a workflow. */
++export interface EventScope {
++  event: string;
++  recordTypeIds: readonly string[];
++  /** The page's first parameter of type `id`. */
++  pageParam?: string | undefined;
++}
++const EventScopeContext = createContext<EventScope | undefined>(undefined);
++export const EventScopeProvider = EventScopeContext.Provider;
++export const useEventScope = (): EventScope | undefined => useContext(EventScopeContext);
++
+ /** Which field types a field picker offers, by the tail of its `x-label` or the full key. */
+ const FieldTypes = createContext<Readonly<Record<string, readonly FieldTypeKey[]>>>({});
+ export const FieldTypesProvider = FieldTypes.Provider;
+diff --git a/packages/builder/src/page-editor/BlockPanel.tsx b/packages/builder/src/page-editor/BlockPanel.tsx
+index 9695701ed3..b9b026a182 100644
+--- a/packages/builder/src/page-editor/BlockPanel.tsx
++++ b/packages/builder/src/page-editor/BlockPanel.tsx
+@@ -1,8 +1,9 @@
+ // The settings of the selected block (the generated form) and its event bindings.
+ import type { AnyBlockDefinition } from '@erp/blocks';
+-import type { Action, BlockNode } from '@erp/config';
++import type { Action, BlockNode, PageBody } from '@erp/config';
+ import { useTranslation } from '@erp/i18n';
+ import { Button } from '@erp/ui';
++import { EventScopeProvider } from '../forms/context.tsx';
+ import {
+   ActionEditor,
+   type FormLookups,
+@@ -11,12 +12,20 @@ import {
+   type RolePickerRole,
+   SettingsForm,
+ } from '../forms/index.ts';
++import { eventScopeOf } from '../workflow-editor/block-types.ts';
+ import { BlockRoles } from './BlockRoles.tsx';
+ 
++/** What "Add action" starts with: a draft takes no action without its page. */
++export function addedAction(lookups: FormLookups): Action {
++  return { ...newAction('openPage'), pageId: lookups.pages[0]?.id ?? '' } as Action;
++}
++
+ export interface BlockPanelProps {
+   node: BlockNode;
+   def: AnyBlockDefinition | undefined;
+   lookups: FormLookups;
++  /** The page the block is on: what its events can hand on to a workflow. */
++  page?: PageBody | undefined;
+   onSettings(settings: Record<string, unknown>, valid: boolean): void;
+   onAction(event: string, action: Action | undefined): void;
+   /** The roles the page editor offers, and how many a block may be limited to. */
+@@ -29,6 +38,7 @@ export function BlockPanel({
+   node,
+   def,
+   lookups,
++  page,
+   onSettings,
+   onAction,
+   roles,
+@@ -61,7 +71,7 @@ export function BlockPanel({
+         onChange={onRoles}
+       />
+       {(def.events ?? []).length > 0 ? (
+-        <section data-slot="block-events" className="flex flex-col gap-2">
++        <section key={node.id} data-slot="block-events" className="flex flex-col gap-2">
+           <h3 className="m-0 text-base font-medium">{t('pages.events')}</h3>
+           <FormLookupsProvider lookups={lookups}>
+             {(def.events ?? []).map((event) => {
+@@ -70,11 +80,13 @@ export function BlockPanel({
+                 <div key={event} className="flex flex-col gap-2">
+                   {action ? (
+                     <>
+-                      <ActionEditor
+-                        label={t('pages.event', { name: event })}
+-                        value={action}
+-                        onChange={(next) => onAction(event, next)}
+-                      />
++                      <EventScopeProvider value={eventScopeOf(page, node, event)}>
++                        <ActionEditor
++                          label={t('pages.event', { name: event })}
++                          value={action}
++                          onChange={(next) => onAction(event, next)}
++                        />
++                      </EventScopeProvider>
+                       <Button
+                         type="button"
+                         size="sm"
+@@ -91,7 +103,7 @@ export function BlockPanel({
+                       size="sm"
+                       variant="outline"
+                       aria-label={`${t('pages.addAction')} (${t('pages.event', { name: event })})`}
+-                      onClick={() => onAction(event, newAction('openPage'))}
++                      onClick={() => onAction(event, addedAction(lookups))}
+                     >
+                       {t('pages.addAction')}: {t('pages.event', { name: event })}
+                     </Button>
+diff --git a/packages/builder/src/page-editor/PageEditor.tsx b/packages/builder/src/page-editor/PageEditor.tsx
+index 818d81a5c8..6875f746f4 100644
+--- a/packages/builder/src/page-editor/PageEditor.tsx
++++ b/packages/builder/src/page-editor/PageEditor.tsx
+@@ -310,6 +310,7 @@ export function PageEditor() {
+                 node={selected}
+                 def={defOf(selected.type)}
+                 lookups={lookups}
++                page={body}
+                 onSettings={(value, valid) => setSettings(selected, value, valid)}
+                 onAction={(event, action) => setAction(selected, event, action)}
+                 roles={roles}
+diff --git a/packages/builder/src/page-editor/lookups.ts b/packages/builder/src/page-editor/lookups.ts
+index e97149cf42..f1524d0aa8 100644
+--- a/packages/builder/src/page-editor/lookups.ts
++++ b/packages/builder/src/page-editor/lookups.ts
+@@ -1,10 +1,21 @@
+ // What the pickers of the settings form choose from, read from the live objects of the draft.
+ import type { LiveObject } from '@erp/config';
+ import type { FormLookups } from '../forms/index.ts';
++import { type WorkflowButtonChoice, workflowButtonChoices } from '../workflow-editor/button.ts';
++
++/** The button workflows of every record type and of none, each once, by key then id. */
++function workflowsOf(objects: readonly LiveObject[]): WorkflowButtonChoice[] {
++  const types = objects.flatMap((o) => (o.kind === 'record_type' ? [o.id] : []));
++  const all = [undefined, ...types].flatMap((type) => workflowButtonChoices(objects, type));
++  return [...new Map(all.map((w) => [w.id, w])).values()].sort(
++    (a, b) => a.key.localeCompare(b.key) || a.id.localeCompare(b.id),
++  );
++}
+ 
+ export function lookupsOf(objects: readonly LiveObject[]): FormLookups {
+   const fields = objects.flatMap((o) => (o.kind === 'field' ? [o] : []));
+   return {
++    workflows: workflowsOf(objects),
+     recordTypes: objects.flatMap((o) =>
+       o.kind === 'record_type'
+         ? [
+diff --git a/packages/builder/src/puck/PuckEditor.tsx b/packages/builder/src/puck/PuckEditor.tsx
+index 2525af3ced..2669eead60 100644
+--- a/packages/builder/src/puck/PuckEditor.tsx
++++ b/packages/builder/src/puck/PuckEditor.tsx
+@@ -123,7 +123,7 @@ function Canvas({ pageId }: { pageId: string }) {
+           {notice}
+         </p>
+       ) : null}
+-      <VisualEnvProvider value={{ lookups, registry }}>
++      <VisualEnvProvider value={{ lookups, registry, page: body }}>
+         <DesignRuntime features={features} pageId={pageId}>
+           <Puck
+             key={`${generation}:${signature}`}
+diff --git a/packages/builder/src/puck/config.tsx b/packages/builder/src/puck/config.tsx
+index 708e70a807..48ea4504a3 100644
+--- a/packages/builder/src/puck/config.tsx
++++ b/packages/builder/src/puck/config.tsx
+@@ -14,21 +14,20 @@ import {
+ import type { Action, BlockNode, JsonObject, PageBody } from '@erp/config';
+ import { useTranslation } from '@erp/i18n';
+ import { Button, InlineActions } from '@erp/ui';
+-import type { Config } from '@puckeditor/core';
++import { type Config, createUsePuck } from '@puckeditor/core';
+ import { type ReactNode, useMemo } from 'react';
+-import {
+-  ActionEditor,
+-  emptySettings,
+-  FormLookupsProvider,
+-  newAction,
+-  SettingsForm,
+-} from '../forms/index.ts';
++import { EventScopeProvider } from '../forms/context.tsx';
++import { ActionEditor, emptySettings, FormLookupsProvider, SettingsForm } from '../forms/index.ts';
++import { addedAction } from '../page-editor/BlockPanel.tsx';
++import { eventScopeOf } from '../workflow-editor/block-types.ts';
+ import { CHILDREN_PROP, SLOT_PREFIX, slotOfProp, slotProp, slotsByType } from './convert.ts';
+ import { useVisualEnv } from './env.tsx';
+ 
+ type Props = Record<string, unknown> & { id: string };
+ type SlotRender = (props?: Record<string, unknown>) => ReactNode;
+ 
++const usePuckSelector = createUsePuck();
++
+ /** One string per set of slots a type has in the page: a change of it needs a new Puck config. */
+ export function slotSignature(page: PageBody, registry: BlockRegistry): string {
+   return JSON.stringify(
+@@ -132,7 +131,9 @@ function SettingsField({
+ 
+ function EventsField({ def, value, onChange }: CustomRenderProps & { def: AnyBlockDefinition }) {
+   const { t } = useTranslation('builder');
+-  const { lookups } = useVisualEnv();
++  const { lookups, page } = useVisualEnv();
++  const item = usePuckSelector((s) => s.selectedItem);
++  const node = (item?.props ?? {}) as Props;
+   const on = (value ?? {}) as Record<string, Action>;
+   const set = (event: string, action: Action | undefined) => {
+     const next = { ...on };
+@@ -141,7 +142,7 @@ function EventsField({ def, value, onChange }: CustomRenderProps & { def: AnyBlo
+     onChange(Object.keys(next).length > 0 ? next : undefined);
+   };
+   return (
+-    <section data-slot="block-events" className="flex flex-col gap-2">
++    <section key={node.id} data-slot="block-events" className="flex flex-col gap-2">
+       <h3 className="m-0 text-base font-medium">{t('pages.events')}</h3>
+       <FormLookupsProvider lookups={lookups}>
+         {(def.events ?? []).map((event) => {
+@@ -150,11 +151,13 @@ function EventsField({ def, value, onChange }: CustomRenderProps & { def: AnyBlo
+             <div key={event} className="flex flex-col gap-2">
+               {action ? (
+                 <>
+-                  <ActionEditor
+-                    label={t('pages.event', { name: event })}
+-                    value={action}
+-                    onChange={(next) => set(event, next)}
+-                  />
++                  <EventScopeProvider value={eventScopeOf(page, node, event)}>
++                    <ActionEditor
++                      label={t('pages.event', { name: event })}
++                      value={action}
++                      onChange={(next) => set(event, next)}
++                    />
++                  </EventScopeProvider>
+                   <Button
+                     type="button"
+                     size="sm"
+@@ -171,7 +174,7 @@ function EventsField({ def, value, onChange }: CustomRenderProps & { def: AnyBlo
+                   size="sm"
+                   variant="outline"
+                   aria-label={`${t('pages.addAction')} (${t('pages.event', { name: event })})`}
+-                  onClick={() => set(event, newAction('openPage'))}
++                  onClick={() => set(event, addedAction(lookups))}
+                 >
+                   {t('pages.addAction')}: {t('pages.event', { name: event })}
+                 </Button>
+diff --git a/packages/builder/src/puck/env.tsx b/packages/builder/src/puck/env.tsx
+index b65942102a..99fe65a745 100644
+--- a/packages/builder/src/puck/env.tsx
++++ b/packages/builder/src/puck/env.tsx
+@@ -8,12 +8,15 @@ import {
+   type BlockRuntime,
+   BlockRuntimeContext,
+ } from '@erp/blocks';
++import type { PageBody } from '@erp/config';
+ import { createContext, type ReactNode, useContext, useMemo } from 'react';
+ import type { FormLookups } from '../forms/index.ts';
+ 
+ export interface VisualEnv {
+   lookups: FormLookups;
+   registry: BlockRegistry;
++  /** The page being edited: what a block's events can hand on to a workflow. */
++  page?: PageBody | undefined;
+ }
+ 
+ const Env = createContext<VisualEnv | null>(null);
+diff --git a/packages/builder/src/workflow-editor/RunWorkflowFields.tsx b/packages/builder/src/workflow-editor/RunWorkflowFields.tsx
+new file mode 100644
+index 0000000000..433a5b035d
+--- /dev/null
++++ b/packages/builder/src/workflow-editor/RunWorkflowFields.tsx
+@@ -0,0 +1,142 @@
++// The parameters of "Run a workflow" in the action editor: the workflow and, when it runs on a
++// record, the record. The stored action is `workflowRunAction(choice, recordId)` of button.ts.
++import type { Action } from '@erp/config';
++import { text, useTranslation } from '@erp/i18n';
++import type { Operand } from '@erp/records/expr';
++import { useId, useState } from 'react';
++import { type EventScope, useEventScope, useLookups } from '../forms/context.tsx';
++import { OperandEditor } from '../forms/OperandEditor.tsx';
++import { Row, selectClass } from '../forms/parts.tsx';
++import { type WorkflowButtonChoice, workflowRunAction } from './button.ts';
++
++type RunWorkflowAction = Extract<Action, { do: 'runWorkflow' }>;
++
++/** The events whose payload is a record, so it has its `id`. */
++const EVENTS_WITH_ID: ReadonlySet<string> = new Set([
++  'rowClick',
++  'cardClick',
++  'open',
++  'edit',
++  'saved',
++]);
++// The page variables a draft accepts (`operandSchema` of @erp/config, which does not export it).
++const PAGE_VARIABLE = /^(user\.id|now|today|(page|vars)\.[A-Za-z][A-Za-z0-9_]{0,63})$/;
++
++/** The workflows an event here can run: those without a record type, or of a type at hand. */
++export function useOfferedWorkflows(): WorkflowButtonChoice[] {
++  const { workflows = [] } = useLookups();
++  const types = useEventScope()?.recordTypeIds ?? [];
++  return workflows.filter((w) => w.typeId === undefined || types.includes(w.typeId));
++}
++
++function recordPreset(scope: EventScope | undefined): Operand | undefined {
++  if (scope && EVENTS_WITH_ID.has(scope.event)) return { field: 'id' };
++  return scope?.pageParam === undefined ? undefined : { var: `page.${scope.pageParam}` };
++}
++
++/** The action a newly chosen "Run a workflow" starts with: a draft takes no empty workflow. */
++export function firstRunAction(
++  offered: readonly WorkflowButtonChoice[],
++  scope: EventScope | undefined,
++): RunWorkflowAction {
++  const choice = offered.find((w) => w.enabled) ?? offered[0];
++  if (!choice) return { do: 'runWorkflow', workflowId: '' };
++  return workflowRunAction(choice, recordPreset(scope));
++}
++
++/** Whether the operand says which record: something is in it, and a draft takes it. */
++function says(operand: Operand | undefined): operand is Operand {
++  if (operand === undefined) return false;
++  if ('var' in operand) return PAGE_VARIABLE.test(operand.var);
++  if ('field' in operand) return operand.field !== '';
++  return operand.value !== '';
++}
++
++export function RunWorkflowFields({
++  value,
++  onChange,
++}: {
++  value: RunWorkflowAction;
++  onChange(value: RunWorkflowAction): void;
++}) {
++  const { t, i18n } = useTranslation('workflowEditor');
++  const { workflows = [] } = useLookups();
++  const offered = useOfferedWorkflows();
++  const scope = useEventScope();
++  const id = useId();
++  // What is being typed for the record; a half-typed page variable is not written to the draft.
++  const [typed, setTyped] = useState<Operand>();
++  const current = workflows.find((w) => w.id === value.workflowId);
++  const fits = offered.some((w) => w.id === value.workflowId);
++  const options = current && !fits ? [...offered, current] : offered;
++  const nameOf = (w: WorkflowButtonChoice) => text(w.name, i18n.language) || w.key;
++  const written = JSON.stringify(value.recordId);
++  const kept =
++    typed !== undefined && JSON.stringify(says(typed) ? typed : undefined) === written
++      ? typed
++      : value.recordId;
++  const note =
++    current && !current.enabled
++      ? t('run.off')
++      : current && !fits
++        ? t('run.otherType')
++        : !current && value.workflowId !== ''
++          ? t('run.removed')
++          : undefined;
++  return (
++    <>
++      <Row label={t('run.workflow')} htmlFor={`${id}-workflow`} errors={[]}>
++        <select
++          id={`${id}-workflow`}
++          aria-describedby={note ? `${id}-note` : undefined}
++          className={selectClass}
++          value={value.workflowId}
++          onChange={(e) => {
++            const next = workflows.find((w) => w.id === e.target.value);
++            if (!next) return;
++            setTyped(undefined);
++            onChange(workflowRunAction(next, value.recordId ?? recordPreset(scope)));
++          }}
++        >
++          {value.workflowId === '' ? (
++            <option value="" disabled>
++              {t('run.choose')}
++            </option>
++          ) : null}
++          {options.map((w) => (
++            <option key={w.id} value={w.id}>
++              {w.enabled ? nameOf(w) : t('run.offOption', { name: nameOf(w) })}
++            </option>
++          ))}
++          {!current && value.workflowId !== '' ? (
++            <option value={value.workflowId}>{t('run.unknown')}</option>
++          ) : null}
++        </select>
++        {note ? (
++          <p id={`${id}-note`} className="m-0 text-sm text-muted-foreground">
++            {note}
++          </p>
++        ) : null}
++      </Row>
++      {current?.takesRecord ? (
++        <Row label={t('run.record')} htmlFor={`${id}-record`} errors={[]}>
++          <OperandEditor
++            id={`${id}-record`}
++            label={t('run.record')}
++            value={kept as Record<string, unknown> | undefined}
++            onChange={(next) => {
++              const operand = next as Operand;
++              setTyped(operand);
++              onChange(workflowRunAction(current, says(operand) ? operand : undefined));
++            }}
++          />
++          {says(kept) ? null : (
++            <p role="status" className="m-0 text-sm text-muted-foreground">
++              {t('run.missing')}
++            </p>
++          )}
++        </Row>
++      ) : null}
++    </>
++  );
++}
+diff --git a/packages/builder/src/workflow-editor/block-types.ts b/packages/builder/src/workflow-editor/block-types.ts
+new file mode 100644
+index 0000000000..08a5bd6cec
+--- /dev/null
++++ b/packages/builder/src/workflow-editor/block-types.ts
+@@ -0,0 +1,35 @@
++// What a block's event can hand on to "Run a workflow": the record types of the block, or, for a
++// block that names none (a button), of the blocks of its page; and the page parameter that holds
++// a record id. Only the configuration is read; the server checks the record again at run time.
++import type { BlockNode, PageBody } from '@erp/config';
++import type { EventScope } from '../forms/context.tsx';
++
++/** The block as both editors have it: the tree's node, or the selected item of Puck. */
++type Block = { id?: unknown; settings?: unknown };
++
++function typeIdOf(block: Block): string | undefined {
++  const id = (block.settings as { typeId?: unknown } | undefined)?.typeId;
++  return typeof id === 'string' && id !== '' ? id : undefined;
++}
++
++export function blockTypesOf(page: PageBody | undefined, node: Block): string[] {
++  const own = typeIdOf(node);
++  if (own !== undefined) return [own];
++  const found = new Set<string>();
++  const visit = (n: BlockNode) => {
++    const id = typeIdOf(n);
++    if (id !== undefined) found.add(id);
++    for (const child of n.children ?? []) visit(child);
++    for (const list of Object.values(n.slots ?? {})) for (const child of list) visit(child);
++  };
++  if (page) visit(page.root);
++  return [...found];
++}
++
++export function eventScopeOf(page: PageBody | undefined, node: Block, event: string): EventScope {
++  return {
++    event,
++    recordTypeIds: blockTypesOf(page, node),
++    pageParam: page?.params.find((p) => p.type === 'id')?.name,
++  };
++}
+diff --git a/packages/builder/test/forms/action-editor.test.tsx b/packages/builder/test/forms/action-editor.test.tsx
+index 27ecded241..b05dbdbece 100644
+--- a/packages/builder/test/forms/action-editor.test.tsx
++++ b/packages/builder/test/forms/action-editor.test.tsx
+@@ -1,4 +1,4 @@
+-// The action editor: one of the six actions with its parameters.
++// The action editor: one of the actions with its parameters.
+ import type { Action } from '@erp/config';
+ import { useState } from 'react';
+ import { afterEach, describe, expect, it } from 'vitest';
+@@ -45,11 +45,13 @@ async function show(initial: Action) {
+ const last = (seen: Action[]) => seen.at(-1) as Action;
+ 
+ describe('the action editor', () => {
+-  it('offers exactly the six actions', async () => {
++  it('offers exactly the six actions when there is no workflow to run', async () => {
+     await show(newAction('openPage'));
+     const select = byLabel(view.host, 'Action') as HTMLSelectElement;
+-    expect([...select.options].map((o) => o.value)).toEqual([...ACTION_DOS]);
+-    expect(ACTION_DOS).toHaveLength(6);
++    expect([...select.options].map((o) => o.value)).toEqual(
++      ACTION_DOS.filter((d) => d !== 'runWorkflow'),
++    );
++    expect(ACTION_DOS).toHaveLength(7);
+   });
+ 
+   it('openPage and openDrawer: a page and named parameters', async () => {
+diff --git a/packages/builder/test/workflow-editor/run-workflow.test.tsx b/packages/builder/test/workflow-editor/run-workflow.test.tsx
+new file mode 100644
+index 0000000000..2b48636221
+--- /dev/null
++++ b/packages/builder/test/workflow-editor/run-workflow.test.tsx
+@@ -0,0 +1,450 @@
++// "Run a workflow" in the action editor (TUI04S09a): which workflows a block's event offers, the
++// record it starts with, and both editors of a page writing an action the draft accepts.
++import { createRegistry, registerStandardBlocks } from '@erp/blocks';
++import {
++  type Action,
++  applyOps,
++  type BlockNode,
++  type ConfigDoc,
++  type ConfigLayer,
++  type DraftOp,
++  effectiveConfig,
++  type LiveObject,
++  type PageBody,
++  type WorkflowBody,
++} from '@erp/config';
++import { act, useState } from 'react';
++import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
++import { EventScopeProvider } from '../../src/forms/context.tsx';
++import {
++  ActionEditor,
++  allGrants,
++  Builder,
++  type BuilderApi,
++  type DraftSource,
++  type DraftState,
++  FormLookupsProvider,
++  newAction,
++} from '../../src/index.tsx';
++import { lookupsOf } from '../../src/page-editor/lookups.ts';
++import { blockTypesOf, eventScopeOf } from '../../src/workflow-editor/block-types.ts';
++import { workflowButtonChoices, workflowRunAction } from '../../src/workflow-editor/button.ts';
++import { button, byLabel, click, type Mounted, mount, setValue } from '../forms/helpers.tsx';
++import { puckTimersOver } from '../puck/session.tsx';
++
++const id = (n: number) => `0190f400-0000-7000-8000-${String(n).padStart(12, '0')}`;
++const DEAL = id(1);
++const CONTACT = id(2);
++const APPROVE = id(11);
++const ANY = id(12);
++const OFF = id(13);
++const CALL = id(14);
++const DEALS_PAGE = id(21);
++const DEAL_PAGE = id(22);
++const CONTACTS_PAGE = id(23);
++const BUTTON = id(32);
++const TEMPLATE = id(99);
++
++const node = (n: number, type: string, settings: object, more: Partial<BlockNode> = {}) =>
++  ({ id: id(n), type, v: 1, settings, ...more }) as BlockNode;
++const body = (title: string, root: BlockNode, params: PageBody['params'] = []): PageBody => ({
++  title: { en: title },
++  params,
++  vars: [],
++  root,
++});
++const goButton = (n: number) => node(n, 'button', { label: { en: 'Go' }, style: 'primary' });
++
++const dealsPage = body('Deals', node(30, 'list', { typeId: DEAL }));
++const dealPage = body(
++  'One deal',
++  node(
++    31,
++    'text',
++    { text: { en: 'Deal' } },
++    { children: [goButton(32), node(33, 'detail', { typeId: DEAL })] },
++  ),
++  [
++    { name: 'tab', type: 'text' },
++    { name: 'deal', type: 'id' },
++    { name: 'other', type: 'id' },
++  ],
++);
++const contactsPage = body(
++  'Contacts',
++  node(40, 'text', { text: { en: 'C' } }, { children: [goButton(41)] }),
++);
++
++const workflow = (
++  wid: string,
++  key: string,
++  name: string,
++  trigger: WorkflowBody['trigger'],
++  enabled = true,
++) =>
++  ({
++    id: wid,
++    kind: 'workflow',
++    key,
++    rev: 1,
++    body: {
++      name: { en: name },
++      enabled,
++      trigger,
++      runAs: { kind: 'trigger' },
++      start: id(70),
++      steps: [{ id: id(70), type: 'wait', hours: 1 }],
++    } satisfies WorkflowBody,
++  }) as LiveObject;
++const recordType = (tid: string, key: string, name: string) =>
++  ({
++    id: tid,
++    kind: 'record_type',
++    key,
++    rev: 1,
++    body: { name: { en: name }, pluralName: { en: name }, storage: 'json' },
++  }) as LiveObject;
++const page = (pid: string, key: string, b: PageBody) =>
++  ({ id: pid, kind: 'page', key, rev: 1, body: b }) as LiveObject;
++
++const approve = workflow(APPROVE, 'b_approve', 'Approve', { kind: 'button', typeId: DEAL });
++const anything = workflow(ANY, 'c_any', 'Anything', { kind: 'button' });
++const off = workflow(OFF, 'd_off', 'Sleeping', { kind: 'button', typeId: DEAL }, false);
++const call = workflow(CALL, 'a_call', 'From the web', { kind: 'webhook', inputs: [] });
++const types = [recordType(DEAL, 'deal', 'Deal'), recordType(CONTACT, 'contact', 'Contact')];
++const objectsWith = (...flows: LiveObject[]) => [
++  ...types,
++  page(DEALS_PAGE, 'deals', dealsPage),
++  page(DEAL_PAGE, 'deal_one', dealPage),
++  page(CONTACTS_PAGE, 'contacts', contactsPage),
++  ...flows,
++];
++
++let view: Mounted | undefined;
++afterAll(puckTimersOver);
++afterEach(() => {
++  view?.unmount();
++  view = undefined;
++});
++
++interface Shown {
++  seen: Action[];
++  host: HTMLElement;
++}
++
++/** The action editor of one event of one block, as the panel sets it up. */
++async function show(
++  objects: LiveObject[],
++  pageBody: PageBody,
++  block: BlockNode,
++  event: string,
++  initial: Action = newAction('openPage'),
++): Promise<Shown> {
++  const seen: Action[] = [];
++  function Harness() {
++    const [value, set] = useState(initial);
++    return (
++      <FormLookupsProvider lookups={lookupsOf(objects)}>
++        <EventScopeProvider value={eventScopeOf(pageBody, block, event)}>
++          <ActionEditor
++            value={value}
++            onChange={(a) => {
++              seen.push(a);
++              set(a);
++            }}
++          />
++        </EventScopeProvider>
++      </FormLookupsProvider>
++    );
++  }
++  view?.unmount();
++  view = mount();
++  await view.render(<Harness />);
++  return { seen, host: view.host };
++}
++
++const actionSelect = (host: HTMLElement) => byLabel(host, 'Action') as HTMLSelectElement;
++const offersRun = (host: HTMLElement) =>
++  [...actionSelect(host).options].some((o) => o.value === 'runWorkflow');
++const workflowSelect = (host: HTMLElement) => byLabel(host, 'Workflow') as HTMLSelectElement;
++const offeredIn = (host: HTMLElement) => [...workflowSelect(host).options].map((o) => o.value);
++const run = (workflowId: string, recordId?: object): Action =>
++  ({ do: 'runWorkflow', workflowId, ...(recordId ? { recordId } : {}) }) as Action;
++const listNode = dealsPage.root;
++const dealButton = dealPage.root.children?.[0] as BlockNode;
++const contactButton = contactsPage.root.children?.[0] as BlockNode;
++
++describe('which record types a block hands on', () => {
++  it('takes the block’s own type, else those of the page’s blocks', () => {
++    expect(blockTypesOf(dealPage, listNode)).toEqual([DEAL]);
++    expect(blockTypesOf(dealPage, dealButton)).toEqual([DEAL]);
++    expect(blockTypesOf(contactsPage, contactButton)).toEqual([]);
++    const slotted = body(
++      'S',
++      node(1, 'tabs', {}, { slots: { one: [node(2, 'list', { typeId: CONTACT })] } }),
++    );
++    expect(blockTypesOf(slotted, contactButton)).toEqual([CONTACT]);
++  });
++
++  it('lists every button workflow of the draft once, by key', () => {
++    const objects = objectsWith(approve, anything, off, call);
++    expect(lookupsOf(objects).workflows?.map((w) => w.id)).toEqual([APPROVE, ANY, OFF]);
++  });
++});
++
++describe('a workflow on Deal', () => {
++  const objects = objectsWith(approve, call);
++
++  it('is offered for a deal list, preset to the row’s record', async () => {
++    const { seen, host } = await show(objects, dealsPage, listNode, 'rowClick');
++    await setValue(actionSelect(host), 'runWorkflow');
++    expect(seen.at(-1)).toEqual(run(APPROVE, { field: 'id' }));
++    expect(offeredIn(host)).toEqual([APPROVE]);
++    const [choice] = workflowButtonChoices(objects, DEAL);
++    if (!choice) throw new Error('no choice');
++    expect(seen.at(-1)).toEqual(workflowRunAction(choice, { field: 'id' }));
++  });
++
++  it('is offered for a button on the page of one deal, preset to the page’s record', async () => {
++    const { seen, host } = await show(objects, dealPage, dealButton, 'click');
++    await setValue(actionSelect(host), 'runWorkflow');
++    expect(seen.at(-1)).toEqual(run(APPROVE, { var: 'page.deal' }));
++  });
++
++  it('is not offered on a page without deals', async () => {
++    const { host } = await show(objects, contactsPage, contactButton, 'click');
++    expect(offersRun(host)).toBe(false);
++  });
++
++  it('leaves only the workflows without a type on a page without deals', async () => {
++    const { seen, host } = await show(
++      objectsWith(approve, anything),
++      contactsPage,
++      contactButton,
++      'click',
++    );
++    await setValue(actionSelect(host), 'runWorkflow');
++    expect(offeredIn(host)).toEqual([ANY]);
++    expect(seen.at(-1)).toStrictEqual(run(ANY));
++    expect(byLabel(host, 'Record')).toBeNull();
++  });
++});
++
++describe('the record the action starts with', () => {
++  const noParam = body('Plain', dealsPage.root);
++  const withId = body('P', dealsPage.root, [{ name: 'deal', type: 'id' }]);
++  it.each(['rowClick', 'cardClick', 'open', 'edit', 'saved'])(
++    'is the id of the event for %s',
++    async (event) => {
++      const { seen, host } = await show(objectsWith(approve), withId, listNode, event);
++      await setValue(actionSelect(host), 'runWorkflow');
++      expect(seen.at(-1)).toEqual(run(APPROVE, { field: 'id' }));
++    },
++  );
++
++  it.each(['click', 'create', 'cancelled', 'conversation'])(
++    'is the page’s parameter for %s',
++    async (event) => {
++      const { seen, host } = await show(objectsWith(approve), withId, listNode, event);
++      await setValue(actionSelect(host), 'runWorkflow');
++      expect(seen.at(-1)).toEqual(run(APPROVE, { var: 'page.deal' }));
++    },
++  );
++
++  it('is empty, and said to be missing, on a page without a parameter of type id', async () => {
++    const { seen, host } = await show(objectsWith(approve), noParam, listNode, 'create');
++    await setValue(actionSelect(host), 'runWorkflow');
++    expect(seen.at(-1)).toStrictEqual(run(APPROVE));
++    expect(host.textContent).toContain('none is chosen yet');
++    // A half-typed page variable stays on screen and is not written to the draft.
++    await setValue(byLabel(host, 'Kind'), 'var');
++    await setValue(byLabel(host, 'Page variable'), 'page.');
++    expect(seen.at(-1)).toStrictEqual(run(APPROVE));
++    expect((byLabel(host, 'Page variable') as HTMLInputElement).value).toBe('page.');
++    await setValue(byLabel(host, 'Page variable'), 'page.item');
++    expect(seen.at(-1)).toEqual(run(APPROVE, { var: 'page.item' }));
++    expect(host.textContent).not.toContain('none is chosen yet');
++    await setValue(byLabel(host, 'Kind'), 'field');
++    expect(seen.at(-1)).toStrictEqual(run(APPROVE));
++  });
++});
++
++describe('choosing and changing', () => {
++  const objects = objectsWith(approve, anything, off);
++
++  it('keeps the record between workflows on a record and drops it for one without', async () => {
++    const { seen, host } = await show(objects, dealsPage, listNode, 'rowClick');
++    await setValue(actionSelect(host), 'runWorkflow');
++    await setValue(byLabel(host, 'Kind'), 'value');
++    await setValue(byLabel(host, 'Value'), 'abc');
++    await setValue(workflowSelect(host), OFF);
++    expect(seen.at(-1)).toEqual(run(OFF, { value: 'abc' }));
++    await setValue(workflowSelect(host), ANY);
++    expect(seen.at(-1)).toStrictEqual(run(ANY));
++    await setValue(workflowSelect(host), APPROVE);
++    expect(seen.at(-1)).toEqual(run(APPROVE, { field: 'id' }));
++    await setValue(actionSelect(host), 'openPage');
++    expect(seen.at(-1)).toEqual({ do: 'openPage', pageId: '' });
++  });
++
++  it('marks a workflow that is off', async () => {
++    const { host } = await show(objects, dealsPage, listNode, 'rowClick', run(OFF));
++    expect(workflowSelect(host).selectedOptions[0]?.textContent).toBe('Sleeping (off)');
++    const note = document.getElementById(
++      workflowSelect(host).getAttribute('aria-describedby') ?? '',
++    );
++    expect(note?.textContent).toBe('Off: the button will say that it was not found.');
++  });
++
++  it('shows a removed workflow as unknown and writes nothing by itself', async () => {
++    const gone = id(500);
++    const { seen, host } = await show(
++      objects,
++      dealsPage,
++      listNode,
++      'rowClick',
++      run(gone, { field: 'id' }),
++    );
++    expect(workflowSelect(host).value).toBe(gone);
++    expect(workflowSelect(host).selectedOptions[0]?.textContent).toBe('Unknown workflow');
++    expect(host.textContent).toContain('no longer there');
++    expect(seen).toEqual([]);
++    await setValue(workflowSelect(host), ANY);
++    expect(seen.at(-1)).toStrictEqual(run(ANY));
++  });
++
++  it('keeps a stored action when none is available, and says which block it does not fit', async () => {
++    const { seen, host } = await show(
++      objectsWith(approve),
++      contactsPage,
++      contactButton,
++      'click',
++      run(APPROVE, { var: 'page.deal' }),
++    );
++    expect(offersRun(host)).toBe(true);
++    expect(workflowSelect(host).selectedOptions[0]?.textContent).toBe('Approve');
++    expect(host.textContent).toContain('a kind of record that this block does not have');
++    expect(seen).toEqual([]);
++  });
++
++  it('offers nothing when there is no workflow', async () => {
++    const { host } = await show(objectsWith(), dealsPage, listNode, 'rowClick');
++    expect(offersRun(host)).toBe(false);
++  });
++
++  it('uses native controls with their labels tied to them, reachable by keyboard', async () => {
++    const { host } = await show(objects, dealsPage, listNode, 'rowClick', run(APPROVE));
++    for (const label of ['Workflow', 'Record']) {
++      const tag = [...host.querySelectorAll('label')].find((l) => l.textContent === label);
++      const control = host.querySelector<HTMLElement>(`[id="${tag?.htmlFor}"]`);
++      expect(control?.tagName).toBe('SELECT');
++      expect(control?.tabIndex).toBe(0);
++    }
++  });
++});
++
++// ---------- both editors of a page, on a draft that applies the operations for real ----------
++
++const registry = createRegistry();
++registerStandardBlocks(registry);
++const layer: ConfigLayer = {
++  templateId: TEMPLATE,
++  version: 1,
++  doc: {
++    schemaVersion: 1,
++    objects: [...types, page(DEAL_PAGE, 'deal_one', dealPage), approve],
++  } as ConfigDoc,
++};
++
++function memorySource() {
++  let state: DraftState = {
++    open: false,
++    baseVersion: 1,
++    rev: 0,
++    doc: { schemaVersion: 1, objects: [] },
++    layers: [layer],
++    issues: [],
++    grants: allGrants(),
++  };
++  const calls: DraftOp[][] = [];
++  const source: DraftSource = {
++    load: async () => structuredClone(state),
++    async apply(_now, ops) {
++      const doc = applyOps(
++        {
++          owner: 'tenant',
++          layers: [layer],
++          base: { schemaVersion: 1, objects: [] },
++          doc: state.doc,
++        },
++        ops,
++      );
++      calls.push(structuredClone(ops));
++      state = { ...state, open: true, rev: state.rev + 1, doc };
++      return structuredClone(state);
++    },
++    discard: async () => structuredClone(state),
++    publish: async () => {},
++  };
++  const storedAction = () => {
++    const { objects } = effectiveConfig({ layers: [layer], doc: state.doc });
++    const stored = objects.find((o) => o.id === DEAL_PAGE)?.body as PageBody;
++    return stored.root.children?.[0]?.on?.click;
++  };
++  return { source, storedAction };
++}
++
++const settle = (ms = 400) =>
++  act(async () => {
++    await new Promise((r) => setTimeout(r, ms));
++  });
++
++async function openBuilder() {
++  const memory = memorySource();
++  const api = {
++    me: { get: vi.fn(async () => ({ features: ['core', 'builder', 'editor.visual'] })) },
++    builder: {},
++  } as unknown as BuilderApi;
++  view = mount();
++  await view.render(<Builder api={api} registry={registry} source={memory.source} />);
++  await settle(50);
++  await click(view.host.querySelector('[data-page-key="deal_one"]'));
++  await settle(50);
++  return { ...memory, host: view.host };
++}
++
++async function bindAndRun(host: HTMLElement) {
++  await click(button(host, 'Add an action (On click)'));
++  await settle();
++  await setValue(actionSelect(host), 'runWorkflow');
++  await settle();
++}
++
++describe('in the editors of a page', () => {
++  it('the tree editor writes the action to the draft', async () => {
++    const { host, storedAction } = await openBuilder();
++    await click(
++      host.querySelector(`[data-slot="block-row"][data-block-type="button"] button`) as Element,
++    );
++    await bindAndRun(host);
++    expect(storedAction()).toEqual(run(APPROVE, { var: 'page.deal' }));
++  });
++
++  it('the visual editor writes the action to the draft', async () => {
++    const { host, storedAction } = await openBuilder();
++    await click(host.querySelector('[data-mode="visual"]'));
++    const drawn = await vi.waitFor(
++      async () => {
++        await settle(100);
++        const found = host.querySelector(`[data-block-id="${BUTTON}"]`);
++        expect(found, host.innerHTML.slice(0, 600)).not.toBeNull();
++        return found;
++      },
++      { timeout: 15_000 },
++    );
++    await click(drawn?.closest('[data-puck-component]'));
++    await settle(100);
++    await bindAndRun(host);
++    expect(storedAction()).toEqual(run(APPROVE, { var: 'page.deal' }));
++  }, 20_000);
++});
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index d2996773ed..7204729046 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -1186,6 +1186,7 @@
+         "createRecord": "⟦Çŕéáţé á ŕéçöŕð⟧",
+         "updateRecord": "⟦Ûþðáţé á ŕéçöŕð⟧",
+         "setVariable": "⟦Šéţ á þáĝé ṽáŕíáƀļé⟧",
++        "runWorkflow": "⟦Ŕüñ á ŵöŕķƒļöŵ⟧",
+         "page": "⟦Þáĝé⟧",
+         "params": "⟦Þáĝé þáŕáɱéţéŕš⟧",
+         "paramName": "⟦Þáŕáɱéţéŕ ñáɱé⟧",
+@@ -5995,6 +5996,17 @@
+     }
+   },
+   "workflowEditor": {
++    "run": {
++      "workflow": "⟦Ŵöŕķƒļöŵ⟧",
++      "choose": "⟦Çĥööšé á ŵöŕķƒļöŵ⟧",
++      "record": "⟦Ŕéçöŕð⟧",
++      "offOption": "⟦{{name}} (öƒƒ)⟧",
++      "off": "⟦Öƒƒ: ţĥé ƀüţţöñ ŵíļļ šáý ţĥáţ íţ ŵáš ñöţ ƒöüñð.⟧",
++      "otherType": "⟦Ţĥíš ŵöŕķƒļöŵ ŕüñš öñ á ķíñð öƒ ŕéçöŕð ţĥáţ ţĥíš ƀļöçķ ðöéš ñöţ ĥáṽé.⟧",
++      "removed": "⟦Ţĥíš ŵöŕķƒļöŵ íš ñö ļöñĝéŕ ţĥéŕé. Çĥööšé áñöţĥéŕ öñé.⟧",
++      "unknown": "⟦Ûñķñöŵñ ŵöŕķƒļöŵ⟧",
++      "missing": "⟦Ţĥíš ŵöŕķƒļöŵ ŕüñš öñ á ŕéçöŕð, áñð ñöñé íš çĥöšéñ ýéţ. Ĝíṽé ţĥé þáĝé á þáŕáɱéţéŕ ţĥáţ ĥöļðš á ŕéçöŕð íð, öŕ éñţéŕ á þáĝé ṽáŕíáƀļé öŕ á ƒíéļð öƒ ţĥé éṽéñţ ĥéŕé.⟧"
++    },
+     "inputs": {
+       "insert": "⟦Íñšéŕţ á ṽáļüé⟧",
+       "insertInto": "⟦Íñšéŕţ á ṽáļüé íñţö ţĥé ţéẋţ ({{lang}})⟧",
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index 1c1b7b8a4b..8bc83ac260 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -1186,6 +1186,7 @@
+         "createRecord": "Create a record",
+         "updateRecord": "Update a record",
+         "setVariable": "Set a page variable",
++        "runWorkflow": "Run a workflow",
+         "page": "Page",
+         "params": "Page parameters",
+         "paramName": "Parameter name",
+@@ -5995,6 +5996,17 @@
+     }
+   },
+   "workflowEditor": {
++    "run": {
++      "workflow": "Workflow",
++      "choose": "Choose a workflow",
++      "record": "Record",
++      "offOption": "{{name}} (off)",
++      "off": "Off: the button will say that it was not found.",
++      "otherType": "This workflow runs on a kind of record that this block does not have.",
++      "removed": "This workflow is no longer there. Choose another one.",
++      "unknown": "Unknown workflow",
++      "missing": "This workflow runs on a record, and none is chosen yet. Give the page a parameter that holds a record id, or enter a page variable or a field of the event here."
++    },
+     "inputs": {
+       "insert": "Insert a value",
+       "insertInto": "Insert a value into the text ({{lang}})",
