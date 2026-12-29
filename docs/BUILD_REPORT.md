@@ -9327,7 +9327,7 @@ Not verified:
 - Nothing calls the read from the app; TIMPVW does. The app has no button for an OAuth sign-in yet.
 - `pnpm test:e2e` was run by no step of this track (no screen changed; K6 ran its one navigation test).
 - That a refresh refused for our own wrong or expired client secret marked the connection until somebody signed in on it
-  again is repaired in main (repairs 26); the row TIMPVM-F3 of `autobuild/FINDINGS.md` is still open there.
+  again is repaired in main (repairs 26); TIMPVM-F3 of `autobuild/FINDINGS.md` is closed.
 - Wrong deletions that remain possible: two outages of the mailbox just around its proof, and the other known limits of
   `docs/ARCHITECTURE.md`.
 

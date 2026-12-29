@@ -190,7 +190,6 @@ function cleanFormsOf(value: string): string[] {
 }
 
 /**
-/**
  * The cleaning of the non-empty `values`: those `def.cleanSecrets` names for the opened ones, the
  * platform's OAuth values the gate is not handed, and those the caller names in
  * `ConnectorCallInput.clean`. The second of the two passes: `platformSecrets` go first.
@@ -216,6 +215,8 @@ function cleanOf(values: readonly string[]): Clean {
 /**
  * An object of cleaned names and values. Two names that became equal (`a <secret>` twice, or `[secret]`
  * beside a secret) lose nothing: a later one gets the first ` (2)`, ` (3)` … that no name has.
+ * Two that the cleaning of the bytes already made equal were one before this: the JSON parser of the
+ * operation keeps the last.
  */
 function objectOfNames(entries: [name: string, value: Json][]): JsonObject {
   // `fromEntries` defines own properties, so a name like `__proto__` stays a plain key.

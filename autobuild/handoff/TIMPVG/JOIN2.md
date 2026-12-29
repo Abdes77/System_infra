@@ -1,6 +1,6 @@
 # Join 2: tracks TIMPVG and TIMPVM with main 4117a99956 (29 December 2026)
 
-Both sides had rebuilt the cleaning of secrets in `packages/server/src/connectors/call.ts` since b0f3c081fd. Nothing is committed or pushed.
+Both sides had rebuilt the cleaning of secrets in `packages/server/src/connectors/call.ts` since b0f3c081fd. The merge is commit 9e5bc430b6. Reviewed in `JOIN2.review.md`, which corrected this page.
 
 ## What holds each promise now
 
@@ -17,7 +17,7 @@ Both sides had rebuilt the cleaning of secrets in `packages/server/src/connector
 | Size in the record without platform values (main) | `answered` | size as received: 2 red |
 | `[secret]` is a key replaced by itself (tracks) | `CLEANED` in `cleanOf`, second pass only | left out: 13 red |
 | Names are cleaned (both) | `cleanData` | left out: 22 red |
-| Equal names lose nothing | `objectOfNames`: `[secret] (2)` | left out: "names that become equal lose nothing" (**new**) |
+| Names made equal after the parsing lose nothing (made equal in the bytes, the JSON parser keeps the last) | `objectOfNames`: `[secret] (2)` | left out: "names that become equal lose nothing" (**new**) |
 | Declared names and `status` not cleaned of a token (tracks) | `cleanOutput`, `cleanDeclared` | cleaned of it: 4 red; the same after a second try: "the tokens of a second try rename no declared output" (**new**) |
 | Detail and `body.read` through the same cleaning (both) | `cleanData` | left out: 8 and 6 red |
 
@@ -40,10 +40,10 @@ Both sides had rebuilt the cleaning of secrets in `packages/server/src/connector
 - The two "GAP until TIMPVH" tests (5 cases) expect the refusal, with a positive control. New: every other caller is refused, for all three connectors.
 - `retryAfterSeconds`: our sources handle no 429 or 503 wait themselves; main's runner (`askedWait` in `run.ts`) reads it for them. No change was needed.
 - Lists that lacked ours: three of alert-rules.test.ts (connectors with a sign-in). The other lists held them already.
-- Main's undo block is in the 14 test files of ours that need it; all 16 share their worker now.
+- Main's undo block is in the 14 test files of ours that need it; all 16 share their worker now (call.test.ts had it twice; one is gone).
 - `tools/test/count-baseline.json` is main's plus the report of this run. One name of main is gone: the title in contract.test.ts that lists the keys.
 - TIMPVM-F3: main's code no longer marks a connection for a wrong client secret of ours (it pauses and tells staff; `oauth-refusals.test.ts`). The row in
-  FINDINGS is still open and was not touched; `intake.microsoft_contacts` waits for its owner to close it. All keys stay off.
+  FINDINGS is closed by the review. All keys stay off.
 
 ## Figures: the cleaning alone, plain JSON, 2 secrets, 8 runs each, lowest to highest (middle), another job on the machine
 
@@ -58,8 +58,8 @@ Both sides had rebuilt the cleaning of secrets in `packages/server/src/connector
 
 - The named folders, `server-admin/test/fleet`, `vitest-projects` and every test of main outside `test/live` that names `callConnector`, `sources: ['import']` or
   connector steps: 253 files, 10,334 passed, 0 failed, 3 skipped. typecheck 0, lint 0, check 0.
-- **`frozen.mjs --reviewed` ends at 1 until the merge is committed.** Two of main's merge lines (tenancy.md, permissions.md) name merges that are not reachable
-  from HEAD yet; a2106c72a0 and 5a31e2e80d in main's history hold them (read from git). Without `--reviewed` it is 0. Run it again after the commit.
+- `frozen.mjs --reviewed` ended at 1 before the merge was committed (two of main's merge lines name merges not reachable from HEAD then); run again on the
+  commit it ends at 0.
 
 ## Changed of other tracks
 
@@ -71,4 +71,4 @@ Both sides had rebuilt the cleaning of secrets in `packages/server/src/connector
 ## Not verified
 
 - No full verify, no browser suite, no K1 or K6. Nothing was checked against Google or Microsoft.
-- The change touches tenant sign-ins and secrets: CLAUDE.md asks for an independent review that did not see this work.
+- The independent review CLAUDE.md asks for is `JOIN2.review.md`.

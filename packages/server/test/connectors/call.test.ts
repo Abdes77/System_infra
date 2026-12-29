@@ -44,13 +44,6 @@ afterAll(async () => {
   vi.resetModules();
 });
 
-// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
-vi.hoisted(() => vi.resetModules());
-afterAll(async () => {
-  await closeConnections();
-  vi.resetModules();
-});
-
 /**
  * What the tests of `one search for a call` and `the time of a cleaning` watch and turn off: the
  * searches `callConnector` builds, and its writes.
@@ -1180,6 +1173,27 @@ describe('output cleaned at once', () => {
     });
   });
 
+  // A limit (docs/THREAT_MODEL.md): in the bytes the names are cleaned before a parser sees them, and a
+  // parser keeps the last of two equal ones. In escapes they come here as two.
+  it('names made equal in the bytes of an answer are one to its parser, the last', async () => {
+    const id = await saidConnection(TOKEN, 'named-1');
+    const names = [TOKEN, 'named-1', '__proto__'];
+    const answered = async (write: (name: string) => string) => {
+      said = { status: 200, body: `{${names.map((n, i) => `"${write(n)}":${i}`).join(',')}}` };
+      const res = await call(id, { operation: 'say', input: {} });
+      return Object.entries(res.ok ? res.output : {});
+    };
+    expect(await answered((name) => name)).toEqual([
+      ['[secret]', 1],
+      ['__proto__', 2],
+    ]);
+    expect(await answered(ESCAPED.all as (name: string) => string)).toEqual([
+      ['[secret]', 0],
+      ['[secret] (2)', 1],
+      ['__proto__', 2],
+    ]);
+  });
+
   // The gate cleans the bytes, where these are other letters: the token shows only once they are read.
   it.each(Object.keys(ESCAPED))(
     'the token a request carried is cleaned when the answer wrote it in JSON escapes (%s)',
@@ -1400,6 +1414,16 @@ describe('a cleaning never cleans a placeholder', () => {
       said = { status: 200, body: `{"${escaped('note')}":1,"${escaped(`x${token}`)}":2}` };
       const read = await call(other, { operation: 'say', input: {} });
       expect(read.ok && read.output).toEqual({ note: 1, 'x[secret]': 2 });
+      // Below the outermost names all are the vendor's words.
+      said = { status: 200, body: `{"${escaped('note')}":{"${escaped(`note ${token}`)}":1}}` };
+      const deep = await call(other, { operation: 'say', input: {} });
+      const inner = `note ${token}`.replaceAll(token, '[secret]');
+      expect(deep.ok && deep.output).toEqual({ note: { [inner]: 1 } });
+      said = { status: 200, body: `{"${escaped('note')}":{"${escaped('note')}":1}}` };
+      const same = await call(other, { operation: 'say', input: {} });
+      expect(same.ok && same.output).toEqual({
+        note: { ['note'.replaceAll(token, '[secret]')]: 1 },
+      });
     },
   );
 
@@ -1426,6 +1450,68 @@ describe('a cleaning never cleans a placeholder', () => {
     },
   );
 });
+
+// Three secrets at once, of letters that JSON, URLs, regular expressions, UTF-16 and the placeholder
+// use, in texts made of them, of parts of them and of placeholders, whole and cut.
+it('no secret of any letters is left standing beside others and placeholders', async () => {
+  const PLAIN = [...'a[]set2(.*\\"/%+1u0'];
+  const ANY = [...PLAIN, ' ', '\0', '\ue000', '\uf8ff', '\ud83d', '\ude00', 'é', '{', '}', '\n'];
+  let seed = 20_261_229;
+  const pick = <T>(from: readonly T[]): T => {
+    seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+    return from[Math.floor((seed / 2_147_483_648) * from.length)] as T;
+  };
+  const word = (from: readonly string[], most: number) =>
+    Array.from({ length: pick(Array.from({ length: most }, (_, i) => i + 1)) }, () =>
+      pick(from),
+    ).join('');
+  /** Every text of a value but its placeholders and the numbers of equal names. */
+  const left = (value: Json): string[] => {
+    if (typeof value === 'string') return [value.replaceAll('[secret]', '\uffff')];
+    if (Array.isArray(value)) return value.flatMap(left);
+    return Object.entries(value ?? {}).flatMap(([name, item]) => [
+      ...(name === 'note' ? [] : left(name.replace(/( \(\d+\))+$/, ''))),
+      ...left(item as Json),
+    ]);
+  };
+  const escaped = (text: string) =>
+    `"${Array.from({ length: text.length }, (_, i) => unicodeEscape(text.charAt(i))).join('')}"`;
+  let read = 0;
+  for (let round = 0; round < 60; round++) {
+    const secrets = [word(PLAIN, 5), word(ANY, 5), word(ANY, 3)] as [string, string, string];
+    const parts = [
+      ...secrets,
+      '[secret]',
+      '[sec',
+      'ret]',
+      ...secrets.map((s) => s.slice(1)),
+      ...ANY,
+    ];
+    const texts = Array.from({ length: 12 }, () =>
+      Array.from({ length: 6 }, () => pick(parts)).join(''),
+    );
+    const names = [...new Set(texts.slice(6))].map((name) => `${escaped(name)}:1`);
+    const answer = `{${escaped('note')}:[${texts.map(escaped).join(',')}],${names.join(',')}}`;
+    const id = await saidConnection(secrets[0], secrets[1]);
+    let places: Record<string, unknown>;
+    try {
+      places = await readInEachPlace(id, answer, { clean: [secrets[2]] });
+    } catch (error) {
+      // A sent secret that stands in the escapes themselves (`u`, `0`): the gate cut the JSON.
+      if (!(error instanceof SyntaxError)) throw error;
+      continue;
+    }
+    read += 1;
+    for (const [place, value] of Object.entries(places)) {
+      const texts = left((value ?? {}) as Json);
+      for (const secret of secrets) {
+        const standing = texts.filter((text) => text.includes(secret));
+        expect(standing, `${place} of ${JSON.stringify(secrets)}`).toEqual([]);
+      }
+    }
+  }
+  expect(read).toBeGreaterThan(15);
+}, 60_000);
 
 /** A connection whose operation reads what the test says and which names `token`. */
 const outputConnection = (token: string) =>

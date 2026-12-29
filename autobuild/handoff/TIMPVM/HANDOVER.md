@@ -22,7 +22,7 @@ Nothing was checked against the real Microsoft, by anyone: the pull request has 
   typecheck, lint, check exit 0 (run again by the orchestrator).
 - TIMPVMS11 built and reviewed (texts of the notices, one sign-in from start to finish, `NOTICES.md` here): the reviewer's run
   of sources, connectors and i18n tests 1,945 passed; typecheck, lint, check exit 0 (run again by the orchestrator).
-- TIMPVMS12 built and reviewed (documents; TIMPVM-F3 proven by a scratch test, not repaired: it is TOAU's file).
+- TIMPVMS12 built and reviewed (documents; TIMPVM-F3 proven by a scratch test; repaired since by main's repairs 26, closed).
 - TIMPVMS13 built and reviewed (nobody who answers is named as deleted once folders were left out). The review found a serious
   fault in the build and repaired it (`held`): 1,960 sources and connectors tests passed before the merge of main.
 - Merge of main f4948a84: typecheck, lint, check, `frozen --reviewed` exit 0 on the merged tree (before the last review's repair).
@@ -62,9 +62,9 @@ Owed: a second look, on the stronger model if there is one, at the repair the re
 ## Deploy:
 
 Nothing to migrate. Two optional variables, `OAUTH_MICROSOFT_CLIENT_ID` and `OAUTH_MICROSOFT_CLIENT_SECRET`, for the client app and
-the job worker. `intake.microsoft_contacts` is off and is granted to no customer before
-TIMPVM-F3 (`autobuild/FINDINGS.md`, for TOAU) is closed; main's repairs 26 took the fault out of the code, the row is still open.
-TIMPVH, the other condition, is in main: no workflow step can call an operation of the connector.
+the job worker. `intake.microsoft_contacts` is off and is granted to no customer before 12.TIMPVM-1 to 12.TIMPVM-4 of
+`docs/HUMAN_TODO.md` are done. The two conditions in the code are met: TIMPVM-F3 is closed (main's repairs 26), and TIMPVH is in
+main, so no workflow step can call an operation of the connector.
 
 ## HUMAN_TODO
 

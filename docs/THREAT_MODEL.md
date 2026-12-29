@@ -1587,8 +1587,8 @@ about 24 hours, and one read waits a week in all. No page starts that could end 
    carried. Only the vendor can do any of these, and it has the token already. The gate cleans the bytes, before the
    JSON is read; the cleaning after it is of the texts and of the names, for every connector, and takes the refresh token,
    a client of the connection, the values the connector names and those the caller names (`clean`) too. A placeholder that
-   is already there is never taken apart by a tenant's value, and two names that become equal are both kept, the second as
-   `[secret] (2)`. Two limits of every connector: a secret the request carries, which the caller itself also writes into a
+   is already there is never taken apart by a tenant's value, and two names that become equal in that cleaning are both
+   kept, the second as `[secret] (2)`; two that the cleaning of the bytes makes equal are one to the JSON parser, the last. Two limits of every connector: a secret the request carries, which the caller itself also writes into a
    path, stays in `connector_calls.path` as the URL writes it (percent-encoded, or exact where no character of it needs
    that); an operation that reads an answer nested very deep (tried with 5,000 and 20,000 levels) makes `callConnector`
    throw a `RangeError` (TIMPVG-F1).
