@@ -551,6 +551,28 @@ describe('a passkey', () => {
     expect(calls(VERIFY)).toMatchObject([{ remember: '1' }]);
   });
 
+  it('left unticked on the page before, it does not stay because the box was ticked here once', async () => {
+    const once = '{"remember":true,"method":"email-code"}';
+    localStorage.setItem('erp.signin', once);
+    let app = await open(linkTo('passkey'));
+    const box = () => app.host.querySelector('#stay-signed-in')?.getAttribute('aria-checked');
+    expect(box()).toBe('false');
+    await app.press(WITH.passkey);
+    expect(calls(VERIFY)).toMatchObject([{ remember: null }]);
+    // What the device keeps is the person's own change only.
+    expect(localStorage.getItem('erp.signin')).toBe(once);
+
+    // Ticked there, it stays; and a page nobody was sent to keeps the device's choice.
+    asked = [];
+    server.session = null;
+    app = await open(linkTo('passkey').replace('&again', '&remember=1&again'));
+    expect(box()).toBe('true');
+    await app.press(WITH.passkey);
+    expect(calls(VERIFY)).toMatchObject([{ remember: '1' }]);
+    app = await open(`${BACK}&again=1`);
+    expect(box()).toBe('true');
+  });
+
   it.each(['NotAllowedError', 'AbortError'])(
     'a closed dialog (%s) is a quiet line',
     async (name) => {

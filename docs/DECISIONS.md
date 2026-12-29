@@ -15754,3 +15754,5 @@ The corrections of the payment events after their required review (R14c), decide
 - TUI01S13: where the workspace accepts no typed method, the platform's page puts the accepted buttons above the typed form; in the installed app the typed form stays first, except for a passkey the person came for (`method=passkey`).
 - TUI01S13: in the installed app the line "leave the app" stands before the first button that does: every one on a workspace, Google and Microsoft on the platform address, where a passkey stays in the app.
 - TUI01S13: 8 seconds after a start that led nowhere the buttons work again.
+- TUI01S13 (review): a person who arrives on the platform's page for a method (`method` in the address) has "Stay signed in" as the page before left it, ticked or not; what was ticked on the platform's page another time counts only for an arrival that names no method. So a passkey from a workspace's page lasts as long as was chosen there, as Google and Microsoft do already.
+- TUI01S13 (review): what stays in the tab for a return from Google or Microsoft is good for 5 minutes, the default of the design (TUI01B-DESIGN.md, section 1).

@@ -105,6 +105,9 @@ export function SignInForm(props: SignInFormProps) {
   const [code, setCode] = useState('');
   const [choice, setChoice] = useState(() => {
     const kept = keptChoice();
+    // Whoever comes for one of the platform's methods chose on the page before, ticked or not:
+    // what was ticked here another time does not make this sign-in last longer.
+    if (props.beginWith) return { ...kept, remember: search?.remember === 1 };
     // Ticked on the workspace's page.
     return search?.remember ? { ...kept, remember: true } : kept;
   });
