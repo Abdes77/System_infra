@@ -102,8 +102,11 @@ const ACCESS_CODE = [
   'packages/server/src/context.ts',
   // Every folder that decides what a caller gets, or copies record data to another place. The last
   // nine since TUP5S09, `finance` and `intake` since the merge of main 5067f0a71 (stored document
-  // files, staged rows): none of them imported personal code, and none has a reason to.
+  // files, staged rows), `activity`, `middleware` (it builds the context every access decision reads)
+  // and `notifications` (record text in mails) since the review of TUP5S09: none of them imported
+  // personal code, and none has a reason to.
   ...[
+    'activity',
     'ai',
     'assistant',
     'comments',
@@ -117,6 +120,8 @@ const ACCESS_CODE = [
     'intake',
     'jobs',
     'knowledge',
+    'middleware',
+    'notifications',
     'offline',
     'portal',
     'print',

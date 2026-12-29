@@ -4,17 +4,7 @@
   "started_at": "2026-12-24T08:20:16Z",
   "runner": "016VpDmmUF5iWgtTYHNWcpMu",
   "lean": true,
-  "current": {
-    "id": "TUP5S09",
-    "phase": "review",
-    "attempt": 1,
-    "base": "045be12e16bc5205182b8668112d1fe0202a636a",
-    "issued": false,
-    "issued_at": "2026-12-25T20:37:23Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "a8d42e4558f764790f6f97572fcbf6375c28881d"
-  },
+  "current": null,
   "steps": {
     "TUP5S01": {
       "status": "done",
@@ -100,8 +90,12 @@
       "review": "applied"
     },
     "TUP5S09": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T18:24:03Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUP5S09a": {
       "status": "todo",
@@ -148,5 +142,5 @@
   "watchdog": null,
   "runner_started_at": "2026-12-24T08:20:25Z",
   "taken_over_at": "2026-12-29T12:16:57Z",
-  "reason": "account at its weekly limit until 31 December 13:00 UTC; no new agent"
+  "reason": "merge of main before the acceptance step"
 }

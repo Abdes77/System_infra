@@ -1,14 +1,16 @@
 // The attacks of the independent review of the personal layer (track TUP5S09; the numbers are those
 // of docs/design/part-47.md section 9) that no earlier step has a case for. The others stand in the
 // files of their steps: matrix.test.ts, caller.test.ts, audit-quiet.test.ts, sweep.test.ts,
-// forget.test.ts, load.test.ts. Each case here makes what it needs in the world of this file.
+// forget.test.ts, load.test.ts; `attack 17` and `attack miscount` stand here too, so that this file
+// alone goes red when the log tells or a deletion is not counted. Each case here makes what it needs
+// in the world of this file.
 // biome-ignore-all lint/suspicious/noTemplateCurlyInString: source text for the check to read
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { PersonalAnswer } from '@erp/api-contract';
-import { ownColumns, ownRows, type PersonalUser, personalUser } from '@erp/db';
+import { ownColumns, ownRows, type PersonalUser, personalUser, readAuditPage } from '@erp/db';
 import { withConn } from '@erp/db/testing';
 import { jobByName, runJob } from '@erp/jobs';
 import { resetJobs } from '@erp/jobs/testing';
@@ -46,7 +48,7 @@ const check = join(repo, 'tools', 'checks', 'personal-tables.mjs');
 let w: PersonalWorld;
 let queue: Awaited<ReturnType<typeof openQueue>>['queue'];
 beforeAll(async () => {
-  w = await createPersonalWorld();
+  w = await createPersonalWorld(['audit.log']);
   resetJobs();
   queue = (await openQueue()).queue;
 }, 240_000);
@@ -161,10 +163,13 @@ const readsOwnRow: Pick<PersonalPartEntry, 'load' | 'own'> = {
 };
 
 /** Runs `run` while the product's part `pages` reads as `readsOwnRow` does, then sets it back. */
-async function withReadingPart(run: () => Promise<void>): Promise<void> {
+async function withReadingPart(
+  run: () => Promise<void>,
+  reads: PersonalPartEntry['load'] = readsOwnRow.load,
+): Promise<void> {
   const part = PERSONAL_PARTS.find((p) => p.key === 'pages') as PersonalPartEntry;
   const { load, own } = part;
-  Object.assign(part, readsOwnRow);
+  Object.assign(part, readsOwnRow, { load: reads });
   try {
     await run();
   } finally {
@@ -258,6 +263,66 @@ describe('attack 16: the second user of the same role', () => {
   );
 
   it(
+    'attack 16: both ask at the same moment, their readings interleaved: neither is answered what was read for the other',
+    async () => {
+      const { owner, colleague } = w;
+      await mark(w.a.db, owner.userId, { layout: true, fields: true, pages: true });
+      await mark(w.a.db, colleague.userId, { layout: false, fields: true, pages: true });
+      const titleOf = new Map([
+        [owner, 'true/true'],
+        [colleague, 'false/true'],
+      ]);
+      // The part `fields`, asked first, holds each call until the other is there too, and both have
+      // their rows before either answers: what a process keeps between two steps of a call is the
+      // other user's by then.
+      let steps = 0;
+      let waiting: (() => void)[] = [];
+      const meet = () =>
+        new Promise<void>((go) => {
+          waiting.push(go);
+          if (waiting.length < 2) return;
+          steps += 1;
+          for (const next of waiting) next();
+          waiting = [];
+        });
+      const fields = PERSONAL_PARTS.find((p) => p.key === 'fields') as PersonalPartEntry;
+      const loadFields = fields.load;
+      fields.load = async () => {
+        await meet();
+        return [];
+      };
+      const load: PersonalPartEntry['load'] = async (tx, who, ctx, own) => {
+        const rows = await readsOwnRow.load?.(tx, who, ctx, own);
+        await meet();
+        return rows;
+      };
+      try {
+        await withReadingPart(async () => {
+          for (let round = 0; round < 5; round++) {
+            const pair = round % 2 === 0 ? [owner, colleague] : [colleague, owner];
+            const answers = await Promise.all(pair.map((me) => resolved(me)));
+            for (const [i, me] of pair.entries()) {
+              const other = me === owner ? colleague : owner;
+              expect(answers[i]?.personal?.pages).toEqual([
+                { id: me.userId, title: titleOf.get(me), position: 1 },
+              ]);
+              expect(JSON.stringify(answers[i])).not.toContain(other.userId);
+            }
+          }
+        }, load);
+        // The control: the calls did meet, twice a round.
+        expect(steps).toBe(10);
+      } finally {
+        Object.assign(fields, { load: loadFields });
+        for (const { userId } of [owner, colleague]) {
+          await mark(w.a.db, userId, { layout: false, fields: false, pages: false });
+        }
+      }
+    },
+    CASE_MS,
+  );
+
+  it(
     'attack 16: the colleague names the first user in the call and is answered as themselves; no PersonalUser is made or changed outside its maker',
     async () => {
       const { owner, colleague } = w;
@@ -303,6 +368,46 @@ describe('attack 16: the second user of the same role', () => {
         colleague.tenantId.toLowerCase(),
         colleague.userId.toLowerCase(),
       ]);
+    },
+    CASE_MS,
+  );
+});
+
+describe('attack 17: the admin and the log', () => {
+  it(
+    'attack 17: a colleague changes their own app, and the page of the log an admin reads is the same as before, its cursor too',
+    async () => {
+      const { owner, colleague } = w;
+      const page = async (input: Record<string, unknown>) => {
+        const { status, data } = await w.call(owner, 'audit.list', input);
+        expect(status).toBe(200);
+        return data as { items: { id: string }[]; nextCursor: string | null };
+      };
+      const asked = [
+        {},
+        { limit: 2 },
+        { actorUserId: colleague.userId },
+        { objectKind: 'personal' },
+      ];
+      const pages = () => Promise.all(asked.map(page));
+      const stored = () =>
+        w.a.db.read((tx) => readAuditPage(tx, {}, null, 100, { reader: 'staff' }));
+      const [before, all] = [await pages(), await stored()];
+      expect(before[0]?.items.length).toBeGreaterThan(2);
+      try {
+        await mark(w.a.db, colleague.userId, { layout: true, pages: true });
+        // The control: the row is in the log, the newest of it.
+        const now = await stored();
+        expect(now.rows[0]).toMatchObject({
+          action: 'personal.changed',
+          object_id: colleague.userId,
+        });
+        expect(now.rows[0]?.id).not.toBe(all.rows[0]?.id);
+        expect(await pages()).toEqual(before);
+        expect((await page({ action: 'personal.changed' })).items).toEqual([]);
+      } finally {
+        await mark(w.a.db, colleague.userId, { layout: false, pages: false });
+      }
     },
     CASE_MS,
   );
@@ -371,6 +476,34 @@ describe('attack leaver: removed, 31 days, invited again on the day of the delet
       });
       // The owner of the workspace lost nothing by any of it.
       expect(await hasRow(t, t.member)).toBe(false);
+    },
+    CASE_MS,
+  );
+});
+
+describe('attack miscount: a part that deletes other rows than those it read', () => {
+  it(
+    'attack miscount: nothing of the leaver goes, their row stays for the next run, and the run says that it failed',
+    async () => {
+      const t = await sweepTenant();
+      const gone = await leaver(t, { goneSince: day(-31), things: ['a', 'b'] });
+      const whole = thingsPart();
+      const miscounts = thingsPart(2, {
+        async forget(tx, who) {
+          const { read, deleted } = await whole.forget(tx, who);
+          return { read, deleted: deleted + 1 };
+        },
+      });
+      const ran = await runSweep(t, { now: day(0), parts: [miscounts] });
+      expect(ran.outcome).toBe('failed');
+      expect((await stateOf(t))[gone]).toEqual({
+        goneSince: day(-31).toISOString(),
+        sweptAt: null,
+        things: ['a', 'b'],
+      });
+      // The control: the same leaver with a part that counts right is forgotten whole.
+      await sweepAt(t, day(0));
+      expect((await stateOf(t))[gone]).toBeUndefined();
     },
     CASE_MS,
   );

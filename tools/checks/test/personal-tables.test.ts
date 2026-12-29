@@ -483,6 +483,13 @@ describe('personal tables check: webhooks and access code', () => {
       'portal',
       'shell',
       'voice',
+      // Since the merge of main 5067f0a71: stored document files and staged rows.
+      'finance',
+      'intake',
+      // Since the review of TUP5S09: the request path, the history of a record, the mails about one.
+      'activity',
+      'middleware',
+      'notifications',
     ]) {
       cases[`packages/server/src/${folder}/a.ts`] = server;
     }
@@ -574,6 +581,7 @@ describe('personal tables check: its own lists', () => {
       'packages/records/src/store',
       'packages/server/src/context.ts',
       ...[
+        'activity',
         'ai',
         'assistant',
         'comments',
@@ -587,6 +595,8 @@ describe('personal tables check: its own lists', () => {
         'intake',
         'jobs',
         'knowledge',
+        'middleware',
+        'notifications',
         'offline',
         'portal',
         'print',

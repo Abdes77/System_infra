@@ -182,14 +182,34 @@ describe('every setting a workspace may change', () => {
     }
   });
 
+  /** A label may hold the word of its key ("Own layout"): such a setting has a case of its own. */
+  const labelOf = ({ labelKey }: { labelKey: string }) =>
+    assistantText(`assistant.card.settingTexts.${labelKey.replace(':', '.')}`);
+  const saysKey = (s: (typeof editable)[number]) => labelOf(s).includes(s.key);
+
   it('has a card with its label and no key', async () => {
-    for (const { module, key, labelKey, default: value } of editable) {
+    for (const { module, key, default: value } of editable.filter((s) => !saysKey(s))) {
       const rows = read(await setCard({ module, key }, value));
       expect(rows, key).toHaveLength(2);
-      // The label may hold the word of the key ("Own layout"); nothing beside it does.
-      const label = assistantText(`assistant.card.settingTexts.${labelKey.replace(':', '.')}`);
-      expect(JSON.stringify(rows), key).toContain(label);
-      expect(JSON.stringify(rows).replaceAll(label, ''), key).not.toContain(key);
+      expect(JSON.stringify(rows), key).not.toContain(key);
+    }
+  });
+
+  it('has a card with the key nowhere beside a label that holds the word of it', async () => {
+    const own = editable.filter(saysKey);
+    // Every setting of the workspace is in one of the two cases; a new one here is a choice.
+    expect(own.map(({ module, key }) => `${module}.${key}`).sort()).toEqual([
+      'personal.fields',
+      'personal.layout',
+      'personal.pages',
+    ]);
+    for (const setting of own) {
+      const { module, key, default: value } = setting;
+      const rows = read(await setCard({ module, key }, value));
+      expect(rows, key).toHaveLength(2);
+      const [first, [label, ...values] = []] = rows as unknown[][];
+      expect(label, key).toBe(labelOf(setting));
+      expect(JSON.stringify([first, values]), key).not.toContain(key);
     }
   });
 });
