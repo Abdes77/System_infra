@@ -45,12 +45,12 @@ A full verify takes 111 minutes. By the coordinator's order 159, steps that own 
 
 S19b and S21 have none, as before. Group 2 and 11 run by `ab.mjs` alone.
 
-The group's branch is **local and never pushed**: this session pushes `claude/final-build-tpo1` only. What it holds is saved there as one file of patches, `autobuild/handoff/TPO1/group-<n>.patch`. Below, group 3 is the example, and `<W>` is `<scratchpad>/tpo1-track`, a second worktree. The shell keeps no variables between calls, so write the paths out.
+The group's branch is **local and never pushed**: this session pushes `claude/final-build-tpo1-c` only. What it holds is saved there as one file of patches, `autobuild/handoff/TPO1/group-<n>.patch`. Below, group 3 is the example, and `<W>` is `<scratchpad>/tpo1-track`, a second worktree. The shell keeps no variables between calls, so write the paths out.
 
-1. **Start.** No step is in progress, the tree is clean. `node autobuild/ab.mjs pause "group 3 on claude/final-build-tpo1-g3, RUN.md"`, commit `autobuild/state.json` and push. Then:
+1. **Start.** No step is in progress, the tree is clean. `node autobuild/ab.mjs pause "group 3 on claude/final-build-tpo1-c-g3, RUN.md"`, commit `autobuild/state.json` and push. Then:
    ```sh
-   git switch -c claude/final-build-tpo1-g3
-   git worktree add <W> claude/final-build-tpo1
+   git switch -c claude/final-build-tpo1-c-g3
+   git worktree add <W> claude/final-build-tpo1-c
    ```
    In this order: a branch can be checked out in one worktree only. On the group's branch nobody calls `ab.mjs`, and `state.json` does not change. In `<W>` nothing is done but the saving below.
 2. **One step after another, never two at once** (they share the test database). The builder gets the prompt `ab.mjs` gives a builder, with the model and effort of the plan, and this sentence: "The full verify of this step is shared with <the others>: do not run it." Then run the step's commands as its gate would:
@@ -59,7 +59,7 @@ The group's branch is **local and never pushed**: this session pushes `claude/fi
    ```
    See with `git diff --stat` that nothing in the step's `protect` changed. Commit (`TPO1S07: build`) and **save the group**, in the main checkout, with the step and phase in the message:
    ```sh
-   G=claude/final-build-tpo1-g3; T=claude/final-build-tpo1; W=<W>; P=autobuild/handoff/TPO1/group-3.patch
+   G=claude/final-build-tpo1-c-g3; T=claude/final-build-tpo1-c; W=<W>; P=autobuild/handoff/TPO1/group-3.patch
    B=$(git merge-base $T $G)
    git format-patch --binary --base=$B --stdout $B..$G > $W/$P && git -C $W add $P &&
      git -C $W commit --allow-empty -m "TPO1 group 3: TPO1S07 build, tree $(git rev-parse "$G^{tree}")" && git -C $W push origin $T
@@ -67,20 +67,20 @@ The group's branch is **local and never pushed**: this session pushes `claude/fi
    The file is written anew each time and always holds the whole group. Its line `base-commit:` names the commit the group starts at.
 3. The independent reviewer, on the step's model for reviews, gets the reviewer's prompt with that commit and the same sentence. Afterwards the same commands again, a commit of its own (`TPO1S07: review`), also when only the report is new, and the group is saved again. Then the next step.
 4. After the last review: `node autobuild/steps/tpo1-verify.mjs <last step of the group>`, on the clean branch, nothing else on the machine, by the rules above. **Red**: an agent on the model of the step that caused it repairs it with a test, that step's reviewer reads the repair, both are committed with the last review (`git commit --amend`) and named in its report, the group is saved; then the whole run again. **Green**: save once more, with `TPO1 group 3: verified. <the run's line>` as the message. The run's own record lies in `.tmp` and goes with the container; this message stays.
-5. **Hand-through.** `git worktree remove <W>`, `git switch claude/final-build-tpo1`, `ab.mjs resume`. For each step in turn: `ab.mjs next` issues the build (after a gate it is issued already); **start no agent**; `git cherry-pick -n <its build commit>`; put the run's line into the report in place of `Verify: shared, not run by the builder`, and below it `Shared: TPO1S07, TPO1S07e, TPO1S12, run on what <id of the last "review" save> holds` (the group's own commit ids are in no pushed branch); gate. The gate issues the review: `git cherry-pick -n <its review commit>`, gate. The gate runs the step's commands anew, as for any other step.
-   - The track branch has moved by the saving commits. That changes nothing here: they touch only `autobuild/handoff/`, which no commit of the group touches, so the picks apply as before. The commits of the group: `git log --reverse --oneline $(git merge-base claude/final-build-tpo1 claude/final-build-tpo1-g3)..claude/final-build-tpo1-g3`.
+5. **Hand-through.** `git worktree remove <W>`, `git switch claude/final-build-tpo1-c`, `ab.mjs resume`. For each step in turn: `ab.mjs next` issues the build (after a gate it is issued already); **start no agent**; `git cherry-pick -n <its build commit>`; put the run's line into the report in place of `Verify: shared, not run by the builder`, and below it `Shared: TPO1S07, TPO1S07e, TPO1S12, run on what <id of the last "review" save> holds` (the group's own commit ids are in no pushed branch); gate. The gate issues the review: `git cherry-pick -n <its review commit>`, gate. The gate runs the step's commands anew, as for any other step.
+   - The track branch has moved by the saving commits. That changes nothing here: they touch only `autobuild/handoff/`, which no commit of the group touches, so the picks apply as before. The commits of the group: `git log --reverse --oneline $(git merge-base claude/final-build-tpo1-c claude/final-build-tpo1-c-g3)..claude/final-build-tpo1-c-g3`.
    - A review that changed the build report beside its `Verify:` line gives a conflict in that report. Keep the reviewer's text and the run's two lines, take the markers out, `git add` the file. Look before the gate: it commits everything, markers too. A conflict in any other file means that something is wrong: stop and look.
    - **Before the last gate of the group**: `ab.mjs pause "group 3 handed through"`, so that this gate issues nothing. Then the gate, then point 6, then the file goes in a commit of its own: `git rm autobuild/handoff/TPO1/group-3.patch`, `git commit -m "TPO1 group 3: handed through, its patches go"`, push, `ab.mjs resume`, `ab.mjs next`. Never commit a saving or this removal while a step is issued.
-6. **The proof that the run is of this code**: after the last step the same command as in 4 only prints its line again. It does so only for exactly the same files and packages, and `autobuild/handoff/` is not among the files it counts. When it starts to run instead, stop it: something was lost on the way, or the record went with a container. `git diff claude/final-build-tpo1-g3 HEAD -- . ':!autobuild'` shows which: it has to be empty, and until it is, the run holds for none of the steps. When the record is gone, this empty comparison and the line in the message of point 4 are the proof.
+6. **The proof that the run is of this code**: after the last step the same command as in 4 only prints its line again. It does so only for exactly the same files and packages, and `autobuild/handoff/` is not among the files it counts. When it starts to run instead, stop it: something was lost on the way, or the record went with a container. `git diff claude/final-build-tpo1-c-g3 HEAD -- . ':!autobuild'` shows which: it has to be empty, and until it is, the run holds for none of the steps. When the record is gone, this empty comparison and the line in the message of point 4 are the proof.
 
 - **A session that takes over**: a file `autobuild/handoff/TPO1/group-<n>.patch` on the track branch means that a group is open, also when the run is no longer paused. A pause with the reason of point 1 is this group's own, not somebody's wish to stop. After `ab.mjs takeover`, before any `next`, build the branch anew:
    ```sh
    P=autobuild/handoff/TPO1/group-3.patch
-   git switch -c claude/final-build-tpo1-g3 "$(sed -n 's/^base-commit: //p' $P | head -1)"
-   git show claude/final-build-tpo1:$P | git am --keep-cr
-   git rev-parse 'HEAD^{tree}'; git log -1 --format=%s --grep=', tree ' claude/final-build-tpo1 -- $P
+   git switch -c claude/final-build-tpo1-c-g3 "$(sed -n 's/^base-commit: //p' $P | head -1)"
+   git show claude/final-build-tpo1-c:$P | git am --keep-cr
+   git rev-parse 'HEAD^{tree}'; git log -1 --format=%s --grep=', tree ' claude/final-build-tpo1-c -- $P
    ```
-   The two trees must be the same. `--keep-cr` is needed, else files with CRLF lose it. The commits have new ids. Then: a step without a review commit: `git worktree add` as in 1, and on from there. All reviewed, no message "verified": point 4. "Verified", or some steps handed through already (`ab.mjs status`): `git switch claude/final-build-tpo1` and point 5 for the steps that are left. No file, but the pause of point 1: nothing was finished, begin the group again. What was not committed when the container went is lost: that agent starts anew.
+   The two trees must be the same. `--keep-cr` is needed, else files with CRLF lose it. The commits have new ids. Then: a step without a review commit: `git worktree add` as in 1, and on from there. All reviewed, no message "verified": point 4. "Verified", or some steps handed through already (`ab.mjs status`): `git switch claude/final-build-tpo1-c` and point 5 for the steps that are left. No file, but the pause of point 1: nothing was finished, begin the group again. What was not committed when the container went is lost: that agent starts anew.
 - **Ending a group early** is always possible: put the group's branch back to the last review commit (`git reset --hard <it>`; what falls away stays in the save before) and save it, run the verify for the steps that are reviewed, hand them through, delete the file as in 5, and let `ab.mjs` issue the others alone. Do so when a step ends `STATUS: BLOCKED` or needs a third attempt, and before a merge of `main`: never merge into a group's branch, nor into the track branch while a group is open.
 - **A step that finds it must change a file of another step of its group** names it in its report. The run is of the last commit, so it still holds for all; the reviewer of the step whose file it is reads that change.
 - KPO11 and KPO15 (S09b) are measured with nothing else on the machine.
