@@ -5,7 +5,8 @@
 // - `registerRestoreReplay({ name, before?, run })`: a hook of the swap's transaction. `before`
 //   reads what is in force before the rows are replaced; `run` comes after the rows are loaded and
 //   the built-in steps `records.versions.raise`, `config.republish`, `records.imports.stop` and
-//   `records.totals.rebuild` have run (T12I registers `privacy.erasures`);
+//   `records.totals.rebuild` have run (intake.ts registers `intake.stop`,
+//   T12I `privacy.erasures`);
 // - `registerRestoreExcludedUsers(provider)`: users the auth phase never adds back;
 // - `REPLAY_REQUIRED`: a live table that needs a hook of that name, else the run is refused.
 // Each register function answers a function that removes what it registered.
@@ -121,6 +122,8 @@ export const BUILT_IN_REPLAYS: ReadonlySet<string> = new Set([
 /** A live table of schema `tenant` that needs the replay hook of that name (design 2.10). */
 export const REPLAY_REQUIRED: Readonly<Record<string, string>> = Object.freeze({
   erasures: 'privacy.erasures',
+  // restore/intake.ts: no import goes on by itself after a restore, nothing staged is previewed.
+  intake_runs: 'intake.stop',
 });
 
 const NAME = /^[a-z][a-z0-9_]*(?:[.:-][a-z0-9_]+)*$/;

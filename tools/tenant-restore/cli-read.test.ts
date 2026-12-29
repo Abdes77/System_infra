@@ -6,9 +6,9 @@
 // `list` without a tenant shows only the runs of tenants whose feature is on. Before the fix both
 // printed the run of the tenant whose feature is off. No snapshot is needed: the runs are finished
 // dry runs written as the migrator, dropped in `afterAll`.
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { newId } from '../../packages/db/src/id.ts';
-import { withConn } from '../../packages/db/src/testing.ts';
+import { closeConnections, restoreProcessEnv, withConn } from '../../packages/db/src/testing.ts';
 import type { StaffAuditEntry } from '../../packages/server-admin/src/audit.ts';
 import { adminTestApp } from '../../packages/server-admin/src/testing.ts';
 import {
@@ -18,6 +18,17 @@ import {
   seedRestoreTenant,
 } from '../../packages/server-admin/test/restore/support.ts';
 import { main } from './cli.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const HOOK_MS = 60_000;
 const REASON = 'cli read feature review reason';

@@ -2,9 +2,9 @@
 // alone, calls at once, a test that ends in the middle, and the digits that are stored.
 import { authDb, type Row, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import type { PutTotals, TestRow } from '@erp/server/experiments';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   clicked,
   DRAFT,
@@ -19,6 +19,13 @@ import { storedPlatformTest } from '../../../server/test/experiments/platform-te
 import { putPlatformTotals, stopPlatformTest } from '../../src/experiments/index.ts';
 import { goal, iso } from './figure-stories/home.ts';
 import { deleteFigures, totalsOf } from './figures-platform-home.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const db = authDb('admin');
 const made: string[] = [];

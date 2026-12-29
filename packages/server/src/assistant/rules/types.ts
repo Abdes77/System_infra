@@ -88,6 +88,10 @@ export type IdKind =
   | 'approval'
   /** An object of the open draft, or a person or connection one refers to. */
   | 'draft'
+  /** A screen the caller shared. */
+  | 'share'
+  /** An id in the blocks of a screen: only `CardTools.screen` names it, so a card without is hidden. */
+  | 'block'
   /** What a filter on the type in `typeId` compares: a field, a record, a person, a unit. */
   | 'filter';
 
@@ -106,6 +110,11 @@ export interface CardType {
     targetTypeId?: string;
     /** Set for a text the store numbers itself: a value sent for it is dropped. */
     autoNumber?: unknown;
+    /**
+     * Set for a field the system alone fills (a computed one, or a column of a document such as its
+     * status or its total): a value sent for it is dropped.
+     */
+    filled?: true;
   }[];
 }
 
@@ -131,6 +140,13 @@ export interface CardTools {
    * setting no workspace changes and for a value it does not take.
    */
   setting(module: unknown, key: unknown, change?: { value: unknown }): Promise<CardRow[]>;
+  /** The last day the books of a legal entity are locked to for an area by its own lock, or null. */
+  lockedThrough(legalEntityId: unknown, area: unknown): Promise<string | null>;
+  /**
+   * The rows of a screen as the caller would keep it: every setting, each id by its name. Ends the
+   * card for a screen the caller may not draw as it is.
+   */
+  screen(input: unknown): Promise<CardRow[]>;
   /** The text of a language map in the caller's language. */
   text(map: Record<string, string>): string;
   /** A text of the server's catalog, `assistant.card.<key>`, in the caller's language. */

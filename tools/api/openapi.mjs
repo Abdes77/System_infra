@@ -105,7 +105,7 @@ export async function openapiDocument(root, mod) {
     servers: [
       {
         url: 'https://{workspace}/api/v1',
-        variables: { workspace: { default: 'example.vanyreapp.com' } },
+        variables: { workspace: { default: 'example.vanyre.app' } },
       },
     ],
     security: [{ [SECURITY_SCHEME]: [] }],

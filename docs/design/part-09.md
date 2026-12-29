@@ -769,7 +769,7 @@ Limit keys (plan limits, raised per tenant with `overrides.setLimit`); quota def
 - `tools/api/openapi.mjs` (`pnpm api:openapi`; `--stdout` prints instead of writing): loads the
   contract through `tools/contract/current.mjs`, generates the OpenAPI 3.1 document of
   `publicContract` with `info { title: 'Workspace API', version: '1' }`, `servers [{ url:
-  'https://{workspace}/api/v1', variables: { workspace: { default: 'example.vanyreapp.com' } } }]`,
+  'https://{workspace}/api/v1', variables: { workspace: { default: 'example.vanyre.app' } } }]`,
   a bearer security scheme applied to every operation, the error codes of `errors.ts` as
   responses, and `x-feature` per operation. Writes `packages/api-contract/openapi/v1.json` (keys
   sorted, two-space indentation). Dependencies `@orpc/openapi` and `@orpc/zod` in the catalog at

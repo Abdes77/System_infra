@@ -90,6 +90,8 @@ function formOf(kind: string): unknown {
   if (/(?:h|H)ost$/.test(kind)) return 'parity.erp.test';
   if (kind.endsWith('Email')) return 'parity@example.test';
   if (kind.endsWith('Number')) return '15550100200';
+  // The key of a staged table is a text: its name in the source.
+  if (kind === 'intakeObjectKey') return 'parity';
   if (kind === 'pushEndpoint') return 'https://fcm.googleapis.com/fcm/send/parity';
   if (/^(?:subdomain|sessionToken|verificationIdentifier)$/.test(kind)) return 'parity';
   throw new Error(`parity: no form for the id kind ${kind}`);

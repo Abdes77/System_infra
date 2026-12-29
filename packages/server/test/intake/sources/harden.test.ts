@@ -4,8 +4,8 @@
 // or Pipedrive's own shapes. The rows A1 to A13 the tests name are those of the step's report.
 import type { Json, JsonObject } from '@erp/config';
 import { getTenantDb } from '@erp/db';
-import { withConn } from '@erp/db/testing';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections, withConn } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ConnectorInputError,
   readConnection,
@@ -48,6 +48,16 @@ import {
   startSource,
   textOf,
 } from './kit.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.mock('../../../src/connectors/oauth/refresh.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../../src/connectors/oauth/refresh.ts')>();
@@ -546,24 +556,31 @@ describe('the token', () => {
   });
 
   // Known limits, written down for the threat model (TIMPV1S10): whoever sends these has the token
-  // already. When one of them is cleaned one day, this test says so.
+  // already. When one of them is cleaned one day, this test says so. JSON escapes are since repairs 26
+  // of chain F: what a connector read is cleaned of the secrets the request carried.
   it.each([
     ['base64', Buffer.from(PIPEDRIVE_TOKEN).toString('base64')],
     ['two halves', `${PIPEDRIVE_TOKEN.slice(0, 12)} ${PIPEDRIVE_TOKEN.slice(12)}`],
     ['U+0000 inside, which our own cleaning takes out', PIPEDRIVE_TOKEN.replace('-', '-\u0000')],
-    ['JSON escapes of plain letters', `@@${PIPEDRIVE_TOKEN}`],
-  ])('A5, a known limit: sent back as %s it reaches a page', async (_name, text) => {
-    const row = (one: JsonObject) => ({ ...one, name: text });
-    const edit = faults.edit(pipedriveFake, { row });
-    s.fault = async (req, real) => {
-      const reply = await edit(req, real);
-      if ('hang' in reply) return reply;
-      // `@@p` is the letter as an escape: the same text to JSON, another one to the gate.
-      return { ...reply, body: String(reply.body).replaceAll('@@p', '\\u0070') };
-    };
-    const { page } = await s.goodPage(await s.open(), { object: 'organizations', fields: FIELDS });
-    expect(page.table.rows[0]?.[1]).toBe(text.replace('\u0000', '').replace('@@', ''));
-  });
+    ['JSON escapes of plain letters', `@@${PIPEDRIVE_TOKEN}`, '[secret]'],
+  ])(
+    'A5, a known limit but for escapes: sent back as %s',
+    async (_name, text, cleaned?: string) => {
+      const row = (one: JsonObject) => ({ ...one, name: text });
+      const edit = faults.edit(pipedriveFake, { row });
+      s.fault = async (req, real) => {
+        const reply = await edit(req, real);
+        if ('hang' in reply) return reply;
+        // `@@p` is the letter as an escape: the same text to JSON, another one to the gate.
+        return { ...reply, body: String(reply.body).replaceAll('@@p', '\\u0070') };
+      };
+      const { page } = await s.goodPage(await s.open(), {
+        object: 'organizations',
+        fields: FIELDS,
+      });
+      expect(page.table.rows[0]?.[1]).toBe(cleaned ?? text.replace('\u0000', ''));
+    },
+  );
 });
 
 // ---------- A4, A8, A9 ----------

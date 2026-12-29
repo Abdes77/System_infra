@@ -12,7 +12,7 @@
 import type { ConfigObject } from '@erp/config';
 import { newId } from '@erp/db/id';
 import { type ScratchQueue, scratchQueue, withConn } from '@erp/db/testing';
-import { startWorker, type WorkerHandle } from '@erp/jobs';
+import { configureJobs, startWorker, type WorkerHandle } from '@erp/jobs';
 import { resetJobs } from '@erp/jobs/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { registerServerJobs } from '../../src/jobs/index.ts';
@@ -27,6 +27,11 @@ import {
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  configureJobs({});
+});
 
 /** KW4's target: the 95th percentile of save to first step done, in milliseconds. */
 const P95_MAX_MS = 3_000;

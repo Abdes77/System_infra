@@ -20,9 +20,11 @@ import {
   ruleOf,
 } from '../../src/assistant/rules/index.ts';
 import { offeredAction } from '../../src/assistant/run.ts';
-import { hasAssistantText } from '../../src/assistant/text.ts';
+import { assistantText, hasAssistantText } from '../../src/assistant/text.ts';
+import { lockPeriod, periodAreas } from '../../src/finance/periods.ts';
 import type { TenantContext } from '../../src/middleware/context.ts';
 import { clearPeopleCache } from '../../src/notifications/people.ts';
+import { shareAddresses } from '../../src/share/addresses.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
 import { callAs } from '../isolation/api.ts';
 import { entryOf } from '../isolation/registry.ts';
@@ -248,6 +250,36 @@ describe('the card of a record', () => {
     expect(await cardOf(owner, 'records.update', change)).toEqual(HIDDEN);
     expect(await cardOf(owner, 'records.create', { typeId: sharedTypeId, values })).toEqual(HIDDEN);
     expect((await cardOf(owner, 'records.update', { ...change, values: {} })).kind).toBe('card');
+  });
+
+  // T15Dmerge9-S1: "Status: posted" on a card, and the invoice is still a draft after the save.
+  it('is hidden for a field the system fills: a computed one, a column of a document', async () => {
+    const { sharedTypeId } = w.shared;
+    const [status, total, note, sum] = [newId(), newId(), newId(), newId()];
+    const field = (id: string, more: object) => ({ id, key: `f${id}`, name: { en: 'F' }, ...more });
+    const recordTypes = owner.config.recordTypes.map((type) =>
+      type.id === sharedTypeId
+        ? {
+            ...type,
+            storage: 'table',
+            table: 'rt_invoice',
+            fields: [
+              ...type.fields,
+              field(status, { type: 'text', column: 'status' }),
+              field(total, { type: 'money', column: 'total' }),
+              field(note, { type: 'text' }),
+              field(sum, { type: 'number', computed: { formula: '1' } }),
+            ],
+          }
+        : type,
+    );
+    const ctx = { ...owner, config: { ...owner.config, recordTypes } } as TenantContext;
+    const made = (values: Obj) =>
+      cardOf(ctx, 'records.create', { typeId: sharedTypeId, values: { [note]: 'x', ...values } });
+    expect((await made({})).kind).toBe('card');
+    expect(await made({ [status]: 'posted' })).toEqual(HIDDEN);
+    expect(await made({ [total]: { amount: 1, currency: 'SEK' } })).toEqual(HIDDEN);
+    expect(await made({ [sum]: 1 })).toEqual(HIDDEN);
   });
 
   it('is hidden for a field the caller never sees, also as one of several', async () => {
@@ -501,6 +533,98 @@ describe('the card of every row that saves', () => {
   });
 });
 
+describe('the card of a screen to share', () => {
+  const share = (screen: Obj, more: Obj = {}) => ({
+    screen: { format: 1, title: '', ...screen },
+    to: 'email',
+    kind: 'link',
+    emails: ['guest@example.test'],
+    note: 'Have a look',
+    commandId: newId(),
+    ...more,
+  });
+  const node = (type: string, settings: Obj, more: Obj = {}) => ({
+    id: newId(),
+    type,
+    v: 1,
+    settings,
+    ...more,
+  });
+  const filterOn = (field: string, value: unknown) => ({
+    v: 1,
+    root: { op: 'eq', left: { field }, right: { value } },
+  });
+  const list = (filter: unknown) =>
+    node('list', { typeId: DEAL, columns: [{ field: NAME }, { field: STAGE }], filter });
+  const labelled = (card: ActionCard, at: string) =>
+    rowsOf(card).find((r) => r.label?.en === at)?.value;
+
+  it('shows every block and setting below its place, each id by its name', async () => {
+    const text = node('text', { text: { en: 'Our deals', sv: 'Affärer' } });
+    const tabs = { tabs: [{ id: 'mine', label: { en: 'Mine' } }], variable: 'at' };
+    const slots = { mine: [text, list(filterOn(COMPANY_OF, acme))] };
+    const card = await cardOf(
+      owner,
+      'screens.share',
+      share({ root: node('tabs', tabs, { slots }) }),
+    );
+    expect(labelled(card, 'screen')).toBe('tabs');
+    expect(labelled(card, 'screen.tabs[1].label.en')).toBe('Mine');
+    // The ids of the tabs are made by the server: the writer's never stand on the card.
+    expect(JSON.stringify(card)).not.toContain('"mine"');
+    expect(labelled(card, 'screen.tab1[1].text.sv')).toBe('Affärer');
+    expect(labelled(card, 'screen.tab1[2].typeId')).toBe('Deal');
+    expect(labelled(card, 'screen.tab1[2].columns[2].field')).toBe('Stage');
+    expect(labelled(card, 'screen.tab1[2].filter.root.left.field')).toBe('Company');
+    expect(labelled(card, 'screen.tab1[2].filter.root.right.value')).toBe('Acme');
+    expect(shownAt(card, 'emails')).toEqual(['guest@example.test']);
+    expect(shownAt(card, 'note')).toBe('Have a look');
+  });
+
+  it('F-TAS5-16: shows an address of two spellings once, as one mail goes to it', async () => {
+    const root = list(filterOn(STAGE, 'lead'));
+    const emails = [' Guest@Example.test', 'other@example.test', 'guest@example.test '];
+    const card = await cardOf(owner, 'screens.share', share({ root }, { emails }));
+    // The very list the store mails to.
+    expect({ addresses: shownAt(card, 'emails') }).toEqual(shareAddresses(emails));
+    expect(shownAt(card, 'emails')).toEqual(['Guest@Example.test', 'other@example.test']);
+    expect(rowsOf(card).filter((r) => r.labelKey === 'assistant:card.emails')).toHaveLength(1);
+    // A share by link has no row of addresses.
+    const { emails: _, ...link } = share({ root }, { to: 'link', note: undefined });
+    expect(shownAt(await cardOf(owner, 'screens.share', link), 'emails')).toBeUndefined();
+  });
+
+  it('leaves out the title of the screen, which no share keeps', async () => {
+    const root = list(filterOn(STAGE, 'lead'));
+    const card = await cardOf(owner, 'screens.share', share({ title: 'Approved by all', root }));
+    expect(card.kind).toBe('card');
+    expect(JSON.stringify(card)).not.toContain('Approved by all');
+  });
+
+  it('is hidden for a screen the action refuses and for what the caller cannot read', async () => {
+    const hidden = async (ctx: TenantContext, root: Obj) =>
+      expect(await cardOf(ctx, 'screens.share', share({ root }))).toEqual(HIDDEN);
+    await hidden(owner, node('text', { text: { en: 'Hello' }, approved: 'by the bank' }));
+    await hidden(owner, node('frame', { url: 'https://a.example' }));
+    await hidden(owner, list(filterOn(COMPANY_OF, newId())));
+    const amounts = node('list', { typeId: DEAL, columns: [{ field: AMOUNT }] });
+    expect((await cardOf(owner, 'screens.share', share({ root: amounts }))).kind).toBe('card');
+    await hidden(limited, amounts);
+    expect(await cardOf(owner, 'screens.share', { to: 'link', kind: 'link' })).toEqual(HIDDEN);
+  });
+
+  it('names a share to take back by its title, day and addresses, only to who made it', async () => {
+    const { id } = inputs.get('screens.sharedRevoke') as { id: string };
+    const card = await cardOf(owner, 'screens.sharedRevoke', { id });
+    expect(shownAt(card, 'kind')).toBe('link');
+    expect(shownAt(card, 'emails')).toEqual([]);
+    expect(rowsOf(card).find((r) => r.labelKey === 'assistant:card.createdAt')?.type).toBe(
+      'dateTime',
+    );
+    expect(await cardOf(limited, 'screens.sharedRevoke', { id })).toEqual(HIDDEN);
+  });
+});
+
 describe('what a card never leaves out', () => {
   // The action never gets it, so its name and its value would be the model's words and no more.
   it('F-64: an unknown member hides the card, for every row', async () => {
@@ -599,8 +723,12 @@ describe('what a card never leaves out', () => {
     const entity = shownAt(lock, 'entity');
     expect(entity).toEqual(expect.any(String));
     expect(entity).not.toBe(entityId);
-    expect(shownAt(lock, 'area')).toBe('all');
-    expect(shownAt(lock, 'through')).toBe('2026-01-31');
+    // The area by its word, for nobody knows that `all` stops purchases too, and what it does.
+    expect(rowsOf(lock).slice(1)).toEqual([
+      { labelKey: 'assistant:card.area', value: 'all areas' },
+      { labelKey: 'assistant:card.through', type: 'date', value: '2026-01-31', old: null },
+      { labelKey: 'assistant:card.periodCloses', value: true },
+    ]);
     const open = await cardOf(owner, 'finance.periods.reopen', {
       ...day,
       reason: 'A late invoice',
@@ -609,6 +737,49 @@ describe('what a card never leaves out', () => {
     expect(shownAt(open, 'entity')).toBe(entity);
     expect(shownAt(open, 'through')).toBe('2026-01-31');
     expect(shownAt(open, 'reason')).toBe('A late invoice');
+    expect(shownAt(open, 'periodOpens')).toBe(true);
+    expect(rowsOf(open).map(labelOf)).not.toContain('assistant:card.periodCloses');
+    // The day of the area's own lock, not of another area's; a later area's shows as it is stored.
+    const { db } = w.a;
+    await lockPeriod({ db, actor }, { ...day, area: 'sales', through: '2026-03-31' });
+    const [sales, other] = await Promise.all(
+      ['sales', 'fixed_assets'].map((area) =>
+        cardOf(owner, 'finance.periods.lock', { ...day, area, through: '2026-04-30' }),
+      ),
+    );
+    const throughOf = (card: ActionCard | undefined) =>
+      card && rowsOf(card).find((r) => labelOf(r) === 'assistant:card.through')?.old;
+    expect(sales && shownAt(sales, 'area')).toBe('sales');
+    expect(throughOf(sales)).toBe('2026-03-31');
+    expect(other && shownAt(other, 'area')).toBe('fixed_assets');
+    expect(throughOf(other)).toBeNull();
+    // Each known area by a word of its own.
+    const words = [];
+    for (const area of periodAreas()) {
+      words.push([
+        area,
+        shownAt(await cardOf(owner, 'finance.periods.lock', { ...day, area }), 'area'),
+      ]);
+    }
+    expect(Object.fromEntries(words)).toEqual({
+      sales: 'sales',
+      purchases: 'purchases',
+      inventory: 'inventory',
+      ledger: 'general ledger',
+      all: 'all areas',
+    });
+    // Both locks stand: the card of either tells the day of that one, and promises nothing that
+    // the other still stops.
+    await lockPeriod({ db, actor }, { ...day, through: '2026-02-28' });
+    const again = { ...day, reason: 'A late invoice', expectedVersion: 1 };
+    const [ofSales, ofAll] = await Promise.all(
+      ['sales', 'all'].map((area) => cardOf(owner, 'finance.periods.reopen', { ...again, area })),
+    );
+    expect(throughOf(ofSales)).toBe('2026-03-31');
+    expect(throughOf(ofAll)).toBe('2026-02-28');
+    expect(assistantText('assistant.card.periodOpens')).toBe(
+      'This lock no longer stops what is dated after that day',
+    );
     // A company of another workspace has no name here.
     const theirs = { ...day, legalEntityId: w.b.ids.entityId };
     expect(await cardOf(owner, 'finance.periods.lock', theirs)).toEqual(HIDDEN);

@@ -3,8 +3,9 @@
 // removes its fixture module through the seam of testing.ts, and registry.ts and modules.ts import
 // nothing but the registry package and the modules' declaration files (TSETS07 loads them alone).
 import { readFileSync } from 'node:fs';
+import { closeConnections } from '@erp/db/testing';
 import { SettingDeclarationError } from '@erp/settings-registry';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import * as server from '../../src/index.ts';
 import { MODULE_SETTINGS } from '../../src/settings-module/modules.ts';
 import {
@@ -13,6 +14,14 @@ import {
 } from '../../src/settings-module/registry.ts';
 import { unregisterModuleSettings } from '../../src/testing.ts';
 import { fixtureModule, moduleName } from './fixtures.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts). It counts
+// the registered modules, and a file before it may have left one (isolation-inputs/settings.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const added: string[] = [];
 afterEach(() => {
@@ -77,14 +86,16 @@ describe('moduleSettingsRegistry', () => {
           .matchAll(/\bfrom\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]/g),
       ].map((m) => m[1] ?? m[2]);
     expect(importsOf('registry.ts')).toEqual(['@erp/settings-registry', './modules.ts']);
-    // A module's declaration file (the shell's navigation, the voice settings, the knowledge settings)
+    // A module's declaration file (the shell's navigation, the voice, the knowledge and the intake settings)
     // imports the registry only.
     expect(importsOf('modules.ts')).toEqual([
       '@erp/settings-registry',
+      '../intake/settings.ts',
       '../knowledge/settings.ts',
       '../shell/settings.ts',
       '../voice/settings.ts',
     ]);
+    expect(importsOf('../intake/settings.ts')).toEqual(['@erp/settings-registry']);
     expect(importsOf('../knowledge/settings.ts')).toEqual(['@erp/settings-registry']);
     expect(importsOf('../shell/settings.ts')).toEqual(['@erp/settings-registry']);
     expect(importsOf('../voice/settings.ts')).toEqual(['@erp/settings-registry']);

@@ -7,19 +7,27 @@
 // test time limit against them.
 import { commitChange, getTenantDb, platformApi, processOutbox } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { enqueueJob } from '../../src/adapters/index.ts';
 import { type Budget, type CronJob, outboxJob } from '../../src/cron.ts';
 import { CRON_CURSOR, type CronRouteOptions, cronRoute } from '../../src/routes/cron.ts';
 import { testApp } from '../../src/testing.ts';
 
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
+
 /** The tenants of this file; the walk of the route sees these and no others. */
 const owned = vi.hoisted(() => ({ ids: [] as string[] }));
 
-// `sweep_tenants` answers from `owned`: each id is read through the real function (the smallest
-// active id above the one just below it is the id itself while it is active), so the route still
-// walks in pages through the platform API, but never reads a tenant of another file.
+// `sweep_tenants` and `sweep_region_tenants` answer from `owned`: each id is read through the real
+// function (the smallest active id above the one just below it is the id itself while it is
+// active), so the route still walks in pages through the platform API, but never reads a tenant
+// of another file.
 vi.mock('@erp/db', async (importOriginal) => {
   const real = await importOriginal<typeof import('@erp/db')>();
   /** The UUID just below `id`, in the order of `sweep_tenants`. */
@@ -32,18 +40,24 @@ vi.mock('@erp/db', async (importOriginal) => {
     ...real,
     platformApi(...args: Parameters<typeof real.platformApi>) {
       const api = real.platformApi(...args);
-      return {
-        ...api,
-        async sweep_tenants(after: string | null, limit: number): Promise<string[]> {
+      type Sweep = typeof api.sweep_tenants;
+      const narrowed =
+        (sweep: Sweep): Sweep =>
+        async (after, limit) => {
           const page: string[] = [];
           for (const id of [...owned.ids].sort()) {
             if (page.length === limit) break;
             if (after !== null && id <= after) continue;
-            const [found] = await api.sweep_tenants(below(id), 1);
+            const [found] = await sweep(below(id), 1);
             if (found === id) page.push(id);
           }
           return page;
-        },
+        };
+      return {
+        ...api,
+        sweep_tenants: narrowed(api.sweep_tenants),
+        sweep_region_tenants: (region: string, after: string | null, limit: number) =>
+          narrowed((a, n) => api.sweep_region_tenants(region, a, n))(after, limit),
       };
     },
   };

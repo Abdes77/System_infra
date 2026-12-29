@@ -8,12 +8,23 @@
 // The rows are seeded in one `insert ... select generate_series` as the migrator, with ids from
 // `gen_random_uuid()` (this test only: the rows never leave it), one second apart.
 import { performance } from 'node:perf_hooks';
-import { withConn } from '@erp/db/testing';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { defineActivityKind } from '../../src/activity/log.ts';
 import { testApp } from '../../src/testing.ts';
 import { AMOUNT, answer, DEAL, type Member, NAME, STAGE } from '../procedures/support.ts';
 import { type CommentWorkspace, commentWorkspace } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const FULL = process.env.COMMENTS_KPI === '1';
 /** Comments on the measured record. */

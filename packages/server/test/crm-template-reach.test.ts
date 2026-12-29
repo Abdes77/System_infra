@@ -9,6 +9,7 @@
 // of their settings as a block sends it, and what is left of it for a role the company made.
 
 import type { BlockNode, ConfigObject, ResolvedConfig } from '@erp/config';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -24,6 +25,17 @@ import {
   objectOf,
   type Workspace,
 } from './procedures/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 // Every model turn goes through this spy, so the test reads the tool results the model was given.
 const seen = vi.hoisted((): AskModelInput[] => []);

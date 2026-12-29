@@ -296,6 +296,7 @@ export const SHAPES = [
   'union on two fields',
   'union with all',
   'role variable',
+  'read and export',
 ] as const;
 type Shape = (typeof SHAPES)[number];
 
@@ -318,6 +319,12 @@ function unionOf(a: Role, b: Role): Role {
   if (a.when === null || b.when === null) throw new Error('oracle: a role that gives nothing');
   return { when: { op: 'or', args: [a.when, b.when] }, hidden };
 }
+
+/** What a person reads and exports, as `joinRules` of `actionPolicy` gives it (permissions.md §2.13). */
+const joinOf = (read: ExprNode, exporting: ExprNode): Role => ({
+  when: isDeepStrictEqual(read, exporting) ? read : { op: 'and', args: [read, exporting] },
+  hidden: [],
+});
 
 function personOf(rng: Rng, type: RecordTypeDef): Person {
   const choice = fieldOfType(type, 'choice');
@@ -361,6 +368,11 @@ function personOf(rng: Rng, type: RecordTypeDef): Person {
       return unionOf({ when: ofChoice(), hidden }, { when: 'all', hidden });
     },
     'role variable': () => ({ when: ofList(), hidden: [] }),
+    // On one field or on two, and now and then no record can meet both.
+    'read and export': () => {
+      const rules = [() => own, ofChoice, ofList];
+      return joinOf(rng.pick(rules)(), rng.pick(rules)());
+    },
   };
   // Of the shapes that stored totals cannot answer a few are enough.
   const rare = rng.next();
@@ -459,8 +471,11 @@ function questionOf(rng: Rng, type: RecordTypeDef, def: PlannedRollup): Question
     groups.push(byPeriod, byPeriod, byPeriod);
     if (grain === 'day') groups.push(() => ({ field: dateField }));
   }
-  if (groups.length > 0 && rng.chance(0.75)) q.groupBy = rng.pick(groups)();
-  else parts.push('not grouped');
+  if (groups.length > 0 && rng.chance(0.75)) {
+    q.groupBy = rng.pick(groups)();
+    if (rng.chance(0.4)) q.thenBy = rng.pick(groups)();
+    parts.push(q.thenBy ? 'two keys' : 'one key');
+  } else parts.push('not grouped');
 
   const totalable = type.fields.filter((f) => FIELD_TYPES[f.type].totalable).map((f) => f.id);
   const measure = (): Measure => {
@@ -499,6 +514,8 @@ export interface Tally {
   notEmpty: number;
   /** Answers from stored totals of more than one group. */
   grouped: number;
+  /** Answers from stored totals of pairs (`thenBy`). */
+  twoKeys: number;
   /** Answers from stored totals with amounts in more than one currency. */
   currencies: number;
   /** Answers from stored totals per shape of the person and per part of the question. */
@@ -543,23 +560,28 @@ async function compare(
     outcomeOf(() => storeOf(db, asked, rollups ? { ...deps, rollups } : deps).totals(query));
   const [given, live] = [await ask(true), await ask(false)];
   let stored: Outcome = given;
-  const add = (to: Record<string, number>, names: string[]) => {
-    for (const name of new Set(names)) to[name] = (to[name] ?? 0) + 1;
+  const add = (to: Record<string, number>) => {
+    const names = new Set([person.shape, ...parts]);
+    if (person.shape === 'read and export' && q.groupBy) {
+      names.add(`${person.shape}, ${q.thenBy ? 'two keys' : 'one key'}`);
+    }
+    for (const name of names) to[name] = (to[name] ?? 0) + 1;
   };
   if ('refusal' in given) tally.refused += 1;
   else if (given.result.computedAt === undefined) {
     tally.live += 1;
-    add(tally.computed, [person.shape, ...parts]);
+    add(tally.computed);
   } else {
     const { computedAt: _, ...result } = given.result;
     stored = { result };
     tally.comparisons += 1;
-    add(tally.stored, [person.shape, ...parts]);
+    add(tally.stored);
     const { groups } = result;
     const lists = groups.flatMap((g) => g.values).filter((v) => Array.isArray(v));
     if (groups.some((g) => g.values.some((v) => (Array.isArray(v) ? v.length > 0 : v))))
       tally.notEmpty += 1;
     if (groups.length > 1) tally.grouped += 1;
+    if (q.thenBy !== undefined) tally.twoKeys += 1;
     if (lists.some((list) => list.length > 1)) tally.currencies += 1;
   }
   if (!isDeepStrictEqual(stored, live)) {
@@ -591,6 +613,7 @@ export async function runOracle(
     differences: [],
     notEmpty: 0,
     grouped: 0,
+    twoKeys: 0,
     currencies: 0,
     stored: {},
     computed: {},
@@ -639,6 +662,10 @@ export const ANSWERED = [
   'by dimension',
   'by period',
   'not grouped',
+  'one key',
+  'two keys',
+  'read and export, one key',
+  'read and export, two keys',
   'sum of number',
   'avg of number',
   'sum of money',

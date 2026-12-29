@@ -83,7 +83,7 @@ export function neutral(value: string): string {
 }
 
 /** The first `max` characters, never ending inside a surrogate pair. */
-function cut(value: string, max: number): string {
+export function cut(value: string, max: number): string {
   if (value.length <= max) return value;
   const code = value.charCodeAt(max - 1);
   return value.slice(0, code >= 0xd800 && code <= 0xdbff ? max - 1 : max);

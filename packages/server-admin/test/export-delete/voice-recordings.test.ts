@@ -6,7 +6,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { objectStore } from '@erp/server/adapters';
 import { seedTenant, signInAs, testApp } from '@erp/server/testing';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
@@ -20,6 +20,14 @@ import {
 import { base64, wav } from '../../../server/test/voice/support.ts';
 import { createOperation } from '../../src/lifecycle/operations.ts';
 import { exportFile, tableLines, untar } from './archive.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The archive of an export of the workspace, run to its end. */
 const exported = async (): Promise<Map<string, Buffer>> => {

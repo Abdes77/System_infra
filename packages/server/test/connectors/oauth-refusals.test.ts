@@ -6,7 +6,7 @@
 import type { Actor, TenantDb } from '@erp/db';
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import type { Egress, EgressResponse } from '@erp/egress';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -25,6 +25,15 @@ import {
 } from '../../src/connectors/index.ts';
 import { type SeededTenant, seedTenant } from '../../src/testing.ts';
 import { defineFakeOAuthConnector } from './oauth-fake.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const HOST = 'id.oauth-refusals.example.test';
 const oneDef = defineFakeOAuthConnector({ key: 'refusals_one', host: HOST, flow: 'code' });
@@ -254,6 +263,27 @@ describe('LinkedIn’s invalid_request', () => {
     answer = json(400, { error: 'invalid_request' });
     expect(await refresh(id, def)).toEqual(PAUSED);
     expect(await rowOf(id)).toMatchObject({ refresh_failed_at: null, refresh_tries: 1 });
+  });
+});
+
+describe('LinkedIn’s own words for a dead token', () => {
+  const DEAD = 'The provided authorization grant or refresh token is invalid, expired or revoked';
+  const REFUSED = { ok: false, code: 'oauth_refresh_failed', transient: false };
+  it.each([
+    [DEAD, REFUSED],
+    [`${DEAD}.`, REFUSED],
+    ['A required parameter "refresh_token" is missing', PAUSED],
+    [`${DEAD} or not`, PAUSED],
+  ])('%s', async (error_description, result) => {
+    const def = getConnector('linkedin_ads') as ConnectorDef;
+    const id = await connected(def);
+    answer = json(400, { error: 'invalid_request', error_description });
+    expect(await refresh(id, def)).toEqual(result);
+  });
+  it('are nobody else’s', async () => {
+    const id = await connected();
+    answer = json(400, { error: 'invalid_request', error_description: DEAD });
+    expect(await refresh(id)).toEqual(PAUSED);
   });
 });
 

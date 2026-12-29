@@ -4,7 +4,8 @@
 // keys is taken, none makes a new lead id with its command id, several take the most recently
 // active; a key held by a lead of tenant B is never found from tenant A.
 import { newId } from '@erp/db/id';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   type LeadKey,
   normalizeEmailKey,
@@ -22,6 +23,13 @@ import {
   rows,
   testMessage,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let a: InboxTenant;
 let b: InboxTenant;
