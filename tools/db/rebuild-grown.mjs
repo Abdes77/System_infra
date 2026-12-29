@@ -22,6 +22,7 @@ import { assertLocalTestDatabases } from './prune-test-tenants.mjs';
 const DATABASES = {
   test: ['erp_test'],
   split: ['erp_test_platform', 'erp_test_tenant', 'erp_test_tenant_b'],
+  moved: ['erp_moved_platform', 'erp_moved_tenant'],
 };
 
 /**
@@ -36,7 +37,7 @@ export const REBUILD_ABOVE_MB = 300;
 export const WATCH_MS = 3_000;
 
 /** The name a database has between the rename and its drop. */
-const OLD_NAME = /^erp_test(_platform|_tenant|_tenant_b)?_grown_[0-9]+$/;
+const OLD_NAME = /^erp_(test(_platform|_tenant|_tenant_b)?|moved_(platform|tenant))_grown_[0-9]+$/;
 
 function ensureDatabases() {
   const r = spawnSync('node', ['tools/db/ensure.mjs'], { cwd: root, stdio: 'inherit' });

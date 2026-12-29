@@ -1950,6 +1950,11 @@ export interface TestTenantOptions {
   subdomain?: string;
   planKey?: string;
   status?: TenantStatus;
+  /**
+   * `shared`: the sample json type stays in the shared record table also in a run with
+   * `RECORDS_TEST_PLACEMENT=moved`. For a test whose subject is that table itself.
+   */
+  placement?: 'shared';
 }
 export interface TestTenant {
   tenantId: string;

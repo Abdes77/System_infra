@@ -47,8 +47,10 @@ const exclude = [...configDefaults.exclude, ...skipPending, ...skipSlow, ...skip
 
 // Connection URLs and the rest of the local test environment.
 // `pnpm test:split` (ERP_TEST_ENV=split) uses three databases: .env.test.split.
-const split = process.env.ERP_TEST_ENV === 'split';
-const env = parseEnv(readFileSync(split ? '.env.test.split' : '.env.test', 'utf8'));
+// `pnpm test:moved` (ERP_TEST_ENV=moved) uses the two of the target `moved`: .env.test.moved.
+const target = process.env.ERP_TEST_ENV;
+const ownEnv = target === 'split' || target === 'moved';
+const env = parseEnv(readFileSync(ownEnv ? `.env.test.${target}` : '.env.test', 'utf8'));
 const globalSetup = ['tools/db/global-setup.mjs'];
 
 const root = dirname(new URL(import.meta.url).pathname);

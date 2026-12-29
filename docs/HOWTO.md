@@ -649,6 +649,7 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `pnpm test`, `pnpm test:contract <paths>`, `pnpm test:collect <paths>` | fast tests; frozen contract tests including pending ones; collection only |
 | `pnpm test:contract:indexed <paths>` | the same with every sample field marked `indexed` |
 | `pnpm test:split` | the database tests with platform, tenant and one tenant in three databases |
+| `pnpm test:moved [paths]` | the record, permission and isolation suites with the sample json type in a generated table |
 | `pnpm test:e2e` | Playwright suite of `e2e/` except pwa and perf, accessibility scans included |
 | `pnpm test:a11y` | only the accessibility scans |
 | `pnpm test:pwa`, `pnpm test:perf` | installable-app tests and navigation timing on a production build |

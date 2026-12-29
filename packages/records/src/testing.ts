@@ -1,18 +1,20 @@
 // @erp/records/testing: helpers for tests and tools (docs/contracts/records.md §7).
-import { commitChange, type TenantDb } from '@erp/db';
+import { commitChange, fieldColumn, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import {
-  FIELD_TYPES,
-  type FieldDef,
-  type FieldTypeKey,
-  type RawRecordOptions,
-  type RecordRow,
-  type RecordTypeDef,
-  type SchemaView,
-  type Values,
+import { movedSampleTable, testRecordPlacement } from '@erp/db/testing';
+import type {
+  FieldDef,
+  FieldTypeKey,
+  RawRecordOptions,
+  RecordRow,
+  RecordTypeDef,
+  SchemaView,
+  Values,
 } from './contract.ts';
-import { indexTableOf, jsonRecordTable, tableOf } from './store/get.ts';
+import { indexTableOf, tableOf } from './store/get.ts';
 import { indexColumnOf, maintainIndex } from './store/index-entries.ts';
+import { movedPlacement } from './store/placement.ts';
+import { rowValues } from './store/row-values.ts';
 
 const FIELDS: [key: string, type: FieldTypeKey, column?: string][] = [
   ['text', 'text', 'c_text'],
@@ -70,18 +72,32 @@ export function sampleSchema(): SchemaView {
   return { types: [sampleType('json', indexed), sampleType('table', indexed)] };
 }
 
-const NAME_RE = /^[a-z][a-z0-9_]{0,62}$/;
-const json = (value: unknown) => JSON.stringify(value);
 const stamp = (value: string) => new Date(value).toISOString();
 
 const legacyRun = (): boolean => process.env.RECORDS_TEST_LAYOUT === 'legacy';
 
+/** True when the json type `typeId` of a test tenant is in a generated table in this run. */
+const movedInRun = (typeId: string): boolean =>
+  typeId === JSON_TYPE_ID && testRecordPlacement() === 'moved';
+
 /**
- * The table of the `json` types in the layout of this test run: `tenant.records_v2` unless
- * `RECORDS_TEST_LAYOUT=legacy`. For test SQL outside a tenant transaction; with a handle use
- * `recordTablesOf(db)`, which follows the tenant's own state.
+ * The table of the json type `typeId` (default: the sample one) in this test run:
+ * `tenant.records_v2` unless `RECORDS_TEST_LAYOUT=legacy`, and for the sample type the generated
+ * table of the run with `RECORDS_TEST_PLACEMENT=moved`. For test SQL outside a tenant transaction;
+ * with a handle use `recordTablesOf(db)`, which follows the tenant's own state, also that of a
+ * tenant made with `placement: 'shared'`.
  */
-export const testRecordTable = (): string => (legacyRun() ? 'tenant.records' : 'tenant.records_v2');
+export const testRecordTable = (typeId: string = JSON_TYPE_ID): string => {
+  if (movedInRun(typeId)) return `tenant.${movedSampleTable(typeId)}`;
+  return legacyRun() ? 'tenant.records' : 'tenant.records_v2';
+};
+
+/**
+ * SQL of the value of a field as text in a row of `testRecordTable(typeId)`: its column in a
+ * generated table, else its key in `data`. For the types that are one column; not for money.
+ */
+export const testFieldText = (fieldId: string, typeId: string = JSON_TYPE_ID): string =>
+  movedInRun(typeId) ? `${fieldColumn(fieldId)}::text` : `data ->> '${fieldId}'`;
 
 /** The index table in the layout of this test run (see `testRecordTable`). */
 export const testIndexTable = (): string =>
@@ -89,22 +105,30 @@ export const testIndexTable = (): string =>
 
 /**
  * The record tables of the tenant of `db` as its storage state names them now: the table of the
- * `json` types and the index table (`tenant.records` and `tenant.record_index` in `legacy` and
- * `copying`, `tenant.records_v2` and `tenant.record_index_v2` in `split`). Read in a read
+ * json type `typeId` (default: the sample one) and the index table (`tenant.records` and
+ * `tenant.record_index` in `legacy` and `copying`, `tenant.records_v2` and
+ * `tenant.record_index_v2` in `split`; a type that moved has its generated table). Read in a read
  * transaction of `db`, so it follows the tenant's state, not the environment of the run. For
  * tests that name a record table in SQL text outside the store; a typed type keeps its own table.
  */
-export async function recordTablesOf(db: TenantDb): Promise<{ records: string; index: string }> {
-  return db.read(async () => ({ records: jsonRecordTable(), index: indexTableOf() }));
+export async function recordTablesOf(
+  db: TenantDb,
+  typeId: string = JSON_TYPE_ID,
+): Promise<{ records: string; index: string }> {
+  const type = { ...sampleType('json', false), id: typeId };
+  return db.read(async () => ({
+    records: tableOf(type).replaceAll('"', ''),
+    index: indexTableOf(),
+  }));
 }
 
 /**
  * records.md §7.2: writes one row as it is given, without the store, to the table of the tenant's
- * storage state. With `SAMPLE_FORCE_INDEXED=1` and no `opts.schema` (so a sample type, every field
+ * storage state, or to the type's own table once it moved (§1.10). With `SAMPLE_FORCE_INDEXED=1` and no `opts.schema` (so a sample type, every field
  * flagged `indexed`), the same `commitChange` also writes the row's index entries of the
  * supported fields, as the store's write path does (none for a deleted row), and their state rows
  * with `ready` true, so the frozen read suites run through the index (records.md, Deviations
- * §7.2).
+ * §7.2). A moved type has the indexes of its own table instead.
  */
 export async function insertRawRecord(
   db: TenantDb,
@@ -130,7 +154,11 @@ export async function insertRawRecord(
   };
   const deletedAt = opts.deletedAt == null ? null : stamp(opts.deletedAt);
 
-  const fieldById = new Map(type.fields.map((f) => [f.id, f]));
+  for (const fieldId of Object.keys(values)) {
+    if (!type.fields.some((f) => f.id === fieldId)) {
+      throw new Error(`insertRawRecord: type ${type.key} has no field ${fieldId}`);
+    }
+  }
   const columns: string[] = [];
   const marks: string[] = [];
   const params: unknown[] = [];
@@ -150,32 +178,6 @@ export async function insertRawRecord(
   add('version', '::int', row.version);
   add('deleted_at', '::timestamptz', deletedAt);
 
-  const inJson: Values = {};
-  for (const [fieldId, value] of Object.entries(values)) {
-    const field = fieldById.get(fieldId);
-    if (!field) throw new Error(`insertRawRecord: type ${type.key} has no field ${fieldId}`);
-    if (type.storage === 'json' || !field.column) {
-      inJson[fieldId] = value;
-      continue;
-    }
-    if (!NAME_RE.test(field.column)) throw new Error(`insertRawRecord: bad column ${field.column}`);
-    if (field.type === 'money') {
-      const money = value as { amount: number; currency: string };
-      add(field.column, '::bigint', money.amount);
-      add(`${field.column}_currency`, '', money.currency);
-    } else if (FIELD_TYPES[field.type].kind === 'jsonb') {
-      add(field.column, '::jsonb', json(value));
-    } else {
-      add(field.column, '', value);
-    }
-  }
-  if (type.storage === 'json') {
-    add('data', '::jsonb', json(inJson));
-  } else {
-    if (!type.table || !NAME_RE.test(type.table)) throw new Error('insertRawRecord: bad table');
-    add('extra', '::jsonb', json(inJson));
-  }
-
   return commitChange(db, {
     actor: { userId: null, staffId: null, requestId: 'record.raw_insert' },
     action: 'record.raw_insert',
@@ -183,10 +185,14 @@ export async function insertRawRecord(
     authorize: async () => {},
     validate: async () => {},
     apply: async (tx) => {
-      // The table of the tenant's layout (records.md §7.2), named inside this transaction.
+      // The places of the values and the table (records.md §7.2) are those of this transaction.
+      // A long text goes to `data` with the rest, never to `data_long` (`split` false).
+      const placed = rowValues(type, values, false);
+      for (const c of placed.columns) add(c.column, `::${c.cast}`, c.value);
+      add(placed.jsonColumn, '::jsonb', JSON.stringify(placed.json));
       const text = `insert into ${tableOf(type)} (${columns.join(', ')}) values (${marks.join(', ')})`;
       await tx.query(text, params);
-      if (forceIndexed) {
+      if (forceIndexed && !movedPlacement(typeId)) {
         const kept = type.fields.filter((f) => indexColumnOf(f) !== null).map((f) => f.id);
         await tx.query(
           `insert into tenant.record_index_fields (tenant_id, type_id, field_id, ready, ready_at)

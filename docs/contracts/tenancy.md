@@ -216,7 +216,7 @@ Only tests import them. `@erp/db/testing` (`packages/db/src/testing.ts`):
 | `withConn(role, target, fn)` | S008 | Runs `fn(conn)` on one dedicated connection as `erp_<role>`; statements are sent as they are, with no implicit transaction; closes it afterwards. `target`: `'platform'`, `'tenant'` (the default tenant database) or `'tenant:<id>'`. `conn.query(text, params)` returns rows as plain objects (booleans, `int` as number, text and uuid as strings) and rejects with an Error whose `code` is the SQLSTATE. |
 | `tenantDatabases(): { id, target, name }[]` | S008, S010 | The tenant databases of the run: `main`, and `b` under `pnpm test:split`; `name` is what `current_database()` answers there. |
 | `purgeTenant(tenantId)` | S008 | `tenant_fn.purge_tenant` as `erp_admin` in every tenant database. |
-| `createTestTenant(opts?)` | S009 | Inserts `tenants` and an active `tenant_domains` row as the owner; `opts`: `database`, `subdomain`, `planKey`, `status`. Returns `{ tenantId, subdomain, host, databaseId, target }` with `host = <subdomain>.<TENANT_DOMAIN>`, where an unset `TENANT_DOMAIN` is `APP_DOMAIN` (set in `.env.test`) and an unset `APP_DOMAIN` is `erp.test`; lower case, without a port. |
+| `createTestTenant(opts?)` | S009 | Inserts `tenants` and an active `tenant_domains` row as the owner; `opts`: `database`, `subdomain`, `planKey`, `status`, `placement` (`'shared'`: see below). Returns `{ tenantId, subdomain, host, databaseId, target }` with `host = <subdomain>.<TENANT_DOMAIN>`, where an unset `TENANT_DOMAIN` is `APP_DOMAIN` (set in `.env.test`) and an unset `APP_DOMAIN` is `erp.test`; lower case, without a port. |
 | `poolProbe(databaseId, text, role?)` | S010 | Test seam: one statement on a connection from the pool `getTenantDb` uses, outside a transaction, no tenant set. |
 | `poolProbe(databaseId, text, role?, opts?)` | TS9AS01 | With `opts = { copy: 'reporting' }` the statement runs on a connection from the pool of that database's reporting copy (`REPORTING_TENANT_DATABASE_URL`, `REPORTING_TENANT_DATABASE_URL_<ID>`). |
 | `reportingStandInEnv(databaseId = 'main', applicationName = 'erp_reporting', fromDatabaseId = databaseId, fromRole = 'client')` | TS9AS01 | The reporting variable of `databaseId` set to the run's `erp_<fromRole>` URL of database `fromDatabaseId` with `application_name`, built at run time; it connects nothing. A test stubs it with `vi.stubEnv`, uses one application name per file and sees which pool ran a read in `current_setting('application_name')`. |
@@ -227,7 +227,9 @@ Only tests import them. `@erp/db/testing` (`packages/db/src/testing.ts`):
 
 With `RECORDS_TEST_LAYOUT=legacy`, `createTestTenant` writes the tenant's state row `legacy`, else `split`; the test global setup sets `storage.defaults` of the test databases the same way.
 
-The test global setup (`tools/db/global-setup.mjs`) closes the active tenants older than five minutes in the test platform database (`erp_test`, or `erp_test_platform` under `pnpm test:split`), so tests that walk every active tenant stay fast; `purgeTenant` and `createTestTenant` are unchanged.
+With `RECORDS_TEST_PLACEMENT=moved`, `createTestTenant` places the sample json type in the shared test table of the `moved` target. A tenant made with `placement: 'shared'` keeps it in the shared record table, for a test whose subject is that table. Only `pnpm test:moved` sets the variable; the global setup makes the table and drops it at the end.
+
+The test global setup (`tools/db/global-setup.mjs`) closes the active tenants older than five minutes in the test platform database (`erp_test`, `erp_test_platform` under `pnpm test:split`, `erp_moved_platform` under `pnpm test:moved`), so tests that walk every active tenant stay fast; `purgeTenant` and `createTestTenant` are unchanged.
 
 `@erp/server/testing` (`packages/server/src/testing.ts`):
 

@@ -4352,6 +4352,7 @@ Track TS7A, the standby copy in a second region (`tools/standby/`, `docs/RUNBOOK
 | `pnpm test`, `pnpm test:contract <paths>`, `pnpm test:collect <paths>` | fast tests; frozen contract tests including pending ones; collection only |
 | `pnpm test:contract:indexed <paths>` | the same with every sample field marked `indexed` (`SAMPLE_FORCE_INDEXED=1`) |
 | `pnpm test:split` | the database tests with platform, tenant and one tenant in three databases |
+| `pnpm test:moved [paths]` | the record, permission and isolation suites with the sample json type in a generated table |
 | `pnpm test:e2e` | Playwright suite of `e2e/` except `e2e/pwa` and `e2e/perf` (the `e2e/a11y` scans included) on the development servers |
 | `pnpm test:a11y` | only the accessibility scans of `e2e/a11y` |
 | `pnpm test:pwa`, `pnpm test:perf` | the installable-app tests (`e2e/pwa`) and the K6 navigation timing (`e2e/perf`), each on a production build of the client app (`pnpm preview:client`, through `pnpm dev:stack --client preview`) |
@@ -6726,6 +6727,15 @@ permission contract and `packages/server/test/isolation` in the `legacy` layout 
 runs everything in `split`). Tests that need both layouts pin their own tenants with
 `setRecordStorage`, and never change the shared database's default or run the step over every
 tenant: the engine takes its tenants and an in-memory default as parameters.
+
+`pnpm test:moved` (`tools/test/moved.mjs`; `RECORDS_TEST_PLACEMENT=moved` on the target `moved`)
+runs `packages/records`, the frozen permission contract, the permission matrix and
+`packages/server/test/isolation` with the sample json type of every test tenant in one generated
+table, then both contract folders again with every field indexed; with paths, only those. The global
+setup makes the table (`tools/db/moved-sample.ts`) and the teardown drops it. `createTestTenant`
+copies its placement; `placement: 'shared'` leaves a tenant without it. `testRecordTable()`,
+`testFieldText(fieldId)` and `recordTablesOf(db)` give test SQL its table and column. The run leaves
+its proof in `.tmp/test-moved.json`; it is not part of `pnpm verify`.
 
 ### 9. The check `record-tables`
 
