@@ -1,6 +1,7 @@
 import type { JsonObject } from '@erp/config';
+import { closeConnections } from '@erp/db/testing';
 import type { RecordedRequest, TestReply } from '@erp/egress/testing';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   ACCOUNT,
   EMPTY_GROUP,
@@ -21,6 +22,14 @@ import {
   VIP,
 } from './fakes/google-contacts.ts';
 import type { AnswerChange, FakeObject, FakeRow } from './kit.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const TOKENS: ReadonlySet<string> = new Set(['t1']);
 const CONNECTIONS = '/v1/people/me/connections';

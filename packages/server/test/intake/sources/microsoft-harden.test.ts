@@ -6,8 +6,9 @@
 // itself against answers written here, for what no mailbox would say.
 import { readFileSync } from 'node:fs';
 import type { Json, JsonObject } from '@erp/config';
+import { closeConnections } from '@erp/db/testing';
 import type { EgressRequest, EgressResponse } from '@erp/egress';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { egress, setEgressForTests } from '../../../src/adapters/egress.ts';
 import { storeTokens } from '../../../src/connectors/index.ts';
 import { ConnectorInputError } from '../../../src/connectors/registry.ts';
@@ -77,6 +78,14 @@ import {
   startSource,
   textOf,
 } from './kit.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const found = getIntakeSource('microsoft_contacts');
 if (found === undefined) throw new Error('the source microsoft_contacts is not registered');

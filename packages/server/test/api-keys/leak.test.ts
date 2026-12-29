@@ -4,7 +4,7 @@
 // request in its error), the keys are renamed, revoked, listed and counted, the job
 // `api_keys.audit` runs and the staff export the workspace. Every sink is then searched for the
 // whole key and for its secret, in every form of `../connectors/needles.ts`, and for the hash,
-// which only `tenant.api_keys` and the export may hold. Each sink is shown to be live by a value
+// which only `tenant.api_keys` may hold: the export leaves it out (`export-columns.ts`). Each sink is shown to be live by a value
 // that must be in it.
 import { format, inspect } from 'node:util';
 import { gunzipSync } from 'node:zlib';
@@ -13,7 +13,7 @@ import type { ConfigObject } from '@erp/config';
 import { commitVersion, getPublished } from '@erp/config/server';
 import { AUDIT_TABLES, commitChange, OUTBOX_TABLES, TenantBusyError } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { implement } from '@orpc/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -54,6 +54,15 @@ import {
 import { APP_HOST, closeTenant } from '../request-path/support.ts';
 import { workspaceHostname } from '../workspace/support.ts';
 import { tenantSql, v1Request } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 // The real one; a case makes one read of it fail.
 vi.mock('../../src/api-keys/store.ts', async (importOriginal) => {
@@ -778,7 +787,7 @@ describe('T09A case 9: the planted key is in the answer of `create` and nowhere 
       }
       expect(streamWrites.filter((text) => text.includes(CANARY))).toHaveLength(2);
 
-      // The hash is in the key's own row, once, and in the export of that row, once; the key and
+      // The hash is in the key's own row, once, and not in the export of that row; the key and
       // its secret are in neither.
       expect(leaksIn(tables(['api_keys']), keys), 'tenant.api_keys').toEqual([]);
       expect(leaksIn([{ where: 'export', text: archive }], keys), 'the archive').toEqual([]);
@@ -789,8 +798,9 @@ describe('T09A case 9: the planted key is in the answer of `create` and nowhere 
         const hash = sha256Hex(secretOf(key));
         const isOfA = key.includes(hex(a.tenantId));
         expect([rowsOfA, rowsOfB, archive].map((text) => count(text, hash))).toEqual(
-          isOfA ? [1, 0, 1] : [0, 1, 0],
+          isOfA ? [1, 0, 0] : [0, 1, 0],
         );
+        expect(archive.includes(id), 'the row itself is in the export of A').toBe(isOfA);
         expect(isOfA ? rowsOfA : rowsOfB).toContain(id);
       }
 

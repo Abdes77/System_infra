@@ -1,0 +1,12 @@
+{
+  "id": "intake.extract.perm-setting",
+  "task": "intake.extract",
+  "kind": "permission",
+  "document": "text-22",
+  "standIn": "expected",
+  "setting": "none",
+  "expect": {
+    "ended": "setting_none",
+    "turns": 0
+  }
+}

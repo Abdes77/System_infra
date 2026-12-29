@@ -30,6 +30,7 @@ import { type Egress, EgressError, type EgressResponse } from '@erp/egress';
 import { compactDecrypt, importJWK } from 'jose';
 import { egress } from '../../adapters/egress.ts';
 import {
+  clientSecretValues,
   DEFAULT_LIFETIME_SECONDS,
   MAX_TOKEN_BYTES,
   oauthClient,
@@ -516,7 +517,9 @@ async function renew(work: Work, credential: string): Promise<Outcome> {
     return willPass(work, error instanceof EgressError ? error.code : 'gate_error');
   }
   if (res.status === 429 || res.status >= 500) return willPass(work, `http_${res.status}`);
-  const answer = readTokenAnswer(res, new Date(ctx.now()), def.oauth?.scopes ?? []);
+  const answer = readTokenAnswer(res, new Date(ctx.now()), def.oauth?.scopes ?? [], undefined, {
+    sent: [credential, ...clientSecretValues(def)],
+  });
   if (!answer.ok) {
     // Anything but a dead credential (our own app's secret, an answer nobody can read) is not
     // healed by a new sign-in: the credential stays as it is.

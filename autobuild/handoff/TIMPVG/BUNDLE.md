@@ -51,4 +51,4 @@ The full verify, the browser suite, the touched tests and K1 were NOT run again 
 ## Owed
 
 - TIMPVM's S13 repair had its independent second look (25 December, 05:49 UTC, told by the chain session: the repair is right). One missing test and three low cases are listed in the text of pull request 238 and are built at its turn.
-- The two rules until TIMPVH differ: the Google keys are granted to no workspace at all, the Outlook key to no customer (a test workspace with made-up contacts is allowed).
+- The two rules until TIMPVH differed (it is in main; what is left is 12.TIMPVG-8 and 12.TIMPVM-6 of `docs/HUMAN_TODO.md`): the Google keys are granted to no workspace at all, the Outlook key to no customer (a test workspace with made-up contacts is allowed).

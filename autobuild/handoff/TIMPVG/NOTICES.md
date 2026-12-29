@@ -65,7 +65,7 @@ A notice is `{ code, object?, column?, count }`, never a cell's text. Its senten
 - **N3.** Of a sheet: merged cells come as one filled cell and empty ones; the link behind a text, notes and images are not read. No notice.
 - **N4.** Two page tokens of Google that take turns are followed until `too_many_rows` (about 250,000 calls, two days). Bound the calls or the time
   of one read in the job.
-- **N7.** Not cleaned: a secret of digits only that comes back as a JSON number, and a secret split over two texts.
+- **N7.** Not cleaned: a secret split over two texts. A secret of digits only that comes back as a JSON number is null.
 - **N8.** Money is decimal text beside a currency column (`1234.5`, `EUR`): turning it into minor units is the importer's work. A date and time in an
   unknown zone has no `Z` at its end (`time_zone_unknown`): do not read it as UTC.
 - **After `too_large` in the middle of contacts** the read stops with `cursor_expired`. Start the object again with the `size` of the stopped read

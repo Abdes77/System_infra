@@ -2,8 +2,9 @@
 // the kit (KIMP20 to KIMP22), then its own rules against sheets this file changes between two pages.
 import { readFileSync } from 'node:fs';
 import type { Json, JsonObject } from '@erp/config';
+import { closeConnections } from '@erp/db/testing';
 import type { RecordedRequest, TestReply } from '@erp/egress/testing';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   getIntakeSource,
   type ReadState,
@@ -21,6 +22,14 @@ import {
   sourceCases,
   startSource,
 } from './kit.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const found = getIntakeSource('google_sheets');
 if (found === undefined) throw new Error('the source google_sheets is not registered');

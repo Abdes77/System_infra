@@ -3,11 +3,13 @@
 // link is cut to its token, the sign-in with its refresh, that no secret comes out of it and that
 // it does nothing but read. Nothing here calls Microsoft. The source is tested on its own.
 import { FEATURES, type Json, type JsonObject } from '@erp/config';
+import { closeConnections } from '@erp/db/testing';
 import type { EgressRequest, EgressResponse } from '@erp/egress';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { egress, setEgressForTests } from '../../../src/adapters/egress.ts';
 import {
   authorizeUrl,
+  type ConnectorCallSource,
   callConnector,
   challengeOf,
   newState,
@@ -54,6 +56,14 @@ import {
   startSource,
   textOf,
 } from './kit.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const API = 'https://graph.microsoft.com/v1.0';
 const AUTHORIZE = 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize';
@@ -120,7 +130,8 @@ const call = (operation: string, input: JsonObject = {}, features = s.features) 
     connectionId: s.connectionId,
     operation,
     input,
-    source: 'import',
+    // The test of a connection is open to `test` alone, every other operation to the import.
+    source: operation.startsWith('import_') ? 'import' : 'test',
     features,
   });
 
@@ -249,6 +260,41 @@ describe('registered', () => {
   it('asks for the 37 members of a person by one constant text', () => {
     expect(PEOPLE_SELECT).toBe(PEOPLE_SELECT_SENT);
     expect(new Set(PEOPLE_SELECT.split(',')).size).toBe(37);
+  });
+
+  // The gap that TIMPVH closed: no step of a workflow reads the address book of a colleague, nor
+  // the name and the addresses of the account.
+  it('no caller but the import reads, and none but the test asks for the account', async () => {
+    const from = (operation: string, input: JsonObject, source: ConnectorCallSource) =>
+      callConnector(s.db, s.actor, {
+        connectionId: s.connectionId,
+        operation,
+        input,
+        source,
+        features: s.features,
+      });
+    const all = [
+      'test',
+      'workflow',
+      'schedule',
+      'datasource',
+      'import',
+      'script',
+      'inbox',
+    ] as const;
+    for (const [operation, input] of ALL) {
+      const listed = operation === 'current_user' ? 'test' : 'import';
+      const { sources } = microsoftContacts.operations.find((o) => o.key === operation) ?? {};
+      expect(sources, operation).toEqual([listed]);
+      const before = s.requests.length;
+      for (const source of all.filter((one) => one !== listed)) {
+        const got = await from(operation, input, source);
+        expect(got, `${operation} ${source}`).toMatchObject({ ok: false, code: 'invalid_input' });
+      }
+      expect(s.requests).toHaveLength(before);
+      expect(await from(operation, input, listed), operation).toMatchObject({ ok: true });
+      expect(s.requests).toHaveLength(before + 1);
+    }
   });
 
   it('its feature is off: known, granted to nobody, and without it nothing is called', async () => {

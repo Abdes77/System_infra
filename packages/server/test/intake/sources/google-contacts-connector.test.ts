@@ -3,7 +3,8 @@
 // input it refuses, the runner's code of every refusal, that no token comes out of it and that it
 // does nothing but read. The source that uses it is tested on its own.
 import { FEATURES, type Json, type JsonObject } from '@erp/config';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authorizeUrl, callConnector, newState } from '../../../src/connectors/index.ts';
 import { ConnectorInputError, getConnector } from '../../../src/connectors/registry.ts';
 import { GOOGLE_CONTACTS_HOST, googleContacts } from '../../../src/connectors/types/google.ts';
@@ -28,6 +29,14 @@ import {
   startSource,
   textOf,
 } from './kit.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const API = 'https://people.googleapis.com/v1';
 const IMPORTS = ['import_page', 'import_groups', 'import_account', 'import_count'];
@@ -75,7 +84,8 @@ const call = (operation: string, input: JsonObject = {}, features = s.features) 
     connectionId: s.connectionId,
     operation,
     input,
-    source: 'import',
+    // The test of a connection is open to `test` alone, every other operation to the import.
+    source: operation.startsWith('import_') ? 'import' : 'test',
     features,
   });
 

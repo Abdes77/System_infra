@@ -8,7 +8,7 @@
 import type { Json, JsonObject } from '@erp/config';
 import { type Actor, commitChange, getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import {
   createTestEgress,
   type RecordedRequest,
@@ -33,6 +33,24 @@ import {
 } from '../../src/connectors/index.ts';
 import { type SeededTenant, seedTenant } from '../../src/testing.ts';
 
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
+
 /**
  * What the tests of `one search for a call` and `the time of a cleaning` watch and turn off: the
  * searches `callConnector` builds, and its writes.
@@ -41,11 +59,18 @@ const watched = vi.hoisted(() => ({ searches: 0, writes: true }));
 
 vi.mock('@erp/egress', async (original) => {
   const actual = await original<typeof import('@erp/egress')>();
-  const replacer: typeof actual.replacer = (...args) => {
-    watched.searches++;
-    return actual.replacer(...args);
+  // Whichever way the package offers to build one, it counts.
+  const counted = <A extends unknown[], R>(build: (...args: A) => R) => {
+    return (...args: A): R => {
+      watched.searches++;
+      return build(...args);
+    };
   };
-  return { ...actual, replacer };
+  return {
+    ...actual,
+    secretRedactor: counted(actual.secretRedactor),
+    redactSecrets: counted(actual.redactSecrets),
+  };
 });
 
 vi.mock('@erp/db', async (original) => {
@@ -322,6 +347,8 @@ let actor: Actor;
 /** What the server answers on paths that name no status. */
 let probeLocks = false;
 let lockResult: string | null = null;
+/** The `Retry-After` of the paths that name a status. */
+let retryAfter: string | null = null;
 
 /**
  * Takes an ACCESS EXCLUSIVE lock on the call and connection tables from another session. Any
@@ -423,7 +450,10 @@ async function reply(path: string, req?: RecordedRequest): Promise<TestReply> {
   if (path.startsWith('/v1/bytes/')) return bytesReply(path, req?.headers.authorization ?? '');
   if (path === '/v1/echo-basic') return echoBasic(req?.headers.authorization ?? '');
   const status = /^\/v1\/status\/(\d{3})$/.exec(path)?.[1];
-  if (status) return { status: Number(status), body: '{"error":"no"}' };
+  if (status) {
+    const headers = retryAfter === null ? {} : { 'retry-after': retryAfter };
+    return { status: Number(status), headers, body: '{"error":"no"}' };
+  }
   if (probeLocks) lockResult = await lockProbe('3s');
   return {
     status: 200,
@@ -472,6 +502,7 @@ beforeEach(() => {
   probeLocks = false;
   lockResult = null;
   said = { status: 500 };
+  retryAfter = null;
 });
 
 interface NewConnection {
@@ -751,6 +782,67 @@ describe('callConnector: calls through the gate', () => {
       [503, 'http_503', '/v1/status/503'],
       [404, 'http_404', '/v1/status/404'],
     ]);
+  });
+
+  it.each([
+    [429, '120', 120],
+    [503, ' 7 ', 7],
+    [429, '0.2', 1],
+    [429, '9999999', 86_400],
+    [429, 'soon', undefined],
+    [429, '-5', undefined],
+    [429, '0', undefined],
+    [429, '1e3', undefined],
+    [429, '2030', 2030],
+    // A text the language would read as a date is none.
+    [429, 'Try 2030', undefined],
+    [429, 'May 2027', undefined],
+    [429, 'Mon, 1 Jan 2035', undefined],
+    [429, 'Mon, 01 Jan 2035 00:00:00 +0200', undefined],
+    [404, '120', undefined],
+  ])('gives the wait of a %i with Retry-After %j as seconds', async (status, value, seconds) => {
+    retryAfter = value;
+    const id = await httpConnection(API);
+    const result = await call(id, { input: { method: 'GET', path: `/status/${status}` } });
+    expect(result).toMatchObject({ ok: false, code: `http_${status}` });
+    expect((result as { retryAfterSeconds?: number }).retryAfterSeconds).toBe(seconds);
+  });
+
+  it('reads a Retry-After that is a date as the time to it, a past one as none', async () => {
+    const id = await httpConnection(API);
+    const after = async (ms: number) => {
+      retryAfter = new Date(Date.now() + ms).toUTCString();
+      return call(id, { input: { method: 'GET', path: '/status/429' } });
+    };
+    const ahead = (await after(600_000)) as { retryAfterSeconds?: number };
+    expect(ahead.retryAfterSeconds).toBeGreaterThan(480);
+    expect(ahead.retryAfterSeconds).toBeLessThanOrEqual(600);
+    expect(await after(-600_000)).not.toHaveProperty('retryAfterSeconds');
+  });
+
+  it('reads the two older forms of a date too, in UTC whatever the zone of the server', async () => {
+    const id = await httpConnection(API);
+    // Friday, 25 Dec 2026 12:34:56 GMT, as `toUTCString` writes its parts.
+    const [, day, month, year, time] = new Date(Date.now() + 600_000).toUTCString().split(' ');
+    const { TZ } = process.env;
+    for (const zone of ['UTC', 'Asia/Tokyo']) {
+      process.env.TZ = zone;
+      try {
+        for (const value of [
+          `Fri ${month} ${day} ${time} ${year}`,
+          `Friday, ${day}-${month}-${year?.slice(2)} ${time} GMT`,
+        ]) {
+          retryAfter = value;
+          const result = await call(id, { input: { method: 'GET', path: '/status/429' } });
+          const { retryAfterSeconds } = result as { retryAfterSeconds?: number };
+          expect(retryAfterSeconds, `${value} in ${zone}`).toBeGreaterThan(480);
+          expect(retryAfterSeconds, `${value} in ${zone}`).toBeLessThanOrEqual(600);
+        }
+      } finally {
+        if (TZ === undefined) delete process.env.TZ;
+        else process.env.TZ = TZ;
+      }
+    }
   });
 
   it('marks a timeout transient (the operation policy is merged)', async () => {
@@ -1050,15 +1142,41 @@ describe('output cleaned at once', () => {
     expect(res.ok && res.output).toEqual({});
   });
 
-  it('numbers stay, also one of the digits of the secret beside its text', async () => {
+  // Numbers stayed here before the join with main, whose promise is the stronger one: a secret of
+  // digits that the operation made a number is none in the output (clean-output.test.ts).
+  it('a number that holds a secret of digits is null, any other stays', async () => {
     const { res } = await read(
-      { size: 1050, more: [1050, 210503, true, null], text: '1050' },
+      { size: 1050, more: [1050, 210503, 1051, -7.5, true, null], text: '1050' },
       '1050',
     );
     expect(res.ok && res.output).toEqual({
-      size: 1050,
-      more: [1050, 210503, true, null],
+      size: null,
+      more: [null, null, 1051, -7.5, true, null],
       text: '[secret]',
+    });
+  });
+
+  it('names that become equal lose nothing', async () => {
+    const other = `other-${tag()}`;
+    outputRead = {
+      [`a ${TOKEN}`]: 1,
+      [`a ${other}`]: 2,
+      'a [secret] (2)': 3,
+      'a [secret]': { [TOKEN]: 4, '[secret]': 5, [other]: 6 },
+      __proto__x: 7,
+    };
+    const id = await addConnection({
+      connector: 'calltest_output',
+      host: API,
+      secrets: { token: TOKEN },
+    });
+    const res = await call(id, { operation: 'get', input: {}, clean: [other] });
+    expect(res.ok && res.output).toEqual({
+      'a [secret]': 1,
+      'a [secret] (3)': 2,
+      'a [secret] (2)': 3,
+      'a [secret] (4)': { '[secret]': 4, '[secret] (2)': 5, '[secret] (3)': 6 },
+      __proto__x: 7,
     });
   });
 

@@ -1,7 +1,8 @@
 // The rebuild of grown test databases: what it does and refuses (a stand-in for psql, no database),
 // then the same on databases of this file's own, and the lock that keeps it away from a run.
 import { randomBytes } from 'node:crypto';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '../../packages/db/src/testing.ts';
 import { psql } from './lib.mjs';
 import {
   otherVitests,
@@ -10,6 +11,17 @@ import {
   rebuildGrown,
   useTestDatabases,
 } from './rebuild-grown.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const MB = 1024 * 1024;
 

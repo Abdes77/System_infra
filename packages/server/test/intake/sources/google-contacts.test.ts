@@ -1,8 +1,9 @@
 // The source `google_contacts` against the made-up Google Contacts of fakes/google-contacts.ts: every
 // case of the kit (KIMP20 to KIMP22), then its own rules, also against answers this file writes.
 import type { Json, JsonObject } from '@erp/config';
+import { closeConnections } from '@erp/db/testing';
 import type { RecordedRequest } from '@erp/egress/testing';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   getIntakeSource,
   type ReadQuery,
@@ -18,6 +19,14 @@ import {
   MY_CONTACTS,
 } from './fakes/google-contacts.ts';
 import { faults, prepareKit, type StartedSource, sourceCases, startSource } from './kit.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const found = getIntakeSource('google_contacts');
 if (found === undefined) throw new Error('the source google_contacts is not registered');

@@ -3,8 +3,8 @@
 // reached, with hard limits. A slow, huge or redirecting answer can never hang a request, exhaust
 // memory or lead the platform (and an API key in the headers) to another host.
 //
-// Only `adapters/vies.ts` and `adapters/einvoice.ts` may import this file; a new importer needs its
-// own line in `tools/checks/egress-allow.json` and in the guard test.
+// Only `adapters/vies.ts`, `adapters/einvoice.ts` and `adapters/speech.ts` may import this file; a
+// new importer needs its own line in `tools/checks/egress-allow.json` and in the guard test.
 //
 // This file never calls the global fetch: it calls the `fetchFn` its caller hands it. The global
 // call stays in each adapter file, which is on the egress allow list; this helper is not, so it
@@ -24,6 +24,12 @@ export interface VendorAnswer {
   status: number;
   headers: Headers;
   text: string;
+}
+
+export interface VendorBytesAnswer {
+  status: number;
+  headers: Headers;
+  bytes: Uint8Array;
 }
 
 export type VendorHttpFailure = 'timeout' | 'network' | 'redirect' | 'too_large';
@@ -53,7 +59,7 @@ export class VendorHttpError extends Error {
   }
 }
 
-/** Thrown inside `vendorRequest` to end it with a known kind; turned into a VendorHttpError. */
+/** Thrown inside `vendorRequestBytes` to end it with a known kind; turned into a VendorHttpError. */
 class Stop {
   constructor(readonly kind: VendorHttpFailure) {}
 }
@@ -70,6 +76,17 @@ export async function vendorRequest(
   init: RequestInit,
   limits: VendorLimits,
 ): Promise<VendorAnswer> {
+  const { status, headers, bytes } = await vendorRequestBytes(fetchFn, url, init, limits);
+  return { status, headers, text: new TextDecoder('utf-8').decode(bytes) };
+}
+
+/** `vendorRequest` with the body as bytes (a sound, TAS3S01): the same bounds and refusals. */
+export async function vendorRequestBytes(
+  fetchFn: typeof fetch,
+  url: URL,
+  init: RequestInit,
+  limits: VendorLimits,
+): Promise<VendorBytesAnswer> {
   const timer = AbortSignal.timeout(limits.timeoutMs);
   const signal = init.signal ? AbortSignal.any([init.signal, timer]) : timer;
 
@@ -94,8 +111,8 @@ export async function vendorRequest(
     if ((res.status >= 300 && res.status < 400) || res.type === 'opaqueredirect') {
       throw new Stop('redirect');
     }
-    const text = await readLimited(res, limits.maxBytes, bounded);
-    return { status: res.status, headers: res.headers, text };
+    const bytes = await readLimited(res, limits.maxBytes, bounded);
+    return { status: res.status, headers: res.headers, bytes };
   } catch (error) {
     // The underlying error is dropped here on purpose: nothing of it travels on.
     if (res?.body && !res.bodyUsed) res.body.cancel().catch(() => undefined);
@@ -111,10 +128,10 @@ async function readLimited(
   res: Response,
   maxBytes: number,
   bounded: <T>(work: Promise<T>) => Promise<T>,
-): Promise<string> {
+): Promise<Uint8Array> {
   const declared = Number(res.headers.get('content-length') ?? Number.NaN);
   if (Number.isFinite(declared) && declared > maxBytes) throw new Stop('too_large');
-  if (!res.body) return '';
+  if (!res.body) return new Uint8Array(0);
   const reader = res.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
@@ -136,5 +153,5 @@ async function readLimited(
     bytes.set(chunk, at);
     at += chunk.byteLength;
   }
-  return new TextDecoder('utf-8').decode(bytes);
+  return bytes;
 }

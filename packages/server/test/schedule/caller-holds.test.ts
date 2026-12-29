@@ -6,8 +6,9 @@
 import { createHash } from 'node:crypto';
 import { type Actor, AUDIT_LOG_SOURCE, OUTBOX_SOURCE, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import type { RecordRow, RecordStore } from '@erp/records';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   type BookSlotInput,
   bookSlot,
@@ -30,6 +31,13 @@ import {
   setRules,
   testRules,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 // Monday 3 March 2031, 07:00 in New York.
 const NOW = new Date('2031-03-03T12:00:00Z');

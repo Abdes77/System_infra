@@ -2,8 +2,9 @@
 // hand-made people and groups, `change`, the expiry of tokens, what `microsoftWorld` can do on
 // purpose, and the kit's `edit` and `asked`. No server: the world is asked directly.
 import type { Json, JsonObject } from '@erp/config';
+import { closeConnections } from '@erp/db/testing';
 import type { RecordedRequest, TestReply } from '@erp/egress/testing';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   ALDRE_ID,
   ALDRE_NAME,
@@ -32,6 +33,14 @@ import {
   ROOT_ID,
 } from './fakes/microsoft.ts';
 import type { AnswerChange } from './kit.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const IMMUTABLE = 'IdType="ImmutableId"';
 const SELECT = `$select=${PEOPLE_SELECT_SENT}`;

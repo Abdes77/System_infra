@@ -2,7 +2,7 @@
 // occurrence of every key, overlaps covered or kept exact, in time that does not multiply the
 // length of the text by the length of the keys.
 import { describe, expect, it } from 'vitest';
-import { replacer } from '../src/index.ts';
+import { replacer } from '../src/replace.ts';
 
 const mark = () => '#';
 const named = (key: string) => `<${key}>`;

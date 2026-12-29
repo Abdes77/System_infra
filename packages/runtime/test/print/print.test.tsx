@@ -10,7 +10,7 @@ import {
   registerStandardBlocks,
 } from '@erp/blocks';
 import type { BlockNode, ResolvedPage } from '@erp/config';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   AT,
   TITLE as CAL_TITLE,
@@ -36,6 +36,11 @@ import { pdfText } from '../../../blocks/test/print/pdfText.ts';
 import { renderPdf } from '../../src/print/pdf.tsx';
 import { loadPrintContext, type PrintEnv } from '../../src/print/printPage.ts';
 import { printNeeds, printTree } from '../../src/print/tree.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.restoreAllMocks();
+});
 
 const registry = createRegistry();
 registerStandardBlocks(registry);

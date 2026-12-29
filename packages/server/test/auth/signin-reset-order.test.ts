@@ -5,10 +5,11 @@
 // functions, so every statement is seen; signin-reset-timing.test.ts runs on the real ones.
 import { createServer, request as httpRequest, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { closeConnections } from '@erp/db/testing';
 import { getRequestListener, serve } from '@hono/node-server';
 import { createElement } from 'react';
 import { render, toPlainText } from 'react-email';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../src/app.ts';
 import { afterAnswerDone } from '../../src/auth/after-answer.ts';
 import { authRouter, createAuth } from '../../src/auth/index.ts';
@@ -21,6 +22,15 @@ import {
 } from '../../src/emails/index.ts';
 import { PasswordCodeEmail, passwordCodeSubject } from '../../src/emails/password-code.tsx';
 import { post } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Row = Record<string, unknown>;
 

@@ -14,6 +14,12 @@ import {
 } from '../../src/auth/instance.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+  vi.resetModules();
+});
+
 // Undone after the last case, so the file can share its worker with other files
 // (UNDOABLE_REASONS of vitest.config.ts).
 afterAll(() => {
@@ -76,7 +82,7 @@ const ROUTES = [
 ] as const;
 
 describe('the staff API in test hosting', () => {
-  const app = createAdminApp({ fleetTick: false, rolloutTick: false });
+  const app = createAdminApp({ fleetTick: false, rolloutTick: false, capacityTick: false });
   const get = (host: string, path: string, method = 'GET') =>
     app.fetch(
       new Request(`https://${host}${path}`, {
@@ -111,7 +117,7 @@ describe('the staff API in test hosting', () => {
     honour({ APP_ENV: 'Production ' });
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
-      createAdminApp({ fleetTick: false, rolloutTick: false });
+      createAdminApp({ fleetTick: false, rolloutTick: false, capacityTick: false });
       expect(log.mock.calls.map((c) => c.join(' '))).toEqual([
         'admin api: refusing to serve: DEPLOY_MODE=test is refused with APP_ENV=production',
       ]);

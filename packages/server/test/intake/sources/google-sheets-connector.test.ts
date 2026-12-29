@@ -3,7 +3,8 @@
 // input it refuses, the runner's code of every refusal, that no token comes out of it and that it
 // does nothing but read. The source that uses it is tested on its own.
 import { FEATURES, type Json, type JsonObject } from '@erp/config';
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { authorizeUrl, callConnector, newState } from '../../../src/connectors/index.ts';
 import { ConnectorInputError, getConnector } from '../../../src/connectors/registry.ts';
 import {
@@ -34,6 +35,14 @@ import {
   startSource,
   textOf,
 } from './kit.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const API = 'https://sheets.googleapis.com/v4/spreadsheets';
 const IMPORTS = ['import_spreadsheet', 'import_heads', 'import_page'];
@@ -72,7 +81,8 @@ const call = (operation: string, input: JsonObject = {}, features = s.features) 
     connectionId: s.connectionId,
     operation,
     input,
-    source: 'import',
+    // The test of a connection is open to `test` alone, every other operation to the import.
+    source: operation.startsWith('import_') ? 'import' : 'test',
     features,
   });
 
@@ -144,9 +154,9 @@ describe('registered', () => {
     expect(googleSheets.operations.map((o) => o.key)).toEqual([...IMPORTS, 'check_access']);
     for (const operation of googleSheets.operations) {
       expect(operation.output).toEqual([]);
-      for (const unset of ['rows', 'raw', 'readError', 'sources']) {
-        expect(operation).not.toHaveProperty(unset);
-      }
+      for (const unset of ['rows', 'raw', 'readError']) expect(operation).not.toHaveProperty(unset);
+      // Until TIMPVH none named its callers; now the import reads, and the test of a connection asks.
+      expect(operation.sources).toEqual([operation.key === 'check_access' ? 'test' : 'import']);
     }
     expect(googleSheets.test).toMatchObject({ operation: 'check_access', input: {} });
     const statuses = [199, 200, 204, 301, 400, 401, 403, 404, 429, 500];

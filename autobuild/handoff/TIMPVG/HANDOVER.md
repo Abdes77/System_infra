@@ -18,12 +18,12 @@ Branch `claude/final-build-timpvg`. Chain session: `session_01Mqro95Ett8VU4D2ZEM
 
 ## Deploy line
 
-Nothing to migrate, no new variable of the server, no start-up check. Two feature keys that start off: `intake.google_sheets` and `intake.google_contacts` are granted to no workspace before TIMPVH is in main. The two `INTAKE_GOOGLE_*` variables of `.env.example` are for the live test only.
+Nothing to migrate, no new variable of the server, no start-up check. Two feature keys that start off, `intake.google_sheets` and `intake.google_contacts`; they stay off until 12.TIMPVG-8 (TIMPVH, which they waited for, is in main). The two `INTAKE_GOOGLE_*` variables of `.env.example` are for the live test only.
 
 ## For other tracks
 
 - TIMPVW (screens and the job): `autobuild/handoff/TIMPVG/NOTICES.md` holds every notice code, its text key and what to do; `connectors:google_sheets.importNote` belongs beside the import. A read stopped by `too_large` in the middle is started again with the stopped read's `size`.
-- TIMPVH: the refusal of `import_*` from a workflow step (the tests marked "GAP until TIMPVH" turn round), `sources: ['import']` on every `import_*`, a pace over all workspaces (one Google project, one quota).
+- Done with TIMPVH (`JOIN2.md`): `sources` on every operation, and a workflow step is refused. Still open: a pace over all workspaces (one Google project, one quota).
 - The owner of `connectors/types/google-calendar.ts`: its `revokeUrl` and the same Google app may end a person's Sheets and Contacts connections when a calendar connection is removed (from memory).
 - Chain F: the retry after a token was refreshed during a call is theirs (order 670); this track built none.
 - Open findings TIMPVG-F1 and F3 to F7: `autobuild/FINDINGS.md`. HUMAN_TODO: `12.TIMPVG-1` to `-8`.

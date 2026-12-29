@@ -9,7 +9,7 @@ import type { DraftOp } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
 import { getTenantDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import { closeConnections, createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createAdminApp, rolloutCronBudgetMs } from '../../src/app.ts';
 import {
@@ -38,6 +38,13 @@ import {
   withFleetTicks,
 } from '../../src/fleet/tick.ts';
 import { ADMIN_TEST_HOST } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 // The cron route's tests run without the dispatch URL: `dispatchConfigured()` answers false, so
 // no drain touches the shared queue.
@@ -324,7 +331,9 @@ describe('the admin cron route', () => {
       return ROLLOUTS;
     });
     const started = Date.now();
-    const res = await call(createAdminApp({ fleetTick, rolloutTick, lifecycleTick: false }));
+    const res = await call(
+      createAdminApp({ fleetTick, rolloutTick, lifecycleTick: false, capacityTick: false }),
+    );
     const spent = Date.now() - started;
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
@@ -343,7 +352,12 @@ describe('the admin cron route', () => {
     vi.stubEnv('CRON_SECRET', SECRET);
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const off = await call(
-      createAdminApp({ fleetTick: false, rolloutTick: false, lifecycleTick: false }),
+      createAdminApp({
+        fleetTick: false,
+        rolloutTick: false,
+        lifecycleTick: false,
+        capacityTick: false,
+      }),
     );
     expect(await off.json()).toEqual({
       drain: { ran: false, jobs: 0, failed: 0 },
@@ -352,6 +366,7 @@ describe('the admin cron route', () => {
     });
     const failing = await call(
       createAdminApp({
+        capacityTick: false,
         reportError: () => {},
         lifecycleTick: false,
         fleetTick: async () => FLEET,

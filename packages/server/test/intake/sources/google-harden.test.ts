@@ -8,9 +8,10 @@
 // `startSource` of the kit sends everything through `callConnector` and the gate, where that matters.
 import { readFileSync } from 'node:fs';
 import type { Json, JsonObject } from '@erp/config';
+import { closeConnections } from '@erp/db/testing';
 import type { EgressRequest, EgressResponse } from '@erp/egress';
 import { isValidTimeZone } from '@erp/scheduling';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConnectorInputError, connectorText } from '../../../src/connectors/index.ts';
 import type { ConnectorDef } from '../../../src/connectors/registry.ts';
 import {
@@ -64,6 +65,14 @@ import {
   type StartedSource,
   startSource,
 } from './kit.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The connections of `quick`: their token is never sent, so it is not looked after either. */
 const unsigned = vi.hoisted(() => new Set<string>());

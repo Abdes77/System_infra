@@ -1,0 +1,67 @@
+{
+  "createAd": [
+    {
+      "path": "callToAction",
+      "groups": [["learn_more", "contact_us", "book_now", "call_now"]],
+      "reason": "LinkedIn has no button of its own for contact, booking and calls; the wire shows LEARN_MORE."
+    }
+  ],
+  "createAdGroup": [
+    {
+      "path": "goal",
+      "groups": [["visits", "calls", "sales"]],
+      "reason": "LinkedIn has one objective for all three, WEBSITE_VISIT."
+    },
+    {
+      "path": "bid",
+      "groups": [
+        [
+          { "strategy": "max_clicks", "targetMinor": null, "maxClickMinor": null },
+          { "strategy": "max_conversions", "targetMinor": null, "maxClickMinor": null }
+        ]
+      ],
+      "reason": "Without a limit both are LinkedIn's automatic bid, and what it aims at follows from the goal: MAX_LEAD for leads, MAX_CLICK for the others."
+    },
+    {
+      "path": "categories",
+      "groups": [[[], ["housing"], ["employment"], ["credit"]]],
+      "reason": "LinkedIn has a field for political advertising only. For the others the wire refuses limits by age and gender."
+    },
+    {
+      "path": "targeting.languages",
+      "groups": [[["en"], []]],
+      "reason": "LinkedIn wants a language; without one the wire says English."
+    },
+    {
+      "path": "targeting.languages[]",
+      "groups": [
+        ["ar", "ar-AE"],
+        ["cs", "cs-CZ"],
+        ["da", "da-DK"],
+        ["de", "de-DE"],
+        ["en", "en-US"],
+        ["es", "es-ES"],
+        ["fi", "fi-FI"],
+        ["fil", "fil-PH", "tl", "tl-PH"],
+        ["fr", "fr-FR"],
+        ["id", "id-ID"],
+        ["it", "it-IT"],
+        ["ja", "ja-JP"],
+        ["ko", "ko-KR"],
+        ["ms", "ms-MY"],
+        ["nl", "nl-NL"],
+        ["no", "no-NO", "nb", "nb-NO", "nn", "nn-NO"],
+        ["pl", "pl-PL"],
+        ["pt", "pt-BR"],
+        ["ro", "ro-RO"],
+        ["ru", "ru-RU"],
+        ["sv", "sv-SE"],
+        ["th", "th-TH"],
+        ["tr", "tr-TR"],
+        ["zh", "zh-CN", "zh-Hans", "zh-Hans-CN"],
+        ["zh-Hant", "zh-Hant-TW", "zh-TW"]
+      ],
+      "reason": "LinkedIn's interface has each of these languages once, for one country."
+    }
+  ]
+}

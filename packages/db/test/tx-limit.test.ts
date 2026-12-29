@@ -12,7 +12,28 @@ import {
   setTransactionLimitMs,
   TransactionTimeoutError,
 } from '../src/index.ts';
-import { createTestTenant, newTenantId, poolProbe, purgeTenant, withConn } from '../src/testing.ts';
+import {
+  closeConnections,
+  createTestTenant,
+  newTenantId,
+  poolProbe,
+  purgeTenant,
+  restoreProcessEnv,
+  withConn,
+} from '../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const LIMIT_MS = 300;
 const SETTINGS = `select pg_backend_pid() as pid, current_setting('app.tenant_id', true) as tenant,

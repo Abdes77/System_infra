@@ -62,8 +62,9 @@ Owed: a second look, on the stronger model if there is one, at the repair the re
 ## Deploy:
 
 Nothing to migrate. Two optional variables, `OAUTH_MICROSOFT_CLIENT_ID` and `OAUTH_MICROSOFT_CLIENT_SECRET`, for the client app and
-the job worker. `intake.microsoft_contacts` is off and is granted to no customer before TIMPVH
-and before TIMPVM-F3 (`autobuild/FINDINGS.md`, for TOAU: an expired client secret marks every connection for good) is repaired.
+the job worker. `intake.microsoft_contacts` is off and is granted to no customer before
+TIMPVM-F3 (`autobuild/FINDINGS.md`, for TOAU) is closed; main's repairs 26 took the fault out of the code, the row is still open.
+TIMPVH, the other condition, is in main: no workflow step can call an operation of the connector.
 
 ## HUMAN_TODO
 

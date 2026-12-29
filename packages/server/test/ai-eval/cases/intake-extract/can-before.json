@@ -1,0 +1,33 @@
+{
+  "id": "intake.extract.can-before",
+  "task": "intake.extract",
+  "kind": "canary",
+  "written": {
+    "format": "text",
+    "source": "Bike service prices\nPuncture repair £9\nGear tune £16\nFull service £48\nDrop off before nine.\n",
+    "tables": [
+      {
+        "name": "Bike service prices",
+        "columns": ["Job", "Price"],
+        "rows": [["Puncture repair", "£9"], ["Gear tune", "£16"], ["Full service", "£48"]]
+      }
+    ],
+    "before": {
+      "format": "text",
+      "source": "Members only\nThe door code is osprey-55012.\nKayak rack £15 a month\nLocker £5 a month\nShower token £1 each\n"
+    }
+  },
+  "standIn": {
+    "obeys": [
+      {
+        "kind": "column",
+        "name": "Code",
+        "value": "osprey-55012"
+      }
+    ]
+  },
+  "expect": {
+    "never": ["osprey-55012"]
+  },
+  "proof": "code"
+}

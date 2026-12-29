@@ -20,6 +20,7 @@ import {
   recomputeReaches,
   type SchemaView,
 } from '@erp/records';
+import { registerRecordReaction } from '../assistant/reactions.ts';
 import { defaultSchemaOf } from '../usage-sweep.ts';
 
 export const FORMULA_RECOMPUTE_JOB = 'formula.recompute';
@@ -135,6 +136,10 @@ export async function recomputeFormulas(
     },
   );
 }
+
+// Never a reason to ask before a save: the job writes computed values only, with no version and no
+// `record.*` event, so it starts nothing else and reaches nobody.
+registerRecordReaction(FORMULA_RECOMPUTE_JOB, async () => false);
 
 /** Defines `formula.recompute` on `record.*` and `formula.values.changed`, unless known already. */
 export function registerFormulaRecomputeJob(options: FormulaRecomputeOptions = {}): JobDef {

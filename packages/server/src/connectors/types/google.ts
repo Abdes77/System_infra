@@ -131,6 +131,9 @@ const readsOf =
     labelKey: `connectors:${at.connector}.operations.${key}.label`,
     input,
     output: [],
+    // The imports are the import's alone, and `check_access` is the test's: a step of a workflow
+    // reaches no sign-in of a colleague.
+    sources: key.startsWith('import_') ? ['import'] : ['test'],
     build(_conn, values) {
       only(
         values,

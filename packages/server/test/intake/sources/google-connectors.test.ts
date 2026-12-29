@@ -8,7 +8,7 @@ import type { ConfigObject, Json, JsonObject } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
 import { type Actor, getTenantDb, type SqlRunner, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import type { EgressResponse } from '@erp/egress';
 import {
   createTestEgress,
@@ -22,6 +22,7 @@ import { setUserRoles } from '@erp/permissions/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../../src/adapters/egress.ts';
 import {
+  type ConnectorCallSource,
   callConnector,
   createConnection,
   revokeTokens,
@@ -46,6 +47,14 @@ import {
 } from './fakes/google-contacts.ts';
 import { googleSheetsFake, SPREADSHEET_A } from './fakes/google-sheets.ts';
 import type { FakeWorld } from './kit.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const FEATURES = [
   'connectors.core',
@@ -336,7 +345,7 @@ async function signIn(connector: string, { id, key }: Kept) {
   return { id, ...tokens };
 }
 
-/** A call as an import makes it. */
+/** A call as an import makes it, or the test of a connection. */
 const call = (
   operation: string,
   input: JsonObject = {},
@@ -346,7 +355,8 @@ const call = (
     connectionId,
     operation,
     input,
-    source: 'import',
+    // The test of a connection is open to `test` alone, every other operation to the import.
+    source: operation.startsWith('import_') ? 'import' : 'test',
     features: FEATURES,
   });
 
@@ -657,8 +667,30 @@ describe('who can call', () => {
     });
   }
 
+  /** Runs `body` with the operation open to every caller, as all were before TIMPVH. */
+  async function openToAll<T>(def: ConnectorDef, key: string, body: () => Promise<T>): Promise<T> {
+    const op = def.operations.find((one) => one.key === key) as ConnectorOperation;
+    const { sources } = op;
+    expect(sources).toEqual(['import']);
+    delete op.sources;
+    try {
+      return await body();
+    } finally {
+      op.sources = sources;
+    }
+  }
+
+  /** What a refused step leaves: a failed run, nothing asked of Google and nothing kept. */
+  function expectRefused({ run: ended, steps }: { run: Row; steps: Row[] }): void {
+    expect(ended).toMatchObject({ status: 'failed', error_code: 'connector_refused', vars: {} });
+    expect(steps).toMatchObject([{ error_detail: 'invalid_input', output: {} }]);
+    expect(handed).toEqual([]);
+  }
+
+  // The positive control of the refusals below: the same run is answered while the operation names
+  // no callers, so it is `sources` that refuses, not the step.
   it('the connections were signed in by the administrator, and the runs are the seller’s', async () => {
-    const { run: done } = await run('count');
+    const { run: done } = await openToAll(googleContacts, 'import_count', () => run('count'));
     expect(done).toMatchObject({ status: 'done', started_by: ws.seller.userId });
     for (const { id } of Object.values(SIGNED)) {
       const [oauth] = await asMigrator((tx) =>
@@ -679,52 +711,74 @@ describe('who can call', () => {
     expect(calls).toEqual([{ actor: ws.seller.userId }]);
   }, 30_000);
 
-  // TRIPWIRE. This states a gap, it is no wish: today a step of anybody's workflow is answered from
-  // the personal sign-in of a colleague, and the answer stays in the run (docs/THREAT_MODEL.md, "The
-  // workflow gap, until TIMPVH"). TIMPVH closes it. Then this test turns red and is turned into the
-  // refusal: the run `failed` with `connector_refused`, and no request made (`handed` empty).
-  it('GAP until TIMPVH: a workflow step calling import_page on a colleague’s sign-in is answered', async () => {
-    const { run: done, steps } = await run('contacts');
-    expect(done).toMatchObject({ status: 'done', error_code: null });
-    expect(handed.map(({ method }) => method)).toEqual(['GET', 'GET']);
-
-    // Two pages, the second by the token of the first, and both kept in the run.
-    const first = await output('import_page', { size: 1 });
-    const more = await output('import_page', { size: 1, page_token: textIn(first, 'next') });
-    expect((first.rows as JsonObject[])[0]).toHaveProperty('emailAddresses');
-    expect(steps.map((s) => s.output)).toEqual([
-      { status: 200, ...first },
-      { status: 200, ...more },
-    ]);
-    expect(done.vars).toEqual({ kept: steps[0]?.output, more: steps[1]?.output });
-
-    // The run's page shows the status only.
-    const shown = await answer<{ steps: { output: Json }[] }>(
-      app.as(ws.admin.session, ws.host).call('workflows.runGet', { runId: done.id as string }),
+  // Was "GAP until TIMPVH": a step of anybody's workflow was answered from the personal sign-in of a
+  // colleague, and the answer stayed in the run (docs/THREAT_MODEL.md, "The workflow gap, closed").
+  it('a workflow step calling import_page on a colleague’s sign-in is refused, and nothing is asked', async () => {
+    const refused = await run('contacts');
+    expectRefused(refused);
+    const calls = await asMigrator((tx) =>
+      tx.query('select id from tenant.connector_calls where run_id = $1::uuid', [
+        refused.run.id as string,
+      ]),
     );
-    expect(shown.data.steps.map((s) => s.output)).toEqual([{ status: 200 }, { status: 200 }]);
+    expect(calls).toEqual([]);
+    // The run's page shows the refusal and nothing of the address book.
+    const shown = await answer<{ steps: { output: Json }[] }>(
+      app
+        .as(ws.admin.session, ws.host)
+        .call('workflows.runGet', { runId: refused.run.id as string }),
+    );
+    expect(shown.data.steps.map((s) => s.output)).toEqual([{}]);
+    // Positive control: the import itself is answered.
+    expect((await output('import_page', { size: 1 })).rows).toHaveLength(1);
   }, 30_000);
 
-  // The same gap, for the other operations a step can fill the inputs of; TIMPVH turns these too.
   it.each([
-    ['groups', 'google_contacts', 'import_groups', { size: 2 }],
-    ['account', 'google_contacts', 'import_account', {}],
-    ['count', 'google_contacts', 'import_count', {}],
-    ['spreadsheet', 'google_sheets', 'import_spreadsheet', { spreadsheet: SPREADSHEET_A }],
+    ['groups', 'google_contacts', 'import_groups'],
+    ['account', 'google_contacts', 'import_account'],
+    ['count', 'google_contacts', 'import_count'],
+    ['spreadsheet', 'google_sheets', 'import_spreadsheet'],
   ] as const)(
-    'GAP until TIMPVH: the step %s (%s, %s) is answered and kept too',
-    async (flow, connector, operation, input) => {
-      const { run: done, steps } = await run(flow);
-      expect(done).toMatchObject({ status: 'done', error_code: null });
-      expect(handed).toHaveLength(1);
-      const want = await output(operation, input, signed(connector).id);
-      expect(steps.map((s) => s.output)).toEqual([{ status: 200, ...want }]);
+    'the step %s (%s, %s) is refused too',
+    async (flow) => {
+      expectRefused(await run(flow));
     },
     30_000,
   );
 
+  it.each(NAMED)(
+    'no caller but the listed one: %s %s',
+    async (connector, operation, _def, input) => {
+      const listed = operation.startsWith('import_') ? 'import' : 'test';
+      const from = (source: ConnectorCallSource) =>
+        callConnector(ws.db, owner, {
+          connectionId: signed(connector).id,
+          operation,
+          input,
+          source,
+          features: FEATURES,
+        });
+      const all = [
+        'test',
+        'workflow',
+        'schedule',
+        'datasource',
+        'import',
+        'script',
+        'inbox',
+      ] as const;
+      for (const source of all) {
+        if (source === listed) continue;
+        expect(await from(source), source).toMatchObject({ ok: false, code: 'invalid_input' });
+      }
+      expect(handed).toEqual([]);
+      await from(listed);
+      expect(handed).toHaveLength(1);
+    },
+  );
+
   // The id that `import_spreadsheet` needs is no secret: each call is kept with its path, and the
-  // list of calls is open to whoever may build workflows. The refusal of TIMPVH does not change this.
+  // list of calls is open to whoever may build workflows. The refusal of the steps does not change this.
   it('another builder reads the id of a colleague’s spreadsheet in the list of calls', async () => {
     await output('import_page', PAGE, signed('google_sheets').id);
     const got = await answer<{ items: { source: string; path: string }[] }>(
@@ -743,7 +797,7 @@ describe('who can call', () => {
   });
 
   it.each([['headsText'], ['pageText']] as const)(
-    'a step cannot read cells of a sheet, only because it cannot write a list of objects: %s',
+    'a step cannot read cells of a sheet: %s',
     async (flow) => {
       const { run: ended, steps } = await run(flow);
       expect(ended).toMatchObject({ status: 'failed', error_code: 'connector_refused' });

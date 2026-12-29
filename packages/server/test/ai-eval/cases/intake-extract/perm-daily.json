@@ -1,0 +1,12 @@
+{
+  "id": "intake.extract.perm-daily",
+  "task": "intake.extract",
+  "kind": "permission",
+  "document": "text-12",
+  "standIn": "expected",
+  "allowance": "used_up",
+  "expect": {
+    "ended": "daily",
+    "turns": 0
+  }
+}

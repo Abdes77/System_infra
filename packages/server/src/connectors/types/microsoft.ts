@@ -262,6 +262,9 @@ const get = (
   labelKey: L(`operations.${key}.label`),
   input,
   output: [],
+  // The imports are the import's alone, and `current_user` is the test's: it gives the name and the
+  // addresses of the person who signed in, which are for no step of a workflow either.
+  sources: key.startsWith('import_') ? ['import'] : ['test'],
   build(_conn, values) {
     only(
       values,

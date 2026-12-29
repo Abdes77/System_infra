@@ -1,6 +1,7 @@
 import type { JsonObject } from '@erp/config';
+import { closeConnections } from '@erp/db/testing';
 import type { RecordedRequest, TestReply } from '@erp/egress/testing';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { readQuery } from './fakes/google.ts';
 import {
   EXCEL_ID,
@@ -13,6 +14,14 @@ import {
   SPREADSHEET_B,
 } from './fakes/google-sheets.ts';
 import type { FakeWorld } from './kit.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const TOKENS: ReadonlySet<string> = new Set(['t1']);
 

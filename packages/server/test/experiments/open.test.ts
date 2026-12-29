@@ -3,7 +3,13 @@
 // reads are seams here; the last part reads the database.
 import { type Actor, getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant, tenantDatabases, withConn } from '@erp/db/testing';
+import {
+  closeConnections,
+  createTestTenant,
+  purgeTenant,
+  tenantDatabases,
+  withConn,
+} from '@erp/db/testing';
 import type { OpenTest } from '@erp/experiments';
 import { settleReports } from '@erp/jobs';
 import { resetReportThrottle } from '@erp/jobs/testing';
@@ -27,6 +33,16 @@ import {
   storedPlatformTest,
 } from './platform-tests.ts';
 import { standIns, useStandInKinds } from './stand-in-kinds.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const T0 = Date.parse('2026-12-23T10:00:00.000Z');
 const iso = (after: number) => new Date(T0 + after).toISOString();

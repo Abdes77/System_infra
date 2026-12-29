@@ -6,10 +6,19 @@
 // another file of the folder.
 import { readdirSync, readFileSync } from 'node:fs';
 import type { Json } from '@erp/config';
+import { closeConnections } from '@erp/db/testing';
 import { parseSync, type Node as SwcNode } from '@swc/core';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { connectorText } from '../../../src/connectors/text.ts';
 import { type CallOutcome, getIntakeSource } from '../../../src/intake/sources/index.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.mock('../../../src/connectors/text.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../../src/connectors/text.ts')>();

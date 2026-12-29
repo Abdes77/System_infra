@@ -8,7 +8,7 @@ import { randomBytes } from 'node:crypto';
 import { is } from 'drizzle-orm';
 import { getTableConfig, PgTable } from 'drizzle-orm/pg-core';
 import postgres from 'postgres';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Row } from '../../src/contract.ts';
 import { platformApi } from '../../src/platform-api.ts';
 import { databaseCredentials, databases } from '../../src/schema/platform.ts';
@@ -20,6 +20,11 @@ import {
   platformUrlFor,
   SCRATCH_TIMEOUT_MS,
 } from './scratch.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 const SCRATCH_PREFIX = 'erp_ts6a_reg_';
 /** A run's unique part of every id this file writes: lower-case letters and digits only. */

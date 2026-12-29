@@ -10,7 +10,7 @@ import { format } from 'node:util';
 import { resetLoaderCaches } from '@erp/config/server';
 import { type Actor, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import type { RecordedRequest } from '@erp/egress/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -37,6 +37,14 @@ import { type FakeVendor, startFakeVendor } from '../../connectors/oauth-fake.ts
 import { overrideFeatures } from '../../permissions/support.ts';
 import { crmWorkspace, ROLE_IDS, type Workspace } from '../../procedures/support.ts';
 import { microsoftFake, microsoftWorld } from './fakes/microsoft.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const LOGIN = 'login.microsoftonline.com';
 const GRAPH = 'graph.microsoft.com';
