@@ -1,0 +1,1397 @@
+base commit 46e9ab9527f1f9ed4a77fce4d6465edec47bd4b5; unfinished work of the step named in HANDOVER.md, saved 2026-12-29T21:10Z; apply with: git apply autobuild/handoff/TUI18/WIP.patch
+diff --git a/packages/server/test/isolation/chat-script.test.ts b/packages/server/test/isolation/chat-script.test.ts
+new file mode 100644
+index 0000000000..b7a8dd6158
+--- /dev/null
++++ b/packages/server/test/isolation/chat-script.test.ts
+@@ -0,0 +1,1201 @@
++// K1, the website chat's script (TUI18S20; autobuild/specs/TUI18/SPEC.md, section 5): the bytes a
++// customer's website loads (`bundleChat()`), run as text in a page of their own and driven through
++// the chat's own panel, against the real routes and database. The bytes themselves are judged in
++// tools/build/test/chat-bytes.test.ts (groups 1 and 2). Every case is titled `TUI18 chat <n>: …`:
++//
++//   3  no credentials: every request says `credentials: 'omit'` and goes to the API the script came
++//      from; the `PUT` of a file to its signed address too, which gets no token either;
++//   4  storage: one key of `localStorage`, with the token and the list's cursor and nothing the
++//      visitor typed; nothing else of the browser and nothing of the page is read;
++//   5  tenants: TINB2's attacks on the visitors' routes (inbox.test.ts, "TINB2 attack" 8 to 12, 14
++//      and 17) once more, through the script: a swapped key, a poisoned entry, another origin, an
++//      ended session, another visitor's conversation, and a file of another tenant.
++//
++// Two tenants with an inbox, A and B. Both allow the website SITE, so that nothing but the key, the
++// token and the session keeps them apart there; each allows a website of its own as well.
++// The suite's files share one process in K1: nothing global is set here, every window is closed, and
++// the script's timers are entries of a list that a case runs.
++import './faults.ts';
++import { basename } from 'node:path';
++import { createContext, runInContext } from 'node:vm';
++import type { Json } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { browserFetch } from '@erp/inbox-widget-client/testing';
++import { type HTMLElement, type HTMLInputElement, type ShadowRoot, Window } from 'happy-dom';
++import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
++import { bundleChat } from '../../../../tools/build/widget.mjs';
++import texts from '../../../inbox-widget-chat/locales/en.json' with { type: 'json' };
++import { ingestStaged } from '../../src/inbox/ingest.ts';
++import { queueOutbound } from '../../src/inbox/outbound.ts';
++import { inboxRecords } from '../../src/inbox/records.ts';
++import { INBOX_REFUSAL_FLOOR_MS, refusalHooks } from '../../src/inbox/refusal.ts';
++import { stageInbound } from '../../src/inbox/stage.ts';
++import { generateWidgetKey, rotateWidgetKey } from '../../src/inbox/widget/connection.ts';
++import { signWidgetToken, WIDGET_TOKEN_TTL_SECONDS } from '../../src/inbox/widget/token.ts';
++import type { TestApp } from '../../src/testing.ts';
++import { useLocalStore } from '../files/support.ts';
++import {
++  addChannel,
++  grantFeatures,
++  type InboxTenant,
++  inboxTenant,
++  inChange,
++  jobContext,
++  rows,
++  testMessage,
++} from '../inbox/support.ts';
++import {
++  address,
++  EVIL_SITE,
++  hostOf,
++  postMessages,
++  releaseWidgetRoutes,
++  SITE,
++  shapeOf,
++  type WidgetChannel,
++  widgetApp,
++  widgetChannel,
++} from '../inbox/widget/http-support.ts';
++
++vi.mock('../../src/middleware/session.ts', async (importOriginal) =>
++  (await import('./faults.ts')).sessionModule(await importOriginal()),
++);
++vi.mock('../../src/routes/handoff.ts', async (importOriginal) =>
++  (await import('./faults.ts')).handoffModule(await importOriginal()),
++);
++
++const SECOND = 1000;
++const actor = { userId: null, staffId: null, requestId: 'k1-chat' };
++const run = newId().replaceAll('-', '').slice(-10);
++
++// ---------- the two tenants ----------
++
++interface Side {
++  t: InboxTenant;
++  /** The tenant's own host, where the script and the API are. */
++  origin: string;
++  ch: WidgetChannel;
++  /** A website only this tenant allows. */
++  site: string;
++  /** Stands in every text and name of this tenant's visitors and team. */
++  mark: string;
++  /** Ids and tokens of its visitors. */
++  known: Set<string>;
++}
++
++let code: string;
++let app: TestApp;
++let a: Side;
++let b: Side;
++
++async function side(name: string): Promise<Side> {
++  const t = await inboxTenant(`k1chat${name}`);
++  await grantFeatures(t.tenantId, ['inbox.widget']);
++  const site = `https://only-${name}.${run}.example.test`;
++  const ch = await widgetChannel(t, { origins: [SITE, site] });
++  const mark = `mark${name}${run}`;
++  return { t, origin: `https://${await hostOf(t.tenantId)}`, ch, site, mark, known: new Set() };
++}
++
++beforeAll(async () => {
++  useLocalStore();
++  ({ code } = await bundleChat());
++  app = widgetApp();
++  [a, b] = await Promise.all([side('a'), side('b')]);
++}, 120_000);
++
++afterAll(async () => {
++  await releaseWidgetRoutes();
++  vi.unstubAllEnvs();
++});
++
++// ---------- a page with the script ----------
++
++/** A person's browser on one website: what its storage keeps, and the network address. */
++interface Visitor {
++  site: string;
++  ip: string;
++  /** `localStorage` of the website, with entries of the website's own. */
++  entries: Map<string, string>;
++}
++
++/** What the website itself keeps and shows; none of it is the chat's business. */
++const PAGE = {
++  cookie: `erp.session_token=page-cookie-${run}; other=page-cookie-${run}`,
++  cart: `page-cart-${run}`,
++  secret: `page-secret-${run}`,
++};
++
++const visitor = (site = SITE): Visitor => ({
++  site,
++  ip: address(),
++  entries: new Map([
++    ['cart', PAGE.cart],
++    ['vanyre-widget', PAGE.cart],
++  ]),
++});
++
++/** What the script gave to `fetch`. */
++interface Sent {
++  method: string;
++  url: URL;
++  /** Names in lower case. */
++  headers: Record<string, string>;
++  body: string;
++  credentials: unknown;
++  mode: unknown;
++  redirect: unknown;
++}
++
++/** What the server answered, whether the page could read it or not. */
++interface Answered {
++  method: string;
++  path: string;
++  /** Status, headers without the request id, body. */
++  shape: Awaited<ReturnType<typeof shapeOf>>;
++  ms: number;
++}
++
++interface PageOptions {
++  /** The key in the script's tag; default the side's own. */
++  key?: string;
++  /** The app that answers; default the one of the file. */
++  on?: TestApp;
++  /** Answers in the server's place, as a hostile page can. Undefined: the server answers. */
++  instead?: (sent: Sent) => { status: number; body: unknown } | undefined;
++  /** Reading `localStorage` throws, as with blocked site data. */
++  noStorage?: boolean;
++}
++
++/** The file name the script's own lines have in a stack. */
++const SCRIPT = 'served-chat.js';
++const HERE = basename(import.meta.url);
++
++const pages: { close(): Promise<void> }[] = [];
++afterEach(async () => {
++  for (const page of pages.splice(0)) await page.close();
++});
++
++/** Properties of a document that say something about the page or its visitor. */
++const TELLING = [
++  ...['cookie', 'referrer', 'URL', 'documentURI', 'location', 'title', 'lastModified', 'domain'],
++  ...['forms', 'images', 'links', 'scripts', 'activeElement', 'defaultView'],
++];
++
++/** The page of `who` with the script of `at`, loaded and drawn. */
++async function openPage(who: Visitor, at: Side, options: PageOptions = {}) {
++  const key = options.key ?? at.ch.key;
++  const window = new Window({ url: `${who.site}/shop?ticket=${PAGE.secret}` });
++  const document = window.document;
++  document.write(
++    `<!doctype html><html lang="en"><head><title>${PAGE.secret}</title></head><body><form>` +
++      `<input type="hidden" name="csrf" value="${PAGE.secret}"></form><p>${PAGE.secret}</p></body></html>`,
++  );
++  document.cookie = PAGE.cookie.split('; ')[0] as string;
++  document.cookie = PAGE.cookie.split('; ')[1] as string;
++  expect(document.cookie).toBe(PAGE.cookie);
++  const tag = document.createElement('script');
++  tag.setAttribute('data-key', key);
++  // Never put into the page: the window would load it by itself.
++  Object.defineProperty(tag, 'src', { value: `${at.origin}/widget/v1/chat.js` });
++
++  /** What the script read of the browser, but what it needs to run at all. */
++  const reads = new Set<string>();
++  /** Every use of `localStorage`: `get <key>`, `set <key>`, `remove <key>`, or what else. */
++  const stored: string[] = [];
++  /** The kinds of the elements made. */
++  const elements = new Set<string>();
++  const warnings: string[] = [];
++  const sent: Sent[] = [];
++  const answers: Answered[] = [];
++  let underWay = 0;
++  const counted = async <T>(work: () => Promise<T>): Promise<T> => {
++    underWay++;
++    try {
++      return await work();
++    } finally {
++      underWay--;
++    }
++  };
++
++  // The network: noted, then what a browser makes of it, then the app.
++  const handle = async (request: Request): Promise<Response> => {
++    const { method, url } = request;
++    const started = performance.now();
++    const answer = await (options.on ?? app).fetch(request);
++    const ms = performance.now() - started;
++    const shape = await shapeOf(answer.clone());
++    if (method !== 'OPTIONS') answers.push({ method, path: new URL(url).pathname, shape, ms });
++    return answer;
++  };
++  const net = browserFetch(handle, { origin: who.site, address: who.ip });
++  type Init = Parameters<typeof net>[1];
++  const fetch = (address: string, init: Init) =>
++    counted(async () => {
++      const { method = 'GET', headers = {}, body, credentials, mode, redirect } = init ?? {};
++      const each: Sent = {
++        method,
++        url: new URL(address, who.site),
++        headers: Object.fromEntries(
++          Object.entries(headers).map(([name, value]) => [name.toLowerCase(), value]),
++        ),
++        body:
++          typeof body === 'string' ? body : new TextDecoder().decode(body as unknown as Uint8Array),
++        credentials,
++        mode,
++        redirect,
++      };
++      sent.push(each);
++      const own = options.instead?.(each);
++      if (own)
++        return { status: own.status, headers: { get: () => null }, json: async () => own.body };
++      if (method !== ('PUT' as string)) {
++        // What the script said of credentials stands in `sent`; the visit goes on without them.
++        const answer = await net(address, { ...init, credentials: 'omit' });
++        return { ...answer, json: () => counted(() => answer.json()) };
++      }
++      // The local store stands in for a bucket and answers without CORS headers, so the bytes go to
++      // it without a browser's rules.
++      const request = new Request(address, { method, headers, body: body as string });
++      return { status: (await handle(request)).status };
++    });
++
++  // Time passes only when a case lets it.
++  let now = 0;
++  let nextId = 1;
++  const timers = new Map<number, { at: number; run: () => void }>();
++
++  const storage = new Proxy(
++    {
++      getItem: (k: string) => {
++        stored.push(`get ${k}`);
++        return who.entries.get(k) ?? null;
++      },
++      setItem: (k: string, v: string) => {
++        stored.push(`set ${k}`);
++        who.entries.set(k, v);
++      },
++      removeItem: (k: string) => {
++        stored.push(`remove ${k}`);
++        who.entries.delete(k);
++      },
++    } as Record<string | symbol, unknown>,
++    {
++      get(target, name) {
++        if (!(name in target)) stored.push(`read ${String(name)}`);
++        return target[name];
++      },
++      set(_target, name) {
++        stored.push(`write ${String(name)}`);
++        return true;
++      },
++      has(_target, name) {
++        stored.push(`ask ${String(name)}`);
++        return false;
++      },
++      ownKeys() {
++        stored.push('list');
++        return [];
++      },
++    },
++  );
++
++  const given: Record<string, unknown> = {
++    AbortController,
++    CSSStyleSheet: window.CSSStyleSheet,
++    HTMLScriptElement: window.HTMLScriptElement,
++    URL,
++    URLSearchParams,
++    addEventListener: window.addEventListener.bind(window),
++    clearTimeout: (id: number) => void timers.delete(id),
++    console: { warn: (line: string) => void warnings.push(line) },
++    crypto: {
++      subtle: {
++        digest: (name: string, bytes: Uint8Array<ArrayBuffer>) =>
++          counted(() => crypto.subtle.digest(name, bytes)),
++      },
++    },
++    document: new Proxy(document, {
++      get(target, name) {
++        reads.add(`document.${String(name)}`);
++        if (name === 'currentScript') return tag;
++        const value = Reflect.get(target, name, target) as unknown;
++        if (typeof value !== 'function') return value;
++        return (...args: unknown[]) => {
++          if (/^(query|getElement)/.test(String(name))) reads.add(`the page's ${args[0]}`);
++          return (value as (...args: unknown[]) => unknown).apply(target, args);
++        };
++      },
++      set: (target, name, value) => Reflect.set(target, name, value, target),
++    }),
++    fetch,
++    getComputedStyle: window.getComputedStyle.bind(window),
++    localStorage: storage,
++    matchMedia: window.matchMedia.bind(window),
++    setTimeout: (run: () => void, ms: number) => {
++      timers.set(nextId, { at: now + ms, run });
++      return nextId++;
++    },
++    visualViewport: null,
++  };
++  // Through an element the script reaches the document itself. The window's own code uses it too, so
++  // the first caller with a file of its own, but for this one, is asked for.
++  const byTheScript = (): boolean => {
++    const callers = (new Error().stack ?? '').split('\n').filter((line) => !line.includes(HERE));
++    return callers.find((line) => /[\w-]+\.[jt]s:\d/.test(line))?.includes(SCRIPT) === true;
++  };
++  for (const name of TELLING) {
++    const value = Reflect.get(document, name) as unknown;
++    Object.defineProperty(document, name, {
++      configurable: true,
++      get: () => {
++        if (byTheScript()) reads.add(`document.${name}`);
++        return value;
++      },
++      set: () => void reads.add(`document.${name} written`),
++    });
++  }
++  const create = document.createElement.bind(document);
++  Object.defineProperty(document, 'createElement', {
++    configurable: true,
++    value: (kind: string) => {
++      if (byTheScript()) elements.add(kind);
++      return create(kind as 'p');
++    },
++  });
++
++  // Every other name a browser's window has is there and says that it was read. The language's own
++  // (`Date`, `JSON`, …) are those of the context.
++  const language = new Set<string>(
++    runInContext('Object.getOwnPropertyNames(globalThis)', createContext({})),
++  );
++  const names = new Set(['cookieStore', 'indexedDB', 'caches', 'sessionStorage']);
++  for (let from: object | null = window; from; from = Object.getPrototypeOf(from)) {
++    for (const name of Object.getOwnPropertyNames(from)) names.add(name);
++  }
++  for (const name of ['window', 'self', 'globalThis', 'constructor']) names.delete(name);
++  const sandbox = { ...given };
++  for (const name of names) {
++    if (name in given || language.has(name)) continue;
++    Object.defineProperty(sandbox, name, {
++      configurable: true,
++      get: () => void reads.add(`window.${name}`),
++      set: () => void reads.add(`window.${name} written`),
++    });
++  }
++  const context = createContext(sandbox);
++  const globals = (): string[] => runInContext('Object.getOwnPropertyNames(globalThis)', context);
++  sandbox.window = sandbox.self = runInContext('globalThis', context);
++  if (options.noStorage) {
++    Object.defineProperty(sandbox.window, 'localStorage', {
++      configurable: true,
++      get: () => {
++        throw new Error('SecurityError');
++      },
++    });
++  }
++
++  async function settle(): Promise<void> {
++    for (let quiet = 0; quiet < 6; quiet = underWay === 0 ? quiet + 1 : 0) {
++      await new Promise<void>((resolve) => setImmediate(resolve));
++    }
++  }
++
++  const before = new Set(globals());
++  runInContext(code, context, { filename: SCRIPT });
++  await settle();
++  const root = document.querySelector('vanyre-chat')?.shadowRoot as ShadowRoot;
++  if (!root) throw new Error(`no chat was drawn: ${warnings.join('; ')}`);
++
++  const find = (selector: string): HTMLElement => {
++    const [found, second] = root.querySelectorAll(selector);
++    if (!found || second) throw new Error(`not one element is ${selector}`);
++    return found as HTMLElement;
++  };
++  const shown = (selector: string): boolean =>
++    [...root.querySelectorAll(selector)].some((each) => !each.closest('[hidden]'));
++  const type = (selector: string, value: string): void => {
++    const field = find(selector) as HTMLInputElement;
++    field.value = value;
++    field.dispatchEvent(new window.Event('input', { bubbles: true }));
++  };
++  const page = {
++    who,
++    at,
++    /** The name of the chat's entry in the storage. */
++    entry: `vanyre-widget:${at.origin}:${key}`,
++    reads,
++    stored,
++    elements,
++    /** The globals the script added. */
++    added: () => globals().filter((name) => !before.has(name)),
++    /** The elements of the chat with an address, which a browser would call by itself. */
++    loading: () =>
++      [...root.querySelectorAll('*')].filter((each) =>
++        ['src', 'srcset', 'href', 'action', 'formaction', 'data', 'poster', 'ping'].some((name) =>
++          each.hasAttribute(name),
++        ),
++      ).length,
++    warnings,
++    sent,
++    answers,
++    settle,
++    shown,
++    /** Time passes; each timer runs at its moment, and what it starts is answered. */
++    async pass(ms: number): Promise<void> {
++      const until = now + ms;
++      for (;;) {
++        const due = [...timers].filter(([, timer]) => timer.at <= until);
++        if (due.length === 0) break;
++        const [id, timer] = due.reduce((x, y) => (y[1].at < x[1].at ? y : x));
++        timers.delete(id);
++        now = Math.max(now, timer.at);
++        timer.run();
++        await settle();
++      }
++      now = until;
++    },
++    /** The visitor opens or closes the panel. */
++    async toggle(): Promise<void> {
++      find('.bubble').click();
++      await settle();
++    },
++    /** The start form, filled in and sent with its button. */
++    async begin(profile: { name: string; email?: string; phone?: string }): Promise<void> {
++      for (const [field, value] of Object.entries(profile)) type(`#${field}`, value);
++      find('.form .main').click();
++      await settle();
++    },
++    /** A text typed and sent with the button. */
++    async write(text: string): Promise<void> {
++      type('textarea', text);
++      find('.composer .main').click();
++      await settle();
++    },
++    /** A text file chosen, and sent with the button. */
++    async sendFile(name: string, content: string, text = ''): Promise<void> {
++      const input = find('input[type="file"]');
++      const file = new window.File([content], name, { type: 'text/plain' });
++      Object.defineProperty(input, 'files', { configurable: true, value: [file] });
++      input.dispatchEvent(new window.Event('change'));
++      await page.write(text);
++    },
++    /** The messages in the list, each with what stands below it. */
++    lines: () =>
++      [...root.querySelectorAll('.message')].map((row) =>
++        [
++          row.querySelector('.text')?.textContent,
++          row.querySelector('.state')?.firstChild?.textContent,
++        ]
++          .filter(Boolean)
++          .join(' | '),
++      ),
++    /** The one line about the connection, or ''. */
++    notice: () => (shown('.notice') ? (find('.words').textContent ?? '') : ''),
++    /** The whole chat as text, hidden parts and what stands in its fields too. */
++    panel: () =>
++      [
++        root.textContent,
++        ...[...root.querySelectorAll('input, textarea')].map((f) => (f as HTMLInputElement).value),
++        ...[...root.querySelectorAll('*')].flatMap((e) => [...e.attributes].map((at) => at.value)),
++      ].join('\n'),
++    /** The chat's token, as the last session call was answered. */
++    token: (): string => {
++      const given = answers.filter(
++        ({ path, shape }) => /session$/.test(path) && shape.status === 200,
++      );
++      return (JSON.parse(given.at(-1)?.shape.body ?? '{}') as { token?: string }).token ?? '';
++    },
++    close: () => window.happyDOM.close(),
++  };
++  pages.push(page);
++  return page;
++}
++type Page = Awaited<ReturnType<typeof openPage>>;
++
++/** What a token names. */
++const claimsOf = (token: string) =>
++  JSON.parse(Buffer.from(token.split('.')[0] as string, 'base64url').toString('utf8')) as {
++    sid: string;
++    cid: string;
++    tid: string;
++  };
++
++const poison = (who: Visitor, at: Side, token: string, seen?: string): void =>
++  void who.entries.set(
++    `vanyre-widget:${at.origin}:${at.ch.key}`,
++    JSON.stringify({ v: 1, token, ...(seen === undefined ? {} : { seen }) }),
++  );
++
++// ---------- what happens on the server ----------
++
++/** The ids the page was given for what it sent, oldest first. */
++const messageIds = (page: Page): string[] =>
++  page.answers.flatMap(({ shape }) => {
++    if (shape.status !== 200 || !shape.body.startsWith('{')) return [];
++    const { messageId } = JSON.parse(shape.body) as { messageId?: string };
++    return messageId === undefined ? [] : [messageId];
++  });
++
++/** Files the last message of the page, as the ingest does, and has the team answer it. */
++async function answerTo(page: Page, text: string): Promise<string> {
++  const { t, known } = page.at;
++  const messageId = messageIds(page).at(-1) as string;
++  await ingestStaged(jobContext(t, messageId));
++  const [row] = await rows<{ id: string }>(
++    t,
++    `select conversation_id::text as id from tenant.inbox_messages
++      where tenant_id = $1::uuid and message_id = $2::uuid`,
++    [messageId],
++  );
++  const { store } = await inboxRecords(t.tenantId);
++  const input = { conversationId: row?.id as string, author: 'ai' as const, text };
++  const queued = await queueOutbound(t.db, actor, input, store);
++  // What the send job writes once the message is out.
++  await inChange(t.db, (tx) =>
++    tx.query(
++      `update tenant.inbox_messages set state = 'sent', sent_at = now()
++        where tenant_id = $1::uuid and message_id = $2::uuid`,
++      [tx.tenantId, queued.messageId],
++    ),
++  );
++  for (const id of [messageId, queued.messageId, page.token(), claimsOf(page.token()).sid]) {
++    known.add(id);
++  }
++  return queued.messageId;
++}
++
++/** A visitor's conversation with `at`: a start, a text and an answer, all with the side's mark. */
++async function talk(at: Side, who: Visitor, options?: PageOptions, words = 'words'): Promise<Page> {
++  const page = await openPage(who, at, options);
++  await page.toggle();
++  await page.begin({ name: `${at.mark} Visitor` });
++  await page.write(`${at.mark} ${words}`);
++  await answerTo(page, `${at.mark} answer to ${words}`);
++  await page.pass(4 * SECOND);
++  expect(page.lines()).toEqual([`${at.mark} ${words}`, `${at.mark} answer to ${words}`]);
++  return page;
++}
++
++/** Somebody else who wrote with B, on the website both allow, and got an answer. */
++let resident: Promise<string> | undefined;
++const tokenOfB = (): Promise<string> => {
++  resident ??= talk(b, visitor()).then((page) => page.token());
++  return resident;
++};
++
++/** What a tenant holds of the website chat, with every trace a change leaves. */
++async function stateOf({ t, ch }: Side): Promise<Record<string, unknown>> {
++  const [row] = await rows(
++    t,
++    `select
++       (select coalesce(json_agg(s order by s.id), '[]') from tenant.inbox_widget_sessions s
++         where s.tenant_id = $1::uuid)::text as sessions,
++       (select coalesce(json_agg(m order by m.id), '[]') from (
++          select message_id as id, state, conversation_id from tenant.inbox_messages
++           where tenant_id = $1::uuid) m)::text as messages,
++       (select coalesce(json_agg(f order by f.id), '[]') from (
++          select id, name, status from tenant.file_objects where tenant_id = $1::uuid) f)::text as files,
++       (select version from tenant.inbox_channels
++         where tenant_id = $1::uuid and id = $2::uuid)::text as channel,
++       (select count(*) from tenant.audit_log where tenant_id = $1::uuid)::int as audited,
++       (select count(*) from tenant.outbox where tenant_id = $1::uuid)::int as events`,
++    [ch.id],
++  );
++  return row as Record<string, unknown>;
++}
++
++/** Everything of `of` that came to the page: in an answer of the server, on the panel, in its storage. */
++function holds(page: Page, of: Side, where: 'anywhere' | 'panel' = 'anywhere'): string[] {
++  const all =
++    where === 'panel'
++      ? page.panel()
++      : [
++          page.panel(),
++          ...page.warnings,
++          ...page.answers.flatMap(({ shape }) => [shape.body, JSON.stringify(shape.headers)]),
++          ...page.who.entries.values(),
++        ].join('\n');
++  // A token holds its ids in another writing.
++  const read = all.replace(/eyJ[\w-]+/g, (part) => `${part} ${Buffer.from(part, 'base64url')}`);
++  const needles = [of.mark, of.ch.secret, ...of.known].filter(Boolean);
++  return needles.filter((needle) => read.includes(needle));
++}
++
++/** The one refusal, as the server sent it, of every call the page made. */
++function refusalOf(page: Page): Answered['shape'] {
++  const shapes = page.answers.map(({ shape }) => shape);
++  expect(shapes.length).toBeGreaterThan(0);
++  for (const shape of shapes) {
++    expect(shape.status).toBe(401);
++    expect(shape.headers.map(([name]) => name)).not.toContain('access-control-allow-origin');
++    expect(shape).toEqual(shapes[0]);
++  }
++  return shapes[0] as Answered['shape'];
++}
++
++/** Presses start with a name of the visitor's own, and sees the one text for "no connection". */
++async function refusedStart(page: Page): Promise<void> {
++  await page.toggle();
++  await page.begin({ name: 'Nobody Special' });
++  expect(page.notice()).toBe(texts.down);
++  expect(page.shown('.form')).toBe(true);
++  expect(page.shown('.talk')).toBe(false);
++  expect(page.lines()).toEqual([]);
++}
++
++// ---------- 3 and 4: one visit, from the start to the next page view ----------
++
++const TYPED = {
++  name: `typed-name-${run}`,
++  email: `typed.${run}@example.test`,
++  phone: '+1 512 555 0147',
++  text: `typed-text-${run}`,
++  file: `typed-file-${run}.txt`,
++  content: `typed-content-${run}\n`,
++  beside: `typed-beside-${run}`,
++};
++
++/** Made once for the cases that only look at it: a visit of A with a file, and the next page view. */
++let visit: Promise<{ first: Page; next: Page; entries: string[] }> | undefined;
++const visited = () => {
++  visit ??= (async () => {
++    const who = visitor();
++    const entries: string[] = [];
++    const first = await openPage(who, a);
++    const note = () =>
++      entries.push(...[who.entries.get(first.entry)].filter((e) => e !== undefined));
++    await first.toggle();
++    await first.begin({ name: TYPED.name, email: TYPED.email, phone: TYPED.phone });
++    note();
++    await first.write(TYPED.text);
++    await answerTo(first, `${a.mark} answer`);
++    await first.pass(4 * SECOND);
++    note();
++    await first.sendFile(TYPED.file, TYPED.content, TYPED.beside);
++    await answerTo(first, `${a.mark} thanks for the file`);
++    await first.pass(4 * SECOND);
++    await first.toggle();
++    const next = await openPage(who, a);
++    await next.toggle();
++    await next.pass(4 * SECOND);
++    note();
++    return { first, next, entries };
++  })();
++  return visit;
++};
++
++describe('the chat’s script sends no credentials', () => {
++  it('TUI18 chat 3a: every request of a visit says credentials omit, the file to its signed address too, and goes to the API the script came from', async () => {
++    const { first, next } = await visited();
++    const all = [...first.sent, ...next.sent];
++    const kinds = new Set(all.map(({ method, url }) => `${method} ${url.pathname.split('/')[2]}`));
++    expect([...kinds].sort()).toEqual(['GET inbox', 'POST inbox', 'PUT files']);
++    for (const { method, url, credentials, mode, redirect } of all) {
++      const call = `${method} ${url.pathname}`;
++      expect({ call, credentials, mode, redirect, origin: url.origin }).toEqual({
++        call,
++        credentials: 'omit',
++        mode: 'cors',
++        redirect: 'error',
++        origin: a.origin,
++      });
++    }
++    for (const { shape } of [...first.answers, ...next.answers]) {
++      const names = shape.headers.map(([name]) => name);
++      expect(names).not.toContain('set-cookie');
++      expect(names).not.toContain('access-control-allow-credentials');
++    }
++    // The visit was one: both views show what was said.
++    expect(first.lines()).toEqual([
++      TYPED.text,
++      `${a.mark} answer`,
++      TYPED.beside,
++      `${a.mark} thanks for the file`,
++    ]);
++    expect(next.lines()).toEqual(first.lines());
++  });
++
++  it('TUI18 chat 3b: the token goes in the header of the messages and in the body of the session, and nowhere else; the signed address gets the headers it asked for and no authorization', async () => {
++    const { first, next } = await visited();
++    for (const page of [first, next]) {
++      const token = page.token();
++      expect(token).not.toBe('');
++      for (const { method, url, headers, body } of page.sent) {
++        const call = `${method} ${url.pathname}`;
++        expect(decodeURIComponent(url.href), call).not.toContain(token);
++        const messages = url.pathname.endsWith('/messages');
++        const names = Object.keys(headers).filter((name) => name !== 'content-type');
++        if (method === 'PUT') continue;
++        expect(names, call).toEqual(messages ? ['authorization'] : []);
++        if (messages) expect(body, call).not.toMatch(/eyJ[\w-]+\.[\w-]+/);
++      }
++    }
++    const puts = first.sent.filter(({ method }) => method === 'PUT');
++    expect(puts).toHaveLength(1);
++    const [put] = puts as [Sent];
++    const started = first.answers
++      .map(({ shape }) => JSON.parse(shape.body || '{}') as { upload?: { headers: object } })
++      .find(({ upload }) => upload !== undefined);
++    const asked = Object.entries(started?.upload?.headers ?? {});
++    expect(put.headers).toEqual(
++      Object.fromEntries(asked.map(([name, value]) => [name.toLowerCase(), value])),
++    );
++    expect(Object.keys(put.headers)).not.toContain('authorization');
++    expect(put.body).toBe(TYPED.content);
++  });
++
++  it('TUI18 chat 3c: a signed address of another server gets the file, no credentials, no token and no word of the visitor', async () => {
++    const bucket = `https://bucket.${run}.example.test`;
++    const signed = { 'content-type': 'text/plain', 'x-signed': 'yes' };
++    let headers: Record<string, string> = signed;
++    const page = await openPage(visitor(), a, {
++      instead: ({ method, url, body }) => {
++        if (url.origin === bucket) return { status: 200, body: {} };
++        if (method !== 'POST' || !body.includes('uploadStart')) return undefined;
++        return {
++          status: 200,
++          body: {
++            fileId: newId(),
++            upload: { url: `${bucket}/f?signature=s`, method: 'PUT', headers },
++            expiresAt: new Date(Date.now() + 60 * SECOND).toISOString(),
++          },
++        };
++      },
++    });
++    await page.toggle();
++    await page.begin({ name: TYPED.name });
++    await page.sendFile(TYPED.file, TYPED.content, TYPED.beside);
++    const elsewhere = () => page.sent.filter(({ url }) => url.origin !== a.origin);
++    expect(elsewhere()).toHaveLength(1);
++    const [{ url, ...put }] = elsewhere() as [Sent];
++    expect(url.href).toBe(`${bucket}/f?signature=s`);
++    expect(put).toEqual({
++      method: 'PUT',
++      headers: signed,
++      body: TYPED.content,
++      credentials: 'omit',
++      mode: 'cors',
++      redirect: 'error',
++    });
++    // An answer that wants a proof of who asks sent there gets no file at all.
++    headers = { ...signed, Authorization: 'Bearer of-the-page' };
++    await page.sendFile(TYPED.file, TYPED.content);
++    expect(elsewhere()).toHaveLength(1);
++  });
++});
++
++describe('what the chat’s script keeps and reads', () => {
++  it('TUI18 chat 4a: one key of localStorage, whose value is v, the token and at most the cursor', async () => {
++    const { first, next, entries } = await visited();
++    expect(next.entry).toBe(first.entry);
++    const uses = [...first.stored, ...next.stored];
++    expect(new Set(uses)).toEqual(new Set([`get ${first.entry}`, `set ${first.entry}`]));
++    // Nothing was added beside it and nothing of the website was changed.
++    expect([...first.who.entries.keys()].sort()).toEqual(
++      ['cart', 'vanyre-widget', first.entry].sort(),
++    );
++    expect(first.who.entries.get('cart')).toBe(PAGE.cart);
++    expect(first.who.entries.get('vanyre-widget')).toBe(PAGE.cart);
++    expect(entries).toHaveLength(3);
++    for (const entry of entries) {
++      const { v, token, seen, ...more } = JSON.parse(entry) as Record<string, unknown>;
++      expect(more).toEqual({});
++      expect(v).toBe(1);
++      expect(claimsOf(token as string)).toMatchObject({ tid: a.t.tenantId, cid: a.ch.id });
++      if (seen !== undefined) expect(seen).toMatch(/^[A-Za-z0-9_-]{1,200}$/);
++      const read = `${entry} ${Buffer.from(String(seen ?? ''), 'base64url')}`;
++      for (const typed of Object.values(TYPED)) expect(read).not.toContain(typed.trim());
++      expect(read).not.toContain(a.mark);
++    }
++    expect(JSON.parse(entries.at(-1) as string)).toHaveProperty('seen');
++  });
++
++  it('TUI18 chat 4b: nothing of cookies, sessionStorage, indexedDB or caches, and of the page only where to draw', async () => {
++    const { first, next } = await visited();
++    for (const { reads, warnings, added, loading } of [first, next]) {
++      expect([...reads].sort()).toEqual([
++        'document.addEventListener',
++        'document.body',
++        'document.createElement',
++        'document.currentScript',
++        'document.documentElement',
++        'document.hidden',
++        'document.querySelector',
++        'document.readyState',
++        "the page's vanyre-chat",
++      ]);
++      expect(warnings).toEqual([]);
++      expect(added()).toEqual([]);
++      expect(loading()).toBe(0);
++    }
++    // None of them loads something from an address, or sends to one, by itself.
++    expect([...new Set([...first.elements, ...next.elements])].sort()).toEqual([
++      'bdi',
++      'button',
++      'div',
++      'form',
++      'h2',
++      'input',
++      'label',
++      'li',
++      'p',
++      'section',
++      'span',
++      'textarea',
++      'time',
++      'ul',
++      'vanyre-chat',
++    ]);
++    // And nothing that stands in the page was sent or kept.
++    const out = [...first.sent, ...next.sent].flatMap(({ url, headers, body }) => [
++      url.href,
++      JSON.stringify(headers),
++      body,
++    ]);
++    out.push(first.who.entries.get(first.entry) as string);
++    for (const own of [`page-cookie-${run}`, PAGE.cart, PAGE.secret]) {
++      expect(out.filter((text) => text.includes(own))).toEqual([]);
++    }
++  });
++
++  it('TUI18 chat 4c: where localStorage is refused the session is kept nowhere else', async () => {
++    const page = await openPage(visitor(), a, { noStorage: true });
++    await page.toggle();
++    await page.begin({ name: TYPED.name });
++    await page.write(TYPED.text);
++    expect(page.lines()).toEqual([TYPED.text]);
++    expect(page.stored).toEqual([]);
++    expect([...page.reads].filter((name) => !name.startsWith('document.'))).toEqual([
++      "the page's vanyre-chat",
++    ]);
++    expect([...page.reads]).not.toContain('document.cookie');
++    expect(page.who.entries.size).toBe(2);
++  });
++});
++
++describe('TINB2’s attacks through the chat’s script', () => {
++  it("TUI18 chat 5a (TINB2 attack 8): with A's token and a data-key of B the visitor gets nothing of B, and A's token is not sent", async () => {
++    await tokenOfB();
++    const who = visitor();
++    const token = (await talk(a, who)).token();
++    const beforeA = await stateOf(a);
++
++    // On the website both allow: a new visitor of B, who has to give a name.
++    for (const [host, tagged] of [
++      [a, 'the script of A with the key of B'],
++      [b, 'the script of B'],
++    ] as const) {
++      const page = await openPage(who, host, { key: b.ch.key });
++      expect(page.sent, tagged).toEqual([]);
++      await page.toggle();
++      expect(page.sent, tagged).toEqual([]);
++      expect(page.shown('.form'), tagged).toBe(true);
++      await page.begin({ name: 'Nobody Special' });
++      await page.pass(4 * SECOND);
++      expect(page.shown('.talk'), tagged).toBe(true);
++      expect(page.lines(), tagged).toEqual([]);
++      expect(holds(page, b), tagged).toEqual([]);
++      expect(holds(page, a, 'panel'), tagged).toEqual([]);
++      expect(JSON.stringify(page.sent), tagged).not.toContain(token);
++      const own = claimsOf(page.token());
++      expect(own, tagged).toMatchObject({ tid: b.t.tenantId, cid: b.ch.id });
++      expect(own.sid, tagged).not.toBe(claimsOf(token).sid);
++    }
++    expect(await stateOf(a), 'what of A changed').toEqual(beforeA);
++
++    // On A's own website B's key is refused, and nothing of B changes.
++    const beforeB = await stateOf(b);
++    const there = visitor(a.site);
++    await talk(a, there);
++    const page = await openPage(there, a, { key: b.ch.key });
++    await refusedStart(page);
++    refusalOf(page);
++    expect(holds(page, b)).toEqual([]);
++    expect(await stateOf(b), 'what of B changed').toEqual(beforeB);
++  });
++
++  it("TUI18 chat 5b (TINB2 attack 8): A's token, or one A's secret signed for B, in the storage entry of B opens nothing of B", async () => {
++    const mine = await talk(a, visitor());
++    const token = mine.token();
++    const { sid } = claimsOf(token);
++    const exp = Math.floor(Date.now() / 1000) + 3600;
++    const [tidA, tidB] = [a.t.tenantId, b.t.tenantId];
++    const theirs = claimsOf(await tokenOfB()).sid;
++    const sign = (claims: { sid: string; cid: string; tid: string }) =>
++      signWidgetToken(a.ch.secret, { ...claims, exp });
++    const poisons = {
++      "A's own": token,
++      "A's session, B's channel": sign({ sid, cid: b.ch.id, tid: tidB }),
++      "B's session, B's channel": sign({ sid: theirs, cid: b.ch.id, tid: tidB }),
++      "B's session, A's tenant": sign({ sid: theirs, cid: b.ch.id, tid: tidA }),
++      "B's session, A's channel": sign({ sid: theirs, cid: a.ch.id, tid: tidB }),
++      "B's session as A's": sign({ sid: theirs, cid: a.ch.id, tid: tidA }),
++    };
++    const sessionOfB = async () =>
++      (JSON.parse((await stateOf(b)).sessions as string) as { id: string }[]).find(
++        ({ id }) => id === theirs,
++      );
++    const before = await sessionOfB();
++    expect(before).toBeDefined();
++    for (const [what, poisoned] of Object.entries(poisons)) {
++      const who = visitor();
++      poison(who, b, poisoned);
++      const page = await openPage(who, b);
++      // The look at the stored session went out with it.
++      expect(
++        page.sent.map(({ method }) => method),
++        what,
++      ).toEqual(['GET']);
++      await page.toggle();
++      expect(page.shown('.talk'), what).toBe(false);
++      await page.begin({ name: 'Nobody Special' });
++      await page.pass(4 * SECOND);
++      expect(page.shown('.talk'), what).toBe(true);
++      expect(page.lines(), what).toEqual([]);
++      expect(holds(page, b), what).toEqual([]);
++      expect(holds(page, a, 'panel'), what).toEqual([]);
++      expect([sid, theirs], what).not.toContain(claimsOf(page.token()).sid);
++      expect(claimsOf(page.token()), what).toMatchObject({ tid: tidB, cid: b.ch.id });
++    }
++    expect(await sessionOfB(), "the session of B's visitor").toEqual(before);
++    // Control: the token was good all the time, where it belongs.
++    await mine.pass(4 * SECOND);
++    expect(mine.notice()).toBe('');
++    expect(mine.answers.at(-1)?.shape.status).toBe(200);
++  });
++
++  it('TUI18 chat 5c (TINB2 attack 9): an origin that is not on the list gets the one refusal and the one text, also with a token and entry of the right one', async () => {
++    const who = visitor(a.site);
++    const token = (await talk(a, who)).token();
++    const before = await stateOf(a);
++    const strangers = [
++      EVIL_SITE,
++      b.site,
++      a.site.replace('https:', 'http:'),
++      `${a.site}:8443`,
++      a.site.replace('https://', 'https://sub.'),
++    ];
++    for (const site of strangers) {
++      const stranger = await openPage(visitor(site), a);
++      await refusedStart(stranger);
++      const refusal = refusalOf(stranger);
++      expect(holds(stranger, a), site).toEqual([]);
++
++      const thief = visitor(site);
++      poison(thief, a, token);
++      const page = await openPage(thief, a);
++      await refusedStart(page);
++      expect(refusalOf(page), site).toEqual(refusal);
++      expect(
++        page.answers.map(({ method }) => method),
++        site,
++      ).toEqual(['GET', 'GET', 'POST']);
++      expect(holds(page, a).filter((held) => ![token, claimsOf(token).sid].includes(held))).toEqual(
++        [],
++      );
++    }
++    expect(await stateOf(a), 'what of A changed').toEqual(before);
++
++    // Another website of the list: the token is bound to the one its session began on.
++    const moved = visitor(SITE);
++    poison(moved, a, token);
++    const page = await openPage(moved, a);
++    refusalOf(page);
++    await page.toggle();
++    await page.begin({ name: 'Nobody Special' });
++    await page.pass(4 * SECOND);
++    expect(page.shown('.talk')).toBe(true);
++    expect(page.lines()).toEqual([]);
++    expect(holds(page, a, 'panel')).toEqual([]);
++    expect(claimsOf(page.token()).sid).not.toBe(claimsOf(token).sid);
++    // Control: on its own website the conversation goes on.
++    const back = await openPage(who, a);
++    await back.toggle();
++    await back.settle();
++    expect(back.lines()).toEqual([`${a.mark} words`, `${a.mark} answer to words`]);
++  });
++
++  it("TUI18 chat 5d (TINB2 attacks 10 and 11): an ended session of A, by its token, its row, a revocation or a new secret, shows nothing of A's words again, in A or in B", async () => {
++    const later = widgetApp({
++      now: () => new Date(Date.now() + (WIDGET_TOKEN_TTL_SECONDS + 120) * SECOND),
++    });
++    const setSession = (page: Page, set: string) =>
++      inChange(a.t.db, (tx) =>
++        tx.query(
++          `update tenant.inbox_widget_sessions set ${set} where tenant_id = $1::uuid and id = $2::uuid`,
++          [tx.tenantId, claimsOf(page.token()).sid],
++        ),
++      );
++    const ends: Record<string, { on?: TestApp; end(page: Page): Promise<unknown> }> = {
++      'its token': { on: later, end: async () => {} },
++      'its row': { end: (page) => setSession(page, `expires_at = now() - interval '1 minute'`) },
++      'a revocation': { end: (page) => setSession(page, 'revoked_at = now()') },
++      'a new secret': { end: () => rotateWidgetKey(a.t.db, actor, a.ch.id) },
++    };
++    for (const [what, { on, end }] of Object.entries(ends)) {
++      const who = visitor();
++      const open = await talk(a, who);
++      const token = open.token();
++      await end(open);
++
++      // The page that is still open begins again, by the name it was given, and loses what it showed.
++      if (!on) {
++        await open.pass(30 * SECOND);
++        expect(open.lines(), what).toEqual([]);
++        expect(claimsOf(open.token()).sid, what).not.toBe(claimsOf(token).sid);
++        poison(who, a, token);
++      }
++
++      const inB = visitor();
++      poison(inB, b, token);
++      for (const [person, at] of [
++        [who, a],
++        [inB, b],
++      ] as const) {
++        const page = await openPage(person, at, on ? { on } : {});
++        refusalOf(page);
++        expect(page.shown('.mark'), what).toBe(false);
++        await page.toggle();
++        refusalOf(page);
++        expect(page.shown('.talk'), what).toBe(false);
++        await page.begin({ name: 'Nobody Special' });
++        await page.pass(4 * SECOND);
++        expect(page.shown('.talk'), what).toBe(true);
++        expect(page.lines(), what).toEqual([]);
++        expect(holds(page, a), `${what}, in ${at === a ? 'A' : 'B'}`).toEqual([]);
++        expect(claimsOf(page.token()), what).toMatchObject({ tid: at.t.tenantId, cid: at.ch.id });
++      }
++    }
++  });
++
++  it('TUI18 chat 5e (TINB2 attack 12): the list shows no message of another conversation or tenant, whatever cursor stands in the storage', async () => {
++    await tokenOfB();
++    const one = visitor();
++    const first = await talk(a, one, undefined, 'first visitor');
++    const second = await talk(a, visitor(), undefined, 'second visitor');
++    const own = [`${a.mark} first visitor`, `${a.mark} answer to first visitor`];
++    const epoch = '2000-01-01T00:00:00.000000Z';
++    const ofB = [...b.known].filter((id) => /^[0-9a-f-]{36}$/.test(id));
++    for (const id of [...messageIds(second), ...ofB, '00000000-0000-0000-0000-000000000000']) {
++      poison(one, a, first.token(), Buffer.from(`${epoch}|${id}`).toString('base64url'));
++      const page = await openPage(one, a);
++      expect(page.sent[0]?.url.searchParams.get('after')).not.toBeNull();
++      await page.toggle();
++      await page.pass(4 * SECOND);
++      expect(page.lines()).toEqual(own);
++      const got = page.answers.map(({ shape }) => shape.body).join('\n');
++      expect(got).not.toContain('second visitor');
++      expect(holds(page, b)).toEqual([]);
++      for (const other of messageIds(second)) expect(got).not.toContain(other);
++    }
++    expect(second.panel()).not.toContain('first visitor');
++  });
++
++  it('TUI18 chat 5f (TINB2 attack 14): the refusals of a known key, an unknown key and a forged token are the same to the script, and wait for the real floor', async () => {
++    const floorBefore = refusalHooks.floorMs;
++    refusalHooks.floorMs = null;
++    try {
++      const known = await openPage(visitor(EVIL_SITE), a);
++      const unknown = await openPage(visitor(), a, { key: generateWidgetKey() });
++      const forger = visitor(EVIL_SITE);
++      poison(forger, a, `${'k1'.repeat(10)}.${'forged'.repeat(4)}`);
++      const forged = await openPage(forger, a);
++      for (const page of [known, unknown, forged]) await refusedStart(page);
++      expect(refusalOf(unknown)).toEqual(refusalOf(known));
++      expect(refusalOf(forged)).toEqual(refusalOf(known));
++      const told = (page: Page) => page.panel();
++      expect(told(unknown)).toBe(told(known));
++      expect(told(forged)).toBe(told(known));
++      expect(forged.answers.length).toBeGreaterThan(known.answers.length);
++      for (const { ms } of [known, unknown, forged].flatMap(({ answers }) => answers)) {
++        expect(ms).toBeGreaterThanOrEqual(INBOX_REFUSAL_FLOOR_MS);
++      }
++    } finally {
++      refusalHooks.floorMs = floorBefore;
++    }
++  });
++
++  it("TUI18 chat 5g (TINB2 attack 17): a visitor whose lead holds another channel's conversation sees the website's alone", async () => {
++    const email = `joined.${run}@example.test`;
++    const channel = await addChannel(a.t, 'test');
++    const onTest = async (text: string): Promise<string> => {
++      const message = testMessage({ from: `joined-${run}`, email, text });
++      const { messageId } = await stageInbound(a.t.db, channel, message, { requestId: 'k1-chat' });
++      await ingestStaged(jobContext(a.t, messageId));
++      return messageId;
++    };
++    const before = await onTest(`elsewhere before ${run}`);
++    const who = visitor();
++    const page = await openPage(who, a);
++    await page.toggle();
++    await page.begin({ name: 'Nobody Special', email });
++    await page.write(`on the website ${run}`);
++    const [messageId] = messageIds(page) as [string];
++    await ingestStaged(jobContext(a.t, messageId));
++    const after = await onTest(`elsewhere after ${run}`);
++    const leads = await rows(
++      a.t,
++      `select distinct i.lead_id::text from tenant.inbox_messages m
++         join tenant.inbox_threads t
++           on t.tenant_id = m.tenant_id and t.conversation_id = m.conversation_id
++         join tenant.inbox_identities i on i.tenant_id = t.tenant_id and i.id = t.identity_id
++        where m.tenant_id = $1::uuid and m.message_id = any($2::uuid[])`,
++      [[before, messageId, after] as unknown as Json],
++    );
++    expect(leads, 'one lead with all three').toHaveLength(1);
++    await page.pass(4 * SECOND);
++    const next = await openPage(who, a);
++    await next.toggle();
++    await next.pass(4 * SECOND);
++    for (const view of [page, next]) {
++      expect(view.lines()).toEqual([`on the website ${run}`]);
++      expect(JSON.stringify(view.answers)).not.toContain('elsewhere');
++      expect(JSON.stringify(view.answers)).not.toContain(before);
++      expect(JSON.stringify(view.answers)).not.toContain(after);
++    }
++  });
++
++  it('TUI18 chat 5h: a file started in A cannot be sent in B', async () => {
++    // In A the bytes arrive, and the message that would take the file is lost.
++    let startedInA: unknown;
++    const inA = await openPage(visitor(), a, {
++      instead: ({ body }) => (body.includes('"fileId"') ? { status: 500, body: {} } : undefined),
++    });
++    await inA.toggle();
++    await inA.begin({ name: 'Nobody Special' });
++    await inA.sendFile(`from-a-${run}.txt`, 'the bytes of A\n');
++    for (const { shape } of inA.answers) {
++      const answer = JSON.parse(shape.body || '{}') as { fileId?: string };
++      if (answer.fileId !== undefined) startedInA = answer;
++    }
++    const { fileId } = startedInA as { fileId: string };
++    const beforeA = await stateOf(a);
++    expect(beforeA.files).toContain(fileId);
++
++    // The page of B gives the script A's upload for its own.
++    const inB = await openPage(visitor(), b, {
++      instead: ({ method, body }) => {
++        if (method === 'PUT') return { status: 200, body: {} };
++        return body.includes('uploadStart') ? { status: 200, body: startedInA } : undefined;
++      },
++    });
++    await inB.toggle();
++    await inB.begin({ name: 'Nobody Special' });
++    const beforeB = await stateOf(b);
++    await inB.sendFile(`from-a-${run}.txt`, 'the bytes of A\n', 'with these words');
++    const last = inB.sent.filter(({ method }) => method === 'POST').at(-1) as Sent;
++    expect(JSON.parse(last.body)).toEqual({ text: 'with these words', fileId });
++    expect(last.headers.authorization).toBe(`Bearer ${inB.token()}`);
++    const posted = inB.answers.filter(({ method }) => method === 'POST').at(-1);
++    expect(posted?.shape.status).toBe(401);
++    expect(inB.lines()).toEqual([`with these words | ${texts.unknown}`]);
++    expect(await stateOf(b), 'what of B changed').toEqual(beforeB);
++    expect(await stateOf(a), 'what of A changed').toEqual(beforeA);
++
++    // Control: with A's token the same file goes.
++    const host = new URL(a.origin).host;
++    const sent = await postMessages(app, host, inA.token(), { fileId });
++    expect(sent.status).toBe(200);
++  });
++});
+diff --git a/tools/build/test/chat-bytes.test.ts b/tools/build/test/chat-bytes.test.ts
+new file mode 100644
+index 0000000000..eaa12a6cb3
+--- /dev/null
++++ b/tools/build/test/chat-bytes.test.ts
+@@ -0,0 +1,183 @@
++// @vitest-environment node
++// What the bytes of the website chat's script hold (`bundleChat()` in tools/build/widget.mjs): the
++// first two groups of autobuild/specs/TUI18/SPEC.md, section 5. Every case is titled
++// `TUI18 chat <n>: …`:
++//
++//   1  the import graph: made of the chat's and its client's sources and nothing else;
++//   2  the bytes: nothing of the server, the build or a workspace, and the same on every host.
++//
++// What the script does with a visitor's token, with the storage and with two workspaces is proven in
++// packages/server/test/isolation/chat-script.test.ts (groups 3 to 5).
++import { execFile } from 'node:child_process';
++import { readFileSync } from 'node:fs';
++import { createServer, type IncomingMessage, request, type ServerResponse } from 'node:http';
++import type { AddressInfo } from 'node:net';
++import { join } from 'node:path';
++import { beforeAll, describe, expect, it } from 'vitest';
++import { createAuth } from '../../../packages/server/src/auth/index.ts';
++import { instanceOf } from '../../../packages/server/src/auth/instance.ts';
++import { STEP_COOKIE } from '../../../packages/server/src/auth/signin-step.ts';
++import { RPC_PREFIX } from '../../../packages/server/src/middleware/rpc.ts';
++import { PORTAL_RPC_PREFIX } from '../../../packages/server/src/portal/rpc.ts';
++import { PORTAL_COOKIE } from '../../../packages/server/src/portal/session.ts';
++import { SSO_SAML_COOKIE, SSO_STATE_COOKIE } from '../../../packages/server/src/sso/state.ts';
++import {
++  createStaffAuth,
++  STAFF_COOKIE_PREFIX,
++  staffInstanceOf,
++} from '../../../packages/server-admin/src/auth/index.ts';
++import { CHAT_PATH, chatScript } from '../chat-plugin.mjs';
++import { bundleChat } from '../widget.mjs';
++
++const repoRoot = join(import.meta.dirname, '..', '..', '..');
++/** The workspaces of `pnpm db:setup`'s seed (tools/seed/index.mjs). */
++const WORKSPACES = ['acme', 'globex'] as const;
++
++let chat: Awaited<ReturnType<typeof bundleChat>>;
++beforeAll(async () => {
++  chat = await bundleChat();
++});
++
++/** Those of `needles` the script holds, in whatever case. */
++const found = (needles: readonly string[]): string[] => {
++  expect(needles.filter((needle) => needle.length < 4)).toEqual([]);
++  const text = chat.code.toLowerCase();
++  return needles.filter((needle) => text.includes(needle.toLowerCase()));
++};
++
++describe('the import graph of the chat’s script', () => {
++  it('TUI18 chat 1a: every input is a file of the chat or of its client, and none is a stand-in for tests', () => {
++    const inputs = Object.keys(chat.metafile.inputs);
++    expect(inputs).toContain('packages/inbox-widget-chat/src/entry.ts');
++    expect(inputs).toContain('packages/inbox-widget-client/src/client.ts');
++    const ours = /^packages\/(inbox-widget-chat|inbox-widget-client\/src)\/(?!.*\.\.)/;
++    expect(inputs.filter((input) => !ours.test(input))).toEqual([]);
++    expect(inputs.filter((input) => /(^|\/)(testing|test|node_modules)\//.test(input))).toEqual([]);
++  });
++
++  it('TUI18 chat 1b: nothing is left to be loaded when it runs', () => {
++    const outputs = Object.values(chat.metafile.outputs);
++    expect(outputs).toHaveLength(1);
++    expect(outputs[0]?.imports).toEqual([]);
++    expect(
++      Object.values(chat.metafile.inputs).flatMap(({ imports }) => imports),
++    ).not.toContainEqual(expect.objectContaining({ external: true }));
++    expect(chat.code).not.toMatch(/\bimport\b|\brequire\s*\(|\bimportScripts\b/);
++  });
++});
++
++describe('the bytes of the chat’s script', () => {
++  it('TUI18 chat 2a: no name of a session cookie, and no way to a cookie', async () => {
++    const client = (await instanceOf(createAuth()).$context).authCookies;
++    const staff = (await staffInstanceOf(createStaffAuth()).$context).authCookies;
++    const names = [client, staff].flatMap((cookies) =>
++      Object.values(cookies).map(({ name }) => name.replace(/^__(Secure|Host)-/, '')),
++    );
++    expect(names).toContain('erp.session_token');
++    expect(names).toContain(`${STAFF_COOKIE_PREFIX}.session_token`);
++    names.push(STAFF_COOKIE_PREFIX, STEP_COOKIE, SSO_STATE_COOKIE, SSO_SAML_COOKIE, PORTAL_COOKIE);
++    expect(found(names)).toEqual([]);
++    expect(found(names.map((name) => name.split('.').at(-1) as string))).toEqual([]);
++    expect(found(['cookie'])).toEqual([]);
++  });
++
++  it('TUI18 chat 2b: no address of the API but the two of the visitors', () => {
++    expect(found([RPC_PREFIX, PORTAL_RPC_PREFIX, '/rpc'])).toEqual([]);
++    expect([...new Set(chat.code.match(/\/api\/[\w/.-]*/g))].sort()).toEqual([
++      '/api/inbox/widget/messages',
++      '/api/inbox/widget/session',
++    ]);
++  });
++
++  it('TUI18 chat 2c: no storage but localStorage, and no way out but fetch', () => {
++    const others = ['sessionStorage', 'indexedDB', 'caches', 'cookieStore', 'serviceWorker']
++      .concat(['sendBeacon', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'postMessage'])
++      .concat(['BroadcastChannel', 'SharedWorker', 'WebTransport', 'RTCPeerConnection']);
++    expect(found(others)).toEqual([]);
++    expect(chat.code.match(/localStorage/g)).toHaveLength(1);
++    // The page's own, for a call and for a file, and the client's name for the first of them.
++    expect(chat.code.match(/\bfetch\(/g)).toHaveLength(3);
++  });
++
++  it('TUI18 chat 2d: no source map, no comment that names one and no path of the build', () => {
++    expect(found(['sourceMappingURL', 'sourcesContent', 'sourceURL', repoRoot])).toEqual([]);
++    expect(found(['packages/', 'inbox-widget-c', 'node_modules', '@erp/'])).toEqual([]);
++    expect(Object.keys(chat.metafile.outputs).filter((name) => name.endsWith('.map'))).toEqual([]);
++  });
++
++  it('TUI18 chat 2e: no value of an environment variable of the build', async () => {
++    const example = readFileSync(join(repoRoot, '.env.example'), 'utf8');
++    const names = new Set([
++      ...[...example.matchAll(/^#? ?([A-Z][A-Z0-9_]+)=/gm)].map((match) => match[1] as string),
++      ...Object.keys(process.env),
++      ...['NODE_ENV', 'MODE', 'CI', 'VITE_API_URL', 'VERCEL_URL', 'VERCEL_GIT_COMMIT_SHA'],
++    ]);
++    // What the system and Node themselves start by, and the binary esbuild would run instead.
++    const system =
++      /^(PATH|HOME|SHELL|TMPDIR|TMP|TEMP|LD_\w+|NODE_(?!ENV$)\w+|ESBUILD_\w+|SWC_\w+)$/;
++    const env: Record<string, string> = {};
++    for (const name of ['PATH', 'HOME', 'TMPDIR']) {
++      if (process.env[name] !== undefined) env[name] = process.env[name];
++    }
++    let marked = 0;
++    for (const name of names) if (!system.test(name)) env[name] = `marked-value-${marked++}-`;
++    expect(marked).toBeGreaterThan(200);
++    const build = `import { bundleChat } from ${JSON.stringify(join(repoRoot, 'tools/build/widget.mjs'))};
++      const { code } = await bundleChat();
++      const seen = Object.values(process.env).filter((value) => value.startsWith('marked-value-'));
++      process.stdout.write(JSON.stringify({ code, seen: seen.length }));`;
++    const out = await new Promise<string>((done, failed) => {
++      const args = ['--input-type=module', '--eval', build];
++      execFile(process.execPath, args, { env, maxBuffer: 1 << 24 }, (error, stdout) =>
++        error ? failed(error) : done(stdout),
++      );
++    });
++    const made = JSON.parse(out) as { code: string; seen: number };
++    expect(made.seen).toBe(marked);
++    expect(made.code).not.toContain('marked-value-');
++    // Whatever the environment is, the script is the same.
++    expect(made.code === chat.code, 'the same bytes').toBe(true);
++  });
++
++  it('TUI18 chat 2f: no name or address of a workspace, and the same bytes on the hosts of two', async () => {
++    const domains = [process.env.APP_DOMAIN, process.env.TENANT_DOMAIN].filter(Boolean) as string[];
++    expect(domains.length).toBeGreaterThan(0);
++    expect(found([...WORKSPACES, ...domains, '.localhost', 'data-tenant'])).toEqual([]);
++
++    // The plugin's own middleware behind a server that hears the two names.
++    type Middleware = (req: IncomingMessage, res: ServerResponse, next: () => void) => unknown;
++    let answer: Middleware | undefined;
++    const use = (middleware: Middleware) => {
++      answer = middleware;
++    };
++    chatScript().configureServer({ middlewares: { use } });
++    const server = createServer((req, res) => answer?.(req, res, () => res.end('not the script')));
++    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
++    try {
++      const { port } = server.address() as AddressInfo;
++      const served = await Promise.all(
++        WORKSPACES.map(
++          (name) =>
++            new Promise<string>((done, failed) => {
++              const headers = {
++                host: `${name}.${domains[0]}`,
++                cookie: `erp.session_token=${name}`,
++              };
++              const options = { host: '127.0.0.1', port, path: CHAT_PATH, headers, agent: false };
++              request(options, (res) => {
++                const parts: Buffer[] = [];
++                res.on('data', (part: Buffer) => parts.push(part));
++                res.on('error', failed);
++                res.on('end', () => done(Buffer.concat(parts).toString('utf8')));
++              })
++                .on('error', failed)
++                .end();
++            }),
++        ),
++      );
++      for (const body of served) expect(body === chat.code, 'the bytes of bundleChat()').toBe(true);
++    } finally {
++      await new Promise((done) => server.close(done));
++    }
++  });
++});
