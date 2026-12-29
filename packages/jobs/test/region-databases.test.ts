@@ -302,10 +302,11 @@ describe('a regional deployment whose environment names a `main` the list leaves
     try {
       const ids = async (role: 'client' | 'admin') =>
         (await queueDatabases({ role })).map(({ id }) => id).sort();
-      expect(process.env.DISPATCH_TENANT_DATABASE_URL).toBeTruthy();
+      // The environment does name it: a database the list leaves out comes from nowhere else.
+      expect(await ids('admin')).toEqual(['ca1', 'main', 'na1']);
+      expect(problems()).toEqual([]);
       expect(await ids('client')).toEqual(['ca1', 'na1']);
       expect(problems()).toEqual(['queue.database_unlisted {"id":"main"}']);
-      expect(await ids('admin')).toEqual(['ca1', 'main', 'na1']);
     } finally {
       await setMain('active', true);
     }
