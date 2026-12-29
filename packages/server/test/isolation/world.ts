@@ -34,6 +34,7 @@
 // its own (T14ES05, T14ES06), and that entity a Swedish tax registration (T15KS06). Each has an
 // intake project of its owner (`seedIntake`, TIMPS1S03): a finished collect run, an uploaded file
 // with its bytes in the store, a staged table and a ledger.
+// Each has a draft invoice and a posted one with a payment (T15IS06, T15IS09, T15IS10).
 // Each tenant has two webhook endpoints with a sealed secret: an active one with a failed delivery
 // and a paused one with a held delivery (T09ES04).
 import { createHash } from 'node:crypto';
@@ -63,6 +64,7 @@ import { insertSql, inTenant } from '../../../db/test/contract/support.ts';
 import {
   documentWrite,
   draftInvoice,
+  must,
   OK,
   postOutcome,
   put,
@@ -441,7 +443,10 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
             ...Object.fromEntries(INBOX_TYPE_IDS.map((id) => [id, rule])),
             [SCHEDULE_BOOKING_TYPE_ID]: rule,
             ...Object.fromEntries(Object.values(INVOICE_TYPE_IDS).map((id) => [id, rule])),
-            [INVOICE_TYPE_IDS.invoice]: { ...rule, actions: { post: { allow: true } } },
+            [INVOICE_TYPE_IDS.invoice]: {
+              ...rule,
+              actions: { post: { allow: true }, pay: { allow: true } },
+            },
           },
         },
       },
@@ -1378,6 +1383,7 @@ async function buildTenant(
   });
   // A second one, posted (T15IS09). With SQL: the entity has no country pack to post it by, and no
   // record event starts jobs in every test that runs the tenant's jobs to their end.
+  const invoicePaymentId = newId();
   const postedInvoiceId = await inTenant(
     'admin',
     'tenant',
@@ -1408,8 +1414,33 @@ async function buildTenant(
         tax_rate: 25,
         posted_tax_code: 'S25',
       });
+      // What a posting and the payment below leave on the invoice.
+      const money = (column: string, amount: number) =>
+        `${column} = ${amount}, ${column}_currency = $2`;
+      await must(
+        c,
+        `update tenant.rt_invoice
+            set ${money('net_total', 4711)}, ${money('tax_total', 1178)}, ${money('total', 5889)},
+                ${money('credited_amount', 0)}, ${money('paid_amount', 100)},
+                ${money('open_amount', 5789)}, payment_state = 'partial'
+          where id = $1::uuid`,
+        [id, entity.baseCurrency],
+      );
       const outcome = await postOutcome(c, id);
       if (outcome !== OK) throw new Error(`world: posting the invoice answered ${outcome}`);
+      // Its payment (T15IS10).
+      await put(c, 'invoicing_payments', {
+        tenant_id: seeded.tenantId,
+        id: invoicePaymentId,
+        document_id: id,
+        legal_entity_id: entity.id,
+        paid_on: '2026-01-15',
+        amount: 100,
+        currency: entity.baseCurrency,
+        method: 'bank',
+        reference: `${sentinel} reference`,
+        note: `${sentinel} note`,
+      });
       return id;
     },
     true,
@@ -1832,6 +1863,7 @@ async function buildTenant(
     taxRegistrationId,
     invoiceId,
     postedInvoiceId,
+    invoicePaymentId,
     manualRateDay: plan.manualRate.day,
     notificationId,
     pushEndpoint,
@@ -1937,6 +1969,7 @@ async function buildTenant(
       ids.taxRegistrationId,
       ids.invoiceId,
       ids.postedInvoiceId,
+      ids.invoicePaymentId,
       ids.notificationId,
       ids.pushEndpoint,
       ids.pushSubscriptionId,

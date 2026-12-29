@@ -9,6 +9,7 @@ import { type CalculatedInvoice, calculateInvoice } from '../invoicing/calculate
 import type { InvoicingContext } from '../invoicing/context.ts';
 import { creditInvoice } from '../invoicing/credit.ts';
 import { InvoicingConflict, InvoicingNotFound } from '../invoicing/errors.ts';
+import { listPayments, type Payment, recordPayment, voidPayment } from '../invoicing/payments.ts';
 import { postInvoice } from '../invoicing/post.ts';
 import {
   type InvoicingSettings,
@@ -27,6 +28,9 @@ type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 const settingsJson = (settings: InvoicingSettings): schemas.InvoicingSettingsJson => settings;
 /** The same for the figures of a document and `invoicingCalculationSchema`. */
 const calculationJson = (figures: CalculatedInvoice): schemas.InvoicingCalculationJson => figures;
+
+/** The same for a payment and `invoicingPaymentSchema`. */
+const paymentJson = (payment: Payment): schemas.InvoicingPaymentJson => payment;
 
 /** What the invoicing functions need, from the procedure context. */
 function callContext(context: RequestContext): MoneyCallContext {
@@ -87,6 +91,20 @@ export const invoicing = {
     ),
     credit: impl.invoicing.documents.credit.handler(({ input, context, errors }) =>
       mapped(errors, () => creditInvoice(memberContext(context), input)),
+    ),
+  },
+
+  payments: {
+    list: impl.invoicing.payments.list.handler(({ input, context, errors }) =>
+      mapped(errors, async () => ({
+        payments: (await listPayments(memberContext(context), input)).map(paymentJson),
+      })),
+    ),
+    record: impl.invoicing.payments.record.handler(({ input, context, errors }) =>
+      mapped(errors, async () => paymentJson(await recordPayment(memberContext(context), input))),
+    ),
+    void: impl.invoicing.payments.void.handler(({ input, context, errors }) =>
+      mapped(errors, async () => paymentJson(await voidPayment(memberContext(context), input))),
     ),
   },
 

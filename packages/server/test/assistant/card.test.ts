@@ -39,6 +39,8 @@ const actor = { userId: null, staffId: null, requestId: 'card-seed' };
 const LIMITED = newId();
 /** Reads invoices, but not whom they are for. */
 const BUYERLESS = newId();
+/** Reads invoices, but not what was paid. */
+const UNPAID = newId();
 const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
 const PROBABILITY = objectOf('field', 'probability', DEAL).id;
 const COMPANY_OF = objectOf('field', 'company', DEAL).id;
@@ -48,6 +50,7 @@ const NOTE = objectOf('record_type', 'note').id;
 const NOTE_BODY = objectOf('field', 'body', NOTE).id;
 const DESCRIPTION = objectOf('field', 'description', DEAL).id;
 const INVOICE = objectOf('record_type', 'invoice').id;
+const PAID_AMOUNT = objectOf('field', 'paid_amount', INVOICE).id;
 const BUYER_NAME = objectOf('field', 'buyer_name', INVOICE).id;
 
 const SAVING = [...allRules()].flatMap(([path, rule]) =>
@@ -150,6 +153,28 @@ beforeAll(async () => {
                 delete: rule,
                 actions: { post: rule },
                 fields: { [BUYER_NAME]: 'hidden' },
+              },
+            },
+          },
+        },
+      },
+      {
+        op: 'add',
+        object: {
+          id: UNPAID,
+          kind: 'role',
+          key: 'x_card_unpaid',
+          body: {
+            name: { en: 'Unpaid' },
+            grants: {},
+            rules: {
+              [INVOICE]: {
+                read: rule,
+                create: rule,
+                update: rule,
+                delete: rule,
+                actions: { pay: rule },
+                fields: { [PAID_AMOUNT]: 'hidden' },
               },
             },
           },
@@ -787,6 +812,72 @@ describe('what a card never leaves out', () => {
       const card = await cardOf(buyerless, 'invoicing.documents.post', numbered);
       expect(shownAt(card, 'kind')).toBe('Invoice');
       expect(JSON.stringify(card)).not.toContain(`${w.a.sentinel} buyer`);
+    } finally {
+      await setUserRoles(db, actor, ids.spareId, [LIMITED]);
+    }
+  });
+
+  it('a payment that is recorded: its money in one row, its day, and that a refund pays back', async () => {
+    const { postedInvoiceId } = w.a.ids;
+    const path = 'invoicing.payments.record';
+    const amount = { amount: 125_000, currency: 'SEK' };
+    const input = {
+      documentId: postedInvoiceId,
+      paidOn: '2026-01-20',
+      amount,
+      method: 'bank',
+      reference: 'BG 1',
+      commandId: newId(),
+    };
+    const card = await cardOf(owner, path, input);
+    expect(rowsOf(card)).toEqual([
+      { labelKey: 'assistant:card.amount', type: 'money', value: amount },
+      { labelKey: 'assistant:card.paidOn', type: 'date', value: '2026-01-20' },
+      { labelKey: 'assistant:card.invoice', value: expect.any(String) },
+      { labelKey: 'assistant:card.kind', value: 'Invoice' },
+      { labelKey: 'assistant:card.entity', value: expect.any(String) },
+      { labelKey: 'assistant:card.day', type: 'date', value: expect.any(String) },
+      { labelKey: 'assistant:card.method', value: 'bank' },
+      { labelKey: 'assistant:card.reference', value: 'BG 1' },
+    ]);
+    const back = { amount: -125_000, currency: 'SEK' };
+    const refund = await cardOf(owner, path, { ...input, amount: back });
+    expect(shownAt(refund, 'amount')).toEqual(back);
+    expect(shownAt(refund, 'paysBack')).toBe(true);
+    expect(statementOf(refund, 'en')).toContain('This is money paid back to the buyer yes');
+    // Half an amount is none, and neither is an invoice the caller cannot read.
+    for (const half of [{ amount: 1 }, { currency: 'SEK' }, undefined]) {
+      expect(await cardOf(owner, path, { ...input, amount: half })).toEqual(HIDDEN);
+    }
+    const theirs = { ...input, documentId: w.b.ids.postedInvoiceId };
+    expect(await cardOf(owner, path, theirs)).toEqual(HIDDEN);
+    expect(await cardOf(limited, path, input)).toEqual(HIDDEN);
+  });
+
+  it('a payment that is voided by its amount, its day and its invoice, to who may list it', async () => {
+    const { db, ids } = w.a;
+    const path = 'invoicing.payments.void';
+    const input = { id: ids.invoicePaymentId, reason: 'Recorded twice' };
+    const credit = { id: ids.postedInvoiceId, commandId: newId() };
+    const invoice = shownAt(await cardOf(owner, 'invoicing.documents.credit', credit), 'invoice');
+    expect(invoice).toEqual(expect.any(String));
+    const amount = { amount: 100, currency: 'USD' };
+    expect(rowsOf(await cardOf(owner, path, input))).toEqual([
+      { labelKey: 'assistant:card.payment', type: 'money', value: amount },
+      { labelKey: 'assistant:card.paidOn', type: 'date', value: '2026-01-15' },
+      { labelKey: 'assistant:card.invoice', value: invoice },
+      { labelKey: 'assistant:card.reason', value: 'Recorded twice' },
+    ]);
+    for (const id of [w.b.ids.invoicePaymentId, ids.postedInvoiceId, newId()]) {
+      expect(await cardOf(owner, path, { ...input, id })).toEqual(HIDDEN);
+    }
+    // Not to who may not read the invoice, and not to who reads it without its paid amount.
+    expect(await cardOf(limited, path, input)).toEqual(HIDDEN);
+    await setUserRoles(db, actor, ids.spareId, [UNPAID]);
+    try {
+      const unpaid = await contextOf(limitedSession, ids.host, {}, roles);
+      expect((await cardOf(unpaid, 'invoicing.documents.credit', credit)).kind).toBe('card');
+      expect(await cardOf(unpaid, path, input)).toEqual(HIDDEN);
     } finally {
       await setUserRoles(db, actor, ids.spareId, [LIMITED]);
     }

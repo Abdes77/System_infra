@@ -63,6 +63,8 @@ export type IdKind =
   | 'registration'
   /** An invoice or a credit note, a draft too. */
   | 'invoice'
+  /** A payment of an invoice. */
+  | 'payment'
   | 'notification'
   | 'device'
   | 'portalUser'

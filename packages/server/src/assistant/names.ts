@@ -16,6 +16,7 @@ import { findRegistration } from '../finance/registrations.ts';
 import { boundInbox, messageItemOf } from '../inbox/leads.ts';
 import { InboxBindingError } from '../inbox/records.ts';
 import { columns, invoicingTypes } from '../invoicing/context.ts';
+import { shownPayment } from '../invoicing/payments.ts';
 import type { TenantContext } from '../middleware/context.ts';
 import { passesGate } from '../middleware/gate.ts';
 import { reportable } from '../middleware/procedure-errors.ts';
@@ -367,6 +368,14 @@ export async function cardReader(ctx: TenantContext, input: unknown): Promise<Ca
         ...(typeof day === 'string' ? [row('day', day, 'date')] : []),
       ];
       return nameOf(at('number'), rows) ?? nameOf(at('buyer_name') || customer?.value, rows);
+    },
+    // By its amount, its day and its invoice, to who may list the payments of that invoice.
+    payment: async (id) => {
+      const found = passes('invoicing.payments.list') ? await shownPayment(ctx, id) : null;
+      const invoice = found && (await kinds.invoice(found.documentId, {}));
+      if (!found || !invoice) return null;
+      const rows = [row('paidOn', found.paidOn, 'date'), ...rowOf('invoice', invoice)];
+      return { value: found.amount, type: 'money', rows };
     },
     notification: async (id) =>
       nameOf((await inPages('notifications.list', 'items', 50, id))?.title),

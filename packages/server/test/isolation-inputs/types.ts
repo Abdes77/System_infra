@@ -287,6 +287,8 @@ export interface TenantIds {
    * entity has no country pack; the buyer's name and the line's text carry the sentinel.
    */
   postedInvoiceId: string;
+  /** A payment of `postedInvoiceId` (T15IS10); its reference and its note carry the sentinel. */
+  invoicePaymentId: string;
   /**
    * The day of the tenant's manual USD to SEK `spot` rate (`tenant.exchange_rates`), the key the
    * tenant's rate has and the other tenant's has not: A's and B's days differ. B's rate is 99.

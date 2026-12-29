@@ -287,6 +287,11 @@ async function seed(): Promise<void> {
     legalEntityId: ids.entityId,
     patch: { accounts: [{ kind: 'bankgiro', account: '5050-1055' }], footer: { en: 'Thank you' } },
   });
+  // The payment of the posted invoice, voided: every text `invoicing.payments.list` can answer.
+  await call('invoicing.payments.void', {
+    id: ids.invoicePaymentId,
+    reason: `${w.a.sentinel} void`,
+  });
   // A currency with the world's manual rate and one that has no rate anywhere.
   await call('money.currencies.set', { codes: ['SEK', 'KWD'] });
   await asTableOwner(

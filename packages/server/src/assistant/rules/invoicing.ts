@@ -3,12 +3,13 @@
 import { defineRules } from './registry.ts';
 import type { CardRow } from './types.ts';
 
-/** The total the user was shown, or null when the call names none that can be read. */
-function shownTotal(input: unknown): { amount: number; currency: string } | null {
-  const total = (input as { expectedTotal?: { amount?: unknown; currency?: unknown } })
-    .expectedTotal;
-  return typeof total?.amount === 'number' && typeof total.currency === 'string'
-    ? { amount: total.amount, currency: total.currency }
+/** The money in a member of the input, or null when the call names none that can be read. */
+function moneyIn(input: unknown, member: string): { amount: number; currency: string } | null {
+  const money = (input as Record<string, { amount?: unknown; currency?: unknown } | undefined>)[
+    member
+  ];
+  return typeof money?.amount === 'number' && typeof money.currency === 'string'
+    ? { amount: money.amount, currency: money.currency }
     : null;
 }
 
@@ -32,7 +33,7 @@ defineRules('invoicing', {
     repeat: 'command',
     ids: { id: 'invoice' },
     card: async (_ctx, input, tools) => {
-      const value = shownTotal(input) ?? tools.hide();
+      const value = moneyIn(input, 'expectedTotal') ?? tools.hide();
       return {
         rows: [{ labelKey: 'assistant:card.expectedTotal', type: 'money', value }],
         used: ['expectedTotal'],
@@ -48,6 +49,43 @@ defineRules('invoicing', {
     words: ['credit note', 'credit the invoice', 'correct the invoice', 'refund', 'kreditfaktura'],
     repeat: 'command',
     ids: { id: 'invoice' },
+  },
+  // Amounts of an invoice that the answer names by its id and not by its type.
+  'payments.list': {
+    class: 'read',
+    about: 'Lists the payments and refunds of an invoice, the newest day first, voided ones too.',
+    words: ['paid', 'is the invoice paid', 'refunds', 'betalningar', 'inbetalning'],
+    grounds: 'overflow',
+  },
+  // One row for the money, so that nobody reads an amount without its currency; minus is easily
+  // overlooked, so a refund is said in words too.
+  'payments.record': {
+    class: 'always',
+    about:
+      'Records money received for a posted invoice, or with a negative amount money paid back. It moves no money itself.',
+    words: ['invoice was paid', 'register a payment', 'refund', 'betalning', 'återbetalning'],
+    repeat: 'command',
+    ids: { documentId: 'invoice' },
+    card: async (_ctx, input, tools) => {
+      const value = moneyIn(input, 'amount') ?? tools.hide();
+      const { paidOn } = input as { paidOn?: unknown };
+      const day = typeof paidOn === 'string' ? paidOn : tools.hide();
+      const rows: CardRow[] = [
+        { labelKey: 'assistant:card.amount', type: 'money', value },
+        ...(value.amount < 0 ? [{ labelKey: 'assistant:card.paysBack', value: true }] : []),
+        { labelKey: 'assistant:card.paidOn', type: 'date', value: day },
+      ];
+      return { rows, used: ['amount', 'paidOn'] };
+    },
+  },
+  // Never given back: a payment voided by mistake is recorded again. A second call is refused.
+  'payments.void': {
+    class: 'always',
+    about:
+      'Voids a payment of an invoice that was recorded by mistake; it stays in the list, with the reason.',
+    words: ['undo a payment', 'cancel the payment', 'wrong payment', 'makulera betalning'],
+    repeat: 'safe',
+    ids: { id: 'payment' },
   },
   // Bank accounts are printed on every invoice; pages are those of the configuration, no records.
   'settings.get': {

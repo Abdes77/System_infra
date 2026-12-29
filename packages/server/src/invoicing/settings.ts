@@ -99,7 +99,8 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** Text PostgreSQL does not store as given: a NUL character or half of a surrogate pair. */
-const unstorable = (value: string): boolean => value.includes('\u0000') || /\p{Cs}/u.test(value);
+export const unstorable = (value: string): boolean =>
+  value.includes('\u0000') || /\p{Cs}/u.test(value);
 
 /** An account number or BIC as stored: no spaces, no hyphens, upper case. */
 const compact = (value: unknown): string =>

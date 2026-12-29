@@ -252,6 +252,11 @@
           "post": "Post an invoice",
           "credit": "Draft a credit note of an invoice"
         },
+        "payments": {
+          "list": "List the payments of an invoice",
+          "record": "Record a payment of an invoice",
+          "void": "Void a payment of an invoice"
+        },
         "settings": {
           "get": "Show the invoicing settings",
           "set": "Change the invoicing settings"
@@ -640,6 +645,11 @@
       "periodOpens": "This lock no longer stops what is dated after that day",
       "invoice": "Invoice",
       "expectedTotal": "Total",
+      "payment": "Payment",
+      "paysBack": "This is money paid back to the buyer",
+      "paidOn": "Day of the payment",
+      "method": "Method",
+      "reference": "Reference",
       "amount": "Amount",
       "currency": "Currency",
       "exchangeRate": "Exchange rate",

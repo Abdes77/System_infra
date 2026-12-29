@@ -403,13 +403,15 @@ describe('point 4: the approval', () => {
     expect(holdsGrant).not.toHaveBeenCalled();
   });
 
-  // Books that are closed or opened again, an invoice that is posted for good or credited and what the
-  // next one prints: only the person's own yes to the card lets it through.
+  // Books that are closed or opened again, an invoice that is posted for good or credited, its
+  // payments and what the next one prints: only the person's own yes to the card lets it through.
   it.each([
     'finance.periods.lock',
     'finance.periods.reopen',
     'invoicing.documents.post',
     'invoicing.documents.credit',
+    'invoicing.payments.record',
+    'invoicing.payments.void',
     'invoicing.settings.set',
   ])('%s never runs without the card, whatever the switches and a permit say', async (path) => {
     const rule = ruleOf(path);
@@ -444,6 +446,11 @@ describe('point 4: the approval', () => {
         post: impl.invoicing.documents.post.handler(count),
         credit: impl.invoicing.documents.credit.handler(count),
       },
+      payments: {
+        ...procedures.invoicing.payments,
+        record: impl.invoicing.payments.record.handler(count),
+        void: impl.invoicing.payments.void.handler(count),
+      },
       settings: {
         ...procedures.invoicing.settings,
         set: impl.invoicing.settings.set.handler(count),
@@ -466,6 +473,14 @@ describe('point 4: the approval', () => {
         expectedTotal: { amount: 125_000, currency: 'SEK' },
       },
       'invoicing.documents.credit': { id: newId(), commandId: newId() },
+      'invoicing.payments.record': {
+        documentId: newId(),
+        paidOn: '2026-01-31',
+        amount: { amount: -1_000, currency: 'SEK' },
+        method: 'bank',
+        commandId: newId(),
+      },
+      'invoicing.payments.void': { id: newId(), reason: 'Recorded twice' },
       'invoicing.settings.set': { legalEntityId: newId(), patch: { paymentTermsDays: 20 } },
     }[path];
     const holdsGrant = vi.fn(async () => true);

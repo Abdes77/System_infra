@@ -348,6 +348,8 @@ describe('the grounds of the rows of notifications, portal users and schedule', 
       'inbox.conversations.replyOptions',
       // names the lines of an invoice without their type
       'invoicing.documents.calculate',
+      // names the invoice of each payment without its type
+      'invoicing.payments.list',
       'money.numbering.list',
       'screens.check',
       'webhooks.deliveries',
