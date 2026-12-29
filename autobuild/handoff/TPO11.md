@@ -1,4 +1,11 @@
-# Hand-over of track TPO11, 25 December 2026, 20:45 UTC
+# Hand-over of track TPO11, 29 December 2026, 21:30 UTC
+
+**Continued by chain C on the copy `claude/final-build-tpo11-c` (from 7914f499c1).** Chain F is away. Everything below that waits for 31 December, names chain F's session or its branch is over; push only to the copy. Check-in: trig_01PELGxbcH9mHXPpZnMpBiat (minute 32). At the end: no pull request; one message to the parent session, then wait.
+
+- The log of S12a's full run was lost with the old container and `closed TPO11S12a` reads it, so `prove TPO11S12a` runs once more beside the review of S12b (`.tmp/prove/TPO11S12a.log`).
+- Then: gate of the review of S12b; merge `origin/main` (27 pull requests since 6dac108cf), have the merge reviewed; `prove TPO11S12b` on that merge; S11a, S11b, S13; closing (CHAIN.md step 6 a to c).
+
+## The note of chain F, 25 December 2026, 20:45 UTC
 
 **Stopped for the weekly limit of the account (chain session, 20:41 UTC); it opens again Thursday 31 December 2026, 13:00 UTC. The check-in goes on from here.**
 
