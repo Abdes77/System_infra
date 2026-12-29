@@ -1072,7 +1072,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TIP10: chain f, since 2026-12-24T23:11Z
 - TIP8: chain f, since 2026-12-25T13:10Z
 - TPO1: chain f, since 2026-12-24T23:12Z
-- TPO10: chain f, since 2026-12-24T23:10Z
+- TPO10: chain c, since 2026-12-29T21:19Z
 - TPO11: chain f, since 2026-12-24T23:12Z
 - TS10B: chain a, since 2026-12-29T16:05Z
 - TS6B: chain a, since 2026-12-29T12:11Z
