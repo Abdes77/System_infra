@@ -1,0 +1,50 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/account_budget",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Only budgets that ended or have not started: none runs, so null. Now is 10:00 of 21 December in New York. That these times are those of the account's zone is said only for proposals (research, section 7).",
+  "context": {},
+  "input": {},
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00298"
+  },
+  "body": {
+    "results": [
+      {
+        "accountBudget": {
+          "resourceName": "customers/1234567890/accountBudgets/997",
+          "id": "997",
+          "status": "APPROVED",
+          "billingSetup": "customers/1234567890/billingSetups/555",
+          "approvedStartDateTime": "2026-11-01 00:00:00",
+          "proposedStartDateTime": "2026-11-01 00:00:00",
+          "approvedSpendingLimitMicros": "150000000",
+          "adjustedSpendingLimitMicros": "150000000",
+          "amountServedMicros": "100000000",
+          "approvedEndDateTime": "2026-12-21 09:59:59"
+        }
+      },
+      {
+        "accountBudget": {
+          "resourceName": "customers/1234567890/accountBudgets/998",
+          "id": "998",
+          "status": "APPROVED",
+          "billingSetup": "customers/1234567890/billingSetups/555",
+          "approvedStartDateTime": "2026-12-21 10:00:01",
+          "proposedStartDateTime": "2026-12-21 10:00:01",
+          "approvedEndTimeType": "FOREVER",
+          "approvedSpendingLimitMicros": "150000000",
+          "adjustedSpendingLimitMicros": "150000000",
+          "amountServedMicros": "100000000"
+        }
+      }
+    ],
+    "fieldMask": "accountBudget.id,accountBudget.status,accountBudget.billingSetup,accountBudget.approvedStartDateTime,accountBudget.proposedStartDateTime,accountBudget.approvedEndDateTime,accountBudget.approvedEndTimeType,accountBudget.approvedSpendingLimitMicros,accountBudget.approvedSpendingLimitType,accountBudget.adjustedSpendingLimitMicros,accountBudget.adjustedSpendingLimitType,accountBudget.amountServedMicros,accountBudget.pendingProposal.accountBudgetProposal"
+  },
+  "answer": {
+    "ok": true,
+    "value": null
+  }
+}

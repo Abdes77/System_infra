@@ -1,0 +1,41 @@
+{
+  "operation": "createConversion",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/offlineconversiongoal?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "input": {
+    "name": "Qualified leads",
+    "kind": "qualified"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://campaign.api.bingads.microsoft.com/CampaignManagement/v13/ConversionGoals",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "DeveloperToken": "{{secret:developerToken}}",
+      "Content-Type": "application/json",
+      "CustomerId": "9000000201",
+      "CustomerAccountId": "9000000101"
+    },
+    "json": {
+      "ConversionGoals": [
+        {
+          "Type": "OfflineConversion",
+          "Name": "Qualified leads",
+          "GoalCategory": "SubmitLeadForm",
+          "CountType": "All",
+          "ConversionWindowInMinutes": 129600,
+          "Revenue": {
+            "Type": "VariableValue",
+            "CurrencyCode": "USD"
+          },
+          "Scope": "Account",
+          "IsEnhancedConversionsEnabled": true,
+          "Status": "Active"
+        }
+      ]
+    },
+    "secrets": ["oauthAccessToken", "developerToken"]
+  },
+  "account": "9000000101"
+}

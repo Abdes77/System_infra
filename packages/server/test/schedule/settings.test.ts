@@ -9,7 +9,14 @@ import {
   ScheduleSettingsConflictError,
   setScheduleSettings,
 } from '../../src/schedule/settings.ts';
-import { actor, asMigrator, inChange, type ScheduleTenant, scheduleTenant } from './support.ts';
+import {
+  actor,
+  asMigrator,
+  inChange,
+  type ScheduleTenant,
+  scheduleTenant,
+  storeDayLimit,
+} from './support.ts';
 
 const { scheduleRulesSchema } = schemas;
 
@@ -232,6 +239,106 @@ describe('readScheduleSettings and setScheduleSettings', () => {
     expect(again.version).toBe(3);
     const rows = await audits('schedule.settings.set');
     expect(rows.at(-1)?.detail).toEqual({ changed: [] });
+  });
+
+  it('leaves what it cannot read as it is stored, until that rule is changed', async () => {
+    const own = await scheduleTenant('sched-unread');
+    const raw = async () => {
+      const [row] = await asMigrator<{ rules: Record<string, unknown> }>(
+        own.tenantId,
+        'select rules from tenant.schedule_settings where tenant_id = $1::uuid',
+        [own.tenantId],
+      );
+      return row?.rules;
+    };
+    // A limit and a zone this server does not take, and a rule of a newer one.
+    const unread = { maxPerDay: 100, timeZone: 'Nope/Zone', cancelHours: 48 };
+    await inChange(own.db, (tx) =>
+      tx.query(`update tenant.schedule_settings set rules = $2::jsonb where tenant_id = $1::uuid`, [
+        tx.tenantId,
+        JSON.stringify({ ...unread, minLeadHours: 0 }),
+      ]),
+    );
+    const read = await readScheduleSettings(own.db);
+    expect(read.rules).toEqual({ ...DEFAULTS, minLeadHours: 0, maxPerDay: 50 });
+    // The rules as they were read, saved untouched.
+    const saved = await setScheduleSettings(own.db, actor, read.rules, read.version);
+    expect(saved).toEqual({ rules: read.rules, version: read.version + 1 });
+    expect(await raw()).toEqual({ ...DEFAULTS, minLeadHours: 0, ...unread });
+    // A rule that is changed is stored as it was sent.
+    const changed = { ...read.rules, maxPerDay: 5, timeZone: 'Europe/Oslo' };
+    await setScheduleSettings(own.db, actor, changed, saved.version);
+    expect(await raw()).toEqual({ ...changed, cancelHours: 48 });
+  });
+
+  it('reads a daily limit it does not take as the nearest one, never as no limit, and keeps it', async () => {
+    const own = await scheduleTenant('sched-limit');
+    const stored = async () => {
+      const [row] = await asMigrator<{ limit: unknown }>(
+        own.tenantId,
+        `select rules->'maxPerDay' as limit from tenant.schedule_settings
+          where tenant_id = $1::uuid`,
+        [own.tenantId],
+      );
+      return row?.limit;
+    };
+    const seen: [unknown, number | null][] = [];
+    const cases: [unknown, number | null][] = [
+      [51, 50],
+      [1e300, 50],
+      [50.9, 50],
+      [2.7, 2],
+      [0.5, 1],
+      [0, 1],
+      [-3, 1],
+      ['6', 50],
+      ['', 50],
+      [true, 50],
+      [[3], 50],
+      [{ n: 3 }, 50],
+      // No limit, as the contract says.
+      [null, null],
+    ];
+    for (const [value] of cases) {
+      await storeDayLimit(own.db, value);
+      const read = await readScheduleSettings(own.db);
+      seen.push([value, read.rules.maxPerDay]);
+      // Saved untouched, the stored value is still there.
+      const saved = await setScheduleSettings(own.db, actor, read.rules, read.version);
+      expect(saved.rules).toEqual(read.rules);
+      expect(await stored(), JSON.stringify(value)).toEqual(value);
+    }
+    expect(seen).toEqual(cases);
+    // "No limit" chosen over such a value is stored.
+    await storeDayLimit(own.db, 100);
+    const { rules, version } = await readScheduleSettings(own.db);
+    await setScheduleSettings(own.db, actor, { ...rules, maxPerDay: null }, version);
+    expect(await stored()).toBeNull();
+  });
+
+  it('leaves what it cannot read exactly as stored, numbers beyond those of JavaScript too', async () => {
+    const own = await scheduleTenant('sched-exact');
+    // 1e400 is Infinity in JavaScript and would be written back as null: "no limit".
+    const kept = { maxPerDay: '1e400', cancelHours: '12345678901234567890.5' };
+    await inChange(own.db, (tx) =>
+      tx.query(`update tenant.schedule_settings set rules = $2::jsonb where tenant_id = $1::uuid`, [
+        tx.tenantId,
+        `{"maxPerDay":${kept.maxPerDay},"cancelHours":${kept.cancelHours},"minLeadHours":0}`,
+      ]),
+    );
+    const read = await readScheduleSettings(own.db);
+    expect(read.rules).toEqual({ ...DEFAULTS, minLeadHours: 0, maxPerDay: 50 });
+    const next = { ...read.rules, minLeadHours: 2 };
+    await setScheduleSettings(own.db, actor, next, read.version);
+    const [row] = await asMigrator(
+      own.tenantId,
+      `select (rules->'maxPerDay')::numeric = $2::numeric as limit,
+              (rules->'cancelHours')::numeric = $3::numeric as hours
+         from tenant.schedule_settings where tenant_id = $1::uuid`,
+      [own.tenantId, kept.maxPerDay, kept.cancelHours],
+    );
+    expect(row).toEqual({ limit: true, hours: true });
+    expect((await readScheduleSettings(own.db)).rules).toEqual(next);
   });
 
   it('answers a stale version with ScheduleSettingsConflictError and writes nothing', async () => {

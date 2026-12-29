@@ -22,19 +22,16 @@ import { APIError } from 'better-auth/api';
 import { makeSignature } from 'better-auth/crypto';
 import { servedHere } from '../regions/guard.ts';
 import { openConnection, SSO_METHOD, type SsoConnection } from '../sso/connections.ts';
-import { FEATURE_SSO } from '../sso/features.ts';
 import { SsoRefused } from '../sso/refusal.ts';
 import { createAuth } from './index.ts';
 import { depsOf, instanceOf, SUPPORT_SESSION_SECONDS } from './instance.ts';
 import { hostOfMetadata, isMember } from './members.ts';
 import {
-  FEATURE_SIGNIN_POLICY,
   limitsFor,
   mustUseSso,
   type PolicyOf,
   type PolicyUser,
   policyOf,
-  runtimeFeatures,
   type SigninPolicy,
   satisfies,
 } from './signin-policy.ts';
@@ -256,24 +253,28 @@ export function handoffRefusal(
 /**
  * The tenant's effective policy as the instance `auth` sees it (its `builtMethods` and
  * `tenantFeatures`; the shared instance without one), so the hand-off checks what the session
- * hook will check. `features`: the tenant's features when the caller has just read them
- * (`tenantFeaturesOf`), so they are not read twice.
+ * hook will check.
  */
-export function handoffPolicy(
-  tenantId: string,
-  auth?: ClientAuth,
-  features?: readonly string[],
-): Promise<PolicyOf> {
-  const deps = depsOf(auth ?? createAuth());
-  return policyOf(tenantId, features ? { ...deps, tenantFeatures: async () => features } : deps);
+export function handoffPolicy(tenantId: string, auth?: ClientAuth): Promise<PolicyOf> {
+  return policyOf(tenantId, depsOf(auth ?? createAuth()));
+}
+
+/** The person's address when it is verified, else null; read now, through the library. */
+export async function verifiedEmail(userId: string, auth?: ClientAuth): Promise<string | null> {
+  const context = await instanceOf(auth ?? createAuth()).$context;
+  const user = (await context.internalAdapter.findUserById(userId)) as {
+    email?: string | null;
+    emailVerified?: boolean | null;
+  } | null;
+  const email = user?.email?.trim() ?? '';
+  return user?.emailVerified === true && email !== '' ? email : null;
 }
 
 /**
  * `handoffPolicy` for a place that may name a workspace of another region (the platform address;
  * docs/design/part-31.md 2.18). `region` is the tenant's, as `resolveWorkspace` answered it. Of a
- * tenant served elsewhere only the features are read, once and from the platform: without
- * `signin.policy` and `signin.sso` they are all its policy needs; with either, its row or its
- * connections lie in a database this deployment does not open, so the answer is null and the
+ * tenant served elsewhere the answer is null and nothing of it is read: a saved policy holds whatever
+ * its features say (J-3), and the row lies in a database this deployment does not open. So the
  * workspace's own side decides.
  */
 export async function handoffPolicyFor(
@@ -281,12 +282,7 @@ export async function handoffPolicyFor(
   region: string,
   auth?: ClientAuth,
 ): Promise<PolicyOf | null> {
-  if (servedHere(region)) return handoffPolicy(tenantId, auth);
-  const deps = depsOf(auth ?? createAuth());
-  const features = await (deps.tenantFeatures ?? runtimeFeatures)(tenantId);
-  if (features.includes(FEATURE_SIGNIN_POLICY) || features.includes(FEATURE_SSO)) return null;
-  // The features just read, not read again: a key switched on meanwhile opens nothing.
-  return policyOf(tenantId, { ...deps, tenantFeatures: async () => features });
+  return servedHere(region) ? handoffPolicy(tenantId, auth) : null;
 }
 
 /**
@@ -299,14 +295,8 @@ export async function invitedHere(
   userId: string,
   auth?: ClientAuth,
 ): Promise<boolean> {
-  const context = await instanceOf(auth ?? createAuth()).$context;
-  const user = (await context.internalAdapter.findUserById(userId)) as {
-    email?: string | null;
-    emailVerified?: boolean | null;
-  } | null;
-  const email = user?.email?.trim() ?? '';
-  if (!user || user.emailVerified !== true || email === '') return false;
-  return platformApi().signin_invitation_open(tenantId, email);
+  const email = await verifiedEmail(userId, auth);
+  return email !== null && platformApi().signin_invitation_open(tenantId, email);
 }
 
 /** Whether the person's address is verified, read now through the library. */

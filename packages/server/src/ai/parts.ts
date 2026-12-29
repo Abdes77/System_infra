@@ -1,7 +1,8 @@
 // The display tools of the chat and the parts of an answer (docs/design/part-13.md §2.25, §4.3;
 // track T13D). With display on, the model may show a record, a small table or a chart. Each call
 // is checked against what the caller may read before it becomes a part, and a part keeps only
-// references: the block reads every value again with the viewer's rights.
+// references: the block reads every value again with the viewer's rights. A proposal of the answer
+// (track T13B) is stored as a reference too; `showParts` of `./proposals.ts` makes its part.
 //
 // The checks take only the caller's resolved configuration, policy and store:
 // - the type is readable: `read.allow` of the caller's policy for it, and the type is in the
@@ -20,8 +21,12 @@ import type { ModelToolCall, ModelToolResult, ModelTools } from '../adapters/mod
 import type { TenantContext } from '../middleware/context.ts';
 
 export type AnswerPart = schemas.AnswerPart;
-/** A part chosen by a display tool: everything but the text. */
-export type ComponentPart = Exclude<AnswerPart, { kind: 'text' }>;
+/** A part as a message stores it: of a proposal only its id (its row holds the rest). */
+export type StoredPart =
+  | Exclude<AnswerPart, { kind: 'proposal' }>
+  | { kind: 'proposal'; proposalId: string };
+/** A part chosen by a display tool: a record, a table or a chart. */
+export type ComponentPart = Exclude<AnswerPart, { kind: 'text' | 'proposal' }>;
 /** What the display checks read of the caller's context; unit tests pass a small fake. */
 export type DisplayContext = Pick<TenantContext, 'config' | 'policy' | 'store'>;
 
@@ -188,16 +193,21 @@ export function cutAnswerText(text: string): string {
 }
 
 /**
- * The parts of an answer: the final text (cut to 8,000 characters; none when it is empty or only
- * white space), then the components in the order the tools were called. A declined or
- * step-limited answer has none.
+ * The parts of an answer as they are stored: the final text (cut to 8,000 characters; none when it
+ * is empty or only white space), then the components in the order the tools were called, then the
+ * proposals in the order they were made. A declined or step-limited answer has none.
  */
 export function answerPartsOf(outcome: {
   answer: string;
   stopped: 'done' | 'step_limit' | 'declined';
   parts: readonly ComponentPart[];
-}): AnswerPart[] {
+  proposals?: readonly { id: string }[];
+}): StoredPart[] {
   if (outcome.stopped !== 'done') return [];
   const text = cutAnswerText(outcome.answer);
-  return [...(text.trim() === '' ? [] : [{ kind: 'text' as const, text }]), ...outcome.parts];
+  return [
+    ...(text.trim() === '' ? [] : [{ kind: 'text' as const, text }]),
+    ...outcome.parts,
+    ...(outcome.proposals ?? []).map(({ id }) => ({ kind: 'proposal' as const, proposalId: id })),
+  ];
 }

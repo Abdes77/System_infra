@@ -7,7 +7,7 @@ import dns from 'node:dns';
 import https from 'node:https';
 import type { LookupFunction } from 'node:net';
 import { isIP } from 'node:net';
-import { checkUrl, validatePolicy } from './check.ts';
+import { checkUrl, MAX_BODY_BYTES, validatePolicy } from './check.ts';
 import { normalizeHost, normalizePattern } from './hosts.ts';
 import { isPublicAddress } from './ranges.ts';
 import { replacer } from './replace.ts';
@@ -22,7 +22,6 @@ import {
   type EgressResponse,
 } from './types.ts';
 
-export const MAX_BODY_BYTES = 262_144;
 export const DEFAULT_TIMEOUT_MS = 10_000;
 export const DEFAULT_MAX_RESPONSE_BYTES = 1_048_576;
 export const USER_AGENT = 'ERP-Connector/1';
@@ -66,11 +65,17 @@ export interface EgressOptions {
 type Secrets = Readonly<Record<string, string>>;
 
 /**
- * Replaces every occurrence of each non-empty secret value with `[secret]`; where occurrences
- * overlap, the whole stretch they cover.
+ * A function that replaces every occurrence of each non-empty value with `[secret]`; where
+ * occurrences overlap, the whole stretch they cover. Its search is built here, once, for however
+ * many texts it is then given.
  */
+export function secretRedactor(values: Iterable<string>): (text: string) => string {
+  return replacer(values, () => REDACTED);
+}
+
+/** One text cleaned as `secretRedactor` does; whoever has many texts makes one redactor for them. */
 export function redactSecrets(text: string, secrets: Secrets): string {
-  return replacer(Object.values(secrets), () => REDACTED)(text);
+  return secretRedactor(Object.values(secrets))(text);
 }
 
 /** What a request has injected so far: each value by name, and the names that went into a URL. */
@@ -525,7 +530,7 @@ export function createEgress(opts: EgressOptions = {}): Egress {
     injected: Injected,
   ) => {
     const { call } = prepared;
-    if (body !== undefined && body.byteLength > MAX_BODY_BYTES) {
+    if (body !== undefined && body.byteLength > (policy.maxRequestBytes ?? MAX_BODY_BYTES)) {
       throw new EgressError('body_too_large', call);
     }
     // DNS, once.

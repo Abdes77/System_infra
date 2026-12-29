@@ -4,6 +4,7 @@ import type { TenantDetail } from '@erp/api-contract-admin';
 import { useTranslation } from '@erp/i18n';
 import {
   Button,
+  Checkbox,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -17,25 +18,58 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
-import { api, issuesOf } from '../../api';
+import { api, errorCode, issuesOf } from '../../api';
 
-/** Downloads the archive of a tenant: the answer of `tenants.export` is a `.tar.gz` stream. */
+/** How often the link of a running export is asked for, and for how long at most. */
+const EXPORT_POLL_MS = 2_000;
+const EXPORT_WAIT_MS = 10 * 60_000;
+
+/**
+ * Downloads the archive of a tenant: `tenants.export` starts the export (T11FS07), then
+ * `lifecycle.exportLink` is asked every 2 seconds (at most 10 minutes) until the file is ready,
+ * and the file is saved through an anchor with the link and the file's name.
+ */
 async function downloadArchive(tenantId: string, fallbackName: string): Promise<void> {
-  const res = await fetch('/api/rpc/tenants/export', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ json: { tenantId } }),
-  });
-  if (!res.ok) throw new Error(`export answered ${res.status}`);
-  const named = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '');
-  const url = URL.createObjectURL(await res.blob());
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = named?.[1] ?? fallbackName;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
+  const { operationId } = await api.tenants.export({ tenantId });
+  const until = Date.now() + EXPORT_WAIT_MS;
+  for (;;) {
+    try {
+      const ready = await api.lifecycle.exportLink({ operationId });
+      const link = document.createElement('a');
+      link.href = ready.url;
+      link.download = ready.fileName || fallbackName;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      return;
+    } catch (error) {
+      const reason = (error as { data?: { reason?: unknown } } | null)?.data?.reason;
+      if (errorCode(error) !== 'CONFLICT' || reason !== 'not_ready' || Date.now() >= until) {
+        throw error;
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, EXPORT_POLL_MS));
+  }
+}
+
+/**
+ * Whether an export or a deletion ended because the system has no storage for it: the `reason` of
+ * the answer, or the code of a failed export, which `lifecycle.exportLink` names in `fields`.
+ */
+function withoutStore(error: unknown): boolean {
+  const data = (error as { data?: { reason?: unknown; fields?: unknown } } | null)?.data;
+  if (data?.reason === 'no_store') return true;
+  const fields = Array.isArray(data?.fields) ? data.fields : [];
+  return data?.reason === 'export_failed' && fields.includes('no_store');
+}
+
+/** What `tenants.delete` said of the tenant's posted documents: how many, 'unreadable', or nothing. */
+function postedDocuments(error: unknown): number | 'unreadable' | null {
+  const data = (error as { data?: { reason?: unknown; fields?: unknown } } | null)?.data;
+  if (data?.reason === 'posted_unreadable') return 'unreadable';
+  if (data?.reason !== 'posted_documents' || !Array.isArray(data.fields)) return null;
+  const count = Number(data.fields[0]);
+  return Number.isSafeInteger(count) && count > 0 ? count : null;
 }
 
 const when = (iso: string | null, lang: string): string =>
@@ -57,6 +91,8 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
   const [confirm, setConfirm] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [typed, setTyped] = useState('');
+  // The posted documents the system counted, and whether this person has confirmed that number.
+  const [posted, setPosted] = useState<{ count: number; confirmed: boolean } | null>(null);
   const close = useMutation({
     mutationFn: () => api.tenants.close({ tenantId: tenant.id }),
     onSuccess: async () => {
@@ -68,7 +104,16 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
     mutationFn: () => downloadArchive(tenant.id, `tenant-${tenant.subdomain}.tar.gz`),
   });
   const remove = useMutation({
-    mutationFn: () => api.tenants.delete({ tenantId: tenant.id, confirmSubdomain: typed.trim() }),
+    mutationFn: () =>
+      api.tenants.delete({
+        tenantId: tenant.id,
+        confirmSubdomain: typed.trim(),
+        ...(posted?.confirmed ? { confirmPostedDocuments: posted.count } : {}),
+      }),
+    onError: (error) => {
+      const count = postedDocuments(error);
+      if (typeof count === 'number') setPosted({ count, confirmed: false });
+    },
     onSuccess: async () => {
       setConfirmDelete(false);
       queryClient.removeQueries({ queryKey: ['tenants', 'get', tenant.id] });
@@ -157,7 +202,11 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
               open={confirmDelete}
               onOpenChange={(open) => {
                 setConfirmDelete(open);
-                if (!open) setTyped('');
+                if (!open) {
+                  setTyped('');
+                  setPosted(null);
+                  remove.reset();
+                }
               }}
             >
               <DialogTrigger asChild>
@@ -182,8 +231,28 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
                     <p role="alert" className="text-sm text-destructive">
                       {issuesOf(remove.error).some((i) => i.code === 'subdomain_mismatch')
                         ? t('delete.mismatch')
-                        : t('delete.failed')}
+                        : withoutStore(remove.error)
+                          ? t('delete.refused.no_store')
+                          : postedDocuments(remove.error) === 'unreadable'
+                            ? t('delete.refused.posted_unreadable')
+                            : postedDocuments(remove.error) !== null && posted
+                              ? t('delete.posted.found', { count: posted.count })
+                              : t('delete.failed')}
                     </p>
+                  ) : null}
+                  {posted ? (
+                    <div className="flex items-start gap-2">
+                      <Checkbox
+                        id="delete-posted"
+                        checked={posted.confirmed}
+                        onCheckedChange={(checked) =>
+                          setPosted({ count: posted.count, confirmed: checked === true })
+                        }
+                      />
+                      <Label htmlFor="delete-posted">
+                        {t('delete.posted.confirm', { count: posted.count })}
+                      </Label>
+                    </div>
                   ) : null}
                 </div>
                 <DialogFooter>
@@ -192,7 +261,11 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
                   </Button>
                   <Button
                     variant="destructive"
-                    disabled={remove.isPending || typed.trim() !== tenant.subdomain}
+                    disabled={
+                      remove.isPending ||
+                      typed.trim() !== tenant.subdomain ||
+                      posted?.confirmed === false
+                    }
                     onClick={() => remove.mutate()}
                   >
                     {t('delete.confirm')}
@@ -205,7 +278,9 @@ export function OverviewTab({ tenant, canClose }: { tenant: TenantDetail; canClo
           )}
           {exportArchive.isError ? (
             <p role="alert" className="text-sm text-destructive">
-              {t('export.failed')}
+              {withoutStore(exportArchive.error)
+                ? t('export.refused.no_store')
+                : t('export.failed')}
             </p>
           ) : null}
         </div>

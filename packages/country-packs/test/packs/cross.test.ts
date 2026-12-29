@@ -8,8 +8,6 @@ import {
   type DetermineResult,
   determineTax,
   EU_COUNTRIES,
-  STARTER_CHECKED_ON,
-  starterCodes,
   vatPrefixOf,
 } from '@erp/tax';
 import { describe, expect, it } from 'vitest';
@@ -32,7 +30,7 @@ import {
   validatePack,
 } from '../../src/index.ts';
 
-/** The day `starter.ts` of `@erp/tax` was read: the comparison day of the whole track. */
+/** The day the rates of this file are asked for: the comparison day of the whole track T14S. */
 const DAY = '2026-12-08';
 
 /** The nine sales codes of `se` (Q14.71) and the rate class each S code stands for. */
@@ -210,7 +208,6 @@ describe('rates', () => {
   });
 
   it('gives no state two classes at the same rate on 2026-12-08', () => {
-    expect(STARTER_CHECKED_ON).toBe(DAY);
     const states = [...new Set(FOREIGN.map((f) => f.country))].sort();
     expect(states).toEqual([...EU_COUNTRIES]);
     for (const cc of states) {
@@ -226,13 +223,24 @@ describe('rates', () => {
     expect(new Set(own).size).toBe(own.length);
   });
 
-  it('keeps every se rate of 2026-12-08 equal to starterCodes(SE) and to the layer', () => {
-    const starter = starterCodes('SE');
-    expect(starter.map((s) => s.code).sort()).toEqual([...SALES].sort());
-    for (const s of starter) {
-      const c = codeOf(s.code);
-      expect([s.code, on(c.rates)]).toEqual([s.code, on(s.rates)]);
-      expect([s.code, c.category, c.rateClass]).toEqual([s.code, s.category, s.rateClass]);
+  it('keeps every se rate of 2026-12-08 as written here and equal to the layer', () => {
+    // Per sales code: rate on 2026-12-08, category, rate class.
+    const facts: Record<(typeof SALES)[number], [string, string, string]> = {
+      S25: ['25', 'S', 'standard'],
+      S12: ['12', 'S', 'reduced'],
+      S6: ['6', 'S', 'reduced2'],
+      Z: ['0', 'Z', 'zero'],
+      E: ['0', 'E', 'none'],
+      AE: ['0', 'AE', 'none'],
+      K: ['0', 'K', 'none'],
+      G: ['0', 'G', 'none'],
+      O: ['0', 'O', 'none'],
+    };
+    const sales = CODES.filter((c) => c.purchaseKind === undefined).map((c) => c.code);
+    expect(sales.sort()).toEqual([...SALES].sort());
+    for (const code of SALES) {
+      const c = codeOf(code);
+      expect([code, on(c.rates), c.category, c.rateClass]).toEqual([code, ...facts[code]]);
     }
     // Every purchase code self-assesses at rate 0 (its VAT comes from the S code of its class).
     for (const c of CODES.filter((x) => x.purchaseKind !== undefined)) {
@@ -325,9 +333,13 @@ describe('determineTax over the pack', () => {
       find,
     });
 
-  /** True for the two known gaps: an OSS sale the layer has no rate for (design P4, part 15). */
+  /**
+   * True for the two known gaps: an OSS sale the layer has no rate for (design P4, part 15). A
+   * service here is a general one, taxed in Sweden (part 15, D11 rule 4), so it is no OSS sale.
+   */
   const knownGap = (c: Case): boolean =>
     c.seller === OSS &&
+    c.supply === 'goods' &&
     c.buyer.vatNumber === null &&
     RATE_CLASS_OF[c.chosen] !== undefined &&
     (c.buyer.country === 'XI' ||
@@ -386,6 +398,44 @@ describe('determineTax over the pack', () => {
     }
     expect([...reasons].sort()).toEqual([...TAX_REASONS].sort());
     expect(gaps).toBeGreaterThan(0);
+  });
+
+  it('a consumer abroad: consulting has the Swedish VAT, an electronic service that of the buyer', () => {
+    for (const [country, rate] of [
+      ['DE', '19'],
+      ['FI', '25.5'],
+    ] as const) {
+      const input = {
+        seller: OSS,
+        buyer: consumer(country),
+        supply: 'services' as const,
+        chosen: chosenOf('S25'),
+        find,
+      };
+      expect(determineTax(input)).toEqual({ ok: true, code: chosenOf('S25'), reason: 'domestic' });
+      expect(determineTax({ ...input, servicePlace: 'customer' })).toMatchObject({
+        ok: true,
+        code: { code: `OSS_${country}_STD`, rate },
+        reason: 'oss',
+        warnings: ['rate_class_from_other_country'],
+      });
+    }
+  });
+
+  it('food sent to Finland gets the 10 % of the same class, not the 13.5 % of food: marked', () => {
+    // Sweden taxes food at 6 % since 1 April 2026, Finland at 13.5 % since 1 January 2026.
+    const res = determineTax({
+      seller: OSS,
+      buyer: consumer('FI'),
+      supply: 'goods',
+      chosen: chosenOf('S6'),
+      find,
+    });
+    expect(res).toMatchObject({
+      code: { code: 'OSS_FI_RED2', rate: '10' },
+      warnings: ['rate_class_from_other_country'],
+    });
+    expect(find('FI', { rateClass: 'reduced' })?.rate).toBe('13.5');
   });
 
   it('gap: an OSS sale in a rate class the buyer state lacks answers no_code_for_country', () => {

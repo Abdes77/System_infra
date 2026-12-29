@@ -9,7 +9,9 @@
 //     (`ingest.ts`) reads the row again and finishes a half-done one from the ids and command ids
 //     stored on it, so nothing is created twice.
 //   - `out`, `queued`, older than 5 minutes, whose message record exists (the inbox's system
-//     store answers it): a new `job.inbox.send` event.
+//     store answers it): a new `job.inbox.send` event. A message a gate of the send job holds back
+//     (the mailbox's limit, a paused channel) has a job that waits: its `updated_at` is the time
+//     that job comes back (`releaseClaim`), so it is taken for lost only 5 minutes after it.
 //   - `out`, `queued`, older than 5 minutes, whose record does not exist (the process died
 //     between the row and the record of `queueOutbound`, or a member deleted the record): the
 //     row is deleted.
@@ -36,7 +38,9 @@
 import type { TenantDb } from '@erp/db';
 import { type JobContext, type JobResult, jobEvent } from '@erp/jobs';
 import type { SchemaView } from '@erp/records';
+import { registerRecordReaction } from '../assistant/reactions.ts';
 import { repairEvents, repairLostTurns } from './ai/reply/commit.ts';
+import { readBinding, typeIdsOf } from './binding.ts';
 import { INBOX_MESSAGE_RELEASED, INBOX_SEND_JOB } from './outbound.ts';
 import { InboxBindingError, inboxRecords } from './records.ts';
 import { INBOX_MESSAGE_STAGED } from './stage.ts';
@@ -56,6 +60,14 @@ export const SWEEP_BATCH = 200;
 export const INBOX_SWEPT = 'inbox.swept';
 /** When a run that left rows waiting runs again. */
 const AGAIN_AFTER_SECONDS = 1;
+
+// The assistant asks before it saves a conversation, a message or a lead: the inbox works from
+// these records (this sweep, the ingest, the replies), and its own procedures change them with a
+// question. The binding counts as stored, also while it is stale: it may be bound again.
+registerRecordReaction('inbox', async (ctx, typeId) => {
+  const { stored } = await readBinding(ctx.db, ctx.schema);
+  return stored !== null && Object.values(typeIdsOf(stored)).includes(typeId);
+});
 
 export interface SweepOptions {
   /** The record types of the tenant; default its published configuration (`inboxRecords`). */

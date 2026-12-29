@@ -1,0 +1,20 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/account_budget",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The approved and the adjusted limit are both read, for the credit between them (C14). A budget whose time is over has no status of its own, so the times are read too.",
+  "context": {},
+  "input": {},
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "query": "SELECT account_budget.id, account_budget.status, account_budget.billing_setup, account_budget.approved_start_date_time, account_budget.proposed_start_date_time, account_budget.approved_end_date_time, account_budget.approved_end_time_type, account_budget.approved_spending_limit_micros, account_budget.approved_spending_limit_type, account_budget.adjusted_spending_limit_micros, account_budget.adjusted_spending_limit_type, account_budget.amount_served_micros, account_budget.pending_proposal.account_budget_proposal FROM account_budget WHERE account_budget.status = 'APPROVED'"
+    }
+  }
+}

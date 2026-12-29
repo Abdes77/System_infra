@@ -1,0 +1,177 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-23T02:36:42Z",
+  "runner": "016VpDmmWtaaiGDgoP9vfcCs",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TAB1S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T04:06:22Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TAB1S02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T04:26:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAB1S03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T05:09:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TAB1S04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T05:55:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TAB1S04b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T06:37:43Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TAB1S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T07:27:03Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAB1S06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T08:09:30Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TAB1S07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T09:05:12Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAB1S08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T10:27:40Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TAB1S08b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T11:14:57Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TAB1S09a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T13:52:56Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAB1S09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T15:20:09Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAB1S10": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T19:57:39Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAB1S11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T21:55:04Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAB1S12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T23:25:48Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAB1S13": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T01:47:25Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TAB1S08c": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T12:25:05Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TAB1S12b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T00:42:05Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TAB1S01",
+    "TAB1S02",
+    "TAB1S03",
+    "TAB1S04",
+    "TAB1S04b",
+    "TAB1S05",
+    "TAB1S06",
+    "TAB1S07",
+    "TAB1S08",
+    "TAB1S08b",
+    "TAB1S08c",
+    "TAB1S09a",
+    "TAB1S09",
+    "TAB1S10",
+    "TAB1S11",
+    "TAB1S12",
+    "TAB1S12b",
+    "TAB1S13"
+  ],
+  "watchdog": "trig_012kL3smjorSjQSGsTPjNvrW",
+  "runner_started_at": "2026-12-23T02:36:44Z",
+  "finished_at": "2026-12-24T01:47:32Z"
+}

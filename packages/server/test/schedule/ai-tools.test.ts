@@ -3,6 +3,7 @@
 // database and a scripted `MockLanguageModelV4` that sees each result as a real model would and
 // picks from it. After every script: every booking's slot was offered in its conversation, and no
 // two live holds overlap. Tenant `a` for the bookings; tenant `b` has the calendar.
+import { schemas } from '@erp/api-contract';
 import { commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { JobContext } from '@erp/jobs';
@@ -43,6 +44,7 @@ import {
   type ScheduleTenant,
   scheduleTenant,
   setRules,
+  storeDayLimit,
   testRules,
 } from './support.ts';
 
@@ -484,6 +486,36 @@ describe('TSCH2-KS3 offer, book and cancel', () => {
       const [hold] = await holdsFor(who);
       expect((await recordOf(a, hold?.booking_id ?? '')).values[customer_name]).toBe(want);
     }
+  });
+});
+
+describe('a stored daily limit the server cannot read', () => {
+  it('stops the AI: a second meeting of the day is not booked', async () => {
+    const side = await sideOf('schaic');
+    // Open today alone, so both times are of one day.
+    const closed = { tuesday: [], wednesday: [], thursday: [], friday: [] };
+    const weekly = { ...schemas.scheduleRulesSchema.parse(RULES).weekly, ...closed };
+    await setRules(side.t, { ...RULES, maxDaysAhead: 1, weekly });
+    // Below the lowest limit: one meeting a day.
+    await storeDayLimit(side.t.db, 0);
+    const who = customer(side);
+    let days: string[] = [];
+    const done = await turn(who, [
+      offer(2),
+      async (call) => {
+        const [one, two] = seen(call);
+        days = [one, two].map((s) => (s?.id ?? '').slice(0, 10));
+        await memberBooks(side, one?.id ?? '');
+        return book(two?.id ?? '');
+      },
+      DONE,
+    ]);
+    expect(days).toEqual(['2031-03-03', '2031-03-03']);
+    const live = (await holdsOf(side.t.tenantId)).filter((h) => h.state !== 'cancelled');
+    expect({ booked: live.map((h) => h.source), told: texts(done)[1] }).toEqual({
+      booked: ['manual'],
+      told: expect.stringMatching(/^status: rejected\nThat time is no longer free/),
+    });
   });
 });
 

@@ -27,7 +27,7 @@
 import { type Actor, commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { CONNECTIONS_OAUTH_FAILED } from '../../notifications/kinds.ts';
-import { notify } from '../../notifications/notify.ts';
+import { notifyAll } from '../../notifications/notify.ts';
 import { tenantAdmins } from '../../tenant-admins.ts';
 import { type ConnectorDef, getConnector } from '../registry.ts';
 import { openSecrets, SecretsUnavailableError, sealSecrets } from '../secret-box.ts';
@@ -38,15 +38,13 @@ import {
   type ConnectionRow,
   lockConnection,
 } from '../store.ts';
-import { MAX_TOKEN_BYTES, type OAuthTokens } from './flow.ts';
+import { MAX_SCOPES, MAX_TOKEN_BYTES, type OAuthTokens } from './flow.ts';
 
 const ACCESS = 'oauthAccessToken';
 const REFRESH = 'oauthRefreshToken';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CODE = /^[a-z0-9_]{1,60}$/;
 const CONTROL = /\p{Cc}/u;
-/** The table's own limit of `scopes`. */
-const MAX_SCOPES = 100;
 /**
  * The default length of a refresh lease, in seconds: longer than the least that must be left when
  * the vendor is called (`REFRESH_CALL_LEASE_SECONDS` of `refresh.ts`, the call's timeout and a
@@ -74,6 +72,14 @@ export interface OAuthStatus {
   refreshedAt: Date | null;
   refreshFailedAt: Date | null;
   refreshFailedCode: string | null;
+  /** A refusal through a fault of ours: the vendor is not asked again before this time. */
+  refreshRetryAt: Date | null;
+  /** The refusals in a row that paused the refresh: how many, and since when. */
+  refreshTries: number;
+  refreshRefusedSince: Date | null;
+  refreshRefusedCode: string | null;
+  /** Since when in a row the vendor could not be reached; null when it was not asked for hours. */
+  refreshAwaySince: Date | null;
 }
 
 const isId = (id: unknown): id is string => typeof id === 'string' && UUID.test(id);
@@ -116,6 +122,12 @@ function checkTokens(tokens: OAuthTokens): void {
   }
 }
 
+/**
+ * SQL: the row was written not long ago, so a failure now follows the last one. A due connection is
+ * asked at least about once an hour; after a longer rest a vendor's absence is counted anew.
+ */
+const IN_A_ROW = `updated_at > now() - interval '3 hours'`;
+
 /** The connection's OAuth state, or null when it has no OAuth row (or no such connection). */
 export async function readOAuthStatus(
   db: TenantDb,
@@ -132,10 +144,17 @@ export async function readOAuthStatus(
       refreshed_at: Date | null;
       refresh_failed_at: Date | null;
       refresh_failed_code: string | null;
+      refresh_retry_at: Date | null;
+      refresh_tries: number;
+      refresh_refused_since: Date | null;
+      refresh_refused_code: string | null;
+      away_since: Date | null;
       has_token: boolean;
     }>(
       `select o.connection_id::text, o.flow, o.expires_at, o.scopes, o.connected_at,
-              o.refreshed_at, o.refresh_failed_at, o.refresh_failed_code,
+              o.refreshed_at, o.refresh_failed_at, o.refresh_failed_code, o.refresh_retry_at,
+              o.refresh_tries, o.refresh_refused_since, o.refresh_refused_code,
+              case when o.${IN_A_ROW} then o.refresh_away_since end as away_since,
               $2 = any(c.secret_names) as has_token
          from tenant.integration_oauth o
          join tenant.integration_connections c
@@ -156,6 +175,11 @@ export async function readOAuthStatus(
     refreshedAt: row.refreshed_at,
     refreshFailedAt: row.refresh_failed_at,
     refreshFailedCode: row.refresh_failed_code,
+    refreshRetryAt: row.refresh_retry_at,
+    refreshTries: Number(row.refresh_tries),
+    refreshRefusedSince: row.refresh_refused_since,
+    refreshRefusedCode: row.refresh_refused_code,
+    refreshAwaySince: row.away_since,
   };
 }
 
@@ -173,7 +197,7 @@ export interface StoreTokensInput {
  * Seals the tokens into the connection's box beside its other secrets and records the expiry and
  * scopes, in one `commitChange`. A refresh answer without a refresh token keeps the old one; a
  * connect without one drops the old one (it belonged to an earlier sign-in). Clears the lease and
- * the last failure. Throws `ConnectionNotFoundError`, `ConnectionInputError` (`oauth_off`),
+ * the last failure and pause. Throws `ConnectionNotFoundError`, `ConnectionInputError` (`oauth_off`),
  * `OAuthLeaseLostError` (nothing written) or `SecretsUnavailableError` (the box does not open or
  * cannot be sealed; nothing written).
  */
@@ -247,7 +271,9 @@ export async function storeTokens(
                                    else integration_oauth.connected_by end,
                refreshed_at = excluded.refreshed_at,
                refresh_failed_at = null, refresh_failed_code = null,
-               refresh_lease_id = null, refresh_lease_until = null,
+               refresh_retry_at = null, refresh_tries = 0,
+               refresh_refused_since = null, refresh_refused_code = null,
+               refresh_away_since = null, refresh_lease_id = null, refresh_lease_until = null,
                version = integration_oauth.version + 1, updated_at = now()`,
         [
           tx.tenantId,
@@ -296,13 +322,33 @@ export function openTokens(
   };
 }
 
+/**
+ * The mark of a code-flow connection the vendor refused for a day with a code that does not say that
+ * the token is dead. Only a likely end, so the vendor is still asked, every six hours at first: when it
+ * was no more than a long fault, the connection comes back by itself. The claim of the lease sets the
+ * next time (`claimRefreshLease`), so a question that changes nothing writes nothing after it.
+ */
+export const REFUSED_CODE = 'oauth_refresh_refused';
+/** Until when after the mark the vendor is asked so often, then once a day, then only for a person. */
+export const REFUSED_OFTEN_DAYS = 14;
+export const REFUSED_LAST_DAYS = 60;
+/** SQL: when the vendor of a connection marked `REFUSED_CODE` is asked next. */
+const ASK_AGAIN = `now() + case when integration_oauth.refresh_failed_at < now() - interval '${REFUSED_OFTEN_DAYS} days'
+  then interval '1 day' else interval '6 hours' end`;
+
+/** SQL ($7 is `REFUSED_CODE`): the row is marked so, in the code flow. */
+const MARKED = `(integration_oauth.flow = 'code'
+  and integration_oauth.refresh_failed_code is not distinct from $7)`;
+
 class NotClaimed extends Error {}
 
 /**
  * Claims the refresh lease of a connection for `seconds`, in its own `commitChange`, as one
  * statement: an upsert of the OAuth row that takes the lease only when no lease is running, and
  * only while the connection exists (its row `for key share`, the first lock of the order). Returns
- * the lease id, or null when another holder has it or the connection is gone (no row is left).
+ * the lease id, or null when another holder has it or the connection is gone (no row is left). Of a
+ * connection marked `REFUSED_CODE` the claim is the question itself: it says when the next one may be,
+ * and that time, hours after any lease, is what keeps a second claim away.
  */
 export async function claimRefreshLease(
   db: TenantDb,
@@ -335,11 +381,15 @@ export async function claimRefreshLease(
              for key share)
          on conflict (tenant_id, connection_id) do update
            set refresh_lease_id = excluded.refresh_lease_id,
-               refresh_lease_until = excluded.refresh_lease_until
-          where integration_oauth.refresh_lease_until is null
-             or integration_oauth.refresh_lease_until < now()
+               refresh_lease_until = excluded.refresh_lease_until,
+               refresh_retry_at = case when ${MARKED} then ${ASK_AGAIN}
+                                       else integration_oauth.refresh_retry_at end
+          where (integration_oauth.refresh_lease_until is null
+                 or integration_oauth.refresh_lease_until < now() or ${MARKED})
+            and (integration_oauth.refresh_retry_at is null
+                 or integration_oauth.refresh_retry_at <= now() or not ${MARKED})
          returning refresh_lease_id::text`,
-        [tx.tenantId, id, flow, newId(), seconds, def.key],
+        [tx.tenantId, id, flow, newId(), seconds, def.key, REFUSED_CODE],
       );
       const lease = rows[0]?.refresh_lease_id;
       if (lease === undefined) throw new NotClaimed();
@@ -353,22 +403,24 @@ export async function claimRefreshLease(
   });
 }
 
+type LeasedRow = {
+  refresh_failed_at: Date | null;
+  refresh_refused_code: string | null;
+  refresh_tries: number;
+};
+
 /**
  * Locks the connection row (`for key share`) and then the OAuth row while it holds `leaseId`;
  * `OAuthLeaseLostError` when it does not (or either row is gone).
  */
-async function lockLeased(
-  tx: TenantWriteTx,
-  id: string,
-  leaseId: string,
-): Promise<{ refresh_failed_at: Date | null }> {
+async function lockLeased(tx: TenantWriteTx, id: string, leaseId: string): Promise<LeasedRow> {
   const connection = await tx.query(
     `select 1 from tenant.integration_connections where id = $1::uuid for key share`,
     [id],
   );
   if (connection.length === 0) throw new OAuthLeaseLostError();
-  const [row] = await tx.query<{ refresh_failed_at: Date | null }>(
-    `select refresh_failed_at from tenant.integration_oauth
+  const [row] = await tx.query<LeasedRow>(
+    `select refresh_failed_at, refresh_refused_code, refresh_tries from tenant.integration_oauth
       where connection_id = $1::uuid and refresh_lease_id = $2::uuid for update`,
     [id, leaseId],
   );
@@ -395,8 +447,9 @@ export async function markRefreshFailed(
   connectionId: string,
   code: string,
   leaseId: string,
+  vendorCode: string | null = null,
 ): Promise<{ turned: boolean }> {
-  if (typeof code !== 'string' || !CODE.test(code)) {
+  if (!CODE.test(code) || (vendorCode !== null && !CODE.test(vendorCode))) {
     throw new TypeError('markRefreshFailed: the code is not [a-z0-9_]{1,60}');
   }
   if (!isId(leaseId)) throw new TypeError('markRefreshFailed: not a lease id');
@@ -422,14 +475,17 @@ export async function markRefreshFailed(
             set refresh_failed_at = case when flow = 'client_credentials' then now()
                                          else coalesce(refresh_failed_at, now()) end,
                 refresh_failed_code = $2,
+                refresh_retry_at = case when flow = 'code' and $2 = $4
+                                        then ${ASK_AGAIN} end,
+                refresh_away_since = null, refresh_tries = 0, refresh_refused_since = null, refresh_refused_code = $3,
                 refresh_lease_id = null, refresh_lease_until = null,
                 version = version + 1, updated_at = now()
           where connection_id = $1::uuid`,
-        [id, code],
+        [id, code, vendorCode, REFUSED_CODE],
       );
       const turned = before.refresh_failed_at === null;
       if (turned) {
-        await notify(tx, {
+        await notifyAll(tx, {
           kind: CONNECTIONS_OAUTH_FAILED.key,
           userIds: admins,
           subject: { connectionId: id, code },
@@ -438,22 +494,101 @@ export async function markRefreshFailed(
       }
       return { turned };
     },
-    audit: (result) => ({ code, turned: result.turned }),
+    audit: (result) => ({
+      code,
+      turned: result.turned,
+      ...(vendorCode === null ? {} : { vendorCode }),
+    }),
     events: () => [{ topic: 'connection.oauth.refresh_failed', payload: { connectionId: id } }],
   });
 }
 
+/** The first pause after a refusal through a fault of ours, and the longest, in seconds. */
+export const REFRESH_PAUSE_SECONDS = { first: 60, most: 1800 } as const;
+
 /**
- * Gives a lease back without a result (the vendor could not be reached: the next run tries
- * again); false when the lease was no longer this caller's.
+ * Records that the vendor refused a refresh for a reason that is ours (the platform's client
+ * secret, say) or that nobody listed, with the vendor's code: the connection stays as it is, nobody is told to sign in again,
+ * and the vendor is not asked before a pause that doubles with every refusal in a row, to half an
+ * hour at most. `anew`: the refusals before were of another kind, so the count and the time of the
+ * first start again. A mark an earlier version set for such a refusal goes. Clears the lease; only the
+ * lease holder writes, else `OAuthLeaseLostError`.
+ */
+export async function pauseRefresh(
+  db: TenantDb,
+  actor: Actor,
+  connectionId: string,
+  code: string,
+  leaseId: string,
+  anew = false,
+): Promise<void> {
+  if (typeof code !== 'string' || !CODE.test(code)) {
+    throw new TypeError('pauseRefresh: the code is not [a-z0-9_]{1,60}');
+  }
+  if (!isId(leaseId)) throw new TypeError('pauseRefresh: not a lease id');
+  if (!isId(connectionId)) throw new OAuthLeaseLostError();
+  const id = connectionId.toLowerCase();
+  await commitChange(db, {
+    actor,
+    action: 'connection.oauth.refresh_paused',
+    object: { kind: 'connection', id },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      await lockLeased(tx, id, leaseId);
+      const [row] = await tx.query<{ tries: number }>(
+        `update tenant.integration_oauth
+            set refresh_retry_at = now() + make_interval(
+                  secs => least($2::int * 2 ^ least(case when $5::boolean then 0 else refresh_tries end, 10),
+                                $3::int)),
+                refresh_tries = case when $5::boolean then 0 else refresh_tries end + 1,
+                refresh_refused_since = case when $5::boolean then now()
+                                             else coalesce(refresh_refused_since, now()) end,
+                refresh_refused_code = $4,
+                refresh_failed_at = null, refresh_failed_code = null, refresh_away_since = null,
+                refresh_lease_id = null, refresh_lease_until = null,
+                version = version + 1, updated_at = now()
+          where connection_id = $1::uuid
+          returning refresh_tries as tries`,
+        [id, REFRESH_PAUSE_SECONDS.first, REFRESH_PAUSE_SECONDS.most, code, anew],
+      );
+      return row?.tries ?? 0;
+    },
+    audit: (tries) => ({ code, tries }),
+    events: () => [{ topic: 'connection.oauth.refresh_paused', payload: { connectionId: id } }],
+  });
+}
+
+/**
+ * The waits after failures that pass by themselves (the vendor cannot be reached, is overloaded or
+ * says "later"), in seconds: none after the first and the second in a row, then `first`, doubled up
+ * to `most`. A vendor that names a time (`Retry-After`) gets it, up to `asked`.
+ */
+export const REFRESH_WAIT_SECONDS = { first: 15, most: 300, asked: 1800 } as const;
+
+const PASSES =
+  /^(?:timeout|connect_failed|dns_failed|tls|http_(?:408|429|[5-9]\d\d)|oauth_(?:temporarily_unavailable|server_error))$/;
+
+/** Whether a failed refresh says nothing of the token, the client or the request: it passes. */
+export const passesByItself = (code: string): boolean => PASSES.test(code);
+
+/**
+ * Gives a lease back without a result; false when the lease was no longer this caller's. With
+ * `passed` (a failure of `passesByItself`) the row counts how many in a row there were and says when
+ * the vendor may be asked again (`REFRESH_WAIT_SECONDS`). The count and the time of refusals
+ * (`pauseRefresh`) and a mark stay as they are: a vendor that is away says nothing of them.
  */
 export async function releaseRefreshLease(
   db: TenantDb,
   actor: Actor,
   connectionId: string,
   leaseId: string,
+  passed?: { code: string; retryAfterSeconds?: number },
 ): Promise<boolean> {
   if (!isId(leaseId)) throw new TypeError('releaseRefreshLease: not a lease id');
+  if (passed !== undefined && !passesByItself(passed.code)) {
+    throw new TypeError('releaseRefreshLease: not a failure that passes');
+  }
   if (!isId(connectionId)) return false;
   const id = connectionId.toLowerCase();
   return commitChange(db, {
@@ -463,16 +598,38 @@ export async function releaseRefreshLease(
     authorize: async () => {},
     validate: async () => {},
     apply: async (tx) => {
-      await lockLeased(tx, id, leaseId);
+      const row = await lockLeased(tx, id, leaseId);
       await tx.query(
         `update tenant.integration_oauth
             set refresh_lease_id = null, refresh_lease_until = null
           where connection_id = $1::uuid`,
         [id],
       );
+      if (passed === undefined) return true;
+      const { first, most, asked } = REFRESH_WAIT_SECONDS;
+      const last = row.refresh_refused_code;
+      const refused = last !== null && !passesByItself(last);
+      const tries = refused ? row.refresh_tries : last === null ? 0 : row.refresh_tries + 1;
+      let wait: number = most;
+      if (!refused) wait = tries < 2 ? 0 : Math.min(first * 2 ** Math.min(tries - 2, 10), most);
+      wait = Math.max(wait, Math.min(passed.retryAfterSeconds ?? 0, asked));
+      await tx.query(
+        `update tenant.integration_oauth
+            set refresh_retry_at = case when $2::int > 0
+                                        then now() + make_interval(secs => $2::int) end,
+                refresh_tries = $3::int,
+                refresh_refused_since = case when $4::boolean then refresh_refused_since
+                                             else coalesce(refresh_refused_since, now()) end,
+                refresh_refused_code = $5,
+                refresh_away_since = case when ${IN_A_ROW} then coalesce(refresh_away_since, now())
+                                          else now() end,
+                version = version + 1, updated_at = now()
+          where connection_id = $1::uuid`,
+        [id, wait, tries, refused, refused ? last : passed.code],
+      );
       return true;
     },
-    audit: () => ({}),
+    audit: (): Record<string, string> => (passed === undefined ? {} : { code: passed.code }),
     events: () => [{ topic: 'connection.oauth.released', payload: { connectionId: id } }],
   }).catch((error: unknown) => {
     if (error instanceof OAuthLeaseLostError) return false;

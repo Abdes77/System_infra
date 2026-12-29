@@ -1,0 +1,122 @@
+{
+  "page": "https://developers.google.com/google-ads/api/fields/v26/user_interest",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Correction C6: kept are 2001 (launched to all), 2002 (Demand Gen) and 2003 (all channels); 2004 is for another channel only and 2005 for none. The shape is in the definition; that Google refuses the others on Demand Gen is our reading. `launchedToAll` false may also be missing.",
+  "context": {},
+  "input": {
+    "query": "Home",
+    "kind": "interest",
+    "country": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00024"
+  },
+  "body": {
+    "results": [
+      {
+        "userInterest": {
+          "resourceName": "customers/1234567890/userInterests/2001",
+          "userInterestId": "2001",
+          "name": "Home & Garden",
+          "taxonomyType": "AFFINITY",
+          "launchedToAll": true
+        }
+      },
+      {
+        "userInterest": {
+          "resourceName": "customers/1234567890/userInterests/2002",
+          "userInterestId": "2002",
+          "name": "Home Improvement",
+          "taxonomyType": "IN_MARKET",
+          "launchedToAll": false,
+          "availabilities": [
+            {
+              "channel": {
+                "availabilityMode": "CHANNEL_TYPE_AND_ALL_SUBTYPES",
+                "advertisingChannelType": "DEMAND_GEN"
+              },
+              "locale": [
+                {
+                  "availabilityMode": "ALL_LOCALES"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "userInterest": {
+          "resourceName": "customers/1234567890/userInterests/2003",
+          "userInterestId": "2003",
+          "name": "Home Security",
+          "taxonomyType": "IN_MARKET",
+          "launchedToAll": false,
+          "availabilities": [
+            {
+              "channel": {
+                "availabilityMode": "ALL_CHANNELS"
+              },
+              "locale": [
+                {
+                  "availabilityMode": "ALL_LOCALES"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "userInterest": {
+          "resourceName": "customers/1234567890/userInterests/2004",
+          "userInterestId": "2004",
+          "name": "Home Decor",
+          "taxonomyType": "IN_MARKET",
+          "launchedToAll": false,
+          "availabilities": [
+            {
+              "channel": {
+                "availabilityMode": "CHANNEL_TYPE_AND_ALL_SUBTYPES",
+                "advertisingChannelType": "DISPLAY"
+              },
+              "locale": [
+                {
+                  "availabilityMode": "ALL_LOCALES"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "userInterest": {
+          "resourceName": "customers/1234567890/userInterests/2005",
+          "userInterestId": "2005",
+          "name": "Home Cinema",
+          "taxonomyType": "AFFINITY",
+          "launchedToAll": false
+        }
+      }
+    ],
+    "fieldMask": "userInterest.userInterestId,userInterest.name,userInterest.taxonomyType,userInterest.launchedToAll,userInterest.availabilities"
+  },
+  "answer": {
+    "ok": true,
+    "value": [
+      {
+        "id": "2001",
+        "label": "Home & Garden"
+      },
+      {
+        "id": "2002",
+        "label": "Home Improvement"
+      },
+      {
+        "id": "2003",
+        "label": "Home Security"
+      }
+    ]
+  }
+}

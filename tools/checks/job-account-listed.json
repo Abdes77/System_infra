@@ -1,0 +1,182 @@
+[
+  {
+    "file": "packages/server/src/experiments/tenant-tick.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/inbox/ai/reply/job.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/inbox/jobs.ts",
+    "jobs": 6
+  },
+  {
+    "file": "packages/server/src/inbox/send/job.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/ai-conversations-expire.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/api-keys-audit.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/assistant-files-sweep.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/billing-notice.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/comments-notify.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/connections-oauth-refresh.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/file-jobs.ts",
+    "jobs": 2
+  },
+  {
+    "file": "packages/server/src/jobs/formula-recalc.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/formula-recompute.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/formula-reconcile.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/import-schedules-arm.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/import-schedules-fire.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/invitation-email.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/lifecycle-sweep.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/limits-measure.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/notifications-cleanup.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/notifications-deliver.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/notifications-digest.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/print-outputs-cleanup.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/print-render.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/record-jobs.ts",
+    "jobs": 5
+  },
+  {
+    "file": "packages/server/src/jobs/records-counts.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/records-import-sweep.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/records-import.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/records-index-fill.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/reports-export.ts",
+    "jobs": 2
+  },
+  {
+    "file": "packages/server/src/jobs/sso-domains-recheck.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/totals-check.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/totals-plan.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/totals-sync.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/webhooks-cleanup.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/webhooks-deliver.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/webhooks-fanout.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/workflows-arm.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/workflows-cleanup.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/workflows-escalate.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/workflows-fire.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/workflows-step.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/jobs/workflows-trigger.ts",
+    "jobs": 1
+  },
+  {
+    "file": "packages/server/src/knowledge/jobs.ts",
+    "jobs": 2
+  },
+  {
+    "file": "packages/server/src/schedule/jobs.ts",
+    "jobs": 3
+  }
+]

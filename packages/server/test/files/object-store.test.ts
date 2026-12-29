@@ -2,12 +2,15 @@
 // choice of store, the local stand-in's reads and writes, and the S3 presigned links, signed
 // offline with fake credentials.
 import { existsSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import {
   DeleteObjectsCommand,
   GetObjectCommand,
   HeadObjectCommand,
   ListObjectsV2Command,
+  S3Client,
 } from '@aws-sdk/client-s3';
 import { newId } from '@erp/db/id';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -392,6 +395,48 @@ describe('S3 reads and deletes (fake client)', () => {
     const error = await refusal(() => store.remove({ tenantId, fileId }));
     expect(error.code).toBe('store_failed');
     expect(error.message).toBe('object-store: remove failed: AccessDenied (403)');
+  });
+
+  it('a write ends with its signal and is not tried again (TAS3S05)', async () => {
+    // A store that takes the request and never answers.
+    let asked = 0;
+    let reached = () => {};
+    const arrived = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    const server = createServer(() => {
+      asked += 1;
+      reached();
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const client = new S3Client({
+      region: 'eu-north-1',
+      endpoint: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+      forcePathStyle: true,
+      credentials: { accessKeyId: 'test', secretAccessKey: 'test' },
+    });
+    try {
+      const store = createS3ObjectStore({ bucket: 'b', client });
+      const stop = new AbortController();
+      const write = refusal(() =>
+        store.write({
+          tenantId: newId(),
+          fileId: newId(),
+          contentType: 'audio/webm',
+          bytes: bytesOf('sound'),
+          signal: stop.signal,
+        }),
+      );
+      await arrived;
+      stop.abort();
+      expect((await write).message).toBe('object-store: write failed: AbortError');
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(asked).toBe(1);
+    } finally {
+      client.destroy();
+      server.closeAllConnections();
+      server.close();
+    }
   });
 });
 

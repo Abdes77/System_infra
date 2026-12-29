@@ -4,7 +4,7 @@
 // request in its error), the keys are renamed, revoked, listed and counted, the job
 // `api_keys.audit` runs and the staff export the workspace. Every sink is then searched for the
 // whole key and for its secret, in every form of `../connectors/needles.ts`, and for the hash,
-// which only `tenant.api_keys` and the export may hold. Each sink is shown to be live by a value
+// which only `tenant.api_keys` may hold: the export leaves it out (`export-columns.ts`). Each sink is shown to be live by a value
 // that must be in it.
 import { format, inspect } from 'node:util';
 import { gunzipSync } from 'node:zlib';
@@ -17,7 +17,10 @@ import { withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { implement } from '@orpc/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { opsStore } from '../../../server-admin/src/lifecycle/ops-store.ts';
+import { runOperationInline } from '../../../server-admin/src/lifecycle/tick.ts';
 import { ADMIN_TEST_HOST, signInStaff, staffApp } from '../../../server-admin/src/testing.ts';
+import { exportedFile } from '../../../server-admin/test/lifecycle/export-support.ts';
 import { scrubError } from '../../src/adapters/scrub.ts';
 import { createApiKey, readApiKey } from '../../src/api-keys/store.ts';
 import { PREVIEW_HEADER, PREVIEW_VALUES } from '../../src/context.ts';
@@ -101,7 +104,7 @@ const answers: Record<'create' | 'v1' | 'rpc' | 'export', Sink[]> = {
   create: [],
   v1: [],
   rpc: [],
-  /** The status line and headers of the export's answer; its body is the archive. */
+  /** The headers and bodies of the export's answer and of its download link; the file is `archive`. */
   export: [],
 };
 /** The request context as each handler got it, its headers written out. */
@@ -113,6 +116,7 @@ const streamWrites: string[] = [];
 /** The rows of A before the job, which takes the outbox. */
 const beforeJob: TableSink[] = [];
 let archive = '';
+let exportId = '';
 
 let a: Workspace;
 let b: Workspace;
@@ -663,25 +667,42 @@ describe('T09A case 9: the planted key is in the answer of `create` and nowhere 
     'the tenant export of the admin app',
     async () => {
       const owner = await signInStaff('owner');
-      const res = await staffApp({
+      const app = staffApp({
         reportError: (error, { requestId }) => {
           reports.push({ where: 'staff report', text: envelopeOf(error, requestId, FAKE_DSN) });
         },
-      }).fetch(
-        new Request(`https://${ADMIN_TEST_HOST}/api/rpc/tenants/export`, {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            origin: `https://${ADMIN_TEST_HOST}`,
-            cookie: owner.cookie,
-          },
-          body: JSON.stringify({ json: { tenantId: a.tenantId } }),
-        }),
-      );
-      expect(res.status).toBe(200);
-      const headers = [...res.headers].map(([name, value]) => `${name}: ${value}`).join('\n');
-      answers.export.push({ where: 'answer of tenants.export', text: headers });
-      archive = gunzipSync(Buffer.from(await res.arrayBuffer())).toString('latin1');
+      });
+      const call = async <T>(name: string, input: object): Promise<T> => {
+        const res = await app.fetch(
+          new Request(`https://${ADMIN_TEST_HOST}/api/rpc/${name.replace('.', '/')}`, {
+            method: 'POST',
+            headers: {
+              'content-type': 'application/json',
+              origin: `https://${ADMIN_TEST_HOST}`,
+              cookie: owner.cookie,
+            },
+            body: JSON.stringify({ json: input }),
+          }),
+        );
+        const text = await res.text();
+        expect(res.status, `${name}: ${text}`).toBe(200);
+        const headers = [...res.headers].map(([key, value]) => `${key}: ${value}`).join('\n');
+        answers.export.push({ where: `answer of ${name}`, text: `${headers}\n\n${text}` });
+        return (JSON.parse(text) as { json: T }).json;
+      };
+      const { operationId } = await call<{ operationId: string }>('tenants.export', {
+        tenantId: a.tenantId,
+      });
+      exportId = operationId;
+      // The request itself ends the export of a small workspace; on a slow machine the rest is run here.
+      for (let run = 1; run <= 5; run += 1) {
+        const now = new Date(Date.now() + run * 61_000);
+        if ((await runOperationInline(operationId, 60_000, { now })) === 'done') break;
+      }
+      await call('lifecycle.exportLink', { operationId });
+      const store = opsStore();
+      if (!store) throw new Error('no ops store');
+      archive = gunzipSync(await exportedFile(operationId, store)).toString('latin1');
     },
     CASE_MS,
   );
@@ -732,7 +753,7 @@ describe('T09A case 9: the planted key is in the answer of `create` and nowhere 
         'answers of apiKeys.create': { list: answers.create, live: main.id },
         'answers of /api/v1': { list: answers.v1, live: 'Changed by a key' },
         'answers of /api/rpc': { list: answers.rpc, live: main.key.slice(-4) },
-        'answer of the export': { list: answers.export, live: 'application/gzip' },
+        'answers of the export': { list: answers.export, live: exportId },
         'what a handler is given': { list: contexts, live: main.id },
         'error reports': { list: reports, live: 'kc2 broke: request' },
         console: { list: lines('console', consoleLines), live: `error: ${CANARY}` },
@@ -757,7 +778,7 @@ describe('T09A case 9: the planted key is in the answer of `create` and nowhere 
       }
       expect(streamWrites.filter((text) => text.includes(CANARY))).toHaveLength(2);
 
-      // The hash is in the key's own row, once, and in the export of that row, once; the key and
+      // The hash is in the key's own row, once, and not in the export of that row; the key and
       // its secret are in neither.
       expect(leaksIn(tables(['api_keys']), keys), 'tenant.api_keys').toEqual([]);
       expect(leaksIn([{ where: 'export', text: archive }], keys), 'the archive').toEqual([]);
@@ -768,8 +789,9 @@ describe('T09A case 9: the planted key is in the answer of `create` and nowhere 
         const hash = sha256Hex(secretOf(key));
         const isOfA = key.includes(hex(a.tenantId));
         expect([rowsOfA, rowsOfB, archive].map((text) => count(text, hash))).toEqual(
-          isOfA ? [1, 0, 1] : [0, 1, 0],
+          isOfA ? [1, 0, 0] : [0, 1, 0],
         );
+        expect(archive.includes(id), 'the row itself is in the export of A').toBe(isOfA);
         expect(isOfA ? rowsOfA : rowsOfB).toContain(id);
       }
 

@@ -8,7 +8,7 @@
       "needs": [],
       "steps_estimate": 14,
       "branch": "claude/final-build-tip1",
-      "priority": 4
+      "priority": 6
     },
     {
       "id": "TIP8",
@@ -19,7 +19,7 @@
       ],
       "steps_estimate": 19,
       "branch": "claude/final-build-tip8",
-      "priority": 4
+      "priority": 6
     },
     {
       "id": "TIP9",
@@ -28,7 +28,7 @@
       "needs": [],
       "steps_estimate": 8,
       "branch": "claude/final-build-tip9",
-      "priority": 4
+      "priority": 6
     },
     {
       "id": "TIP10",
@@ -37,7 +37,7 @@
       "needs": [],
       "steps_estimate": 6,
       "branch": "claude/final-build-tip10",
-      "priority": 4
+      "priority": 6
     },
     {
       "id": "TIP14",
@@ -46,7 +46,7 @@
       "needs": [],
       "steps_estimate": 5,
       "branch": "claude/final-build-tip14",
-      "priority": 4
+      "priority": 6
     },
     {
       "id": "TIP2",
@@ -59,7 +59,7 @@
       ],
       "steps_estimate": 19,
       "branch": "claude/final-build-tip2",
-      "priority": 4
+      "priority": 6
     },
     {
       "id": "TIP11",
@@ -70,7 +70,7 @@
       ],
       "steps_estimate": 11,
       "branch": "claude/final-build-tip11",
-      "priority": 4
+      "priority": 6
     },
     {
       "id": "TIP12",
@@ -80,11 +80,13 @@
         "TIP2",
         "TIP11",
         "TIP14",
-        "TUI01"
+        "TUI01",
+        "TBLK5",
+        "TBLK6"
       ],
       "steps_estimate": 13,
       "branch": "claude/final-build-tip12",
-      "priority": 4
+      "priority": 6
     },
     {
       "id": "TIP3",
@@ -92,11 +94,13 @@
       "name": "Costs and prices of one unit with its margin and sales periods, its equipment by paste, set or source, with their screens (B: 04.08, 04.09)",
       "needs": [
         "TIP2",
-        "TIP14"
+        "TIP14",
+        "TBLK5",
+        "TBLK6"
       ],
       "steps_estimate": 18,
       "branch": "claude/final-build-tip3",
-      "priority": 4
+      "priority": 6
     },
     {
       "id": "TIP13",
@@ -107,7 +111,7 @@
       ],
       "steps_estimate": 11,
       "branch": "claude/final-build-tip13",
-      "priority": 4
+      "priority": 6
     },
     {
       "id": "TIP4",
@@ -119,7 +123,7 @@
       ],
       "steps_estimate": 15,
       "branch": "claude/final-build-tip4",
-      "priority": 4
+      "priority": 6
     },
     {
       "id": "TIP5",
@@ -127,11 +131,12 @@
       "name": "Staff create a signup link for one template: whoever signs up through it gets a workspace with industry, modules, plan and offer already configured, with the link's public page",
       "needs": [
         "TIP4",
-        "TOF1"
+        "TOF1",
+        "TBLK11"
       ],
       "steps_estimate": 10,
       "branch": "claude/final-build-tip5",
-      "priority": 4
+      "priority": 6
     },
     {
       "id": "TIP6",
@@ -144,7 +149,7 @@
       ],
       "steps_estimate": 9,
       "branch": "claude/final-build-tip6",
-      "priority": 4
+      "priority": 6
     },
     {
       "id": "TIP7",
@@ -152,11 +157,13 @@
       "name": "Suppliers chosen by the industry pack, each with a stand-in: official registers and data suppliers, risk checks that hold a unit until a decision, the trade's own systems, a connection per branch, with their screens (B: 03.04, 03.05, 03.08, 04.03, 04.04)",
       "needs": [
         "TIP2",
-        "TIP14"
+        "TIP14",
+        "TBLK5",
+        "TBLK6"
       ],
       "steps_estimate": 16,
       "branch": "claude/final-build-tip7",
-      "priority": 4
+      "priority": 6
     }
   ]
 }

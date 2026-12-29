@@ -1,0 +1,11 @@
+{
+  "id": "intake.map.file-of-three",
+  "task": "intake.map",
+  "kind": "quality",
+  "tables": ["en-02", "sv-05", "mx-09"],
+  "samples": "examples",
+  "allowNewFields": true,
+  "standIn": "expected",
+  "expect": {},
+  "note": "Persons, organisations and sales in one file."
+}

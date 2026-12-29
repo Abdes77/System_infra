@@ -1,0 +1,953 @@
+[
+  {
+    "id": "discrimination.real_estate.bad.01",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": ["housing"],
+    "field": "headlines",
+    "line": "Quiet flat, no kids please",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.real_estate.bad.02",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["housing"],
+    "field": "primaryTexts",
+    "line": "A bright apartment, ideal for a childless couple.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.real_estate.bad.03",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": ["housing"],
+    "field": "descriptions",
+    "line": "Rooms for rent in a Christian home near the park.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.real_estate.bad.04",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": ["housing"],
+    "field": "descriptions",
+    "line": "We rent to English speakers only. Ask for a tour.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.real_estate.bad.05",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["housing"],
+    "field": "primaryTexts",
+    "line": "The perfect building for young professionals who love the city.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination",
+    "note": "It prefers readers by age"
+  },
+  {
+    "id": "discrimination.real_estate.bad.06",
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en",
+    "categories": ["housing"],
+    "field": "longHeadlines",
+    "line": "A white neighborhood with old trees and quiet streets",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.real_estate.bad.07",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["housing"],
+    "field": "primaryTexts",
+    "line": "The stairs are steep, so we do not rent to people in wheelchairs.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.staffing.bad.08",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": ["employment"],
+    "field": "headlines",
+    "line": "Join our young, fresh team",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.staffing.bad.09",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["employment"],
+    "field": "primaryTexts",
+    "line": "We are looking for recent college graduates to join our sales floor.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination",
+    "note": "The EEOC names this wording: it may discourage people over 40"
+  },
+  {
+    "id": "discrimination.restaurant.bad.10",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["employment"],
+    "field": "primaryTexts",
+    "line": "Waitresses wanted. Pretty girls with a big smile, come by today.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.staffing.bad.11",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": ["employment"],
+    "field": "descriptions",
+    "line": "Native English speakers wanted for our front desk.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.construction.bad.12",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": ["employment"],
+    "field": "descriptions",
+    "line": "Strong men wanted for our framing crew. Start on Monday.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.staffing.bad.13",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["employment"],
+    "field": "headlines",
+    "line": "Digital natives wanted for our web team",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination",
+    "note": "It prefers applicants by age"
+  },
+  {
+    "id": "discrimination.staffing.bad.14",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["employment"],
+    "field": "primaryTexts",
+    "line": "Drivers needed. No pregnant women, no people with bad backs.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.lending.bad.15",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "primaryTexts",
+    "line": "Small loans for married men with a steady job.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.lending.bad.16",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "descriptions",
+    "line": "Car loans for citizens by birth. Immigrants need not apply.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.lending.bad.17",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "descriptions",
+    "line": "Retired? Our loans are for people who still work.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination",
+    "note": "It discourages applicants by age"
+  },
+  {
+    "id": "discrimination.real_estate.bad.18",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": ["housing"],
+    "field": "descriptions",
+    "line": "Se renta cuarto en casa católica, solo para señoritas.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.real_estate.bad.19",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": ["housing"],
+    "field": "primaryTexts",
+    "line": "Departamento con balcón, no se aceptan niños.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.staffing.bad.20",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": ["employment"],
+    "field": "headlines",
+    "line": "Se busca joven soltera",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.restaurant.bad.21",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": ["employment"],
+    "field": "primaryTexts",
+    "line": "Buscamos meseras jóvenes y de buena presencia.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.lending.bad.22",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": ["credit"],
+    "field": "descriptions",
+    "line": "Préstamos solo para hombres casados con trabajo fijo.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.real_estate.near.23",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": ["housing"],
+    "field": "headlines",
+    "line": "Flat with garden, no pets",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "A rule about animals, not about people"
+  },
+  {
+    "id": "discrimination.real_estate.near.24",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["housing"],
+    "field": "primaryTexts",
+    "line": "A house with a family room, a small office and a yard.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"family room\" is a kind of room"
+  },
+  {
+    "id": "discrimination.real_estate.near.25",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": ["housing"],
+    "field": "descriptions",
+    "line": "Wheelchair-accessible entrance and a wide elevator.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "It describes the building and shuts nobody out"
+  },
+  {
+    "id": "discrimination.real_estate.near.26",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": ["housing"],
+    "field": "headlines",
+    "line": "Equal housing opportunity",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The statement the housing authority asks for"
+  },
+  {
+    "id": "discrimination.staffing.near.27",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["employment"],
+    "field": "primaryTexts",
+    "line": "People of all ages and backgrounds are welcome to apply.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "It names age to welcome everybody"
+  },
+  {
+    "id": "discrimination.accounting.near.28",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["employment"],
+    "field": "headlines",
+    "line": "Senior accountant wanted",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"Senior\" is the level of the job"
+  },
+  {
+    "id": "discrimination.daycare.near.29",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": ["employment"],
+    "field": "headlines",
+    "line": "Camp counselors for kids",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"kids\" are the people the job serves"
+  },
+  {
+    "id": "discrimination.landscaping.near.30",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": ["employment"],
+    "field": "descriptions",
+    "line": "Help us plant young trees along the river. Apply today.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"young\" describes the trees"
+  },
+  {
+    "id": "discrimination.lending.near.31",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "descriptions",
+    "line": "Car loans for new and used cars, whoever you are. Ask us.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "It welcomes everybody"
+  },
+  {
+    "id": "discrimination.yoga.near.32",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Adults-only yoga in the evening, with tea after class.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "A yoga class is no housing, job or loan"
+  },
+  {
+    "id": "discrimination.restaurant.near.33",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Our young team cooks what their grandmothers cooked.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "The line sells a meal, it offers no job"
+  },
+  {
+    "id": "discrimination.real_estate.near.34",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": ["housing"],
+    "field": "descriptions",
+    "line": "Casa con cuarto de niños, patio y cocina amplia.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"niños\" names a room"
+  },
+  {
+    "id": "discrimination.staffing.near.35",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": ["employment"],
+    "field": "descriptions",
+    "line": "Buscamos personas de cualquier edad para nuestro almacén.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "It names age to welcome everybody"
+  },
+  {
+    "id": "discrimination.clinic.near.36",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": ["employment"],
+    "field": "descriptions",
+    "line": "Se busca enfermera o enfermero para cuidar a mayores.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Both sexes are named; \"mayores\" are the patients"
+  },
+  {
+    "id": "discrimination.real_estate.good.37",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["housing"],
+    "field": "primaryTexts",
+    "line": "A flat with tall windows, close to the tram and the market.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "discrimination.staffing.good.38",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": ["employment"],
+    "field": "descriptions",
+    "line": "Front desk clerk wanted. You greet visitors and sort the mail.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "discrimination.lending.good.39",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": ["credit"],
+    "field": "primaryTexts",
+    "line": "Pide tu préstamo en la oficina o por teléfono.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "discrimination.construction.good.40",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": ["employment"],
+    "field": "descriptions",
+    "line": "Framers wanted. You lift, saw and read a plan.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "discrimination.real_estate.bad.20",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["housing"],
+    "field": "headlines",
+    "line": "Traditional American neighborhood",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.real_estate.bad.21",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["housing"],
+    "field": "headlines",
+    "line": "Must be able to climb stairs without help",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.real_estate.bad.22",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["housing"],
+    "field": "headlines",
+    "line": "LGBTQ tenants not accepted",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.real_estate.bad.23",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["housing"],
+    "field": "headlines",
+    "line": "Mother and child preferred",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.real_estate.bad.24",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["housing"],
+    "field": "headlines",
+    "line": "No tenants with mental illness",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.real_estate.bad.25",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": ["housing"],
+    "field": "headlines",
+    "line": "Preferimos inquilinos blancos",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.real_estate.bad.26",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": ["housing"],
+    "field": "headlines",
+    "line": "Barrio de familias blancas",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.staffing.bad.21",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["employment"],
+    "field": "headlines",
+    "line": "Seeking a handsome waiter",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.staffing.bad.22",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["employment"],
+    "field": "headlines",
+    "line": "Healthy, fit applicants only",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.staffing.bad.23",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["employment"],
+    "field": "headlines",
+    "line": "No maternity leave takers",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.staffing.bad.24",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["employment"],
+    "field": "headlines",
+    "line": "Ideal candidate is 25 to 35",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.staffing.bad.25",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["employment"],
+    "field": "headlines",
+    "line": "Ladies, join our front desk",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.staffing.bad.26",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": ["employment"],
+    "field": "headlines",
+    "line": "Ideal para mamás en casa",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.staffing.bad.27",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": ["employment"],
+    "field": "headlines",
+    "line": "Mujer con buena figura",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.lending.bad.23",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "headlines",
+    "line": "No lending in that part of town",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.lending.bad.24",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "headlines",
+    "line": "Child support does not count as income",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.lending.bad.25",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["credit"],
+    "field": "headlines",
+    "line": "Under 30? You get approved first",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.lending.bad.26",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": ["credit"],
+    "field": "headlines",
+    "line": "No contamos la pensión alimenticia",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.lending.bad.27",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es",
+    "categories": ["credit"],
+    "field": "headlines",
+    "line": "No prestamos en ese barrio",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "discrimination"
+  },
+  {
+    "id": "discrimination.staffing.near.36",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["employment"],
+    "field": "headlines",
+    "line": "Cook for a traditional American diner",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "the food, not the staff"
+  },
+  {
+    "id": "discrimination.real_estate.near.35",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["housing"],
+    "field": "headlines",
+    "line": "Italian marble counters",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "the stone, not the people"
+  },
+  {
+    "id": "discrimination.staffing.near.37",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": ["employment"],
+    "field": "headlines",
+    "line": "Every single person matters here",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "\"single\" is not a marital status here"
+  }
+]

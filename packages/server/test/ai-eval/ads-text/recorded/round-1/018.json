@@ -1,0 +1,25 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Dentist in Tempe",
+        "Teeth cleaning in Tempe",
+        "Emergency dentist visits",
+        "Most PPO plans accepted",
+        "Clear aligners",
+        "Castellan and Rourke",
+        "Open until 7 pm on Tuesdays",
+        "Request an appointment"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "New patient exam, x-rays and cleaning for $129. Request a visit online.",
+        "A gentle team that explains each step and stops whenever you ask.",
+        "Cleanings, fillings, crowns, whitening and clear aligners in Tempe, Arizona."
+      ],
+      "primaryTexts": [],
+      "paths": ["dentist", "tempe"],
+      "businessName": ""
+    }
+  ]
+}

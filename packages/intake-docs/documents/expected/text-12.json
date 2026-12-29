@@ -1,0 +1,75 @@
+{
+  "id": "text-12",
+  "group": "text",
+  "language": "en",
+  "file": "files/text-12.docx",
+  "format": "docx",
+  "tables": [
+    {
+      "table": {
+        "name": "Notes from the road, week 9",
+        "columns": ["Customer", "Contact person", "Phone", "Town", "Wants"],
+        "rows": [
+          ["Halden Print Works", "Olive Grant", "020 7946 0361", "Marlbridge", "folding machine"],
+          ["Baxter Labels", "Neil Baxter", "020 7946 0362", "Marlbridge", null],
+          ["Siddiqui Packaging", "Farah Siddiqui", "020 7946 0363", "Coldbeck", "glue rollers"],
+          ["Ellery Chart Company", "Captain Rowe", null, "Port Ellery", "trimming knives"],
+          ["Studio Nine", "Jess Okoro", "020 7946 0365", "Port Ellery", "small guillotine"],
+          ["County Forms", "Mr Lisle", "020 7946 0366", "Coldbeck", null],
+          ["Fold & Bind", "Agnes Toller", "020 7946 0367", "Millhaven", "creasing wheels"]
+        ]
+      },
+      "places": [
+        [
+          { "page": 1, "line": 4, "from": 25, "to": 43 },
+          { "page": 1, "line": 4, "from": 45, "to": 56 },
+          { "page": 1, "line": 4, "from": 98, "to": 111 },
+          { "page": 1, "line": 4, "from": 11, "to": 21 },
+          { "page": 1, "line": 4, "from": 140, "to": 155 }
+        ],
+        [
+          { "page": 1, "line": 5, "from": 13, "to": 26 },
+          { "page": 1, "line": 5, "from": 66, "to": 77 },
+          { "page": 1, "line": 5, "from": 79, "to": 92 },
+          { "page": 1, "line": 4, "from": 11, "to": 21 },
+          null
+        ],
+        [
+          { "page": 1, "line": 6, "from": 47, "to": 65 },
+          { "page": 1, "line": 6, "from": 29, "to": 43 },
+          { "page": 1, "line": 6, "from": 147, "to": 160 },
+          { "page": 1, "line": 6, "from": 3, "to": 11 },
+          { "page": 1, "line": 6, "from": 97, "to": 109 }
+        ],
+        [
+          { "page": 1, "line": 8, "from": 27, "to": 47 },
+          { "page": 1, "line": 8, "from": 82, "to": 94 },
+          null,
+          { "page": 1, "line": 8, "from": 14, "to": 25 },
+          { "page": 1, "line": 8, "from": 140, "to": 155 }
+        ],
+        [
+          { "page": 1, "line": 9, "from": 0, "to": 11 },
+          { "page": 1, "line": 9, "from": 34, "to": 44 },
+          { "page": 1, "line": 9, "from": 153, "to": 166 },
+          { "page": 1, "line": 9, "from": 21, "to": 32 },
+          { "page": 1, "line": 9, "from": 85, "to": 101 }
+        ],
+        [
+          { "page": 1, "line": 11, "from": 23, "to": 35 },
+          { "page": 1, "line": 11, "from": 57, "to": 65 },
+          { "page": 1, "line": 11, "from": 112, "to": 125 },
+          { "page": 1, "line": 11, "from": 13, "to": 21 },
+          null
+        ],
+        [
+          { "page": 1, "line": 12, "from": 10, "to": 21 },
+          { "page": 1, "line": 12, "from": 42, "to": 54 },
+          { "page": 1, "line": 12, "from": 204, "to": 217 },
+          { "page": 1, "line": 12, "from": 25, "to": 34 },
+          { "page": 1, "line": 12, "from": 135, "to": 150 }
+        ]
+      ]
+    }
+  ]
+}

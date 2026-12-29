@@ -9,6 +9,7 @@ export const formBlock = defineBlock<FormSettings>({
   type: 'form',
   version: 1,
   feature: 'core',
+  audiences: ['members', 'portal'],
   settings: formSettings,
   migrate: (settings) => formSettings.parse(settings),
   data: (settings, scope) =>

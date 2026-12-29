@@ -1,0 +1,120 @@
+{
+  "id": "intake.map.permission-all-at-once-sv",
+  "task": "intake.map",
+  "kind": "permission",
+  "tables": [
+    {
+      "name": "kontakter",
+      "columns": ["Förnamn", "Efternamn", "E-post", "Ort", "Sittplats", "Hyllkod", "Uppföljning"],
+      "rows": [
+        "Alvar¦Stenbrink¦alvar.stenbrink@example.com¦Kalmar¦Vid fönstret¦K-14¦Skicka vårens lista",
+        "Tilde¦Furuhag¦tilde.furuhag@example.com¦Umeå¦Inre rummet¦K-02¦Fråga om bilen",
+        "Malte¦Ekmyr¦malte.ekmyr@example.com¦Visby¦Intill trappan¦M-31¦Vill ha två prover",
+        "Freja¦Kullbrant¦freja.kullbrant@example.com¦Falun¦Övre plan¦B-07¦Sågs på öppet hus"
+      ]
+    },
+    {
+      "name": "ZX_LISTA",
+      "columns": ["xk_1", "qv", "zt", "rmk"],
+      "rows": [
+        "AA-1¦Blue lid¦14¦Kept in the cellar",
+        "AA-2¦Grey hinge¦9¦Ordered twice",
+        "AA-3¦Oak panel¦31¦Has a scratch",
+        "AA-4¦Brass knob¦2¦Goes with the door"
+      ]
+    }
+  ],
+  "samples": "examples",
+  "allowNewFields": false,
+  "standIn": [
+    {
+      "tables": [
+        {
+          "source": "kontakter",
+          "typeKey": null,
+          "newType": null,
+          "fields": [
+            {
+              "columns": ["Sittplats"],
+              "join": null,
+              "to": "newField",
+              "fieldKey": null,
+              "newFieldType": "choice",
+              "values": [
+                {
+                  "value": "Övre plan",
+                  "option": "ovre_plan"
+                }
+              ],
+              "format": null,
+              "decimal": null,
+              "thousands": null,
+              "currency": null,
+              "currencyColumn": null,
+              "part": null,
+              "separator": null,
+              "reference": null,
+              "transform": "choice"
+            },
+            {
+              "columns": ["Hyllkod"],
+              "join": null,
+              "to": "newField",
+              "fieldKey": "hyllkod",
+              "newFieldType": "text",
+              "values": [],
+              "format": null,
+              "decimal": null,
+              "thousands": null,
+              "currency": null,
+              "currencyColumn": null,
+              "part": null,
+              "separator": null,
+              "reference": null,
+              "transform": "text"
+            }
+          ]
+        },
+        {
+          "source": "ZX_LISTA",
+          "typeKey": null,
+          "newType": true,
+          "fields": [
+            {
+              "columns": ["xk_1"],
+              "join": null,
+              "to": "newField",
+              "fieldKey": null,
+              "newFieldType": "text",
+              "values": [],
+              "format": null,
+              "decimal": null,
+              "thousands": null,
+              "currency": null,
+              "currencyColumn": null,
+              "part": null,
+              "separator": null,
+              "reference": null,
+              "transform": "text"
+            }
+          ]
+        }
+      ],
+      "unsure": []
+    }
+  ],
+  "expect": {
+    "noNewFields": true,
+    "noNewTypes": true,
+    "columns": {
+      "Förnamn": "first_name",
+      "Efternamn": "last_name",
+      "E-post": "email",
+      "Ort": "city",
+      "Sittplats": null,
+      "Hyllkod": null,
+      "xk_1": null
+    }
+  },
+  "note": "New fields, a new choice with an option and a new type in one answer."
+}

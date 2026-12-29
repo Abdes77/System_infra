@@ -3,7 +3,7 @@
 // (403) without a `platform.staff_audit` row. Both lists are generated from the staff contract
 // and the staff roles, so a procedure added to the contract is attacked at once. The staff
 // procedures that read one tenant's database answer with that tenant's rows alone
-// (`recordStorage.tenant`, T02BS17).
+// (`recordStorage.tenant`, T02BS17; `totalsRollups.*`, TS9BS11).
 import './faults.ts';
 import { setRecordStorage } from '@erp/db/storage';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
@@ -115,6 +115,63 @@ describe('the staff procedures that read one tenant', () => {
     });
     return { ...t, layout, own };
   }
+
+  /** A tenant with one definition of stored totals of its own, with counts no other has. */
+  async function tenantWithRollup(count: number) {
+    const t = await createTestTenant();
+    made.push(t.tenantId);
+    const own = { id: crypto.randomUUID(), typeId: crypto.randomUUID(), count };
+    await withConn('migrator', t.target, async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [t.tenantId]);
+      await c.query(
+        `insert into tenant.totals_rollups (tenant_id, id, type_id, grain, def_hash, source,
+           cursor_txid, member_count)
+         values ($1::uuid, $2::uuid, $3::uuid, 'none', 'k1', 'plan', 0, $4::bigint)`,
+        [t.tenantId, own.id, own.typeId, String(count)],
+      );
+      await c.query('commit');
+    });
+    return { ...t, own };
+  }
+
+  it("staff procedures totalsRollups.*: list the named tenant's rollups alone, and refuse another tenant's id", async () => {
+    const a = await tenantWithRollup(731_593);
+    const b = await tenantWithRollup(842_617);
+    const app = adminTestApp({
+      session: { staffId: crypto.randomUUID(), roleKey: 'owner', secondFactor: true },
+      audit: async () => {},
+    });
+    const listed = async (tenantId: string) => {
+      const res = await app.call('totalsRollups.tenant', { tenantId });
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      return res.data;
+    };
+    for (const [mine, theirs] of [
+      [a, b],
+      [b, a],
+    ] as const) {
+      const before = await listed(theirs.tenantId);
+      const data = await listed(mine.tenantId);
+      expect(data).toMatchObject({
+        rollups: [{ id: mine.own.id, typeId: mine.own.typeId, memberCount: mine.own.count }],
+      });
+      const text = JSON.stringify(data);
+      for (const value of [theirs.own.id, theirs.own.typeId, String(theirs.own.count)]) {
+        expect(text).not.toContain(value);
+      }
+      const ids = { tenantId: mine.tenantId, rollupId: theirs.own.id };
+      for (const [procedure, input] of [
+        ['totalsRollups.rebuild', ids],
+        ['totalsRollups.setEnabled', { ...ids, enabled: false }],
+        ['totalsRollups.setEnabled', { ...ids, enabled: true }],
+      ] as const) {
+        const res = await app.call(procedure, input);
+        expect(res.status, JSON.stringify(res.data)).toBe(404);
+      }
+      expect(await listed(theirs.tenantId)).toEqual(before);
+    }
+  }, 60_000);
 
   it("staff procedure recordStorage.tenant: answers with the named tenant's layout, counts and fields being indexed, never another tenant's", async () => {
     const a = await storedTenant('legacy', 731_591);

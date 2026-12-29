@@ -1,0 +1,199 @@
+{
+  "operation": "listObjects",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/campaignstatus?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "\"Frozen\" is invented: a word the page does not have.",
+  "input": {
+    "cursor": null,
+    "kind": "campaign",
+    "parentId": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "Campaigns": [
+        {
+          "Id": "9000000320",
+          "Name": "Active",
+          "CampaignType": "Search",
+          "Status": "Active",
+          "BudgetType": "DailyBudgetStandard",
+          "DailyBudget": 12.5,
+          "BudgetId": null,
+          "TimeZone": "EasternTimeUSCanada"
+        },
+        {
+          "Id": "9000000321",
+          "Name": "BudgetPaused",
+          "CampaignType": "Search",
+          "Status": "BudgetPaused",
+          "BudgetType": "DailyBudgetStandard",
+          "DailyBudget": 12.5,
+          "BudgetId": null,
+          "TimeZone": "EasternTimeUSCanada"
+        },
+        {
+          "Id": "9000000322",
+          "Name": "Suspended",
+          "CampaignType": "Search",
+          "Status": "Suspended",
+          "BudgetType": "DailyBudgetStandard",
+          "DailyBudget": 12.5,
+          "BudgetId": null,
+          "TimeZone": "EasternTimeUSCanada"
+        },
+        {
+          "Id": "9000000323",
+          "Name": "Paused",
+          "CampaignType": "Search",
+          "Status": "Paused",
+          "BudgetType": "DailyBudgetStandard",
+          "DailyBudget": 12.5,
+          "BudgetId": null,
+          "TimeZone": "EasternTimeUSCanada"
+        },
+        {
+          "Id": "9000000324",
+          "Name": "BudgetAndManualPaused",
+          "CampaignType": "Search",
+          "Status": "BudgetAndManualPaused",
+          "BudgetType": "DailyBudgetStandard",
+          "DailyBudget": 12.5,
+          "BudgetId": null,
+          "TimeZone": "EasternTimeUSCanada"
+        },
+        {
+          "Id": "9000000325",
+          "Name": "Deleted",
+          "CampaignType": "Search",
+          "Status": "Deleted",
+          "BudgetType": "DailyBudgetStandard",
+          "DailyBudget": 12.5,
+          "BudgetId": null,
+          "TimeZone": "EasternTimeUSCanada"
+        },
+        {
+          "Id": "9000000326",
+          "Name": "Frozen",
+          "CampaignType": "Search",
+          "Status": "Frozen",
+          "BudgetType": "DailyBudgetStandard",
+          "DailyBudget": 12.5,
+          "BudgetId": null,
+          "TimeZone": "EasternTimeUSCanada"
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "campaign",
+          "id": "9000000320",
+          "parentId": null,
+          "name": "Active",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": 1250,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "campaign",
+          "id": "9000000321",
+          "parentId": null,
+          "name": "BudgetPaused",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": 1250,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "campaign",
+          "id": "9000000322",
+          "parentId": null,
+          "name": "Suspended",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": 1250,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "campaign",
+          "id": "9000000323",
+          "parentId": null,
+          "name": "Paused",
+          "status": "paused",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": 1250,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "campaign",
+          "id": "9000000324",
+          "parentId": null,
+          "name": "BudgetAndManualPaused",
+          "status": "paused",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": 1250,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "campaign",
+          "id": "9000000325",
+          "parentId": null,
+          "name": "Deleted",
+          "status": "removed",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": 1250,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "campaign",
+          "id": "9000000326",
+          "parentId": null,
+          "name": "Frozen",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": 1250,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

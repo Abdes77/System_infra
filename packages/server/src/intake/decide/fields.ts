@@ -3,7 +3,7 @@
 // only when the plan or a person said so, or when the value here is still the one that came from
 // the source. The base tells that: a hash of the source's value both sides last agreed on (D8).
 import { hash } from 'node:crypto';
-import { sameValue } from '@erp/settings-registry';
+import type { Money } from '@erp/records/model';
 import { canonicalJson } from '@erp/workflow/canonical';
 import type { FieldAnswer, FieldFacts, RecordAnswer, Stored } from './types.ts';
 
@@ -13,8 +13,59 @@ import type { FieldAnswer, FieldFacts, RecordAnswer, Stored } from './types.ts';
  * cannot be told to be equal. No value (`null`) has a hash of its own.
  */
 export function fieldHash(projectId: string, fieldId: string, value: Stored): string {
-  const text = `${projectId}\n${fieldId}\n${canonicalJson(value)}`;
-  return hash('sha256', text, 'hex').slice(0, 16);
+  return hashWritten(projectId, fieldId, written(value));
+}
+
+/** `fieldHash` of a value that is written as canonical JSON already. */
+function hashWritten(projectId: string, fieldId: string, json: string): string {
+  return hash('sha256', `${projectId}\n${fieldId}\n${json}`, 'hex').slice(0, 16);
+}
+
+/** Two of these are the same value only when they are identical, and nothing of them is sorted. */
+const isScalar = (value: Stored) =>
+  value === null ||
+  typeof value === 'string' ||
+  typeof value === 'boolean' ||
+  (typeof value === 'number' && Number.isFinite(value));
+/** `canonicalJson`, which for a scalar and a flat value is what `JSON.stringify` writes. */
+function written(value: Stored): string {
+  if (isScalar(value) || isFlat(value)) return JSON.stringify(value);
+  if (isTurnedMoney(value)) {
+    return JSON.stringify({ amount: value.amount, currency: value.currency });
+  }
+  return canonicalJson(value);
+}
+
+/**
+ * A plain list of scalars, or a plain object of scalars whose names stand in order: most amounts,
+ * choices and links. `JSON.stringify` writes such a value as `canonicalJson` does, several times
+ * faster. Whatever is unusual is not flat, so that `canonicalJson` judges it.
+ */
+function isFlat(value: Stored): boolean {
+  if (typeof value !== 'object' || value === null || 'toJSON' in value) return false;
+  if (Array.isArray(value)) {
+    // By index: `every` passes over the holes of a list.
+    for (let i = 0; i < value.length; i++) if (!isScalar(value[i] as Stored)) return false;
+    return true;
+  }
+  if (Object.getPrototypeOf(value) !== Object.prototype) return false;
+  const names = Object.keys(value);
+  for (let i = 0; i < names.length; i++) {
+    const name = names[i] as string;
+    if (i > 0 && name < (names[i - 1] as string)) return false;
+    if (!isScalar((value as unknown as Record<string, Stored>)[name] as Stored)) return false;
+  }
+  return true;
+}
+
+/** An amount whose members come the other way round, as some readers give them. */
+function isTurnedMoney(value: Stored): value is Money {
+  if (typeof value !== 'object' || value === null || 'toJSON' in value) return false;
+  if (Object.getPrototypeOf(value) !== Object.prototype) return false;
+  const names = Object.keys(value);
+  if (names.length !== 2 || names[0] !== 'currency' || names[1] !== 'amount') return false;
+  const { amount, currency } = value as Money;
+  return isScalar(amount) && isScalar(currency);
 }
 
 /**
@@ -31,35 +82,41 @@ export function decideField(projectId: string, f: FieldFacts): FieldAnswer {
   if (!source.read) return answer(f, 'keep', base);
 
   const there = source.value;
-  // Hashed only in the lines that need it: a run has hundreds of thousands of fields.
-  const hashOf = (value: Stored) => fieldHash(projectId, f.fieldId, value);
+  // Each side is written once at most and hashed only in the lines that need it: a run has
+  // hundreds of thousands of fields.
+  const thereJson = written(there);
+  let hereJson: string | null = null;
+  // A scalar is never the same value as a list or an object.
+  if (there !== here && !isScalar(there) && !isScalar(here)) hereJson = written(here);
+  const hashOf = (json: string) => hashWritten(projectId, f.fieldId, json);
   // D5 line 2
-  if (there === here || sameValue(there, here)) return answer(f, 'same', hashOf(there));
+  if (there === here || thereJson === hereJson) return answer(f, 'same', hashOf(thereJson));
   // D5 line 3
   if (there === null && f.required) {
-    return { ...answer(f, 'keep', hashOf(there)), issue: 'required_empty' };
+    return { ...answer(f, 'keep', hashOf(thereJson)), issue: 'required_empty' };
   }
 
   if (base !== null) {
-    const src = hashOf(there);
+    const src = hashOf(thereJson);
     // D5 line 4
     if (src === base) return answer(f, 'keep', base);
-    // D5 line 5
-    if (hashOf(here) === base) return take(f, there, src);
-    // D5 line 6
+    // D5 line 6, the source: it takes as line 5 does, so the value here needs no hash.
     if (wins === 'source') return take(f, there, src);
+    // D5 line 5
+    if (hashOf(hereJson ?? written(here)) === base) return take(f, there, src);
+    // D5 line 6
     if (wins === 'here') return answer(f, 'keep', src);
     return answer(f, 'ask', base);
   }
 
   // D5 line 7
-  if (there === null) return answer(f, 'keep', hashOf(there));
+  if (there === null) return answer(f, 'keep', hashOf(thereJson));
   // D5 line 8
-  if (here === null) return take(f, there, hashOf(there));
+  if (here === null) return take(f, there, hashOf(thereJson));
   // D5 line 9
-  if (wins === 'source') return take(f, there, hashOf(there));
+  if (wins === 'source') return take(f, there, hashOf(thereJson));
   if (wins === 'ask') return answer(f, 'ask', base);
-  return { ...answer(f, 'keep', hashOf(there)), differs: true };
+  return { ...answer(f, 'keep', hashOf(thereJson)), differs: true };
 }
 
 /**
@@ -67,9 +124,15 @@ export function decideField(projectId: string, f: FieldFacts): FieldAnswer {
  * does not hold back the others, so one field that takes makes the record an `update`.
  */
 export function decideRecord(projectId: string, fields: readonly FieldFacts[]): RecordAnswer {
-  const answers = fields.map((f) => decideField(projectId, f));
-  const some = (does: FieldAnswer['does']) => answers.some((a) => a.does === does);
-  return { outcome: some('take') ? 'update' : some('ask') ? 'conflict' : 'same', answers };
+  const answers: FieldAnswer[] = [];
+  let outcome: RecordAnswer['outcome'] = 'same';
+  for (const f of fields) {
+    const one = decideField(projectId, f);
+    if (one.does === 'take') outcome = 'update';
+    else if (one.does === 'ask' && outcome === 'same') outcome = 'conflict';
+    answers.push(one);
+  }
+  return { outcome, answers };
 }
 
 function answer(f: FieldFacts, does: FieldAnswer['does'], base: string | null): FieldAnswer {
@@ -79,5 +142,8 @@ function answer(f: FieldFacts, does: FieldAnswer['does'], base: string | null): 
 
 /** The source's value is written here. The two sides differ, so at most one of them is empty. */
 function take(f: FieldFacts, there: Stored, base: string): FieldAnswer {
-  return { ...answer(f, 'take', base), cleared: there === null, filled: f.here === null };
+  const taken = answer(f, 'take', base);
+  taken.cleared = there === null;
+  taken.filled = f.here === null;
+  return taken;
 }

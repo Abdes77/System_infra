@@ -11,6 +11,9 @@
 // spare conversation (so the valid call leaves the other one in place); B's id in its place is
 // `NOT_FOUND`. `ai.conversationGet` (T13DS04) names the owner's conversation; B's id in its place is
 // `NOT_FOUND` (no conversation of this user in A), so nothing of B's is read, shown or closed.
+// `ai.actionConfirm` and `ai.actionDismiss` (T13BS03B) name one each of the two proposals of the
+// owner's stored answer; B's id in its place is `NOT_FOUND` (no proposal of this user in A), so
+// nothing of B's is performed or dismissed. Both may be sent again: a repeat answers the same.
 import type { ProcedureInputs } from './types.ts';
 
 export const procedures: ProcedureInputs = {
@@ -37,5 +40,13 @@ export const procedures: ProcedureInputs = {
   'ai.conversationRemove': {
     input: (t) => ({ id: t.aiSpareConversationId }),
     swap: { aiSpareConversationId: 'aiSpareConversationId' },
+  },
+  'ai.actionConfirm': {
+    input: (t) => ({ proposalId: t.aiProposalId }),
+    swap: { aiProposalId: 'aiProposalId' },
+  },
+  'ai.actionDismiss': {
+    input: (t) => ({ proposalId: t.aiSpareProposalId }),
+    swap: { aiSpareProposalId: 'aiSpareProposalId' },
   },
 };

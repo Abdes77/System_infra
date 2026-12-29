@@ -1,0 +1,71 @@
+{
+  "id": "text-10",
+  "group": "text",
+  "language": "en",
+  "format": "pdf",
+  "producer": "libreoffice",
+  "features": [
+    "a letter with a price list as items",
+    "numbers that look like values and are none (an order number, a year, a customer number)",
+    "a price in the middle of a sentence"
+  ],
+  "style": {
+    "look": "plain",
+    "size": "11pt",
+    "font": "Liberation Serif"
+  },
+  "tables": [
+    {
+      "name": "Prices for your workshop",
+      "columns": {
+        "code": "Item no.",
+        "item": "Item",
+        "size": "Size",
+        "price": "Price"
+      },
+      "chosen": ["Item no."],
+      "rule": "One row for each item offered. The order number 40718, the customer number 2260, the years and the percentage are no values of an item. The price of the glue stands in a sentence; its size is the size of the tub. The price is the sum with its sign; the words after it (\"a metre\", \"a sheet\", \"a bundle\", \"each\") belong to no column."
+    }
+  ],
+  "content": [
+    {
+      "text": ["Thornbury Timber Merchants", "Unit 9, Canal Basin, ZZ8 2MM Marlbridge"]
+    },
+    {
+      "text": ["Mr J. Ferreira", "Ferreira & Daughter, Joiners", "ZX6 5RB Millhaven"]
+    },
+    {
+      "text": ["12 January 2026", "Customer number 2260"]
+    },
+    {
+      "title": "Prices for your workshop"
+    },
+    {
+      "text": "Dear Mr Ferreira,"
+    },
+    {
+      "text": "Thank you for order 40718, which left the yard on 9 January. You asked what we could do for you in 2026 if you bought through the year instead of job by job. These are our prices for each item, already 8 % under the list of 2025:"
+    },
+    {
+      "items": [
+        "{+code|TB-1140}, {item|oak boards, planed}, {size|27 x 200 mm}: {price|£41.60} a metre",
+        "{+code|TB-1155}, {item|ash boards, planed}, {size|27 x 180 mm}: {price|£33.25} a metre",
+        "{+code|TB-2010}, {item|birch plywood}, {size|18 mm, 2440 x 1220 mm}: {price|£68.00} a sheet",
+        "{+code|TB-2012}, {item|birch plywood}, {size|12 mm, 2440 x 1220 mm}: {price|£49.50} a sheet",
+        "{+code|TB-3300}, {item|softwood battens, treated, in bundles of twelve that we do not split}, {size|25 x 50 mm}: {price|£21.90} a bundle",
+        "{+code|TB-4071}, {item|oak threshold}, {size|900 mm}: {price|£24.50} each",
+        "{+code|TB-4072}, {item|oak threshold}, {size|1200 mm}: {price|£29.75} each",
+        "{+code|TB-5008}, {item|larch cladding}, {size|20 x 145 mm}: {price|£9.80} a metre"
+      ]
+    },
+    {
+      "text": "We have also begun to stock the {+item|wood glue} you like. A {size|5 kg} tub costs {price|£36.40} and has the number {code|TB-9002}."
+    },
+    {
+      "text": "The prices hold until 31 December 2026. Delivery within 15 miles is free from the second pallet. If a size is missing, call me on 020 7946 0341 and I will see what the mill can cut."
+    },
+    {
+      "text": ["Kind regards,", "Susan Thornbury"]
+    }
+  ]
+}

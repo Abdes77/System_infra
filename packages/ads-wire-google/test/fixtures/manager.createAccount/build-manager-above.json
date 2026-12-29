@@ -1,0 +1,45 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/account-management/create-account",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Our manager account stands below another one: that one is the login, the account in the address stays ours.",
+  "context": {
+    "accountId": "9876543210",
+    "managerId": "1234567890"
+  },
+  "input": {
+    "name": "Example Roofing [abcdefgh2345]",
+    "marker": "abcdefgh2345",
+    "currency": "EUR",
+    "timeZone": "Europe/Paris",
+    "country": "FR",
+    "advertiser": {
+      "legalName": "Example Roofing",
+      "websiteUrl": "https://www.example.com",
+      "trade": "roofing",
+      "street": "1 Example Street",
+      "city": "Paris",
+      "region": "Paris",
+      "postalCode": "75001",
+      "phone": "+12025550123"
+    },
+    "identityId": null,
+    "billingId": null
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/9876543210:createCustomerClient",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "1234567890"
+    },
+    "body": {
+      "customerClient": {
+        "descriptiveName": "Example Roofing [abcdefgh2345]",
+        "currencyCode": "EUR",
+        "timeZone": "Europe/Paris"
+      }
+    }
+  }
+}

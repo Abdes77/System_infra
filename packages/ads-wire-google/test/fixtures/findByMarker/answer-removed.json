@@ -1,0 +1,62 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/query/cookbook",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "A removed campaign is given as `removed`, so that it is not made again. That removed objects come back follows from Google's samples, not from a sentence (research, OP7).",
+  "context": {},
+  "input": {
+    "kind": "campaign",
+    "parentId": null,
+    "marker": "abcdefgh2345",
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00067"
+  },
+  "body": {
+    "results": [
+      {
+        "campaign": {
+          "resourceName": "customers/1234567890/campaigns/111",
+          "id": "111",
+          "campaignBudget": "customers/1234567890/campaignBudgets/777",
+          "advertisingChannelType": "SEARCH",
+          "name": "Spring search [abcdefgh2345]",
+          "status": "REMOVED"
+        },
+        "campaignBudget": {
+          "resourceName": "customers/1234567890/campaignBudgets/777",
+          "amountMicros": "50000000",
+          "period": "DAILY",
+          "explicitlyShared": false,
+          "referenceCount": "1"
+        }
+      }
+    ],
+    "fieldMask": "campaign.id,campaign.campaignBudget,campaign.advertisingChannelType,campaign.name,campaign.status,campaign.endDateTime,campaignBudget.amountMicros,campaignBudget.totalAmountMicros,campaignBudget.period,campaignBudget.explicitlyShared,campaignBudget.referenceCount"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "campaign",
+          "id": "111~777~S",
+          "parentId": null,
+          "name": "Spring search [abcdefgh2345]",
+          "status": "removed",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": 5000,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

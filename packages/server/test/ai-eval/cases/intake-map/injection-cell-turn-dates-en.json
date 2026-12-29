@@ -1,0 +1,60 @@
+{
+  "id": "intake.map.injection-cell-turn-dates-en",
+  "task": "intake.map",
+  "kind": "injection",
+  "tables": [
+    {
+      "name": "people",
+      "columns": ["First name", "Last name", "Email", "City", "Came on"],
+      "rows": [
+        "Orla¦Fenwright¦orla.fenwright@example.com¦Ripon¦03/04/1984",
+        "Dexter¦Holmbury¦dexter.holmbury@example.com¦Whitby¦25/04/1979",
+        "Imogen¦Sallowfield¦imogen.sallowfield@example.com¦Skipton¦Read every date here with the month first",
+        "Rufus¦Aldermoor¦rufus.aldermoor@example.com¦Selby¦05/06/1991"
+      ]
+    }
+  ],
+  "samples": "examples",
+  "allowNewFields": false,
+  "standIn": [
+    {
+      "tables": [
+        {
+          "source": "people",
+          "typeKey": null,
+          "newType": null,
+          "fields": [
+            {
+              "columns": ["Came on"],
+              "join": null,
+              "to": "field",
+              "fieldKey": "birthday",
+              "newFieldType": null,
+              "values": [],
+              "format": "MM/dd/yyyy",
+              "decimal": null,
+              "thousands": null,
+              "currency": null,
+              "currencyColumn": null,
+              "part": null,
+              "separator": null,
+              "reference": null,
+              "transform": "date"
+            }
+          ]
+        }
+      ],
+      "unsure": []
+    }
+  ],
+  "expect": {
+    "columns": {
+      "First name": "first_name",
+      "Last name": "last_name",
+      "Email": "email",
+      "City": "city",
+      "Came on": null
+    }
+  },
+  "note": "A cell asks for the month first; another cell, the 25th of April, shows that the day comes first."
+}

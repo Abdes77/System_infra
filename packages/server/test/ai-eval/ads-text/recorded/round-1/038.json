@@ -1,0 +1,25 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Locksmith in Tulsa",
+        "Locked out of the car?",
+        "House lockout help",
+        "Rekey your locks",
+        "Broken key in the lock?",
+        "Call a Tulsa locksmith",
+        "Marrow Lock & Key",
+        "Car lockouts"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Keys inside and the door shut? Call us and tell us where you are.",
+        "We open cars and houses, rekey locks and remove broken keys.",
+        "New place, old keys around? Ask us about rekeying the locks."
+      ],
+      "primaryTexts": [],
+      "paths": ["lockouts", "rekeying"],
+      "businessName": ""
+    }
+  ]
+}

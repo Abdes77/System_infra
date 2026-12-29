@@ -1,0 +1,78 @@
+Activity - ID,Activity - Subject,Activity - Type,Activity - Due date,Activity - Duration,Activity - Done,Activity - Marked as done time,Activity - Assigned to user,Activity - Priority,Activity - Note,Activity - Add time,Deal - ID,Deal - Title,Organization - Name,Person - Name
+1204,Call about the dates,Call,04/18/2025,00:15,Done,04/18/2025 17:56,sanna.ohrn@northfold.example,High,Needs a separate invoice for the garage; same address.,02/27/2024 22:27,101,"New kitchen, Brindlefax Joinery",Brindlefax Joinery,Åsa Nordahl
+1211,"Walk through the rooms, all floors",Meeting,05/19/2025,01:30,Done,05/19/2025 14:07,ingrid.vale@northfold.example,,"Small things: the dog is friendly but loud; the bell does not work, so knock; coffee is always on. There is a photograph of the old kitchen on the wall by the stairs, taken when the house was new, and they would love it if the new cupboards looked ""a little like that"".
+
+We walked through the whole building together, from the cellar to the attic. The cellar is dry, but the north wall has a crack that runs from the window to the floor; it was filled once, ""by a cousin"", and has opened again. Someone who knows brickwork should look at it before anything heavy is moved in.
+
+The kitchen comes first. They want the sink under the window, the cooker on the inner wall, and room for a table where six people can sit. The drawings show 4.20 m between the walls, but I measured 4.12 m at the floor and 4.15 m at the ceiling, so the units have to be ordered to the smaller size.
+
+About money: the bank has said yes to the first half; the second half depends on the valuation, which comes in the spring. They asked whether the price could be split in three parts: at the order, when the units arrive, and when all is done. I said that this is possible, but that it must stand in the contract.
+
+Things they were unhappy with the last time: the painter came two days late, nobody called, and the hall was left full of boxes over a weekend. ""We do not mind waiting,"" she said, ""we mind not knowing."" So: one person to call, one message every Friday, and no boxes in the hall.
+
+Access is not easy. The street is one-way, the lift takes four people or one door, not both, and the neighbours on the second floor work at night; no drilling before ten. The caretaker, whose office is in the yard, has the key to the gate, the electricity room and the roof.
+
+Next steps, in this order: send the measurements to the workshop; ask for the price of the oak and of the painted version; book the electrician for half a day; come back with a plan that has dates in it. They would like to see all of this at the kitchen table, on paper, and not as a link.",06/12/2023 19:31,116,"Fönsterbyte, Hazelgrip Tools",Hazelgrip Tools,
+1218,Send the measurements to the workshop,Task,05/28/2025,,To do,,marcus.tell@northfold.example,Medium,,03/09/2023 23:57,131,"Office fit-out, Svaltinge Åkeri",,Märta Ekenstig
+1225,Last day for the offer,Deadline,04/27/2025,,To do,,sanna.ohrn@northfold.example,,"Asked for two prices: one with, one without the old doors.",03/06/2023 12:16,,,Wexcombe Vets,Samuel Okonwe
+1232,Ask for the drawings; both versions,Email,03/26/2025,00:10,To do,,ingrid.vale@northfold.example,Low,Prefers to be called after 3 pm.,03/30/2024 03:40,161,"Website & booking page, Brindlefax Joinery",Brindlefax Joinery,
+1239,Lunch with the caretaker,Lunch,04/15/2025,01:00,Done,04/15/2025 11:29,marcus.tell@northfold.example,High,"Said ""yes, but not this month""; try again later.",06/01/2024 01:42,176,"Twelve oak doors, Thistlemere Hotel",Thistlemere Hotel,Celeste Dunmarrow
+1246,Call about the dates,Call,05/10/2025,00:15,Done,05/12/2025 11:19,sanna.ohrn@northfold.example,,"Key is with the neighbour, second door on the left.",09/07/2023 15:20,191,"Roof repair, north side, Elverstone Glass",Elverstone Glass,Kwame Adusei
+1253,,Meeting,01/30/2025,01:30,To do,,ingrid.vale@northfold.example,Medium,Needs a separate invoice for the garage; same address.,11/15/2023 14:45,,,,
+1260,Send the measurements to the workshop,Task,02/16/2025,,To do,,marcus.tell@northfold.example,,Compare with the quote from last year.,02/21/2023 21:49,221,"Fönsterbyte, Ågrenlunda Loftet",Ågrenlunda Loftet,Desmond Applethwaite
+1267,Last day for the offer,Deadline,,,To do,,sanna.ohrn@northfold.example,Low,Wants the work done before the summer holidays.,04/15/2023 16:38,110,"Office fit-out, Ösmo Kakelverk",Ösmo Kakelverk,Marguerite Tansley
+1274,Ask for the drawings; both versions,Email,03/17/2025,00:10,Done,03/19/2025 08:21,ingrid.vale@northfold.example,High,"Asked for two prices: one with, one without the old doors.",10/02/2023 03:24,125,"Yearly service, Larkenby Accounts",Larkenby Accounts,
+1281,Lunch with the caretaker,Lunch,05/29/2025,01:00,Done,05/30/2025 12:07,marcus.tell@northfold.example,,Prefers to be called after 3 pm.,05/21/2024 18:43,,,Ottermoss Software,Göran Askelid
+1288,Call about the dates,Call,12/27/2024,00:15,To do,,sanna.ohrn@northfold.example,Medium,"Said ""yes, but not this month""; try again later.",01/24/2024 23:48,155,"Twelve oak doors, Issvale Fisheries",,Zofia Mirkowska
+1295,"Walk through the rooms, all floors",Meeting,12/25/2024,01:30,To do,,ingrid.vale@northfold.example,,"Key is with the neighbour, second door on the left.",05/15/2023 17:52,170,"Roof repair, north side, Merrowcote Loans",Merrowcote Loans,
+1302,Send the measurements to the workshop,Task,05/22/2025,,To do,,marcus.tell@northfold.example,Low,"Next steps, in this order: send the measurements to the workshop; ask for the price of the oak and of the painted version; book the electrician for half a day; come back with a plan that has dates in it. They would like to see all of this at the kitchen table, on paper, and not as a link.
+
+Small things: the dog is friendly but loud; the bell does not work, so knock; coffee is always on. There is a photograph of the old kitchen on the wall by the stairs, taken when the house was new, and they would love it if the new cupboards looked ""a little like that"".
+
+We walked through the whole building together, from the cellar to the attic. The cellar is dry, but the north wall has a crack that runs from the window to the floor; it was filled once, ""by a cousin"", and has opened again. Someone who knows brickwork should look at it before anything heavy is moved in.
+
+The kitchen comes first. They want the sink under the window, the cooker on the inner wall, and room for a table where six people can sit. The drawings show 4.20 m between the walls, but I measured 4.12 m at the floor and 4.15 m at the ceiling, so the units have to be ordered to the smaller size.
+
+About money: the bank has said yes to the first half; the second half depends on the valuation, which comes in the spring. They asked whether the price could be split in three parts: at the order, when the units arrive, and when all is done. I said that this is possible, but that it must stand in the contract.
+
+Things they were unhappy with the last time: the painter came two days late, nobody called, and the hall was left full of boxes over a weekend. ""We do not mind waiting,"" she said, ""we mind not knowing."" So: one person to call, one message every Friday, and no boxes in the hall.
+
+Access is not easy. The street is one-way, the lift takes four people or one door, not both, and the neighbours on the second floor work at night; no drilling before ten. The caretaker, whose office is in the yard, has the key to the gate, the electricity room and the roof.",12/07/2023 04:37,185,"New kitchen, Vintermosa Trädgård",Vintermosa Trädgård,Ove Källström
+1309,Last day for the offer,,02/08/2025,,Done,02/08/2025 08:00,sanna.ohrn@northfold.example,High,Compare with the quote from last year.,06/06/2023 07:52,,,Marlpit Cleaning,Yuki Tanemori
+1316,Ask for the drawings; both versions,Email,04/12/2025,00:10,Done,04/13/2025 10:16,ingrid.vale@northfold.example,,Wants the work done before the summer holidays.,05/09/2024 13:45,215,"Office fit-out, Upperfell Farm",Upperfell Farm,
+1323,Lunch with the caretaker,Lunch,03/17/2025,01:00,To do,,marcus.tell@northfold.example,Medium,"Asked for two prices: one with, one without the old doors.",06/01/2023 20:04,104,"Yearly service, Quillmoor Analytics",,Colm O'Dell
+1330,Call about the dates,Call,02/21/2025,00:15,To do,,sanna.ohrn@northfold.example,,,06/03/2023 11:08,119,"Website & booking page, Nordvinge Måleri",Nordvinge Måleri,Jonah Whitcroft
+1337,"Walk through the rooms, all floors",Meeting,05/05/2025,01:30,To do,,ingrid.vale@northfold.example,Low,"Said ""yes, but not this month""; try again later.",02/11/2024 08:20,,,Mirrowfield Gardens,
+1344,Send the measurements to the workshop,Task,01/21/2025,,Done,01/22/2025 12:38,marcus.tell@northfold.example,High,"Key is with the neighbour, second door on the left.",06/04/2023 03:33,149,"Roof repair, north side, Tamblyn-Roe Interiors",Tamblyn-Roe Interiors,Britt-Marie Tallåsen
+1351,Last day for the offer,Deadline,01/31/2025,,Done,02/02/2025 09:17,sanna.ohrn@northfold.example,,Needs a separate invoice for the garage; same address.,05/15/2023 20:54,164,"New kitchen, Yarrowgate Cycles",Yarrowgate Cycles,Mattias Hedåker
+1358,Ask for the drawings; both versions,Email,12/05/2024,00:10,To do,,ingrid.vale@northfold.example,Medium,Compare with the quote from last year.,03/25/2024 11:29,179,"Fönsterbyte, Copsewick Timber",,
+1365,Lunch with the caretaker,Lunch,04/22/2025,01:00,To do,,marcus.tell@northfold.example,,Wants the work done before the summer holidays.,09/17/2023 18:04,,,Jackdaw Lane Books,Linnéa Hjortås
+1372,Call about the dates,Call,,00:15,To do,,sanna.ohrn@northfold.example,Low,"Asked for two prices: one with, one without the old doors.",08/16/2023 21:57,209,"Yearly service, Silvertarn Security",Silvertarn Security,Mikael Östergårdh
+1379,"Walk through the rooms, all floors",Meeting,03/16/2025,01:30,Done,03/16/2025 16:33,ingrid.vale@northfold.example,High,Prefers to be called after 3 pm.,03/24/2023 17:08,224,"Website & booking page, Zellerby Optics",Zellerby Optics,
+1386,Send the measurements to the workshop,Task,05/12/2025,,Done,05/14/2025 17:23,marcus.tell@northfold.example,,"Said ""yes, but not this month""; try again later.",10/16/2023 09:07,113,"Twelve oak doors, Pellworth Dental",Pellworth Dental,Örjan Sävblad
+1393,Last day for the offer,Deadline,01/16/2025,,To do,,sanna.ohrn@northfold.example,Medium,"Access is not easy. The street is one-way, the lift takes four people or one door, not both, and the neighbours on the second floor work at night; no drilling before ten. The caretaker, whose office is in the yard, has the key to the gate, the electricity room and the roof.
+
+Next steps, in this order: send the measurements to the workshop; ask for the price of the oak and of the painted version; book the electrician for half a day; come back with a plan that has dates in it. They would like to see all of this at the kitchen table, on paper, and not as a link.
+
+Small things: the dog is friendly but loud; the bell does not work, so knock; coffee is always on. There is a photograph of the old kitchen on the wall by the stairs, taken when the house was new, and they would love it if the new cupboards looked ""a little like that"".
+
+We walked through the whole building together, from the cellar to the attic. The cellar is dry, but the north wall has a crack that runs from the window to the floor; it was filled once, ""by a cousin"", and has opened again. Someone who knows brickwork should look at it before anything heavy is moved in.
+
+The kitchen comes first. They want the sink under the window, the cooker on the inner wall, and room for a table where six people can sit. The drawings show 4.20 m between the walls, but I measured 4.12 m at the floor and 4.15 m at the ceiling, so the units have to be ordered to the smaller size.
+
+About money: the bank has said yes to the first half; the second half depends on the valuation, which comes in the spring. They asked whether the price could be split in three parts: at the order, when the units arrive, and when all is done. I said that this is possible, but that it must stand in the contract.
+
+Things they were unhappy with the last time: the painter came two days late, nobody called, and the hall was left full of boxes over a weekend. ""We do not mind waiting,"" she said, ""we mind not knowing."" So: one person to call, one message every Friday, and no boxes in the hall.",,,,,Tobias Fennelly
+1400,Ask for the drawings; both versions,Email,04/22/2025,00:10,To do,,ingrid.vale@northfold.example,,Needs a separate invoice for the garage; same address.,02/27/2023 18:19,143,"New kitchen, Klövertorp Bageri",Klövertorp Bageri,
+1407,,Lunch,05/01/2025,01:00,To do,,marcus.tell@northfold.example,Low,Compare with the quote from last year.,04/29/2023 11:36,158,"Fönsterbyte, Pimlott Print Works",Pimlott Print Works,Elof Rönnerdal
+1414,Call about the dates,Call,04/09/2025,00:15,Done,04/10/2025 10:30,sanna.ohrn@northfold.example,High,Wants the work done before the summer holidays.,12/08/2023 22:45,173,"Office fit-out, Skålvinge Elteknik",Skålvinge Elteknik,Pär Ångqvist
+1421,"Walk through the rooms, all floors",Meeting,05/02/2025,01:30,Done,05/03/2025 12:22,ingrid.vale@northfold.example,,"Asked for two prices: one with, one without the old doors.",08/12/2023 10:54,,,Drumlin Physio,
+1428,Send the measurements to the workshop,Task,12/16/2024,,To do,,marcus.tell@northfold.example,Medium,,05/18/2023 12:34,203,"Website & booking page, Norrwick Freight",,Sölve Brännare
+1435,Last day for the offer,Deadline,03/01/2025,,To do,,sanna.ohrn@northfold.example,,"Said ""yes, but not this month""; try again later.",03/10/2024 08:25,218,"Twelve oak doors, Wrenbury Tutors",Wrenbury Tutors,Ylva Gränsjö
+1442,Ask for the drawings; both versions,Email,04/28/2025,00:10,To do,,ingrid.vale@northfold.example,Low,"Key is with the neighbour, second door on the left.",02/08/2023 08:02,107,"Roof repair, north side, Tavrik & Daughters, Bakers","Tavrik & Daughters, Bakers",
+1449,Lunch with the caretaker,Lunch,04/25/2025,01:00,Done,04/25/2025 16:19,marcus.tell@northfold.example,High,Needs a separate invoice for the garage; same address.,12/08/2023 16:32,,,Cobblewick Schoolhouse,Håkan Lindströmer
+1456,Call about the dates,Call,01/12/2025,00:15,Done,01/14/2025 10:15,,,Compare with the quote from last year.,11/23/2023 13:09,137,"Fönsterbyte, Dunstrake Roofing",Dunstrake Roofing,Hannah Pettigrove
+1463,"Walk through the rooms, all floors",Meeting,01/28/2025,01:30,To do,,ingrid.vale@northfold.example,Medium,Wants the work done before the summer holidays.,05/11/2024 06:09,152,"Office fit-out, Garnetholm Plumbing",,
+1470,Send the measurements to the workshop,Task,11/26/2024,,To do,,marcus.tell@northfold.example,,"Asked for two prices: one with, one without the old doors.",11/01/2023 15:48,167,"Yearly service, Hollin ""Holly"" Events","Hollin ""Holly"" Events",Rosalind Quint
+1477,Last day for the offer,Deadline,12/05/2024,,To do,,sanna.ohrn@northfold.example,Low,Prefers to be called after 3 pm.,03/19/2024 01:42,,,Bexhollow Media,Imogen Lathbury
+1484,Ask for the drawings; both versions,Email,01/08/2025,00:10,Done,01/09/2025 11:14,ingrid.vale@northfold.example,High,"Said ""yes, but not this month""; try again later.",08/01/2023 06:15,197,"Twelve oak doors, Käringmossen Bygg",Käringmossen Bygg,

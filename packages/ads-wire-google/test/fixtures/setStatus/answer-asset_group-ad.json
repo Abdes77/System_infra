@@ -1,0 +1,33 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The answer names the changed object; the id is that of the input. The ad of an asset group is the asset group.",
+  "context": {},
+  "input": {
+    "kind": "ad",
+    "id": "g333~ad",
+    "parentId": "g333",
+    "status": "paused"
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00182"
+  },
+  "body": {
+    "mutateOperationResponses": [
+      {
+        "assetGroupResult": {
+          "resourceName": "customers/1234567890/assetGroups/333"
+        }
+      }
+    ]
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "id": "g333~ad"
+    }
+  }
+}

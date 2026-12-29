@@ -1,0 +1,46 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Garage door repair",
+        "Garage door won't close?",
+        "Broken garage door spring",
+        "Door off its track?",
+        "$79 service call",
+        "Open 7 days a week",
+        "Call Kettleman today",
+        "Spokane garage doors"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Broken spring or a door off its track? Call and tell us what you see.",
+        "$79 service call for garage door repair in the Spokane area.",
+        "We look at the door, explain the problem and talk you through the repair."
+      ],
+      "primaryTexts": [],
+      "paths": ["repair", "springs"],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Garage door opener install",
+        "New garage doors",
+        "Liftwell openers",
+        "Spring replacement",
+        "Talk to a door technician",
+        "Garage help in Spokane",
+        "Quiet the noisy opener",
+        "Call about a new door"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Choose a new garage door or a Liftwell opener and have us install it.",
+        "Reach us by phone 7 days a week for doors, springs and openers.",
+        "Kettleman Garage Door Co works in Spokane and the towns around it."
+      ],
+      "primaryTexts": [],
+      "paths": ["openers", "new-doors"],
+      "businessName": ""
+    }
+  ]
+}

@@ -9,7 +9,7 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import { FIELD_TYPES, type Measure, type Period, type RecordTypeDef } from '../contract.ts';
 import { TOTALS_MAX_DIMS, TOTALS_MAX_MEASURES } from './constants.ts';
-import { fieldTypeIn, intersect } from './constraints.ts';
+import { fieldTypeIn, intersect, storedTypeIn } from './constraints.ts';
 import type {
   Advice,
   Constraints,
@@ -120,8 +120,8 @@ function wholeHourOf(v: string | number): string | undefined {
 }
 
 /** Rule-independent checks of a stored definition (staff rows are not trusted). */
-function definitionAdvice(def: RollupDef, type: RecordTypeDef): 'group' | 'measure' | null {
-  const typeOf = fieldTypeIn(type);
+function definitionAdvice(def: RollupDefinition, type: RecordTypeDef): 'group' | 'measure' | null {
+  const typeOf = storedTypeIn(type);
   if (!Array.isArray(def.dims) || def.dims.length > TOTALS_MAX_DIMS) return 'group';
   for (const dim of def.dims) {
     const t = typeOf(dim);
@@ -141,6 +141,14 @@ function definitionAdvice(def: RollupDef, type: RecordTypeDef): 'group' | 'measu
     if (t === undefined || !FIELD_TYPES[t].totalable) return 'measure';
   }
   return null;
+}
+
+/**
+ * Whether stored totals may have this definition against the current type: its dimensions, date
+ * field, grain and measured fields are ones the match accepts, none of them computed.
+ */
+export function definitionAllowed(def: RollupDefinition, type: RecordTypeDef): boolean {
+  return definitionAdvice(def, type) === null;
 }
 
 const sameBound = (a: RangeBound | undefined, b: RangeBound) =>

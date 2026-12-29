@@ -1,0 +1,52 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Clase de prueba gratis",
+        "Clases de inglés en Phoenix",
+        "Conoce Academia Puente"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Clase de prueba gratis. Ven, conoce el salón y decide con calma.",
+        "Siéntate en una clase, haz preguntas y mira cómo trabajamos.",
+        "Mándanos un mensaje y te ayudamos a encontrar tu nivel de inglés."
+      ],
+      "primaryTexts": [],
+      "paths": [],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Clases por la noche y los sábados",
+        "Inglés después del trabajo",
+        "Aprende a tu ritmo"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Clases por la noche y los sábados en Phoenix, Arizona.",
+        "Escoge el horario que te acomode y pide informes hoy.",
+        "Hay grupos para todos los niveles, desde las primeras palabras."
+      ],
+      "primaryTexts": [],
+      "paths": [],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "Grupos de 8 personas como máximo",
+        "Practica inglés hablando",
+        "Inglés paso a paso"
+      ],
+      "longHeadlines": [],
+      "descriptions": [
+        "Grupos de 8 personas como máximo, con espacio para que todos hablen.",
+        "Aquí los errores son parte de la clase. Se practica, se corrige y se sigue.",
+        "También hay preparación para el examen de ciudadanía. Pregúntanos por las clases."
+      ],
+      "primaryTexts": [],
+      "paths": [],
+      "businessName": ""
+    }
+  ]
+}

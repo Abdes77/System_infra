@@ -2,8 +2,9 @@
 // (docs/design/part-31.md 2.19, Q31.44): a deployment visits only the tenants and the databases its
 // region serves, so the scheduled work of one region never touches another. Staff code (role
 // `admin`) is not split by region and visits all. `tools/checks/region-sweeps.mjs` keeps
-// `sweep_tenants` and the lists of every region's databases out of the client's code. The list of
-// the job queues, `localDispatchIds`, is in queue.ts: this file never loads pg-boss.
+// `sweep_tenants` and the lists of every region's databases out of the client's code. The lists of
+// the job queues, `queueDatabases` and `localDispatchIds`, are in queue.ts: this file never loads
+// pg-boss.
 import { configuredDatabaseIds } from './change-feed.ts';
 import type { DbRole, PlatformApi } from './contract.ts';
 import { UnknownDatabaseError } from './contract.ts';
@@ -76,8 +77,11 @@ export function errorFields(error: unknown): { code?: string; message: string } 
   return typeof code === 'string' ? { code, message } : { message };
 }
 
-/** Whether `APP_REGION` is unfit: such a process serves no database, and one line says why. */
-function servesNone(env?: Env): boolean {
+/**
+ * Whether `APP_REGION` is unfit: such a process serves no database, and one line says why (for the
+ * lists of this package).
+ */
+export function servesNone(env?: Env): boolean {
   const problem = appRegionProblem(env);
   if (problem !== null) console.error(`regions.unfit ${problem}: no tenant database is served`);
   return problem !== null;
@@ -143,6 +147,19 @@ async function isServed(databaseId: string, role: DbRole, env?: Env): Promise<bo
     if (error instanceof UnknownDatabaseError) return !isRegionalDeployment(env);
     throw error;
   }
+}
+
+/**
+ * Whether this deployment's region serves the tenant database `databaseId`, by its row in the
+ * registry (remembered once read); always as `admin`. A database without a row belongs to the
+ * control plane's deployment. It rejects when the region is not known and the list cannot be read.
+ */
+export async function servesDatabase(
+  databaseId: string,
+  opts: LocalDatabaseIdsOptions = {},
+): Promise<boolean> {
+  const role = opts.role ?? currentDbRole();
+  return role === 'admin' || isServed(databaseId, role, opts.env);
 }
 
 /** `ids` without those of a region that is not served here; rejects when the list is unreadable. */

@@ -11,7 +11,7 @@
    ],
    "steps_estimate": 13,
    "branch": "claude/final-build-tws1",
-   "priority": 2
+   "priority": 5
   },
   {
    "id": "TWS2",
@@ -23,7 +23,7 @@
    ],
    "steps_estimate": 6,
    "branch": "claude/final-build-tws2",
-   "priority": 2
+   "priority": 5
   },
   {
    "id": "TWS3",
@@ -36,7 +36,7 @@
    ],
    "steps_estimate": 11,
    "branch": "claude/final-build-tws3",
-   "priority": 2
+   "priority": 5
   },
   {
    "id": "TWS4",
@@ -49,7 +49,7 @@
    ],
    "steps_estimate": 13,
    "branch": "claude/final-build-tws4",
-   "priority": 2
+   "priority": 5
   },
   {
    "id": "TWS5",
@@ -58,7 +58,7 @@
    "needs": [],
    "steps_estimate": 9,
    "branch": "claude/final-build-tws5",
-   "priority": 2
+   "priority": 5
   },
   {
    "id": "TWS6",
@@ -71,7 +71,7 @@
    ],
    "steps_estimate": 9,
    "branch": "claude/final-build-tws6",
-   "priority": 2
+   "priority": 5
   },
   {
    "id": "TWS7",
@@ -80,7 +80,7 @@
    "needs": [],
    "steps_estimate": 11,
    "branch": "claude/final-build-tws7",
-   "priority": 2
+   "priority": 5
   },
   {
    "id": "TWS8",
@@ -92,7 +92,7 @@
    ],
    "steps_estimate": 8,
    "branch": "claude/final-build-tws8",
-   "priority": 2
+   "priority": 5
   },
   {
    "id": "TWS9",
@@ -104,7 +104,7 @@
    ],
    "steps_estimate": 10,
    "branch": "claude/final-build-tws9",
-   "priority": 2
+   "priority": 5
   },
   {
    "id": "TWS10",
@@ -116,7 +116,7 @@
    ],
    "steps_estimate": 12,
    "branch": "claude/final-build-tws10",
-   "priority": 2
+   "priority": 5
   },
   {
    "id": "TWS11",
@@ -128,7 +128,7 @@
    ],
    "steps_estimate": 11,
    "branch": "claude/final-build-tws11",
-   "priority": 2
+   "priority": 5
   },
   {
    "id": "TWS12",
@@ -140,7 +140,7 @@
    ],
    "steps_estimate": 7,
    "branch": "claude/final-build-tws12",
-   "priority": 2
+   "priority": 5
   },
   {
    "id": "TWS13",
@@ -152,7 +152,7 @@
    ],
    "steps_estimate": 5,
    "branch": "claude/final-build-tws13",
-   "priority": 2
+   "priority": 5
   },
   {
    "id": "TWS14",
@@ -166,7 +166,7 @@
    ],
    "steps_estimate": 7,
    "branch": "claude/final-build-tws14",
-   "priority": 2
+   "priority": 5
   },
   {
    "id": "TWS15",
@@ -178,7 +178,7 @@
    ],
    "steps_estimate": 5,
    "branch": "claude/final-build-tws15",
-   "priority": 2
+   "priority": 5
   },
   {
    "id": "TWS16",
@@ -190,7 +190,7 @@
    ],
    "steps_estimate": 5,
    "branch": "claude/final-build-tws16",
-   "priority": 2
+   "priority": 5
   },
   {
    "id": "TWS17",
@@ -203,7 +203,7 @@
    ],
    "steps_estimate": 4,
    "branch": "claude/final-build-tws17",
-   "priority": 2
+   "priority": 5
   },
   {
    "id": "TWS18",
@@ -214,7 +214,7 @@
    ],
    "steps_estimate": 6,
    "branch": "claude/final-build-tws18",
-   "priority": 2
+   "priority": 5
   }
  ]
 }

@@ -8,7 +8,7 @@
    "needs": [],
    "steps_estimate": 10,
    "branch": "claude/final-build-tpo9",
-   "priority": 2
+   "priority": 5
   },
   {
    "id": "TPO1",
@@ -20,7 +20,7 @@
    ],
    "steps_estimate": 20,
    "branch": "claude/final-build-tpo1",
-   "priority": 2
+   "priority": 5
   },
   {
    "id": "TPO10",
@@ -31,7 +31,7 @@
    ],
    "steps_estimate": 12,
    "branch": "claude/final-build-tpo10",
-   "priority": 2
+   "priority": 5
   },
   {
    "id": "TPO11",
@@ -42,7 +42,7 @@
    ],
    "steps_estimate": 9,
    "branch": "claude/final-build-tpo11",
-   "priority": 2
+   "priority": 5
   },
   {
    "id": "TPO12",
@@ -53,7 +53,7 @@
    ],
    "steps_estimate": 7,
    "branch": "claude/final-build-tpo12",
-   "priority": 2
+   "priority": 5
   },
   {
    "id": "TPO2",
@@ -65,7 +65,7 @@
    ],
    "steps_estimate": 28,
    "branch": "claude/final-build-tpo2",
-   "priority": 2
+   "priority": 5
   },
   {
    "id": "TPO3",
@@ -78,7 +78,7 @@
    ],
    "steps_estimate": 15,
    "branch": "claude/final-build-tpo3",
-   "priority": 2
+   "priority": 5
   },
   {
    "id": "TPO13",
@@ -89,7 +89,7 @@
    ],
    "steps_estimate": 9,
    "branch": "claude/final-build-tpo13",
-   "priority": 2
+   "priority": 5
   },
   {
    "id": "TPO17",
@@ -100,7 +100,7 @@
    ],
    "steps_estimate": 3,
    "branch": "claude/final-build-tpo17",
-   "priority": 2,
+   "priority": 5,
    "owner_answer": "question C58-1 (docs/OPEN_QUESTIONS.md), 12.TPO-7"
   },
   {
@@ -108,11 +108,13 @@
    "part": 58,
    "name": "Planning a post for a later time on a calendar, as an option; posting at once stays the simple way",
    "needs": [
-    "TPO2"
+    "TPO2",
+    "TBLK5",
+    "TBLK6"
    ],
    "steps_estimate": 9,
    "branch": "claude/final-build-tpo4",
-   "priority": 2
+   "priority": 5
   },
   {
    "id": "TPO5",
@@ -126,7 +128,7 @@
    ],
    "steps_estimate": 16,
    "branch": "claude/final-build-tpo5",
-   "priority": 2
+   "priority": 5
   },
   {
    "id": "TPO6",
@@ -135,11 +137,13 @@
    "needs": [
     "TPO2",
     "TADI",
-    "TUI17"
+    "TUI17",
+    "TBLK5",
+    "TBLK6"
    ],
    "steps_estimate": 16,
    "branch": "claude/final-build-tpo6",
-   "priority": 2
+   "priority": 5
   },
   {
    "id": "TPO7",
@@ -147,11 +151,13 @@
    "name": "Results per post and channel: reach and clicks as each network gives and allows them, and the leads a post brought, from our own origins",
    "needs": [
     "TPO2",
-    "TADI"
+    "TADI",
+    "TBLK5",
+    "TBLK6"
    ],
    "steps_estimate": 10,
    "branch": "claude/final-build-tpo7",
-   "priority": 2
+   "priority": 5
   },
   {
    "id": "TPO14",
@@ -164,7 +170,7 @@
    ],
    "steps_estimate": 7,
    "branch": "claude/final-build-tpo14",
-   "priority": 2
+   "priority": 5
   },
   {
    "id": "TPO8",
@@ -175,7 +181,7 @@
    ],
    "steps_estimate": 10,
    "branch": "claude/final-build-tpo8",
-   "priority": 2
+   "priority": 5
   },
   {
    "id": "TPO15",
@@ -186,7 +192,7 @@
    ],
    "steps_estimate": 7,
    "branch": "claude/final-build-tpo15",
-   "priority": 2
+   "priority": 5
   },
   {
    "id": "TPO16",
@@ -197,7 +203,7 @@
    ],
    "steps_estimate": 8,
    "branch": "claude/final-build-tpo16",
-   "priority": 2
+   "priority": 5
   }
  ]
 }

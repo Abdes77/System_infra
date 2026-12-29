@@ -1,0 +1,69 @@
+{
+  "id": "text-08",
+  "group": "text",
+  "language": "sv",
+  "format": "pdf",
+  "producer": "chromium",
+  "features": [
+    "two columns of prose without a heading over them",
+    "telephone numbers in the middle of sentences",
+    "facts in another order in every paragraph"
+  ],
+  "style": {
+    "look": "plain",
+    "size": "10.5pt"
+  },
+  "tables": [
+    {
+      "name": "Våra stamkunder",
+      "columns": {
+        "name": "Namn",
+        "town": "Ort",
+        "phone": "Telefon",
+        "buys": "Köper",
+        "since": "Kund sedan"
+      },
+      "chosen": ["Namn", "Ort"],
+      "rule": "En rad för varje kund som texten berättar om. \"Köper\" är orden för varan, utan mängd och adjektiv före. \"Kund sedan\" är årtalet när texten nämner det. Bagarens årtal 1954 gäller huset och inte kunden. Vicke är en hund."
+    }
+  ],
+  "content": [
+    {
+      "columns": [
+        {
+          "heading": "Våra stamkunder"
+        },
+        {
+          "text": "Karin slutar efter tjugo år i butiken. Innan hon lämnar över nycklarna har hon skrivit ner vad hon vet om dem som kommer varje vecka."
+        },
+        {
+          "text": "{+name|Gunilla Ståhl} bor i {town|Norrviken} och har handlat hos oss sedan {since|2004}. Hon vill ha sitt {buys|knäckebröd} bakom disken på fredagar. Går det inte ska hon ha besked i god tid, för hon tar bussen: {phone|070-174 06 21}."
+        },
+        {
+          "text": "{+name|Restaurang Fyren} i {town|Sandhamra} hämtar {buys|ost} två gånger i veckan. Kocken svarar sällan före lunch, så prova {phone|08-465 004 32} efter klockan två."
+        },
+        {
+          "text": "Från {town#3|Ekbacken} kommer {+name|Bengt-Åke Norling}, alltid med hunden Vicke. Han köper {buys|kaffebönor} på lösvikt, kund sedan starten {since|1998}, och telefonen {phone|070-174 06 23} går till hans dotter."
+        },
+        {
+          "text": "{+name|Förskolan Myran} beställer {buys|frukt} till måndagen. De ligger tvärs över gatan här i {town|Norrviken}, och numret till köket är {phone|08-465 004 34}, inte det som står på deras skylt."
+        },
+        {
+          "text": "{+name|Amira Haddad} började handla {since|2019} när hon flyttade till {town|Lillvik}. Hon frågar alltid efter {buys|oliver} och tar gärna en hel hink. Hon har inget nummer hos oss, hon kommer ändå."
+        },
+        {
+          "heading": "De som får hem varorna"
+        },
+        {
+          "text": "Till {+name|Pensionat Granliden} kör vi på torsdagar. Det ligger i {town|Sandhamra}, sista huset före bron. De tar {buys|mjölk} och betalar en gång i månaden. Chauffören ska ringa {phone|070-174 06 26} när han är framme, för grinden är låst."
+        },
+        {
+          "text": "Bagaren {+name|Elof Rask} har hållit till i samma hus i {town|Lillvik} som hans farfar byggde 1954. Han köper {buys|smör}, mycket smör, och har gjort det sedan {since|2011}."
+        },
+        {
+          "text": "Sist {+name|Majvor Lindh}, som är nittiotre och bor i {town|Ekbacken}. Hon läser upp sin lista i telefon på onsdagar, och kommer hon inte ihåg ska den som svarar själv slå {phone|070-174 06 28} och fråga. Det är alltid {buys|filmjölk} på listan."
+        }
+      ]
+    }
+  ]
+}

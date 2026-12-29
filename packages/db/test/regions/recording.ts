@@ -13,7 +13,10 @@ export interface RecordedClient {
   login: string;
   /** The PostgreSQL name of the database. */
   database: string;
-  /** A tenant pool of tenant-db.ts (it alone sets `types`), not a platform or a check's client. */
+  /**
+   * A tenant pool of tenant-db.ts, not a platform client (the one other pool that ends its idle
+   * connections, always of 4) or a check's.
+   */
   tenant: boolean;
 }
 
@@ -40,10 +43,11 @@ export function recordPostgres<T extends { default: unknown }>(actual: T): T {
     const sql = real(...args) as Record<'unsafe' | 'begin' | 'reserve', Fn>;
     if (typeof args[0] !== 'string') return sql;
     const url = new URL(args[0]);
+    const options = args[1] as { idle_timeout?: number; max?: number } | undefined;
     const client: RecordedClient = {
       login: url.username,
       database: url.pathname.slice(1),
-      tenant: Boolean((args[1] as { types?: unknown } | undefined)?.types),
+      tenant: options?.idle_timeout !== undefined && options.max !== 4,
     };
     recorded.made.push(client);
     for (const name of ['unsafe', 'begin', 'reserve'] as const) {

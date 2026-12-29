@@ -7,20 +7,27 @@ import { AuthLayout, Button, Input, Label } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { brandingQuery, sendCode, verifyCode } from '../../api';
+import { brandingQuery, sendCode, signInWithCode } from '../../api';
+import { secondFactorHref, toChallenge } from '../../next-path';
 import { forgetSession } from '../root';
 
 type Phase = 'working' | 'email' | 'code' | 'failed';
 
-/** Accepts the invitation as the signed-in user: 'ok', 'signed-out' or 'refused'. */
-async function accept(invitationId: string): Promise<'ok' | 'signed-out' | 'refused'> {
+type Accepted = 'ok' | 'signed-out' | 'second-factor' | 'refused';
+
+/** Accepts the invitation as the signed-in user, whose session may still need a second factor. */
+async function accept(invitationId: string): Promise<Accepted> {
   const res = await fetch('/api/auth/organization/accept-invitation', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-build-id': __BUILD_ID__ },
     body: JSON.stringify({ invitationId }),
   });
   if (res.ok) return 'ok';
-  return res.status === 401 ? 'signed-out' : 'refused';
+  if (res.status === 401) return 'signed-out';
+  const body = res.status === 403 ? await res.json().catch(() => null) : null;
+  return body?.code === 'SIGNIN_REQUIRED' && body.reason === 'second-factor'
+    ? 'second-factor'
+    : 'refused';
 }
 
 export function AcceptInvitationPage({ invitationId }: { invitationId: string }) {
@@ -33,12 +40,15 @@ export function AcceptInvitationPage({ invitationId }: { invitationId: string })
   const [problem, setProblem] = useState<'sendFailed' | 'codeRefused' | null>(null);
   const [busy, setBusy] = useState(false);
   const started = useRef(false);
+  const here = `/accept-invitation?id=${encodeURIComponent(invitationId)}`;
 
   async function run(): Promise<void> {
     const result = await accept(invitationId);
     if (result === 'ok') {
       forgetSession();
       await router.navigate({ to: '/' });
+    } else if (result === 'second-factor') {
+      router.history.replace(secondFactorHref(here));
     } else {
       setPhase(result === 'signed-out' && phase !== 'code' ? 'email' : 'failed');
     }
@@ -58,11 +68,12 @@ export function AcceptInvitationPage({ invitationId }: { invitationId: string })
       if (phase === 'email') {
         if (await sendCode(email.trim())) setPhase('code');
         else setProblem('sendFailed');
-      } else if (await verifyCode(email.trim(), code.trim())) {
-        await run();
-      } else {
-        setProblem('codeRefused');
+        return;
       }
+      const result = await signInWithCode(email.trim(), code.trim());
+      if (result === 'refused') setProblem('codeRefused');
+      else if (result === 'challenge') toChallenge(router.history, here);
+      else await run();
     } finally {
       setBusy(false);
     }

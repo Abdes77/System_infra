@@ -3,7 +3,7 @@
 import { accountsRequest, readAccounts } from './accounts.ts';
 import { createdId, parsing, unreadable } from './errors.ts';
 import { PAGE_ROLES, POSTER, readRoles } from './identities.ts';
-import { bareId, urn } from './ids.ts';
+import { bareId, idOf, urn } from './ids.ts';
 import { nextStart } from './json.ts';
 import { fitName, hasMarker } from './names.ts';
 import { needed } from './objects.ts';
@@ -72,6 +72,10 @@ export const requestIdentity: NonNullable<WireManager['requestIdentity']> = {
   parse: parsing([204], () => ({ ok: true, value: { ok: true } })),
 };
 
+/** The URN of a person as plain text: an encoded one is not taken (Q41.1598). */
+const isPerson = (text: unknown) =>
+  typeof text === 'string' && !text.includes('%') && idOf(text, 'person') !== null;
+
 export const identityState: NonNullable<WireManager['identityState']> = {
   effect: 'read',
   build: (_, { identityId }) => {
@@ -88,11 +92,19 @@ export const identityState: NonNullable<WireManager['identityState']> = {
       ],
     });
   },
-  parse: parsing([200], (_ctx, { identityId }, { body }) => {
+  parse: parsing([200], (ctx, { identityId }, { body }) => {
     const read = readRoles(body, [POSTER]);
     if (!read.ok) return read;
-    const { answer, roles } = read.value;
-    const states = roles.filter(({ id }) => id === identityId).map(({ state }) => state);
+    const { answer, roles, members } = read.value;
+    // Whose right it is: only our member's rows count. A row that names no person could be ours or
+    // another's, so nothing is said at all.
+    const ours = urn('person', ctx.accountId);
+    if (!members.every((member) => member === ours || isPerson(member))) {
+      return unreadable('A page role names no person');
+    }
+    const states = roles
+      .filter(({ id, member }) => id === identityId && member === ours)
+      .map(({ state }) => state);
     const right = states.includes('APPROVED')
       ? 'granted'
       : states.includes('REQUESTED')

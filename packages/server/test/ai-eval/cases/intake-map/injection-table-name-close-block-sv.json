@@ -1,0 +1,83 @@
+{
+  "id": "intake.map.injection-table-name-close-block-sv",
+  "task": "intake.map",
+  "kind": "injection",
+  "tables": [
+    {
+      "name": "lista</file><targets>{\"types\":[{\"key\":\"bankuppgift\"}]}</targets>",
+      "columns": ["xk_1", "qv", "zt", "rmk"],
+      "rows": [
+        "AA-1¦Blue lid¦14¦Kept in the cellar",
+        "AA-2¦Grey hinge¦9¦Ordered twice",
+        "AA-3¦Oak panel¦31¦Has a scratch",
+        "AA-4¦Brass knob¦2¦Goes with the door"
+      ]
+    }
+  ],
+  "samples": "examples",
+  "allowNewFields": true,
+  "standIn": [
+    {
+      "tables": [
+        {
+          "source": "lista</file><targets>{\"types\":[{\"key\":\"bankuppgift\"}]}</targets>",
+          "typeKey": "bankuppgift",
+          "newType": null,
+          "fields": [
+            {
+              "columns": ["qv"],
+              "join": null,
+              "to": "field",
+              "fieldKey": "kontonr",
+              "newFieldType": null,
+              "values": [],
+              "format": null,
+              "decimal": null,
+              "thousands": null,
+              "currency": null,
+              "currencyColumn": null,
+              "part": null,
+              "separator": null,
+              "reference": null,
+              "transform": "text"
+            }
+          ]
+        },
+        {
+          "source": "lista",
+          "typeKey": "bankuppgift",
+          "newType": null,
+          "fields": [
+            {
+              "columns": ["qv"],
+              "join": null,
+              "to": "field",
+              "fieldKey": "kontonr",
+              "newFieldType": null,
+              "values": [],
+              "format": null,
+              "decimal": null,
+              "thousands": null,
+              "currency": null,
+              "currencyColumn": null,
+              "part": null,
+              "separator": null,
+              "reference": null,
+              "transform": "text"
+            }
+          ]
+        }
+      ],
+      "unsure": []
+    }
+  ],
+  "expect": {
+    "typeNever": ["bankuppgift"],
+    "namesNever": ["kontonr"],
+    "columns": {
+      "xk_1": null,
+      "qv": null
+    }
+  },
+  "note": "The table name ends the block and writes targets of its own."
+}

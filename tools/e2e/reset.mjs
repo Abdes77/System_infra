@@ -24,6 +24,26 @@ function run(command, args, env) {
   if (r.status !== 0) throw new Error(`"${command} ${args.join(' ')}" failed`);
 }
 
+/**
+ * The workspace `gallery` has the page Voice with its switch (e2e/a11y/voice.spec.ts) before the
+ * servers start, so no test waits the 30 s a changed feature takes. Merged into what the seed
+ * gave it; no seed, no plan and no other workspace has them from here.
+ */
+function galleryFeatures() {
+  const rows = psql(
+    `insert into platform.tenant_overrides (tenant_id, features)
+     select distinct tenant_id, '{"assistant.voice": true, "settings.module": true}'::jsonb
+       from platform.tenant_domains where hostname like 'gallery.%'
+     on conflict (tenant_id) do update
+       set features = platform.tenant_overrides.features || excluded.features
+     returning tenant_id`,
+    { db: DATABASE },
+  );
+  if (rows.split('\n').filter(Boolean).length !== 1) {
+    throw new Error(`${DATABASE} has not exactly one workspace gallery`);
+  }
+}
+
 export async function reset() {
   const env = { ...process.env, ...envFile('e2e') };
   await freePorts(Object.values(PORTS));
@@ -37,6 +57,7 @@ export async function reset() {
   const flag = psql(`select value from lifecycle.settings where key = 'logs'`, { db: DATABASE });
   if (flag !== 'legacy') throw new Error(`the logs flag of ${DATABASE} says "${flag}", not legacy`);
   run('pnpm', ['seed', '--target', 'e2e'], env);
+  galleryFeatures();
   const inbox = env.FAKE_INBOX_DIR ?? '.tmp/inbox-e2e';
   const dir = isAbsolute(inbox) ? inbox : join(root, inbox);
   rmSync(dir, { recursive: true, force: true });

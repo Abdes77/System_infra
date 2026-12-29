@@ -1,0 +1,156 @@
+{
+  "operation": "listObjects",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/keyword?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "\"Frozen\" and \"Pondering\" are invented: words the page does not have.",
+  "input": {
+    "cursor": null,
+    "kind": "keyword",
+    "parentId": "9000000401"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "Keywords": [
+        {
+          "Id": "9000000701",
+          "Text": "pipe repair",
+          "MatchType": "Phrase",
+          "Status": "Active",
+          "EditorialStatus": "Active",
+          "FinalUrls": [],
+          "Bid": {
+            "Amount": 1.5
+          }
+        },
+        {
+          "Id": "9000000702",
+          "Text": "leak",
+          "MatchType": "Phrase",
+          "Status": "Paused",
+          "EditorialStatus": "ActiveLimited",
+          "FinalUrls": ["https://www.example.com/leak"],
+          "Bid": {
+            "Amount": 1.5
+          }
+        },
+        {
+          "Id": "9000000703",
+          "Text": "boiler",
+          "MatchType": "Phrase",
+          "Status": "Deleted",
+          "EditorialStatus": "Inactive",
+          "FinalUrls": [],
+          "Bid": {
+            "Amount": 1.5
+          }
+        },
+        {
+          "Id": "9000000704",
+          "Text": "cheap $$$",
+          "MatchType": "Phrase",
+          "Status": "Inactive",
+          "EditorialStatus": "Disapproved",
+          "FinalUrls": null,
+          "Bid": {
+            "Amount": 1.5
+          }
+        },
+        {
+          "Id": "9000000705",
+          "Text": "drain",
+          "MatchType": "Phrase",
+          "Status": "Frozen",
+          "EditorialStatus": "Pondering",
+          "FinalUrls": [],
+          "Bid": {
+            "Amount": 1.5
+          }
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "keyword",
+          "id": "9000000701",
+          "parentId": "9000000401",
+          "name": "pipe repair",
+          "status": "active",
+          "review": "approved",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "keyword",
+          "id": "9000000702",
+          "parentId": "9000000401",
+          "name": "leak",
+          "status": "paused",
+          "review": "limited",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": "https://www.example.com/leak"
+        },
+        {
+          "kind": "keyword",
+          "id": "9000000703",
+          "parentId": "9000000401",
+          "name": "boiler",
+          "status": "removed",
+          "review": "pending",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "keyword",
+          "id": "9000000704",
+          "parentId": "9000000401",
+          "name": "cheap $$$",
+          "status": "active",
+          "review": "rejected",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "keyword",
+          "id": "9000000705",
+          "parentId": "9000000401",
+          "name": "drain",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

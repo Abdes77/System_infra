@@ -15,6 +15,14 @@
 // `pnpm db:online --target perf` moves every tenant again. `pnpm perf:seed --resplit` does only
 // that reset on a seeded data set (its old tables keep their rows and entries), so the next
 // `pnpm kpi:k3` measures a split (KS2) without seeding again.
+//
+// `pnpm perf:seed --tenant <subdomain> --records <n>` (T11FS15a) adds one tenant of `n` records of
+// the K3 type to a seeded, split data set, written straight into the split tables with its index
+// entries, its ready state rows and its `tenant.storage_state` row: what the online step leaves of
+// the K3 tenant. It is put in another part of the split tables than the K3 tenant and touches no
+// row of the K3 data set or its marker. A tenant of that subdomain that is there is reported, not
+// doubled; one an interrupted seed left half written is emptied and written again.
+// `pnpm kpi:lifecycle` deletes and removes such tenants.
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -33,10 +41,13 @@ import {
   BATCH_ROWS,
   BIG_TENANT_RECORDS,
   INDEXED_KEYS,
+  LAYOUT_SQL,
   MARKER_ID,
   migratorUrl,
   type PerfState,
+  partOf,
   RECORDS_PER_SMALL_TENANT,
+  readMarker,
   SMALL_TENANTS,
   schemaOf,
   USER_COUNT,
@@ -99,8 +110,15 @@ function newState(): PerfState {
   };
 }
 
+/** The tables the seed writes: the old ones for the K3 data set, the split ones for `--tenant`. */
+export type SeedLayout = 'legacy' | 'split';
+const SEED_TABLES: Record<SeedLayout, { records: string; index: string }> = {
+  legacy: { records: 'tenant.records', index: 'tenant.record_index' },
+  split: { records: 'tenant.records_v2', index: 'tenant.record_index_v2' },
+};
+
 /** One INSERT ... SELECT over generate_series(from, to) for the tenant of the transaction. */
-function insertSql(state: PerfState): string {
+function insertSql(state: PerfState, layout: SeedLayout = 'legacy'): string {
   const f = state.fields;
   for (const id of [state.typeId, ...Object.values(f), ...state.userIds]) {
     if (!UUID.test(id)) throw new Error(`not a UUID: ${id}`);
@@ -112,7 +130,7 @@ function insertSql(state: PerfState): string {
   const r = (salt: number, m: number): string =>
     `((abs(hashtextextended(g.i::text, ${salt})) % ${m})::int)`;
   return `
-    insert into tenant.records
+    insert into ${SEED_TABLES[layout].records}
       (tenant_id, id, type_id, owner_id, created_at, created_by, updated_at, updated_by, version, data)
     select $1::uuid, gen_random_uuid(), '${state.typeId}'::uuid,
            (${users})[1 + ${r(8, USER_COUNT)}], now(), (${users})[1 + ${r(8, USER_COUNT)}],
@@ -141,7 +159,11 @@ const VALUE_COLUMNS = Object.keys(COLUMN_CAST) as IndexColumn[];
  * expression and the column are the record store's (`indexValueSql`, `indexColumnOf`); a record
  * without a value gets no entry, as `maintainIndex` writes it.
  */
-export function entrySql(state: PerfState, key: (typeof INDEXED_KEYS)[number]): string {
+export function entrySql(
+  state: PerfState,
+  key: (typeof INDEXED_KEYS)[number],
+  layout: SeedLayout = 'legacy',
+): string {
   const type = schemaOf(state).types[0];
   const field = type?.fields.find((f) => f.key === key);
   if (!type || !field) throw new Error(`the perf type has no field ${key}`);
@@ -150,9 +172,9 @@ export function entrySql(state: PerfState, key: (typeof INDEXED_KEYS)[number]): 
   const value = indexValueSql(type, field);
   const values = VALUE_COLUMNS.map((c) => (c === own ? value : `null::${COLUMN_CAST[c]}`));
   return `
-    insert into tenant.record_index (tenant_id, type_id, record_id, field_id, ${VALUE_COLUMNS.join(', ')})
+    insert into ${SEED_TABLES[layout].index} (tenant_id, type_id, record_id, field_id, ${VALUE_COLUMNS.join(', ')})
     select r.tenant_id, r.type_id, r.id, '${field.id}'::uuid, ${values.join(', ')}
-      from tenant.records r
+      from ${SEED_TABLES[layout].records} r
      where r.tenant_id = $1::uuid and r.type_id = '${type.id}'::uuid and r.deleted_at is null
        and ${value} is not null`;
 }
@@ -233,7 +255,164 @@ async function resplit(): Promise<void> {
   }
 }
 
+const K3_SUBDOMAIN = /^perf-(big|\d{4})$/;
+const TENANT_USAGE = `usage: pnpm perf:seed --tenant perf-<name> --records <1..${BIG_TENANT_RECORDS}>`;
+
+/**
+ * The `--tenant <subdomain> --records <n>` options, or null without them. The subdomain starts
+ * with `perf-`, so a fresh seed of the K3 data set removes the tenant too, and is not one of the
+ * data set's own.
+ */
+export function tenantArgs(argv: string[]): { subdomain: string; records: number } | null {
+  const optionOf = (name: string): string | undefined => {
+    const i = argv.indexOf(name);
+    return i < 0 ? undefined : (argv[i + 1] ?? '');
+  };
+  const subdomain = optionOf('--tenant');
+  const count = optionOf('--records');
+  if (subdomain === undefined && count === undefined) return null;
+  const records = /^[1-9]\d*$/.test(count ?? '') ? Number(count) : 0;
+  if (records < 1 || records > BIG_TENANT_RECORDS) throw new Error(TENANT_USAGE);
+  if (!/^perf-[a-z0-9-]{0,33}[a-z0-9]$/.test(subdomain ?? '')) throw new Error(TENANT_USAGE);
+  if (K3_SUBDOMAIN.test(subdomain ?? '')) {
+    throw new Error(`${subdomain} is a tenant of the K3 data set; ${TENANT_USAGE}`);
+  }
+  return { subdomain: subdomain as string, records };
+}
+
+/** A new tenant id whose rows go to another part of the split tables than those of `other`. */
+async function idInAnotherPart(sql: postgres.Sql, other: string): Promise<string> {
+  for (;;) {
+    const id = newId();
+    const [row] = await sql.unsafe(
+      `select exists (
+         select from pg_partitioned_table p, generate_series(0, 31) as r
+          where p.partrelid = 'tenant.records_v2'::regclass
+            and satisfies_hash_partition(p.partrelid, 32, r, $1::uuid)
+            and satisfies_hash_partition(p.partrelid, 32, r, $2::uuid)) as same`,
+      [id, other],
+    );
+    if (row?.same === false) return id;
+  }
+}
+
+export interface SeededTenant {
+  tenantId: string;
+  /** The records the tenant holds. */
+  records: number;
+  /** False when a tenant of that subdomain was there already: nothing was written. */
+  created: boolean;
+}
+
+/**
+ * Adds the tenant `subdomain` with `records` records of the type of `state` in the split layout
+ * (see the top of this file). `sql` is a migrator connection to the seeded, split database. The
+ * tenant's `storage_state` row is written last: a tenant without one is a seed that was stopped.
+ */
+export async function seedTenant(
+  sql: postgres.Sql,
+  state: PerfState,
+  { subdomain, records }: { subdomain: string; records: number },
+  log: (line: string) => void = () => {},
+): Promise<SeededTenant> {
+  const inTenant = <T>(tenantId: string, fn: (tx: postgres.TransactionSql) => Promise<T>) =>
+    sql.begin(async (tx) => {
+      await tx.unsafe(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+      return fn(tx);
+    }) as Promise<T>;
+
+  const layout = await inTenant(state.bigTenantId, async (tx) => {
+    const [row] = await tx.unsafe(LAYOUT_SQL, [state.bigTenantId]);
+    return String(row?.value ?? 'none');
+  });
+  if (layout !== 'split') {
+    throw new Error(`--tenant: the K3 tenant is ${layout}, not split; run pnpm kpi:k3 first`);
+  }
+
+  const [found] = await sql.unsafe<{ id: string }[]>(
+    'select id::text as id from platform.tenants where subdomain = $1',
+    [subdomain],
+  );
+  if (found) {
+    const held = await inTenant(found.id, async (tx) => {
+      const [row] = await tx.unsafe(
+        `select (select count(*)::int from tenant.records_v2 where tenant_id = $1::uuid) as n,
+                exists (select from tenant.storage_state
+                         where tenant_id = $1::uuid and key = 'records') as finished`,
+        [found.id],
+      );
+      return row?.finished ? Number(row.n) : null;
+    });
+    if (held !== null) return { tenantId: found.id, records: held, created: false };
+    log(`tenant ${subdomain} was left half written; writing it again`);
+    await sql.unsafe('select tenant_fn.purge_tenant($1::uuid)', [found.id]);
+  }
+
+  const tenantId = found?.id ?? (await idInAnotherPart(sql, state.bigTenantId));
+  if (!found) {
+    await sql.unsafe(
+      `insert into platform.tenants (id, name, subdomain, status, region, database_id, plan_key)
+       select $1::uuid, 'Perf ' || $2::text, $2::text, 'active', t.region, t.database_id, t.plan_key
+         from platform.tenants t where t.id = $3::uuid`,
+      [tenantId, subdomain, state.bigTenantId],
+    );
+  }
+  const rowsSql = insertSql(state, 'split');
+  for (let from = 1; from <= records; from += BATCH_ROWS) {
+    const to = Math.min(from + BATCH_ROWS - 1, records);
+    await inTenant(tenantId, (tx) => tx.unsafe(rowsSql, [tenantId, from, to] as never[]));
+    log(`tenant ${subdomain} ${to}/${records}`);
+  }
+  for (const key of INDEXED_KEYS) {
+    await inTenant(tenantId, (tx) => tx.unsafe(entrySql(state, key, 'split'), [tenantId]));
+  }
+  const parts = await inTenant(tenantId, async (tx) => [
+    await partOf(tx, 'tenant.records_v2', tenantId),
+    await partOf(tx, 'tenant.record_index_v2', tenantId),
+  ]);
+  // As the seed and the K3 harness leave the tables they wrote: statistics and visibility.
+  for (const part of parts) if (part) await sql.unsafe(`vacuum (analyze) ${part}`);
+  await inTenant(tenantId, async (tx) => {
+    await tx.unsafe(stateRowsSql(state), [tenantId]);
+    await tx.unsafe(
+      `insert into tenant.storage_state (tenant_id, key, value) values ($1::uuid, 'records', 'split')`,
+      [tenantId],
+    );
+  });
+  return { tenantId, records, created: true };
+}
+
+/** `pnpm perf:seed --tenant <subdomain> --records <n>`: `seedTenant` on the seeded `erp_perf`. */
+async function addTenant(options: { subdomain: string; records: number }): Promise<void> {
+  const existing = psql('select datname from pg_database').split('\n');
+  if (!existing.includes('erp_perf')) {
+    throw new Error('--tenant: database erp_perf does not exist; run pnpm kpi:k3 first');
+  }
+  run('pnpm', ['db:migrate', '--target', 'perf']);
+  const state = await readMarker();
+  if (!state) {
+    throw new Error('--tenant: the data set is not seeded (no marker row); run pnpm kpi:k3 first');
+  }
+  const started = Date.now();
+  const sql = connect(migratorUrl());
+  try {
+    const t = await seedTenant(sql, state, options, (line) => console.log(`perf:seed: ${line}`));
+    console.log(
+      t.created
+        ? `perf:seed: tenant ${options.subdomain} (${t.tenantId}): ${t.records} records in ${Math.round((Date.now() - started) / 1000)} s`
+        : `perf:seed: tenant ${options.subdomain} (${t.tenantId}) is there already with ${t.records} records, nothing to do`,
+    );
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
+}
+
 async function main(): Promise<void> {
+  const extra = tenantArgs(process.argv.slice(2));
+  if (extra) {
+    await addTenant(extra);
+    return;
+  }
   if (process.argv.includes('--resplit')) {
     await resplit();
     return;

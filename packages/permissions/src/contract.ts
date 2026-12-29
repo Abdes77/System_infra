@@ -90,8 +90,8 @@ export interface RoleDef {
 }
 /**
  * The user a policy is built for; `id: null` (nobody signed in) allows nothing. The other members
- * are the user's attributes that the role variables of design part 12, 2.7 name (§1.5, §2.1); an
- * absent list counts as empty and an absent `primaryOrgUnit` as null.
+ * are the user's attributes that the role variables of design part 12, 2.7 and part 20, 2.11 name
+ * (§1.5, §2.1); an absent list counts as empty, an absent `primaryOrgUnit` or `portalRecord` as null.
  */
 export interface PolicyUser {
   id: string | null;
@@ -105,6 +105,11 @@ export interface PolicyUser {
   colleagues?: string[];
   /** The id of the user's primary unit, or null (`user.primaryOrgUnit`). */
   primaryOrgUnit?: string | null;
+  /**
+   * The id of the record a portal user stands for, or null (`user.portalRecord`). It comes from
+   * the portal user's own row and from nothing else; members never have it.
+   */
+  portalRecord?: string | null;
 }
 
 /** "Own records only" (§1.5). */
@@ -129,10 +134,13 @@ export const USER_ROLES_MAX = 20;
 export const ROLES_PER_USER_KEY = 'roles.perUser';
 /** The default of `roles.perUser`. */
 export const ROLES_PER_USER_DEFAULT = 200;
-/** The tenant's `roles.perUser` when it is a positive integer, else the default. Browser-safe. */
+/**
+ * The tenant's `roles.perUser` when it is a whole number of 0 or more (0: no role at all), else the
+ * default. Browser-safe.
+ */
 export function rolesPerUserLimit(limits: Readonly<Record<string, number>> | undefined): number {
   const value = limits?.[ROLES_PER_USER_KEY];
-  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
     ? value
     : ROLES_PER_USER_DEFAULT;
 }
