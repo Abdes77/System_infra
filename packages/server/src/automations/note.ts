@@ -1,5 +1,5 @@
 // The row of a case unit in `tenant.automation_units` (track TSI1, docs/design/part-44.md sections
-// 5.2 and 6, autobuild/steps/TSI1-contract.md C): what a run of a version did, written inside the
+// 5.2 and 6, autobuild/archive/TSI1/steps/TSI1-contract.md C): what a run of a version did, written inside the
 // automation's own transaction. A write that fails is undone up to a savepoint and logged, and the
 // automation's change goes on.
 import type { Change, Json, TenantWriteTx } from '@erp/db';

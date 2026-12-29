@@ -1,5 +1,5 @@
 // What an automation gets and gives on the server (track TSI1, docs/design/part-44.md section 7,
-// autobuild/steps/TSI1-contract.md D). Types only; the rules of versions are in `@erp/automations`.
+// autobuild/archive/TSI1/steps/TSI1-contract.md D). Types only; the rules of versions are in `@erp/automations`.
 import type { Act, ActAnswer, Content } from '@erp/automations';
 import type { TenantDb, TenantWriteTx } from '@erp/db';
 

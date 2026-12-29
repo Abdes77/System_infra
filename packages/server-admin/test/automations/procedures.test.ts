@@ -1,4 +1,4 @@
-// `automations.*` through the staff API (TSI1S10, autobuild/steps/TSI1-contract.md section F): who
+// `automations.*` through the staff API (TSI1S10, autobuild/archive/TSI1/steps/TSI1-contract.md section F): who
 // may call what, the six reads, the three writes with every refusal, ten calls at once, and what a
 // tenant's next run does after a change. In a platform database of its own: `list` answers every
 // automation there is, and the switch for all would change the runs of other tests. The tenants of

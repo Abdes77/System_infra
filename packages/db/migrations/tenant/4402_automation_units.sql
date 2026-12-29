@@ -1,5 +1,5 @@
 -- What each version of an automation did (track TSI1, docs/design/part-44.md section 6,
--- autobuild/steps/TSI1-contract.md C): one row per case unit, version and trial. `unit` is the id
+-- autobuild/archive/TSI1/steps/TSI1-contract.md C): one row per case unit, version and trial. `unit` is the id
 -- the automation gives its case (a page, a conversation); the row holds ids, codes, counts and
 -- figures, never a text or personal data. `number` is a version of `platform.automation_versions`
 -- (another database, so no foreign key); what the base of a process does (number 0) is never

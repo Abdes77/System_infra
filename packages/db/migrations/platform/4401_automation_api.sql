@@ -1,5 +1,5 @@
 -- What the tenant side does with automations (track TSI1, docs/design/part-44.md sections 6 and 7,
--- autobuild/steps/TSI1-contract.md B): it reads the state of an automation, reads the content of a
+-- autobuild/archive/TSI1/steps/TSI1-contract.md B): it reads the state of an automation, reads the content of a
 -- version, and hands in the totals of one tenant's day. erp_client holds no privilege on the table
 -- here or on those of 4400 and reaches them only through the three functions below
 -- (docs/HOWTO.md, "How to add a definer function"). The functions trust the caller with the tenant

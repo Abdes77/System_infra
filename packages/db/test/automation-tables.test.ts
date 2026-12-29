@@ -1,5 +1,5 @@
 // The platform tables of automations and their three functions (TSI1S03, docs/design/part-44.md
-// sections 6 and 7, autobuild/steps/TSI1-contract.md A and B): `platform.automations`, its
+// sections 6 and 7, autobuild/archive/TSI1/steps/TSI1-contract.md A and B): `platform.automations`, its
 // versions, events and switches of migration 4400, `platform.automation_totals` and
 // `platform_api.automation_state`, `automation_content` and `automation_totals_put` of 4401. Each
 // check refuses a bad row; erp_admin may not change a version's content nor an event; erp_client

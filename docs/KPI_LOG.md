@@ -3208,7 +3208,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-29 | TSI1S13 | KSI3-units | 500 units right | target met; 500 of 500 units right, with their totals; 500 runs killed in 63 processes (picked 125, committed 125, totals 125, done 125), 0 kills not counted; 927 acts, 52 units of old days, 72 totals, 10 of them wrong before the job; 8 runs begun again because they got the text of the code |
 | 2026-12-29 | TSI1S13 | K1 | 4600 cases, 0 failed; tenant tables covered 156 of 156; tenant procedures covered 349 of 349; tenant jobs covered 78 of 78; 348 s | target met; pnpm kpi:k1 --gate, run directly |
 | 2026-12-29 | TSI1S13 | K2 | 24545 of 24545 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, key matrix 371, views resolve 165, webhook payloads 150, matrix folder 16244); 116 s | target met; pnpm kpi:k2 --gate, run directly |
-| 2026-12-29 | TSI1S13 | KSI9 | the recorded requests equal | target met; node autobuild/steps/tsi1-checks.mjs tests packages/server/test/automations/knowledge-extract-requests.test.ts |
-| 2026-12-29 | TSI1S13 | TSI1-unreadable | every case of unreadable.test.ts | target met; node autobuild/steps/tsi1-checks.mjs tests packages/server/test/automations/unreadable.test.ts |
-| 2026-12-29 | TSI1S13 | TSI1-builds | every case of register.test.ts | target met; node autobuild/steps/tsi1-checks.mjs tests packages/server-admin/test/automations/register.test.ts |
+| 2026-12-29 | TSI1S13 | KSI9 | the recorded requests equal | target met; node autobuild/archive/TSI1/steps/tsi1-checks.mjs tests packages/server/test/automations/knowledge-extract-requests.test.ts |
+| 2026-12-29 | TSI1S13 | TSI1-unreadable | every case of unreadable.test.ts | target met; node autobuild/archive/TSI1/steps/tsi1-checks.mjs tests packages/server/test/automations/unreadable.test.ts |
+| 2026-12-29 | TSI1S13 | TSI1-builds | every case of register.test.ts | target met; node autobuild/archive/TSI1/steps/tsi1-checks.mjs tests packages/server-admin/test/automations/register.test.ts |
 | 2026-12-29 | TSI1S13 | TSI1-browser | 23.3 s | target met; e2e/admin/automations.spec.ts, e2e/a11y/automations.spec.ts |

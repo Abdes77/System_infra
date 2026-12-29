@@ -1,4 +1,4 @@
--- Automations (track TSI1, docs/design/part-44.md section 6, autobuild/steps/TSI1-contract.md A):
+-- Automations (track TSI1, docs/design/part-44.md section 6, autobuild/archive/TSI1/steps/TSI1-contract.md A):
 -- something the platform does by itself, its versions (named texts and numbers that code puts into
 -- a fixed frame), what happened to them, and the switches of staff. Platform data: a version is
 -- the same for every tenant, and only `automation_switches` names one. The numbers of versions in

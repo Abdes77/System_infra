@@ -1,4 +1,4 @@
-// What staff see of the automations (TSI1S10, autobuild/steps/TSI1-contract.md section F), read as
+// What staff see of the automations (TSI1S10, autobuild/archive/TSI1/steps/TSI1-contract.md section F), read as
 // the admin role from the platform tables alone. `defs` is what this build knows: an automation
 // may be in the code and not in the table (the tick has not run), or the other way round (another
 // build brought it). The names of staff members are filled in here and nowhere else, because every

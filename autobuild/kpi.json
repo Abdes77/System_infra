@@ -672,19 +672,19 @@
     "value": "the recorded requests equal",
     "target": "200 of 200 recorded inputs",
     "pass": true,
-    "detail": "node autobuild/steps/tsi1-checks.mjs tests packages/server/test/automations/knowledge-extract-requests.test.ts"
+    "detail": "node autobuild/archive/TSI1/steps/tsi1-checks.mjs tests packages/server/test/automations/knowledge-extract-requests.test.ts"
   },
   "TSI1-unreadable": {
     "value": "every case of unreadable.test.ts",
     "target": "100 of 100 runs finish; with a memory none runs the returned base",
     "pass": true,
-    "detail": "node autobuild/steps/tsi1-checks.mjs tests packages/server/test/automations/unreadable.test.ts"
+    "detail": "node autobuild/archive/TSI1/steps/tsi1-checks.mjs tests packages/server/test/automations/unreadable.test.ts"
   },
   "TSI1-builds": {
     "value": "every case of register.test.ts",
     "target": "the version in use is that of the last build 5 minutes later; no swinging",
     "pass": true,
-    "detail": "node autobuild/steps/tsi1-checks.mjs tests packages/server-admin/test/automations/register.test.ts"
+    "detail": "node autobuild/archive/TSI1/steps/tsi1-checks.mjs tests packages/server-admin/test/automations/register.test.ts"
   },
   "TSI1-browser": {
     "value": 23.3,

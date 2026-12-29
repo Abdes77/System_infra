@@ -1,4 +1,4 @@
-// `automations.*` of the staff API (TSI1S10, autobuild/steps/TSI1-contract.md section F): staff see
+// `automations.*` of the staff API (TSI1S10, autobuild/archive/TSI1/steps/TSI1-contract.md section F): staff see
 // every automation and its versions, write a version of their own, put an earlier one back, and
 // switch to the version of the code for everybody, one automation or one tenant. The six reads need
 // `automations.read` (`../automations/read.ts`), the three writes `automations.manage`

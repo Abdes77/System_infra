@@ -1,4 +1,4 @@
-// `automations.*` of the staff contract (track TSI1, autobuild/steps/TSI1-contract.md section F):
+// `automations.*` of the staff contract (track TSI1, autobuild/archive/TSI1/steps/TSI1-contract.md section F):
 // what the platform does by itself, the versions each automation has, what happened to them, and
 // the switches of staff. The shapes of parts, limits and figures are those of `AutomationDef` in
 // `@erp/automations`. No answer holds tenant data but the id and name in `tenantSwitches`. A

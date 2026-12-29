@@ -1,5 +1,5 @@
 // The rows of automations and their versions (track TSI1, docs/design/part-44.md section 6,
-// autobuild/steps/TSI1-contract.md E), written as the admin role. Every function takes the open
+// autobuild/archive/TSI1/steps/TSI1-contract.md E), written as the admin role. Every function takes the open
 // transaction of its caller, so a move, its event and its audit row stand or fall together. The last
 // section is what staff do (TSI1S10); a refusal there is an `AutomationRefusal`.
 import {

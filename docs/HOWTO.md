@@ -3979,4 +3979,4 @@ with `upgrade(content, fromFormat)` for versions staff wrote (`null`: the code's
 `withVersion`, one per case, and the figure says what became of that case. Letters as tested texts are part 43's, not a part here.
 
 **Prove it**: your request test of step 1, `pnpm exec vitest run packages/server/test/automations`, `pnpm check:automations`, `pnpm verify`. Tests use a made-up key;
-the real one only in a platform database of their own (`autobuild/steps/TSI1-common.md`).
+the real one only in a platform database of their own (`autobuild/archive/TSI1/steps/TSI1-common.md`).
