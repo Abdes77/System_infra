@@ -1,7 +1,7 @@
 # TS6D: hand-over (chain A, 29 December 2026, 14:50 UTC)
 
-Branch `claude/final-build-ts6d-e-a` (chain A's copy of `claude/final-build-ts6d-e`; nothing goes to the older branches). The run is
-**paused** until the points under "First" are done; the same session goes on with `resume` and `start`, another one with
+Branch `claude/final-build-ts6d-e-a` (chain A's copy of `claude/final-build-ts6d-e`; nothing goes to the older branches). The run
+goes on in the loop; the same session goes on with `start`, another one with
 `node autobuild/ab.mjs takeover --lean`. New container: `pnpm install --frozen-lockfile`, `pg_ctlcluster 16 main start`,
 `pnpm db:setup`. The rules: `autobuild/CHAIN.md`, "A track session, step by step", and
 `autobuild/handoff/START_29DEC.md` on `claude/final-build`. The hourly check-in is trig_01JqS6xPr9Rf8Jskt7aBmKer.
@@ -12,17 +12,8 @@ Branch `claude/final-build-ts6d-e-a` (chain A's copy of `claude/final-build-ts6d
 - `main` is merged up to 5067f0a71 (bf979880d and the repairs after it, up to 6b0a4748f). Typecheck, lint, check and
   `pnpm kpi:k1 --gate` exit 0 (0 leaks). No full `pnpm verify` on this merge (it is run once, at the end of the track). Report:
   `autobuild/reports/TS6D-merge-main-5.md`.
-- **The merges of fd342940e (e74f56b2d) and of 5067f0a71 have no independent review yet.**
+- Both merges of main (fd342940e, 5067f0a71) are independently reviewed on Fable: `autobuild/reports/TS6D-merge-main-5.review.md`.
 - Next in plan order: 11a, 11b, 11c, 11d, 12, 13a, 13b, 13c, 14, 15, 16.
-
-## First, in this order
-
-1. One independent review of both merges (286d1ea90 holds the first, 6b0a4748f the second), by an agent that did not see the work:
-   tenant isolation and sign-in, so on Fable at high under 70 % usage (62 % on 29 December, 14:40 UTC; the account's own week was
-   at 99 %, so it waits for the reset at 16:00 UTC). It looks above all at what "Independent review" and the findings of the
-   reports 4 and 5 name. `node tools/checks/frozen.mjs --reviewed` needs the full history (`git fetch --unshallow`).
-2. The briefs of 11a to 16 corrected by "Briefs that no longer match" of report 5 (opus, high), then `validate`, `replan`, `resume`,
-   `start`. The commit "TS6D: briefs corrected" says it is done.
 
 ## To do between steps
 

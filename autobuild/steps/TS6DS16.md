@@ -71,6 +71,10 @@ wrote is rewritten.
   a new time ends that, `--lead-hours`, the 48 hours of a drain, and that a given-up move is ended without the client and
   admin URLs.
 
+**From the review of the last merge** (`autobuild/reports/TS6D-merge-main-5.review.md`, findings 3 and 4). The runbook's "Move a tenant" also says what holds when a platform
+database is put back to a moment before a switch, and when a tenant database is put back from a backup made before a cleaning;
+and it says which waiting deletion staff can stop, as TS6DS11b decided.
+
 ## Read
 
 - `docs/design/part-30.md` 2.24 and 8; `autobuild/SPEC.md` "What changes for people using the app"

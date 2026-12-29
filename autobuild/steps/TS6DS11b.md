@@ -51,6 +51,11 @@ the old database, and a restore never reaches back across a move (Q30.57).
   `scheduleTenantMove`. Only its insert locks the row today, and `tools/db/move.mjs` calls it outside a transaction,
   where such a lock ends at once.
 
+**From the review of the last merge** (`autobuild/reports/TS6D-merge-main-5.review.md`, findings 1 and 3). The clock fault of a deletion that waited for a move is repaired in
+`lifecycle/delete.ts`; keep it. A begun deletion that waits for a move before its line is refused `not_cancellable` by
+`lifecycle.cancel` (`deletionBegunSql`), though nothing is removed yet: decide whether "begun" means "past the line" there, write
+the decision in `docs/DECISIONS.md` and cover it with a case.
+
 ## Read
 
 - `docs/design/part-30.md` 2.27 (the pattern for restores); `docs/design/part-38.md` 2.10 (the guards)

@@ -57,6 +57,9 @@ of. Every finding is repaired with a test, or written down with its reason (Q30.
   leaving, single sign-on, the directory feed). An audit row must not be missing (REQUIREMENTS section 9): reproduce it, repair it by
   its cause (for example the shared hosting lock held over the change), or say in the report why it cannot be done here and who does.
 
+**From the review of the last merge** (`autobuild/reports/TS6D-merge-main-5.review.md`, finding 2). A job `@settle` of a tenant whose deletion failed past its line is queued
+again every 30 s without an end (`packages/jobs/src/run.ts`, `waitOf`): settle it, with a case.
+
 ## Read
 
 - `docs/design/part-30.md` 2.16 to 2.23 and 5.4; `docs/THREAT_MODEL.md` (the lines of TS6A)
