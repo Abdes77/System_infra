@@ -15,6 +15,7 @@ import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { openQueue, type Queue } from '@erp/db/queue';
 import { createTestTenant, withConn } from '@erp/db/testing';
+import { type AppDeps, createApp } from '@erp/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type NeonMock, startNeonMock } from '../../../../tools/neon-mock/server.mjs';
 import { maintainDatedParts } from '../../../db/src/dated-parts.ts';
@@ -73,17 +74,33 @@ const openAlerts = async (rule: string): Promise<string[]> =>
     )
   ).map((r) => r.key);
 
+/**
+ * The client's deployment, which `signin_rule_unmet` asks for its sign-in methods: no server runs
+ * beside this file, so the client's own app answers that one address. Every other call goes out.
+ */
+function clientAnswers() {
+  const client = createApp({} as AppDeps);
+  const goOut = globalThis.fetch;
+  return vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const request = new Request(input, init);
+    return new URL(request.url).pathname === '/api/signin/options'
+      ? client.fetch(request)
+      : goOut(request);
+  });
+}
+
 /** Every rule of the product's `rules` part once, without a restriction or a seam. */
 async function allRules(now = NOW): Promise<void> {
   const rules = defaultFleetParts().find((p) => p.name === 'rules');
   if (!rules) throw new Error('the tick has no rules part');
   ticks += 1;
+  const client = clientAnswers();
   const summary = await runFleetTick({
     budgetMs: RUN_MS,
     now,
     cursorPrefix: `registry_rows_${ticks}`,
     parts: [rules],
-  });
+  }).finally(() => client.mockRestore());
   expect(summary.errors).toEqual([]);
   expect(summary.parts.rules?.ran).toBe(true);
 }
