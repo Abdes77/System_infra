@@ -2,8 +2,8 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T01:24:33Z",
-  "runner": "01LiNex3DME8oTmo8Gae2jZf",
-  "lean": true,
+  "runner": "016VpDmnmkKb2jXo66hbedS8",
+  "lean": false,
   "current": null,
   "steps": {
     "TADF2S01a": {
@@ -252,7 +252,8 @@
     "TADF2S20",
     "TADF2S21"
   ],
-  "watchdog": "trig_01K5EJu7itfBbwZBsZTEjxb8",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T01:24:36Z",
-  "reason": "S04d waits for TADS's confirmed cap rule; every later step waits for TADR, TADS and TADM in main"
+  "reason": "S04d waits for TADS's confirmed cap rule; every later step waits for TADR, TADS and TADM in main",
+  "taken_over_at": "2026-12-29T21:26:16Z"
 }
