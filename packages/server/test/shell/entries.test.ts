@@ -6,8 +6,8 @@
 // `legal-entities`, `currencies` and `imports` with those of TUI06, `voice` with that of TAS3 and
 // `shared` with that of TAS5.
 import type { FeatureKey } from '@erp/config';
-import { withConn } from '@erp/db/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, withConn } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setPublicPlansForTests } from '../../src/shell/plans.ts';
 import {
   GRANT_SETS,
@@ -18,6 +18,13 @@ import {
 } from '../permissions/support.ts';
 import { ROLE_NAMES } from '../procedures/support.ts';
 import { freshApp, keysOf, meOf, shellAnswer } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The features the entries and the Ask button name, but `core`, which every workspace has. */
 const KEYS = [

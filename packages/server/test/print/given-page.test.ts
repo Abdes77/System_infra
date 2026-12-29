@@ -6,7 +6,7 @@
 import type { ResolvedPage } from '@erp/config';
 import { newId } from '@erp/db/id';
 import { QueryLimitError } from '@erp/records';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type BuildPrintInput, buildPrint, PrintDeadlineError } from '../../src/print/index.ts';
 import {
   AMOUNT,
@@ -22,6 +22,11 @@ import {
   totalsCalls,
 } from '../reports/support.ts';
 import { accessOf, type PrintWorkspace } from './support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 const mine = {
   v: 1,

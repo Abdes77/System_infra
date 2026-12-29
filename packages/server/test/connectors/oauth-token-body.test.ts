@@ -5,6 +5,7 @@
 import { format } from 'node:util';
 import type { JsonObject } from '@erp/config';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import type { EgressResponse } from '@erp/egress';
 import type { RecordedRequest, TestReply } from '@erp/egress/testing';
 import type { JobContext } from '@erp/jobs';
@@ -35,6 +36,15 @@ import {
 } from './account-support.ts';
 import { captureOutput, tenantRows } from './leak-support.ts';
 import { formsOf, foundIn } from './needles.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const SITE = 'timpvhs05.example.test';
 /** A vendor that takes the client in the Basic header only, and one that takes it in the body. */

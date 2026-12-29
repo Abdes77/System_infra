@@ -10,10 +10,10 @@
 // quote's total stays; the controls show that the owner, the administrator and B on B's own quote
 // keep what they had. Reading is unchanged: every seller still reads every line.
 import { resetLoaderCaches } from '@erp/config/server';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { registerServerJobs } from '../src/jobs/index.ts';
 import { testApp } from '../src/testing.ts';
 import { keyFor, v1 } from './api-keys/support.ts';
@@ -27,6 +27,13 @@ import {
   ROLE_IDS,
   type Workspace,
 } from './procedures/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const QUOTE = objectOf('record_type', 'quote').id;
 const LINE = objectOf('record_type', 'quote_line').id;

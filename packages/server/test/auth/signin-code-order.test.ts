@@ -2,9 +2,19 @@
 // repairs 3): a sign-in code is mailed although the tenant of the host cannot be looked up, and the
 // expired codes are swept before the code is counted, so a failed sweep counts nothing against the
 // address and mails nothing. The database is the fake of signin-reset-order.test.ts.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AUTH_BASE_PATH, createAuth } from '../../src/auth/index.ts';
 import { platformAppHost } from '../../src/domain.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Row = Record<string, unknown>;
 

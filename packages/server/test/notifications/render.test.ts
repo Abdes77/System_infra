@@ -5,7 +5,7 @@
 // here: what it returns is what the reader may read; the real store is used by the procedure
 // and isolation suites.
 import { NotFoundError, type RecordRow, type RecordStore } from '@erp/records';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineNotificationKind } from '../../src/notifications/kinds.ts';
 import {
   pickText,
@@ -13,6 +13,12 @@ import {
   renderMany,
   renderNotification,
 } from '../../src/notifications/render.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+  vi.resetModules();
+});
 
 // Texts of the kinds of this file, added to the English catalog for this file only.
 vi.mock('../../src/notifications/locales/en.json', async (importOriginal) => {

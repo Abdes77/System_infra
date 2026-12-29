@@ -38,6 +38,11 @@ import {
   watched,
 } from './support.ts';
 
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.restoreAllMocks();
+});
+
 const DAY = 24 * 60 * 60 * 1000;
 const SEND_TOPIC = `job.${SCREENS_SHARE_SEND_JOB}`;
 const NO_IDS = ['', 'x', "' or 1=1", '0190f300-0000-7000-8000-00000000000', 'null'];

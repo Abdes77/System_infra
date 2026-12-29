@@ -4442,9 +4442,10 @@ Playwright; an install that hangs is cut and tried again. The workflow `.github/
 the whole history, a PostgreSQL 16 of its own, `pnpm db:setup` and `pnpm db:migrate`: `static`
 (`node tools/verify.mjs --only typecheck`, `lint` and `check`, and on pull requests into `main`
 `node tools/checks/frozen.mjs --reviewed` and `node tools/checks/e2e-gate.mjs --reviewed`) and
-`tests`, a matrix of eight shards (`node tools/verify.mjs --only test --shard <n>/8`; Vitest's own
-`--shard` gives every file to one shard by a hash of its path, `tools/test/shards.test.ts` proves
-that together they are the whole run). Job `verify`, the name pull requests, `migrate` and
+`tests`, a matrix of eight shards (`node tools/verify.mjs --only test --shard <n>/8`; the sequencer
+of `vitest.config.ts` gives every file to one shard so that the shards take the same time by the
+durations of `tools/test/shard-durations.json`, `tools/test/shards.test.ts` proves that together
+they are the whole run). Job `verify`, the name pull requests, `migrate` and
 `deploy` wait for, needs both, always runs and is red unless both ended in `success`. Further jobs:
 `migrate` (pushes to `main` only, when the migrator secret is set) and `browser`, a matrix of three
 parts of the browser suite, each with a PostgreSQL 16, a database `erp_e2e` and servers of its own

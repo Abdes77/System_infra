@@ -18,7 +18,7 @@ import { withConn } from '@erp/db/testing';
 import { type JobContext, registeredJobs } from '@erp/jobs';
 import type { RecordRow, SchemaView } from '@erp/records';
 import { testIndexTable, testRecordTable } from '@erp/records/testing';
-import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
+import { readTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
 import { readFakeInboxSince, type StoredEmail } from '../../src/adapters/email.ts';
 import { createConnection, metaMessaging, whatsappCloud } from '../../src/connectors/index.ts';
 import { bindInbox, type InboxBindings, publishedSchema } from '../../src/inbox/binding.ts';
@@ -30,6 +30,7 @@ import { inboxRecords } from '../../src/inbox/records.ts';
 import { refusalHooks } from '../../src/inbox/refusal.ts';
 import type { StageChannel } from '../../src/inbox/stage.ts';
 import { seedTenant } from '../../src/testing.ts';
+import { crmVersion } from '../procedures/support.ts';
 
 // The refusals of the open inbox routes are sent at once in the inbox's tests (TINB2S15b): only
 // `hooks-timing.test.ts` and the timing attack of TINB2S11 wait for the real floor.
@@ -194,10 +195,7 @@ export async function grantFeatures(tenantId: string, features: readonly string[
 /** A new tenant with the CRM template published, the inbox bound and `inbox.core` granted. */
 export async function inboxTenant(prefix = 'ining'): Promise<InboxTenant> {
   const crm = readTemplate(join(templatesDir, 'crm')) as { id: string; doc: ConfigDoc };
-  const seeded = await withConn('admin', 'platform', (conn) =>
-    seedTemplate(conn, actor, join(templatesDir, 'crm')),
-  );
-  const pin: Pin = { templateId: crm.id, version: seeded.version };
+  const pin: Pin = { templateId: crm.id, version: await crmVersion() };
   const tenant = await seedTenant({
     subdomain: unique(prefix),
     plan: 'standard',

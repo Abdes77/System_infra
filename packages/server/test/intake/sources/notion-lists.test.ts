@@ -3,8 +3,9 @@
 // in memory made of the connector's own `build` and `read` and the answers of fakes/notion.ts; a few
 // go through `openSource` and the real gate.
 import type { Json, JsonObject } from '@erp/config';
+import { closeConnections } from '@erp/db/testing';
 import type { RecordedRequest, TestReply } from '@erp/egress/testing';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ConnectorInputError } from '../../../src/connectors/registry.ts';
 import { NOTION_HOST, notion } from '../../../src/connectors/types/notion.ts';
 import {
@@ -48,6 +49,14 @@ import {
   UNNAMED,
 } from './fakes/notion.ts';
 import { prepareKit, type StartedSource, startSource } from './kit.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 // ---------- a call in memory ----------
 

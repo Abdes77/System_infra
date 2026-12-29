@@ -6,8 +6,9 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { localDbEnv } from '../../../packages/db/src/env.ts';
+import { closeConnections, restoreProcessEnv } from '../../../packages/db/src/testing.ts';
 import {
   billingDbEnv,
   CASES,
@@ -29,6 +30,17 @@ import {
 } from '../billing.mjs';
 import { CASES as WORKER_CASES } from '../billing-worker.ts';
 import { record } from '../lib.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Notice = {
   tenantId: string;

@@ -17,6 +17,12 @@ import {
   usageSpy,
 } from './tenant-support.ts';
 
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
+
 const realFetch = globalThis.fetch;
 let a: { tenantId: string; subdomain: string };
 let stub: ResendStub;

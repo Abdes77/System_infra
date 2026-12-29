@@ -5,7 +5,7 @@
 // `export_refused`; a list row or a related record that is not printable is left out.
 import { createRegistry, registerStandardBlocks } from '@erp/blocks';
 import type { BlockNode, ResolvedPage, ResolvedRecordType } from '@erp/config';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   TITLE as CAL_TITLE,
   itemType as calendarItemType,
@@ -16,6 +16,11 @@ import {
 import { itemType, QTY, row, TITLE, TYPE } from '../../../blocks/test/list/helpers.tsx';
 import { loadPrintContext, makePagePdf, type PrintEnv } from '../../src/print/printPage.ts';
 import { printNeeds } from '../../src/print/tree.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.restoreAllMocks();
+});
 
 const registry = createRegistry();
 registerStandardBlocks(registry);

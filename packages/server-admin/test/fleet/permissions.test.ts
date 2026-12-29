@@ -7,13 +7,20 @@
 // own database ids and cursor prefix; the alerts are this file's own (rule codes `t11d_<suffix>`).
 import { adminContract, contractToJson } from '@erp/api-contract-admin';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, withConn } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { changesSomething, type StaffAuditEntry } from '../../src/audit.ts';
 import { defineAlertRule, getAlert, raiseAlert } from '../../src/fleet/alerts.ts';
 import { setIsolationCheckForTests } from '../../src/fleet/isolation.ts';
 import { adminTestApp, type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 import { fakeIsolationSeam } from './isolation-seam.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const SUFFIX = newId().replaceAll('-', '').slice(-10);
 const CODE = `t11d_perm${SUFFIX}`;

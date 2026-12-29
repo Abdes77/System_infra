@@ -4,8 +4,8 @@
 // leaves are written into the rows here.
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createSupportSession } from '../../src/auth/index.ts';
 import { PREVIEW_HEADER } from '../../src/context.ts';
 import { LOCK_EXEMPT_FEATURES } from '../../src/middleware/allowance.ts';
@@ -24,6 +24,17 @@ import {
   setRecipientStates,
   sharesOf,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 interface Item {
   id: string;

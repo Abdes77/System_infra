@@ -1,9 +1,19 @@
 // The staff half of case H18 (`packages/server/test/connectors/account-cases.ts`): the staff list
 // shows a connector with account hosts as `{ fixed }`, by the one function `connections.types` uses.
+
+import { closeConnections } from '@erp/db/testing';
 import { connectorTypes } from '@erp/server/connectors/registry';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { defineConnector } from '../../../server/src/connectors/index.ts';
 import { staffConnectorTypes } from '../../../server/test/connectors/account-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const SITE = 'timpvhs02-staff.example.test';
 const labelKey = 'connectors:x.y';

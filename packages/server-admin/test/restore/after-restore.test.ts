@@ -11,10 +11,10 @@
 //   transaction, else it is answered when the swap is done.
 // Three captures (tag `admin-restore-after`), dropped in `afterAll`.
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs } from '@erp/jobs/testing';
 import { signInAs, testApp } from '@erp/server/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   AMOUNT,
   answer,
@@ -34,6 +34,17 @@ import {
 import { registerRestoreReplay } from '../../src/restore/replay.ts';
 import { type RestoreStaff, restoreKit, restoreStaffOwner } from './support.ts';
 import { appliedEntries } from './swap-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const kit = restoreKit('admin-restore-after');
 const HOOK_MS = 120_000;
