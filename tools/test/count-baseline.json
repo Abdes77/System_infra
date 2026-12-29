@@ -196653,7 +196653,19 @@
      1,
      0
     ],
-    "a long field of CSV > gives the same rows as the parser alone, cut, for 1,000 texts": [
+    "a long field of CSV > gives the same rows as the parser alone, cut, for 250 texts (seed 10)": [
+     1,
+     0
+    ],
+    "a long field of CSV > gives the same rows as the parser alone, cut, for 250 texts (seed 11)": [
+     1,
+     0
+    ],
+    "a long field of CSV > gives the same rows as the parser alone, cut, for 250 texts (seed 8)": [
+     1,
+     0
+    ],
+    "a long field of CSV > gives the same rows as the parser alone, cut, for 250 texts (seed 9)": [
      1,
      0
     ],
