@@ -13,7 +13,7 @@
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro99H7SBeK21dTdaVkFZ",
   "requirements": {
-    "Q18.20": "Tables: migrations 1800 to 1804 with every column, check, index, grant and trigger; descriptions, factories, extras; tenancy.md 1.4",
+    "Q18.20": "Tables: migrations 1800 to 1805 with every column, check, index, grant and trigger; descriptions, factories, extras; tenancy.md 1.4",
     "Q18.21": "Database guarantee: an unbalanced or wrong posting, a change of a posted entry, a write of balances and a change of a used account are refused as the client role (KL2)",
     "Q18.22": "Registry of the three typed tables and the database refusals in the store's error map; records.md",
     "Q18.23": "Feature key ledger.core in no plan and the contract of every ledger procedure",
@@ -29,7 +29,8 @@
     "Q18.33": "Isolation cases 1 to 5 and permission cases 1 to 4 of part 18",
     "Q18.34": "Upgrade: a tenant on the previous CRM template with own changes takes the ledger and keeps its data and changes",
     "Q18.35": "Documents: architecture, runbook, human to-do, build report",
-    "Q18.36": "Charts per pack: pack_id, numbers unique per pack, account_other_pack in code and database, equal vocabularies, sound charts"
+    "Q18.36": "Charts per pack: pack_id, numbers unique per pack, account_other_pack in code and database, equal vocabularies, sound charts",
+    "Q18.37": "Kept books: a deleted tenant's posted entries can be read from the kept files alone; the chart is kept with them (platform migration 1806), only what bookkeeping needs and no shorter than the entries"
   },
   "kpis": [
     {
@@ -77,7 +78,7 @@
     {
       "id": "K4",
       "name": "Upgrade without failed requests",
-      "target": "0 failed of at least 5,000 with migrations 1800 to 1804 applied under load",
+      "target": "0 failed of at least 5,000 with migrations 1800 to 1806 applied under load",
       "how": "pnpm kpi:k4 --gate and node autobuild/steps/t18l-checks.mjs k4 (T18LS02, again in T18LS25)",
       "step": "T18LS25"
     },
@@ -1967,6 +1968,135 @@
       }
     },
     {
+      "id": "T18LS08c",
+      "title": "A deleted tenant's kept books can be read: the chart of accounts is kept too",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Decides what outlives a deleted tenant, across the deletion phases and a platform migration: opus, reviewed independently.",
+      "depends_on": [
+        "T18LS01",
+        "T18LS02",
+        "T18LS07b"
+      ],
+      "covers": [
+        "Q18.37"
+      ],
+      "checks": [
+        "node autobuild/steps/t18l-checks.mjs needs closed.T15D",
+        "node autobuild/steps/t18l-checks.mjs verified T18LS08c",
+        "grep -q '^- T18LS08c:.*ledger_balances' docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no line - T18LS08c: about ledger_balances\"; exit 1; }",
+        {
+          "cmd": "node autobuild/steps/t18l-checks.mjs beside packages/server-admin/test/lifecycle packages/server-admin/test/export-delete packages/db/test/ledger",
+          "timeout_s": 1800
+        },
+        "for t in 'chart 1:' 'chart 2:' 'chart 3:' 'chart 4:' 'chart 5:' 'chart 6:'; do grep -qF \"$t\" packages/server-admin/test/lifecycle/ledger-accounts.test.ts || { echo \"packages/server-admin/test/lifecycle/ledger-accounts.test.ts has no title $t\"; exit 1; }; done"
+      ],
+      "protect": [
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".env.example",
+        ".env.test",
+        ".env.test.split",
+        ".env.e2e",
+        ".github",
+        "CLAUDE.md",
+        "THIRD_PARTY.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/SPEC.md",
+        "docs/design",
+        "docs/plan",
+        "docs/acceptance",
+        "docs/BLOCKS.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HUMAN_TODO.md",
+        "docs/THREAT_MODEL.md",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        "tools/accept",
+        "tools/ai",
+        "tools/ai-eval",
+        "tools/api",
+        "tools/autobuild",
+        "tools/backup",
+        "tools/build",
+        "tools/bundle",
+        "tools/checks",
+        "tools/config",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "tools/contract-pending.json",
+        "tools/credits",
+        "tools/db",
+        "tools/dev",
+        "tools/domains",
+        "tools/e2e",
+        "tools/e2e-gate-allow.json",
+        "tools/einvoice",
+        "tools/email",
+        "tools/files",
+        "tools/fx",
+        "tools/idp-mock",
+        "tools/isolation",
+        "tools/jobs",
+        "tools/kpi",
+        "tools/money",
+        "tools/perf",
+        "tools/print",
+        "tools/push",
+        "tools/records",
+        "tools/rehearse",
+        "tools/research",
+        "tools/script-sandbox",
+        "tools/search",
+        "tools/secrets",
+        "tools/seed",
+        "tools/settings",
+        "tools/staff",
+        "tools/stripe-mock",
+        "tools/tenant-restore",
+        "tools/test",
+        "tools/uptime",
+        "tools/verify-run.mjs",
+        "tools/verify.mjs",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "packages/db/migrations/tenant",
+        "packages/db/migrations/platform/1130_lifecycle_ops.sql",
+        "packages/db/migrations/platform/1517_retained_documents.sql",
+        "apps",
+        "e2e",
+        "templates",
+        "packages/country-packs",
+        "packages/ledger",
+        "autobuild/steps/t18l-checks.mjs"
+      ],
+      "skip_verify": true,
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
       "id": "T18LS09",
       "title": "Posting: postEntry, createSystemEntry, postManualEntry, checkEntryFor",
       "milestone": "M3",
@@ -3313,7 +3443,10 @@
         "packages/db/migrations/tenant/1800_ledger_accounts.sql",
         "packages/db/migrations/tenant/1801_ledger_balances.sql",
         "packages/db/migrations/tenant/1802_ledger_journal.sql",
-        "packages/db/migrations/tenant/1803_ledger_settings.sql"
+        "packages/db/migrations/tenant/1803_ledger_settings.sql",
+        "packages/db/migrations/tenant/1804_ledger_guard_repair.sql",
+        "packages/db/migrations/tenant/1805_rt_ledger_entry_posted_idx.sql",
+        "packages/db/migrations/platform/1806_retained_ledger_accounts.sql"
       ],
       "skip_verify": true,
       "review": {
@@ -3337,7 +3470,8 @@
         "Q18.21",
         "Q18.26",
         "Q18.33",
-        "Q18.36"
+        "Q18.36",
+        "Q18.37"
       ],
       "checks": [
         "node autobuild/steps/t18l-checks.mjs verified T18LS21",
@@ -3463,7 +3597,10 @@
         "packages/db/migrations/tenant/1800_ledger_accounts.sql",
         "packages/db/migrations/tenant/1801_ledger_balances.sql",
         "packages/db/migrations/tenant/1802_ledger_journal.sql",
-        "packages/db/migrations/tenant/1803_ledger_settings.sql"
+        "packages/db/migrations/tenant/1803_ledger_settings.sql",
+        "packages/db/migrations/tenant/1804_ledger_guard_repair.sql",
+        "packages/db/migrations/tenant/1805_rt_ledger_entry_posted_idx.sql",
+        "packages/db/migrations/platform/1806_retained_ledger_accounts.sql"
       ],
       "skip_verify": true,
       "review": {
@@ -3497,7 +3634,8 @@
         "Q18.32",
         "Q18.33",
         "Q18.34",
-        "Q18.36"
+        "Q18.36",
+        "Q18.37"
       ],
       "checks": [
         "node autobuild/steps/t18l-checks.mjs needs T14K T12D closed.T14F closed.T14N closed.T15D documents.guards documents.registry documents.store documents.system documents.numbers finance.periods",

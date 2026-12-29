@@ -110,6 +110,9 @@ Written by the orchestrator from each closed step's report and review; read by T
 ## The open briefs follow `main` 4117a9995 (29 December 2026)
 - Every note above that names an open step stands in that step's brief now. T15DS08b's batch write is `writeSystemRows` (T18LS09, through it T18LS10; T18LS11 needs no repair in `packages/records` any more; size case in T18LS21).
 - T18LS16 left the plan (`docs/design/part-60.md` D11, R-A; to TUI15). K6 against the start is measured in T18LS25 only; T18LS26 writes the list for TUI15 and the DECISIONS line.
+- New step T18LS08c (Q18.37): the merge review found that a kept line of a deleted tenant names its account only by id. The files of a kept table expire by the month a row was **made**, so the chart would go before its entries: the step repairs that too.
+- For the coordinator: files attached to a journal entry by hand (receipts) are deleted with the tenant, as those of invoices are in `main`; bookkeeping law may ask for them. T18LS08c documents it and keeps none.
+- The merge of `main` renamed: `clearedToDefaults` is `withDefaults`; `savedEvents` makes the events of system writes (in the briefs of T18LS09 and T18LS10).
 - Repaired in `main` since: `totalsKey` with `thenBy`; `request-path` "a locked tenant answers 402" and `inbox/ai/kpi.test.ts` KINB9, so a failure of these is no longer excused in the gate notes.
 - `main` has private copies of the check for texts PostgreSQL cannot store (`money/entities.ts`, `finance/periods.ts`, `connectors/store.ts`) beside the shared `unstorableText` of `packages/server/src/storable-text.ts`; ours uses the shared one, theirs are not ours.
 - For T18LS25, before it starts (coordinator): in `main` the last entries of `docs/acceptance/suites.json` for `kpi:k2` (limit 100 s) and `test:e2e` (2,400 s) ended on time. The gate asks both to pass within their limits and has an answer for time

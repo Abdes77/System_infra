@@ -5,9 +5,10 @@ of accounts, journal entries written as drafts and posted with a gap-free number
 guarantee that a posted entry balances and never changes, monthly balances kept by the database,
 reversal, ledger settings, the entry blocks and the template content. The design is
 `docs/design/part-18.md` (D2 to D15, sections 3.1, 4.2, 5, 6, 7, 8, 9, 10 "Posting"); it holds the
-exact names and this spec points at them. Step ids are `T18LS01` to `T18LS26` (27 steps; some numbers are split, merged or gone, see "Step outline"). Migrations: tenant
+exact names and this spec points at them. Step ids are `T18LS01` to `T18LS26` (28 steps; some numbers are split, merged or gone, see "Step outline"). Migrations: tenant
 `1800_ledger_accounts.sql`, `1801_ledger_balances.sql`, `1802_ledger_journal.sql`,
-`1803_ledger_settings.sql`, `1804_ledger_guard_repair.sql` (T18LS03; a further repair is 1805). No online step. Branch `claude/final-build-t18l`. Needs: T15D
+`1803_ledger_settings.sql`, `1804_ledger_guard_repair.sql` (T18LS03), `1805_rt_ledger_entry_posted_idx.sql` (the merge
+of `main`); platform `1806_retained_ledger_accounts.sql` (T18LS08c); a further repair is 1807. No online step. Branch `claude/final-build-t18l`. Needs: T15D
 (document foundations), T12D (named actions), T18P (the ledger package), T14K (packs in a workspace,
 which brings T14C) and T14S (the Sweden pack, for the seed and the Swedish fixtures).
 
@@ -51,7 +52,7 @@ member holding the grant `customize`.
 
 ## Requirements
 
-- **Q18.20 Tables.** The four migrations of design 3.1 and the repair 1804 with every column, check, index, grant and
+- **Q18.20 Tables.** The four migrations of design 3.1 and the repairs 1804 and 1805 with every column, check, index, grant and
   trigger; `tenant_fn.ledger_account_guard`, `tenant_fn.ledger_balances_guard`,
   `tenant_fn.ledger_entry_check`, `tenant_fn.ledger_entry_balances`; Drizzle descriptions, row factories,
   extras lines; tenancy.md §1.4 with a record line.
@@ -115,6 +116,9 @@ member holding the grant `customize`.
   database check of `ledger_entry_check`); `ledger.settings.set` maps roles only to accounts of the
   entity's pack. A test proves the keys of `REPORT_LINES` and `ACCOUNT_ROLES` equal `REPORT_LINE_KEYS` and
   `ACCOUNT_ROLE_KEYS` of `@erp/country-packs`, and that every registered pack's chart passes `checkChart`.
+- **Q18.37 Kept books.** When a tenant is deleted, its kept posted and reversed entries can be read from the kept files alone: the chart of
+  accounts is kept too (`RETAINED_ON_DELETION`, kind `ledgeraccounts`, platform migration 1806), only the columns bookkeeping needs, and
+  no shorter than the entries. Entries and lines are kept by T15D's path already; `ledger_balances` is not kept (sums of kept lines).
 - **Q18.35 Documents.** `docs/ARCHITECTURE.md` (the ledger), `docs/BLOCKS.md`, `docs/HOWTO.md` (none
   unless a recipe changed), `docs/RUNBOOK.md` (`verify-balances`; a posting refused for a locked period;
   closing a year by locking `all`), `docs/HUMAN_TODO.md` (the T18L line of design section 8),
@@ -130,7 +134,7 @@ member holding the grant `customize`.
 | KL4 posting latency | 50 lines, p95 at most 800 ms over 100 runs on the build machine | `KL_RUN=1 pnpm test packages/server/test/ledger/post-latency.test.ts` through `kl KL4` |
 | K1 isolation leaks | 0; five tables, every `ledger.*` procedure of the track covered | `pnpm kpi:k1 --gate` |
 | K2 permission matrix | 100 % | `pnpm kpi:k2 --gate` |
-| K4 upgrade | 0 failed requests of at least 5,000, with 1800 to 1804 applied under load | `pnpm kpi:k4 --gate` |
+| K4 upgrade | 0 failed requests of at least 5,000, with 1800 to 1806 applied under load | `pnpm kpi:k4 --gate` |
 | K6 bundle | targets 150 ms and 350 kB; not worse than at the start (at most 1.0 kB and 30 ms more; start = median of three runs) | `pnpm kpi:k6 --gate` through `k6 start`, `k6 compare` |
 | KA browser suite | 100 % pass (existing files; no new screen, owner 9 December 2026) | `pnpm test:e2e` |
 
@@ -210,6 +214,7 @@ isolation or rights, are in `autobuild/FABLE_OWED.md`.
 | T18LS06 | The five record types of the ledger in the CRM template | build | opus, high | Q18.24 |
 | T18LS17 | Roles of the ledger: admin and finance hold post, sales and viewer nothing | build | sonnet, medium | Q18.32 |
 | T18LS07b | Chart install from the country pack, the chart applier, and the system importers of the ledger | build | opus, high | Q18.25, Q18.29 |
+| T18LS08c | A deleted tenant's kept books can be read: the chart of accounts is kept too | build | opus, high | Q18.37 |
 | T18LS09 | Posting: postEntry, createSystemEntry, postManualEntry, checkEntryFor | build | opus, high | Q18.26 |
 | T18LS12b | Ledger figures: both engines, system sums, verifyBalances, permissions.md 5.2 | build | opus, high | Q18.28 |
 | T18LS10 | Reversal of an entry | build | opus, high | Q18.27 |
@@ -220,13 +225,13 @@ isolation or rights, are in `autobuild/FABLE_OWED.md`.
 | T18LS18 | Upgrade test: a tenant on the previous CRM template takes the ledger | test | sonnet, medium | Q18.34 |
 | T18LS23 | tools/ledger/verify-balances.mjs with its runbook entry, and the seed: the demo tenant keeps books | build | sonnet, medium | Q18.25, Q18.28, Q18.35 |
 | T18LS20 | Integration: the whole flow with period locks and numbering; repairs | integrate | opus, high | Q18.21, Q18.25, Q18.26, Q18.27, Q18.28, Q18.30, Q18.33 |
-| T18LS21 | Harden: attacks across the track, open review points, threat model | harden | opus, high | Q18.20, Q18.21, Q18.26, Q18.33, Q18.36 |
-| T18LS25 | Acceptance run of track T18L (full verify by the builder; suites and KPIs by the gate) | accept | sonnet, medium | Q18.20, Q18.21, Q18.22, Q18.23, Q18.24, Q18.25, Q18.26, Q18.27, Q18.28, Q18.29, Q18.30, Q18.32, Q18.33, Q18.34, Q18.36 |
+| T18LS21 | Harden: attacks across the track, open review points, threat model | harden | opus, high | Q18.20, Q18.21, Q18.26, Q18.33, Q18.36, Q18.37 |
+| T18LS25 | Acceptance run of track T18L (full verify by the builder; suites and KPIs by the gate) | accept | sonnet, medium | Q18.20, Q18.21, Q18.22, Q18.23, Q18.24, Q18.25, Q18.26, Q18.27, Q18.28, Q18.29, Q18.30, Q18.32, Q18.33, Q18.34, Q18.36, Q18.37 |
 | T18LS26 | Documents: architecture, runbook, human to-do, build report | docs | sonnet, medium | Q18.31, Q18.35 |
 
 Changed against the first outline: T18LS07 is split into S07a (pure rules) and S07b (writes), T18LS08 into the
 vocabulary proof (in S07a) and S08b (saves), T18LS12 into S12a (reader rule) and S12b (figures); new are S04a (dots in
-option ids) and S04b (system reads); T18LS19 went into S23, T18LS22 (K4) into S02's gate, T18LS24 (K6) into S25's gate. T18LS16 (the hook) went to TUI15 on
+option ids) and S04b (system reads), and S08c (29 December 2026: found by the review of the merge of `main`); T18LS19 went into S23, T18LS22 (K4) into S02's gate, T18LS24 (K6) into S25's gate. T18LS16 (the hook) went to TUI15 on
 29 December 2026 (Q18.31).
 
 T18LS25 runs `pnpm accept:run --only test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,kpi:k6

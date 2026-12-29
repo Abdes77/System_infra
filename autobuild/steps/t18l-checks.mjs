@@ -405,11 +405,11 @@ function k1TimeOnly() {
   ok(`kpi:k1 stopped at its time limit after ${entry.seconds} s; it stays recorded as missed and now runs to its end`);
 }
 
-const MIGRATIONS = ['1800_ledger_accounts', '1801_ledger_balances', '1802_ledger_journal', '1803_ledger_settings', '1804_ledger_guard_repair'];
+const MIGRATIONS = ['1800_ledger_accounts', '1801_ledger_balances', '1802_ledger_journal', '1803_ledger_settings', '1804_ledger_guard_repair', '1805_rt_ledger_entry_posted_idx', '1806_retained_ledger_accounts'];
 function k4() {
   const { detail } = kpi('K4');
   // A later repair of the track (18xx) counts too.
-  const repairs = readdirSync(join(root, MIGRATED)).filter((f) => /^18\d\d_.*\.sql$/.test(f)).map((f) => f.slice(0, -4));
+  const repairs = [MIGRATED, 'packages/db/migrations/platform'].flatMap((dir) => readdirSync(join(root, dir))).filter((f) => /^18\d\d_.*\.sql$/.test(f)).map((f) => f.slice(0, -4));
   const missing = [...new Set([...MIGRATIONS, ...repairs])].filter((name) => !detail.includes(name));
   if (missing.length) stop(`the run did not apply ${missing.join(', ')} under load: ${detail}`);
   ok(detail);
@@ -558,7 +558,7 @@ function docs() {
       'reverseSystemEntry', 'systemReads', 'postedSums', 'ledgerSums', 'ledgerSumsSystem', 'fullLedgerReader', 'verifyBalances', 'requirePack',
       'ledger.chart.install', 'ledger.entries.check', 'ledger.entries.post', 'ledger.entries.reverse',
       'ledger.settings.get', 'ledger.settings.set', 'ledger.entry.posted', 'ledger.entry.reversed',
-      '### What the server offers to TUI15', 'docs/design/part-60.md', 'autobuild/UI_DEFERRED.md']],
+      'ledgeraccounts', '### What the server offers to TUI15', 'docs/design/part-60.md', 'autobuild/UI_DEFERRED.md']],
     ['docs/RUNBOOK.md', '## Ledger (track T18L)', [
       'verify-balances', 'period_locked', 'pack_not_applied', 'money.packs.apply', 'ledger.chart.install', 'finance.periods.lock']],
     ['docs/BUILD_REPORT.md', '## Final build, track T18L', [

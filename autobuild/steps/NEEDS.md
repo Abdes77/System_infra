@@ -6,7 +6,7 @@ branches, not in `main` and not merged here. T14N (9e3ecdf78) has one step built
 
 **29 December 2026, `main` 4117a9995**: T14K, T12D, T14F, T14N and T15D are closed and archived in `main`; the merge of `main` into this branch brings every part named below. The briefs of the open steps follow that `main`.
 **T18LS16 left the plan**: `docs/design/part-60.md` D11 forbids its hook member, and by R-A its views and operations go to TUI15, because TBLK2 and TBLK3 are not in `main`. Order of the open steps after T18LS07b:
-S09, S12b, S10, S08b, S11, S14, S15, S18, S23, S20, S21, S25, S26.
+**S08c** (new: the chart of a deleted tenant is kept; platform migration 1806), S09, S12b, S10, S08b, S11, S14, S15, S18, S23, S20, S21, S25, S26.
 **The full verify**: the builder starts `verify <id>` as its last act and ends. The orchestrator then runs `wait <id>` and writes `Verify: exit 0 in <n> s, run <id>` into the report before the gate. After a review that changed code it starts
 `verify <id> review` itself, waits, and writes the line into the review report. No builder or reviewer waits for a full run, and no reviewer starts one.
 
@@ -26,6 +26,7 @@ S09, S12b, S10, S08b, S11, S14, S15, S18, S23, S20, S21, S25, S26.
 | 11 | T18LS06 | opus, high | after T15D's numbers, T14F, T14N | T14F T14N documents.registry documents.store (its numbering rule moved to T18LS09 on 24 December) | field type `legalEntity`; `{FY}`, `raiseCounter`; registry; `takePostingNumber`, `at: 'post'` |
 | 12 | T18LS17 | sonnet, medium | after the steps before it | T12D | `TypeRule.actions` |
 | 13 | T18LS07b | opus, high | after the steps before it | T14K documents.system | pack seams; `insertSystemRows` |
+| 13a | T18LS08c | opus, high | after `main` is merged | closed.T15D | `RETAINED_ON_DELETION`, `keepDocuments` |
 | 14 | T18LS09 | opus, high | after the steps before it | T12D T14K T14N documents.system documents.numbers finance.periods | `allows`, packs, `{FY}`, system writes, `takePostingNumber`, `assertPeriodOpen` |
 | 15 | T18LS12b | opus, high | after the steps before it | T12D | the reader rule's policy members |
 | 16 | T18LS10 | opus, high | after the steps before it | documents.system documents.numbers finance.periods | as T18LS09 |
@@ -118,7 +119,7 @@ the machine (`/tmp/t18l-test-database.lock`), so a second user is refused at onc
 Names follow the merged code, behaviour follows the design.
 
 1. **Split and merged**: S07 into S07a (pure, with the vocabulary proof of S08) and S07b (writes); S08's saves are S08b; S12 into S12a (reader rule) and S12b (figures). New: S04a, S04b. S19 is part of S23, K4 (S22) of S02's gate,
-   K6 (S24) of S25's. **T18LS02 is not split**: an applied migration may not be edited (`MigrationChangedError`), the track was fixed at 1800 to 1803 (the repair 1804 came with T18LS03; a further one is 1805), and nothing could post on unguarded tables.
+   K6 (S24) of S25's. **T18LS02 is not split**: an applied migration may not be edited (`MigrationChangedError`), the track was fixed at 1800 to 1803 (1804 came with T18LS03, 1805 with the merge of `main`, platform 1806 with T18LS08c; a further one is 1807), and nothing could post on unguarded tables.
 2. `requirePack(ctx, entityId, area)` takes the entity's **id**, reads on a connection of its own (so before `commitChange`, never inside), and for `accounting` also asks for the installed part
    `chart` once T18LS07b registered it. Refusals: `no_country_pack`, `entity_country_missing`, `not_in_pack`, `pack_not_applied`. Appliers read types with `publishedSchemaIn(tx)`.
 3. `ledger_account_guard` is created in **1802**, not 1800: it reads `rt_ledger_line`. The cross-pack refusal (`LEDGER_ACCOUNT_PACK`) is in 1802 from the start for the same reason.
