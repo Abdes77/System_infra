@@ -1,0 +1,18 @@
+{
+  "page": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts/patch",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "answer": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "name": "accounts/1001/locations/2002/localPosts/3003",
+      "summary": "New words.",
+      "state": "LIVE"
+    }
+  },
+  "value": null
+}

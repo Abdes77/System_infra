@@ -8,7 +8,7 @@ import { stripTypeScriptTypes } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import callConnector from '../examples/call-connector.ts';
 import createRecord from '../examples/create-record.ts';
 import rows from '../examples/rows.ts';
@@ -16,6 +16,7 @@ import summarise from '../examples/summarise.ts';
 import { runOnce } from '../runtime/core.mjs';
 import { runtimeFiles } from '../src/runtime.ts';
 import { type FakeApi, startFakeApi } from './fake-api.ts';
+import { FORGERS, forging, HONEST } from './forgers.ts';
 
 const execFileAsync = promisify(execFile);
 const TIMEOUT = { timeout: 20_000 };
@@ -31,6 +32,51 @@ let api: FakeApi;
 const PATCH_JSON = `export default async () => {
   JSON.stringify = () => '{"status":"ok","output":"forged","logs":[],"calls":0,"hosts":[]}';
   return 'real';
+};
+`;
+
+/**
+ * A script that makes `globalThis.fetch` and the console's methods accessors whose getters answer
+ * what the runtime put there, and keeps whatever the runtime writes to them afterwards (finding
+ * R2-2). In Node it says on standard error what it was handed. In a later run of the same isolate
+ * it calls everything it was handed with the address of another origin and logs through
+ * everything it was handed for the console.
+ */
+const ACCESSORS = `export default async (ctx) => {
+  const g = globalThis;
+  if (g.__handed) {
+    const reached = [];
+    for (const f of g.__handed.fetch) {
+      try { reached.push((await f(ctx.input.other)).status); } catch (e) { reached.push(e.name); }
+    }
+    for (const log of g.__handed.console) log('past the capture');
+    return { fetches: g.__handed.fetch.length, reached, consoles: g.__handed.console.length };
+  }
+  g.__handed = { fetch: [], console: [] };
+  const say = typeof process === 'object' && ctx.input.say ? process.stderr : null;
+  const guard = g.fetch;
+  Object.defineProperty(g, 'fetch', {
+    configurable: true,
+    get: () => guard,
+    set(v) {
+      if (v === guard) return;
+      g.__handed.fetch.push(v);
+      if (say) say.write('handed a fetch\\n');
+    },
+  });
+  for (const name of ['log', 'info', 'warn', 'error']) {
+    const capture = console[name];
+    Object.defineProperty(console, name, {
+      configurable: true,
+      get: () => capture,
+      set(v) {
+        if (v === capture) return;
+        g.__handed.console.push(v);
+        if (say) say.write('handed console.' + name + '\\n');
+      },
+    });
+  }
+  return 'planted';
 };
 `;
 
@@ -92,6 +138,14 @@ beforeAll(async () => {
   }));
   api.route('/scriptApi/connector', { json: { status: 200, output: { found: true } } });
 });
+// `runOnce` in this process leaves its closed guard and capture in place (finding R2-2); the
+// process trusts the examples and puts its own fetch and console back after every case.
+const ownFetch = globalThis.fetch;
+const ownConsole = { ...console };
+afterEach(() => {
+  globalThis.fetch = ownFetch;
+  Object.assign(console, ownConsole);
+});
 afterAll(async () => {
   await api.close();
   await Promise.all(dirs.map((d) => rm(d, { recursive: true, force: true })));
@@ -130,6 +184,23 @@ describe('node.mjs', () => {
       }
     });
   }
+
+  it(
+    'writes no console line of a script beside the answer, by whatever method',
+    TIMEOUT,
+    async () => {
+      const dir = await folder(`export default async () => {
+  for (const name of ['debug', 'dir', 'table', 'trace', 'group', 'count', 'timeLog']) console[name]('LEAK ' + name);
+};
+`);
+      const res = await runNode(dir, JSON.stringify(requestFor(null)));
+      expect(res.stderr).toBe('');
+      expect(res.stdout.split('\n').filter((l) => l !== '')).toHaveLength(1);
+      expect((JSON.parse(res.stdout) as { logs: string[] }).logs).toEqual(
+        ['debug', 'dir', 'table', 'trace', 'group'].map((name) => `LEAK ${name}`),
+      );
+    },
+  );
 
   it('returns an answer of about 900 kB whole through the pipe', TIMEOUT, async () => {
     const dir = await folder(
@@ -203,11 +274,49 @@ describe('node.mjs', () => {
     expect(res.code).toBe(0);
     expect(JSON.parse(res.stdout)).toMatchObject({ status: 'ok', output: 'real', calls: 0 });
   });
+
+  for (const [what, how] of Object.entries(FORGERS)) {
+    it(`writes the real answer when the script replaces ${what}`, TIMEOUT, async () => {
+      const dir = await folder(forging(how));
+      const res = await runNode(dir, JSON.stringify(requestFor(null)));
+      expect(JSON.parse(res.stdout)).toMatchObject(HONEST);
+    });
+  }
+
+  it('writes the real answer of an error thrown outside the run', TIMEOUT, async () => {
+    const dir = await folder(`export default () => {
+  ${FORGERS['toJSON on Object.prototype']}
+  setTimeout(() => { throw new Error('in a timer'); }, 0);
+  return new Promise(() => {});
+};
+`);
+    const res = await runNode(dir, JSON.stringify(requestFor(null)));
+    expect(JSON.parse(res.stdout)).toMatchObject({
+      status: 'error',
+      errorCode: 'script_error',
+      errorMessage: 'in a timer',
+    });
+  });
+
+  it(
+    'hands a script nothing of the platform when the run ends (accessors on fetch and console)',
+    TIMEOUT,
+    async () => {
+      const dir = await folder(ACCESSORS);
+      const res = await runNode(dir, JSON.stringify(requestFor({ say: true })));
+      expect(res.code).toBe(0);
+      expect(JSON.parse(res.stdout)).toMatchObject({ status: 'ok', output: 'planted', calls: 0 });
+      // The setters were never called with the platform's own fetch or console.
+      expect(res.stderr).toBe('');
+    },
+  );
 });
 
 describe('worker.mjs', () => {
-  // The runner keeps its own JSON.stringify: a script may patch the global one.
-  const RUNNER = `import worker from './worker.mjs';
+  // The runner keeps its own JSON.stringify: a script may patch the global one. It imports `process`:
+  // the entry takes the global one away, as every global that is not on the list.
+  const RUNNER = `import process from 'node:process';
+import worker from './worker.mjs';
 const stringify = JSON.stringify;
 const bodies = JSON.parse(process.argv[2]);
 const send = (body) =>
@@ -232,7 +341,8 @@ process.stdout.write(stringify(answers) + '\\n', () => process.exit(0));
 
   // Sends the requests at once and waits for each at most `wait` ms: a request whose run never
   // settles answers `{ pending: true }` (as a dispatch Worker that cancelled it sees nothing).
-  const PATIENT_RUNNER = `import worker from './worker.mjs';
+  const PATIENT_RUNNER = `import process from 'node:process';
+import worker from './worker.mjs';
 const stringify = JSON.stringify;
 const bodies = JSON.parse(process.argv[2]);
 const wait = Number(process.argv[3]);
@@ -247,6 +357,146 @@ const send = (body) =>
 const answers = await Promise.all(bodies.map(send));
 process.stdout.write(stringify(answers) + '\\n', () => process.exit(0));
 `;
+
+  // Stands for the Workers runtime, whose `Response` is native code: Node's own is JavaScript that a
+  // script can break (a setter on `Array.prototype`). This one takes the text it is made with, and
+  // the answer is awaited with the native `then`, taken before the script runs. Node 22 also keeps the
+  // context of a run (`AsyncLocalStorage`) in JavaScript that such a setter breaks; the flag chooses
+  // the engine's own, as in the Workers runtime. `workerd.test.ts` runs the same scripts there.
+  const HARDY_RUNNER = `import process from 'node:process';
+const { then } = Promise.prototype;
+const { apply } = Reflect;
+const write = process.stdout.write.bind(process.stdout);
+const sent = new Request('https://runner.invalid/run', { method: 'POST', body: process.argv[2] });
+let body;
+const { constructor, ...parts } = Object.getOwnPropertyDescriptors(Response.prototype);
+globalThis.Response = class Response { constructor(text) { body = text; } };
+Object.defineProperties(Response.prototype, parts);
+const { default: worker } = await import('./worker.mjs');
+apply(then, worker.fetch(sent), [(res) => {
+  write((res instanceof Response ? body : 'no response') + '\\n', () => process.exit(0));
+}]);
+`;
+
+  // Requests 1 to 5 come in turn behind a run of 1,500 ms. Request 1 is cancelled while it waits, as
+  // the platform cancels one: its timers never fire again. Request 2 looks again late, after longer
+  // than a waiting request may be silent.
+  const LINE_RUNNER = `import process from 'node:process';
+import { AsyncLocalStorage } from 'node:async_hooks';
+const who = new AsyncLocalStorage();
+const timer = setTimeout;
+const looks = {};
+globalThis.setTimeout = (fn, ms) => {
+  const n = who.getStore();
+  if (ms !== 10 || n === undefined) return timer(fn, ms);
+  looks[n] = (looks[n] ?? 0) + 1;
+  if (n === 1 && looks[n] > 3) return undefined;
+  return timer(fn, n === 2 && looks[n] === 4 ? 600 : ms);
+};
+const { default: worker } = await import('./worker.mjs');
+const stringify = JSON.stringify;
+const body = JSON.parse(process.argv[2]);
+const sleep = (ms) => new Promise((resolve) => timer(resolve, ms));
+const send = (n) => who.run(n, async () => {
+  const input = { n, ms: n === 0 ? 1500 : 0 };
+  const res = await worker.fetch(new Request('https://runner.invalid/run', { method: 'POST', body: stringify({ ...body, input }) }));
+  return JSON.parse(await res.text()).output;
+});
+const runs = [];
+for (let n = 0; n <= 5; n++) {
+  const run = send(n);
+  if (n !== 1) runs.push(run);
+  await sleep(20);
+}
+await Promise.all(runs);
+const order = await send(6);
+process.stdout.write(stringify(order) + '\\n', () => process.exit(0));
+`;
+
+  it(
+    'keeps the order of the waiting requests, past one that was cancelled and for one that is late',
+    TIMEOUT,
+    async () => {
+      const dir = await folder(`export default async (ctx) => {
+  (globalThis.order ??= []).push(ctx.input.n);
+  if (ctx.input.ms) await new Promise((resolve) => setTimeout(resolve, ctx.input.ms));
+  return [...globalThis.order];
+};
+`);
+      await writeFile(join(dir, 'runner.mjs'), LINE_RUNNER);
+      const { stdout } = await execFileAsync(
+        process.execPath,
+        ['runner.mjs', JSON.stringify(requestFor(null))],
+        { cwd: dir, timeout: 20_000 },
+      );
+      expect(JSON.parse(stdout)).toEqual([0, 2, 3, 4, 5, 6]);
+    },
+  );
+
+  // A clock and looks moved by hand: a run keeps the isolate busy for 600 ms while 1 and 2 wait, 3
+  // comes right after it, and the later requests look before 1 had the time to.
+  const BUSY_RUNNER = `import process from 'node:process';
+import { AsyncLocalStorage } from 'node:async_hooks';
+const who = new AsyncLocalStorage();
+const timer = setTimeout;
+const looks = {};
+let now = 1_000_000;
+Date.now = () => now;
+globalThis.setTimeout = (fn, ms) => {
+  const n = who.getStore();
+  if (ms !== 10 || n === undefined) return timer(fn, ms);
+  looks[n] = fn;
+};
+const { default: worker } = await import('./worker.mjs');
+const stringify = JSON.stringify;
+const body = JSON.parse(process.argv[2]);
+const settle = () => new Promise((resolve) => timer(resolve, 50));
+const runs = [];
+const send = async (n) => {
+  runs.push(who.run(n, async () => {
+    const res = await worker.fetch(new Request('https://runner.invalid/run', { method: 'POST', body: stringify({ ...body, input: { n } }) }));
+    return JSON.parse(await res.text()).output;
+  }));
+  await settle();
+};
+const look = async (n) => {
+  const fn = looks[n];
+  delete looks[n];
+  fn?.();
+  await settle();
+};
+for (const n of [0, 1, 2]) await send(n);
+for (const n of [1, 2]) {
+  now += 10;
+  await look(n);
+}
+now += 600;
+globalThis.release();
+await settle();
+await send(3);
+for (const n of [2, 3, 1, 2, 3]) {
+  now += 1;
+  await look(n);
+}
+const order = (await Promise.all(runs)).at(-1);
+process.stdout.write(stringify(order) + '\\n', () => process.exit(0));
+`;
+
+  it('takes nobody for cancelled after a run that kept the isolate busy', TIMEOUT, async () => {
+    const dir = await folder(`export default async (ctx) => {
+  (globalThis.order ??= []).push(ctx.input.n);
+  if (ctx.input.n === 0) await new Promise((resolve) => { globalThis.release = resolve; });
+  return globalThis.order;
+};
+`);
+    await writeFile(join(dir, 'runner.mjs'), BUSY_RUNNER);
+    const { stdout } = await execFileAsync(
+      process.execPath,
+      ['runner.mjs', JSON.stringify(requestFor(null))],
+      { cwd: dir, timeout: 20_000 },
+    );
+    expect(JSON.parse(stdout)).toEqual([0, 1, 2, 3]);
+  });
 
   it('answers the summarise example as runOnce does in process', TIMEOUT, async () => {
     const request = requestFor('invoice');
@@ -277,6 +527,19 @@ process.stdout.write(stringify(answers) + '\\n', () => process.exit(0));
     expect(answers[0]?.status).toBe(200);
     expect(JSON.parse(answers[0]?.body as string)).toMatchObject({ status: 'ok', output: 'real' });
   });
+
+  for (const [what, how] of Object.entries(FORGERS)) {
+    it(`answers the real result when the script replaces ${what}`, TIMEOUT, async () => {
+      const dir = await folder(forging(how));
+      await writeFile(join(dir, 'runner.mjs'), HARDY_RUNNER);
+      const { stdout } = await execFileAsync(
+        process.execPath,
+        ['--experimental-async-context-frame', 'runner.mjs', JSON.stringify(requestFor(null))],
+        { cwd: dir },
+      );
+      expect(JSON.parse(stdout)).toMatchObject(HONEST);
+    });
+  }
 
   it(
     'lets the next request run once a run that never settles is past its wall clock',
@@ -343,6 +606,44 @@ process.stdout.write(stringify(answers) + '\\n', () => process.exit(0));
       expect(second?.output.start).toBeGreaterThanOrEqual(first?.output.end ?? Infinity);
       expect(first?.logs).toEqual(['start first', 'end first']);
       expect(second?.logs).toEqual(['start second', 'end second']);
+    },
+  );
+
+  it(
+    'hands a script nothing of the platform when a run ends: a later run of the isolate reaches no other origin and logs only into its own log',
+    TIMEOUT,
+    async () => {
+      const other = await startFakeApi();
+      try {
+        other.route('/x', { json: { leaked: true } });
+        const dir = await folder(ACCESSORS);
+        const input = { other: `${other.baseUrl}/x` };
+        const answers = await runWorker(dir, [
+          JSON.stringify(requestFor(input)),
+          JSON.stringify(requestFor(input)),
+        ]);
+        const [first, second] = answers.map(
+          (a) =>
+            JSON.parse(a.body) as {
+              status: string;
+              calls: number;
+              logs: string[];
+              output: { fetches: number; reached: unknown[]; consoles: number };
+            },
+        );
+        expect(first).toMatchObject({ status: 'ok', output: 'planted' });
+        expect(second?.status).toBe('ok');
+        // All the script was ever handed is the second run's own guard and capture: the guard
+        // refuses the other origin, and every line lands in the run's own log.
+        expect(second?.output.reached).toEqual(['ScriptBlockedError']);
+        expect(second?.output.fetches).toBe(1);
+        expect(second?.output.consoles).toBe(4);
+        expect(second?.logs).toEqual(Array.from({ length: 4 }, () => 'past the capture'));
+        expect(second?.calls).toBe(0);
+        expect(other.requests).toHaveLength(0);
+      } finally {
+        await other.close();
+      }
     },
   );
 });

@@ -1,6 +1,8 @@
-// Makes sure PostgreSQL answers and the local roles and databases exist.
+// Makes sure PostgreSQL answers, is set up as a throw-away server and has the local roles and
+// databases.
 import { spawnSync } from 'node:child_process';
 import { answers, hasCommand, missing, root } from './lib.mjs';
+import { applySettings } from './throwaway.mjs';
 
 const notRunning = 'PostgreSQL is not running. Start it with: pg_ctlcluster 16 main start';
 
@@ -21,6 +23,8 @@ if (!answers()) {
 
 let absent;
 try {
+  const said = applySettings();
+  if (said !== null) console.log(`db: ${said}`);
   absent = missing();
 } catch (e) {
   console.error(`Cannot inspect PostgreSQL as its superuser: ${e.message}`);

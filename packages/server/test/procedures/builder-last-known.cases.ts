@@ -8,7 +8,8 @@
 // and the published body comes before the one below also where the draft shows the latter; under
 // `builder.role_apps`, which governs layout, a restore passes. Held by `featureIssue` (the function,
 // on targets built by hand) and by `builder.draftApply` in both storages; each key's own test file
-// calls the cases.
+// calls the cases. The objects are those of `builder-rollback-features.test.ts` too, which
+// holds `builder.rollback`.
 import type { ConfigObject } from '@erp/config';
 import { commitVersion, getDraft, loadConfigInput } from '@erp/config/server';
 import { getTenantDb } from '@erp/db';
@@ -36,12 +37,12 @@ import {
   type Workspace,
 } from './support.ts';
 
-type Body = Record<string, unknown>;
+export type Body = Record<string, unknown>;
 type Kind = 'field' | 'role' | 'page';
-type Op = Record<string, unknown>;
+export type Op = Record<string, unknown>;
 
 /** One kind of object a key governs, in three bodies. */
-interface Governed {
+export interface Governed {
   label: string;
   kind: Kind;
   /** With governed parts. */
@@ -51,14 +52,14 @@ interface Governed {
   /** Without any. */
   bare: Body;
 }
-interface GovernedKey {
+export interface GovernedKey {
   feature: string;
   objects: readonly [Governed, Governed];
   /** An object of the CRM template, as the template has it and with governed parts of the tenant. */
   changed: { id: string; kind: Kind; held: Body; bare: Body };
 }
 
-const GOVERNING_KEYS = [ROLE_APPS_FEATURE, ACCESS_RULES_FEATURE];
+export const GOVERNING_KEYS = [ROLE_APPS_FEATURE, ACCESS_RULES_FEATURE];
 const COMPANY_FIELD = objectOf('field', 'company', DEAL).id;
 const VIEWER = objectOf('role', 'viewer') as { id: string; body: Body };
 /** A template field without any governed part. */
@@ -97,7 +98,7 @@ const page = (roles?: string[]): Body => ({
   },
 });
 
-const KEYS: Record<string, GovernedKey> = {
+export const KEYS: Record<string, GovernedKey> = {
   [ACCESS_RULES_FEATURE]: {
     feature: ACCESS_RULES_FEATURE,
     objects: [
@@ -158,19 +159,25 @@ const KEYS: Record<string, GovernedKey> = {
   },
 };
 
-const renamed = (kind: Kind, body: Body): Body =>
+export const renamed = (kind: Kind, body: Body): Body =>
   kind === 'page' ? { ...body, title: { en: 'Renamed' } } : { ...body, name: { en: 'Renamed' } };
-const add = (id: string, kind: Kind, body: Body, key = `x_k${id.slice(-8)}`): Op => ({
+export const add = (id: string, kind: Kind, body: Body, key = `x_k${id.slice(-8)}`): Op => ({
   op: 'add',
   object: { id, kind, key, body },
 });
-const update = (id: string, body: Body): Op => ({ op: 'update', id, body });
-const remove = (id: string): Op => ({ op: 'remove', id });
-const restore = (id: string): Op => ({ op: 'restore', id });
+export const update = (id: string, body: Body): Op => ({ op: 'update', id, body });
+export const remove = (id: string): Op => ({ op: 'remove', id });
+export const restore = (id: string): Op => ({ op: 'restore', id });
 
 /** The rule on the function, on targets built by hand: no database. */
 function onTheFunction(spec: GovernedKey): void {
   const off = GOVERNING_KEYS.filter((k) => k !== spec.feature);
+  /** The index `featureIssueWithHistory` refuses; what it refuses names the key that is off. */
+  const withHistory = async (stack: never, ops: Op[], features: string[]) => {
+    const found = await featureIssueWithHistory(stack, ops as never, features);
+    if (found !== null) expect(found.feature).toBe(spec.feature);
+    return found?.index ?? null;
+  };
   /** Whether the key governs access: then what a restore shows again is judged too. */
   const access = spec.feature !== ROLE_APPS_FEATURE;
   const TEMPLATE = newId();
@@ -450,7 +457,7 @@ function onTheFunction(spec: GovernedKey): void {
         return { stack: stack as never, lastHeld };
       };
       const judged = (t: ReturnType<typeof target>, ops: Op[], features: string[] = off) =>
-        featureIssueWithHistory(t.stack, ops as never, features);
+        withHistory(t.stack, ops, features);
 
       it('nothing with the keys on', async () => {
         const t = target([entry(unknown, o.kind, o.held)]);
@@ -469,8 +476,7 @@ function onTheFunction(spec: GovernedKey): void {
             return doc([entry(known, o.kind, o.held)]);
           },
         } as never;
-        const judgedOn = (ops: Op[], features: string[]) =>
-          featureIssueWithHistory(stack, ops as never, features);
+        const judgedOn = (ops: Op[], features: string[]) => withHistory(stack, ops, features);
         const every = [
           update(known, o.bare),
           remove(known),
@@ -519,7 +525,7 @@ function onTheFunction(spec: GovernedKey): void {
             lastHeld,
           } as never;
           const judgedOn = (ops: Op[], features: string[] = off) =>
-            featureIssueWithHistory(stack, ops as never, features);
+            withHistory(stack, ops, features);
           expect(await judgedOn([restore(covered), update(known, o.held)])).toBeNull();
           expect(await judgedOn([restore(removed)], [...off, spec.feature])).toBeNull();
           expect(lastHeld).not.toHaveBeenCalled();
@@ -596,13 +602,13 @@ function throughTheApi(spec: GovernedKey, storage: 1 | 2): void {
       const res = await apply(ops);
       expect(res.status, `${label} ${JSON.stringify(res.data)}`).toBe(200);
     };
-    /** Refused at one operation, with nothing but its place and the code, and nothing applied. */
+    /** Refused at one operation, with nothing but its place, the code and the key; nothing applied. */
     const refused = async (ops: Op[], index: number, label: string) => {
       const before = await draft();
       const res = await apply(ops);
       expect(res.status, `${label} ${JSON.stringify(res.data)}`).toBe(422);
       expect((res.data as { data?: unknown }).data, label).toEqual({
-        issues: [{ path: `ops.${index}`, code: 'feature_off' }],
+        issues: [{ path: `ops.${index}`, code: 'feature_off', message: spec.feature }],
       });
       expect(await draft(), `${label}: nothing applied`).toEqual(before);
     };

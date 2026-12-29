@@ -1,13 +1,21 @@
 // `substituteParams` (docs/design/part-09.md 2.41): params are put in as text, once, and in the
 // path as exactly one segment; proven on the URL the outside system receives.
 import type { JsonObject } from '@erp/config';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import {
   ParamValueError,
   type ParamValues,
   substituteParams,
 } from '../../src/datasources/index.ts';
 import { type Outside, startOutside } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let out: Outside;
 beforeAll(async () => {

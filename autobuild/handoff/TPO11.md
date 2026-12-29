@@ -2,8 +2,10 @@
 
 **Continued by chain C on the copy `claude/final-build-tpo11-c` (from 7914f499c1).** Chain F is away. Everything below that waits for 31 December, names chain F's session or its branch is over; push only to the copy. Check-in: trig_01PELGxbcH9mHXPpZnMpBiat (minute 32). At the end: no pull request; one message to the parent session, then wait.
 
-- The log of S12a's full run was lost with the old container and `closed TPO11S12a` reads it, so `prove TPO11S12a` runs once more beside the review of S12b (`.tmp/prove/TPO11S12a.log`).
-- Then: gate of the review of S12b; merge `origin/main` (27 pull requests since 6dac108cf), have the merge reviewed; `prove TPO11S12b` on that merge; S11a, S11b, S13; closing (CHAIN.md step 6 a to c).
+- S12a green again on this machine, S12b closed by its gate (review applied, 29 December 22:31 UTC). `origin/main` 29de9b5ee is merged and the merge reviewed (`autobuild/reports/TPO11-merge-main.review.md`).
+- Running: `prove TPO11S12b` on that merge (`.tmp/prove/TPO11S12b.log`; lost with the container: run it again). S11a, S11b and S13 are built only when the run before has ended.
+- Then: `ab.mjs next` (S11a), S11b, S13; closing (CHAIN.md step 6 a to c). At the closing look whether `main` has `tools/checks/neutral-words-allow.json` by then.
+- For S13, item 7 of its brief: `packages/ads-signals/test/source-tokens.ts` was changed outside the spec (a line lookup that cost the square of the file's length; same results).
 
 ## The note of chain F, 25 December 2026, 20:45 UTC
 

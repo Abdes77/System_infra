@@ -17,7 +17,8 @@ import {
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
-import { api, meQuery } from '../../api';
+import { api, errorCode, meQuery } from '../../api';
+import { knownStaffId } from '../../staff-session';
 import { formatMinor, issueKey, monthsQuery, when } from './queries';
 import { ScheduleSection } from './schedule';
 
@@ -119,19 +120,32 @@ function UptimeForm() {
   const [month, setMonth] = useState('');
   const [pct, setPct] = useState('');
   const [note, setNote] = useState('');
+  /** Who typed the note, whoever is signed in when it is sent. */
+  const [typedBy, setTypedBy] = useState<string | undefined>(undefined);
   const [local, setLocal] = useState(false);
   const save = useMutation({
-    mutationFn: (input: { month: string; availabilityPct: number; note: string }) =>
-      api.credits.setUptime(input),
+    mutationFn: (input: {
+      month: string;
+      availabilityPct: number;
+      note: string;
+      staffId?: string;
+    }) => api.credits.setUptime(input),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ['credits'] });
+    },
+    onError: (error) => {
+      // Somebody else is signed in by now: the page learns who. (A held month is a conflict too.)
+      if (errorCode(error) === 'CONFLICT') {
+        void queryClient.invalidateQueries({ queryKey: meQuery().queryKey });
+      }
     },
   });
   const submit = () => {
     const value = Number(pct.trim().replace(',', '.'));
     if (pct.trim() === '' || !Number.isFinite(value)) return setLocal(true);
     setLocal(false);
-    save.mutate({ month: month.trim(), availabilityPct: value, note: note.trim() });
+    const staffId = typedBy ?? knownStaffId();
+    save.mutate({ month: month.trim(), availabilityPct: value, note: note.trim(), staffId });
   };
   return (
     <section className="flex flex-col gap-3" data-slot="credit-uptime">
@@ -173,7 +187,10 @@ function UptimeForm() {
             maxLength={500}
             autoComplete="off"
             value={note}
-            onChange={(e) => setNote(e.target.value)}
+            onChange={(e) => {
+              setTypedBy(knownStaffId());
+              setNote(e.target.value);
+            }}
           />
         </div>
         <Button type="submit" disabled={save.isPending}>

@@ -6,8 +6,9 @@
 // another one the same person belongs to.
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { invitedHere, isMember } from '../../src/auth/index.ts';
 import { scimRouteWith } from '../../src/routes/scim.ts';
 import { provisioningHooks } from '../../src/scim/provision.ts';
@@ -16,6 +17,13 @@ import { createUser, deleteUser, patchUser, type ScimContext } from '../../src/s
 import { seedTenant, signInAs, type TestApp, testApp } from '../../src/testing.ts';
 import { seedPlan, unique } from '../request-path/support.ts';
 import { rows, sql, userOf, verifyDomain } from '../sso/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const USER = 'urn:ietf:params:scim:schemas:core:2.0:User';
 const PATCH_OP = 'urn:ietf:params:scim:api:messages:2.0:PatchOp';
@@ -331,11 +339,14 @@ describe('a user the directory takes away', () => {
   it.each(REMOVALS)(
     '%s: an invitation they still hold is no way back, others keep theirs',
     async (_, request, status) => {
-      // Invited by an administrator, then created by the directory before they accepted.
+      // Invited by an administrator twice: what they held as the directory created them is closed
+      // with that, the later one is still open.
       const userName = address();
-      const mine = await invite(a, userName);
+      const held = await invite(a, userName);
       const others = [await invite(a, address()), await invite(b, userName)];
       const { id, userId } = await create(userName);
+      expect(await invitationStatus(held)).toBe('canceled');
+      const mine = await invite(a, userName);
       expect(await invitedHere(a.tenantId, userId)).toBe(true);
       expect(await statusOf(...request(id, userName))).toBe(status);
       expect(await invitedHere(a.tenantId, userId)).toBe(false);
@@ -488,6 +499,27 @@ describe('the seat limit', () => {
       await seats(1);
       expect(await statusOf('POST', '', userBody(fresh))).toBe(201);
       expect(await statusOf('POST', '', userBody(known))).toBe(403);
+    } finally {
+      await seats(null);
+    }
+  });
+
+  it('people the directory creates at one moment take the one free seat once', async () => {
+    const count = async () => {
+      const [row] = await sql<{ n: number }>(
+        'select count(*)::int as n from auth.member where organization_id = $1::uuid',
+        [a.tenantId],
+      );
+      return Number(row?.n);
+    };
+    try {
+      await seats(1);
+      const before = await count();
+      const answers = await Promise.all(
+        Array.from({ length: 6 }, () => statusOf('POST', '', userBody(address()))),
+      );
+      expect(answers.sort()).toEqual([201, 403, 403, 403, 403, 403]);
+      expect(await count()).toBe(before + 1);
     } finally {
       await seats(null);
     }

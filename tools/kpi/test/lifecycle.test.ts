@@ -2,7 +2,9 @@
 // the result lines, the results it refuses to record, the verdicts, the log rows, the exit code and
 // the names its cleanup removes; and, of the harness, the reader of an export file and the
 // comparison of its counts. The measurements themselves are not run here.
-import { describe, expect, it } from 'vitest';
+
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '../../../packages/db/src/testing.ts';
 import { tarEnd, tarEntry } from '../../../packages/server-admin/src/lifecycle/tar.ts';
 import { countDifferences, readArchive, TICK_BUDGET_MS } from '../../perf/lifecycle-run.ts';
 import { tenantArgs } from '../../perf/seed.ts';
@@ -29,6 +31,17 @@ import {
   resultOf,
 } from '../lifecycle.mjs';
 import { KPIS as LIMITS_KPIS } from '../limits.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const page = (p95Ms: number, runs = 200) => ({ p95Ms, maxMs: p95Ms + 10, runs });
 

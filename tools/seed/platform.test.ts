@@ -18,16 +18,22 @@ import {
   seedStaffRoles,
 } from './platform.mjs';
 
-/** The names `owner` holds by definition only, never written into its row. */
+/**
+ * The names `owner` holds by definition only, never written into its row (`recordTypeMoves.*`:
+ * track TS10S).
+ */
 const OWNER_BY_DEFINITION: readonly string[] = [
   'tenants.restore',
   'design.manage',
+  'recordTypeMoves.read',
+  'recordTypeMoves.manage',
   'totals.manage',
   'experiments.read',
   'experiments.manage',
   'experiments.limits',
   'advertising.money',
   'intake.profiles',
+  'payments.refunds',
 ];
 
 const EIGHT = [

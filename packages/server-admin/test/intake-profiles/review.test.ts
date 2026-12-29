@@ -162,7 +162,12 @@ describe('who gets past the gate', () => {
     const support = await signInStaff('support');
     const started = await staff.call(
       'support.start',
-      { tenantId: tenant.tenantId, userId: tenant.users[email], reason: 'Review' },
+      {
+        tenantId: tenant.tenantId,
+        userId: tenant.users[email],
+        reason: 'Review',
+        staffId: support.staffId,
+      },
       support.cookie,
     );
     expect(started.status, JSON.stringify(started.data)).toBe(200);

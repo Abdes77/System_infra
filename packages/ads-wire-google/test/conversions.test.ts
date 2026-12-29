@@ -56,7 +56,7 @@ describe('listConversions', () => {
       conversionAction: { id: `${from + i}`, name: `C${i}` },
     }));
   const page = (results: unknown[], cursor: string | null = null) =>
-    listConversions.parse(CONTEXT, { cursor }, answered({ results }));
+    listConversions.parse(CONTEXT, { cursor }, answered({ fieldMask: 'customer.id', results }));
 
   it('goes on after the last id of a full page, and ends with a page that is not full', () => {
     const full = page(rows(1001, 500));

@@ -1,11 +1,14 @@
-// The feature keys of docs/ARCHITECTURE.md section 10. `pnpm seed:platform` copies them into
-// `platform.features`; a key is on for a tenant only through its plan or an override. Every block
+// The feature keys of docs/ARCHITECTURE.md section 10 with what each gives. `pnpm seed:platform`
+// copies them into `platform.features`; a key is on for a tenant only through its plan or an override. Every block
 // and API procedure names one (`pnpm check` runs `feature-keys`). A key added later starts off:
 // no plan has it until one is given it. Browser-safe; `@erp/api-contract` re-exports it.
+// The keys alone are in `./feature-keys.ts`. The client reads only those: `pnpm bundle:report`
+// refuses a first load that holds a text of this file (`featureTextsInShell`).
+import type { FeatureKey } from './feature-keys.ts';
 
 export interface FeatureInfo {
-  /** Matches `FEATURE_PATTERN`. */
-  key: string;
+  /** Matches `FEATURE_PATTERN`; a key that is not in `./feature-keys.ts` does not compile. */
+  key: FeatureKey;
   /** What the feature gives, for staff (platform data, not shown to tenants). */
   description: string;
 }
@@ -222,17 +225,17 @@ export const FEATURES = [
   {
     key: 'signin.methods',
     description:
-      "The workspace's own sign-in page offers and accepts the sign-in methods the deployment has switched on (password, passkey, Google, Microsoft, authenticator) and offers 'Stay signed in'; off unless granted",
+      "The workspace's own sign-in page offers and accepts the sign-in methods the deployment has switched on (password, passkey, Google, Microsoft, authenticator) and offers 'Stay signed in'; a saved sign-in policy keeps its own methods without it; off unless granted",
   },
   {
     key: 'signin.policy',
     description:
-      'Admins of the workspace set its sign-in policy: accepted methods, second factor, session limits; off unless granted',
+      'Admins of the workspace set its sign-in policy: accepted methods, second factor, session limits; a saved policy stays in force without it; off unless granted',
   },
   {
     key: 'signin.sso',
     description:
-      'Single sign-on of the workspace: verified domains, OIDC and SAML connections and the SSO routes; off unless granted',
+      'Single sign-on of the workspace: verified domains, OIDC and SAML connections and the SSO routes; a saved policy that relies on it keeps it; off unless granted',
   },
   {
     key: 'signin.scim',
@@ -342,6 +345,16 @@ export const FEATURES = [
       'Describe a page, fields or a workflow and get proposed changes to the draft; off unless granted',
   },
   {
+    key: 'intake.core',
+    description:
+      'Bringing data in from files: collect, plan, preview, load and undo an import; off unless granted',
+  },
+  {
+    key: 'payments.tenant',
+    description:
+      'The workspace takes payments from its own customers through its own Stripe account; off unless granted',
+  },
+  {
     key: 'access.explain',
     description:
       'An admin asks why a member can or cannot see a record: per role and in total the actions, conditions, link rules and hidden fields; off unless granted',
@@ -353,7 +366,7 @@ export const FEATURES = [
   {
     key: 'signin.network',
     description:
-      'Members of the workspace sign in and work, and its API keys are used, only from its allowed networks, once a list of ranges is saved; off unless granted',
+      'Members of the workspace sign in and work, and its API keys are used, only from its allowed networks, once a list of ranges is saved; a saved list stays in force without it; off unless granted',
   },
   {
     key: 'ai.history',
@@ -410,6 +423,26 @@ export const FEATURES = [
       "Reading a customer's lists from Pipedrive for an import, with a pasted token and never writing; off unless granted",
   },
   {
+    key: 'intake.airtable',
+    description:
+      "Reading a customer's tables from Airtable for an import, by signing in and never writing; off unless granted",
+  },
+  {
+    key: 'intake.airtable_token',
+    description:
+      'Connecting to Airtable with a pasted token too, only beside intake.airtable and with the permission of Airtable, never writing; off unless granted',
+  },
+  {
+    key: 'intake.notion',
+    description:
+      "Reading a customer's tables from Notion for an import, with a pasted token and never writing; off unless granted",
+  },
+  {
+    key: 'intake.jobber',
+    description:
+      "Reading a customer's lists from Jobber for an import, signed in at Jobber and never writing; off unless granted",
+  },
+  {
     key: 'ai.actions',
     description:
       'The assistant proposes creating and updating records and starting workflows, which the user confirms; needs ai.history; off unless granted',
@@ -463,12 +496,45 @@ export const FEATURES = [
     key: 'finance.tax',
     description: 'Tax setup from the country pack and VAT number checks; off unless granted',
   },
+  {
+    key: 'assistant.core',
+    description:
+      'The assistant: it runs the actions of the app as the signed-in user, and asks before it saves; works with ai.chat, ai.history and ai.actions; off unless granted',
+  },
+  {
+    key: 'assistant.autosave',
+    description:
+      "Lets a user switch off the assistant's question before saving; works only with assistant.core; off unless granted",
+  },
+  {
+    key: 'lifecycle.auto_delete',
+    description:
+      'A closed workspace is deleted by itself after its retention and a notice; staff only, never shown to customers; off unless granted',
+  },
+  {
+    key: 'finance.periods',
+    description:
+      'Period locks: the settings page where the months of a legal entity are locked and reopened; off unless granted',
+  },
+  { key: 'assistant.voice', description: 'Speaking to the assistant; off unless granted' },
+  {
+    key: 'intake.monday',
+    description:
+      "Reading a customer's boards from monday.com for an import, with a pasted token and never writing; off unless granted",
+  },
+  {
+    key: 'intake.documents',
+    description:
+      'Read the tables out of a document (PDF, Word, email or text) with AI, to import them; off unless granted',
+  },
+  {
+    key: 'assistant.share',
+    description:
+      'Sharing a screen of blocks as a link that shows what the viewer may see, or as a PDF copy by e-mail; works only with assistant.screens; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
-export type FeatureKey = (typeof FEATURES)[number]['key'];
-
-export const FEATURE_KEYS: readonly FeatureKey[] = FEATURES.map((f) => f.key);
-
-export function isFeatureKey(value: unknown): value is FeatureKey {
-  return typeof value === 'string' && (FEATURE_KEYS as readonly string[]).includes(value);
-}
+/** Does not compile while a key of `./feature-keys.ts` has no entry above; the error names it. */
+export type EveryKeyHasText<
+  K extends never = Exclude<FeatureKey, (typeof FEATURES)[number]['key']>,
+> = K;

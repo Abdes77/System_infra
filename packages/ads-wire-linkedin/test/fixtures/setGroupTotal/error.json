@@ -1,0 +1,35 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/error-responses?view=li-lms-2026-11",
+  "read": "2026-12-23",
+  "confirmed": true,
+  "note": "Status, code and message are the page's. The group LinkedIn makes with an account of type ENTERPRISE is such a one.",
+  "ctx": {},
+  "input": {
+    "campaignId": "610000001",
+    "startAt": 1796083200000,
+    "endDay": "2027-01-10",
+    "totalMinor": 300000
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "message": "Backfilled campaign groups can't be updated",
+      "status": 400,
+      "code": "CANNOT_UPDATE_BACKFILLED_CAMPAIGN_GROUPS"
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "CANNOT_UPDATE_BACKFILLED_CAMPAIGN_GROUPS",
+      "message": "Backfilled campaign groups can't be updated",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect } from 'vitest';
 import { writeCursor } from '../src/cursor.ts';
+import { isUrl } from '../src/url.ts';
 import type { WireContext, WireLeadHook, WireRequest, WireResponse } from '../src/wire.ts';
 import { jsonBody, readQuery, unknownNames } from './fields.ts';
 
@@ -16,6 +17,13 @@ export const CONTEXT: WireContext = {
   identityId: null,
   now: '2026-12-21T15:00:00.000Z',
 };
+
+/** A currency of the account with so many digits after the point: any other pair is a TypeError. */
+export function currencyWith(digits: number): Pick<WireContext, 'currency' | 'currencyDigits'> {
+  const currency = { 0: 'JPY', 2: 'USD', 3: 'KWD', 4: 'UYW' }[digits];
+  if (currency === undefined) throw new Error(`no currency has ${digits} digits`);
+  return { currency, currencyDigits: digits };
+}
 
 export interface Fixture {
   /** `<operation>/<kind>[-<case>].json` */
@@ -269,7 +277,7 @@ const HOOK = ['body', 'key', 'verify', 'leads'];
 const ROUTE = ['routeKind', 'routeId', 'leadIds'];
 
 function isGooglePage(page: unknown): boolean {
-  if (typeof page !== 'string' || !URL.canParse(page)) return false;
+  if (typeof page !== 'string' || !isUrl(page)) return false;
   const { protocol, host, pathname } = new URL(page);
   if (protocol !== 'https:') return false;
   return (
@@ -477,7 +485,7 @@ function privacyProblems(file: string, raw: Json): string[] {
     }
     if (['page', 'note'].includes(path[0] ?? '')) continue;
     for (const [address] of text.matchAll(/https?:\/\/[^\s"'<>\\]+/gi)) {
-      const host = URL.canParse(address) ? new URL(address).hostname : '';
+      const host = isUrl(address) ? new URL(address).hostname : '';
       if (!/^(?:.+\.)?(?:example\.com|google\.com|googleapis\.com)$/.test(host)) {
         problems.push(`${place} holds a web address outside example.com`);
       }

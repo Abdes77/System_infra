@@ -18,7 +18,11 @@ const X_LIGHT: readonly (readonly [number, number])[] = [
   [8242, 8247],
 ];
 
-const MANY_MARKS = /\p{M}{256}/u;
+/**
+ * Finds a run of 256 marks. It begins only where a run begins, at the start of the text or behind a sign
+ * that is no mark: without that it would begin anew at each mark of a shorter run. Exported for its test only.
+ */
+export const MANY_MARKS = /(?:^|\P{M})\p{M}{256}/u;
 
 /**
  * The text in NFC. A run of marks longer than any language writes is normalized in pieces: the time of

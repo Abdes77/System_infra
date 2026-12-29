@@ -5,6 +5,7 @@
 import { createServer, connect as netConnect, type Server, type Socket } from 'node:net';
 import { authDb, credentialAad, parseKeyRing, sealSecret } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import type { DrainOptions } from '@erp/jobs';
 import { DRAIN_BUDGET_MS } from '@erp/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -21,6 +22,15 @@ import {
   SCRATCH_TIMEOUT_MS,
   type ScratchPlatform,
 } from '../staff-roles/scratch.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const drain = vi.hoisted(() => ({ run: null as ((o: unknown) => Promise<unknown>) | null }));
 vi.mock('@erp/jobs', async (importOriginal) => {

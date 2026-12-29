@@ -73,6 +73,21 @@ const rowText = (cells: readonly string[]): string =>
 
 const NO_CELLS: string[] = [];
 
+/**
+ * Runs `work`, which waits for nothing, while the errors made in it take no stack. `csv-parse`
+ * makes an error for every row whose cells are not as many as the first row's, also when such rows
+ * are allowed: in a file of short rows the stacks took most of the time.
+ */
+function withoutStacks(work: () => void): void {
+  const limit = Error.stackTraceLimit;
+  Error.stackTraceLimit = 0;
+  try {
+    work();
+  } finally {
+    Error.stackTraceLimit = limit;
+  }
+}
+
 export function readTable(bytes: Uint8Array, complete: boolean): FileContent {
   const decoded = decodeText(bytes, complete);
   if (!decoded) return { kind: 'other', code: 'damaged' };
@@ -91,19 +106,21 @@ export function readTable(bytes: Uint8Array, complete: boolean): FileContent {
     notices,
   });
   try {
-    parse(input, {
-      delimiter: separator,
-      relax_column_count: true,
-      relax_quotes: true,
-      record_delimiter: '\n',
-      // One more than a content holds, so the limits see and say that rows are left out.
-      to: MAX_CONTENT_LINES + 1,
-      on_record: (row: string[], context) => {
-        rows.push({ n: rows.length + 1, page: 1, text: rowText(row) });
-        finished = context.bytes;
-        // Anything but null keeps the row counted for `to`; its cells are not held.
-        return NO_CELLS;
-      },
+    withoutStacks(() => {
+      parse(input, {
+        delimiter: separator,
+        relax_column_count: true,
+        relax_quotes: true,
+        record_delimiter: '\n',
+        // One more than a content holds, so the limits see and say that rows are left out.
+        to: MAX_CONTENT_LINES + 1,
+        on_record: (row: string[], context) => {
+          rows.push({ n: rows.length + 1, page: 1, text: rowText(row) });
+          finished = context.bytes;
+          // Anything but null keeps the row counted for `to`; its cells are not held.
+          return NO_CELLS;
+        },
+      });
     });
   } catch (error) {
     const onlyCut =
