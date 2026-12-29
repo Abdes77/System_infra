@@ -70,10 +70,10 @@ const HOOK_MS = 60_000;
 const SRC = new URL('../../src/', import.meta.url).pathname;
 /** The tenant openers of `@erp/db`. */
 const DIRECT =
-  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|closeTenantToChanges)\b/;
+  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|closeTenantToChanges|closeTenantUnless)\b/;
 /** Those, and the functions of other packages the staff packages import that open one themselves. */
 const OPENER =
-  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|closeTenantToChanges|loadConfigInput|openQueue)\b/;
+  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|closeTenantToChanges|closeTenantUnless|loadConfigInput|openQueue)\b/;
 
 // ---------- the source guard ----------
 
@@ -146,6 +146,38 @@ const ENTRIES: readonly Entry[] = [
     expression: 'return closeTenantToChanges(tenantId);',
     kind: 'exempt',
     reason: `the mark that ends the tenant's writes, no row read: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/delete.ts',
+    expression: 'const closed = await closeTenantUnless(tenantId, async (tx) => {',
+    kind: 'exempt',
+    reason: `the same mark, unless there are posted documents that are not kept, counts only: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/documents.ts',
+    expression:
+      "const n: unknown = await getTenantDb(tenantId, 'admin').read(countPostedDocuments);",
+    kind: 'exempt',
+    reason: `how many posted documents there are, a number only, which staff confirm: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/documents.ts',
+    expression: "return getTenantDb(tenantId, 'admin').read(async (tx) => {",
+    kind: 'exempt',
+    reason: `the posted documents kept before the purge: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/documents.ts',
+    expression: "const db = getTenantDb(tenantId, 'admin');",
+    kind: 'exempt',
+    reason: `the companies and the names of the fields, kept with them: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/delete.ts',
+    expression:
+      "const posted: unknown = await getTenantDb(tenantId, 'admin').read(anyPostedDocuments);",
+    kind: 'exempt',
+    reason: `whether there are posted documents, which stop the automatic deletion and its notice (lifecycle tick, no staff request): ${DELETION}`,
   },
   {
     file: 'lifecycle/delete.ts',

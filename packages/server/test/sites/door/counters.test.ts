@@ -4,7 +4,7 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { newId } from '@erp/db/id';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_REMEMBERED, rememberedCounters } from '../../../src/sites/door/counters.ts';
 import {
   type DoorDeps,
@@ -226,10 +226,18 @@ describe('an IPv6 line and a whole site (TWS18-F10)', () => {
     const result = await openDoor(sending(site, { ticket, ip, proof }), site, rule, s.deps);
     return { asked: true, suspect: result.ok ? result.suspect : result.code };
   };
-  const standNow = () => {
+  // altcha reads the end of a sum from `Date`, so `Date` stands at the stand's noon. With the hour of
+  // the run the cases that go hours ahead crossed midnight UTC late in the evening, where a network
+  // has a second part (the last case but one says so).
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: NOON });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  const standNow = (at = NOON) => {
     const s = newStand();
-    // altcha reads the end of a sum from `Date`.
-    s.clock.at = Date.now();
+    s.clock.at = at;
     return s;
   };
 
@@ -373,6 +381,23 @@ describe('an IPv6 line and a whole site (TWS18-F10)', () => {
     expect(await block(66)).toEqual({ suspect: 66 });
     expect(ofSite() - 102).toBe(101 + 66);
     expect(await solved(s, site, rule, '198.51.100.7')).toMatchObject({ suspect: false });
+  }, 30_000);
+
+  it('has a second part in the window that midnight UTC lies in: the key of the day changes', async () => {
+    const [s, site] = [standNow(NOON + 11.75 * 3_600_000), newSite()];
+    const rule = form({ proofAfter: 0, perSite: { window: 3600, max: 200 } });
+    const ofSite = () => s.counts.writes.filter((key) => key.includes(':passed-site:')).length;
+    const block = (n: number) =>
+      sendMany(n, (i) =>
+        send(s, site, rule, 'plain', from(9, Math.floor(i / 40), Math.floor(i / 10) % 4)),
+      );
+    // 23:45: half is free to all, then the /48 has its third.
+    await block(101 + 80);
+    expect(ofSite()).toBe(101 + 66);
+    // 00:15 in the same window of the site: a part again, which ends at the site's own number.
+    s.clock.at += 1_800_000;
+    expect(await block(66)).toEqual({ suspect: 66 });
+    expect(ofSite()).toBe(200 + 1);
   }, 30_000);
 
   it('has its part also where a count given in place of the table does not say when the window ends', async () => {

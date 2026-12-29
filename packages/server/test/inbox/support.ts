@@ -9,6 +9,7 @@ import {
   commitChange,
   getTenantDb,
   type Json,
+  type JsonObject,
   platformApi,
   type TenantDb,
   type TenantWriteTx,
@@ -342,7 +343,7 @@ export async function metaChannel(
 ): Promise<MetaChannel> {
   const connector = kind === 'whatsapp' ? whatsappCloud : metaMessaging;
   const token = input.token ?? META_FIXTURE_TOKEN;
-  const settings =
+  const settings: JsonObject =
     kind === 'whatsapp'
       ? {
           phoneNumberId: input.externalId,
@@ -351,7 +352,8 @@ export async function metaChannel(
       : kind === 'messenger'
         ? { pageId: input.externalId }
         : { pageId: input.pageId ?? uniqueGraphId(), instagramAccountId: input.externalId };
-  const secrets = kind === 'whatsapp' ? { accessToken: token } : { pageAccessToken: token };
+  const secrets: Record<string, string> =
+    kind === 'whatsapp' ? { accessToken: token } : { pageAccessToken: token };
   await grantFeatures(t.tenantId, [connector.feature]);
   const connectionId = newId();
   await createConnection(

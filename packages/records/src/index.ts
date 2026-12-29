@@ -77,6 +77,24 @@ export {
   writeComputed,
 } from './store/computed.ts';
 export { countLiveByType, fieldsWithValues, type LiveCount } from './store/counts.ts';
+export {
+  LOCK_RESTARTS_MAX,
+  type LockedRow,
+  type LockedRows,
+  lockParents,
+  lockWithParents,
+} from './store/document-locks.ts';
+export {
+  allNumbersPrinted,
+  anyPostedDocuments,
+  countPostedDocuments,
+  type DaySpan,
+  type DocumentScope,
+  type DocumentStatus,
+  documentStatus,
+  hasPostedDocument,
+  PRINTED_SLICE_MAX,
+} from './store/document-state.ts';
 export { filterIssue } from './store/filter-check.ts';
 export {
   COUNT_CAP,
@@ -135,7 +153,9 @@ export {
   NUMBER_FILL_JOB,
   NUMBER_PAGE_MAX,
   nextPatternNumber,
+  numberedAtPosting,
   type PatternRow,
+  periodDays,
   withoutNumberedRequired,
 } from './store/numbering.ts';
 export { checkOrgUnitValues, fillDefaultOrgUnit } from './store/org-units.ts';
@@ -151,6 +171,12 @@ export {
   syncSearchIndex,
   tsQueryText,
 } from './store/search.ts';
+export {
+  databaseRefusal,
+  dropSystem,
+  refuseSystemRows,
+  withoutSystemFields,
+} from './store/system-fields.ts';
 export {
   createTotalsMemory,
   TOTALS_MEMORY_MAX,
@@ -176,3 +202,4 @@ export {
   uniqueHash,
   wantsKeys,
 } from './store/unique.ts';
+export { recordTables, untouchedSince, WRITTEN_BY_MAX, writtenBy } from './store/written.ts';

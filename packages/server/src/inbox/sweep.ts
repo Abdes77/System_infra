@@ -67,10 +67,12 @@
 import type { TenantDb } from '@erp/db';
 import { type JobContext, type JobResult, jobEvent } from '@erp/jobs';
 import type { SchemaView } from '@erp/records';
+import { registerRecordReaction } from '../assistant/reactions.ts';
 import { repairEvents, repairLostTurns } from './ai/reply/commit.ts';
 import { leftOver } from './ai/reply/job.ts';
 import { leftConversations } from './ai/reply/meeting.ts';
 import { tellUnsentMeetings } from './ai/reply/unsent.ts';
+import { readBinding, typeIdsOf } from './binding.ts';
 import { readLeadBinding } from './leads/binding.ts';
 import type { AssessState } from './leads/job.ts';
 import { autoMergeableSql, INBOX_LEADS_ASSESS_JOB, INBOX_LEADS_MERGE_JOB } from './leads/match.ts';
@@ -103,6 +105,14 @@ export const SWEEP_MEETINGS = 25;
 export const INBOX_SWEPT = 'inbox.swept';
 /** When a run that left rows waiting runs again. */
 const AGAIN_AFTER_SECONDS = 1;
+
+// The assistant asks before it saves a conversation, a message or a lead: the inbox works from
+// these records (this sweep, the ingest, the replies), and its own procedures change them with a
+// question. The binding counts as stored, also while it is stale: it may be bound again.
+registerRecordReaction('inbox', async (ctx, typeId) => {
+  const { stored } = await readBinding(ctx.db, ctx.schema);
+  return stored !== null && Object.values(typeIdsOf(stored)).includes(typeId);
+});
 
 export interface SweepOptions {
   /** The record types of the tenant; default its published configuration (`inboxRecords`). */

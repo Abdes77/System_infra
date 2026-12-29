@@ -18,11 +18,12 @@ const inputOf = (procedure: unknown): z.ZodType =>
 const jobFailuresInput = inputOf(adminContract.jobs.failures);
 
 describe('staff contract', () => {
-  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, recordTypeMoves, totalsRollups, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, lifecycle, rollouts, changeSets, experiments, finder and advertisingManagers', () => {
+  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, recordTypeMoves, totalsRollups, reporting, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, assistantSwitch, lifecycle, rollouts, changeSets, experiments, finder and advertisingManagers', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
         'advertisingManagers',
         'alerts',
+        'assistantSwitch',
         'audit',
         'billingPolicies',
         'changeSets',
@@ -42,6 +43,7 @@ describe('staff contract', () => {
         'recordStorage',
         'recordTypeMoves',
         'totalsRollups',
+        'reporting',
         'rollouts',
         'signin',
         'staff',
@@ -261,6 +263,19 @@ describe('the recordStorage group', () => {
     expect(Object.keys(((json?.input ?? {}) as { properties?: object }).properties ?? {})).toEqual([
       'tenantId',
     ]);
+  });
+});
+
+describe('the reporting group', () => {
+  it('has status, with jobs.read (owner and support) and no input', () => {
+    expect(Object.keys(adminContract.reporting)).toEqual(['status']);
+    const json = contractToJson(adminContract).procedures.find(
+      (p) => p.path === 'reporting.status',
+    );
+    expect(json?.meta).toEqual({ feature: 'admin.core', permission: 'jobs.read' });
+    expect(json?.input ?? null).toBeNull();
+    expect(STAFF_ROLES.owner).toContain('jobs.read');
+    expect(STAFF_ROLES.support).toContain('jobs.read');
   });
 });
 

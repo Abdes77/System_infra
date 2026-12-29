@@ -95,9 +95,9 @@ export async function crmWorkspace(
   extra: ConfigObject[] = [],
 ): Promise<Workspace> {
   // Another test file may be seeding the same template at this moment: seedTemplate waits for it.
-  const seeded = await withConn('admin', 'platform', (conn) =>
+  const seeded = (await withConn('admin', 'platform', (conn) =>
     seedTemplate(conn, seedActor, join(templatesDir, 'crm')),
-  );
+  )) as { version: number };
   const pin: Pin = { templateId: crm.id, version: seeded.version };
   const emails = Object.fromEntries(
     [...ROLE_NAMES, 'mover'].map((r) => [r, `${unique(r)}@example.test`]),

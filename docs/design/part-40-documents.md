@@ -173,6 +173,13 @@ text of a page that cannot be drawn, and all text not hidden for certain on a pa
 telling it takes more than 0.3 of the page's time (`detail`: `page too dense to check for hidden
 text`).
 
+*And it is not sent* (ruling of 25 December 2026, TIMPU2S08C). A marked line never reaches the model:
+hidden text is where the author of a file speaks to it. The line is left out whole, in every role,
+and the person who reviews is told how much was left out and on which page. The cost: honest text
+under such a mark is not read by the model either; how often that happens in real files is not
+measured. The lines stay in the document as read, so a screen can show them as plain text. It does
+not bind the picture of a page (TIMPU3), which shows what a person sees.
+
 *Limits.* HTML is not drawn: text under another element, pushed out of a small box or over a picture
 of its own colour is given, and so is what only a linked style sheet hides. Text that is hidden but
 for some widths of a screen counts as TIMPU1S12 decided. A font of a PDF can draw other letters than
@@ -654,6 +661,15 @@ readPieces(input: { state; pages; lines; tables; bytes?; route; tenantId; signal
 toBundle(state, rows, found: FoundTable[]): SourceBundle      // kind 'document'
 estimateReading(document, setting): Estimate
 ```
+
+`visible.ts` alone decides which lines the model may see (D8). Its caller gives the document as read,
+all its lines, in every call of `planPieces`, `estimateReading` and `readPieces`. In a request, a piece
+and the state a line has its own number less the marked lines before it, so a request is byte for byte
+that of the file without them; rows, `unused` and `unread` have the document's own numbers. `readPieces`
+also takes the document's `notices` and gives `hidden`: for each asked page the lines and characters
+left out, the count and `detail` of `hidden_unsure`, and `bodiesDiffer`. When the asked pages hold
+marked lines and no other text or table, it ends `hidden_only` and nothing is sent. `Estimate` has
+`hiddenLines`. A run needs both `intake.documents` and `intake.ai`.
 
 Answers of the model (all fields required):
 
