@@ -25,7 +25,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-29T12:16:06.047Z",
+   "beat": "2026-12-29T12:16:09.915Z",
    "slots": 25,
    "read": 995
   },
@@ -433,8 +433,8 @@
   "TIMPU2": {
    "chain": "a",
    "at": "2026-12-29T12:10:58.467Z",
-   "branch": "claude/final-build-timpu2-f-a",
-   "from": "f"
+   "session": "session_016VpDmnjvwTjfAbA5uaTbeD",
+   "branch": "claude/final-build-timpu2-f-a"
   },
   "TUP5": {
    "chain": "a",
