@@ -2885,7 +2885,7 @@ the default.
 
 **Read the counts.** `limits.report { days }` and `usage.daily` show `over.rate.portal`,
 `over.rate.tenant` and `over.portal.users`. `limits.status` (the tenant's own procedure) lists
-`portal.users` with the count and `portal.links` with no count until T20D. It does not show the portal
+`portal.users` with the count and `portal.links` with the count of live links. It does not show the portal
 process's request buckets.
 
 **Spare or enforce one tenant.** `overrides.setLimit` with key `limits.enforce`: `1` enforces, `0` keeps
@@ -4817,3 +4817,50 @@ replies, AI steps of workflows, the mapping of a file, ad texts and so on) asks 
 
 **`assistant.autosave`** stays off outside the test tenant until a live report of TAS1 has KAS4, KAS11
 and KAS16 at their targets.
+
+## Public links (track T20D)
+
+A member shares one record by an address that anybody who has it can open, read-only, until a date
+(`docs/ARCHITECTURE.md`, "Public links (track T20D)"). There is no screen yet: the steps below use API
+procedures.
+
+**Switch on for one tenant.** `overrides.setFeature` for `portal` first, then `portal.links` (staff, permission
+`plans.write`). The portal itself must be switched on by the tenant (`portalSettings.set`, `enabled: true`).
+
+**Limits.** `overrides.setLimit { tenantId, key, value }`; it takes effect within 30 s, `value: null` goes back.
+
+| Key | Default | What it bounds |
+| --- | --- | --- |
+| `portal.links` | 1,000 | links neither expired nor revoked; refuses only while limits are enforced |
+| `portal.linkMaxDays` | 90 | longest life of a new link; 0 allows no new link; older links keep their end |
+| `rate.links` | 600 | link requests a minute from one client address |
+| `rate.linksTenant` | 6,000 | link requests a minute for all links of the tenant |
+| `rate.perLink` | 120 | requests a minute of one link |
+
+The three `rate.*` limits and `portal.linkMaxDays` act also while limits only observe, and 0 refuses
+everything. They count per process.
+
+**A link must end now.** `portalLinks.revoke { id }`, by its creator or by a member with `manageMembers`
+(the id is in `portalLinks.list`). It answers in every payment stage and with `portal` or `portal.links` off.
+It cannot be undone. To stop all links of a tenant at once, switch the portal or `portal.links` off: that ends
+none, and all open again when it is on. While the feature is off, `list` answers `NOT_FOUND`, so note the ids
+first if single links must be revoked.
+
+**A customer says the link "has ended".** Ask the sharing member for `portalLinks.list` with
+`includeEnded: true` and read `state` and `suspendedBy`.
+
+| `state` / `suspendedBy` | Cause | What brings it back |
+| --- | --- | --- |
+| `expired` | its date passed | nothing; make a new link |
+| `revoked` | revoked, or its creator was removed from the workspace | nothing; make a new link |
+| `suspended` / `portal_off` | the portal is off or has no address | switch the portal on, set `PORTAL_DOMAIN` |
+| `suspended` / `not_portal_role` | the role was deleted or is no portal role | publish the role again |
+| `suspended` / `role_cannot_read` | the role no longer reads this record | restore the role's read rule |
+| `suspended` / `exceeds_own_rights` | the creator's rights no longer cover the role | give the creator the rights back, or let another member make a new link |
+| `suspended` / `unknown_page` | the page is gone, hidden from the role, or nothing of it is left for a link | publish the page again for the role |
+| `suspended` / `page_has_no_record_param` | the page lost its `id` parameter | add the parameter again |
+| `suspended` / `record_gone` | the record was deleted or the role's rule no longer admits it | restore the record or the rule |
+| `active` | the address is incomplete or of another host, or a feature was switched off in the last 30 s | send the address again (it cannot be shown twice: make a new link), check the features |
+
+A shut workspace answers `TENANT_LOCKED`, a moving one `TENANT_MOVING` and a limit `RATE_LIMITED`; none of
+these means the link ended.

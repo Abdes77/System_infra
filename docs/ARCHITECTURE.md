@@ -3159,6 +3159,8 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `portalSettings` (feature `portal`, grant `manageMembers`) | `get`, `set` (T20AS11, design part 20 4.4: the tenant's customer portal on or off, its title and session limits; `set` is one `commitChange` with a `version` check (0 = no row), shorter limits cut existing sessions and `enabled: false` deletes every portal session and code of the tenant) |
 | `portalUsers` (feature `portal`, grant `manageMembers`) | `list`, `invite`, `update`, `disable`, `enable`, `remove`, `resendInvitation`, `resetSignIn`, `sessionsEnd` (T20AS12, design part 20 2.6, 4.4: the people outside the workspace invited to its customer portal; each write is one `commitChange` whose audit detail and payload `{ portalUserId }` never hold an address; a disabled, removed or re-addressed user loses every session and code in the same transaction; the linked record is read through the caller's own store; the invitation is sent in the request, at most 5 to a user in 24 hours) |
 | `portalDomains` (feature `portal.domains`, grant `customize`) | `list`, `request`, `verify`, `remove` (T20ES03a, design part 20 2.23, 3.3, 4.4: the portal on names of the tenant's own, inputs, outputs and errors as `domains.*`; one implementation with the workspace's, the surface `PORTAL_DOMAINS` of `custom-domains.ts`, on `platform_api.portal_domain_*` and the hosting project `portal` (`HOSTING_PORTAL_PROJECT_ID`); `request` and `verify` answer `NOT_FOUND` while that project is unavailable; removal drops the name from this process's resolve cache and ends the portal sessions made on it in one `commitChange` (`portal.domain.removed`), and activation ends any left on it) |
+| `portalLinks` (feature `portal.links`, any member; `portal` too, else `NOT_FOUND`) | `options`, `create`, `list` (track T20D, design part 20 2.19 to 2.21, 4.4: a member shares one record they may export through a portal role they cover; `create` answers the address once and is `FORBIDDEN` in a support session and in a preview; `list` gives a holder of `manageMembers` everybody's links and anybody else their own; "Public links (track T20D)") |
+| `portalLinks` (feature `core`, any member, lock-exempt) | `revoke` (ends a link for good, its creator's or, with `manageMembers`, anybody's; it answers in every payment stage and with `portal` or `portal.links` off) |
 | `limits` (grant `manageMembers`) | `status` |
 | `shell` (feature `core`, no grant) | `module` (`packages/server/src/procedures/shell.ts`: a module that `me.shell` shows locked: what it does, the public plans with it and their prices, whether the caller may buy, else whom to ask; anything else is `NOT_FOUND`) |
 | `payments.account` (feature `payments.tenant`, grant `customize`) | `get`, `connect`, `disconnect` (track TWS9: the tenant's own Stripe account; `get` answers `{ configured, testMode, state, updatedAt }`, also to a support session, and never an account id; `connect` with `{ country }` answers `{ state, url }`, the address of Stripe's page, and needs a sign-in of the last 15 minutes: `CONFLICT` `payments_connected`, `VALIDATION` path `account`; `disconnect` answers as `get`; both are `FORBIDDEN` for a support session) |
@@ -8727,7 +8729,7 @@ renewal). Sign-out deletes the row.
 **Portal contract.** `portalContract` (`packages/api-contract/src/portal/`) has `portal.me` and
 `portal.profileSet`; every procedure starts from `portalProcedure({ feature, access, effect })`.
 `portalRpcStage` (`portal/rpc.ts`) runs in this order: unknown path 404, access (`session` reads
-`erp_portal` of this host, else 401; `session-or-link` behaves as `session` until T20D), tenant state
+`erp_portal` of this host, else 401; `session-or-link` takes a public link too, "Public links (track T20D)"), tenant state
 and feature (404), the billing stage (`restricted` refuses `change`), then the oRPC router
 (`portalRouter` in `portal/procedures.ts`). Only the portal contract is served on a portal host.
 `pnpm contract:export` writes `contract-<date>-<build>-portal.json` beside the tenant and admin
@@ -8752,7 +8754,7 @@ Neither logs an address or a code (`withoutSecrets`). Locally both land in the f
 (`FAKE_INBOX_DIR`, default `.tmp/inbox`).
 
 **What T20B to T20E add.** T20B: see "Portal roles and data (track T20B)" below;
-T20C: see "Portal fair use (track T20C)" below; T20D: public links (`session-or-link`);
+T20C: see "Portal fair use (track T20C)" below; T20D: public links, see "Public links (track T20D)";
 T20E: custom portal domains and `HOSTING_PORTAL_PROJECT_ID`. The portal screens come from the owner's mockups.
 
 ## Custom portal domains (track T20E)
@@ -8882,7 +8884,7 @@ blocks it draws, `PORTAL_BLOCK_FEATURES` (now `core`); the configuration is reso
 `views.core` when the tenant has it (`portalConfigFeatures`). So a page of any other feature is no page of the
 portal.
 
-**Procedures** (`portal/data.ts`; feature `portal`; `session-or-link` behaves as `session` until T20D):
+**Procedures** (`portal/data.ts`; feature `portal`; `session-or-link` also takes a public link, "Public links (track T20D)"):
 
 | Procedure | Access, effect | Feature | Notes |
 | --- | --- | --- | --- |
@@ -8958,7 +8960,7 @@ variable. `packages/server/src/portal/rate.ts` holds the portal's side of it.
   usage (`api_calls`) as on the member API. The gate itself charges only when the database cap or the
   tenant's database (a move or restore) refuses its settings read.
 - **The visitor's bucket.** `portalRateSubject` names it `u:<portal user id>` or `l:<link id>` (kind
-  `portal`; links come with T20D), so a user and a link never share one, nor do two tenants.
+  `portal`; `l:` is the bucket of one public link, `rate.perLink`), so a user and a link never share one, nor do two tenants.
   `portal/rpc.ts` charges it (`rate.portal`) right after the session read and before the access of the
   request is loaded; only a portal procedure call with a valid session charges a subject, each procedure
   of track T20B (configuration, records, files) included.
@@ -8976,13 +8978,149 @@ variable. `packages/server/src/portal/rate.ts` holds the portal's side of it.
   assignments), then takes the tenant's advisory lock of portal users, counts the rows and judges them
   with `ceilingRefusal` (`limits/quota.ts`): at the ceiling `enforce` answers `402 QUOTA_EXCEEDED`
   `{ key: 'portal.users', used, limit }` and nothing is written or sent; `observe` counts
-  `over.portal.users` and lets the invitation through. `portal.links` is only a key here; T20D's
-  `portalLinks.create` is to call the same function. `limits.status` lists both; `portal.links` has
-  `used: null` until T20D.
+  `over.portal.users` and lets the invitation through. `portalLinks.create` judges `portal.links` by the same
+  function. `limits.status` lists both; `used` of `portal.links` counts the links neither expired nor revoked.
 - **Tests.** `packages/server/test/portal/rate.test.ts` (KP6) and `quota.test.ts` (not in
   the acceptance run yet; part of `pnpm verify`), the `T20C attack` cases of `test/isolation/portal.test.ts` and
   `test/portal/signin.test.ts`; KL3's portal part is `portal.me` in `tools/kpi/limits.mjs`
   (`pnpm kpi:limits --only KL3`), with and without the limiter.
+
+## Public links (track T20D)
+
+A member shares one record and gets an address that opens it read-only, without a sign-in, until a date.
+The rules are `docs/contracts/permissions.md` §5.8, the design `docs/design/part-20.md` 2.18 to 2.22, the
+attacks and residual risks `docs/THREAT_MODEL.md`, "Public links (track T20D)". Feature `portal.links`
+(off; it needs `portal` too). Migration `tenant/2001_portal_links.sql` (additive). There is no screen yet
+(track TUI23).
+
+**The table** `tenant.portal_links`: `tenant_id`, `id`, `token_hash` (SHA-256 of the token), `record_type_id`,
+`record_id`, `role_id`, `page_id`, `param_name`, `note` (at most 200 characters), `expires_at`, `revoked_at`,
+`created_by`, `created_at`. Primary key `(tenant_id, id)`, unique `(tenant_id, token_hash)`, indexes by record
+and by creator, protected by `tenant_fn.protect`, no foreign key (a link outlives its record, role, page and
+creator and is judged on each request). It is `keep` in the restore manifest, so a restore brings no revoked
+link back. An export of the workspace holds its rows without `token_hash`.
+
+The token is 43 characters of base64url. `portalLinks.create` answers it once, in the address
+`https://<portal host>/l#<token>`; the browser sends no fragment to a server. A request carries it in the
+header `x-portal-link`. Only its hash is stored, and it stands in no log, audit row, event, error or cache key.
+
+**Members' procedures** (`procedures/portal-links.ts`; the rows are in section 10).
+
+- `options` `{ typeId, recordId }`: the portal roles and pages `create` accepts for this record, what else of
+  other types each shows (`shownTypeIds`) or leaves out (`leftOutTypeIds`), why the other roles cannot be taken
+  (`unusable`), `minHours` (1), `maxDays` and `portalOn`.
+- `create`: needs the right to read and to `export` the record and a role the member covers. It judges the link
+  by `loadLinkAccess`, and again under the lock of role assignments (published version, roles held then); the
+  ceiling `portal.links` is counted under a second lock. One `commitChange` (`portal.link.create`, event
+  `portal.link.created`); audit detail and payload hold ids, never the token or its hash.
+- `list`: newest first, 50 a page (at most 100). A row has `label`, `roleName`, `pageTitle`, `note`,
+  `expiresAt`, `revokedAt`, `createdBy` and `state`.
+- `revoke`: sets `revoked_at` (`portal.link.revoke`, event `portal.link.revoked`); a second call answers the row.
+
+The four states: `revoked` and `expired` are for good; `active` opens; `suspended` does not open now and opens
+again when its ground is back, with `suspendedBy` the first cause of `portal_off`, `not_portal_role`,
+`role_cannot_read`, `exceeds_own_rights`, `unknown_page`, `page_has_no_record_param`, `record_gone`.
+
+For the assistant `options`, `create` and `revoke` are `never` (`assistant/rules/portalLinks.ts`): a link works
+by itself. `list` is `read` with the grounds `overflow`, because what it answers depends on `manageMembers`,
+which nobody asks again when a kept answer is shown.
+
+**A link request** is a request under `/api/rpc/` of a portal host that carries `x-portal-link`, whatever its
+value. The header alone decides: the portal cookie is neither read nor set, and nothing falls back to it. It
+reaches `session-or-link` procedures only (`portal.me`, `portal.linkOpen`, `portal.config`, `portal.records.list`,
+`.get`, `.totals`, `.labels`, `.computed`, `portal.files.info`, `.download`); a `session` procedure answers `401`.
+The order is: the portal host and the state gate; the two buckets of all link requests (below), before anything
+is read; `portal.links` and the procedure's feature; `readPortalLink` (one statement: the row by the hash of the
+token, not revoked and not expired by the database's clock, the portal switched on, and the creator's roles of
+now); the link's own bucket; the tenant's state and billing stage; `withLinkAccess`; the handler.
+
+**The six conditions**, all judged on every request: (1) the portal is switched on (read with the row), the
+features `portal` and `portal.links` are on and the tenant is served (from the gate, up to 30 s old in each
+process); (2) the row exists in this tenant by the hash, is not revoked and has not expired; (3) the role is a
+live portal role and the narrowed policy allows `read` of the linked type, which is published; (4) the creator,
+by the roles held now, covers the role and holds `export` on the linked type; (5) the page is live, kept for that
+role, something of it is left for a link, and it has the `id` parameter `param_name`; (6) the record is read
+through the link's own policy. Every failure of the link is the same `404 NOT_FOUND`. A shut tenant (`402
+TENANT_LOCKED`), a moving one (`503 TENANT_MOVING`) and an empty bucket (`429 RATE_LIMITED`) say so in their
+own code.
+
+**The policy** (`config/src/server/portal-link.ts`, `loadLinkAccess`; `create`, `options`, `list` and every
+request ask it, so a link that can be made opens). In this order: `buildAccessPolicy` of the one role;
+`restrictRecord(policy, typeId, recordId)` (`@erp/permissions`); the rules the store refuses before narrowing
+stay refused (`ruleAllows`, given by the server, because `@erp/config` makes no record store);
+`closeUnreachable`; fields that name members are hidden; `portalPolicy` (stored totals); `readOnlyPolicy`; the
+store applies `effectivePolicy` last. Every step only narrows.
+
+- `restrictRecord` adds `id eq <record>` to every rule of the linked type and to each `via` branch. Another type
+  stays readable only where every way its `read` allows is *tied* to the linked record (a condition that compares
+  a field with the record's id, or a `via` to a type readable so); any other type shows nothing.
+- A branch keeps its `action`. A rule with an action nobody knows is refused. A branch that asks for `update`
+  leads nowhere for a link, which updates nothing.
+- The creator is judged with `applied` (their policy as the store applies it), so a condition on a field hidden
+  from them is not covered.
+- No answer names a member: `ownerId`, `createdBy`, `updatedBy` are null (`linkStore` of `server/src/portal/link.ts`),
+  fields of type `user` or `orgUnit` and formulas that name one are hidden, a query that names one is refused.
+- A link writes nothing: its actor is read-only, and the pre-commit check refuses its change.
+
+**The configuration** (`config/src/link-config.ts`) is the portal resolution cut down to the link's page and the
+record types it reads, by a list of what may stand in it. Of the blocks: `board`, `button`, `chart`, `detail`,
+`figure`, `form` (only showing its record), `list`, `tabs`, `text`; of the actions `setVariable`. An id of
+something the configuration does not hold is taken out. **A new part of a configuration, a new block setting or
+a new portal block needs a line there**, or a link is not told it; three tests fail by its name
+(`config/test/server/portal-link.test.ts`, `api-contract/test/link-config.test.ts`,
+`blocks/test/link-config.test.ts`). `autoNumber` and `convertMoney` are left out.
+
+**What ends a link.** For good: its end (1 hour to `portal.linkMaxDays` days after it was made), `revoke`, and
+the removal of its creator from the workspace (`revokeLinksOf`, `auth/left-roles.ts`; a change of roles only
+suspends). Everything else suspends: the portal or a feature off, the role, page or record gone, the creator's
+rights reduced. A restore by staff is a residual risk (T20D-F5, `docs/THREAT_MODEL.md`).
+
+**Caches.** Kept, by the loaded version object and never by a link: what the version says of its fields, the
+judgement of a creator (by role, linked type and set of roles, at most 500), and the configuration of a role and
+page. The gate keeps features, limits and tenant state 30 s. Never kept: the row, the portal's switch, the
+creator's roles, the record, whether a rule is within the store's bounds.
+
+**Headers, limits, usage.** Answers carry `cache-control: private, no-store` and `x-robots-tag: noindex,
+nofollow`, and no `access-control-*` header. A link request is charged to `rate.links` (600 a minute for a
+tenant and client address, an IPv6 address by its /64) and `rate.linksTenant` (6,000 a minute for all links of
+a tenant) in place of `rate.tenant`, then to `rate.perLink` (120 a minute); all three act in every mode, 0
+refuses all, and they count per process. The `RateLimit-*` headers of the link's own bucket are sent only with
+its `429`. Ceilings: `portal.links` (1,000 links neither expired nor revoked; refuses when limits are enforced,
+else counts `over.portal.links`) and `portal.linkMaxDays` (90; 0 allows no new link). Usage counts
+`portal_link_opens` for each answer of `portal.linkOpen`, besides the request's `api_calls`.
+
+**Cost, also at 5,000 tenants.** A link request reads its row by the unique index on tenant and hash: with
+1,000,000 rows (5,000 tenants of 200 links) one index scan, 5 pages, 0.03 ms, 590 MB with the indexes.
+`portal.me` of a link runs 6 statements, an unknown token 1, a malformed one none. On the build machine, database
+beside it, the middle of 200 warm requests: `portal.me` 12.1 ms, `records.get` 9.6, `records.list` 11.8,
+`records.computed` 20.6, `portal.config` 6.2, an unknown token 2.5; a page of 100 links in the members' list 442
+to 601 ms. No request works across tenants and there is no job. Memory is bounded: 100,000 rate buckets a
+process, 500 judgements a loaded version. A page of the app does nothing for links.
+
+### For the screens (track TUI23)
+
+Design 4.7, `apps/portal`, route `/l`: read the token from the fragment, keep it in `sessionStorage`, remove it
+from the address, send it as `x-portal-link` with every call, and no cookie is needed. No navigation.
+
+- `portal.linkOpen` gives `link`: `pageId`, `paramName`, `recordId`, `typeId`, `expiresAt`. Open that page with
+  `paramName` set to the record id. `portal.me` gives the record's label, the tenant's name and `locked`.
+- `portal.config` holds that one page and the types it reads; `navigation`, `roles`, `heldRoleIds` are empty, every
+  grant false, no `homePageId`, `views` or `dataSources`. A form is drawn read-only; a row click does nothing.
+- Data by `portal.records.*` (`list` has `nextCursor`, never `notice`) and `portal.files.info` / `.download`
+  (the address works for 60 s).
+- On `NOT_FOUND` show "This link has ended"; `429` and `TENANT_LOCKED` are not that.
+
+Design 4.8, `apps/client`, route `/settings/portal/links`:
+
+- The list: `portalLinks.list` (`includeEnded` for ended ones; pass `nextCursor` back until null). `label`,
+  `roleName`, `pageTitle` may be null; `createdBy` is a user id (`people.list`). A `suspended` link "does not open
+  now", it has not ended. `revoke` for every link that is not `revoked`; it cannot be undone.
+- "New link": choose type and record from what the member reads, then `portalLinks.options` for the role, the page,
+  its `paramNames`, `shownTypeIds` (say what else anybody with the address sees), the expiry bounds
+  (`minHours`, `maxDays`; send `expiresAt` in UTC) and `portalOn`. The note is optional, 200 characters.
+- `portalLinks.create` answers `url` once: offer to copy it then. Issues stand at `portal`, `recordId`, `roleId`,
+  `pageId`, `paramName`, `expiresAt`, `note`; `QUOTA_EXCEEDED` has `key: 'portal.links'`.
+- Say before a member is removed that the links they made end with them.
 
 ## CRM depth: quotes and interactions (track T10D)
 

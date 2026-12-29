@@ -112,12 +112,7 @@ function designRows(): DesignRow[] {
  * must be a row of a design table (whose feature, grant and effect the case below checks). The
  * track's documentation step adds them to section 10 and empties this list.
  */
-const AWAITING_SECTION_10: readonly string[] = [
-  'portalLinks.options',
-  'portalLinks.create',
-  'portalLinks.list',
-  'portalLinks.revoke',
-];
+const AWAITING_SECTION_10: readonly string[] = [];
 
 const metas = new Map<string, ProcedureMeta>();
 const errorMaps = new Map<string, Record<string, { status?: number } | undefined>>();
