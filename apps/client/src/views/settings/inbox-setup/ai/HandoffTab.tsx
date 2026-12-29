@@ -9,7 +9,7 @@ import type { Refusal } from '../parts/error-text';
 import { useErrorText } from '../parts/error-text';
 import { Field } from '../parts/field';
 import { SELECT } from '../parts/looks';
-import { formatAmount, parseAmount } from './BusinessTab';
+import { formatAmount, typedAmount, useAmountWords } from './BusinessTab';
 import { ChoiceField, KeptNote, Rest, SwitchField, type TabProps, TextField } from './fields';
 import type { AiForm, Value } from './form';
 import { NumberField, numberProblems, wholeNumber } from './MoreTab';
@@ -109,6 +109,7 @@ function Triggers({ of }: { of: TabProps }) {
 
 function HighValue({ of }: { of: TabProps }) {
   const { t, i18n } = useTranslation('channels');
+  const amountWords = useAmountWords();
   const value = (of.form.values['handoff.highValue'] ?? null) as Amount | null;
   // The amount as typed, by the value it made; the currency chosen while there is no amount.
   const typed = useRef(new WeakMap<Amount, string>()).current;
@@ -127,7 +128,7 @@ function HighValue({ of }: { of: TabProps }) {
       of.edit('handoff.highValue', null);
       return;
     }
-    const next = { amountMinor: parseAmount(nextText, i18n.language, code), currency: code };
+    const next = { amountMinor: typedAmount(nextText, i18n.language, code), currency: code };
     typed.set(next, nextText);
     of.edit('handoff.highValue', next as Value);
   };
@@ -144,6 +145,7 @@ function HighValue({ of }: { of: TabProps }) {
           <Field
             label={t('handoff.highValue.amount')}
             refusal={of.refusalAt(`${path}.amountMinor`)}
+            words={amountWords(text)}
           >
             {(control) => (
               <Input

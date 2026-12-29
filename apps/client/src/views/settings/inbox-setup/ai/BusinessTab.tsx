@@ -1,5 +1,5 @@
 // What the AI knows about the company (`business`), its trade (`playbook`) and its prices.
-import { DEFAULT_CURRENCY, majorToMinor, minorToMajor } from '@erp/blocks';
+import { DEFAULT_CURRENCY, hasTwoReadings, majorToMinor, minorToMajor } from '@erp/blocks';
 import { useTranslation } from '@erp/i18n';
 import { CURRENCY_CODES } from '@erp/money';
 import { Input } from '@erp/ui';
@@ -32,19 +32,29 @@ const PLAIN = 'en';
 
 export type Price = { label: string; amountMinor: number | null; currency: string };
 
+/** The signs `language` writes between the thousands and before the decimals. */
+function signsOf(language: string): { group: string; decimal: string } {
+  const parts = new Intl.NumberFormat(language).formatToParts(1234567.5);
+  const sign = (type: string) => parts.find((part) => part.type === type)?.value;
+  return { group: sign('group') ?? ',', decimal: sign('decimal') ?? '.' };
+}
+
+/** The text with the digits 0 to 9 for the language's own, without spaces and marks around it. */
+function withPlainDigits(text: string, language: string): string {
+  let plain = text.trim().replaceAll(/[\u061c\u200e\u200f]/g, '');
+  const digit = new Intl.NumberFormat(language, { useGrouping: false });
+  for (let i = 0; i < 10; i++) plain = plain.replaceAll(digit.format(i), String(i));
+  return plain;
+}
+
 /**
  * An amount as written in `language` ("1,250.50", "1.250,50") in the currency's minor units; null
  * for anything else, a sign or more decimals than the currency has among it. No floating-point
  * arithmetic: the digits go to `majorToMinor` as text.
  */
 export function parseAmount(text: string, language: string, currency: string): number | null {
-  const format = new Intl.NumberFormat(language);
-  const parts = format.formatToParts(1234567.5);
-  const group = parts.find((part) => part.type === 'group')?.value ?? ',';
-  const decimal = parts.find((part) => part.type === 'decimal')?.value ?? '.';
-  let plain = text.trim().replaceAll(/[\u061c\u200e\u200f]/g, '');
-  const digit = new Intl.NumberFormat(language, { useGrouping: false });
-  for (let i = 0; i < 10; i++) plain = plain.replaceAll(digit.format(i), String(i));
+  const { group, decimal } = signsOf(language);
+  let plain = withPlainDigits(text, language);
   // A group mark that is a space is typed as any space.
   if (/\s/.test(group)) plain = plain.replaceAll(/(?<=\d)\s(?=\d)/g, group);
   // Nor is it which apostrophe stands between the thousands.
@@ -58,11 +68,40 @@ export function parseAmount(text: string, language: string, currency: string): n
   return minor === null || Number.isNaN(minor) ? null : minor;
 }
 
-/** Minor units as `language` writes the amount. */
+/**
+ * True for an amount that can be read in two ways a thousand times apart, as the money field of a
+ * record decides it (`hasTwoReadings`): "2,500" in English is 2500, or 2.5 as it is typed elsewhere.
+ * No thousand begins with a zero, but `parseAmount` reads "0,500" as 500, so that text is one too.
+ */
+function inTwoWays(text: string, language: string): boolean {
+  return hasTwoReadings(withPlainDigits(text, language).replace(/^0/, '1'), language);
+}
+
+/**
+ * What an input for an amount stores: null for a text with two readings. `parseAmount` itself takes
+ * such a text: the whole numbers of the other tabs are read with it, and they have no decimals.
+ */
+export const typedAmount = (text: string, language: string, currency: string): number | null =>
+  inTwoWays(text, language) ? null : parseAmount(text, language, currency);
+
+/** Why an amount's text is refused, where the refusal's own words do not say it. */
+export function useAmountWords(): (text: string) => string | undefined {
+  const { t, i18n } = useTranslation('channels');
+  return (text) =>
+    inTwoWays(text, i18n.language)
+      ? t('records:field.twoReadings', { sign: signsOf(i18n.language).decimal })
+      : undefined;
+}
+
+/**
+ * Minor units as `language` writes the amount, without a sign between the thousands: the text is
+ * read again when the currency changes, and "2,500" yen would then have two readings.
+ */
 export function formatAmount(minor: number, language: string, currency: string): string {
   const major = minorToMajor(minor, currency, PLAIN);
   const digits = major.split('.')[1]?.length ?? 0;
   return new Intl.NumberFormat(language, {
+    useGrouping: false,
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   }).format(Number(major));
@@ -297,6 +336,7 @@ function Trade({ of }: { of: TabProps }) {
 
 function Prices({ of }: { of: TabProps }) {
   const { t, i18n } = useTranslation('channels');
+  const amountWords = useAmountWords();
   const title = useId();
   const full = useId();
   const focusSoon = useFocusSoon();
@@ -373,6 +413,7 @@ function Prices({ of }: { of: TabProps }) {
                   label={t('business.prices.amount')}
                   required
                   refusal={of.refusalAt(`settings.prices.${i}.amountMinor`)}
+                  words={amountWords(textOf(price))}
                 >
                   {(control) => (
                     <Input
@@ -386,7 +427,7 @@ function Prices({ of }: { of: TabProps }) {
                       value={textOf(price)}
                       onChange={(event) => {
                         const text = event.target.value;
-                        const amountMinor = parseAmount(text, i18n.language, price.currency);
+                        const amountMinor = typedAmount(text, i18n.language, price.currency);
                         change(i, { ...price, amountMinor }, text);
                       }}
                     />
@@ -408,7 +449,7 @@ function Prices({ of }: { of: TabProps }) {
                         const currency = event.target.value;
                         // The amount means what its text says, in the new currency's units.
                         const text = textOf(price);
-                        const amountMinor = parseAmount(text, i18n.language, currency);
+                        const amountMinor = typedAmount(text, i18n.language, currency);
                         change(i, { ...price, currency, amountMinor }, text);
                       }}
                     >

@@ -13,6 +13,7 @@ import {
   formatAmount,
   parseAmount,
   TRADES,
+  typedAmount,
 } from '../../src/views/settings/inbox-setup/ai/BusinessTab';
 import {
   callsOf,
@@ -465,8 +466,8 @@ describe('the prices', () => {
   });
 
   it.each([
-    ['en', '1,250.50', '1,250.50'],
-    ['de', '1.250,50', '1.250,50'],
+    ['en', '1,250.50', '1250.50'],
+    ['de', '1.250,50', '1250,50'],
   ])('reads money as %s writes it', async (language, typed, shown) => {
     await i18n.changeLanguage(language);
     await visit();
@@ -482,14 +483,14 @@ describe('the prices', () => {
   it('keeps what was typed until it is saved, through a change of tab, and discards it', async () => {
     stored.settings = settingsOf({ prices: [price('Visit', 125000)] });
     await visit();
-    expect(amount(0).value).toBe('1,250.00');
+    expect(amount(0).value).toBe('1250.00');
     await type(amount(0), '99.5');
     await type(label(0), 'Call-out');
     await toTab('onOff');
     await toTab('business');
     expect(amount(0).value).toBe('99.5');
     await press(discard());
-    expect([amount(0).value, label(0).value]).toEqual(['1,250.00', 'Visit']);
+    expect([amount(0).value, label(0).value]).toEqual(['1250.00', 'Visit']);
   });
 
   it('sends nothing while an amount is none or too high or a name is empty', async () => {
@@ -522,7 +523,7 @@ describe('the prices', () => {
     await visit();
     await press(addPrice());
     await type(label(0), 'Visit');
-    await type(amount(0), '1,500');
+    await type(amount(0), '1500');
     await choose(currency(0), 'JPY');
     await submit();
     expect(sent().prices).toEqual([price('Visit', 1500, 'JPY')]);
@@ -533,6 +534,56 @@ describe('the prices', () => {
     await press(addPrice());
     expect(currency(1).value).toBe('KWD');
   });
+
+  it.each([
+    ['en', 'KWD', '2,500', '.', '2,500.000', 2_500_000],
+    ['en', 'USD', '2,500', '.', '2500', 250_000],
+    ['de', 'KWD', '2.500', ',', '2.500,000', 2_500_000],
+    ['de', 'USD', '2.500', ',', '2500', 250_000],
+    ['en', 'KWD', '0,500', '.', '0.500', 500],
+    ['de', 'KWD', '0.500', ',', '0,500', 500],
+  ])(
+    'in %s and %s does not store "%s", which has two readings, and says so',
+    async (language, code, twice, sign, once, minor) => {
+      await i18n.changeLanguage(language);
+      await visit();
+      await press(addPrice());
+      await type(label(0), 'Visit');
+      await choose(currency(0), code);
+      await type(amount(0), twice);
+      await submit();
+      expect(sets()).toEqual([]);
+      expect(why(amount(0))).toContain(en.records.field.twoReadings.replace('{{sign}}', sign));
+      expect([amount(0).value, document.activeElement]).toEqual([twice, amount(0)]);
+      // A name or another currency gives it no single reading.
+      await type(label(0), 'Call-out');
+      await choose(currency(0), 'EUR');
+      await choose(currency(0), code);
+      await submit();
+      expect(sets()).toEqual([]);
+      await type(amount(0), once);
+      expect(why(amount(0))).toBeNull();
+      await submit();
+      expect(sent().prices).toEqual([price('Call-out', minor, code)]);
+    },
+  );
+
+  it.each([
+    ['en', '2500.000'],
+    ['de', '2500,000'],
+  ])(
+    'in %s reads a stored amount without decimals again in another currency',
+    async (language, shown) => {
+      stored.settings = settingsOf({ prices: [price('Visit', 2500, 'JPY')] });
+      await i18n.changeLanguage(language);
+      await visit();
+      expect(amount(0).value).toBe('2500');
+      await choose(currency(0), 'KWD');
+      await submit();
+      expect(sent().prices).toEqual([price('Visit', 2_500_000, 'KWD')]);
+      expect(amount(0).value).toBe(shown);
+    },
+  );
 
   it('keeps the text when the new currency cannot hold it, and says so', async () => {
     stored.settings = settingsOf({ prices: [price('Visit', 150)] });
@@ -620,12 +671,36 @@ describe('an amount as text', () => {
     expect(parseAmount(typed, language, code)).toBeNull();
   });
 
-  it('reads back what it writes', () => {
+  it('reads back what it writes, and an input stores it', () => {
     for (const language of ['en', 'de', 'fr', 'es', 'ar-EG', 'en-IN', 'ar-XB']) {
-      for (const minor of [0, 5, 125050, 999_999_999_999]) {
-        expect(parseAmount(formatAmount(minor, language, 'EUR'), language, 'EUR')).toBe(minor);
+      for (const code of ['EUR', 'JPY', 'KWD', 'CLF']) {
+        for (const minor of [0, 5, 500, 2500, 125050, 999_999_999_999]) {
+          const written = formatAmount(minor, language, code);
+          expect(parseAmount(written, language, code)).toBe(minor);
+          expect(typedAmount(written, language, code), `${language} ${written}`).toBe(minor);
+        }
       }
     }
+  });
+
+  it.each([
+    ['en', ' 2,500 ', 'KWD'],
+    ['en', '2,500', 'CLF'],
+    ['ar-XB', '2,500', 'KWD'],
+    ['mr', '२,५००', 'KWD'],
+    ['fr', '2.500', 'KWD'],
+  ])('in %s no input stores "%s" (%s)', (language, typed, code) => {
+    expect(typedAmount(typed, language, code)).toBeNull();
+  });
+
+  it.each([
+    ['en', '2.500', 'KWD', 2500],
+    ['en', '12,500,000', 'KWD', 12_500_000_000],
+    ['de', '2,500', 'KWD', 2500],
+    ['de-CH', '2’500', 'KWD', 2_500_000],
+    ['ar-EG', '٢٬٥٠٠', 'KWD', 2_500_000],
+  ])('in %s an input stores "%s" (%s), which has one reading', (language, typed, code, minor) => {
+    expect(typedAmount(typed, language, code)).toBe(minor);
   });
 });
 

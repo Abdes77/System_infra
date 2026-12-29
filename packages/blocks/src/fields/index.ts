@@ -4,6 +4,7 @@ export { FieldValue, type FieldValueProps } from './FieldValue.tsx';
 export {
   decimalSign,
   formatDate,
+  hasTwoReadings,
   majorToMinor,
   minorToMajor,
   moneyWithTwoReadings,

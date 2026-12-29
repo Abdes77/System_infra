@@ -552,7 +552,7 @@ describe('Hand-over', () => {
     await submit();
     expect(sent().handoff.highValue).toEqual({ amountMinor: 125_050, currency: 'EUR' });
     await choose(highCurrency(), 'USD');
-    expect(highAmount().value).toBe('1,250.50');
+    expect(highAmount().value).toBe('1250.50');
     await type(highAmount(), ' ');
     await submit();
     expect(sent().handoff.highValue).toBeNull();
@@ -566,6 +566,39 @@ describe('Hand-over', () => {
     await choose(highCurrency(), 'USD');
     await submit();
     expect(sent().handoff.highValue).toEqual({ amountMinor: 50_000, currency: 'USD' });
+  });
+
+  it.each([
+    ['en', 'KWD', '2,500', '.', '2.500', 2500],
+    ['en', 'USD', '2,500', '.', '2,500.00', 250_000],
+    ['de', 'KWD', '2.500', ',', '2,500', 2500],
+    ['de', 'USD', '2.500', ',', '2.500,00', 250_000],
+  ])(
+    'in %s and %s does not store "%s", which has two readings, and says so',
+    async (language, code, twice, sign, once, minor) => {
+      await i18n.changeLanguage(language);
+      await visit();
+      await choose(highCurrency(), code);
+      await type(highAmount(), twice);
+      await submit();
+      expect(sets()).toHaveLength(0);
+      expect(why(highAmount())).toContain(en.records.field.twoReadings.replace('{{sign}}', sign));
+      expect(highAmount().value).toBe(twice);
+      await type(highAmount(), once);
+      expect(why(highAmount())).toBeNull();
+      await submit();
+      expect(sent().handoff.highValue).toEqual({ amountMinor: minor, currency: code });
+    },
+  );
+
+  it.each(['en', 'de'])('in %s reads a stored amount of yen again as dinars', async (language) => {
+    stored.settings.handoff.highValue = { amountMinor: 2500, currency: 'JPY' };
+    await i18n.changeLanguage(language);
+    await visit();
+    expect(highAmount().value).toBe('2500');
+    await choose(highCurrency(), 'KWD');
+    await submit();
+    expect(sent().handoff.highValue).toEqual({ amountMinor: 2_500_000, currency: 'KWD' });
   });
 
   it('shows a stored currency that is not in the list', async () => {

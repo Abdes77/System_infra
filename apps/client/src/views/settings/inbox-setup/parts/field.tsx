@@ -17,12 +17,15 @@ export function Field({
   help,
   required = false,
   refusal,
+  words,
   children,
 }: {
   label: string;
   help?: ReactNode;
   required?: boolean;
   refusal?: Refusal | undefined;
+  /** What to say of a refusal in place of the text of its code: the input knows more. */
+  words?: string | undefined;
   children: (control: FieldControl) => ReactNode;
 }) {
   const errorText = useErrorText();
@@ -52,7 +55,7 @@ export function Field({
       ) : null}
       {refusal !== undefined ? (
         <p id={errorId} role="alert" className="m-0 text-[13px] text-destructive">
-          {errorText(refusal.code, refusal.path)}
+          {words ?? errorText(refusal.code, refusal.path)}
         </p>
       ) : null}
     </div>
