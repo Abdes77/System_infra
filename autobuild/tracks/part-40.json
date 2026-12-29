@@ -96,7 +96,6 @@
    "priority": 2
   },
   {
-<<<<<<< ours
    "id": "TIMPSB",
    "part": 40,
    "name": "Intake core 3, part B: the import page (preview, confirm, progress, report)",
@@ -105,7 +104,9 @@
    ],
    "steps_estimate": 3,
    "branch": "claude/final-build-timpsb",
-=======
+   "priority": 2
+  },
+  {
    "id": "TIMPSC",
    "part": 40,
    "name": "Intake core 3, part C: start, files, mapping, undo",
@@ -117,7 +118,6 @@
    ],
    "steps_estimate": 10,
    "branch": "claude/final-build-timpsc",
->>>>>>> theirs
    "priority": 2
   },
   {
