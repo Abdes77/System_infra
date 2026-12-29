@@ -4233,6 +4233,9 @@
       "us_no_sales_tax": "The state of the buyer has no sales tax.",
       "us_not_registered": "The company is not registered for sales tax in the state of the buyer."
     },
+    "payment": {
+      "maybeEarlier": "The first try to record this payment got no answer. It may have been recorded then, so it is recorded once, not twice. Look at the list of payments. To record a second payment like it, enter it again."
+    },
     "status": {
       "draft": "Draft",
       "posted": "Posted",

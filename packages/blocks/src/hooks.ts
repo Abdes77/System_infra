@@ -656,6 +656,16 @@ export interface InvoicingPayment {
   createdAt: string;
   createdBy: string | null;
 }
+/** The answer to `recordPayment`. */
+export type InvoicingRecordedPayment = InvoicingPayment & {
+  /**
+   * There when an earlier ask with the same input ended without an answer: this may be the payment
+   * that one made, so ONE payment stands and not two (`voidedAt` is set when it was voided since).
+   * A screen says so (`invoicing:payment.maybeEarlier`) and never only "recorded"; who means a second
+   * payment asks once more.
+   */
+  maybeEarlier?: true;
+};
 /** A tax code of a company's country pack as it stands on one day; names are language maps. */
 export interface InvoicingTaxCode {
   id: string;
@@ -705,7 +715,8 @@ interface InvoicingRead {
  * Invoices (docs/design/part-15.md 4.6). A null id reads nothing. The changes reject with a
  * `BlockDataError`, a refusal with its `issues`. `post`, `credit` and `recordPayment` are done once
  * however often they are sent: one that failed without an answer may be called again with the same
- * input, and answers what the first one made.
+ * input, and answers what the first one made. Only while the page stays open: after a reload, or with
+ * another input, it is a new one, so a screen shows the payments read again before it offers a repeat.
  */
 export interface InvoicingRuntime {
   /**
@@ -750,7 +761,7 @@ export interface InvoicingRuntime {
     method: InvoicingPaymentMethod;
     reference?: string;
     note?: string;
-  }): Promise<InvoicingPayment>;
+  }): Promise<InvoicingRecordedPayment>;
   voidPayment(input: { id: string; reason: string }): Promise<InvoicingPayment>;
 }
 

@@ -3,7 +3,7 @@
 // tenant API. The reads are TanStack queries keyed by tenant (`keys.ts`) and never part of the device
 // copy; the changes never wait in the offline queue. Errors reach blocks as `BlockDataError`.
 import type { TenantContract } from '@erp/api-contract';
-import type { InvoicingRuntime } from '@erp/blocks';
+import type { InvoicingRecordedPayment, InvoicingRuntime } from '@erp/blocks';
 import { newId } from '@erp/db/id';
 import type { RecordRow } from '@erp/records/model';
 import type { ContractRouterClient } from '@orpc/contract';
@@ -67,6 +67,13 @@ function useRead<T>(
   };
 }
 
+/** Whether the change may have been carried out all the same: no answer, or a failure on the way. */
+function mayBeDone(error: unknown): boolean {
+  const { code, status } = (error ?? {}) as { code?: unknown; status?: unknown };
+  if (typeof status === 'number') return status >= 500 || status === 408;
+  return typeof code !== 'string';
+}
+
 export function createInvoicingRuntime(options: InvoicingRuntimeOptions): InvoicingRuntime {
   const { invoicing, taxCodes, client, cache, tenantId, retry } = options;
   // Given up once somebody else is signed in: a block goes on with the answer (`own.ts`).
@@ -101,23 +108,42 @@ export function createInvoicingRuntime(options: InvoicingRuntimeOptions): Invoic
     }
   }
 
-  // The command id of each thing asked for that has not succeeded yet. Whoever asks for the same
-  // thing again, because no answer came or by pressing twice, sends the same command, so money is
-  // moved once. After a success the same input is a new intent.
-  const pending = new Map<string, string>();
+  // Each thing asked for that has not succeeded yet. Whoever asks for the same thing again because no
+  // answer came sends the same command, so money is moved once. After a success the same input is a
+  // new intent. `unsure`: an ask ended without saying whether the command was carried out.
+  const pending = new Map<string, { commandId: string; unsure: boolean }>();
+  // Pressing twice is one ask with one answer. As two, the first could succeed and the second lose its
+  // answer, and whoever then tried again would send a new command.
+  const running = new Map<string, Promise<unknown>>();
   function command<I extends object, T>(
     name: string,
     call: (input: I & { commandId: string }) => Promise<T>,
+    /** The answer to who asked, by whether an earlier ask was `unsure`. */
+    answered: (answer: T, unsure: boolean) => T = (answer) => answer,
   ): (input: I) => Promise<T> {
-    return (input) =>
-      change(async () => {
-        const intent = hashKey([name, input]);
-        const commandId = pending.get(intent) ?? newId();
-        pending.set(intent, commandId);
-        const answer = await withRetry(retry, () => call({ ...input, commandId }));
+    return (input) => {
+      const intent = hashKey([name, input]);
+      const same = running.get(intent) as Promise<T> | undefined;
+      if (same) return same;
+      const asked = change(async () => {
+        const command = pending.get(intent) ?? { commandId: newId(), unsure: false };
+        pending.set(intent, command);
+        // Of an earlier ask only: a repeat within this one is the same press of the person.
+        const { commandId, unsure } = command;
+        const answer = await withRetry(retry, async () => {
+          try {
+            return await call({ ...input, commandId });
+          } catch (error) {
+            if (mayBeDone(error)) command.unsure = true;
+            throw error;
+          }
+        });
         pending.delete(intent);
-        return answer;
-      });
+        return answered(answer, unsure);
+      }).finally(() => running.delete(intent));
+      running.set(intent, asked);
+      return asked;
+    };
   }
 
   return {
@@ -163,7 +189,11 @@ export function createInvoicingRuntime(options: InvoicingRuntimeOptions): Invoic
     },
     post: command('post', (input) => invoicing.documents.post(input) as Promise<RecordRow>),
     credit: command('credit', (input) => invoicing.documents.credit(input)),
-    recordPayment: command('payment', (input) => invoicing.payments.record(input)),
+    recordPayment: command(
+      'payment',
+      (input): Promise<InvoicingRecordedPayment> => invoicing.payments.record(input),
+      (payment, unsure) => (unsure ? { ...payment, maybeEarlier: true } : payment),
+    ),
     // Sent once: a repeat could not tell its own void from somebody else's (`already_voided`).
     voidPayment: (input) => change(() => invoicing.payments.void(input)),
   };

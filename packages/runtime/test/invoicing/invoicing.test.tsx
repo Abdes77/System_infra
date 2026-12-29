@@ -357,6 +357,44 @@ describe('the calls', () => {
     expect(ids().size).toBe(2);
   });
 
+  it.each([
+    ['no answer', new TypeError('Failed to fetch')],
+    ['a failure on the way', Object.assign(new Error('Bad gateway'), { status: 502, code: 'X' })],
+  ])('say after %s that the payment may be the earlier one, once', async (_name, lost) => {
+    const { api, calls } = withInvoicing();
+    mounted = await mountRuntime(api, <Probe />);
+    const ids = () => sent(calls.record).map((input) => (input as { commandId: string }).commandId);
+    calls.record.mockRejectedValue(lost);
+    expect((await settle(() => invoicing().recordPayment(PAY))).error).toBeDefined();
+    calls.record.mockResolvedValue(PAYMENT);
+    const again = await settle(() => invoicing().recordPayment(PAY));
+    expect(again.value).toEqual({ ...PAYMENT, maybeEarlier: true });
+    expect(new Set(ids()).size).toBe(1);
+    // Told so, the person asks once more: that is a second payment, and nothing is unsure.
+    expect((await settle(() => invoicing().recordPayment(PAY))).value).toEqual(PAYMENT);
+    expect(new Set(ids()).size).toBe(2);
+  });
+
+  it('say nothing of an earlier payment after a refusal, nor after their own repeat', async () => {
+    const { api, calls } = withInvoicing();
+    mounted = await mountRuntime(api, <Probe />);
+    calls.record.mockRejectedValueOnce(new FakeApiError('VALIDATION', { issues: [] }));
+    expect((await settle(() => invoicing().recordPayment(PAY))).error).toBeDefined();
+    expect((await settle(() => invoicing().recordPayment(PAY))).value).toEqual(PAYMENT);
+    calls.record.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    expect((await settle(() => invoicing().recordPayment(PAY))).value).toEqual(PAYMENT);
+  });
+
+  it('are one ask when pressed twice, so no second answer can be lost', async () => {
+    const { api, calls } = withInvoicing();
+    mounted = await mountRuntime(api, <Probe />);
+    const both = await settle(() =>
+      Promise.all([invoicing().recordPayment(PAY), invoicing().recordPayment(PAY)]),
+    );
+    expect(both.value).toEqual([PAYMENT, PAYMENT]);
+    expect(calls.record).toHaveBeenCalledTimes(1);
+  });
+
   it('never repeat a void on their own: its answer would be that of another void', async () => {
     const { api, calls } = withInvoicing();
     mounted = await mountRuntime(api, <Probe />);
@@ -386,7 +424,12 @@ describe('the calls', () => {
 describe('another user, and a refusal', () => {
   it('a change is given up once somebody else is signed in: not sent, and its answer not given', async () => {
     const { api, calls, fake } = withInvoicing();
-    mounted = await mountRuntime(api, <Probe />);
+    mounted = await mountRuntime(
+      api,
+      <Probe>
+        <Reads />
+      </Probe>,
+    );
     const mine = invoicing();
     const late = deferred<{ id: string }>();
     calls.credit.mockReturnValueOnce(late.promise);
@@ -397,6 +440,7 @@ describe('another user, and a refusal', () => {
     expect(calls.credit).toHaveBeenCalledTimes(1);
     fake.me.mockResolvedValue({ ...meOf({ user: 'u2' }), features: ALL });
     await tick(35_000);
+    const before = counts(calls);
     late.resolve({ id: 'note' });
     void mine.voidPayment({ id: 'p1', reason: 'x' }).then(voided, voided);
     await flush();
@@ -404,6 +448,8 @@ describe('another user, and a refusal', () => {
     expect(credit.mock.calls).toEqual([[givenUp]]);
     expect(voided.mock.calls).toEqual([[givenUp]]);
     expect(calls.void).not.toHaveBeenCalled();
+    // Nor is anything of the new user read again for it.
+    expect(counts(calls)).toEqual(before);
   });
 
   /** Only the figures are on screen. */
