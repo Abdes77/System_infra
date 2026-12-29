@@ -529,6 +529,79 @@ describe('the features of a renewal are the caller’s', () => {
   });
 });
 
+describe('a renewal that brings no token', () => {
+  const failsWith = (code: EgressErrorCode): Egress => {
+    const gate = world.gate();
+    return {
+      check: gate.check,
+      request: async (req, policy) => {
+        if (!String(req.body).includes('grant_type=refresh_token'))
+          return gate.request(req, policy);
+        throw new EgressError(code);
+      },
+    };
+  };
+  const later = refused('paced', MINUTE);
+  const setRow = (id: string, set: string) =>
+    withConn('migrator', 'tenant', async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [tenant.tenantId]);
+      await c.query(`update tenant.integration_oauth set ${set} where connection_id = $1::uuid`, [
+        id,
+      ]);
+      await c.query('commit');
+    });
+
+  it('a vendor that is away: paced, and from the third time on it is not asked', async () => {
+    const held = await signIn(tenant, 'meta', 4 * MINUTE);
+    world.onToken = () => reply(503);
+    for (let i = 0; i < 5; i += 1) {
+      expect(await sendThrough(callFor(), sourceOf(held))).toEqual(later);
+    }
+    expect(reached()).toEqual([0, 3]);
+  });
+
+  it.each([
+    ['a refused client of ours', 401, 'invalid_client'],
+    ['a word nobody listed', 400, 'some_new_word'],
+    ['a vendor that says later', 400, 'temporarily_unavailable'],
+  ])('%s: paced, before the call and after a 401', async (_name, status, error) => {
+    world.onToken = () => reply(status, { error });
+    world.onApi = () => reply(401);
+    for (const [endsIn, api] of [
+      [4 * MINUTE, 0],
+      [HOUR, 1],
+    ] as const) {
+      const held = await signIn(tenant, 'meta', endsIn);
+      world.api.length = 0;
+      expect(await sendThrough(callFor(), sourceOf(held))).toEqual(later);
+      expect(world.api).toHaveLength(api);
+    }
+  });
+
+  it.each(['too_many_redirects', 'response_too_large', 'timeout', 'connect_failed'] as const)(
+    'the gate ends it with %s: paced, not thrown',
+    async (code) => {
+      const held = await signIn(tenant, 'meta', 4 * MINUTE);
+      setEgressForTests(failsWith(code));
+      expect(await sendThrough(callFor(), sourceOf(held))).toEqual(later);
+      expect(reached()).toEqual([0, 0]);
+    },
+  );
+
+  it('a connection marked after a day of refusals: sign_in_again, and a yes brings it back', async () => {
+    const held = await signIn(tenant, 'meta', 4 * MINUTE);
+    const marked = `refresh_failed_at = now() - interval '1 day', refresh_failed_code = 'oauth_refresh_refused'`;
+    await setRow(held.connectionId, `${marked}, refresh_retry_at = now() + interval '1 hour'`);
+    expect(await sendThrough(callFor(), sourceOf(held))).toEqual(refused('sign_in_again'));
+    expect(reached()).toEqual([0, 0]);
+    await setRow(held.connectionId, 'refresh_retry_at = now()');
+    world.onToken = renews(markPlain('access'));
+    expect(statusOf(await sendThrough(callFor(), sourceOf(held)))).toBe(200);
+    expect(reached()).toEqual([1, 1]);
+  });
+});
+
 describe('what exists once', () => {
   it('both paths have the same functions', () => {
     expect(oldPacing.setPaceScopeForTests).toBe(pacing.setPaceScopeForTests);

@@ -472,6 +472,7 @@ describe('the connectors in a workspace', () => {
 
   interface Row {
     refresh_ends_at: Date | null;
+    refreshed_at: Date | null;
     expires_at: Date | null;
     refresh_failed_at: Date | null;
     refresh_failed_code: string | null;
@@ -787,6 +788,90 @@ describe('the connectors in a workspace', () => {
       refresh_retry_at: null,
     });
   });
+
+  /** Lets the renewal of `id` reach the vendor, does `meanwhile`, and hands it the answer only then. */
+  async function renewWhile(key: Key, id: string, meanwhile: () => Promise<void>) {
+    const gate = gateOf(vendors[key]);
+    let went = () => {};
+    const isOut = new Promise<void>((resolve) => {
+      went = resolve;
+    });
+    let go = () => {};
+    const isDone = new Promise<void>((resolve) => {
+      go = resolve;
+    });
+    setEgressForTests({
+      check: gate.check,
+      async request(req, policy) {
+        const res = await gate.request(req, policy);
+        if (!String(req.body).includes('grant_type=refresh_token')) return res;
+        went();
+        await isDone;
+        return res;
+      },
+    });
+    const renewal = renew(id);
+    await isOut;
+    try {
+      await meanwhile();
+    } finally {
+      go();
+    }
+    return renewal;
+  }
+
+  describe.each(['linkedin_social', 'google_social'] as const)(
+    '%s: while a renewal is at the vendor',
+    (key) => {
+      it('a new sign-in wins: its end and its token stay, the late answer is dropped', async () => {
+        const vendor = use(key);
+        const id = await connectionOf(key);
+        extra = { refresh_token_expires_in: 3 * DAY };
+        expect(await signIn(key, id)).toBe(OK);
+        extra = { refresh_token_expires_in: 9 * DAY };
+        const result = await renewWhile(key, id, async () => {
+          extra = { refresh_token_expires_in: 5 * DAY };
+          expect(await signIn(key, id)).toBe(OK);
+        });
+        expect(result).toEqual({ ok: false, code: 'oauth_refresh_busy', transient: true });
+        const row = await rowOf(id);
+        expectLeft(row.refresh_ends_at, 5 * DAY);
+        expect(row).toMatchObject({ refreshed_at: null, refresh_failed_at: null });
+        // The token of the sign-in, the last one given, is the one renewed next.
+        const last = [...vendor.live.refresh].at(-1);
+        vendor.requests.length = 0;
+        expect(await renew(id)).toEqual({ ok: true, refreshed: true });
+        expect(new URLSearchParams(vendor.requests[0]?.body).get('refresh_token')).toBe(last);
+      });
+
+      it.each([
+        ['new tokens', null],
+        ['a dead token', { status: 400, error: 'invalid_grant' }],
+        ['a fault of ours', { status: 401, error: 'invalid_client' }],
+        ['a vendor that is away', { status: 503, error: 'server_error' }],
+      ])('a row that got another connector takes nothing of %s', async (_name, error) => {
+        const vendor = use(key);
+        const id = await connectionOf(key);
+        extra = { refresh_token_expires_in: 3 * DAY };
+        expect(await signIn(key, id)).toBe(OK);
+        const stable = async () => {
+          const { expires_at: _, ...row } = await rowOf(id);
+          return row;
+        };
+        const before = await stable();
+        extra = { refresh_token_expires_in: 9 * DAY, scope: '' };
+        vendor.mode.error = error;
+        const result = await renewWhile(key, id, async () => {
+          await asMigrator(
+            'update tenant.integration_connections set connector = $2 where id = $1::uuid',
+            [id, 'google_calendar'],
+          );
+        });
+        expect(result).toEqual({ ok: false, code: 'secrets_unavailable', transient: false });
+        expect(await stable()).toEqual(before);
+      });
+    },
+  );
 
   it.each(['google_ads', 'linkedin_ads'] as const)(
     '%s, whose dialect does not read it: no end is ever stored, and its scopes stay as they came',
