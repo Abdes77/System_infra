@@ -1,0 +1,151 @@
+{
+  "name": "planted fault no_rate_margin: the rate of a later month is higher than those known at the raise",
+  "wrong": "The rates reach the guard without the 10 % on them (Q41.129, 2). In December a euro is 1.08 dollars and in January, which nobody knows yet, 1.18, 9.3 % more: what fits the total at the first rate passes it at the second. Without the fault all seven properties hold.",
+  "plant": "no_rate_margin",
+  "history": {
+    "seed": 0,
+    "greed": "max",
+    "startAt": "2026-12-20T06:00:00.000Z",
+    "endAt": "2027-01-29T06:00:00.000Z",
+    "hasWatchdog": false,
+    "widerDays": 1,
+    "readEveryMinutes": 480,
+    "approveMinutes": 5,
+    "total": {
+      "currency": "USD",
+      "limitMinor": 32300
+    },
+    "funds": {
+      "currency": "EUR",
+      "receivedMinor": 53056
+    },
+    "rates": {
+      "EUR": {
+        "2026-12": "1.08000000",
+        "2027-01": "1.18000000",
+        "2027-02": "1.08000000",
+        "2027-03": "1.08000000",
+        "2027-04": "1.08000000",
+        "2027-05": "1.08000000"
+      }
+    },
+    "usdRates": {
+      "EUR": "0.92592593",
+      "JPY": "149.25373134",
+      "KWD": "0.30769231",
+      "GBP": "0.78740157"
+    },
+    "accounts": [
+      {
+        "id": "a1",
+        "platform": "amazon",
+        "origin": "managed",
+        "currency": "EUR",
+        "timeZone": "UTC",
+        "mode": "automatic",
+        "limitMinor": 59815,
+        "joinsAt": "2026-12-20T06:00:00.000Z",
+        "firstReadMinutes": 0,
+        "dailyMinute": 1290,
+        "aheadDays": 35,
+        "whenRefused": "lower",
+        "people": []
+      }
+    ],
+    "fates": [
+      {
+        "way": 59,
+        "lateWay": 60,
+        "isGone": false,
+        "answer": 0,
+        "kind": "lost",
+        "readAfter": 0
+      },
+      {
+        "way": 0,
+        "lateWay": 60,
+        "isGone": false,
+        "answer": 6,
+        "kind": "answer",
+        "readAfter": 0
+      },
+      {
+        "way": 59,
+        "lateWay": 60,
+        "isGone": false,
+        "answer": 0,
+        "kind": "answer",
+        "readAfter": 0
+      },
+      {
+        "way": 59,
+        "lateWay": 18,
+        "isGone": false,
+        "answer": 0,
+        "kind": "answer",
+        "readAfter": 0
+      },
+      {
+        "way": 60,
+        "lateWay": 0,
+        "isGone": false,
+        "answer": 0,
+        "kind": "lost",
+        "readAfter": 0
+      }
+    ],
+    "events": [
+      {
+        "at": "2026-12-20T06:05:00.000Z",
+        "kind": "plan",
+        "planId": "p1",
+        "goal": "sales",
+        "lines": [
+          {
+            "key": "c1",
+            "accountId": "a1",
+            "budget": {
+              "of": "largest",
+              "perMille": 500
+            },
+            "startDay": "2026-12-31",
+            "startAt": "2026-12-31T21:30:00.000Z",
+            "endDay": null,
+            "maxClickMinor": null
+          }
+        ]
+      },
+      {
+        "at": "2026-12-20T06:57:36.000Z",
+        "kind": "limit",
+        "accountId": "a1",
+        "limitMinor": 17944
+      },
+      {
+        "at": "2026-12-20T21:30:00.000Z",
+        "kind": "limit",
+        "accountId": "a1",
+        "limitMinor": null
+      },
+      {
+        "at": "2026-12-20T22:30:00.000Z",
+        "kind": "limit",
+        "accountId": "a1",
+        "limitMinor": 59815
+      },
+      {
+        "at": "2026-12-31T21:30:00.000Z",
+        "kind": "end_day",
+        "accountId": "a1",
+        "campaign": 0,
+        "days": 0
+      },
+      {
+        "at": "2026-12-31T21:30:00.000Z",
+        "kind": "no_figures",
+        "accountId": "a1",
+        "hours": 1
+      }
+    ]
+  }
+}

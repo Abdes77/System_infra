@@ -1,0 +1,69 @@
+{
+  "operation": "createKeywords",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/addkeywords?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "input": {
+    "campaignId": "9000000301",
+    "adGroupId": "9000000401",
+    "keywords": [
+      {
+        "text": "pipe repair",
+        "match": "phrase"
+      },
+      {
+        "text": "burst pipe",
+        "match": "exact"
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "KeywordIds": [null, "9000000702"],
+      "PartialErrors": [
+        {
+          "Index": 0,
+          "Code": 1042,
+          "ErrorCode": "CampaignServiceEditorialValidationError",
+          "Message": "The specified entity did not pass editorial validation.",
+          "Details": null,
+          "FieldPath": null,
+          "ForwardCompatibilityMap": null,
+          "Type": "EditorialError",
+          "Appealable": "true",
+          "DisapprovedText": "pipe",
+          "Location": "Keyword",
+          "PublisherCountry": "US",
+          "ReasonCode": 17
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": [
+      {
+        "text": "pipe repair",
+        "id": null,
+        "error": {
+          "class": "policy",
+          "code": "1042",
+          "message": "The specified entity did not pass editorial validation.: pipe",
+          "retryAfterMs": null,
+          "field": "Keyword",
+          "outcome": "not_applied"
+        }
+      },
+      {
+        "text": "burst pipe",
+        "id": "9000000702",
+        "error": null
+      }
+    ]
+  }
+}

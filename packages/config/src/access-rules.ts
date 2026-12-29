@@ -8,7 +8,7 @@ import { RULE_ACTIONS, usesRoleVars } from '@erp/permissions';
 /**
  * What of a body `access.rules` governs, in a form two bodies are compared by (deep equality,
  * whatever the order of the members):
- * - `role`: `{ rules }`, one `[type id, action, rule]` triple per action rule whose `when` names a
+ * - `role`: `{ rules }`, one `[type id, action, rule]` triple per action rule (a named action as `actions.<key>`) whose `when` names a
  *   role variable or that has a `via` member, the rule as the body has it, the triples sorted;
  * - `field`: `{ type: 'orgUnit' }` for a field of that type, and `orgUnitDefault` as the body has it;
  * - every other kind (and no body): `{}`.
@@ -42,6 +42,14 @@ export function accessRuleUnits(kind: string, body: unknown): AccessRuleUnits {
           for (const action of RULE_ACTIONS) {
             const r = own(rule, action);
             if (governed(r)) out.push([typeId, action, r]);
+          }
+          // Named actions (design part 12, 2.14) are governed as the four, as `actions.<key>`.
+          const named = own(rule, 'actions');
+          if (isObject(named)) {
+            for (const key of Object.keys(named).sort()) {
+              const r = own(named, key);
+              if (governed(r)) out.push([typeId, `actions.${key}`, r]);
+            }
           }
         }
       }

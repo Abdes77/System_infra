@@ -88,3 +88,7 @@ Sorted on 22 December 2026 against the new requirements, from the specs and desi
 
 - `docs/OPEN_QUESTIONS.md`: C15 (who keeps an old price), C16 (export stays paused?), C17 (voice provider), C18 (plain screens before the mock-ups), beside C10, C14, D10 and D12.
 - The screens: every part is built behind plain working screens or none until his mock-ups (`docs/REQUIREMENTS.md` section 23).
+
+## Changed on 23 December 2026: the order of starting
+
+The owner set a priority order (order 75 of the board): missing screens, getting customers, AI, industries, money, the rest. It replaces "no part comes first" wherever this page says it; `autobuild/COORDINATION.md` section 12 has the groups. Running tracks finish first; no place stays idle.

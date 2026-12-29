@@ -13,23 +13,28 @@
 -- fails every insert and update, so a misspelt list cannot leave a column unguarded.
 --
 -- Refusals, each the whole message of the error: DOCUMENT_DELETE, DOCUMENT_PARENT,
--- DOCUMENT_POSTED, DOCUMENT_SYSTEM_COLUMN.
+-- DOCUMENT_POSTED, DOCUMENT_SYSTEM_COLUMN. Where `document_line_guard` (1510, repaired by 1515) has the
+-- same rule, the answer is the same: an update that gives a line another `tenant_id` is refused with
+-- 42501 before any setting is read, because the statement itself can change `app.tenant_id`; and the
+-- rows are compared as text at the exact form of a floating-point number (`extra_float_digits`), so
+-- no setting of the session hides a change. One rule is stricter here: a line never moves to another
+-- document, between two drafts neither.
 --
 -- `erp.document_write` guards against mistakes of platform code, not against SQL run as the
 -- client role: whoever can run SQL as that role can also set it (docs/design/part-15.md, D5).
 --
--- Every other role than the two app roles passes. The owner, erp_migrator, runs purge_tenant,
--- restore_swap (which inserts lines of placed and reversed orders, and lines before their order)
--- and later migrations.
+-- Only the owner, erp_migrator, passes: it runs purge_tenant, restore_swap (which inserts lines of
+-- placed and reversed orders, and lines before their order) and later migrations.
 --
 -- The path and the qualified types follow packages/db/test/security/definer-rules.ts.
 create function tenant_fn.document_line_guard_op() returns trigger
 language plpgsql
 security invoker
 set search_path = pg_catalog, pg_temp
+set extra_float_digits = 1
 as $fn$
 declare
-  v_tenant pg_catalog.uuid := nullif(current_setting('app.tenant_id', true), '')::pg_catalog.uuid;
+  v_tenant pg_catalog.uuid;
   v_write pg_catalog.bool := coalesce(current_setting('erp.document_write', true), '') = 'on';
   v_operational pg_catalog.text[];
   v_guarded pg_catalog.text[];
@@ -43,7 +48,7 @@ declare
   v_status pg_catalog.text;
   v_found pg_catalog.int4 := 0;
 begin
-  if current_user not in ('erp_client', 'erp_admin') then
+  if current_user = 'erp_migrator' then
     if tg_op = 'DELETE' then
       return old;
     end if;
@@ -52,6 +57,10 @@ begin
   if tg_op = 'DELETE' then
     raise exception 'DOCUMENT_DELETE';
   end if;
+  if tg_op = 'UPDATE' and new.tenant_id is distinct from old.tenant_id then
+    raise exception 'a row of % stays with its tenant', tg_table_name using errcode = '42501';
+  end if;
+  v_tenant := nullif(current_setting('app.tenant_id', true), '')::pg_catalog.uuid;
   -- Row security refuses a row of another tenant after this trigger, with its own error.
   if new.tenant_id is distinct from v_tenant then
     return new;
@@ -133,8 +142,8 @@ begin
       raise exception 'DOCUMENT_SYSTEM_COLUMN';
     end if;
   elsif v_status = 'posted' then
-    if v_new - v_operational - array['version', 'updated_at', 'updated_by']
-       is distinct from v_old - v_operational - array['version', 'updated_at', 'updated_by'] then
+    if (v_new - v_operational - array['version', 'updated_at', 'updated_by'])::pg_catalog.text
+       <> (v_old - v_operational - array['version', 'updated_at', 'updated_by'])::pg_catalog.text then
       raise exception 'DOCUMENT_POSTED';
     end if;
     if not v_write and exists (
@@ -142,7 +151,7 @@ begin
     ) then
       raise exception 'DOCUMENT_SYSTEM_COLUMN';
     end if;
-  elsif v_new is distinct from v_old then
+  elsif v_new::pg_catalog.text <> v_old::pg_catalog.text then
     raise exception 'DOCUMENT_POSTED';
   end if;
   return new;

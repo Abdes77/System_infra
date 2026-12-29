@@ -1,0 +1,656 @@
+{
+  "version": 1,
+  "project": "erp-final-tab7",
+  "branch": "claude/final-build-tab7",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmkuiFEeewcmm8aSL8f",
+  "requirements": {
+    "Q43.701": "The exports, names and types of design 7.2, and MoveInput",
+    "Q43.702": "leadOf: the formula of design 5.2 from totals, true sizes at every share, enough, uncutLead",
+    "Q43.703": "verdictOf: broken, worse, winner, no difference, undecided, in that order; leadsDiffer",
+    "Q43.704": "verdictOfRates over compareRates",
+    "Q43.705": "splitIsBroken: chi-square per stage below p = 0.0001, own distribution function",
+    "Q43.706": "forecast: days to find a lead of 20 % and of 50 %",
+    "Q43.707": "checkFacts, missingCodes, limitsComplete",
+    "Q43.708": "chooseVersion: the order of design 5.1, the check never skipped",
+    "Q43.709": "nextMove: design 4 and 5.6"
+  },
+  "kpis": [
+    {
+      "id": "KTB5",
+      "name": "Wrong winners, wrongly worse, better versions found, sound splits, the lead shown",
+      "target": "wrong winner and wrongly worse each <= 3.5 % in every row; >= 95 % of versions half again as good found; sound split broken <= 0.5 %; lead within 2 %; row 'largest tenth pays 40 % less': winner <= 14.0, 6.3, 4.2 % and apply <= 6.9, 0.8, 0.6 % at sigma 1, 1.5, 2, each with 2 points for chance",
+      "how": "node tools/kpi/experiment-rules.mjs --only KTB5 --gate, under 300 s (300 to 600 s is recorded as missed on time only)",
+      "step": "TAB7S06a"
+    },
+    {
+      "id": "KTB6",
+      "name": "The pure rules of design 5.7 (1, 2, 4, 5, 7, 8)",
+      "target": "0 broken in 100,000 histories; each planted fault found (the 15 of the spec and one more)",
+      "how": "node tools/kpi/experiment-rules.mjs --only KTB6 --gate and --plant all --gate, under 60 s",
+      "step": "TAB7S06b"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Contract and frozen cases"
+    },
+    {
+      "id": "M2",
+      "title": "The rules"
+    },
+    {
+      "id": "M3",
+      "title": "Proof, review, acceptance"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TAB7S01",
+      "title": "Package and contract",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "The types are copied from design 7.2 and the package from packages/ads-signals, so sonnet at medium; no review, because typecheck, the import and layout checks and the package's guard tests always run and S02 writes its cases against the types. The gate runs the step's own checks with typecheck, lint and check and no full verify (spec of the track; CHAIN_C difference 8).",
+      "depends_on": [],
+      "covers": [
+        "Q43.701"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm install --frozen-lockfile",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm check:licences",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test packages/experiment-rules",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "TAB7S02a",
+      "title": "Cases first: the runner and the arithmetic",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The runner and the second calculation judge every later step, and the answers of a verdict are worked out from the rules, so opus at high; an agent that did not see the work works a sample out again. The gate runs the step's own checks with typecheck, lint and check and no full verify (spec of the track; CHAIN_C difference 8).",
+      "depends_on": [
+        "TAB7S01"
+      ],
+      "covers": [
+        "Q43.702",
+        "Q43.703",
+        "Q43.704",
+        "Q43.705",
+        "Q43.706"
+      ],
+      "checks": [
+        {
+          "cmd": "node packages/experiment-rules/test/run-cases.mjs --self lead verdict split forecast",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test packages/experiment-rules",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TAB7S02b",
+      "title": "Cases first: limits, guard and next move",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "No command can check the expected answers of the guard, so they are judgment, opus at high, and the review works forty of them out again; split from S02a because these would have come last in one long sitting. The gate runs the step's own checks with typecheck, lint and check and no full verify (spec of the track; CHAIN_C difference 8).",
+      "depends_on": [
+        "TAB7S02a"
+      ],
+      "covers": [
+        "Q43.707",
+        "Q43.708",
+        "Q43.709"
+      ],
+      "checks": [
+        {
+          "cmd": "node packages/experiment-rules/test/run-cases.mjs --self lead verdict split forecast limits guard move",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test packages/experiment-rules",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TAB7S03",
+      "title": "Lead, verdict, rates, split, forecast",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Statistics whose sign and conditions decide which price wins, with numeric traps and a speed the simulation needs, so opus at high as the spec's outline names it (named exception to the table of COORDINATION section 13, PLAN_REVIEW.md); the frozen cases catch wrong answers, the review catches what no case shows. The gate runs the step's own checks with typecheck, lint and check and no full verify (spec of the track; CHAIN_C difference 8).",
+      "depends_on": [
+        "TAB7S02b"
+      ],
+      "covers": [
+        "Q43.702",
+        "Q43.703",
+        "Q43.704",
+        "Q43.705",
+        "Q43.706"
+      ],
+      "checks": [
+        {
+          "cmd": "node packages/experiment-rules/test/run-cases.mjs lead verdict split forecast",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test packages/experiment-rules",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "grep -q 'Wrong cases:' autobuild/reports/TAB7S03.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "test ! -f autobuild/reports/TAB7S03.review.md || test ! -e packages/experiment-rules/test/disputed.json",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/experiment-rules/test/cases",
+        "packages/experiment-rules/test/reference.ts",
+        "packages/experiment-rules/test/cases-run.ts",
+        "packages/experiment-rules/test/run-cases.mjs",
+        "packages/experiment-rules/test/cases.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TAB7S04",
+      "title": "Limits",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A table of comparisons in one file against 54 frozen cases, so sonnet at medium; reviewed with S07, and the cases always run. The gate runs the step's own checks with typecheck, lint and check and no full verify (spec of the track; CHAIN_C difference 8).",
+      "depends_on": [
+        "TAB7S02b"
+      ],
+      "covers": [
+        "Q43.707"
+      ],
+      "checks": [
+        {
+          "cmd": "node packages/experiment-rules/test/run-cases.mjs limits",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test packages/experiment-rules",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "grep -q 'Wrong cases:' autobuild/reports/TAB7S04.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/experiment-rules/test/cases",
+        "packages/experiment-rules/test/reference.ts",
+        "packages/experiment-rules/test/cases-run.ts",
+        "packages/experiment-rules/test/run-cases.mjs",
+        "packages/experiment-rules/test/cases.test.ts"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "TAB7S05",
+      "title": "Guard and next move",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The order of the guard is what keeps an unchecked version from acting, so opus at high as the spec's outline names it (named exception, PLAN_REVIEW.md); 120 frozen cases and the histories of S06b test it, and the review is S07, which reads all of it. The gate runs the step's own checks with typecheck, lint and check and no full verify (spec of the track; CHAIN_C difference 8).",
+      "depends_on": [
+        "TAB7S03",
+        "TAB7S04"
+      ],
+      "covers": [
+        "Q43.708",
+        "Q43.709"
+      ],
+      "checks": [
+        {
+          "cmd": "node packages/experiment-rules/test/run-cases.mjs lead verdict split forecast limits guard move",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test packages/experiment-rules",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "grep -q 'Wrong cases:' autobuild/reports/TAB7S05.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -q '^For TSI3:' autobuild/reports/TAB7S05.md || test -f packages/experiment-rules/test/harm.test.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/experiment-rules/test/cases",
+        "packages/experiment-rules/test/reference.ts",
+        "packages/experiment-rules/test/cases-run.ts",
+        "packages/experiment-rules/test/run-cases.mjs",
+        "packages/experiment-rules/test/cases.test.ts"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "TAB7S06a",
+      "title": "The proof, first part: the simulation (KTB5)",
+      "milestone": "M3",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "A parallel simulation whose rows, chance and speed decide whether the figures mean anything, so opus at high; its red run shows that it can fail, and S07 reviews it. The gate runs the step's own checks with typecheck, lint and check and no full verify (spec of the track; CHAIN_C difference 8).",
+      "depends_on": [
+        "TAB7S05"
+      ],
+      "covers": [
+        "Q43.702",
+        "Q43.703",
+        "Q43.704",
+        "Q43.705",
+        "Q43.706"
+      ],
+      "checks": [
+        {
+          "cmd": "node packages/experiment-rules/test/run-cases.mjs lead verdict split forecast limits guard move",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test packages/experiment-rules tools/kpi/test/experiment-rules.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "KTB_STEP=TAB7S06a node tools/kpi/experiment-rules.mjs --only KTB5 --gate",
+          "timeout_s": 700
+        },
+        {
+          "cmd": "out=$(node tools/kpi/experiment-rules.mjs --only KTB5 --fault half-bound --gate 2>&1); test $? -eq 1 && echo \"$out\" | grep -q 'target missed: wrong winner'",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node -e \"const k=require('./autobuild/kpi.json');process.exit(['KTB5'].every(i=>k[i]&&(k[i].pass===true||(i==='KTB5'&&/^missed on time only/.test(k[i].detail))))?0:1)\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -q 'Wrong cases:' autobuild/reports/TAB7S06a.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/experiment-rules/test/cases",
+        "packages/experiment-rules/test/reference.ts",
+        "packages/experiment-rules/test/cases-run.ts",
+        "packages/experiment-rules/test/run-cases.mjs",
+        "packages/experiment-rules/test/cases.test.ts"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "TAB7S06b",
+      "title": "The proof, second part: histories and planted faults (KTB6)",
+      "milestone": "M3",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The independent judge and the 16 faults need judgment, so opus at high; split from S06a because the two share only a command line; reviewed with S07, whose agent writes own histories first. The gate runs the step's own checks with typecheck, lint and check and no full verify (spec of the track; CHAIN_C difference 8).",
+      "depends_on": [
+        "TAB7S06a"
+      ],
+      "covers": [
+        "Q43.703",
+        "Q43.704",
+        "Q43.705",
+        "Q43.706",
+        "Q43.707",
+        "Q43.708",
+        "Q43.709"
+      ],
+      "checks": [
+        {
+          "cmd": "node packages/experiment-rules/test/run-cases.mjs lead verdict split forecast limits guard move",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test packages/experiment-rules tools/kpi/test/experiment-rules.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "KTB_STEP=TAB7S06b node tools/kpi/experiment-rules.mjs --only KTB6 --gate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/kpi/experiment-rules.mjs --plant all --gate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node -e \"const k=require('./autobuild/kpi.json');process.exit(['KTB5','KTB6'].every(i=>k[i]&&(k[i].pass===true||(i==='KTB5'&&/^missed on time only/.test(k[i].detail))))?0:1)\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -q 'Wrong cases:' autobuild/reports/TAB7S06b.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/experiment-rules/test/cases",
+        "packages/experiment-rules/test/reference.ts",
+        "packages/experiment-rules/test/cases-run.ts",
+        "packages/experiment-rules/test/run-cases.mjs",
+        "packages/experiment-rules/test/cases.test.ts"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "TAB7S07",
+      "title": "Review of the guard",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "A fresh agent reads S04 to S06b and all of src, writes own histories, decides on disputed cases and repairs, opus at high; it ends with one full pnpm verify, whose line the gate reads. The review is the spec's Review F, named here as opus at high; the track session starts it on fable when the usage allows (SPEC.md, 'For the track session'), and the reviewer writes which model ran and, on opus, the owed line.",
+      "depends_on": [
+        "TAB7S06b"
+      ],
+      "covers": [
+        "Q43.701",
+        "Q43.702",
+        "Q43.703",
+        "Q43.704",
+        "Q43.705",
+        "Q43.706",
+        "Q43.707",
+        "Q43.708",
+        "Q43.709"
+      ],
+      "checks": [
+        {
+          "cmd": "test ! -e packages/experiment-rules/test/disputed.json",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for w in 'Findings:' 'Questions:' 'Wrong cases:' 'Own faults:'; do grep -q \"$w\" autobuild/reports/TAB7S07.md || exit 1; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAB7S07.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "f=autobuild/reports/TAB7S07.review.md; test ! -f $f || grep -q '^Model: fable' $f || { grep -q '^Model: opus' $f && grep -q '^| TAB7 | TAB7S07 |' autobuild/FABLE_OWED.md; }",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node packages/experiment-rules/test/run-cases.mjs lead verdict split forecast limits guard move",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm test packages/experiment-rules tools/kpi/test/experiment-rules.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "KTB_STEP=TAB7S07 node tools/kpi/experiment-rules.mjs --only KTB5 --gate",
+          "timeout_s": 700
+        },
+        {
+          "cmd": "KTB_STEP=TAB7S07 node tools/kpi/experiment-rules.mjs --only KTB6 --gate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/kpi/experiment-rules.mjs --plant all --gate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "out=$(node tools/kpi/experiment-rules.mjs --only KTB5 --fault half-bound --gate 2>&1); test $? -eq 1 && echo \"$out\" | grep -q 'target missed: wrong winner'",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node -e \"const k=require('./autobuild/kpi.json');process.exit(['KTB5','KTB6'].every(i=>k[i]&&(k[i].pass===true||(i==='KTB5'&&/^missed on time only/.test(k[i].detail))))?0:1)\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/experiment-rules/test/reference.ts",
+        "packages/experiment-rules/test/cases-run.ts",
+        "packages/experiment-rules/test/run-cases.mjs",
+        "packages/experiment-rules/test/cases.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TAB7S08",
+      "title": "Acceptance and documents",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs, writes down and describes from one source and may change no code, so sonnet at medium without a review; the code is what S07's gate measured, so the gate only reads the readings and the result file and line of the full pnpm verify, which takes 970 to 1,370 s here and would run out of the gate's 1,000 s on time alone (CHAIN_C differences 5 and 8).",
+      "depends_on": [
+        "TAB7S07"
+      ],
+      "covers": [
+        "Q43.701",
+        "Q43.702",
+        "Q43.703",
+        "Q43.704",
+        "Q43.705",
+        "Q43.706",
+        "Q43.707",
+        "Q43.708",
+        "Q43.709"
+      ],
+      "checks": [
+        {
+          "cmd": "node -e \"const f='./.tmp/verify/vitest.json',s=require('fs').statSync(f),r=require(f),t=+require('child_process').execSync('git log -1 --format=%ct')*1000;process.exit(r.success&&r.numFailedTests===0&&r.numTotalTests>40000&&s.mtimeMs>t?0:1)\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TAB7S08.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "for w in 'KTB5:' 'KTB6:' 'Copied files:' 'Deploy: nothing' 'For the chain session:'; do grep -q \"$w\" autobuild/reports/TAB7S08.md || exit 1; done",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node -e \"const k=require('./autobuild/kpi.json');process.exit(['KTB5','KTB6'].every(i=>k[i]&&(k[i].pass===true||(i==='KTB5'&&/^missed on time only/.test(k[i].detail))))?0:1)\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -qE '^\\| [0-9-]+ \\| TAB7S08 \\| KTB5 \\|' docs/KPI_LOG.md && grep -qE '^\\| [0-9-]+ \\| TAB7S08 \\| KTB6 \\|' docs/KPI_LOG.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -q '^## Tests of everything: the arithmetic' docs/ARCHITECTURE.md && grep -qE '^experiment-rules +-> ads-signals' docs/ARCHITECTURE.md && grep -q '^- TAB7S08' docs/DECISIONS.md",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "test -z \"$(git grep -n '@erp/experiment-rules' -- apps packages ':!packages/experiment-rules')\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "test ! -e packages/experiment-rules/test/disputed.json",
+          "timeout_s": 60
+        }
+      ],
+      "protect": [
+        "packages",
+        "tools",
+        "apps",
+        "e2e",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/contracts",
+        "CLAUDE.md",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        ".dependency-cruiser.cjs",
+        "vitest.config.ts"
+      ],
+      "review": null,
+      "skip_verify": true
+    }
+  ]
+}

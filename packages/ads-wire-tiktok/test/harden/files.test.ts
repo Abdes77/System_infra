@@ -1,6 +1,6 @@
 // @vitest-environment node
 // The file of leads, the only answer that is unpacked: bombs, zips in zips, sizes that are a lie,
-// thousands of names, and the time that the largest files take. What people wrote never stands in
+// thousands of names, and how the time grows with the length. What people wrote never stands in
 // an error.
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
@@ -137,43 +137,125 @@ describe('a zip', () => {
 
 // ---------- time ----------
 
+// A file of 8 MB must not hold up the server for seconds, whatever it holds. How long that takes
+// says as much about the machine as about the code, so nothing here is compared with a clock: two
+// readings are taken one after the other, on the same machine, and compared with each other.
+
 /** `unit` as often as it fits, after `start`. */
 const fill = (unit: string, size: number, start = '') =>
   start + unit.repeat(Math.floor((size - start.length) / unit.length));
 
-describe('a file of 8 MB', () => {
-  const rows = (size: number) => {
-    const lines = [HEAD];
-    for (let i = 0, length = HEAD.length; length < size - 300; i++) {
-      const line = lineOf(i);
-      lines.push(line);
-      length += line.length;
-    }
-    return lines.join('');
-  };
+/** A file of leads of `size` characters. */
+function rows(size: number): string {
+  const lines = [HEAD];
+  for (let i = 0, length = HEAD.length; length < size - 300; i++) {
+    const line = lineOf(i);
+    lines.push(line);
+    length += line.length;
+  }
+  return lines.join('');
+}
 
-  it('of leads is read in less than a second', () => {
-    const text = rows(8 * MB);
-    let count = 0;
-    const time = shortest(() => {
-      count = resultOf(text) as number;
-    }, 1_000);
-    expect(count).toBeGreaterThan(35_000);
-    expect(time).toBeLessThan(1_000);
+/** Milliseconds a run takes, over at least 100: a single short one says more about who else ran. */
+function timeOf(run: () => unknown): number {
+  const start = performance.now();
+  for (let runs = 1; ; runs++) {
+    run();
+    const time = performance.now() - start;
+    if (time >= 100) return time / runs;
+  }
+}
+
+/**
+ * How many times as long `run` takes as `other`: the shortest of up to three readings of each, in
+ * turns, so that a busy machine slows both. No more turns once it is below `enough`.
+ */
+function ratio(run: () => unknown, other: () => unknown, enough: number): number {
+  const best = [Number.POSITIVE_INFINITY, Number.POSITIVE_INFINITY] as [number, number];
+  for (let turn = 0; turn < 3 && !(best[0] / best[1] < enough); turn++) {
+    best[0] = Math.min(best[0], timeOf(run));
+    best[1] = Math.min(best[1], timeOf(other));
+  }
+  return best[0] / best[1];
+}
+
+/**
+ * One file of 4 MB against eight of half a megabyte, the same number of characters: 1 to 1.5 where
+ * the work grows with the length, 8 where it grows with its square.
+ */
+const GROWTH = 2.5;
+function growth(textOf: (size: number) => string): number {
+  const [whole, part] = [strToU8(textOf(4 * MB)), strToU8(textOf(MB / 2))];
+  const eight = () => {
+    for (let i = 0; i < 8; i++) read(part);
+  };
+  return ratio(() => read(whole), eight, GROWTH);
+}
+
+/**
+ * A file against one of leads of the same size: at most 1 as it is, and 8 to 10 when the parser
+ * looks for the line break anew at every character (see src/csv.ts).
+ */
+const AGAINST_LEADS = 3;
+
+/**
+ * Leads against work that does not use the parser, on the same bytes: the text is decoded and every
+ * character looked at eight times. Read as 1.1 to 2.2, also on a busy machine. A parser three times
+ * slower for every file alike, which the other ratios do not see, was red in 3 of 5 runs.
+ */
+const AGAINST_FIXED = 3;
+function fixedWork(bytes: Uint8Array): number {
+  const text = new TextDecoder().decode(bytes);
+  let sum = 0;
+  for (let pass = 0; pass < 8; pass++) {
+    for (let i = 0; i < text.length; i++) sum = (sum * 31 + text.charCodeAt(i)) | 0;
+  }
+  return sum;
+}
+
+describe('a long file', () => {
+  it('of leads is read whole, and takes as long as its parts', () => {
+    expect(resultOf(rows(8 * MB))).toBeGreaterThan(35_000);
+    expect(growth(rows)).toBeLessThan(GROWTH);
   });
 
-  it.each<[string, string, number | string]>([
-    ['one line of commas', fill(',', 8 * MB, OWN), 0],
-    ['one line without an end', fill('a', 8 * MB), 'answer_incomplete'],
-    ['spaces', fill(' ', 8 * MB), 'answer_incomplete'],
-    ['line breaks', fill('\n', 8 * MB, HEAD), 0],
-    ['a quote left open', fill('a', 8 * MB, `${HEAD}"`), 'answer_unreadable'],
-    ['quotes', fill('"', 8 * MB, HEAD), 'answer_unreadable'],
-    ['short lines without the columns', fill('a\n', 8 * MB), 'answer_incomplete'],
-  ])('with %s takes less than a second', (_name, text, result) => {
-    expect(resultOf(text)).toBe(result);
-    const bytes = strToU8(text);
-    expect(shortest(() => read(bytes), 1_000)).toBeLessThan(1_000);
+  it('of leads takes no longer than a fixed work on the same bytes allows', () => {
+    const leads = strToU8(rows(4 * MB));
+    const against = ratio(
+      () => read(leads),
+      () => fixedWork(leads),
+      AGAINST_FIXED,
+    );
+    expect(against).toBeLessThan(AGAINST_FIXED);
+  });
+
+  const FILES: [string, (size: number) => string, number | string][] = [
+    ['one line of commas', (size) => fill(',', size, OWN), 0],
+    ['one long name of a column', (size) => fill('a', size, OWN), 0],
+    ['one line without an end', (size) => fill('a', size), 'answer_incomplete'],
+    ['spaces', (size) => fill(' ', size), 'answer_incomplete'],
+    ['line breaks', (size) => fill('\n', size, HEAD), 0],
+    ['a quote left open', (size) => fill('a', size, `${HEAD}"`), 'answer_unreadable'],
+    ['quotes', (size) => fill('"', size, HEAD), 'answer_unreadable'],
+    ['short lines without the columns', (size) => fill('a\n', size), 'answer_incomplete'],
+  ];
+
+  it.each(FILES)('of 8 MB with %s is no list of leads', (_name, textOf, result) => {
+    expect(resultOf(textOf(8 * MB))).toBe(result);
+  });
+
+  it.each(FILES)('with %s takes as long as its parts', (_name, textOf) => {
+    expect(growth(textOf)).toBeLessThan(GROWTH);
+  });
+
+  it.each(FILES)('with %s takes hardly longer than one of leads', (_name, textOf) => {
+    const [file, leads] = [strToU8(textOf(2 * MB)), strToU8(rows(2 * MB))];
+    const against = ratio(
+      () => read(file),
+      () => read(leads),
+      AGAINST_LEADS,
+    );
+    expect(against).toBeLessThan(AGAINST_LEADS);
   });
 });
 

@@ -4,23 +4,29 @@
 
 import { commitChange, ForbiddenError, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
-import { jobByName, jobEvent, registeredSchedules } from '@erp/jobs';
+import { closeConnections, withConn } from '@erp/db/testing';
+import { configureJobs, jobByName, jobEvent, registeredSchedules } from '@erp/jobs';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import type { RecordStore } from '@erp/records';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { registerServerJobs } from '../../src/index.ts';
 import { bookSlot } from '../../src/schedule/book.ts';
+import {
+  applyCalendlyDelivery,
+  parseCalendlyDelivery,
+} from '../../src/schedule/calendly-events.ts';
 import { ScheduleBindingError, scheduleRecords } from '../../src/schedule/records.ts';
 import { readScheduleSettings } from '../../src/schedule/settings.ts';
 import { scheduleSlots } from '../../src/schedule/slots.ts';
 import {
+  CANCEL_KEPT_DAYS,
   HELD_AFTER_SECONDS,
   RECHECK_AFTER_SECONDS,
   SCHEDULE_HOLDS_SWEEP_JOB,
   SWEEP_BATCH,
   SWEEP_EVERY_SECONDS,
 } from '../../src/schedule/sweep.ts';
+import { calendlyInviteeDelivery, inviteeUri } from './calendly-fixtures.ts';
 import {
   actor,
   asMigrator,
@@ -32,6 +38,18 @@ import {
   setRules,
   testRules,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  configureJobs({});
+});
 
 const tenants: string[] = [];
 const MINUTE = 60_000;
@@ -255,6 +273,98 @@ describe('schedule.holds.sweep: the rules', () => {
     expect(holds.get(live)?.state).toBe('confirmed');
   });
 
+  /** The hold of a Calendly invitee as a stop before its record leaves it, an hour old. */
+  async function halfBooked(t: ScheduleTenant) {
+    const input = {
+      event: 'invitee.created' as const,
+      inviteeUuid: newId(),
+      eventUuid: newId(),
+      start: at(2).toISOString(),
+      end: new Date(at(2).getTime() + 30 * MINUTE).toISOString(),
+    };
+    const deliver = (event: 'invitee.created' | 'invitee.canceled') => {
+      const parsed = parseCalendlyDelivery(calendlyInviteeDelivery({ ...input, event }));
+      if (parsed === null) throw new Error('unreadable delivery');
+      return applyCalendlyDelivery(t.tenantId, parsed);
+    };
+    const id = await addHold(t, { startsAt: new Date(input.start) });
+    await asMigrator(
+      t.tenantId,
+      `update tenant.schedule_holds set source = 'calendly', external_id = $3, command_id = $4::uuid
+        where tenant_id = $1::uuid and booking_id = $2::uuid`,
+      [t.tenantId, id, inviteeUri(input.eventUuid, input.inviteeUuid), newId()],
+    );
+    await sweep(t);
+    expect((await holdMap(t)).get(id)?.state).toBe('cancelled');
+    const record = async () => {
+      const { store, bindings } = await scheduleRecords(t.tenantId);
+      const { typeId, fields } = bindings.schedule_booking;
+      const row = await store.get(typeId, id);
+      return {
+        status: row?.values[fields.status],
+        remove: () => store.remove(typeId, id, { expectedVersion: row?.version as number }),
+      };
+    };
+    return { id, deliver, record };
+  }
+
+  it('G10: a Calendly delivery sent again heals the hold rule 3 cancelled for want of its record', async () => {
+    const t = await fresh();
+    const { id, deliver, record } = await halfBooked(t);
+    expect(await deliver('invitee.created')).toBe('finished');
+    expect((await holdMap(t)).get(id)?.state).toBe('confirmed');
+    expect((await record()).status).toBe('confirmed');
+    // The next sweep leaves it, and one more delivery changes nothing.
+    await sweep(t);
+    expect((await holdMap(t)).get(id)?.state).toBe('confirmed');
+    expect(await deliver('invitee.created')).toBe('unchanged');
+
+    // Deleted by a member: the same delivery does not bring it back.
+    await (await record()).remove();
+    await asMigrator(
+      t.tenantId,
+      `update tenant.schedule_holds set updated_at = now() - interval '1 hour'
+        where tenant_id = $1::uuid`,
+      [t.tenantId],
+    );
+    await sweep(t);
+    expect((await holdMap(t)).get(id)?.state).toBe('cancelled');
+    expect(await deliver('invitee.created')).toBe('unchanged');
+    expect((await holdMap(t)).get(id)?.state).toBe('cancelled');
+  });
+
+  it('G11: a cancel of a booking without its record is remembered, and forgotten after its days', async () => {
+    const t = await fresh();
+    const { id, deliver, record } = await halfBooked(t);
+    expect(await deliver('invitee.canceled')).toBe('cancelled');
+    expect(await deliver('invitee.created')).toBe('unchanged');
+    expect((await holdMap(t)).get(id)?.state).toBe('cancelled');
+    expect((await record()).status).toBeUndefined();
+
+    const age = (days: number) =>
+      asMigrator(
+        t.tenantId,
+        `update tenant.schedule_holds set updated_at = now() - make_interval(days => $2::int, mins => 1)
+          where tenant_id = $1::uuid`,
+        [t.tenantId, days],
+      );
+    await age(CANCEL_KEPT_DAYS - 1);
+    await sweep(t);
+    expect((await holdMap(t)).has(id)).toBe(true);
+    // A booking of Calendly that was cancelled here keeps its hold, however old.
+    const booked = await addHold(t, { startsAt: at(5), state: 'cancelled' });
+    await asMigrator(
+      t.tenantId,
+      `update tenant.schedule_holds set source = 'calendly', command_id = $3::uuid
+        where tenant_id = $1::uuid and booking_id = $2::uuid`,
+      [t.tenantId, booked, newId()],
+    );
+    await age(CANCEL_KEPT_DAYS);
+    await sweep(t);
+    expect((await holdMap(t)).has(id)).toBe(false);
+    expect((await holdMap(t)).has(booked)).toBe(true);
+  });
+
   it('rule 3 never cancels a past hold, a live booking, or a young hold whose record is not written yet', async () => {
     const t = await fresh();
     const past = new Date(Date.now() - 3 * HOUR);
@@ -426,7 +536,13 @@ describe('schedule.holds.sweep: a book in progress (step TSCHS12)', () => {
     const sys = await scheduleRecords(t.tenantId);
     const settings = await readScheduleSettings(t.db);
     const now = new Date();
-    const [slot] = await scheduleSlots({ store: sys.store, bindings: sys.bindings, settings, now });
+    const [slot] = await scheduleSlots({
+      store: sys.store,
+      bindings: sys.bindings,
+      settings,
+      now,
+      calendarBusy: [],
+    });
     if (!slot) throw new Error('no free slot ahead');
     const commandId = newId();
     const book = (store: RecordStore) =>
@@ -437,6 +553,7 @@ describe('schedule.holds.sweep: a book in progress (step TSCHS12)', () => {
         settings,
         actor,
         now,
+        calendarBusy: [],
         slotId: slot.id,
         customer: { name: 'Ada' },
         title: 'Intro call',
@@ -489,7 +606,13 @@ describe('schedule.holds.sweep: a book in progress (step TSCHS12)', () => {
     const sys = await scheduleRecords(t.tenantId);
     const settings = await readScheduleSettings(t.db);
     const now = new Date();
-    const [slot] = await scheduleSlots({ store: sys.store, bindings: sys.bindings, settings, now });
+    const [slot] = await scheduleSlots({
+      store: sys.store,
+      bindings: sys.bindings,
+      settings,
+      now,
+      calendarBusy: [],
+    });
     if (!slot) throw new Error('no free slot ahead');
     const commandId = newId();
     const book = (store: RecordStore) =>
@@ -500,6 +623,7 @@ describe('schedule.holds.sweep: a book in progress (step TSCHS12)', () => {
         settings,
         actor,
         now,
+        calendarBusy: [],
         slotId: slot.id,
         customer: { name: 'Ada' },
         title: 'Intro call',

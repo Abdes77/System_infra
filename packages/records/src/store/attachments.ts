@@ -6,10 +6,14 @@
 //
 // - a save claims every id newly added to an attachment value: the id must name an attachment of
 //   this tenant uploaded by the saving user, held by no record, whose bytes are not deleted and whose
-//   status is `scanning` or `clean`. Every other id is refused with one code, `unknown_file`, so the
-//   refusal tells nothing about why (another user's or tenant's file, a held, deleted, infected or
-//   failed file, a logo). The claim is an `update … where record_id is null returning`: of two
-//   saves that claim one file at once, the second waits for the first and then finds it held.
+//   status is `scanning` or `clean`. A system write (neither a user nor a staff member) claims only
+//   a file no user uploaded (`uploaded_by` null: written by the server's system-file writer, such
+//   as an inbox picture), so a user never claims such a file and a system write never a user's; a
+//   staff write without a user claims nothing. Every other id is refused with one code,
+//   `unknown_file`, so the refusal tells nothing about why (another user's or tenant's file, a
+//   held, deleted, infected or failed file, a logo). The claim is an
+//   `update … where record_id is null returning`: of two saves that claim one file at once, the
+//   second waits for the first and then finds it held.
 // - an id that leaves a value, and every file of a deleted record, gets `detached_at`; the daily
 //   sweep removes the bytes 30 days later. A record id is unique only within its type's table, so
 //   the type is part of every match, as in `removeLinks` and `freeUniqueKeys`.
@@ -47,18 +51,20 @@ function idsOf(value: FieldValue | null | undefined): string[] {
 /**
  * Brings the file rows of record `id` of `type` in line with the changed `attachment` fields of
  * `changes` (field id to `[old, new]`, stored forms): the ids added to a value are claimed for that
- * field of the record, the ids that left it are marked detached. `actor.userId` is the saving user
- * (null for a system write, which may add no file). An added id that cannot be claimed is
- * `ValidationError` with `{ path: <field id>, code: 'unknown_file' }` for each such field, raised
- * after every field was tried; the caller's transaction then rolls every claim back.
+ * field of the record, the ids that left it are marked detached. `actor.userId` is the saving user,
+ * who may add only files they uploaded; a system write (no user, no staff member) may add only
+ * files with `uploaded_by` null, and a staff write without a user none. An added id that cannot
+ * be claimed is `ValidationError` with `{ path: <field id>, code: 'unknown_file' }` for each such
+ * field, raised after every field was tried; the caller's transaction then rolls every claim back.
  */
 export async function claimFiles(
   tx: TenantWriteTx,
   type: RecordTypeDef,
   id: string,
-  actor: { userId: string | null },
+  actor: { userId: string | null; staffId?: string | null },
   changes: Changes,
 ): Promise<void> {
+  const system = actor.userId === null && (actor.staffId ?? null) === null;
   const issues: ValidationIssue[] = [];
   for (const field of type.fields) {
     if (field.type !== 'attachment' || !Object.hasOwn(changes, field.id)) continue;
@@ -76,20 +82,22 @@ export async function claimFiles(
       );
     }
     if (added.length === 0) continue;
-    // A write without a user (a system write) never adds a file.
-    if (actor.userId === null) {
+    // A staff write without a user never adds a file.
+    if (actor.userId === null && !system) {
       issues.push({ path: field.id, code: 'unknown_file' });
       continue;
     }
+    // A user claims only their own uploads; a system write only files no user uploaded
+    // (`uploaded_by` null). `is not distinct from` keeps the two apart in one statement.
     const claimed = await tx.query<{ id: string }>(
       `update tenant.file_objects
           set type_id = $3::uuid, record_id = $4::uuid, field_id = $5::uuid,
               attached_at = now(), detached_at = null
         where tenant_id = $1::uuid and id = any($2::uuid[]) and kind = 'attachment'
-          and uploaded_by = $6::uuid and record_id is null and deleted_at is null
-          and status in ('scanning', 'clean')
+          and uploaded_by is not distinct from $6::uuid and record_id is null
+          and deleted_at is null and status in ('scanning', 'clean')
         returning id::text as id`,
-      [tx.tenantId, added, type.id, id, field.id, actor.userId],
+      [tx.tenantId, added, type.id, id, field.id, system ? null : actor.userId],
     );
     if (claimed.length !== added.length) issues.push({ path: field.id, code: 'unknown_file' });
   }
@@ -126,6 +134,12 @@ export interface AttachmentAccess {
   policy: AccessPolicy;
 }
 
+/**
+ * `scan_detail` of a `failed` file the scanner said it can never judge (a password-protected file,
+ * for example). It stays with its record and keeps its bytes; it is never served.
+ */
+export const UNCHECKABLE_DETAIL = 'cannot be scanned';
+
 /** A file row held by one field of one record. */
 export interface HeldFile {
   id: string;
@@ -136,10 +150,12 @@ export interface HeldFile {
   createdAt: string;
   /** The bytes were removed (`deleted_at` set). */
   deleted: boolean;
+  /** Stored, but the scanner cannot judge it (`UNCHECKABLE_DETAIL`). */
+  uncheckable: boolean;
 }
 
-/** Why a file the caller may reach gets no link: not scanned yet, or never servable. */
-export type DownloadRefusal = 'file_not_ready' | 'file_blocked';
+/** Why a file the caller may reach gets no link: not scanned yet, impossible to check, or refused. */
+export type DownloadRefusal = 'file_not_ready' | 'file_not_checkable' | 'file_blocked';
 export type DownloadCheck = { file: HeldFile } | { refused: DownloadRefusal };
 
 interface Visible {
@@ -190,6 +206,7 @@ type HeldRow = {
   status: string;
   created_at: Date | string;
   deleted_at: Date | string | null;
+  scan_detail: string | null;
 };
 
 /** The rows of `ids` claimed by exactly the field of the record, in the order of `ids`. */
@@ -197,7 +214,8 @@ async function heldFiles(db: TenantDb, seen: Visible, ids: readonly string[]): P
   if (ids.length === 0) return [];
   const rows = await db.read((tx) =>
     tx.query<HeldRow>(
-      `select id::text as id, name, size, content_type, status, created_at, deleted_at
+      `select id::text as id, name, size, content_type, status, created_at, deleted_at,
+              scan_detail
          from tenant.file_objects
         where tenant_id = $1::uuid and id = any($2::uuid[]) and kind = 'attachment'
           and type_id = $3::uuid and record_id = $4::uuid and field_id = $5::uuid`,
@@ -217,6 +235,8 @@ async function heldFiles(db: TenantDb, seen: Visible, ids: readonly string[]): P
         status: r.status,
         createdAt: new Date(r.created_at).toISOString(),
         deleted: r.deleted_at !== null,
+        uncheckable:
+          r.status === 'failed' && r.deleted_at === null && r.scan_detail === UNCHECKABLE_DETAIL,
       },
     ];
   });
@@ -240,7 +260,8 @@ export async function attachedFiles(
 /**
  * Whether file `fileId` of attachment field `fieldId` of a record may be given a link: the file
  * as `attachedFiles` reaches it (`NotFoundError` when it does not), and only a `clean` file whose
- * bytes are stored. A file still `scanning` is `file_not_ready`; any other file is `file_blocked`.
+ * bytes are stored. A file still `scanning` is `file_not_ready`, one the scanner
+ * cannot judge `file_not_checkable`; any other file is `file_blocked`.
  */
 export async function fileForDownload(
   access: AttachmentAccess,
@@ -253,6 +274,7 @@ export async function fileForDownload(
   if (!file) throw new NotFoundError('unknown file');
   if (file.deleted) return { refused: 'file_blocked' };
   if (file.status === 'scanning') return { refused: 'file_not_ready' };
+  if (file.uncheckable) return { refused: 'file_not_checkable' };
   if (file.status !== 'clean') return { refused: 'file_blocked' };
   return { file };
 }

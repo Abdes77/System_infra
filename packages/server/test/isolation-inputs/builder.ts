@@ -4,8 +4,8 @@
 import { newId } from '@erp/db/id';
 import type { PrepareCall, ProcedureInputs, TenantIds } from './types.ts';
 
-/** Opens (or extends) A's draft with a record type of its own. */
-async function openDraft(call: PrepareCall, t: TenantIds): Promise<void> {
+/** Opens (or extends) A's draft with a record type of its own; answers the draft's rev. */
+async function openDraftRev(call: PrepareCall, expectedRev: number): Promise<number> {
   const id = newId();
   const object = {
     id,
@@ -14,10 +14,29 @@ async function openDraft(call: PrepareCall, t: TenantIds): Promise<void> {
     body: { name: { en: 'K1' }, pluralName: { en: 'K1' }, storage: 'json' },
   };
   const res = await call('builder.draftApply', {
-    expectedRev: t.draftRev,
+    expectedRev,
     ops: [{ op: 'add', object }],
   });
   if (res.status !== 200) throw new Error(`opening a draft answered ${res.status}`);
+  return (res as { data?: { rev?: number } }).data?.rev ?? expectedRev + 1;
+}
+const openDraft = async (call: PrepareCall, t: TenantIds): Promise<void> => {
+  await openDraftRev(call, t.draftRev);
+};
+
+/**
+ * Publishes a version of A after the one it was built with, so there is a version to roll back to
+ * whether or not a case before this one published (the valid calls run in a test file of their own).
+ */
+async function publishAfterFirst(call: PrepareCall, t: TenantIds): Promise<void> {
+  if (t.latestVersion > t.version) return;
+  const expectedRev = await openDraftRev(call, t.draftRev);
+  const res = await call('builder.publish', {
+    baseVersion: t.latestVersion,
+    expectedRev,
+    note: 'K1',
+  });
+  if (res.status !== 200) throw new Error(`publishing a version answered ${res.status}`);
 }
 
 /** The smallest PNG header (signature and IHDR) of a 192 by 192 image. */
@@ -52,6 +71,7 @@ export const procedures: ProcedureInputs = {
   'builder.rollback': {
     input: (t) => ({ toVersion: t.version, note: 'K1' }),
     swap: { version: 'version' },
+    prepare: publishAfterFirst,
   },
   'builder.themeUpload': {
     input: () => ({ purpose: 'icon192', contentType: 'image/png', data: ICON_192 }),

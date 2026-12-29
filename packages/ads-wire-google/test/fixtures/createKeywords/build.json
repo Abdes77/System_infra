@@ -1,0 +1,69 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/targeting/criteria",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "One operation per keyword, in the order of the input, each of the three ways to match once. Google refuses the `!` of the second (`answer-second-failed`); the wire checks length and words only.",
+  "context": {},
+  "input": {
+    "campaignId": "111~777~S",
+    "adGroupId": "222",
+    "keywords": [
+      {
+        "text": "roof repair",
+        "match": "exact"
+      },
+      {
+        "text": "roof repair!",
+        "match": "phrase"
+      },
+      {
+        "text": "new roof",
+        "match": "broad"
+      }
+    ]
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/adGroupCriteria:mutate",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "operations": [
+        {
+          "create": {
+            "adGroup": "customers/1234567890/adGroups/222",
+            "status": "ENABLED",
+            "keyword": {
+              "text": "roof repair",
+              "matchType": "EXACT"
+            }
+          }
+        },
+        {
+          "create": {
+            "adGroup": "customers/1234567890/adGroups/222",
+            "status": "ENABLED",
+            "keyword": {
+              "text": "roof repair!",
+              "matchType": "PHRASE"
+            }
+          }
+        },
+        {
+          "create": {
+            "adGroup": "customers/1234567890/adGroups/222",
+            "status": "ENABLED",
+            "keyword": {
+              "text": "new roof",
+              "matchType": "BROAD"
+            }
+          }
+        }
+      ],
+      "partialFailure": true
+    }
+  }
+}

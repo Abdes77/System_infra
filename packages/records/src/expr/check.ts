@@ -44,16 +44,19 @@ export const isMoney = (v: unknown): v is { amount: number; currency: string } =
   Number.isSafeInteger((v as { amount?: unknown }).amount) &&
   CURRENCY.test(String((v as { currency?: unknown }).currency));
 
+/** What starts with it is no stored value: the calendar and PostgreSQL have no year 0000. */
+const NO_YEAR = '0000-';
+
 function isRealDate(s: string): boolean {
   const m = DATE.exec(s);
-  if (!m) return false;
+  if (!m || s.startsWith(NO_YEAR)) return false;
   const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
   const t = new Date(Date.UTC(y, mo - 1, d));
   if (y < 100) t.setUTCFullYear(y);
   return t.getUTCFullYear() === y && t.getUTCMonth() === mo - 1 && t.getUTCDate() === d;
 }
 function isStoredDateTime(s: string): boolean {
-  if (!DATE_TIME.test(s)) return false;
+  if (!DATE_TIME.test(s) || s.startsWith(NO_YEAR)) return false;
   const t = new Date(s);
   return !Number.isNaN(t.getTime()) && t.toISOString() === s;
 }

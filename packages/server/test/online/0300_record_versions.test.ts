@@ -133,7 +133,7 @@ describe('the online step 0300_record_versions', () => {
     const a = await seed(4, 6);
     const before = await versions(a);
     await makePreT03(a);
-    const step = (await loadSteps()).find((x) => x.id === '0300_record_versions');
+    const step = (await loadSteps(undefined, '0300_record_versions'))[0];
     expect(step).toBeDefined();
     await step?.run(runner([a.tenantId]).make());
     expect(await versions(a)).toEqual(before);

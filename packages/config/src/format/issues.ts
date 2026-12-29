@@ -27,6 +27,30 @@ export class IssueList {
 export const isPlain = (x: unknown): x is Record<string, unknown> =>
   typeof x === 'object' && x !== null && !Array.isArray(x);
 
+/** Whether a value is JSON: finite numbers, strings, booleans, null, arrays, plain objects. */
+export function isJson(value: unknown): boolean {
+  const stack: unknown[] = [value];
+  const seen = new Set<unknown>();
+  while (stack.length > 0) {
+    const v = stack.pop();
+    if (v === null || typeof v === 'string' || typeof v === 'boolean') continue;
+    if (typeof v === 'number') {
+      if (!Number.isFinite(v)) return false;
+      continue;
+    }
+    if (typeof v !== 'object' || seen.has(v)) return false;
+    seen.add(v);
+    if (Array.isArray(v)) {
+      for (const child of v) stack.push(child);
+    } else {
+      const proto = Object.getPrototypeOf(v);
+      if (proto !== Object.prototype && proto !== null) return false;
+      for (const child of Object.values(v)) stack.push(child);
+    }
+  }
+  return true;
+}
+
 /**
  * Whether an entry of a document is a patch entry (configuration.md §1.2): it has `patch`, no
  * `body` and is no tombstone. Only a tenant document as stored holds one.

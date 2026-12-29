@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-18T06:34:57Z",
+  "runner": "016VpDmk2rLkBb6BY7pTjP86",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TS9AS01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T07:45:47Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS9AS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T08:54:57Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS9AS03": {
+      "status": "todo",
+      "attempts": 4,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "rescued": true
+    },
+    "TS9AS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T13:51:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS9AS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T15:52:08Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS9AS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-18T17:18:37Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TS9AS07": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-22T23:39:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TS9AS08": {
+      "status": "todo",
+      "attempts": 2,
+      "rescued": true
+    },
+    "TS9AS09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T07:01:46Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TS9AS03a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-18T12:07:46Z",
+      "model": "opus",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TS9AS08a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-23T06:12:58Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    }
+  },
+  "known": [
+    "TS9AS01",
+    "TS9AS02",
+    "TS9AS03a",
+    "TS9AS04",
+    "TS9AS05",
+    "TS9AS06",
+    "TS9AS07",
+    "TS9AS08a",
+    "TS9AS09"
+  ],
+  "watchdog": "trig_01P4JiBWKYyceY6BHvzSJovY",
+  "runner_started_at": "2026-12-18T06:35:03Z",
+  "last_failure": {
+    "id": "TS9AS08",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TS9AS08.md) says:\n# TS9AS08: acceptance run of track TS9A (attempt 2)\n\nThe acceptance run itself is green. One check of the step cannot exit 0, whatever is built. HEAD is baf08e863, the same as in attempt 1. No code, test, check, tool or configuration was changed.\n\n## What is wrong: the plan's check that reads `.tmp/verify/vitest.json`\n\nIn `autobuild/plan.json`, step TS9AS08, the checks run in this order (positions counted from 0):\n\n- 3, 4, 5: `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`\n- 6: `node -e \"... readFileSync('.tmp/verify/vitest.json') ...\"`\n\n`main()` in `tools/verify-run.mjs` runs `rmSync(reportDir, { recursive: true, force: true })` on every start, with `--only` too, and only the `test` phase writes `vitest.json`. So check 3 deletes the file and check 6 always ends with ENOENT, as in the gate of attempt 1.\n\nProof without side effects: I called that `main()` with `--only typecheck`, stub phases and a scratch report folder holding a `vitest.json`. Output: `vitest.json still there after --only typecheck: false`.\n\nThe requirement itself holds. The same command as check 6, run directly after the full `pnpm verify`, exits 0 with `full run after the last code change: ",
+    "log": null,
+    "at": "2026-12-23T05:18:51Z"
+  },
+  "finished_at": "2026-12-23T07:01:55Z"
+}

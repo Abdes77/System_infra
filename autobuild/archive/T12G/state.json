@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-19T02:16:18Z",
+  "runner": "016VpDmo3QR4ndL45odEYJs2",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T12GS01": {
+      "status": "todo",
+      "attempts": 4,
+      "rescued": true
+    },
+    "T12GS02": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-21T22:09:31Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T12GS03a": {
+      "status": "done",
+      "attempts": 4,
+      "done_at": "2026-12-22T01:12:42Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T12GS03b": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-22T03:12:14Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T12GS03c": {
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2026-12-22T06:30:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T12GS04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T07:06:07Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
+    },
+    "T12GS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T10:20:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T12GS06": {
+      "status": "todo",
+      "attempts": 2,
+      "rescued": true
+    },
+    "T12GS07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T05:03:18Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "T12GS01a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-19T07:54:55Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T12GS06a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "corrected": 1,
+      "done_at": "2026-12-23T04:58:34Z",
+      "model": "haiku",
+      "effort": "medium",
+      "review": "none"
+    },
+    "T12GS06b": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "corrected": 1,
+      "done_at": "2026-12-23T04:09:54Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "T12GS01a",
+    "T12GS02",
+    "T12GS03a",
+    "T12GS03b",
+    "T12GS03c",
+    "T12GS04",
+    "T12GS05",
+    "T12GS06b",
+    "T12GS06a",
+    "T12GS07"
+  ],
+  "watchdog": "trig_017tRutiGVnj9ZygckpGMBE3",
+  "runner_started_at": "2026-12-19T02:16:22Z",
+  "taken_over_at": "2026-12-23T01:13:35Z",
+  "finished_at": "2026-12-23T05:03:21Z"
+}

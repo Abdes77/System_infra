@@ -2,7 +2,14 @@
 // range of both families, the embedded IPv4 address of mapped, NAT64 and 6to4 forms, and
 // anything that is not an address.
 import { describe, expect, it } from 'vitest';
-import { type AddressClass, addressClass, isPublicAddress } from '../src/index.ts';
+import {
+  type AddressClass,
+  addressClass,
+  addressFamily,
+  canonicalIPv6,
+  inSubnets,
+  isPublicAddress,
+} from '../src/index.ts';
 
 // [range, inside, class inside, just outside, class just outside]
 const ipv4: [string, string, AddressClass, string, AddressClass][] = [
@@ -115,5 +122,35 @@ describe('addressClass', () => {
       expect(isPublicAddress(g), g).toBe(false);
     }
     expect(addressClass(undefined as unknown as string)).toBe('invalid');
+  });
+});
+
+describe('address primitives', () => {
+  it('names the family of an address, and none of anything else', () => {
+    expect(addressFamily('203.0.113.5')).toBe('ipv4');
+    expect(addressFamily('2001:db8::1')).toBe('ipv6');
+    expect(addressFamily('010.0.0.1')).toBeNull();
+    expect(addressFamily('localhost')).toBeNull();
+  });
+
+  it('shortens and lowers an IPv6 address, and refuses a zone id and anything else', () => {
+    expect(canonicalIPv6('2001:0DB8:0000:0000:0000:0000:0000:0001')).toBe('2001:db8::1');
+    expect(canonicalIPv6('fe80::1%eth0')).toBeNull();
+    expect(canonicalIPv6('203.0.113.5')).toBeNull();
+  });
+
+  it('holds an address only in a subnet of its own family', () => {
+    expect(inSubnets('203.0.113.5', [['203.0.113.0', 24]])).toBe(true);
+    expect(inSubnets('203.0.114.5', [['203.0.113.0', 24]])).toBe(false);
+    expect(inSubnets('203.0.113.5', [['::', 0]])).toBe(false);
+    expect(inSubnets('2001:db8::1', [['0.0.0.0', 0]])).toBe(false);
+    expect(
+      inSubnets('2001:db8::1', [
+        ['0.0.0.0', 0],
+        ['::', 0],
+      ]),
+    ).toBe(true);
+    expect(inSubnets('unknown', [['0.0.0.0', 0]])).toBe(false);
+    expect(inSubnets('203.0.113.5', [])).toBe(false);
   });
 });

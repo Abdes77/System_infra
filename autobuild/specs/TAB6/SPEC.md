@@ -98,3 +98,7 @@ Two groups first: they are the mails of the platform that lead to revenue. The u
 | TAB6S06 | Proposals | build | `propose`, `prepare` | Sonnet medium | none | Q43.608 |
 | TAB6S07 | KTB 13 | test | generator, killed job | Opus high | Opus high | KPIs |
 | TAB6S08 | Acceptance and documents | accept | full `pnpm verify`; `ARCHITECTURE`, `HOWTO` "Make a mail testable", `DECISIONS`, `UI_DEFERRED` | Sonnet medium | none | all |
+
+## Note from the design of part 52 (25 December 2026, A44-52-1)
+
+The letters of TSAL2, TSAL11, TSAL12 and TSAL17 are to be tested texts, judged by offers that are answered (TSAL12: by viewings that take place); this track judges by what a company pays the platform, which does not fit letters to its customers. The later of TSAL17 and this track connects it.

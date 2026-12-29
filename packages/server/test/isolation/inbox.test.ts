@@ -30,32 +30,70 @@
 // TINB3S09 adds the cases of the AI replies, titled `TINB3 attack <n>: …` (QINB.51; design 6
 // "TINB3 adds"); they are listed above their `describe` at the end of this file.
 //
+// TINB2 (step TINB2S11; design part 36, 6 "TINB2 adds"; autobuild/SPEC.md QINB.33) adds the cases
+// of Meta's webhook, the website chat and the new channel kinds, titled `TINB2 attack <n>: …`, on
+// the world's WhatsApp and widget channels of A and B (TINB2S10) and a Page of A:
+//   1  a Meta POST without a signature: 401, nothing staged in any tenant;
+//   2  with a wrong one (valid for other bytes, another secret, one byte added): the same;
+//   3  the handshake with a wrong verify token: 403, never the challenge;
+//   4  a body naming A's Page and B's number stages each entry only in its own tenant;
+//   5  an entry for a suspended tenant's account (C's) is dropped, C's rows unchanged;
+//   6  B cannot create a channel on A's connection (`inbox_connection_invalid`);
+//   7  B cannot take A's WhatsApp number with B's own valid token (unproven, or
+//      `inbox_route_taken`);
+//   8  a widget token of A with B's key, or forged against B's channel, is no token;
+//   9  a token sent from another origin is refused;
+//  10  an expired session (by its token and by its row) and 11 a revoked one (by its row and
+//      by the key's rotation) are refused;
+//  12  `GET /api/inbox/widget/messages` never returns a message of another conversation or tenant;
+//  13  an unverified mailbox claims no route and stages nothing;
+//  14  the refusals of the test hook and the widget are identical for known and unknown accounts
+//      and wait for the real floor (`refusalHooks.floorMs` null in this case only);
+//  15  `inbox.media.fetch` of A never attaches a file of B nor calls through B's connection;
+//  16  no answer, audit row, outbox event or log line of the new kinds holds a token, a Page
+//      token or a widget signing secret;
+//  17  a widget visitor whose lead holds other channels' conversations still lists only the
+//      session's own conversation.
+//
+// TUI17S01 adds the cases of `inbox.conversations.replyOptions`, titled `TUI17 attack <n>: …`, at
+// the end of this file.
+//
 // The member of A holds `x_inbox_partial`, a role this file publishes in A: it reads leads whose
 // latest message came on the test channel, conversations that are `open` and inbound messages,
 // and writes nothing. The spare user of A holds the CRM template's `viewer`.
 import './faults.ts';
 import { readFileSync } from 'node:fs';
 import { createServer, type Server, type Socket } from 'node:net';
+import { performance } from 'node:perf_hooks';
+import { FEATURE_KEYS } from '@erp/config';
 import { applyDraftOps, getDraft, listVersions, publish } from '@erp/config/server';
 import type { Json, TenantDb, TenantWriteTx } from '@erp/db';
 import { commitChange, PlatformApiError, platformApi, writeEvent } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
-import { createTestSocketResolver } from '@erp/egress/testing';
+import {
+  createTestEgress,
+  createTestSocketResolver,
+  startTestServer,
+  type TestServer,
+} from '@erp/egress/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { setUserRoles } from '@erp/permissions/server';
 import type { RecordRow } from '@erp/records';
 import { MockLanguageModelV4 } from 'ai/test';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { egress, setEgressForTests } from '../../src/adapters/egress.ts';
 import { setMailSocketForTests } from '../../src/adapters/mail-socket.ts';
 import { modelHooks } from '../../src/adapters/model.ts';
+import { createConnection } from '../../src/connectors/index.ts';
 import { inboxModelHooks } from '../../src/inbox/ai/model.ts';
 import { replyHooks } from '../../src/inbox/ai/reply/claim.ts';
 import { INBOX_REPLY_JOB, runReply } from '../../src/inbox/ai/reply/job.ts';
 import type { InboxBindings } from '../../src/inbox/binding.ts';
-import type { NormalizedInbound } from '../../src/inbox/channels/contract.ts';
-import { sealChannelSecrets } from '../../src/inbox/channels/secrets.ts';
+import type { InboundAttachment, NormalizedInbound } from '../../src/inbox/channels/contract.ts';
+import { openChannelSecrets, sealChannelSecrets } from '../../src/inbox/channels/secrets.ts';
 import { signTestWebhook, type TestWebhookBody } from '../../src/inbox/channels/test/webhook.ts';
+import { setMailTransportForTests } from '../../src/inbox/email/mailbox.ts';
 import { releaseLead } from '../../src/inbox/handoff/locks.ts';
 import { INBOX_MESSAGE_STORED, ingestStaged } from '../../src/inbox/ingest.ts';
 import {
@@ -67,22 +105,44 @@ import {
 } from '../../src/inbox/jobs.ts';
 import { boundInbox } from '../../src/inbox/leads.ts';
 import { resolveLead } from '../../src/inbox/leads-resolve.ts';
+import { INBOX_MEDIA_FETCH_JOB } from '../../src/inbox/media.ts';
+import { GRAPH_HOST } from '../../src/inbox/meta/graph.ts';
+import { metaSignature } from '../../src/inbox/meta/signature.ts';
 import { outboundHooks, queueOutbound } from '../../src/inbox/outbound.ts';
 import { inboxRecords } from '../../src/inbox/records.ts';
+import { INBOX_REFUSAL_FLOOR_MS, refusalHooks } from '../../src/inbox/refusal.ts';
 import { stageInbound } from '../../src/inbox/stage.ts';
+import { generateWidgetKey, WIDGET_ROTATE_ACTION } from '../../src/inbox/widget/connection.ts';
+import { signWidgetToken, WIDGET_TOKEN_TTL_SECONDS } from '../../src/inbox/widget/token.ts';
 import { registerServerJobs } from '../../src/index.ts';
 import type { TenantState } from '../../src/middleware/tenant-state.ts';
-import { INBOX_TEST_HOOK_PATH } from '../../src/routes/inbox-hooks.ts';
-import { signInAs, type TestSession, testApp } from '../../src/testing.ts';
+import { INBOX_META_HOOK_PATH, INBOX_TEST_HOOK_PATH } from '../../src/routes/inbox-hooks.ts';
+import { signInAs, type TestApp, type TestSession, testApp } from '../../src/testing.ts';
 import { formsOf, foundIn, type Needle } from '../connectors/needles.ts';
 import { TEST_BUSINESS } from '../inbox/ai/fixtures.ts';
+import { MAIL_PASSWORD, rawEmail } from '../inbox/email/fixtures.ts';
+import { createFakeMailTransport } from '../inbox/email/mail-server.ts';
+import { mid, inboundMessage as pageInbound } from '../inbox/messenger/fixtures.ts';
 import {
   addChannel,
+  addVerifiedEmailChannel,
   type InboxTenant,
   inboxTenant,
   jobContext,
+  metaChannel,
+  releaseFixtureRoutes,
   testMessage,
+  uniqueGraphId,
 } from '../inbox/support.ts';
+import { inboundMessage as waInbound } from '../inbox/whatsapp/fixtures.ts';
+import {
+  getMessages,
+  postMessages,
+  postSession,
+  releaseWidgetRoutes,
+  shapeOf,
+  widgetApp,
+} from '../inbox/widget/http-support.ts';
 import {
   APP_DOMAIN,
   APP_HOST,
@@ -1225,6 +1285,1214 @@ describe('the unified inbox across tenants (design part 36, 6 and 13 L7)', () =>
   });
 });
 
+// ---------- TINB2: Meta's webhook, the website chat and the new channel kinds ----------
+
+const META_SECRET = `k1-meta-app-secret-${run}`;
+const META_VERIFY = `k1-verify-${run}`;
+const savedMetaEnv = {
+  secret: process.env.META_APP_SECRET,
+  token: process.env.META_WEBHOOK_VERIFY_TOKEN,
+};
+
+/** What the TINB2 cases read once: the world's WhatsApp numbers and widgets, A's Page. */
+const meta = {
+  /** The number (`phoneNumberId`) and business account of each tenant's world WhatsApp channel. */
+  aNumber: '',
+  aWaba: '',
+  aWaConnectionId: '',
+  bNumber: '',
+  /** A's Messenger channel (a Page of A), made with the test support's `metaChannel`. */
+  aPage: '',
+  aPageChannelId: '',
+  /** The world widgets: their public keys and the one site each allows. */
+  aKey: '',
+  bKey: '',
+  aSite: '',
+  bSite: '',
+};
+/** The Pages the fake `/me` of case 16 answers, by the Page token it is called with. */
+const pagesByToken = new Map<string, string>();
+let graphMe: TestServer | null = null;
+let egressBefore: ReturnType<typeof egress> | null = null;
+
+/** Posts `body` to Meta's webhook on the app host, signed with the app secret unless told. */
+function postMeta(body: unknown, signature?: string | null): Promise<Response> {
+  const raw = typeof body === 'string' ? body : JSON.stringify(body);
+  const sig = signature === undefined ? metaSignature(META_SECRET, raw) : signature;
+  return app.fetch(
+    new Request(`https://${APP_HOST}${INBOX_META_HOOK_PATH}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        ...(sig === null ? {} : { 'x-hub-signature-256': sig }),
+      },
+      body: raw,
+    }),
+  );
+}
+
+/** A WhatsApp customer's text to `phoneNumberId`, with a message id of its own. */
+function waText(phoneNumberId: string, text: string) {
+  const id = `wamid.k1${run}${newId().replaceAll('-', '')}`;
+  const from = `1512${String(Math.floor(Math.random() * 1e7)).padStart(7, '0')}`;
+  return { id, body: waInbound('text', { text: { body: text } }, { phoneNumberId, id, from }) };
+}
+
+/** A Messenger customer's text to the Page `pageId`, with a message id of its own. */
+function pageText(pageId: string, text: string) {
+  const id = mid('k1');
+  return { id, body: pageInbound({ mid: id, text }, { accountId: pageId }) };
+}
+
+/** One body of the entries of several bodies of the same `object`. */
+function joined(object: string, ...bodies: Record<string, unknown>[]) {
+  return { object, entry: bodies.flatMap((b) => b.entry as unknown[]) };
+}
+
+/** A channel row as stored, read as the owner of the tables. */
+async function channelRow(tenantId: string, id: string) {
+  const [row] = await rowsIn(
+    tenantId,
+    `select id::text, kind, status, external_id, settings, secret_box,
+            connection_id::text as connection_id, version
+       from tenant.inbox_channels where tenant_id = $1::uuid and id = $2::uuid`,
+    [id],
+  );
+  if (!row) throw new Error(`no channel ${id}`);
+  return row as {
+    id: string;
+    kind: 'whatsapp' | 'widget' | 'messenger' | 'email' | 'test';
+    status: string;
+    external_id: string;
+    settings: unknown;
+    secret_box: unknown;
+    connection_id: string | null;
+    version: number;
+  };
+}
+
+/** The signing secret of a widget channel, opened from its box. */
+async function widgetSecretOf(tenantId: string, channelId: string): Promise<string> {
+  const row = await channelRow(tenantId, channelId);
+  const opened = openChannelSecrets(tenantId, {
+    id: row.id,
+    kind: 'widget',
+    externalId: row.external_id,
+    settings: row.settings,
+    secretBox: row.secret_box,
+  });
+  return String(opened.signingSecret);
+}
+
+/** A visitor's session on a widget: its token, from `site`, with the details given. */
+async function widgetSession(
+  key: string,
+  site: string,
+  details: { name?: string; email?: string; phone?: string } = {},
+  on: TestApp = app,
+): Promise<string> {
+  const res = await postSession(on, APP_HOST, { key, ...details }, { origin: site });
+  const text = await res.text();
+  expect(res.status, text).toBe(200);
+  return (JSON.parse(text) as { token: string }).token;
+}
+
+/** The claims of a widget token (its payload, unproven), to compare sessions. */
+const claimsOf = (token: string) =>
+  JSON.parse(Buffer.from(token.split('.')[0] as string, 'base64url').toString('utf8')) as {
+    sid: string;
+    cid: string;
+    tid: string;
+    exp: number;
+  };
+
+/** A widget session row of A as stored. */
+async function sessionRow(tenantId: string, sessionId: string) {
+  const [row] = await rowsIn(
+    tenantId,
+    `select id::text, channel_id::text, revoked_at, expires_at, last_seen_at, last_message_at
+       from tenant.inbox_widget_sessions where tenant_id = $1::uuid and id = $2::uuid`,
+    [sessionId],
+  );
+  return row ?? null;
+}
+
+/** The ids of A's widget messages listed for the token from `site`, or the refusal's status. */
+async function listed(token: string, site: string, after: string | null = null, on = app) {
+  const res = await getMessages(on, APP_HOST, token, after, { origin: site });
+  const text = await res.text();
+  if (res.status !== 200) return { status: res.status, ids: [] as string[], bodies: [], text };
+  const answer = JSON.parse(text) as { items: { id: string; body: string }[] };
+  return {
+    status: 200,
+    ids: answer.items.map((i) => i.id),
+    bodies: answer.items.map((i) => i.body),
+    text,
+  };
+}
+
+/** Runs the queued jobs of the tenants until none is left (the ingest of the staged messages). */
+const runInbox = (...tenantIds: string[]) => runJobsUntilIdle({ tenantIds });
+
+describe('the new channel kinds across tenants (TINB2: design part 36, 6 "TINB2 adds"; QINB.33)', () => {
+  beforeAll(async () => {
+    const { a, b } = w;
+    process.env.META_APP_SECRET = META_SECRET;
+    process.env.META_WEBHOOK_VERIFY_TOKEN = META_VERIFY;
+    const aWa = await channelRow(a.ids.tenantId, a.ids.inboxWaChannelId);
+    const bWa = await channelRow(b.ids.tenantId, b.ids.inboxWaChannelId);
+    const [aConnection] = await rowsIn(
+      a.ids.tenantId,
+      `select settings from tenant.integration_connections
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [aWa.connection_id],
+    );
+    const aKey = await channelRow(a.ids.tenantId, a.ids.inboxWidgetChannelId);
+    const bKey = await channelRow(b.ids.tenantId, b.ids.inboxWidgetChannelId);
+    const page = await metaChannel({ tenantId: a.ids.tenantId, db: a.db }, 'messenger', {
+      externalId: uniqueGraphId(),
+      token: `${a.sentinel}-page-token-${run}`,
+    });
+    Object.assign(meta, {
+      aNumber: aWa.external_id,
+      aWaba: String(
+        (aConnection?.settings as { businessAccountId?: string } | undefined)?.businessAccountId,
+      ),
+      aWaConnectionId: String(aWa.connection_id),
+      bNumber: bWa.external_id,
+      aPage: page.externalId,
+      aPageChannelId: page.id,
+      aKey: aKey.external_id,
+      bKey: bKey.external_id,
+      aSite: `https://${a.sentinel}.example.test`,
+      bSite: `https://${b.sentinel}.example.test`,
+    });
+
+    // Graph's `/me` for a Page token (the proof of a Messenger channel, case 16); every other
+    // request goes where the world sends it.
+    graphMe = await startTestServer((req) => {
+      const token = (req.headers.authorization ?? '').replace(/^Bearer /, '');
+      const pageId = pagesByToken.get(token);
+      return {
+        status: pageId ? 200 : 400,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(
+          pageId
+            ? { id: pageId, name: 'K1 Page' }
+            : { error: { message: 'Invalid OAuth access token', code: 190 } },
+        ),
+      };
+    });
+    const fake = createTestEgress({
+      resolve: { [GRAPH_HOST]: ['127.0.0.1'] },
+      allowAddresses: ['127.0.0.1'],
+      connect: { [GRAPH_HOST]: { address: '127.0.0.1', port: graphMe.port } },
+    });
+    const previous = egress();
+    egressBefore = previous;
+    setEgressForTests({
+      check: (url, policy) => previous.check(url, policy),
+      request: (req, policy) => {
+        const url = new URL(req.url);
+        return url.hostname === GRAPH_HOST && /^\/v\d+\.\d+\/me$/.test(url.pathname)
+          ? fake.request(req, policy)
+          : previous.request(req, policy);
+      },
+    });
+  }, 120_000);
+
+  // Each case's staged messages are stored before the next one. Left queued, the first case that
+  // runs the jobs (attack 12) had the nine of attacks 1 to 11 besides its own, about 100 jobs in
+  // its own 5 s, and missed them now and then.
+  afterEach(async () => {
+    await runInbox(w.a.ids.tenantId, w.b.ids.tenantId);
+  });
+
+  afterAll(async () => {
+    if (egressBefore) setEgressForTests(egressBefore);
+    await graphMe?.close();
+    await releaseFixtureRoutes();
+    await releaseWidgetRoutes();
+    process.env.META_APP_SECRET = savedMetaEnv.secret;
+    process.env.META_WEBHOOK_VERIFY_TOKEN = savedMetaEnv.token;
+    if (savedMetaEnv.secret === undefined) delete process.env.META_APP_SECRET;
+    if (savedMetaEnv.token === undefined) delete process.env.META_WEBHOOK_VERIFY_TOKEN;
+  }, 60_000);
+
+  it('TINB2 attack 1: a Meta POST without a signature answers 401 and stages nothing in any tenant', async () => {
+    const { a, b } = w;
+    const before = [
+      await fingerprint(a),
+      await fingerprint(b),
+      await fingerprint(asTenant(c.tenantId)),
+    ];
+    const toA = waText(meta.aNumber, 'unsigned to A');
+    const toB = waText(meta.bNumber, 'unsigned to B');
+    for (const body of [
+      toA.body,
+      toB.body,
+      joined('whatsapp_business_account', toA.body, toB.body),
+    ]) {
+      const res = await postMeta(body, null);
+      expect(res.status).toBe(401);
+      const text = await res.text();
+      expect(text).not.toContain(meta.aNumber);
+      expect(text).not.toContain(meta.bNumber);
+    }
+    // An empty header and one without the `sha256=` form: the same.
+    expect((await postMeta(toA.body, '')).status).toBe(401);
+    expect((await postMeta(toA.body, 'sha1=00')).status).toBe(401);
+    expect(await stagedIn(a.ids.tenantId, toA.id)).toEqual([]);
+    expect(await stagedIn(b.ids.tenantId, toB.id)).toEqual([]);
+    const after = [
+      await fingerprint(a),
+      await fingerprint(b),
+      await fingerprint(asTenant(c.tenantId)),
+    ];
+    expect(changed(before[0] ?? {}, after[0] ?? {}), 'what of tenant A changed').toEqual([]);
+    expect(changed(before[1] ?? {}, after[1] ?? {}), 'what of tenant B changed').toEqual([]);
+    expect(changed(before[2] ?? {}, after[2] ?? {}), 'what of tenant C changed').toEqual([]);
+    // Control: the same body signed lands.
+    expect((await postMeta(toA.body)).status).toBe(200);
+    expect(await stagedIn(a.ids.tenantId, toA.id)).toHaveLength(1);
+  });
+
+  it('TINB2 attack 2: a Meta POST with a wrong signature (one valid for other bytes, or another secret) answers 401 and stages nothing in any tenant', async () => {
+    const { a, b } = w;
+    const before = [
+      await fingerprint(a),
+      await fingerprint(b),
+      await fingerprint(asTenant(c.tenantId)),
+    ];
+    const toA = waText(meta.aNumber, 'forged to A');
+    const toB = waText(meta.bNumber, 'forged to B');
+    const raw = JSON.stringify(joined('whatsapp_business_account', toA.body, toB.body));
+    const other = JSON.stringify(waText(meta.aNumber, 'the bytes that were signed').body);
+    const answers = [
+      await postMeta(raw, metaSignature(META_SECRET, other)),
+      await postMeta(raw, metaSignature(`${META_SECRET}x`, raw)),
+      await postMeta(raw, metaSignature(secretOf(a), raw)),
+      // The right signature of the body with one byte added.
+      await postMeta(`${raw} `, metaSignature(META_SECRET, raw)),
+    ];
+    const bodies = new Set<string>();
+    for (const res of answers) {
+      expect(res.status).toBe(401);
+      bodies.add(await res.text());
+    }
+    expect(bodies.size).toBe(1);
+    expect(await stagedIn(a.ids.tenantId, toA.id)).toEqual([]);
+    expect(await stagedIn(b.ids.tenantId, toB.id)).toEqual([]);
+    const after = [
+      await fingerprint(a),
+      await fingerprint(b),
+      await fingerprint(asTenant(c.tenantId)),
+    ];
+    expect(changed(before[0] ?? {}, after[0] ?? {}), 'what of tenant A changed').toEqual([]);
+    expect(changed(before[1] ?? {}, after[1] ?? {}), 'what of tenant B changed').toEqual([]);
+    expect(changed(before[2] ?? {}, after[2] ?? {}), 'what of tenant C changed').toEqual([]);
+  });
+
+  it("TINB2 attack 3: Meta's handshake with a wrong verify token answers 403 and never the challenge", async () => {
+    const handshake = (query: Record<string, string>) =>
+      app.fetch(
+        new Request(
+          `https://${APP_HOST}${INBOX_META_HOOK_PATH}?${new URLSearchParams(query).toString()}`,
+        ),
+      );
+    const challenge = `k1challenge${run}`;
+    for (const token of [`${META_VERIFY}x`, META_VERIFY.slice(0, -1), '', META_SECRET]) {
+      const res = await handshake({
+        'hub.mode': 'subscribe',
+        'hub.verify_token': token,
+        'hub.challenge': challenge,
+      });
+      expect(res.status, token).toBe(403);
+      expect(await res.text()).not.toContain(challenge);
+    }
+    const missing = await handshake({ 'hub.mode': 'subscribe', 'hub.challenge': challenge });
+    expect(missing.status).toBe(403);
+    // Control: the right token answers the challenge as plain text.
+    const right = await handshake({
+      'hub.mode': 'subscribe',
+      'hub.verify_token': META_VERIFY,
+      'hub.challenge': challenge,
+    });
+    expect(right.status).toBe(200);
+    expect(await right.text()).toBe(challenge);
+  });
+
+  it("TINB2 attack 4: one body naming A's Page and B's number stages each entry only in its own tenant", async () => {
+    const { a, b } = w;
+    const beforeC = await fingerprint(asTenant(c.tenantId));
+    // Meta sends one product per body: a Page body and a WhatsApp body, each naming A's Page and
+    // B's number (one as its own kind, the other where the body's kind has no such account).
+    const pageOfA = pageText(meta.aPage, 'to the Page of A');
+    const numberAsPage = pageText(meta.bNumber, "B's number named as a Page");
+    const pageBody = joined('page', pageOfA.body, numberAsPage.body);
+    const numberOfB = waText(meta.bNumber, 'to the number of B');
+    const pageAsNumber = waText(meta.aPage, "A's Page named as a number");
+    const numberOfA = waText(meta.aNumber, 'to the number of A');
+    // One entry of A's business account with three changes: each is mapped by its own number.
+    const waBody = {
+      object: 'whatsapp_business_account',
+      entry: [
+        {
+          id: meta.aWaba,
+          changes: [numberOfB, pageAsNumber, numberOfA].flatMap(
+            (m) =>
+              ((m.body.entry as { changes: unknown[] }[])[0] as { changes: unknown[] }).changes,
+          ),
+        },
+      ],
+    };
+    expect((await postMeta(pageBody)).status).toBe(200);
+    expect((await postMeta(waBody)).status).toBe(200);
+
+    expect(await stagedIn(a.ids.tenantId, pageOfA.id)).toHaveLength(1);
+    expect(await stagedIn(b.ids.tenantId, pageOfA.id)).toEqual([]);
+    expect(await stagedIn(b.ids.tenantId, numberOfB.id)).toHaveLength(1);
+    expect(await stagedIn(a.ids.tenantId, numberOfB.id)).toEqual([]);
+    expect(await stagedIn(a.ids.tenantId, numberOfA.id)).toHaveLength(1);
+    expect(await stagedIn(b.ids.tenantId, numberOfA.id)).toEqual([]);
+    for (const nowhere of [numberAsPage.id, pageAsNumber.id]) {
+      expect(await stagedIn(a.ids.tenantId, nowhere)).toEqual([]);
+      expect(await stagedIn(b.ids.tenantId, nowhere)).toEqual([]);
+    }
+    // Each landed on its own tenant's channel of that kind.
+    const [inA] = await rowsIn(
+      a.ids.tenantId,
+      `select channel_id::text from tenant.inbox_messages
+        where tenant_id = $1::uuid and external_id = $2`,
+      [pageOfA.id],
+    );
+    expect(inA?.channel_id).toBe(meta.aPageChannelId);
+    const [inB] = await rowsIn(
+      b.ids.tenantId,
+      `select channel_id::text from tenant.inbox_messages
+        where tenant_id = $1::uuid and external_id = $2`,
+      [numberOfB.id],
+    );
+    expect(inB?.channel_id).toBe(b.ids.inboxWaChannelId);
+    expect(changed(beforeC, await fingerprint(asTenant(c.tenantId))), 'what of C changed').toEqual(
+      [],
+    );
+  });
+
+  it("TINB2 attack 5: an entry for a suspended tenant's account is dropped and its tenant's rows stay as they were", async () => {
+    const { a } = w;
+    const number = await metaChannel({ tenantId: c.tenantId, db: c.db }, 'whatsapp', {
+      externalId: uniqueGraphId(),
+    });
+    const migrator = platformApi('migrator');
+    const toC = waText(number.externalId, 'to the suspended tenant');
+    const toA = waText(meta.aNumber, 'to A beside it');
+    await migrator.billing_set_past_due(c.tenantId, new Date(Date.now() - 60 * 86_400_000));
+    try {
+      const beforeC = await fingerprint(asTenant(c.tenantId));
+      const res = await postMeta(joined('whatsapp_business_account', toC.body, toA.body));
+      expect(res.status).toBe(200);
+      expect(await stagedIn(c.tenantId, toC.id)).toEqual([]);
+      expect(await stagedIn(a.ids.tenantId, toC.id)).toEqual([]);
+      expect(changed(beforeC, await fingerprint(asTenant(c.tenantId)))).toEqual([]);
+      // The rest of the body lands.
+      expect(await stagedIn(a.ids.tenantId, toA.id)).toHaveLength(1);
+    } finally {
+      await migrator.billing_set_past_due(c.tenantId, null);
+    }
+    // Control: once it pays, the same body lands in C.
+    expect((await postMeta(joined('whatsapp_business_account', toC.body))).status).toBe(200);
+    expect(await stagedIn(c.tenantId, toC.id)).toHaveLength(1);
+  });
+
+  it("TINB2 attack 6: tenant B cannot create a channel on A's connection", async () => {
+    const { a, b } = w;
+    const beforeA = await fingerprint(a);
+    const before = itemsOf<{ id: string }>(await asOwner(b, 'inbox.channels.list')).length;
+    const res = await asOwner(b, 'inbox.channels.create', {
+      kind: 'whatsapp',
+      name: "K1 on A's connection",
+      externalId: a.ids.inboxWaSpareNumber,
+      connectionId: a.ids.inboxWaSpareConnectionId,
+    });
+    expect(res.status, res.raw).toBe(422);
+    expect(issuesOf(res)).toContainEqual(
+      expect.objectContaining({ path: 'connectionId', code: 'inbox_connection_invalid' }),
+    );
+    expect(res.raw).not.toContain(a.sentinel);
+    // A's connection of the channel A already has: the same.
+    const used = await asOwner(b, 'inbox.channels.create', {
+      kind: 'whatsapp',
+      name: "K1 on A's used connection",
+      externalId: meta.aNumber,
+      connectionId: meta.aWaConnectionId,
+    });
+    expect(used.status).toBe(422);
+    expect(issuesOf(used)).toContainEqual(
+      expect.objectContaining({ path: 'connectionId', code: 'inbox_connection_invalid' }),
+    );
+    expect(itemsOf(await asOwner(b, 'inbox.channels.list'))).toHaveLength(before);
+    expect(await platformApi().inbox_route_find('whatsapp', a.ids.inboxWaSpareNumber)).toBeNull();
+    // Nothing of A was read through its connection or changed (no call was made with its token).
+    expect(changed(beforeA, await fingerprint(a)), 'what of tenant A changed').toEqual([]);
+  });
+
+  it("TINB2 attack 7: B cannot take A's WhatsApp number with B's own valid token (unproven, or inbox_route_taken)", async () => {
+    const { a, b } = w;
+    const route = await platformApi().inbox_route_find('whatsapp', meta.aNumber);
+    expect(route).toMatchObject({ tenantId: a.ids.tenantId, channelId: a.ids.inboxWaChannelId });
+    const accountRoute = await platformApi().inbox_route_find('whatsapp_account', meta.aWaba);
+    const before = itemsOf<{ id: string }>(await asOwner(b, 'inbox.channels.list')).length;
+    // B's own connections naming A's number: under a business account of B's (which does not
+    // list it), and under A's business account (which does).
+    for (const waba of [uniqueGraphId(), meta.aWaba]) {
+      const connectionId = newId();
+      await createConnection(
+        b.db,
+        { ...seedActor, requestId: newId() },
+        {
+          id: connectionId,
+          key: `x_${b.sentinel}_k1wa_${newId().replaceAll('-', '').slice(-6)}`,
+          name: `${b.sentinel} K1 connection`,
+          connector: 'whatsapp_cloud',
+          settings: { phoneNumberId: meta.aNumber, businessAccountId: waba },
+          secrets: { accessToken: `${b.sentinel}-own-valid-token-${run}` },
+        },
+        { features: FEATURE_KEYS },
+      );
+      const res = await asOwner(b, 'inbox.channels.create', {
+        kind: 'whatsapp',
+        name: "K1 B's twin of A's number",
+        externalId: meta.aNumber,
+        connectionId,
+      });
+      expect(res.status, res.raw).toBe(422);
+      const codes = issuesOf(res).map((i) => i.code);
+      expect(
+        codes.some((code) => code === 'inbox_account_unproven' || code === 'inbox_route_taken'),
+        JSON.stringify(codes),
+      ).toBe(true);
+      if (waba !== meta.aWaba) {
+        // B's own business account does not list A's number: the proof refuses it, before any
+        // route is tried (F-TINB2-3, TINB2S12: the case now fails when the proof is left out).
+        expect(codes).toEqual(['inbox_account_unproven']);
+      }
+      expect(res.raw).not.toContain(a.sentinel);
+    }
+    expect(itemsOf(await asOwner(b, 'inbox.channels.list'))).toHaveLength(before);
+    expect(await platformApi().inbox_route_find('whatsapp', meta.aNumber)).toEqual(route);
+    expect(await platformApi().inbox_route_find('whatsapp_account', meta.aWaba)).toEqual(
+      accountRoute,
+    );
+    const ofB = await platformApi().inbox_routes_of(b.ids.tenantId);
+    expect(ofB.some((r) => r.externalId === meta.aNumber || r.externalId === meta.aWaba)).toBe(
+      false,
+    );
+    // A customer's message to that number still lands in A only.
+    const msg = waText(meta.aNumber, 'still for A');
+    expect((await postMeta(msg.body)).status).toBe(200);
+    expect(await stagedIn(a.ids.tenantId, msg.id)).toHaveLength(1);
+    expect(await stagedIn(b.ids.tenantId, msg.id)).toEqual([]);
+  }, 60_000);
+
+  it("TINB2 attack 8: a widget token of tenant A is no token with B's key, nor against B's channel", async () => {
+    const { a, b } = w;
+    const token = await widgetSession(meta.aKey, meta.aSite);
+    const own = claimsOf(token);
+    const beforeB = await fingerprint(b);
+    const sessionBefore = await sessionRow(a.ids.tenantId, own.sid);
+
+    // With B's key, from A's site (not on B's list): the refusal.
+    const onB = await postSession(app, APP_HOST, { key: meta.bKey, token }, { origin: meta.aSite });
+    expect(onB.status).toBe(401);
+    expect(changed(beforeB, await fingerprint(b)), 'what of tenant B changed').toEqual([]);
+    // With B's key from B's site: a new session of B, never A's resumed.
+    const fresh = await postSession(
+      app,
+      APP_HOST,
+      { key: meta.bKey, token },
+      { origin: meta.bSite },
+    );
+    expect(fresh.status).toBe(200);
+    const answer = (await fresh.json()) as { token: string; resumed: boolean };
+    expect(answer.resumed).toBe(false);
+    expect(claimsOf(answer.token)).toMatchObject({
+      tid: b.ids.tenantId,
+      cid: b.ids.inboxWidgetChannelId,
+    });
+    expect(claimsOf(answer.token).sid).not.toBe(own.sid);
+    expect(await sessionRow(b.ids.tenantId, own.sid)).toBeNull();
+    expect(await sessionRow(a.ids.tenantId, own.sid)).toEqual(sessionBefore);
+
+    // A token signed with A's secret that names B's tenant and channel (with A's session, and
+    // with B's new session): refused for reading and for writing, from either site.
+    const secretA = await widgetSecretOf(a.ids.tenantId, a.ids.inboxWidgetChannelId);
+    const exp = Math.floor(Date.now() / 1000) + 3600;
+    const forged = [own.sid, claimsOf(answer.token).sid].flatMap((sid) => [
+      signWidgetToken(secretA, { sid, cid: b.ids.inboxWidgetChannelId, tid: b.ids.tenantId, exp }),
+      signWidgetToken(secretA, { sid, cid: b.ids.inboxWidgetChannelId, tid: a.ids.tenantId, exp }),
+      signWidgetToken(secretA, { sid, cid: a.ids.inboxWidgetChannelId, tid: b.ids.tenantId, exp }),
+    ]);
+    const beforeB2 = await fingerprint(b);
+    for (const t of forged) {
+      for (const site of [meta.aSite, meta.bSite]) {
+        expect((await listed(t, site)).status).toBe(401);
+        const posted = await postMessages(
+          app,
+          APP_HOST,
+          t,
+          { text: 'K1 forged' },
+          { origin: site },
+        );
+        expect(posted.status).toBe(401);
+      }
+    }
+    expect(changed(beforeB2, await fingerprint(b)), 'what of tenant B changed').toEqual([]);
+    // Control: A's token on A's site reads A's (empty) conversation.
+    expect((await listed(token, meta.aSite)).status).toBe(200);
+  });
+
+  it('TINB2 attack 9: a widget token sent from another origin is refused', async () => {
+    const { a } = w;
+    const token = await widgetSession(meta.aKey, meta.aSite);
+    const before = await fingerprint(a);
+    for (const origin of [
+      meta.bSite,
+      'https://evil.example.test',
+      `http://${a.sentinel}.example.test`,
+      `https://${a.sentinel}.example.test:8443`,
+      `https://sub.${a.sentinel}.example.test`,
+      'null',
+      null,
+    ]) {
+      const read = await getMessages(app, APP_HOST, token, null, { origin });
+      expect(read.status, String(origin)).toBe(401);
+      expect(read.headers.get('access-control-allow-origin')).toBeNull();
+      const posted = await postMessages(
+        app,
+        APP_HOST,
+        token,
+        { text: 'K1 other origin' },
+        { origin },
+      );
+      expect(posted.status, String(origin)).toBe(401);
+    }
+    expect(changed(before, await fingerprint(a)), 'what of tenant A changed').toEqual([]);
+    // Control: the session's own site.
+    expect((await listed(token, meta.aSite)).status).toBe(200);
+
+    // F-TINB2-2 (TINB2S12): the token is bound to the origin its session started on, and that origin must
+    // still be allowed. Another origin the channel allows is refused too, and the session's own
+    // origin once the channel no longer allows it (each check alone now fails the case).
+    const second = `https://k1-second.${a.sentinel}.example.test`;
+    const setOrigins = async (origins: string[]) => {
+      const row = await channelRow(a.ids.tenantId, a.ids.inboxWidgetChannelId);
+      const res = await asOwner(a, 'inbox.channels.update', {
+        id: row.id,
+        expectedVersion: Number(row.version),
+        settings: { ...(row.settings as Record<string, unknown>), allowedOrigins: origins },
+      });
+      expect(res.status, res.raw).toBe(200);
+      expect(
+        (res.data as { settings: { allowedOrigins: string[] } }).settings.allowedOrigins,
+      ).toEqual(origins);
+    };
+    const refusedFrom = async (origin: string) => {
+      const sessionBefore = await sessionRow(a.ids.tenantId, claimsOf(token).sid);
+      const read = await getMessages(app, APP_HOST, token, null, { origin });
+      expect(read.status, origin).toBe(401);
+      expect(read.headers.get('access-control-allow-origin')).toBeNull();
+      const posted = await postMessages(app, APP_HOST, token, { text: 'K1 moved' }, { origin });
+      expect(posted.status, origin).toBe(401);
+      expect(await sessionRow(a.ids.tenantId, claimsOf(token).sid)).toEqual(sessionBefore);
+    };
+    await setOrigins([meta.aSite, second]);
+    try {
+      await refusedFrom(second);
+      await setOrigins([second]);
+      await refusedFrom(meta.aSite);
+    } finally {
+      await setOrigins([meta.aSite]);
+    }
+    expect((await listed(token, meta.aSite)).status).toBe(200);
+  });
+
+  it('TINB2 attack 10: an expired widget session is refused, by its token and by its row', async () => {
+    const { a } = w;
+    // By the token: a clock past its life.
+    const later = widgetApp({
+      now: () => new Date(Date.now() + (WIDGET_TOKEN_TTL_SECONDS + 120) * 1000),
+    });
+    const token = await widgetSession(meta.aKey, meta.aSite);
+    expect((await listed(token, meta.aSite)).status).toBe(200);
+    expect((await listed(token, meta.aSite, null, later)).status).toBe(401);
+    const late = await postMessages(
+      later,
+      APP_HOST,
+      token,
+      { text: 'K1 late' },
+      { origin: meta.aSite },
+    );
+    expect(late.status).toBe(401);
+    // By its row: the session ended though the token has not.
+    const ended = await widgetSession(meta.aKey, meta.aSite);
+    const { sid } = claimsOf(ended);
+    await inChange(a.db, (tx) =>
+      tx.query(
+        `update tenant.inbox_widget_sessions set expires_at = now() - interval '1 minute'
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [tx.tenantId, sid],
+      ),
+    );
+    const before = await fingerprint(a);
+    expect((await listed(ended, meta.aSite)).status).toBe(401);
+    const posted = await postMessages(
+      app,
+      APP_HOST,
+      ended,
+      { text: 'K1 ended' },
+      { origin: meta.aSite },
+    );
+    expect(posted.status).toBe(401);
+    expect(changed(before, await fingerprint(a)), 'what of tenant A changed').toEqual([]);
+    // Resuming with it starts a new session.
+    const again = await postSession(
+      app,
+      APP_HOST,
+      { key: meta.aKey, token: ended },
+      { origin: meta.aSite },
+    );
+    const answer = (await again.json()) as { token: string; resumed: boolean };
+    expect(answer.resumed).toBe(false);
+    expect(claimsOf(answer.token).sid).not.toBe(sid);
+  });
+
+  it('TINB2 attack 11: a revoked widget session, and every session of a rotated key, is refused', async () => {
+    const { a } = w;
+    // Revoked by its row.
+    const revoked = await widgetSession(meta.aKey, meta.aSite);
+    await inChange(a.db, (tx) =>
+      tx.query(
+        `update tenant.inbox_widget_sessions set revoked_at = now()
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [tx.tenantId, claimsOf(revoked).sid],
+      ),
+    );
+    expect((await listed(revoked, meta.aSite)).status).toBe(401);
+    // Revoked by the key's rotation.
+    const live = await widgetSession(meta.aKey, meta.aSite);
+    expect((await listed(live, meta.aSite)).status).toBe(200);
+    await refresh(a);
+    const rotated = await asOwner(a, 'inbox.widget.rotateKey', {
+      id: a.ids.inboxWidgetChannelId,
+      expectedVersion: a.ids.inboxWidgetChannelVersion,
+    });
+    expect(rotated.status, rotated.raw).toBe(200);
+    expect((await sessionRow(a.ids.tenantId, claimsOf(live).sid))?.revoked_at).not.toBeNull();
+    const before = await fingerprint(a);
+    expect((await listed(live, meta.aSite)).status).toBe(401);
+    const posted = await postMessages(
+      app,
+      APP_HOST,
+      live,
+      { text: 'K1 rotated' },
+      { origin: meta.aSite },
+    );
+    expect(posted.status).toBe(401);
+    expect(changed(before, await fingerprint(a)), 'what of tenant A changed').toEqual([]);
+    // Resuming with it starts a new session, signed with the new secret.
+    const again = await postSession(
+      app,
+      APP_HOST,
+      { key: meta.aKey, token: live },
+      { origin: meta.aSite },
+    );
+    const answer = (await again.json()) as { token: string; resumed: boolean };
+    expect(answer.resumed).toBe(false);
+    expect((await listed(answer.token, meta.aSite)).status).toBe(200);
+  });
+
+  it('TINB2 attack 12: GET /api/inbox/widget/messages never returns a message of another conversation or tenant', async () => {
+    const { a, b } = w;
+    const say = async (key: string, site: string, text: string) => {
+      const token = await widgetSession(key, site);
+      const res = await postMessages(app, APP_HOST, token, { text }, { origin: site });
+      expect(res.status, await res.clone().text()).toBe(200);
+      return { token, messageId: ((await res.json()) as { messageId: string }).messageId };
+    };
+    const one = await say(meta.aKey, meta.aSite, `K1 first visitor of A ${run}`);
+    const two = await say(meta.aKey, meta.aSite, `K1 second visitor of A ${run}`);
+    const ofB = await say(meta.bKey, meta.bSite, `K1 visitor of B ${run}`);
+    await runInbox(a.ids.tenantId, b.ids.tenantId);
+
+    const first = await listed(one.token, meta.aSite);
+    expect(first.status).toBe(200);
+    expect(first.ids).toEqual([one.messageId]);
+    const second = await listed(two.token, meta.aSite);
+    expect(second.ids).toEqual([two.messageId]);
+    expect((await listed(ofB.token, meta.bSite)).ids).toEqual([ofB.messageId]);
+    // A cursor naming the other conversation's message, or one before every message: still only
+    // the session's own.
+    const epoch = '2000-01-01T00:00:00.000000Z';
+    for (const cursor of [
+      Buffer.from(`${epoch}|${two.messageId}`).toString('base64url'),
+      Buffer.from(`${epoch}|${ofB.messageId}`).toString('base64url'),
+      Buffer.from(`${epoch}|00000000-0000-0000-0000-000000000000`).toString('base64url'),
+    ]) {
+      const page = await listed(one.token, meta.aSite, cursor);
+      expect(page.status).toBe(200);
+      expect(page.ids).toEqual([one.messageId]);
+      expect(page.text).not.toContain(two.messageId);
+      expect(page.text).not.toContain(ofB.messageId);
+      expect(page.text).not.toContain(b.sentinel);
+    }
+    for (const page of [first, second]) {
+      expect(page.text).not.toContain('visitor of B');
+      expect(page.text).not.toContain(ofB.messageId);
+    }
+    expect(first.text).not.toContain('second visitor');
+    expect(second.text).not.toContain('first visitor');
+  });
+
+  it('TINB2 attack 13: an unverified mailbox claims no route and stages nothing', async () => {
+    const { a, b } = w;
+    const fake = createFakeMailTransport();
+    setMailTransportForTests(fake);
+    const host = `reachable.${a.sentinel}.example.test`;
+    const MAIL_SETTINGS = {
+      imap: { host, port: 993, username: 'desk' },
+      smtp: { host, port: 587, username: 'desk' },
+      fromName: null,
+      folder: 'INBOX',
+    };
+    const made: { id: string; version: number }[] = [];
+    const controls: string[] = [];
+    try {
+      // An address B holds as its verified mailbox, and one nobody holds.
+      const held = `k1-held.${run}@${b.sentinel}.example.test`;
+      const free = `k1-free.${run}@${a.sentinel}.example.test`;
+      const bChannel = await addVerifiedEmailChannel(
+        { tenantId: b.ids.tenantId, db: b.db },
+        { address: held, settings: MAIL_SETTINGS, password: MAIL_PASSWORD },
+      );
+      const heldRoute = await platformApi().inbox_route_find('email', held);
+      expect(heldRoute).toMatchObject({ tenantId: b.ids.tenantId, channelId: bChannel });
+      for (const address of [held, free]) {
+        const res = await asOwner(a, 'inbox.channels.create', {
+          kind: 'email',
+          name: `K1 unverified ${address}`,
+          externalId: address,
+          settings: MAIL_SETTINGS,
+          secrets: { imapPassword: MAIL_PASSWORD, smtpPassword: MAIL_PASSWORD },
+        });
+        if (res.status === 200) {
+          const row = res.data as { id: string; version: number; status: string };
+          expect(row.status).toBe('unverified');
+          made.push(row);
+        } else {
+          // Refused outright: only for the address B holds.
+          expect(address).toBe(held);
+          expect(issuesOf(res).map((i) => i.code)).toContain('inbox_route_taken');
+        }
+      }
+      expect(made.length).toBeGreaterThan(0);
+      // Control: a verified mailbox of A on the same mail server stages the same mail.
+      const control = await addVerifiedEmailChannel(
+        { tenantId: a.ids.tenantId, db: a.db },
+        {
+          address: `k1-control.${run}@${a.sentinel}.example.test`,
+          settings: MAIL_SETTINGS,
+          password: MAIL_PASSWORD,
+        },
+      );
+      controls.push(control);
+      // Customers' mail waits in the mailbox, before and after the poll's first look.
+      const deliver = (raw: string) =>
+        fake.folder.messages.push({ uid: fake.folder.messages.length + 1, raw });
+      deliver(rawEmail({ messageId: `<k1-a-${run}@example.com>`, to: free }));
+      for (let run2 = 0; run2 < 2; run2 += 1) {
+        deliver(rawEmail({ messageId: `<k1-b-${run}-${run2}@example.com>`, to: held }));
+        await inChange(a.db, (tx) =>
+          writeEvent(tx, { topic: `job.${INBOX_EMAIL_POLL_JOB}`, payload: {} }),
+        );
+        const ran = await runInbox(a.ids.tenantId);
+        expect(ran.some((r) => r.job === INBOX_EMAIL_POLL_JOB)).toBe(true);
+      }
+      for (const row of made) {
+        const stored = await channelRow(a.ids.tenantId, row.id);
+        expect(stored.status).toBe('unverified');
+        expect(
+          await rowsIn(
+            a.ids.tenantId,
+            'select message_id from tenant.inbox_messages where tenant_id = $1::uuid and channel_id = $2::uuid',
+            [row.id],
+          ),
+        ).toEqual([]);
+      }
+      const controlled = await rowsIn(
+        a.ids.tenantId,
+        'select external_id from tenant.inbox_messages where tenant_id = $1::uuid and channel_id = $2::uuid',
+        [control],
+      );
+      expect(controlled.map((r) => r.external_id)).toContain(`<k1-b-${run}-1@example.com>`);
+      expect(await platformApi().inbox_route_find('email', free)).toBeNull();
+      expect(await platformApi().inbox_route_find('email', held)).toEqual(heldRoute);
+      const ofA = await platformApi().inbox_routes_of(a.ids.tenantId);
+      expect(ofA.some((r) => r.externalId === free || r.externalId === held)).toBe(false);
+    } finally {
+      setMailTransportForTests(null);
+      await refresh(a);
+      const list = itemsOf<{ id: string; version: number }>(
+        await asOwner(a, 'inbox.channels.list'),
+      );
+      for (const row of list.filter(
+        (r) => made.some((m) => m.id === r.id) || controls.includes(r.id),
+      )) {
+        await asOwner(a, 'inbox.channels.remove', { id: row.id, expectedVersion: row.version });
+      }
+    }
+  }, 60_000);
+
+  it('TINB2 attack 14: refusals of the test hook and the widget are identical for known and unknown accounts and wait for the real floor', async () => {
+    const { a } = w;
+    const floorBefore = refusalHooks.floorMs;
+    refusalHooks.floorMs = null;
+    try {
+      const timed = async (send: () => Promise<Response>) => {
+        const started = performance.now();
+        const res = await send();
+        const shape = await shapeOf(res);
+        return { shape, ms: performance.now() - started };
+      };
+      const unknownAccount = `k1-nobody-${run}`;
+      const hookKnown = await timed(() =>
+        postHook(APP_HOST, hookMessage(a, `k1-floor-${run}`, 'forged'), secretOf(w.b)),
+      );
+      const hookUnknown = await timed(() =>
+        postHook(
+          APP_HOST,
+          { ...hookMessage(a, `k1-floor-u-${run}`, 'forged'), accountId: unknownAccount },
+          secretOf(a),
+        ),
+      );
+      const widgetKnown = await timed(() =>
+        postSession(app, APP_HOST, { key: meta.aKey }, { origin: 'https://evil.example.test' }),
+      );
+      const widgetUnknown = await timed(() =>
+        postSession(app, APP_HOST, { key: generateWidgetKey() }, { origin: meta.aSite }),
+      );
+      const forgedToken = await timed(() =>
+        getMessages(app, APP_HOST, 'k1.forged', null, { origin: meta.aSite }),
+      );
+      for (const r of [hookKnown, hookUnknown, widgetKnown, widgetUnknown, forgedToken]) {
+        expect(r.shape.status).toBe(401);
+        expect(r.ms).toBeGreaterThanOrEqual(INBOX_REFUSAL_FLOOR_MS);
+      }
+      expect(hookUnknown.shape).toEqual(hookKnown.shape);
+      expect(widgetUnknown.shape).toEqual(widgetKnown.shape);
+      expect(forgedToken.shape).toEqual(widgetKnown.shape);
+      expect(widgetKnown.shape).toEqual(hookKnown.shape);
+    } finally {
+      refusalHooks.floorMs = floorBefore;
+    }
+  });
+
+  it('TINB2 attack 15: inbox.media.fetch of A never attaches a file of B nor reads through B connection', async () => {
+    const { a, b } = w;
+    const beforeB = await fingerprint(b);
+    const [{ at: since } = { at: '' }] = (await rowsIn(
+      a.ids.tenantId,
+      `select to_char(now() at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at,
+              $1::uuid as tenant`,
+    )) as { at: string }[];
+    // A message of A on its WhatsApp channel whose items name B's files and a provider medium.
+    const item = (source: InboundAttachment['source']): InboundAttachment => ({
+      kind: 'image',
+      mimeType: 'image/png',
+      fileName: 'k1.png',
+      sizeBytes: 64,
+      source,
+    });
+    const message: NormalizedInbound = {
+      ...testMessage({ from: `1512${run.slice(-7)}`, text: 'K1 picture for A' }),
+      channel: 'whatsapp',
+      externalAccountId: meta.aNumber,
+      kind: 'media',
+      attachments: [
+        item({ type: 'storage', fileId: b.ids.attachmentFileId }),
+        item({ type: 'storage', fileId: b.ids.unscannedFileId }),
+        item({ type: 'provider_media', mediaId: uniqueGraphId() }),
+      ],
+    };
+    const staged = await stageInbound(
+      a.db,
+      { id: a.ids.inboxWaChannelId, kind: 'whatsapp' },
+      message,
+      { requestId: 'k1-inbox' },
+    );
+    // A's event naming B's message, B's files and C's tenant beside it.
+    await inChange(a.db, (tx) =>
+      writeEvent(tx, {
+        topic: `job.${INBOX_MEDIA_FETCH_JOB}`,
+        payload: {
+          messageId: b.ids.inboxMessageId,
+          commandId: newId(),
+          tenantId: b.ids.tenantId,
+          items: [
+            {
+              index: 0,
+              kind: 'image',
+              type: 'image/png',
+              name: null,
+              size: null,
+              source: { type: 'storage', fileId: b.ids.attachmentFileId },
+            },
+          ],
+        },
+      }),
+    );
+    const ran = await runInbox(a.ids.tenantId);
+    expect(ran.filter((r) => r.tenantId !== a.ids.tenantId)).toEqual([]);
+    expect(ran.filter((r) => r.job === INBOX_MEDIA_FETCH_JOB).length).toBeGreaterThan(0);
+
+    const { store } = await inboxRecords(a.ids.tenantId, { requestId: 'k1-inbox' });
+    const record = await store.get(bindings.inbox_message.typeId, staged.messageId);
+    const attachmentsField = (bindings.inbox_message.fields as Record<string, string>).attachments;
+    const attached = attachmentsField ? (record.values[attachmentsField] ?? []) : [];
+    expect(attached).not.toContain(b.ids.attachmentFileId);
+    expect(attached).not.toContain(b.ids.unscannedFileId);
+    // The job did its work: a note for each item it could not store.
+    const body = String(record.values[bindings.inbox_message.fields.body] ?? '');
+    expect(body).not.toBe('K1 picture for A');
+    // Its calls went through A's own connection only.
+    const calls = await rowsIn(
+      a.ids.tenantId,
+      `select connection_id::text, source from tenant.connector_calls
+        where tenant_id = $1::uuid and at >= $2::timestamptz`,
+      [since],
+    );
+    expect(calls.length).toBeGreaterThan(0);
+    for (const callRow of calls) expect(callRow.connection_id).toBe(meta.aWaConnectionId);
+    // No file row of A names B's files; B's rows, files and calls are as they were.
+    const files = await rowsIn(
+      a.ids.tenantId,
+      'select id::text from tenant.file_objects where tenant_id = $1::uuid and id = any($2::uuid[])',
+      [[b.ids.attachmentFileId, b.ids.unscannedFileId]],
+    );
+    expect(files).toEqual([]);
+    expect(changed(beforeB, await fingerprint(b)), 'what of tenant B changed').toEqual([]);
+  }, 60_000);
+
+  it('TINB2 attack 16: no procedure answer, audit row, outbox event or log line of the new channel kinds holds a token, page token or widget signing secret', async () => {
+    const { a } = w;
+    const pageId = uniqueGraphId();
+    const planted = {
+      worldWhatsAppToken: `${a.sentinel}-whatsapp-token`,
+      worldWhatsAppTokenB: `${w.b.sentinel}-whatsapp-token`,
+      pageToken: `EAAGk1planted${run}page`,
+      fixturePageToken: `${a.sentinel}-page-token-${run}`,
+      worldWidgetSecret: await widgetSecretOf(a.ids.tenantId, a.ids.inboxWidgetChannelId),
+    };
+    pagesByToken.set(planted.pageToken, pageId);
+    const logged: string[] = [];
+    const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((level) =>
+      vi.spyOn(console, level).mockImplementation((...args: unknown[]) => {
+        logged.push(
+          args.map((x) => (x instanceof Error ? `${x.message}\n${x.stack}` : String(x))).join(' '),
+        );
+      }),
+    );
+    const answers: Answer[] = [];
+    const secrets: Record<string, string> = {};
+    const made: string[] = [];
+    try {
+      // WhatsApp: on A's spare connection, proven through the world's Graph.
+      const wa = await asOwner(a, 'inbox.channels.create', {
+        kind: 'whatsapp',
+        name: 'K1 secret WhatsApp',
+        externalId: a.ids.inboxWaSpareNumber,
+        connectionId: a.ids.inboxWaSpareConnectionId,
+      });
+      expect(wa.status, wa.raw).toBe(200);
+      answers.push(wa);
+      const waRow = wa.data as { id: string; version: number };
+      made.push(waRow.id);
+      const waUpdated = await asOwner(a, 'inbox.channels.update', {
+        id: waRow.id,
+        expectedVersion: waRow.version,
+        name: 'K1 secret WhatsApp 2',
+      });
+      answers.push(waUpdated);
+      answers.push(await asOwner(a, 'inbox.channels.test', { id: waRow.id }));
+      answers.push(await asOwner(a, 'inbox.whatsapp.templates.list', { channelId: waRow.id }));
+      answers.push(await asOwner(a, 'inbox.whatsapp.templates.sync', { channelId: waRow.id }));
+
+      // Messenger: a connection of A with a Page token, proven by the fake `/me`.
+      const connectionId = newId();
+      await createConnection(
+        a.db,
+        { ...seedActor, requestId: newId() },
+        {
+          id: connectionId,
+          key: `x_${a.sentinel}_k1page_${newId().replaceAll('-', '').slice(-6)}`,
+          name: `${a.sentinel} K1 Page connection`,
+          connector: 'meta_messaging',
+          settings: { pageId },
+          secrets: { pageAccessToken: planted.pageToken },
+        },
+        { features: FEATURE_KEYS },
+      );
+      const page = await asOwner(a, 'inbox.channels.create', {
+        kind: 'messenger',
+        name: 'K1 secret Page',
+        externalId: pageId,
+        connectionId,
+      });
+      expect(page.status, page.raw).toBe(200);
+      answers.push(page);
+      made.push((page.data as { id: string }).id);
+      answers.push(
+        await asOwner(a, 'inbox.channels.test', { id: (page.data as { id: string }).id }),
+      );
+      // A refused Page channel: the fixture's connection names another Page.
+      answers.push(
+        await asOwner(a, 'inbox.channels.create', {
+          kind: 'messenger',
+          name: 'K1 refused Page',
+          externalId: uniqueGraphId(),
+          connectionId,
+        }),
+      );
+
+      // The widget: its secret made by the server, then rotated.
+      const widget = await asOwner(a, 'inbox.channels.create', {
+        kind: 'widget',
+        name: 'K1 secret widget',
+        settings: { allowedOrigins: [meta.aSite], greeting: 'K1 hello' },
+      });
+      expect(widget.status, widget.raw).toBe(200);
+      answers.push(widget);
+      const widgetRow = widget.data as { id: string; version: number };
+      made.push(widgetRow.id);
+      secrets.widgetSecret = await widgetSecretOf(a.ids.tenantId, widgetRow.id);
+      answers.push(await asOwner(a, 'inbox.channels.test', { id: widgetRow.id }));
+      const rotated = await asOwner(a, 'inbox.widget.rotateKey', {
+        id: widgetRow.id,
+        expectedVersion: widgetRow.version,
+      });
+      expect(rotated.status, rotated.raw).toBe(200);
+      answers.push(rotated);
+      secrets.rotatedSecret = await widgetSecretOf(a.ids.tenantId, widgetRow.id);
+      expect(secrets.rotatedSecret).not.toBe(secrets.widgetSecret);
+      // A visitor of the new widget: the session's answer holds a token, never the secret.
+      const key = (widget.data as { externalId: string }).externalId;
+      const session = await postSession(app, APP_HOST, { key }, { origin: meta.aSite });
+      answers.push({ status: session.status, data: null, raw: await session.text() });
+
+      answers.push(await asOwner(a, 'inbox.channels.list'));
+      answers.push(await asOwner(a, 'inbox.settings.get'));
+      const list = itemsOf<{ id: string; version: number }>(answers.at(-2) as Answer);
+      for (const row of list.filter((r) => made.includes(r.id))) {
+        answers.push(
+          await asOwner(a, 'inbox.channels.remove', { id: row.id, expectedVersion: row.version }),
+        );
+      }
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+    expect(Object.keys(secrets)).toEqual(['widgetSecret', 'rotatedSecret']);
+    const needles: Needle[] = Object.entries({ ...planted, ...secrets }).flatMap(([n, v]) =>
+      formsOf(n, v),
+    );
+    const found = answers.flatMap((answer, i) =>
+      foundIn(answer.raw, needles).map((label) => `answer ${i}: ${label}`),
+    );
+    const audit = await rowsIn(
+      a.ids.tenantId,
+      'select x::text as t from tenant.audit_log x where x.tenant_id = $1::uuid',
+    );
+    const outbox = await rowsIn(
+      a.ids.tenantId,
+      'select x::text as t from tenant.outbox x where x.tenant_id = $1::uuid',
+    );
+    expect(audit.some((r) => String(r.t).includes(WIDGET_ROTATE_ACTION))).toBe(true);
+    for (const [where, rows] of [
+      ['audit', audit],
+      ['outbox', outbox],
+    ] as const) {
+      for (const row of rows) {
+        for (const label of foundIn(String(row.t), needles)) found.push(`${where} row: ${label}`);
+      }
+    }
+    for (const line of logged) {
+      for (const label of foundIn(line, needles)) found.push(`log line: ${label}`);
+    }
+    expect(found).toEqual([]);
+  }, 60_000);
+
+  it("TINB2 attack 17: a widget visitor's lead joined with other channels' conversations still lists only the session's own conversation", async () => {
+    const { a } = w;
+    const email = `k1-joined.${run}@${a.sentinel}.example.test`;
+    // The person writes on the test channel, which proves their email, then in the widget giving it,
+    // then on the test channel again: one lead, whose newest conversation is the other channel's.
+    // (Until the TINB2 review repair F-1 the widget came first; a typed key makes no such lead.)
+    const onTest = (text: string) =>
+      stageInbound(
+        a.db,
+        { id: a.ids.inboxChannelId, kind: 'test' },
+        {
+          ...testMessage({ from: `k1-joined-${run}`, email, text }),
+          externalAccountId: account(a),
+        },
+        { requestId: 'k1-inbox' },
+      );
+    await onTest(`K1 on the test channel first ${run}`);
+    await runInbox(a.ids.tenantId);
+    const token = await widgetSession(meta.aKey, meta.aSite, { name: 'K1 joined', email });
+    const say = async (text: string) => {
+      const posted = await postMessages(app, APP_HOST, token, { text }, { origin: meta.aSite });
+      expect(posted.status).toBe(200);
+      return ((await posted.json()) as { messageId: string }).messageId;
+    };
+    const widgetMessageId = await say(`K1 in the widget ${run}`);
+    await runInbox(a.ids.tenantId);
+    const staged = await onTest(`K1 on the test channel ${run}`);
+    await runInbox(a.ids.tenantId);
+
+    // One lead holds both conversations.
+    const leads = await rowsIn(
+      a.ids.tenantId,
+      `select distinct i.lead_id::text, m.state from tenant.inbox_messages m
+         join tenant.inbox_threads t
+           on t.tenant_id = m.tenant_id and t.conversation_id = m.conversation_id
+         join tenant.inbox_identities i on i.tenant_id = t.tenant_id and i.id = t.identity_id
+        where m.tenant_id = $1::uuid and m.message_id = any($2::uuid[])`,
+      [[staged.messageId, widgetMessageId]],
+    );
+    expect(leads).toHaveLength(1);
+    const leadId = String(leads[0]?.lead_id);
+    const timeline = await asOwner(a, 'inbox.leads.timeline', { leadId });
+    expect(timeline.status, timeline.raw).toBe(200);
+    const conversations = new Set(
+      itemsOf<{ conversationId: string }>(timeline).map((i) => i.conversationId),
+    );
+    expect(conversations.size).toBeGreaterThanOrEqual(2);
+
+    // The widget lists only its own conversation, whatever the cursor.
+    const page = await listed(token, meta.aSite);
+    expect(page.status).toBe(200);
+    expect(page.ids).toEqual([widgetMessageId]);
+    expect(page.text).not.toContain('on the test channel');
+    expect(page.text).not.toContain(staged.messageId);
+    const epoch = Buffer.from(`2000-01-01T00:00:00.000000Z|${staged.messageId}`).toString(
+      'base64url',
+    );
+    const fromStart = await listed(token, meta.aSite, epoch);
+    expect(fromStart.ids).toEqual([widgetMessageId]);
+    expect(fromStart.text).not.toContain('on the test channel');
+  });
+});
+
 // ---------- TINB3: the AI replies (TINB3S09, QINB.51; design part 36, 6 "TINB3 adds") ----------
 //
 // The AI is switched on in A (and in B for case 8) through the owner's own procedures; the model
@@ -1842,5 +3110,99 @@ describe('the AI replies of the inbox across tenants and leads (TINB3, QINB.51)'
       [leads.x.conversationId],
     );
     expect(thread?.ai_paused_reason).toBe('member');
+  });
+});
+
+describe('what a member can answer with, across tenants (TUI17, QU17.1)', () => {
+  const PROCEDURE = 'inbox.conversations.replyOptions';
+
+  it("TUI17 attack 1: replyOptions with B's conversation, or one of A the member may not read, is NOT_FOUND and says nothing of it", async () => {
+    const { a, b } = w;
+    const beforeB = await fingerprint(b);
+    const cases: [TestSession, string, string][] = [
+      [a.owner, 'owner', b.ids.inboxConversationId],
+      [member, 'member', b.ids.inboxConversationId],
+      [viewer, 'viewer', b.ids.inboxConversationId],
+      [member, 'member', made.closedConversationId],
+      // Ids that are no conversation of A: a lead of A, B's channel.
+      [a.owner, 'owner', a.ids.inboxLeadId],
+      [a.owner, 'owner', b.ids.inboxWaChannelId],
+    ];
+    for (const [who, label, id] of cases) {
+      const res = await call(who, a.ids.host, PROCEDURE, { id });
+      expect(res.status, `${label} ${id}: ${res.raw}`).toBe(404);
+      expect(codeOf(res), `${label} ${id}`).toBe('NOT_FOUND');
+      expect(leaksOf(res.data, b, [id])).toEqual([]);
+    }
+    expect(changed(beforeB, await fingerprint(b))).toEqual([]);
+    // Control: each reads what they may, and B's owner their own.
+    for (const res of [
+      await asMember(PROCEDURE, { id: a.ids.inboxConversationId }),
+      await asOwner(a, PROCEDURE, { id: made.closedConversationId }),
+      await asOwner(b, PROCEDURE, { id: b.ids.inboxConversationId }),
+    ]) {
+      expect(res.status, res.raw).toBe(200);
+    }
+  });
+
+  it("TUI17 attack 2: another channel's and another tenant's templates never appear, nor any template to a member who may not send", async () => {
+    const { a, b } = w;
+    const wa = await channelRow(a.ids.tenantId, a.ids.inboxWaChannelId);
+    const { messageId } = await stageInbound(
+      a.db,
+      { id: wa.id, kind: 'whatsapp' },
+      { ...testMessage({ from: `k1-reply-${run}` }), channel: 'whatsapp' },
+      { requestId: 'k1-reply-options' },
+    );
+    await ingestStaged(
+      jobContext({ tenantId: a.ids.tenantId, db: a.db } as InboxTenant, messageId),
+    );
+    const [stored] = await rowsIn(
+      a.ids.tenantId,
+      `select conversation_id::text as id from tenant.inbox_messages
+        where tenant_id = $1::uuid and message_id = $2::uuid`,
+      [messageId],
+    );
+    const id = String(stored?.id);
+    const second = await addChannel(
+      { tenantId: a.ids.tenantId, db: a.db } as InboxTenant,
+      'whatsapp',
+    );
+    const template = (db: TenantDb, channelId: string, name: string) =>
+      inChange(db, (tx) =>
+        tx.query(
+          `insert into tenant.inbox_wa_templates
+             (tenant_id, channel_id, name, language, status, category, components, external_id)
+           values ($1::uuid, $2::uuid, $3, 'en_US', 'approved', 'UTILITY',
+                   jsonb_build_array(jsonb_build_object('type', 'BODY', 'text', $3::text)), $4)`,
+          [tx.tenantId, channelId, name, `${name}-meta-id`],
+        ),
+      );
+    const own = `k1_reply_own_${run}`;
+    await template(a.db, wa.id, own);
+    await template(a.db, second.id, `k1_reply_second_${run}`);
+    await template(b.db, b.ids.inboxWaChannelId, `k1_reply_b_${b.sentinel}`);
+    // A row of B that names A's very channel: the tenant must part them, not the channel id.
+    await template(b.db, wa.id, `k1_reply_b_on_a_${b.sentinel}`);
+
+    const res = await asOwner(a, PROCEDURE, { id });
+    expect(res.status, res.raw).toBe(200);
+    const options = res.data as { maySend: boolean; templates: { name: string }[] };
+    expect(options.maySend).toBe(true);
+    const names = options.templates.map((x) => x.name);
+    expect(names).toContain(own);
+    expect(names.filter((name) => name.startsWith('k1_reply_'))).toEqual([own]);
+    expect(leaksOf(res.data, b)).toEqual([]);
+    for (const hidden of [wa.id, second.id, wa.external_id, `${own}-meta-id`, 'UTILITY']) {
+      expect(res.raw, hidden).not.toContain(hidden);
+    }
+
+    // Both read the conversation and may not write messages.
+    for (const who of [member, viewer]) {
+      const refused = await call(who, a.ids.host, PROCEDURE, { id });
+      expect(refused.status, refused.raw).toBe(200);
+      expect(refused.data).toMatchObject({ maySend: false, templates: [], templatesCut: false });
+      expect(refused.raw).not.toContain('k1_reply_');
+    }
   });
 });

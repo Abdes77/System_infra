@@ -1,0 +1,1611 @@
+{
+  "version": 1,
+  "project": "erp-final-T12D",
+  "branch": "claude/final-build-t12d",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "max_attempts": 4,
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex3fWLfHhJPGwXzPp15",
+  "requirements": {
+    "Q12.35": "Field body tags?: string[] (at most 20, unique; built-in personal, financial, secret; tenant tags ^[a-z][a-z0-9_]{0,39}$); toSchemaView fields carry tags; a computed field carries the union of the tags of the fields its formula reads, computed when the effective schema is built",
+    "Q12.36": "Role tagRules and TypeRule.tags (hidden | readonly); pure expandTagRules(roles, schema) in packages/permissions/src/tags.ts turns them into fields entries (stricter wins within a role) before buildAccessPolicy, applied wherever a role body becomes a RoleDef (rolesOf, roleDefOf), so the loader and resolveConfig use it; a new tagged field is hidden at once; expansion once per configuration version and role set",
+    "Q12.37": "Named actions: TypeRule.actions (keys ^[a-z][a-z0-9_]{0,39}$), TypePolicy.actions as the union per key, export absent = that role's read; store.allows(typeId, action, recordId?); CSV export lists only records the reader may export; PDF download (records.pdf, and the server print paths) needs export on the record",
+    "Q12.38": "Pure covers(actorRoles, target) in packages/permissions/src/delegation.ts as design 2.13 (grants, actions and named actions, equal canonical conditions and via, visible and writable fields after tag expansion, holding the target covers it), built on coverIssues without a second copy; a table test of every shape",
+    "Q12.39": "members.setRoles, invitations and member removal refuse each added or removed role the actor does not cover (exceeds_own_rights) and the removal of the last holder of manageMembers (last_admin, in the write's transaction under a per-tenant lock); support sessions are checked as the member they entered",
+    "Q12.40": "Publish and rollback of a tenant draft refuse each new or changed role the publisher does not cover (VALIDATION objects.<id> exceeds_own_rights) and a publish that leaves no member holding manageMembers (last_admin); staff on the staff API, staff template publishing and upgrades are not checked; every order of draft operations ending in a wider role is refused",
+    "Q12.41": "access.explain (grant manageMembers, feature access.explain starting off): per role and in total actions, readable conditions and whether each holds, branches, variable sizes, hidden fields with reason, refusals; the admin must read the record; a field hidden from the admin is named only as hidden-from-you",
+    "Q12.42": "The builder screens (tags, tag rules, the export switch, exceeds_own_rights at the role) are deferred to autobuild/UI_DEFERRED.md with the key access.tags; the existing role and field editors keep tags, tagRules and actions when they save",
+    "Q12.43": "packages/permissions/test/matrix/tags.test.ts, actions.test.ts, delegation.test.ts, each with its own reference model; K2 reads them",
+    "Q12.44": "The isolation cases of design 5.2 for T12D in packages/server/test/isolation; K1 0 leaks with every procedure covered",
+    "Q12.45": "The explain screen is deferred to autobuild/UI_DEFERRED.md (no new screen, no new browser test); the procedure it calls exists",
+    "Q12.46": "Each frozen clause of design section 6 (rows T12D), and each further pin a step finds, changed in its step with its - CONTRACT line in docs/DECISIONS.md and the step's independent review report",
+    "Q12.47": "Documents, added lines only: docs/ARCHITECTURE.md section 7, docs/HOWTO.md \"Add a named action\", docs/THREAT_MODEL.md (delegation), docs/HUMAN_TODO.md (plans holding the keys), the track section and suite rows of docs/BUILD_REPORT.md",
+    "QT12D-TK3.1": "A committed test runs grouped and by-period totals with parallel workers launched (Workers Launched >= 1, forced plan) on a shared table holding another tenant's rows and proves sums and counts equal the caller tenant's rows only, both storage layouts",
+    "QT12D-TK3.2": "Committed tests of grouped and by-period totals under a read condition and with a hidden field (a hand-built hidden entry, proven equal to the tag-rule expansion): the hidden field cannot be a measure or grouping, and groups and sums match the visible rows only",
+    "QT12D-TK3.3": "The settings-reset test of readSettings reads the reset on the same pinned connection, and the comment of get.ts about the worker pool is corrected",
+    "QT12D-TK3.4": "The test \"a stored date that is no date\" passes under SAMPLE_FORCE_INDEXED=1",
+    "QT12D-S1": "A preview (x-config-preview, 1 or live, as roles or not) never gives its previewer more than their live roles allow, for reads, writes, named actions and files; configuration.md §8.3 says so, with a frozen test that reproduces the exploit"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Isolation leaks",
+      "target": "0 leaks; the T12D cases of design 5.2; every tenant table and procedure covered, access.explain included",
+      "how": "pnpm kpi:k1 --gate (suite kpi:k1), coverage counts from autobuild/kpi.json K1.detail",
+      "step": "T12DS12"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 % with the three new suites (tags, actions, delegation)",
+      "how": "pnpm kpi:k2 --gate (suite kpi:k2)",
+      "step": "T12DS12"
+    },
+    {
+      "id": "K3",
+      "name": "List page and grouped total at volume",
+      "target": "not worse than at the plan commit",
+      "how": "pnpm kpi:k3 and node tools/kpi/k3-compare.mjs --base <plan commit>, run by the gate of T12DS11",
+      "step": "T12DS11"
+    },
+    {
+      "id": "K6",
+      "name": "Client shell size and navigation",
+      "target": "not worse: shell at most 1 kB over the plan commit, navigation p95 <= 150 ms",
+      "how": "pnpm kpi:k6 (suite kpi:k6), compared with autobuild/kpi.json of the plan commit",
+      "step": "T12DS12"
+    },
+    {
+      "id": "KA",
+      "name": "Browser suite",
+      "target": "100 % pass (no new browser test)",
+      "how": "pnpm accept:run --only test:e2e --strict, node tools/accept/run.mjs --floor",
+      "step": "T12DS12"
+    },
+    {
+      "id": "KB",
+      "name": "Accessibility",
+      "target": "0 serious findings",
+      "how": "pnpm accept:run --only test:a11y --strict",
+      "step": "T12DS12"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Tags, named actions, the delegation rule and the explain procedure, integrated and hardened"
+    },
+    {
+      "id": "M2",
+      "title": "Measurement, acceptance and documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "T12DS01",
+      "title": "Tags in the field body and the schema",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The computed-tag union is the fail-closed core the tag rules rely on (an unplanned formula, relations, computed chains), so opus at high. Its opus/high review is the independent review of docs/REQUIREMENTS.md section 12 (Fable owed).",
+      "depends_on": [],
+      "covers": [
+        "Q12.35",
+        "Q12.42",
+        "Q12.46"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/config/test/field-tags.test.ts packages/config/test/patches.test.ts packages/builder/test/schema-editor",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test:contract packages/config/test/contract",
+          "timeout_s": 900
+        },
+        "grep -q 'BUILT_IN_TAGS' packages/records/src/contract.ts && grep -q 'TAG_PATTERN' packages/config/src/format/schema.ts && grep -q '^- T12DS01:' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*docs/contracts/configuration\\.md.*T12DS01\\.review\\.md' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*docs/contracts/records\\.md.*T12DS01\\.review\\.md' docs/DECISIONS.md",
+        "node -e \"const fs=require('fs');const p='.tmp/verify/vitest.json';if(!fs.existsSync(p)){console.error('no '+p);process.exit(1)}const r=JSON.parse(fs.readFileSync(p,'utf8'));const T=['packages/config/test/field-tags.test.ts','packages/permissions/test/tags.test.ts','packages/config/test/tag-rules.test.ts','packages/config/test/tag-expansion-cache.test.ts','packages/permissions/test/actions.test.ts','packages/config/test/role-actions.test.ts','packages/records/test/named-actions/','packages/server/test/csv/csv-export-action.test.ts','packages/server/test/print/export-action.test.ts','packages/runtime/test/print/export-pdf.test.tsx','packages/config/test/resolve-export.test.ts','packages/records/test/totals-tenant-parallel.test.ts','packages/records/test/totals-access.test.ts','packages/permissions/test/totals-tags.test.ts','packages/permissions/test/delegation.test.ts','packages/server/test/procedures/members-delegation.test.ts','packages/config/test/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation.test.ts','packages/permissions/test/matrix/tags.test.ts','packages/permissions/test/matrix/actions.test.ts','packages/permissions/test/matrix/delegation.test.ts','packages/server/test/procedures/access-explain.test.ts','packages/server/test/isolation/access-explain.test.ts','packages/server/test/procedures/access-t12d-flow.test.ts','packages/permissions/test/harden-t12d.test.ts','packages/server/test/permissions/harden-t12d.test.ts'];let sum=0,bad=false;for(const f of r.testResults){const n=f.name;if(!T.some((t)=>n.includes(t)))continue;const s=(f.endTime-f.startTime)/1000;sum+=s;const cap=/test\\/matrix\\/|harden-t12d/.test(n)?30:15;console.log(n.slice(n.indexOf('packages/')),s.toFixed(1)+' s');if(s>cap){console.error('over '+cap+' s');bad=true}}console.log('track test files: '+sum.toFixed(1)+' s of 5 s');process.exit(bad||sum>5?1:0)\"",
+        "grep -Eq '^Verify: [0-9]' autobuild/reports/T12DS01.md"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/permissions.md",
+        "docs/contracts/tenancy.md",
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/UI_DEFERRED.md",
+        "tools/contract-baseline.json",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HOWTO.md",
+        "docs/THREAT_MODEL.md",
+        "docs/RUNBOOK.md",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "fable_owed": "independent review of the field tags, the computed-tag union and the configuration.md §2.3/§3.6 and records.md §3.1 change",
+      "milestone": "M1"
+    },
+    {
+      "id": "T12DS02",
+      "title": "Tag rules: expandTagRules and the policy fails closed without it",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Decides how every policy treats tags, including the fail-closed rule in buildAccessPolicy and coverIssues; opus at high. Its opus/high review is the independent review of docs/REQUIREMENTS.md section 12 (Fable owed).",
+      "depends_on": [
+        "T12DS01"
+      ],
+      "covers": [
+        "Q12.36",
+        "Q12.46"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/permissions/test/tags.test.ts packages/permissions/test/cover.test.ts packages/permissions/test/workflow-principal-matrix.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/permissions/test/contract",
+          "timeout_s": 1500
+        },
+        "grep -q 'export function expandTagRules' packages/permissions/src/tags.ts && grep -q '^- T12DS02:' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*docs/contracts/permissions\\.md.*T12DS02\\.review\\.md' docs/DECISIONS.md",
+        "node -e \"const fs=require('fs');const p='.tmp/verify/vitest.json';if(!fs.existsSync(p)){console.error('no '+p);process.exit(1)}const r=JSON.parse(fs.readFileSync(p,'utf8'));const T=['packages/config/test/field-tags.test.ts','packages/permissions/test/tags.test.ts','packages/config/test/tag-rules.test.ts','packages/config/test/tag-expansion-cache.test.ts','packages/permissions/test/actions.test.ts','packages/config/test/role-actions.test.ts','packages/records/test/named-actions/','packages/server/test/csv/csv-export-action.test.ts','packages/server/test/print/export-action.test.ts','packages/runtime/test/print/export-pdf.test.tsx','packages/config/test/resolve-export.test.ts','packages/records/test/totals-tenant-parallel.test.ts','packages/records/test/totals-access.test.ts','packages/permissions/test/totals-tags.test.ts','packages/permissions/test/delegation.test.ts','packages/server/test/procedures/members-delegation.test.ts','packages/config/test/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation.test.ts','packages/permissions/test/matrix/tags.test.ts','packages/permissions/test/matrix/actions.test.ts','packages/permissions/test/matrix/delegation.test.ts','packages/server/test/procedures/access-explain.test.ts','packages/server/test/isolation/access-explain.test.ts','packages/server/test/procedures/access-t12d-flow.test.ts','packages/permissions/test/harden-t12d.test.ts','packages/server/test/permissions/harden-t12d.test.ts'];let sum=0,bad=false;for(const f of r.testResults){const n=f.name;if(!T.some((t)=>n.includes(t)))continue;const s=(f.endTime-f.startTime)/1000;sum+=s;const cap=/test\\/matrix\\/|harden-t12d/.test(n)?30:15;console.log(n.slice(n.indexOf('packages/')),s.toFixed(1)+' s');if(s>cap){console.error('over '+cap+' s');bad=true}}console.log('track test files: '+sum.toFixed(1)+' s of 10 s');process.exit(bad||sum>10?1:0)\"",
+        "grep -Eq '^Verify: [0-9]' autobuild/reports/T12DS02.md"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/configuration.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/UI_DEFERRED.md",
+        "tools/contract-baseline.json",
+        "packages/config/src",
+        "packages/server/src",
+        "packages/records/src",
+        "apps",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HOWTO.md",
+        "docs/THREAT_MODEL.md",
+        "docs/RUNBOOK.md",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "fable_owed": "independent permissions review of expandTagRules, the fail-closed rule for unexpanded roles and the coverIssues change",
+      "milestone": "M1"
+    },
+    {
+      "id": "T12DS02a",
+      "title": "Tag rules in configuration: every role reader expands, shape check, patches, editor, cache",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A missed path from a stored role to a policy shows tagged fields, and the cache holds rights; opus at high. Its opus/high review is the independent review of docs/REQUIREMENTS.md section 12 (Fable owed).",
+      "depends_on": [
+        "T12DS02"
+      ],
+      "covers": [
+        "Q12.36",
+        "Q12.42",
+        "Q12.46"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/config/test/tag-rules.test.ts packages/config/test/tag-expansion-cache.test.ts packages/builder/test/roles-editor packages/server/test/workflows/publish-check.test.ts packages/config/test/resolve-roles.test.ts packages/server-admin/test/upgrades/upgrade-check.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/config/test/contract packages/permissions/test/contract",
+          "timeout_s": 1500
+        },
+        "grep -rq 'expandTagRules' packages/config/src && grep -q 'roleDefOf' packages/server/src/workflows/publish-check.ts && grep -q '^- T12DS02a:' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*docs/contracts/configuration\\.md.*T12DS02a\\.review\\.md' docs/DECISIONS.md",
+        "node -e \"const fs=require('fs');const p='.tmp/verify/vitest.json';if(!fs.existsSync(p)){console.error('no '+p);process.exit(1)}const r=JSON.parse(fs.readFileSync(p,'utf8'));const T=['packages/config/test/field-tags.test.ts','packages/permissions/test/tags.test.ts','packages/config/test/tag-rules.test.ts','packages/config/test/tag-expansion-cache.test.ts','packages/permissions/test/actions.test.ts','packages/config/test/role-actions.test.ts','packages/records/test/named-actions/','packages/server/test/csv/csv-export-action.test.ts','packages/server/test/print/export-action.test.ts','packages/runtime/test/print/export-pdf.test.tsx','packages/config/test/resolve-export.test.ts','packages/records/test/totals-tenant-parallel.test.ts','packages/records/test/totals-access.test.ts','packages/permissions/test/totals-tags.test.ts','packages/permissions/test/delegation.test.ts','packages/server/test/procedures/members-delegation.test.ts','packages/config/test/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation.test.ts','packages/permissions/test/matrix/tags.test.ts','packages/permissions/test/matrix/actions.test.ts','packages/permissions/test/matrix/delegation.test.ts','packages/server/test/procedures/access-explain.test.ts','packages/server/test/isolation/access-explain.test.ts','packages/server/test/procedures/access-t12d-flow.test.ts','packages/permissions/test/harden-t12d.test.ts','packages/server/test/permissions/harden-t12d.test.ts'];let sum=0,bad=false;for(const f of r.testResults){const n=f.name;if(!T.some((t)=>n.includes(t)))continue;const s=(f.endTime-f.startTime)/1000;sum+=s;const cap=/test\\/matrix\\/|harden-t12d/.test(n)?30:15;console.log(n.slice(n.indexOf('packages/')),s.toFixed(1)+' s');if(s>cap){console.error('over '+cap+' s');bad=true}}console.log('track test files: '+sum.toFixed(1)+' s of 30 s');process.exit(bad||sum>30?1:0)\"",
+        "grep -Eq '^Verify: [0-9]' autobuild/reports/T12DS02a.md"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/UI_DEFERRED.md",
+        "tools/contract-baseline.json",
+        "packages/permissions/src",
+        "packages/records/src",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HOWTO.md",
+        "docs/THREAT_MODEL.md",
+        "docs/RUNBOOK.md",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "fable_owed": "independent permissions review: every path from a stored role to a policy expands tags; the expansion cache never crosses tenants, versions or role sets",
+      "milestone": "M1"
+    },
+    {
+      "id": "T12DS03",
+      "title": "Named actions in the policy",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Extends the union, read-only, intersection and service rules and adds actionPolicy; a wrong default would widen export, so opus at high. Its opus/high review is the independent review of docs/REQUIREMENTS.md section 12 (Fable owed).",
+      "depends_on": [],
+      "covers": [
+        "Q12.37",
+        "Q12.46"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/permissions/test/actions.test.ts packages/permissions/test/read-only.test.ts packages/permissions/test/intersect.test.ts packages/permissions/test/service.test.ts packages/permissions/test/cover.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/permissions/test/contract packages/records/test/contract/store-read.test.ts",
+          "timeout_s": 1500
+        },
+        "grep -q 'actions?' packages/permissions/src/contract.ts && grep -q 'actions?' packages/records/src/contract.ts && grep -rq 'export function actionPolicy' packages/permissions/src && grep -q '^- T12DS03:' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*docs/contracts/permissions\\.md.*T12DS03\\.review\\.md' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*docs/contracts/records\\.md.*T12DS03\\.review\\.md' docs/DECISIONS.md",
+        "node -e \"const fs=require('fs');const p='.tmp/verify/vitest.json';if(!fs.existsSync(p)){console.error('no '+p);process.exit(1)}const r=JSON.parse(fs.readFileSync(p,'utf8'));const T=['packages/config/test/field-tags.test.ts','packages/permissions/test/tags.test.ts','packages/config/test/tag-rules.test.ts','packages/config/test/tag-expansion-cache.test.ts','packages/permissions/test/actions.test.ts','packages/config/test/role-actions.test.ts','packages/records/test/named-actions/','packages/server/test/csv/csv-export-action.test.ts','packages/server/test/print/export-action.test.ts','packages/runtime/test/print/export-pdf.test.tsx','packages/config/test/resolve-export.test.ts','packages/records/test/totals-tenant-parallel.test.ts','packages/records/test/totals-access.test.ts','packages/permissions/test/totals-tags.test.ts','packages/permissions/test/delegation.test.ts','packages/server/test/procedures/members-delegation.test.ts','packages/config/test/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation.test.ts','packages/permissions/test/matrix/tags.test.ts','packages/permissions/test/matrix/actions.test.ts','packages/permissions/test/matrix/delegation.test.ts','packages/server/test/procedures/access-explain.test.ts','packages/server/test/isolation/access-explain.test.ts','packages/server/test/procedures/access-t12d-flow.test.ts','packages/permissions/test/harden-t12d.test.ts','packages/server/test/permissions/harden-t12d.test.ts'];let sum=0,bad=false;for(const f of r.testResults){const n=f.name;if(!T.some((t)=>n.includes(t)))continue;const s=(f.endTime-f.startTime)/1000;sum+=s;const cap=/test\\/matrix\\/|harden-t12d/.test(n)?30:15;console.log(n.slice(n.indexOf('packages/')),s.toFixed(1)+' s');if(s>cap){console.error('over '+cap+' s');bad=true}}console.log('track test files: '+sum.toFixed(1)+' s of 35 s');process.exit(bad||sum>35?1:0)\"",
+        "grep -Eq '^Verify: [0-9]' autobuild/reports/T12DS03.md"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/configuration.md",
+        "docs/contracts/tenancy.md",
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/UI_DEFERRED.md",
+        "tools/contract-baseline.json",
+        "packages/config/src",
+        "packages/records/src/store",
+        "packages/server/src",
+        "apps",
+        "packages/builder",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HOWTO.md",
+        "docs/THREAT_MODEL.md",
+        "docs/RUNBOOK.md",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "fable_owed": "independent permissions review of named actions in the policy (export defaulting to read, union, read-only, intersection, service rewrite, actionPolicy)",
+      "milestone": "M1"
+    },
+    {
+      "id": "T12DS03a",
+      "title": "Named actions in configuration: shape, patches, access.rules gate, roleVarsUsed, role editor",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Follows the pattern T12CS06 and T12DS02a set for the same files; sonnet at high with an opus reviewer, because a missed gate or a dropped export rule widens a role. Its opus/high review is the independent review of docs/REQUIREMENTS.md section 12 (Fable owed).",
+      "depends_on": [
+        "T12DS03"
+      ],
+      "covers": [
+        "Q12.37",
+        "Q12.42",
+        "Q12.46"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/config/test/role-actions.test.ts packages/config/test/access-rules.test.ts packages/builder/test/roles-editor packages/config/test/patches.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/config/test/contract",
+          "timeout_s": 900
+        },
+        "grep -q 'actions' packages/config/src/access-rules.ts && grep -q '^- T12DS03a:' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*docs/contracts/configuration\\.md.*T12DS03a\\.review\\.md' docs/DECISIONS.md",
+        "node -e \"const fs=require('fs');const p='.tmp/verify/vitest.json';if(!fs.existsSync(p)){console.error('no '+p);process.exit(1)}const r=JSON.parse(fs.readFileSync(p,'utf8'));const T=['packages/config/test/field-tags.test.ts','packages/permissions/test/tags.test.ts','packages/config/test/tag-rules.test.ts','packages/config/test/tag-expansion-cache.test.ts','packages/permissions/test/actions.test.ts','packages/config/test/role-actions.test.ts','packages/records/test/named-actions/','packages/server/test/csv/csv-export-action.test.ts','packages/server/test/print/export-action.test.ts','packages/runtime/test/print/export-pdf.test.tsx','packages/config/test/resolve-export.test.ts','packages/records/test/totals-tenant-parallel.test.ts','packages/records/test/totals-access.test.ts','packages/permissions/test/totals-tags.test.ts','packages/permissions/test/delegation.test.ts','packages/server/test/procedures/members-delegation.test.ts','packages/config/test/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation.test.ts','packages/permissions/test/matrix/tags.test.ts','packages/permissions/test/matrix/actions.test.ts','packages/permissions/test/matrix/delegation.test.ts','packages/server/test/procedures/access-explain.test.ts','packages/server/test/isolation/access-explain.test.ts','packages/server/test/procedures/access-t12d-flow.test.ts','packages/permissions/test/harden-t12d.test.ts','packages/server/test/permissions/harden-t12d.test.ts'];let sum=0,bad=false;for(const f of r.testResults){const n=f.name;if(!T.some((t)=>n.includes(t)))continue;const s=(f.endTime-f.startTime)/1000;sum+=s;const cap=/test\\/matrix\\/|harden-t12d/.test(n)?30:15;console.log(n.slice(n.indexOf('packages/')),s.toFixed(1)+' s');if(s>cap){console.error('over '+cap+' s');bad=true}}console.log('track test files: '+sum.toFixed(1)+' s of 40 s');process.exit(bad||sum>40?1:0)\"",
+        "grep -Eq '^Verify: [0-9]' autobuild/reports/T12DS03a.md"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/UI_DEFERRED.md",
+        "tools/contract-baseline.json",
+        "packages/permissions/src",
+        "packages/records/src",
+        "packages/server/src",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HOWTO.md",
+        "docs/THREAT_MODEL.md",
+        "docs/RUNBOOK.md",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "fable_owed": "independent review of the role shape check, the access.rules gate and roleVarsUsed for named actions",
+      "milestone": "M1"
+    },
+    {
+      "id": "T12DS03b",
+      "title": "The store answers named actions; CSV export and server PDFs need export",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Record-store enforcement on both storage settings and two procedures, including related records of a print; a slip lets a reader export what export refuses, so opus at high. Its opus/high review is the independent review of docs/REQUIREMENTS.md section 12 (Fable owed).",
+      "depends_on": [
+        "T12DS03",
+        "T12DS03a"
+      ],
+      "covers": [
+        "Q12.37",
+        "Q12.46"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/records/test/named-actions packages/server/test/csv/csv-export-action.test.ts packages/server/test/print/export-action.test.ts packages/server/test/csv/csv.test.ts packages/server/test/print/render.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "RECORDS_TEST_LAYOUT=legacy pnpm test packages/records/test/named-actions",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract:indexed packages/records/test/named-actions",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/records/test/contract packages/permissions/test/contract",
+          "timeout_s": 1800
+        },
+        "grep -q 'allows(' packages/records/src/contract.ts && grep -q '^- T12DS03b:' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*docs/contracts/records\\.md.*T12DS03b\\.review\\.md' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*docs/contracts/permissions\\.md.*T12DS03b\\.review\\.md' docs/DECISIONS.md",
+        "node -e \"const fs=require('fs');const p='.tmp/verify/vitest.json';if(!fs.existsSync(p)){console.error('no '+p);process.exit(1)}const r=JSON.parse(fs.readFileSync(p,'utf8'));const T=['packages/config/test/field-tags.test.ts','packages/permissions/test/tags.test.ts','packages/config/test/tag-rules.test.ts','packages/config/test/tag-expansion-cache.test.ts','packages/permissions/test/actions.test.ts','packages/config/test/role-actions.test.ts','packages/records/test/named-actions/','packages/server/test/csv/csv-export-action.test.ts','packages/server/test/print/export-action.test.ts','packages/runtime/test/print/export-pdf.test.tsx','packages/config/test/resolve-export.test.ts','packages/records/test/totals-tenant-parallel.test.ts','packages/records/test/totals-access.test.ts','packages/permissions/test/totals-tags.test.ts','packages/permissions/test/delegation.test.ts','packages/server/test/procedures/members-delegation.test.ts','packages/config/test/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation.test.ts','packages/permissions/test/matrix/tags.test.ts','packages/permissions/test/matrix/actions.test.ts','packages/permissions/test/matrix/delegation.test.ts','packages/server/test/procedures/access-explain.test.ts','packages/server/test/isolation/access-explain.test.ts','packages/server/test/procedures/access-t12d-flow.test.ts','packages/permissions/test/harden-t12d.test.ts','packages/server/test/permissions/harden-t12d.test.ts'];let sum=0,bad=false;for(const f of r.testResults){const n=f.name;if(!T.some((t)=>n.includes(t)))continue;const s=(f.endTime-f.startTime)/1000;sum+=s;const cap=/test\\/matrix\\/|harden-t12d/.test(n)?30:15;console.log(n.slice(n.indexOf('packages/')),s.toFixed(1)+' s');if(s>cap){console.error('over '+cap+' s');bad=true}}console.log('track test files: '+sum.toFixed(1)+' s of 80 s');process.exit(bad||sum>80?1:0)\"",
+        "grep -Eq '^Verify: [0-9]' autobuild/reports/T12DS03b.md"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/configuration.md",
+        "docs/contracts/tenancy.md",
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/UI_DEFERRED.md",
+        "tools/contract-baseline.json",
+        "packages/permissions/src",
+        "packages/config/src",
+        "packages/runtime",
+        "apps",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HOWTO.md",
+        "docs/THREAT_MODEL.md",
+        "docs/RUNBOOK.md",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "fable_owed": "independent review of store.allows, the export listing, the CSV export and the server print paths with their related records",
+      "milestone": "M1"
+    },
+    {
+      "id": "T12DS03c",
+      "title": "The browser PDF (records.pdf) needs export",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "A small, fully specified change in the resolved access and the existing print action, with tests; sonnet at high, opus reviews the frozen §5.8 change. Its opus/high review is the independent review of docs/REQUIREMENTS.md section 12 (Fable owed).",
+      "depends_on": [
+        "T12DS03a"
+      ],
+      "covers": [
+        "Q12.37",
+        "Q12.46"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/config/test/resolve-export.test.ts packages/runtime/test/print",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/config/test/contract",
+          "timeout_s": 900
+        },
+        "grep -q '^- T12DS03c:' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*docs/contracts/configuration\\.md.*T12DS03c\\.review\\.md' docs/DECISIONS.md",
+        "node -e \"const fs=require('fs');const p='.tmp/verify/vitest.json';if(!fs.existsSync(p)){console.error('no '+p);process.exit(1)}const r=JSON.parse(fs.readFileSync(p,'utf8'));const T=['packages/config/test/field-tags.test.ts','packages/permissions/test/tags.test.ts','packages/config/test/tag-rules.test.ts','packages/config/test/tag-expansion-cache.test.ts','packages/permissions/test/actions.test.ts','packages/config/test/role-actions.test.ts','packages/records/test/named-actions/','packages/server/test/csv/csv-export-action.test.ts','packages/server/test/print/export-action.test.ts','packages/runtime/test/print/export-pdf.test.tsx','packages/config/test/resolve-export.test.ts','packages/records/test/totals-tenant-parallel.test.ts','packages/records/test/totals-access.test.ts','packages/permissions/test/totals-tags.test.ts','packages/permissions/test/delegation.test.ts','packages/server/test/procedures/members-delegation.test.ts','packages/config/test/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation.test.ts','packages/permissions/test/matrix/tags.test.ts','packages/permissions/test/matrix/actions.test.ts','packages/permissions/test/matrix/delegation.test.ts','packages/server/test/procedures/access-explain.test.ts','packages/server/test/isolation/access-explain.test.ts','packages/server/test/procedures/access-t12d-flow.test.ts','packages/permissions/test/harden-t12d.test.ts','packages/server/test/permissions/harden-t12d.test.ts'];let sum=0,bad=false;for(const f of r.testResults){const n=f.name;if(!T.some((t)=>n.includes(t)))continue;const s=(f.endTime-f.startTime)/1000;sum+=s;const cap=/test\\/matrix\\/|harden-t12d/.test(n)?30:15;console.log(n.slice(n.indexOf('packages/')),s.toFixed(1)+' s');if(s>cap){console.error('over '+cap+' s');bad=true}}console.log('track test files: '+sum.toFixed(1)+' s of 85 s');process.exit(bad||sum>85?1:0)\"",
+        "grep -Eq '^Verify: [0-9]' autobuild/reports/T12DS03c.md"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/UI_DEFERRED.md",
+        "tools/contract-baseline.json",
+        "packages/permissions/src",
+        "packages/records/src",
+        "packages/server/src",
+        "apps",
+        "e2e",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HOWTO.md",
+        "docs/THREAT_MODEL.md",
+        "docs/RUNBOOK.md",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "fable_owed": "independent review that the resolved export answer never says more than the server would, and the configuration.md §5.8 change",
+      "milestone": "M1"
+    },
+    {
+      "id": "T12DS03d",
+      "title": "Totals guards: parallel workers, read conditions, hidden fields, the settings reset",
+      "kind": "test",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Tests whose shape the TK3 review worked out (forced parallel plan in one transaction, pinned connection); sonnet writes them from precise hints and an opus reviewer checks they launch workers and prove the tenant bound.",
+      "depends_on": [
+        "T12DS02"
+      ],
+      "covers": [
+        "QT12D-TK3.1",
+        "QT12D-TK3.2",
+        "QT12D-TK3.3",
+        "QT12D-TK3.4"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/records/test/totals-tenant-parallel.test.ts packages/records/test/totals-access.test.ts packages/records/test/totals-one-pass.test.ts packages/records/test/totals-parallel.test.ts packages/records/test/totals-k3-repair.test.ts packages/permissions/test/totals-tags.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "RECORDS_TEST_LAYOUT=legacy pnpm test packages/records/test/totals-tenant-parallel.test.ts packages/records/test/totals-access.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract:indexed packages/records/test/totals-k3-repair.test.ts packages/records/test/totals-access.test.ts",
+          "timeout_s": 900
+        },
+        "grep -q 'Workers Launched' packages/records/test/totals-tenant-parallel.test.ts && ! grep -rq '@erp/permissions' packages/records/test/totals-access.test.ts packages/records/test/totals-tenant-parallel.test.ts && ! grep -q 'a list or a write never uses that pool' packages/records/src/store/get.ts && grep -q '^- T12DS03d:' docs/DECISIONS.md",
+        "node -e \"const fs=require('fs');const p='.tmp/verify/vitest.json';if(!fs.existsSync(p)){console.error('no '+p);process.exit(1)}const r=JSON.parse(fs.readFileSync(p,'utf8'));const T=['packages/config/test/field-tags.test.ts','packages/permissions/test/tags.test.ts','packages/config/test/tag-rules.test.ts','packages/config/test/tag-expansion-cache.test.ts','packages/permissions/test/actions.test.ts','packages/config/test/role-actions.test.ts','packages/records/test/named-actions/','packages/server/test/csv/csv-export-action.test.ts','packages/server/test/print/export-action.test.ts','packages/runtime/test/print/export-pdf.test.tsx','packages/config/test/resolve-export.test.ts','packages/records/test/totals-tenant-parallel.test.ts','packages/records/test/totals-access.test.ts','packages/permissions/test/totals-tags.test.ts','packages/permissions/test/delegation.test.ts','packages/server/test/procedures/members-delegation.test.ts','packages/config/test/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation.test.ts','packages/permissions/test/matrix/tags.test.ts','packages/permissions/test/matrix/actions.test.ts','packages/permissions/test/matrix/delegation.test.ts','packages/server/test/procedures/access-explain.test.ts','packages/server/test/isolation/access-explain.test.ts','packages/server/test/procedures/access-t12d-flow.test.ts','packages/permissions/test/harden-t12d.test.ts','packages/server/test/permissions/harden-t12d.test.ts'];let sum=0,bad=false;for(const f of r.testResults){const n=f.name;if(!T.some((t)=>n.includes(t)))continue;const s=(f.endTime-f.startTime)/1000;sum+=s;const cap=/test\\/matrix\\/|harden-t12d/.test(n)?30:15;console.log(n.slice(n.indexOf('packages/')),s.toFixed(1)+' s');if(s>cap){console.error('over '+cap+' s');bad=true}}console.log('track test files: '+sum.toFixed(1)+' s of 105 s');process.exit(bad||sum>105?1:0)\"",
+        "grep -Eq '^Verify: [0-9]' autobuild/reports/T12DS03d.md"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/UI_DEFERRED.md",
+        "tools/contract-baseline.json",
+        "packages/records/src/store/totals.ts",
+        "packages/records/src/sql",
+        "packages/permissions/src",
+        "packages/config/src",
+        "packages/server",
+        "apps",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HOWTO.md",
+        "docs/THREAT_MODEL.md",
+        "docs/RUNBOOK.md",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "milestone": "M1"
+    },
+    {
+      "id": "T12DS04",
+      "title": "The delegation rule: covers",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The core of the delegation rule; every shape must fail closed, so opus at high against design 2.13. Its opus/high review is the independent review of docs/REQUIREMENTS.md section 12 (Fable owed).",
+      "depends_on": [
+        "T12DS02",
+        "T12DS03"
+      ],
+      "covers": [
+        "Q12.38",
+        "Q12.46"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/permissions/test/delegation.test.ts packages/permissions/test/cover.test.ts packages/permissions/test/workflow-principal-matrix.test.ts",
+          "timeout_s": 900
+        },
+        "grep -q 'export function covers' packages/permissions/src/delegation.ts && ! grep -q 'function canonicalVia' packages/permissions/src/delegation.ts && grep -q '^- T12DS04:' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*docs/contracts/permissions\\.md.*T12DS04\\.review\\.md' docs/DECISIONS.md",
+        "node -e \"const fs=require('fs');const p='.tmp/verify/vitest.json';if(!fs.existsSync(p)){console.error('no '+p);process.exit(1)}const r=JSON.parse(fs.readFileSync(p,'utf8'));const T=['packages/config/test/field-tags.test.ts','packages/permissions/test/tags.test.ts','packages/config/test/tag-rules.test.ts','packages/config/test/tag-expansion-cache.test.ts','packages/permissions/test/actions.test.ts','packages/config/test/role-actions.test.ts','packages/records/test/named-actions/','packages/server/test/csv/csv-export-action.test.ts','packages/server/test/print/export-action.test.ts','packages/runtime/test/print/export-pdf.test.tsx','packages/config/test/resolve-export.test.ts','packages/records/test/totals-tenant-parallel.test.ts','packages/records/test/totals-access.test.ts','packages/permissions/test/totals-tags.test.ts','packages/permissions/test/delegation.test.ts','packages/server/test/procedures/members-delegation.test.ts','packages/config/test/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation.test.ts','packages/permissions/test/matrix/tags.test.ts','packages/permissions/test/matrix/actions.test.ts','packages/permissions/test/matrix/delegation.test.ts','packages/server/test/procedures/access-explain.test.ts','packages/server/test/isolation/access-explain.test.ts','packages/server/test/procedures/access-t12d-flow.test.ts','packages/permissions/test/harden-t12d.test.ts','packages/server/test/permissions/harden-t12d.test.ts'];let sum=0,bad=false;for(const f of r.testResults){const n=f.name;if(!T.some((t)=>n.includes(t)))continue;const s=(f.endTime-f.startTime)/1000;sum+=s;const cap=/test\\/matrix\\/|harden-t12d/.test(n)?30:15;console.log(n.slice(n.indexOf('packages/')),s.toFixed(1)+' s');if(s>cap){console.error('over '+cap+' s');bad=true}}console.log('track test files: '+sum.toFixed(1)+' s of 110 s');process.exit(bad||sum>110?1:0)\"",
+        "grep -Eq '^Verify: [0-9]' autobuild/reports/T12DS04.md"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/configuration.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/UI_DEFERRED.md",
+        "tools/contract-baseline.json",
+        "packages/permissions/test/cover.test.ts",
+        "packages/config/src",
+        "packages/records/src",
+        "packages/server",
+        "apps",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HOWTO.md",
+        "docs/THREAT_MODEL.md",
+        "docs/RUNBOOK.md",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "fable_owed": "independent review of covers on every rule shape (equal conditions only, tags, named actions, via, role variables)",
+      "milestone": "M1"
+    },
+    {
+      "id": "T12DS05",
+      "title": "Delegation on assignment and the last admin",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Changes who may hand out roles, with a lock-out rule under concurrent edits; opus at high. Its opus/high review is the independent review of docs/REQUIREMENTS.md section 12 (Fable owed).",
+      "depends_on": [
+        "T12DS04",
+        "T12DS02a"
+      ],
+      "covers": [
+        "Q12.39",
+        "Q12.46"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/procedures/members-delegation.test.ts packages/server/test/procedures/members.test.ts packages/server/test/procedures/members-roles-limit.test.ts packages/server/test/procedures/many-invitations.test.ts packages/server/test/procedures/org-removed-member.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/permissions/test/contract/role-cache.test.ts",
+          "timeout_s": 600
+        },
+        "grep -q 'exceeds_own_rights' packages/server/src/procedures/members.ts && grep -q 'last_admin' packages/server/src/procedures/members.ts && grep -q '^- T12DS05:' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*docs/contracts/permissions\\.md.*T12DS05\\.review\\.md' docs/DECISIONS.md",
+        "node -e \"const fs=require('fs');const p='.tmp/verify/vitest.json';if(!fs.existsSync(p)){console.error('no '+p);process.exit(1)}const r=JSON.parse(fs.readFileSync(p,'utf8'));const T=['packages/config/test/field-tags.test.ts','packages/permissions/test/tags.test.ts','packages/config/test/tag-rules.test.ts','packages/config/test/tag-expansion-cache.test.ts','packages/permissions/test/actions.test.ts','packages/config/test/role-actions.test.ts','packages/records/test/named-actions/','packages/server/test/csv/csv-export-action.test.ts','packages/server/test/print/export-action.test.ts','packages/runtime/test/print/export-pdf.test.tsx','packages/config/test/resolve-export.test.ts','packages/records/test/totals-tenant-parallel.test.ts','packages/records/test/totals-access.test.ts','packages/permissions/test/totals-tags.test.ts','packages/permissions/test/delegation.test.ts','packages/server/test/procedures/members-delegation.test.ts','packages/config/test/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation.test.ts','packages/permissions/test/matrix/tags.test.ts','packages/permissions/test/matrix/actions.test.ts','packages/permissions/test/matrix/delegation.test.ts','packages/server/test/procedures/access-explain.test.ts','packages/server/test/isolation/access-explain.test.ts','packages/server/test/procedures/access-t12d-flow.test.ts','packages/permissions/test/harden-t12d.test.ts','packages/server/test/permissions/harden-t12d.test.ts'];let sum=0,bad=false;for(const f of r.testResults){const n=f.name;if(!T.some((t)=>n.includes(t)))continue;const s=(f.endTime-f.startTime)/1000;sum+=s;const cap=/test\\/matrix\\/|harden-t12d/.test(n)?30:15;console.log(n.slice(n.indexOf('packages/')),s.toFixed(1)+' s');if(s>cap){console.error('over '+cap+' s');bad=true}}console.log('track test files: '+sum.toFixed(1)+' s of 120 s');process.exit(bad||sum>120?1:0)\"",
+        "grep -Eq '^Verify: [0-9]' autobuild/reports/T12DS05.md"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/configuration.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/UI_DEFERRED.md",
+        "tools/contract-baseline.json",
+        "packages/permissions/src/delegation.ts",
+        "packages/permissions/src/tags.ts",
+        "packages/config/src",
+        "packages/records/src",
+        "apps",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HOWTO.md",
+        "docs/THREAT_MODEL.md",
+        "docs/RUNBOOK.md",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "fable_owed": "independent review of the delegation and last-admin checks on members.setRoles, invite and remove (removal counts, concurrent demotion, support sessions)",
+      "milestone": "M1"
+    },
+    {
+      "id": "T12DS06",
+      "title": "Delegation and the last admin on publish and rollback",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A publish must not widen a role through any order of draft operations or tag change, nor lock the workspace out; opus at high. Its opus/high review is the independent review of docs/REQUIREMENTS.md section 12 (Fable owed).",
+      "depends_on": [
+        "T12DS04",
+        "T12DS05",
+        "T12DS02a"
+      ],
+      "covers": [
+        "Q12.40",
+        "Q12.46"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/config/test/publish-delegation.test.ts packages/server/test/procedures/publish-delegation.test.ts packages/server/test/workflows/publish-check.test.ts packages/server/test/procedures/builder.test.ts packages/server-admin/test/overrides/publish-check.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/config/test/contract",
+          "timeout_s": 900
+        },
+        "grep -rq 'exceeds_own_rights' packages/config/src && grep -q 'last_admin' packages/server/src/procedures/builder.ts && grep -q '^- T12DS06:' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*docs/contracts/configuration\\.md.*T12DS06\\.review\\.md' docs/DECISIONS.md",
+        "node -e \"const fs=require('fs');const p='.tmp/verify/vitest.json';if(!fs.existsSync(p)){console.error('no '+p);process.exit(1)}const r=JSON.parse(fs.readFileSync(p,'utf8'));const T=['packages/config/test/field-tags.test.ts','packages/permissions/test/tags.test.ts','packages/config/test/tag-rules.test.ts','packages/config/test/tag-expansion-cache.test.ts','packages/permissions/test/actions.test.ts','packages/config/test/role-actions.test.ts','packages/records/test/named-actions/','packages/server/test/csv/csv-export-action.test.ts','packages/server/test/print/export-action.test.ts','packages/runtime/test/print/export-pdf.test.tsx','packages/config/test/resolve-export.test.ts','packages/records/test/totals-tenant-parallel.test.ts','packages/records/test/totals-access.test.ts','packages/permissions/test/totals-tags.test.ts','packages/permissions/test/delegation.test.ts','packages/server/test/procedures/members-delegation.test.ts','packages/config/test/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation.test.ts','packages/permissions/test/matrix/tags.test.ts','packages/permissions/test/matrix/actions.test.ts','packages/permissions/test/matrix/delegation.test.ts','packages/server/test/procedures/access-explain.test.ts','packages/server/test/isolation/access-explain.test.ts','packages/server/test/procedures/access-t12d-flow.test.ts','packages/permissions/test/harden-t12d.test.ts','packages/server/test/permissions/harden-t12d.test.ts'];let sum=0,bad=false;for(const f of r.testResults){const n=f.name;if(!T.some((t)=>n.includes(t)))continue;const s=(f.endTime-f.startTime)/1000;sum+=s;const cap=/test\\/matrix\\/|harden-t12d/.test(n)?30:15;console.log(n.slice(n.indexOf('packages/')),s.toFixed(1)+' s');if(s>cap){console.error('over '+cap+' s');bad=true}}console.log('track test files: '+sum.toFixed(1)+' s of 140 s');process.exit(bad||sum>140?1:0)\"",
+        "grep -Eq '^Verify: [0-9]' autobuild/reports/T12DS06.md"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/UI_DEFERRED.md",
+        "tools/contract-baseline.json",
+        "packages/permissions/src/delegation.ts",
+        "packages/permissions/src/tags.ts",
+        "packages/permissions/src/policy.ts",
+        "packages/records/src",
+        "packages/server-admin/src",
+        "apps",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HOWTO.md",
+        "docs/THREAT_MODEL.md",
+        "docs/RUNBOOK.md",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "fable_owed": "independent review that no order of draft operations or tag change publishes a role wider than the publisher, and of last_admin on publish (rollback, support sessions, staff API)",
+      "milestone": "M1"
+    },
+    {
+      "id": "T12DS06a",
+      "title": "A preview never gives the previewer more than their live roles",
+      "kind": "build",
+      "milestone": "M1",
+      "model": "opus",
+      "effort": "high",
+      "why": "Closes a HIGH hole in the frozen preview rule (assigned by chain B, 21 December 2026): who may read what through the draft; opus at high. Its opus/high review is the independent review of docs/REQUIREMENTS.md section 12 (Fable owed).",
+      "depends_on": [
+        "T12DS06"
+      ],
+      "covers": [
+        "QT12D-S1",
+        "Q12.40"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm check",
+          "timeout_s": 600
+        },
+        "grep -Eq '^Verify: exit 0 in [0-9]' autobuild/reports/T12DS06a.md && { [ ! -f autobuild/reports/T12DS06a.review.md ] || grep -Eq '^Verify: (exit 0 in [0-9]|not run, no code changed)' autobuild/reports/T12DS06a.review.md; }",
+        {
+          "cmd": "pnpm test packages/server/test/contract/preview-rights.test.ts packages/server/test/permissions packages/server/test/procedures/publish-delegation.test.ts packages/server/test/procedures/publish-delegation-rows.test.ts packages/server/test/procedures/config.test.ts packages/config/test",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/server/test/contract packages/config/test/contract packages/permissions/test/contract",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/builder-preview.spec.ts e2e/builder-schema.spec.ts",
+          "timeout_s": 1500
+        },
+        "grep -q \"x-config-preview\" packages/server/test/contract/preview-rights.test.ts && grep -q '^- T12DS06a:' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*docs/contracts/configuration\\.md.*T12DS06a\\.review\\.md' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*preview-rights\\.test\\.ts.*T12DS06a\\.review\\.md' docs/DECISIONS.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/UI_DEFERRED.md",
+        "tools/contract-baseline.json",
+        "packages/permissions/src/delegation.ts",
+        "packages/permissions/src/tags.ts",
+        "packages/server-admin/src",
+        "apps",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HOWTO.md",
+        "docs/RUNBOOK.md",
+        "docs/HUMAN_TODO.md",
+        "e2e"
+      ],
+      "fable_owed": "independent permissions review of the preview policy limited by the live roles (configuration.md §8.3)",
+      "skip_verify": true
+    },
+    {
+      "id": "T12DS07a",
+      "title": "The delegation matrix (pure)",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Needs a reference model written from design 2.13, independent of covers; opus writes it. Its opus/high review is the independent review of docs/REQUIREMENTS.md section 12 (Fable owed).",
+      "depends_on": [
+        "T12DS04"
+      ],
+      "covers": [
+        "Q12.43"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm check",
+          "timeout_s": 600
+        },
+        "grep -Eq '^Verify: exit 0 in [0-9]' autobuild/reports/T12DS07a.md && { [ ! -f autobuild/reports/T12DS07a.review.md ] || grep -Eq '^Verify: (exit 0 in [0-9]|not run, no code changed)' autobuild/reports/T12DS07a.review.md; }",
+        {
+          "cmd": "mkdir -p .tmp && pnpm test packages/permissions/test/matrix/delegation.test.ts --reporter=json --outputFile=.tmp/t12d-matrix-delegation.json; node -e \"const r=require('./.tmp/t12d-matrix-delegation.json');const M={'packages/permissions/test/matrix/delegation.test.ts':400};let bad=r.numFailedTests!==0||!r.testResults.length;for(const f of r.testResults){const n=f.name;const s=(f.endTime-f.startTime)/1000;const ok=f.assertionResults.filter((a)=>a.status==='passed').length;const k=Object.keys(M).find((x)=>n.endsWith(x));console.log(n,f.status,s+' s',ok+' passed');if(f.status!=='passed'||s>30)bad=true;if(k&&ok<M[k]){console.error(k+' needs '+M[k]);bad=true}}for(const k of Object.keys(M))if(!r.testResults.some((f)=>f.name.endsWith(k))){console.error('missing '+k);bad=true}process.exit(bad?1:0)\"",
+          "timeout_s": 900
+        },
+        "! grep -Eq 'from .*src/(delegation|service|policy|tags)' packages/permissions/test/matrix/delegation-oracle.ts && grep -q '^- T12DS07a:' docs/DECISIONS.md",
+        "node -e \"const fs=require('fs');const p='.tmp/verify/vitest.json';if(!fs.existsSync(p)){console.error('no '+p);process.exit(1)}const r=JSON.parse(fs.readFileSync(p,'utf8'));const T=['packages/config/test/field-tags.test.ts','packages/permissions/test/tags.test.ts','packages/config/test/tag-rules.test.ts','packages/config/test/tag-expansion-cache.test.ts','packages/permissions/test/actions.test.ts','packages/config/test/role-actions.test.ts','packages/records/test/named-actions/','packages/server/test/csv/csv-export-action.test.ts','packages/server/test/print/export-action.test.ts','packages/runtime/test/print/export-pdf.test.tsx','packages/config/test/resolve-export.test.ts','packages/records/test/totals-tenant-parallel.test.ts','packages/records/test/totals-access.test.ts','packages/permissions/test/totals-tags.test.ts','packages/permissions/test/delegation.test.ts','packages/server/test/procedures/members-delegation.test.ts','packages/config/test/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation-rows.test.ts','packages/permissions/test/matrix/tags.test.ts','packages/permissions/test/matrix/actions.test.ts','packages/permissions/test/matrix/delegation.test.ts','packages/server/test/procedures/access-explain.test.ts','packages/server/test/isolation/access-explain.test.ts','packages/server/test/procedures/access-t12d-flow.test.ts','packages/permissions/test/harden-t12d.test.ts','packages/server/test/permissions/harden-t12d.test.ts'];let sum=0,bad=false;for(const f of r.testResults){const n=f.name;if(!T.some((t)=>n.includes(t)))continue;const s=(f.endTime-f.startTime)/1000;sum+=s;const cap=/test\\/matrix\\/|harden-t12d/.test(n)?30:15;console.log(n.slice(n.indexOf('packages/')),s.toFixed(1)+' s');if(s>cap){console.error('over '+cap+' s');bad=true}}console.log('track test files: '+sum.toFixed(1)+' s of 145 s');process.exit(bad||sum>145?1:0)\""
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/UI_DEFERRED.md",
+        "tools/contract-baseline.json",
+        "packages/permissions/src",
+        "packages/records/src",
+        "packages/config/src",
+        "packages/server",
+        "apps",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HOWTO.md",
+        "docs/THREAT_MODEL.md",
+        "docs/RUNBOOK.md",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "fable_owed": "independent review of the delegation matrix and its reference model",
+      "milestone": "M1",
+      "skip_verify": true
+    },
+    {
+      "id": "T12DS07b",
+      "title": "The tags and named-actions matrices through the store",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Each suite needs its own reference model, not a copy of the implementation; opus writes them. Its opus/high review is the independent review of docs/REQUIREMENTS.md section 12 (Fable owed).",
+      "depends_on": [
+        "T12DS02",
+        "T12DS03b"
+      ],
+      "covers": [
+        "Q12.43"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm check",
+          "timeout_s": 600
+        },
+        "grep -Eq '^Verify: exit 0 in [0-9]' autobuild/reports/T12DS07b.md && { [ ! -f autobuild/reports/T12DS07b.review.md ] || grep -Eq '^Verify: (exit 0 in [0-9]|not run, no code changed)' autobuild/reports/T12DS07b.review.md; }",
+        {
+          "cmd": "mkdir -p .tmp && pnpm test packages/permissions/test/matrix/tags.test.ts packages/permissions/test/matrix/actions.test.ts --reporter=json --outputFile=.tmp/t12d-matrix-store.json; node -e \"const r=require('./.tmp/t12d-matrix-store.json');const M={'packages/permissions/test/matrix/tags.test.ts':100,'packages/permissions/test/matrix/actions.test.ts':100};let bad=r.numFailedTests!==0||!r.testResults.length;for(const f of r.testResults){const n=f.name;const s=(f.endTime-f.startTime)/1000;const ok=f.assertionResults.filter((a)=>a.status==='passed').length;const k=Object.keys(M).find((x)=>n.endsWith(x));console.log(n,f.status,s+' s',ok+' passed');if(f.status!=='passed'||s>30)bad=true;if(k&&ok<M[k]){console.error(k+' needs '+M[k]);bad=true}}for(const k of Object.keys(M))if(!r.testResults.some((f)=>f.name.endsWith(k))){console.error('missing '+k);bad=true}process.exit(bad?1:0)\"",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 1500
+        },
+        "! grep -Eq 'expandTagRules|actionPolicy|namedRule' packages/permissions/test/matrix/tags-oracle.ts packages/permissions/test/matrix/actions-oracle.ts && grep -q '^- T12DS07b:' docs/DECISIONS.md",
+        "node -e \"const fs=require('fs');const p='.tmp/verify/vitest.json';if(!fs.existsSync(p)){console.error('no '+p);process.exit(1)}const r=JSON.parse(fs.readFileSync(p,'utf8'));const T=['packages/config/test/field-tags.test.ts','packages/permissions/test/tags.test.ts','packages/config/test/tag-rules.test.ts','packages/config/test/tag-expansion-cache.test.ts','packages/permissions/test/actions.test.ts','packages/config/test/role-actions.test.ts','packages/records/test/named-actions/','packages/server/test/csv/csv-export-action.test.ts','packages/server/test/print/export-action.test.ts','packages/runtime/test/print/export-pdf.test.tsx','packages/config/test/resolve-export.test.ts','packages/records/test/totals-tenant-parallel.test.ts','packages/records/test/totals-access.test.ts','packages/permissions/test/totals-tags.test.ts','packages/permissions/test/delegation.test.ts','packages/server/test/procedures/members-delegation.test.ts','packages/config/test/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation-rows.test.ts','packages/permissions/test/matrix/tags.test.ts','packages/permissions/test/matrix/actions.test.ts','packages/permissions/test/matrix/delegation.test.ts','packages/server/test/procedures/access-explain.test.ts','packages/server/test/isolation/access-explain.test.ts','packages/server/test/procedures/access-t12d-flow.test.ts','packages/permissions/test/harden-t12d.test.ts','packages/server/test/permissions/harden-t12d.test.ts'];let sum=0,bad=false;for(const f of r.testResults){const n=f.name;if(!T.some((t)=>n.includes(t)))continue;const s=(f.endTime-f.startTime)/1000;sum+=s;const cap=/test\\/matrix\\/|harden-t12d/.test(n)?30:15;console.log(n.slice(n.indexOf('packages/')),s.toFixed(1)+' s');if(s>cap){console.error('over '+cap+' s');bad=true}}console.log('track test files: '+sum.toFixed(1)+' s of 205 s');process.exit(bad||sum>205?1:0)\""
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/UI_DEFERRED.md",
+        "tools/contract-baseline.json",
+        "packages/permissions/src",
+        "packages/records/src",
+        "packages/config/src",
+        "packages/server",
+        "apps",
+        "tools/kpi",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HOWTO.md",
+        "docs/THREAT_MODEL.md",
+        "docs/RUNBOOK.md",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "fable_owed": "independent review of the tags and actions matrices and their reference models",
+      "milestone": "M1",
+      "skip_verify": true
+    },
+    {
+      "id": "T12DS08",
+      "title": "The explain procedure access.explain",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A new tenant procedure that reads another member's rights and must never name what the asking admin cannot see; opus at high. Its opus/high review is the independent review of docs/REQUIREMENTS.md section 12 (Fable owed).",
+      "depends_on": [
+        "T12DS02a",
+        "T12DS03b"
+      ],
+      "covers": [
+        "Q12.41",
+        "Q12.44",
+        "Q12.45"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm check",
+          "timeout_s": 600
+        },
+        "grep -Eq '^Verify: exit 0 in [0-9]' autobuild/reports/T12DS08.md && { [ ! -f autobuild/reports/T12DS08.review.md ] || grep -Eq '^Verify: (exit 0 in [0-9]|not run, no code changed)' autobuild/reports/T12DS08.review.md; }",
+        {
+          "cmd": "pnpm test packages/server/test/procedures/access-explain.test.ts packages/api-contract/test",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/server/test/isolation/access-explain.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        },
+        "node -e \"const d=require('./autobuild/kpi.json').K1.detail;const t=/tenant tables covered (\\d+) of (\\d+)/.exec(d),p=/tenant procedures covered (\\d+) of (\\d+)/.exec(d);console.log(d);if(!t||!p||t[1]!==t[2]||p[1]!==p[2])process.exit(1)\"",
+        "grep -q \"key: 'access.explain'\" packages/config/src/features.ts && test -f packages/api-contract/src/contract/access.ts && test -f packages/server/src/access-explain.ts && grep -q '^- T12DS08:' docs/DECISIONS.md",
+        "node -e \"const fs=require('fs');const p='.tmp/verify/vitest.json';if(!fs.existsSync(p)){console.error('no '+p);process.exit(1)}const r=JSON.parse(fs.readFileSync(p,'utf8'));const T=['packages/config/test/field-tags.test.ts','packages/permissions/test/tags.test.ts','packages/config/test/tag-rules.test.ts','packages/config/test/tag-expansion-cache.test.ts','packages/permissions/test/actions.test.ts','packages/config/test/role-actions.test.ts','packages/records/test/named-actions/','packages/server/test/csv/csv-export-action.test.ts','packages/server/test/print/export-action.test.ts','packages/runtime/test/print/export-pdf.test.tsx','packages/config/test/resolve-export.test.ts','packages/records/test/totals-tenant-parallel.test.ts','packages/records/test/totals-access.test.ts','packages/permissions/test/totals-tags.test.ts','packages/permissions/test/delegation.test.ts','packages/server/test/procedures/members-delegation.test.ts','packages/config/test/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation-rows.test.ts','packages/permissions/test/matrix/tags.test.ts','packages/permissions/test/matrix/actions.test.ts','packages/permissions/test/matrix/delegation.test.ts','packages/server/test/procedures/access-explain.test.ts','packages/server/test/isolation/access-explain.test.ts','packages/server/test/procedures/access-t12d-flow.test.ts','packages/permissions/test/harden-t12d.test.ts','packages/server/test/permissions/harden-t12d.test.ts'];let sum=0,bad=false;for(const f of r.testResults){const n=f.name;if(!T.some((t)=>n.includes(t)))continue;const s=(f.endTime-f.startTime)/1000;sum+=s;const cap=/test\\/matrix\\/|harden-t12d/.test(n)?30:15;console.log(n.slice(n.indexOf('packages/')),s.toFixed(1)+' s');if(s>cap){console.error('over '+cap+' s');bad=true}}console.log('track test files: '+sum.toFixed(1)+' s of 230 s');process.exit(bad||sum>230?1:0)\""
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/UI_DEFERRED.md",
+        "tools/contract-baseline.json",
+        "packages/permissions/src",
+        "packages/records/src",
+        "apps",
+        "e2e",
+        "docs/BUILD_REPORT.md",
+        "docs/HOWTO.md",
+        "docs/THREAT_MODEL.md",
+        "docs/RUNBOOK.md",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "fable_owed": "independent isolation review of access.explain (another tenant's user and record, what the admin cannot see)",
+      "milestone": "M1",
+      "skip_verify": true
+    },
+    {
+      "id": "T12DS10",
+      "title": "Integrate: tags, actions, delegation and explain through the API",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Runs the pieces together and repairs permission seams; opus at high because a repair here is a permissions change. Its opus/high review is the independent review of docs/REQUIREMENTS.md section 12 (Fable owed).",
+      "depends_on": [
+        "T12DS03c",
+        "T12DS03d",
+        "T12DS05",
+        "T12DS06",
+        "T12DS07a",
+        "T12DS07b",
+        "T12DS08",
+        "T12DS06a"
+      ],
+      "covers": [
+        "Q12.35",
+        "Q12.36",
+        "Q12.37",
+        "Q12.39",
+        "Q12.40",
+        "Q12.41"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm check",
+          "timeout_s": 600
+        },
+        "grep -Eq '^Verify: exit 0 in [0-9]' autobuild/reports/T12DS10.md && { [ ! -f autobuild/reports/T12DS10.review.md ] || grep -Eq '^Verify: (exit 0 in [0-9]|not run, no code changed)' autobuild/reports/T12DS10.review.md; }",
+        {
+          "cmd": "pnpm test packages/server/test/procedures/access-t12d-flow.test.ts",
+          "timeout_s": 900
+        },
+        "grep -q '^Plan changes needed:' autobuild/reports/T12DS10.md",
+        "base=$(git merge-base HEAD origin/main); git diff --numstat ${base:-HEAD} -- docs/ARCHITECTURE.md | awk '$2 != 0 { bad = 1 } END { exit bad }'",
+        "grep -q '^- T12DS10:' docs/DECISIONS.md",
+        "node -e \"const fs=require('fs');const p='.tmp/verify/vitest.json';if(!fs.existsSync(p)){console.error('no '+p);process.exit(1)}const r=JSON.parse(fs.readFileSync(p,'utf8'));const T=['packages/config/test/field-tags.test.ts','packages/permissions/test/tags.test.ts','packages/config/test/tag-rules.test.ts','packages/config/test/tag-expansion-cache.test.ts','packages/permissions/test/actions.test.ts','packages/config/test/role-actions.test.ts','packages/records/test/named-actions/','packages/server/test/csv/csv-export-action.test.ts','packages/server/test/print/export-action.test.ts','packages/runtime/test/print/export-pdf.test.tsx','packages/config/test/resolve-export.test.ts','packages/records/test/totals-tenant-parallel.test.ts','packages/records/test/totals-access.test.ts','packages/permissions/test/totals-tags.test.ts','packages/permissions/test/delegation.test.ts','packages/server/test/procedures/members-delegation.test.ts','packages/config/test/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation-rows.test.ts','packages/permissions/test/matrix/tags.test.ts','packages/permissions/test/matrix/actions.test.ts','packages/permissions/test/matrix/delegation.test.ts','packages/server/test/procedures/access-explain.test.ts','packages/server/test/isolation/access-explain.test.ts','packages/server/test/procedures/access-t12d-flow.test.ts','packages/permissions/test/harden-t12d.test.ts','packages/server/test/permissions/harden-t12d.test.ts'];let sum=0,bad=false;for(const f of r.testResults){const n=f.name;if(!T.some((t)=>n.includes(t)))continue;const s=(f.endTime-f.startTime)/1000;sum+=s;const cap=/test\\/matrix\\/|harden-t12d/.test(n)?30:15;console.log(n.slice(n.indexOf('packages/')),s.toFixed(1)+' s');if(s>cap){console.error('over '+cap+' s');bad=true}}console.log('track test files: '+sum.toFixed(1)+' s of 245 s');process.exit(bad||sum>245?1:0)\""
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/UI_DEFERRED.md",
+        "tools/contract-baseline.json",
+        "apps",
+        "e2e",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HOWTO.md",
+        "docs/THREAT_MODEL.md",
+        "docs/RUNBOOK.md",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "fable_owed": "second look at any permission or isolation repair made while integrating",
+      "milestone": "M1",
+      "skip_verify": true
+    },
+    {
+      "id": "T12DS09",
+      "title": "Harden: design 5.2 and 5.4 for T12D, open review notes, threat model",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Looks for what the earlier steps, reviews and the integration missed; judgment work. Its opus/high review is the independent review of docs/REQUIREMENTS.md section 12 (Fable owed).",
+      "depends_on": [
+        "T12DS10"
+      ],
+      "covers": [
+        "Q12.38",
+        "Q12.39",
+        "Q12.40",
+        "Q12.41",
+        "Q12.43",
+        "Q12.44"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm check",
+          "timeout_s": 600
+        },
+        "grep -Eq '^Verify: exit 0 in [0-9]' autobuild/reports/T12DS09.md && { [ ! -f autobuild/reports/T12DS09.review.md ] || grep -Eq '^Verify: (exit 0 in [0-9]|not run, no code changed)' autobuild/reports/T12DS09.review.md; }",
+        {
+          "cmd": "mkdir -p .tmp && pnpm test packages/permissions/test/harden-t12d.test.ts packages/server/test/permissions/harden-t12d.test.ts --reporter=json --outputFile=.tmp/t12d-harden.json; node -e \"const r=require('./.tmp/t12d-harden.json');const M={'packages/permissions/test/harden-t12d.test.ts':5,'packages/server/test/permissions/harden-t12d.test.ts':5};let bad=r.numFailedTests!==0||!r.testResults.length;for(const f of r.testResults){const n=f.name;const s=(f.endTime-f.startTime)/1000;const ok=f.assertionResults.filter((a)=>a.status==='passed').length;const k=Object.keys(M).find((x)=>n.endsWith(x));console.log(n,f.status,s+' s',ok+' passed');if(f.status!=='passed'||s>30)bad=true;if(k&&ok<M[k]){console.error(k+' needs '+M[k]);bad=true}}for(const k of Object.keys(M))if(!r.testResults.some((f)=>f.name.endsWith(k))){console.error('missing '+k);bad=true}process.exit(bad?1:0)\"",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 1500
+        },
+        "{ [ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch -q --unshallow origin; } && { o=$(node tools/checks/frozen.mjs --reviewed 2>&1); r=$?; echo \"$o\"; [ $r -eq 0 ] || { [ ! -f autobuild/reports/T12DS09.review.md ] && [ \"$(echo \"$o\" | grep -c '^  autobuild/')\" = 1 ] && echo \"$o\" | grep -q '^  autobuild/reports/T12DS09.review.md .*does not exist'; }; }",
+        "base=$(git merge-base HEAD origin/main); git diff --numstat ${base:-HEAD} -- docs/THREAT_MODEL.md | awk '$2 != 0 { bad = 1 } END { exit bad }' && git diff --numstat ${base:-HEAD} -- docs/THREAT_MODEL.md | grep -q . && grep -q 'exceeds_own_rights' docs/THREAT_MODEL.md",
+        "grep -q '^- T12DS09:' docs/DECISIONS.md",
+        "node -e \"const fs=require('fs');const p='.tmp/verify/vitest.json';if(!fs.existsSync(p)){console.error('no '+p);process.exit(1)}const r=JSON.parse(fs.readFileSync(p,'utf8'));const T=['packages/config/test/field-tags.test.ts','packages/permissions/test/tags.test.ts','packages/config/test/tag-rules.test.ts','packages/config/test/tag-expansion-cache.test.ts','packages/permissions/test/actions.test.ts','packages/config/test/role-actions.test.ts','packages/records/test/named-actions/','packages/server/test/csv/csv-export-action.test.ts','packages/server/test/print/export-action.test.ts','packages/runtime/test/print/export-pdf.test.tsx','packages/config/test/resolve-export.test.ts','packages/records/test/totals-tenant-parallel.test.ts','packages/records/test/totals-access.test.ts','packages/permissions/test/totals-tags.test.ts','packages/permissions/test/delegation.test.ts','packages/server/test/procedures/members-delegation.test.ts','packages/config/test/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation.test.ts','packages/server/test/procedures/publish-delegation-rows.test.ts','packages/permissions/test/matrix/tags.test.ts','packages/permissions/test/matrix/actions.test.ts','packages/permissions/test/matrix/delegation.test.ts','packages/server/test/procedures/access-explain.test.ts','packages/server/test/isolation/access-explain.test.ts','packages/server/test/procedures/access-t12d-flow.test.ts','packages/permissions/test/harden-t12d.test.ts','packages/server/test/permissions/harden-t12d.test.ts'];let sum=0,bad=false;for(const f of r.testResults){const n=f.name;if(!T.some((t)=>n.includes(t)))continue;const s=(f.endTime-f.startTime)/1000;sum+=s;const cap=/test\\/matrix\\/|harden-t12d/.test(n)?30:15;console.log(n.slice(n.indexOf('packages/')),s.toFixed(1)+' s');if(s>cap){console.error('over '+cap+' s');bad=true}}console.log('track test files: '+sum.toFixed(1)+' s of 275 s');process.exit(bad||sum>275?1:0)\""
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/UI_DEFERRED.md",
+        "tools/contract-baseline.json",
+        "apps",
+        "e2e",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HOWTO.md",
+        "docs/RUNBOOK.md",
+        "docs/HUMAN_TODO.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        "docs/contracts/configuration.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "fable_owed": "independent review of the hardening pass (design 5.4 for T12D)",
+      "milestone": "M1",
+      "skip_verify": true
+    },
+    {
+      "id": "T12DS11",
+      "title": "K3 not worse",
+      "kind": "test",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "The gate measures K3; the builder only repairs on a retry whose gate said worse, so sonnet at medium with an opus review of any repair.",
+      "depends_on": [
+        "T12DS09"
+      ],
+      "covers": [
+        "Q12.36"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm check",
+          "timeout_s": 600
+        },
+        "grep -Eq '^Verify: exit 0 in [0-9]' autobuild/reports/T12DS11.md && { [ ! -f autobuild/reports/T12DS11.review.md ] || grep -Eq '^Verify: (exit 0 in [0-9]|not run, no code changed)' autobuild/reports/T12DS11.review.md; }",
+        {
+          "cmd": "pnpm test packages/config/test/tag-expansion-cache.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "K3_STEP=T12DS11 pnpm kpi:k3",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "{ [ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch -q --unshallow origin; } && base=$(git merge-base HEAD origin/main); K3_STEP=T12DS11 node tools/kpi/k3-compare.mjs --base ${base:-HEAD} --rounds 3",
+          "timeout_s": 5400
+        },
+        "base=$(git merge-base HEAD origin/main); node -e \"const c=require('./docs/acceptance/k3-vs-base.json');console.log(c.step,c.verdict,c.ratio,c.base&&c.base.commit);if(c.verdict!=='not worse'||c.step!=='T12DS11'||!c.base||c.base.commit!==process.argv[1])process.exit(1)\" \"$base\"",
+        "grep -q '^- T12DS11:' docs/DECISIONS.md"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/UI_DEFERRED.md",
+        "tools/contract-baseline.json",
+        "tools/kpi",
+        "tools/perf",
+        "apps",
+        "e2e",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HOWTO.md",
+        "docs/THREAT_MODEL.md",
+        "docs/RUNBOOK.md",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "milestone": "M2",
+      "skip_verify": true
+    },
+    {
+      "id": "T12DS12",
+      "title": "Acceptance: run and record",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs the acceptance commands and records them; no design left, everything else is protected and the checks read every result from the files.",
+      "depends_on": [
+        "T12DS11"
+      ],
+      "covers": [
+        "Q12.43",
+        "Q12.44",
+        "Q12.46"
+      ],
+      "checks": [
+        "pnpm typecheck",
+        "pnpm lint",
+        "pnpm check",
+        "grep -Eq '^Verify: exit 0 in [0-9]' autobuild/reports/T12DS12.md",
+        "node -e \"const s=require('./tools/accept/suites.json').suites;const e=s.find((x)=>x.id==='access-delegation');if(!e||e.step!=='T12DS10'||!(e.timeout>=60)||e.extras||e.kpi||!/delegation\\.test\\.ts/.test(e.command)||!/access-explain\\.test\\.ts/.test(e.command)||!/access-t12d-flow\\.test\\.ts/.test(e.command)||!/publish-delegation-rows\\.test\\.ts/.test(e.command)){console.error('suite entry wrong');process.exit(1)}\"",
+        {
+          "cmd": "{ [ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch -q --unshallow origin; } && pnpm accept:run --only access-delegation,frozen:reviewed,e2e-gate:reviewed --strict",
+          "timeout_s": 900
+        },
+        "base=$(git merge-base HEAD origin/main); pd=$(git log -1 --format=%cI ${base:-HEAD}); node -e \"const r=require('./docs/acceptance/suites.json');const pd=Date.parse(process.argv[1]);for(const id of ['test:e2e','test:a11y','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k6','access-delegation']){const e=r.find((x)=>x.id===id);if(!e||e.result!=='pass'||!(Date.parse(e.at)>pd)){console.error('not pass after the plan commit: '+id+' '+JSON.stringify(e&&{result:e.result,at:e.at}));process.exit(1)}}\" \"$pd\"",
+        "paths='apps packages e2e templates tools playwright.config.ts package.json pnpm-lock.yaml'; d=$(git log -1 --format=%cI HEAD -- $paths); node -e \"const e=require('./docs/acceptance/suites.json').find((x)=>x.id==='test:e2e');console.log('e2e at',e&&e.at,'newest code commit',process.argv[1]);if(!e||e.result!=='pass'||!(Date.parse(e.at)>Date.parse(process.argv[1])))process.exit(1)\" \"$d\"",
+        "node tools/accept/run.mjs --floor",
+        {
+          "cmd": "pnpm test tools/accept/test",
+          "timeout_s": 600
+        },
+        "node tools/kpi/validate.mjs --pass K1 --pass K2 --has K3 --has K6",
+        "base=$(git merge-base HEAD origin/main); mkdir -p .tmp && git show ${base:-HEAD}:autobuild/kpi.json > .tmp/t12d-kpi-base.json && node -e \"const b=require('./.tmp/t12d-kpi-base.json').K6.value,n=require('./autobuild/kpi.json').K6.value;console.log('K6 at the start',JSON.stringify(b),'now',JSON.stringify(n));if(!(n.shellKb<=b.shellKb+1&&n.navP95Ms<=150))process.exit(1)\"",
+        "for l in 'K1:' 'K2:' 'K3:' 'K6:' 'KA:' 'KB:' 'Verify:' 'Steps:' 'Frozen:' 'Fable owed:'; do grep -q \"^$l\" autobuild/reports/T12DS12.md || { echo \"report lacks $l\"; exit 1; }; done && grep -q '^- T12DS12:' docs/DECISIONS.md && ! pgrep -fa 'tools/dev/stack.mjs|apps/worker/src/main.ts|apps/admin/server/worker.ts|tools/rehearse' | grep -v pgrep | grep -q ."
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/UI_DEFERRED.md",
+        "tools/contract-baseline.json",
+        "apps",
+        "packages",
+        "e2e",
+        "templates",
+        "playwright.config.ts",
+        "tools/kpi",
+        "tools/checks",
+        "tools/perf",
+        "tools/rehearse",
+        "tools/e2e",
+        "tools/db",
+        "tools/seed",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HOWTO.md",
+        "docs/THREAT_MODEL.md",
+        "docs/RUNBOOK.md",
+        "docs/HUMAN_TODO.md"
+      ],
+      "review": null,
+      "milestone": "M2",
+      "skip_verify": true
+    },
+    {
+      "id": "T12DS13",
+      "title": "Documents: what track T12D built",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added lines in five documents from what the steps wrote; an opus reviewer at medium checks the lines match the code.",
+      "depends_on": [
+        "T12DS10",
+        "T12DS12"
+      ],
+      "covers": [
+        "Q12.42",
+        "Q12.45",
+        "Q12.47"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm check",
+          "timeout_s": 600
+        },
+        "grep -Eq '^Verify: exit 0 in [0-9]' autobuild/reports/T12DS13.md && { [ ! -f autobuild/reports/T12DS13.review.md ] || grep -Eq '^Verify: (exit 0 in [0-9]|not run, no code changed)' autobuild/reports/T12DS13.review.md; }",
+        "base=$(git merge-base HEAD origin/main); git diff --numstat ${base:-HEAD} -- docs THIRD_PARTY.md ':!docs/acceptance' ':!docs/KPI_LOG.md' ':!docs/contracts' | awk '$2 != 0 { bad = 1 } END { exit bad }'",
+        "for w in tagRules expandTagRules 'TypePolicy.actions' 'store.allows' covers exceeds_own_rights last_admin access.explain; do grep -q -e \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE.md lacks $w\"; exit 1; }; done",
+        "grep -q '^## Add a named action' docs/HOWTO.md && sed -n '/^## Add a named action/,/^## /p' docs/HOWTO.md | grep -q 'allows'",
+        "grep -q 'access.explain' docs/HUMAN_TODO.md && grep -q 'covers' docs/THREAT_MODEL.md",
+        "grep -q '^## Final build, track T12D' docs/BUILD_REPORT.md && for n in 35 36 37 38 39 40 41 42 43 44 45 46 47; do sed -n '/^## Final build, track T12D/,$p' docs/BUILD_REPORT.md | grep -q \"^| Q12\\.$n |\" || { echo \"no row Q12.$n\"; exit 1; }; done && sed -n '/^## Final build, track T12D/,$p' docs/BUILD_REPORT.md | grep -q 'QT12D-TK3' && sed -n '/^## Final build, track T12D/,$p' docs/BUILD_REPORT.md | grep -q 'autobuild/UI_DEFERRED.md'",
+        "grep -q '^| access-delegation |' docs/BUILD_REPORT.md && grep -q '^| views-resolve |' docs/BUILD_REPORT.md",
+        "base=$(git merge-base HEAD origin/main); node -e \"const {execSync}=require('child_process');const s=require('./package.json').scripts;const d=execSync('git diff '+(process.argv[1]||'HEAD')+' -U0 -- docs',{encoding:'utf8'});const bad=new Set();for(const l of d.split('\\n')){if(!l.startsWith('+')||l.startsWith('+++'))continue;for(const m of l.matchAll(/\\x60pnpm ([a-z][a-z0-9:-]*)/g)){if(!(m[1] in s)&&!['install','exec','dlx','run','test'].includes(m[1]))bad.add(m[1])}}if(bad.size){console.error('no such script: '+[...bad].join(', '));process.exit(1)}\" ${base:-HEAD}",
+        "node tools/checks/report.mjs",
+        {
+          "cmd": "pnpm check",
+          "timeout_s": 600
+        },
+        "grep -q '^- T12DS13:' docs/DECISIONS.md"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        ".github",
+        "packages/db/online",
+        "packages/db/migrations",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/UI_DEFERRED.md",
+        "tools/contract-baseline.json",
+        "packages",
+        "apps",
+        "tools",
+        "e2e",
+        "templates",
+        "package.json",
+        "pnpm-lock.yaml",
+        "docs/acceptance",
+        "docs/KPI_LOG.md",
+        "autobuild/kpi.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "milestone": "M2",
+      "skip_verify": true
+    }
+  ]
+}

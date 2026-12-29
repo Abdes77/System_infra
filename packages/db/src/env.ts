@@ -1,11 +1,13 @@
 // The connection URLs of docs/ARCHITECTURE.md section 18. Only packages/db names them.
 import type { DbRole } from './contract.ts';
+import { isRegionalDeployment } from './regions.ts';
 
 export type Env = Record<string, string | undefined>;
 
 export interface DbEnv {
   platformUrl: string;
   /** Tenant database URLs by database id: `main`, and further ids such as `b`. */
+  // In a regional deployment `main` may be missing (`mainOptional`).
   tenantUrls: Record<string, string>;
 }
 
@@ -24,7 +26,10 @@ export const dbTargets = [
   'perf',
   'rehearsal',
   'jobs',
+  'moved',
   'feed',
+  'multi',
+  'regions',
 ] as const;
 export type MigrateTarget = (typeof dbTargets)[number];
 
@@ -37,10 +42,20 @@ const rolePrefix: Record<DbRole, string> = {
 const nonEmpty = (v: string | undefined): string | undefined => (v ? v : undefined);
 
 /**
+ * Whether `role` works without a main tenant database: in a regional deployment (`APP_REGION`),
+ * which reaches its databases through the registry and where a `main` would be the EU's
+ * (docs/design/part-31.md 2.20). `admin` and `migrator` always need it. Asked only once `main` is
+ * found missing, so the EU's request path never reads `APP_REGION` here.
+ */
+const mainOptional = (role: DbRole, env: Env): boolean =>
+  (role === 'client' || role === 'dispatch') && isRegionalDeployment(env);
+
+/**
  * Reads the URLs one role connects with. `<ROLE>_PLATFORM_DATABASE_URL`,
  * `<ROLE>_TENANT_DATABASE_URL` and `<ROLE>_TENANT_DATABASE_URL_<ID>` win over the plain
  * `PLATFORM_DATABASE_URL`, `TENANT_DATABASE_URL` and `TENANT_DATABASE_URL_<ID>`; an empty
  * value counts as unset.
+ * A regional deployment needs no `main` for `client` and `dispatch` (`mainOptional`).
  */
 export function loadDbEnv(role: DbRole, env: Env = process.env): DbEnv {
   if (role === 'dispatch') return loadDispatchEnv(env);
@@ -51,10 +66,10 @@ export function loadDbEnv(role: DbRole, env: Env = process.env): DbEnv {
     throw new DbEnvError(`${prefix}_PLATFORM_DATABASE_URL or PLATFORM_DATABASE_URL is not set`);
   }
   const main = nonEmpty(env[`${prefix}_TENANT_DATABASE_URL`]) ?? nonEmpty(env.TENANT_DATABASE_URL);
-  if (!main) {
+  if (!main && !mainOptional(role, env)) {
     throw new DbEnvError(`${prefix}_TENANT_DATABASE_URL or TENANT_DATABASE_URL is not set`);
   }
-  const tenantUrls: Record<string, string> = { main };
+  const tenantUrls: Record<string, string> = main ? { main } : {};
   const plain = /^TENANT_DATABASE_URL_([A-Z0-9_]+)$/;
   const prefixed = new RegExp(`^${prefix}_TENANT_DATABASE_URL_([A-Z0-9_]+)$`);
   const names = Object.keys(env);
@@ -78,7 +93,7 @@ const ID_NAME = /^[A-Z0-9_]+$/;
  */
 export function platformUrlOf(role: DbRole, env: Env = process.env): string {
   if (role === 'dispatch') {
-    if (!nonEmpty(env.DISPATCH_TENANT_DATABASE_URL)) {
+    if (!nonEmpty(env.DISPATCH_TENANT_DATABASE_URL) && !mainOptional(role, env)) {
       throw new DbEnvError('DISPATCH_TENANT_DATABASE_URL is not set');
     }
     return '';
@@ -102,7 +117,9 @@ export function tenantUrlOf(
   const named = ID_NAME.test(upper) && upper.toLowerCase() === id;
   if (role === 'dispatch') {
     const main = nonEmpty(env.DISPATCH_TENANT_DATABASE_URL);
-    if (!main) throw new DbEnvError('DISPATCH_TENANT_DATABASE_URL is not set');
+    if (!main && !mainOptional(role, env)) {
+      throw new DbEnvError('DISPATCH_TENANT_DATABASE_URL is not set');
+    }
     const own = named ? nonEmpty(env[`DISPATCH_TENANT_DATABASE_URL_${upper}`]) : undefined;
     return own ?? (id === 'main' ? main : undefined);
   }
@@ -120,7 +137,7 @@ export function tenantUrlOf(
 function platformAndMain(
   role: Exclude<DbRole, 'dispatch'>,
   env: Env,
-): { platformUrl: string; main: string } {
+): { platformUrl: string; main: string | undefined } {
   const prefix = rolePrefix[role];
   const platformUrl =
     nonEmpty(env[`${prefix}_PLATFORM_DATABASE_URL`]) ?? nonEmpty(env.PLATFORM_DATABASE_URL);
@@ -128,7 +145,7 @@ function platformAndMain(
     throw new DbEnvError(`${prefix}_PLATFORM_DATABASE_URL or PLATFORM_DATABASE_URL is not set`);
   }
   const main = nonEmpty(env[`${prefix}_TENANT_DATABASE_URL`]) ?? nonEmpty(env.TENANT_DATABASE_URL);
-  if (!main) {
+  if (!main && !mainOptional(role, env)) {
     throw new DbEnvError(`${prefix}_TENANT_DATABASE_URL or TENANT_DATABASE_URL is not set`);
   }
   return { platformUrl, main };
@@ -152,14 +169,38 @@ function urlsNamed(env: Env, names: readonly string[], re: RegExp): [string, str
 }
 
 /**
+ * The URLs of the reporting copies of the tenant databases (design part-32 2.13), by database id
+ * (lower case): `main` from `REPORTING_TENANT_DATABASE_URL`, others from
+ * `REPORTING_TENANT_DATABASE_URL_<ID>`; an empty value counts as unset. Each is the URL of
+ * `erp_client` on a read-only copy of that database; only that role's reads use it.
+ */
+export function loadReportingUrls(env: Env = process.env): Record<string, string> {
+  const urls: Record<string, string> = {};
+  const main = nonEmpty(env.REPORTING_TENANT_DATABASE_URL);
+  if (main) urls.main = main;
+  const re = /^REPORTING_TENANT_DATABASE_URL_([A-Z0-9_]+)$/;
+  for (const [id, value] of urlsNamed(env, Object.keys(env), re)) urls[id] = value;
+  return urls;
+}
+
+/** A positive whole number from a setting's text (`TENANT_STATEMENT_TIMEOUT_MS` and the like), else `fallback`. */
+export function positiveIntegerOr(text: string | undefined, fallback: number): number {
+  const trimmed = (text ?? '').trim();
+  const n = /^\d+$/.test(trimmed) ? Number(trimmed) : 0;
+  return Number.isSafeInteger(n) && n > 0 ? n : fallback;
+}
+
+/**
  * The URLs of `erp_dispatch` (tenancy.md §1.8): only `DISPATCH_TENANT_DATABASE_URL` and
  * `DISPATCH_TENANT_DATABASE_URL_<ID>`. On a host the plain names hold the URL of another role, so
  * they are never read; the role reaches no platform database, so `platformUrl` is empty.
  */
 function loadDispatchEnv(env: Env): DbEnv {
   const main = nonEmpty(env.DISPATCH_TENANT_DATABASE_URL);
-  if (!main) throw new DbEnvError('DISPATCH_TENANT_DATABASE_URL is not set');
-  const tenantUrls: Record<string, string> = { main };
+  if (!main && !mainOptional('dispatch', env)) {
+    throw new DbEnvError('DISPATCH_TENANT_DATABASE_URL is not set');
+  }
+  const tenantUrls: Record<string, string> = main ? { main } : {};
   const re = /^DISPATCH_TENANT_DATABASE_URL_([A-Z0-9_]+)$/;
   for (const [id, value] of urlsNamed(env, Object.keys(env), re)) tenantUrls[id] = value;
   return { platformUrl: '', tenantUrls };
@@ -174,7 +215,8 @@ const localPasswords: Record<DbRole, string> = {
 
 /**
  * The variables of a local target: the roles and databases that `pnpm db:setup` creates (the
- * local passwords protect only a development machine). `split` uses three databases.
+ * local passwords protect only a development machine). `split` and `multi` use three databases;
+ * `regions` names two of its three (design part 31, 4.4).
  */
 export function localDbEnv(target: MigrateTarget): Env {
   const names: Record<MigrateTarget, { platform: string; main: string; b?: string }> = {
@@ -187,8 +229,17 @@ export function localDbEnv(target: MigrateTarget): Env {
     rehearsal: { platform: 'erp_rehearsal', main: 'erp_rehearsal' },
     // `pnpm kpi:jobs` (tools/kpi/jobs.mjs) drops and rebuilds it on every run.
     jobs: { platform: 'erp_jobs_kpi', main: 'erp_jobs_kpi' },
+    // Every test that makes a generated table (`tenant.rt_m_<40 hex>`, design part 33, 2.3) runs
+    // here, never on `test`: the frozen catalog tests read every table of schema `tenant` there.
+    moved: { platform: 'erp_moved_platform', main: 'erp_moved_tenant' },
     // `pnpm kpi:feed` (tools/kpi/feed.mjs) drops and rebuilds it on every run, and drops it after.
     feed: { platform: 'erp_feed_kpi', main: 'erp_feed_kpi' },
+    // Two tenant databases in plain `pnpm test` (design part 30, 2.8), apart from `test` and
+    // `split`; the global setup migrates it once per run (packages/db/test/multi.ts).
+    multi: { platform: 'erp_multi_platform', main: 'erp_multi_a', b: 'erp_multi_b' },
+    // `pnpm dev:stack --regions` (tools/db/regions-target.mjs). Its North American tenant database
+    // `na1` (`erp_reg_na`) is not named: as in production it is reached by its sealed credential.
+    regions: { platform: 'erp_reg_platform', main: 'erp_reg_eu' },
   };
   const db = names[target];
   const out: Env = {};
@@ -211,6 +262,8 @@ export function isMigrateTarget(value: string): value is MigrateTarget {
 /**
  * The environment a command runs with: a named target, else the process environment when it
  * holds URLs, else the `dev` target.
+ * A regional deployment that names a platform URL of an app role or a dispatch URL `_<ID>` holds
+ * URLs too: it never gets a local `main` instead.
  */
 export function commandEnv(target: string | undefined, env: Env = process.env): Env {
   if (target !== undefined) {
@@ -223,7 +276,17 @@ export function commandEnv(target: string | undefined, env: Env = process.env): 
     nonEmpty(env.MIGRATOR_PLATFORM_DATABASE_URL) ??
     nonEmpty(env.PLATFORM_DATABASE_URL) ??
     nonEmpty(env.DISPATCH_TENANT_DATABASE_URL);
-  return hasUrls ? env : localDbEnv('dev');
+  return hasUrls || holdsRegionalUrls(env) ? env : localDbEnv('dev');
+}
+
+/** A process that serves requests has a platform URL, so it never comes to the scan of names. */
+function holdsRegionalUrls(env: Env): boolean {
+  if (!isRegionalDeployment(env)) return false;
+  return Boolean(
+    nonEmpty(env.CLIENT_PLATFORM_DATABASE_URL) ??
+      nonEmpty(env.ADMIN_PLATFORM_DATABASE_URL) ??
+      Object.keys(loadDispatchEnv(env).tenantUrls)[0],
+  );
 }
 
 /** The value after `--target` in a command line, or undefined. */

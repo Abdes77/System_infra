@@ -8,6 +8,7 @@ import {
   type FieldTypeKey,
   type Literal,
   type Money,
+  type RecordTypeDef,
   type Scope,
   SYSTEM_FIELDS,
   type SystemFieldName,
@@ -16,13 +17,18 @@ import { type Bound, checkExpr, isMoney, type Plan, type TypeOf } from './check.
 
 type Value = Literal | string[] | null;
 
-export function typeOfRecord(record: ExprRecord): TypeOf {
+/** The field types of one record type, system fields included. */
+function typeOfType(type: RecordTypeDef): TypeOf {
   return (ref) => {
     if (Object.hasOwn(SYSTEM_FIELDS, ref)) return SYSTEM_FIELDS[ref as SystemFieldName].type;
-    const field = record.type.fields.find((f) => f.id === ref);
+    const field = type.fields.find((f) => f.id === ref);
     if (!field) throw new ExprError('unknown_field', `unknown field ${ref}`);
     return field.type;
   };
+}
+
+export function typeOfRecord(record: ExprRecord): TypeOf {
+  return typeOfType(record.type);
 }
 
 export function fieldValue(record: ExprRecord, ref: string, type: FieldTypeKey): Value {
@@ -116,11 +122,27 @@ function run(plan: Plan, value: (b: Bound) => Value): boolean {
   }
 }
 
+/**
+ * records.md §4.7, checked once: the expression is checked (§4.6) against `type`, or against no
+ * record when `type` is null, and the answer runs that plan on one record of the type (or on
+ * none). The plan depends on the expression, the type and the scope only, never on the values,
+ * so a caller that evaluates one expression over many records checks it once. Throws the
+ * `ExprError` `evaluate` would throw, here instead of at the record.
+ */
+export function evaluator(
+  expr: Expr,
+  type: RecordTypeDef | null,
+  scope: Scope,
+): (record: ExprRecord | null) => boolean {
+  const plan = checkExpr(expr, type ? typeOfType(type) : null, scope);
+  return (record) =>
+    run(plan, (b) => {
+      if (b.kind === 'const') return b.value;
+      return record ? fieldValue(record, b.ref, b.type) : null;
+    });
+}
+
 /** records.md §4.7: the value of an expression on one record, or on none. */
 export function evaluate(expr: Expr, record: ExprRecord | null, scope: Scope): boolean {
-  const plan = checkExpr(expr, record ? typeOfRecord(record) : null, scope);
-  return run(plan, (b) => {
-    if (b.kind === 'const') return b.value;
-    return record ? fieldValue(record, b.ref, b.type) : null;
-  });
+  return evaluator(expr, record ? record.type : null, scope)(record);
 }

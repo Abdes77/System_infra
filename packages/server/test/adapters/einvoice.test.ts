@@ -14,6 +14,11 @@ import {
   STORECOVE_DEFAULT_URL,
 } from '../../src/adapters/einvoice.js';
 
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.restoreAllMocks();
+});
+
 const NOW = new Date('2026-12-09T10:20:30.000Z');
 const now = () => NOW;
 const fetchCalls: unknown[] = [];

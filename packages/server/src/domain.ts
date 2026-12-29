@@ -15,6 +15,7 @@
 // nothing (`deploy-mode-invalid`), and while `DEPLOY_MODE` is set at all the platform's own hosts
 // never resolve to a workspace (`resolveWorkspace`). With `DEPLOY_MODE` unset nothing changes.
 import {
+  appRegionProblem,
   hostChanges,
   platformApi,
   RESERVED_SUBDOMAINS,
@@ -88,6 +89,18 @@ const isProduction = (value: string | undefined): boolean =>
  */
 export function refusalApplies(env: NodeJS.ProcessEnv = process.env): boolean {
   return isProduction(env.APP_ENV) || isProduction(env.VERCEL_ENV);
+}
+
+/**
+ * Whether this process is a local run or a software test, where no proxy names the client and a
+ * request without an address is not counted. Never in production, and never on a host that only
+ * says or forgot what it is: the app must serve `localhost`, in a test also a reserved `.test` name.
+ */
+export function localRun(): boolean {
+  const mode = (process.env.NODE_ENV ?? '').trim().toLowerCase();
+  if (mode === 'production' || refusalApplies()) return false;
+  const domain = `.${appDomain()}`;
+  return domain.endsWith('.localhost') || (mode === 'test' && domain.endsWith('.test'));
 }
 
 /**
@@ -269,6 +282,15 @@ export async function resolveWorkspace(
 }
 
 /**
+ * Whether `host` is the platform's own: a workspace's host or custom domain, or (test hosting)
+ * one of `platformHosts()`, which never resolve to a workspace. No call of tenant configuration
+ * may go to such a host.
+ */
+export async function isOwnHost(host: string): Promise<boolean> {
+  return isPlatformHost(host) || (await resolveWorkspace(host)) !== null;
+}
+
+/**
  * How long the request path keeps a hostname's tenant (`workspaceResolver`): a few seconds, far
  * below the 30 s of the tenant-state cache (`RUNTIME_TTL_MS`), so a host that moved in another
  * process answers its new tenant within this time at most.
@@ -345,11 +367,15 @@ export function staffSettingsRefusal(): SettingsRefusal | null {
 /** The reason `/api/health` gives while `aiTaskOverridesProblem()` is not null. */
 export const AI_TASK_OVERRIDES_INVALID = 'ai-task-overrides-invalid';
 
+/** The reason `/api/health` gives while `appRegionProblem()` is not null. */
+export const APP_REGION_INVALID = 'app-region-invalid';
+
 /**
  * The first unfit setting of the client API, or null: the test hosting mode
  * (`deploy-mode-invalid`), the tenant domain (`tenant-domain-invalid`), the hosting's CNAME
  * target (`hosting-cname-missing`), then the AI task overrides (`ai-task-overrides-invalid`,
- * in every environment: a malformed `AI_TASK_OVERRIDES` would fail every model call).
+ * in every environment: a malformed `AI_TASK_OVERRIDES` would fail every model call), then the
+ * region (`app-region-invalid`, in every environment: a deployment of no region serves nobody).
  */
 export function settingsRefusal(): SettingsRefusal | null {
   const mode = deployModeProblem();
@@ -360,6 +386,8 @@ export function settingsRefusal(): SettingsRefusal | null {
   if (hosting !== null) return { reason: HOSTING_CNAME_MISSING, problem: hosting };
   const overrides = aiTaskOverridesProblem();
   if (overrides !== null) return { reason: AI_TASK_OVERRIDES_INVALID, problem: overrides };
+  const region = appRegionProblem();
+  if (region !== null) return { reason: APP_REGION_INVALID, problem: region };
   return null;
 }
 

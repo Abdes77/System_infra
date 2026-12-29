@@ -103,3 +103,65 @@ export function part36Cases(): Part36Case[] {
     ),
   );
 }
+
+// ---------- the message type's fields of TINB2 (TINB2S11) ----------
+//
+// TINB2 added four fields to the message type (TINB2S07, TINB2S08b): `attachments` (the files a
+// customer sent, attached by the inbox's system store) and the WhatsApp template a reply used
+// (`template_name`, `template_language`, `template_params`). No role of the template hides or
+// locks them, so each role does with them what it does with the type:
+//
+//   read                     every role sees the stored value;
+//   create, set on own       admin and sales; viewer `forbidden`;
+//   set on another's         admin only; sales and viewer `forbidden`;
+//   attach a system file     (attachments only) a file the server wrote (`uploaded_by` null, an
+//                            inbox picture) is never claimed by a user's write: admin and sales
+//                            `invalid` (`unknown_file`), viewer `forbidden` before any claim.
+
+export const MESSAGE_FIELD_KEYS = [
+  'attachments',
+  'template_name',
+  'template_language',
+  'template_params',
+] as const;
+export type MessageFieldKey = (typeof MESSAGE_FIELD_KEYS)[number];
+
+export const FIELD_OPERATIONS = [
+  'read the field of a record of another user',
+  'create a record with the field',
+  'set the field on an own record',
+  "set the field on another user's record",
+  'attach a file the system wrote',
+] as const;
+export type FieldOperation = (typeof FIELD_OPERATIONS)[number];
+
+/** As `Outcome36`, and `invalid`: the write was refused as invalid (`unknown_file`). */
+export type FieldOutcome = Outcome36 | 'invalid';
+
+export interface Part36FieldCase {
+  role: RoleKey;
+  field: MessageFieldKey;
+  op: FieldOperation;
+  expected: FieldOutcome;
+}
+
+/** The outcome the design gives a role for one operation on one of the message's new fields. */
+export function expectedFieldOutcome(role: RoleKey, op: FieldOperation): FieldOutcome {
+  if (op === 'read the field of a record of another user') return 'shown';
+  if (role === 'viewer') return 'forbidden';
+  if (op === 'attach a file the system wrote') return 'invalid';
+  if (op === "set the field on another user's record")
+    return role === 'admin' ? 'done' : 'forbidden';
+  return 'done';
+}
+
+/** Every case: three roles, four fields, four operations, and the system file on attachments. */
+export function part36FieldCases(): Part36FieldCase[] {
+  return ROLE_KEYS.flatMap((role) =>
+    MESSAGE_FIELD_KEYS.flatMap((field) =>
+      FIELD_OPERATIONS.filter(
+        (op) => op !== 'attach a file the system wrote' || field === 'attachments',
+      ).map((op) => ({ role, field, op, expected: expectedFieldOutcome(role, op) })),
+    ),
+  );
+}

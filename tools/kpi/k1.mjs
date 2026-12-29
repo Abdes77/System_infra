@@ -4,7 +4,7 @@
 // total, and how many tenant tables (from the catalog of the test database), tenant procedures
 // (from the tenant contract, and the portal contract's by their path, `portal.me`) and jobs (from `registerServerJobs()` and `registerStaffJobs()`, through
 // `job-names.ts`) have cases. It passes only with no failed case, no test file that failed to
-// load, and every tenant table, every tenant procedure and every job covered (a job only by a
+// load, a runner that ended well (no unhandled error), and every tenant table, every tenant procedure and every job covered (a job only by a
 // case that ran).
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -33,27 +33,81 @@ export function casesOf(report) {
   return { cases, failedFiles };
 }
 
-/** Runs the suite through `pnpm test:contract` with the JSON reporter and extra environment. */
+/**
+ * What failed, one text per failed case (file, title and the start of its error) and per file that
+ * failed to run. `runSuite` removes the report, so without this a case that fails now and then
+ * leaves only a count behind and nobody can name it.
+ */
+export function failuresOf(report) {
+  const start = (text) =>
+    String(text ?? '')
+      .trim()
+      .slice(0, 1200);
+  const out = [];
+  for (const file of report.testResults ?? []) {
+    const failed = (file.assertionResults ?? []).filter((a) => a.status === 'failed');
+    for (const a of failed) out.push(`${file.name}: ${a.title}\n${start(a.failureMessages?.[0])}`);
+    if (file.status === 'failed' && failed.length === 0) {
+      out.push(`${file.name}: the file failed to run\n${start(file.message)}`);
+    }
+  }
+  return out;
+}
+
+/** One line per failed case, its title and the first line of its failure: a red reading names it. */
+export function failedLines(report) {
+  return (report.testResults ?? []).flatMap((file) =>
+    (file.assertionResults ?? [])
+      .filter((a) => a.status === 'failed')
+      .map((a) => `${a.title}: ${String(a.failureMessages?.[0] ?? '').split('\n')[0]}`),
+  );
+}
+
+/** The Vitest configuration of the suite's runs: one process per worker, fresh modules per file. */
+export const K1_CONFIG = 'tools/kpi/k1.vitest.config.ts';
+
+/** Runs the suite, contract tests included, with the JSON reporter and extra environment. */
 const spawnSuite = (env) => (paths, outFile) => {
-  spawnSync('pnpm', ['test:contract', ...paths, '--reporter=json', `--outputFile=${outFile}`], {
+  const args = ['exec', 'vitest', 'run', `--config=${K1_CONFIG}`, ...paths];
+  return spawnSync('pnpm', [...args, '--reporter=json', `--outputFile=${outFile}`], {
     cwd: repoRoot,
     stdio: ['ignore', 'inherit', 'inherit'],
-    env: { ...process.env, ...env },
+    env: { ...process.env, ERP_CONTRACT: '1', ...env },
   });
 };
 
 /**
+ * What the end of the runner says that its report does not, or null. An error outside every test
+ * (an unhandled rejection) and a runner that stops early leave a report without a failed case; only
+ * the exit code tells. With a failed case or file in the report, exit code 1 says nothing more.
+ */
+export function runnerProblem(ended, seen) {
+  const { status, signal, error } = ended ?? {};
+  if (status === 0) return null;
+  if (error) return `the test runner did not start: ${error.message}`;
+  if (signal) return `the test runner was ended by ${signal}`;
+  const explained = seen.failedFiles.length > 0 || seen.cases.some((c) => c.status === 'failed');
+  if (status === 1 && explained) return null;
+  return `the test runner ended with exit code ${status} (an error outside the cases)`;
+}
+
+/**
  * A run of the suite for `runSuite`, with extra environment (the self-test's K1_FAULT). The
  * cases it saw are kept in `seen`, as `runSuite` removes the report afterwards. `exec` is a seam
- * for the tests: it receives the paths and the report file to write.
+ * for the tests: it receives the paths and the report file to write, and answers how the runner
+ * ended, as `spawnSync` does.
  */
 export function isolationRun(env = {}, exec = spawnSuite(env)) {
-  const seen = { cases: [], failedFiles: [] };
+  const seen = { cases: [], failedFiles: [], failures: [], runner: null };
   const run = (paths, outFile) => {
-    exec(paths, outFile);
+    const ended = exec(paths, outFile);
     if (existsSync(outFile)) {
-      Object.assign(seen, casesOf(JSON.parse(readFileSync(outFile, 'utf8'))));
+      const report = JSON.parse(readFileSync(outFile, 'utf8'));
+      Object.assign(seen, casesOf(report), { failures: failuresOf(report) });
+      for (const line of failedLines(report)) console.error(`K1 failed case: ${line}`);
     }
+    seen.runner = runnerProblem(ended, seen);
+    if (seen.runner) seen.failures.push(seen.runner);
   };
   return { run, seen };
 }
@@ -72,11 +126,12 @@ const ENTRY_MISSING = /\bhas an entry in\b/;
 const RAN = new Set(['passed', 'failed']);
 
 /**
- * Which of the expected tables, procedures and jobs have at least one case; for a job, one that
- * ran (a failed one makes the reading red by itself).
+ * Which of the expected tables, procedures and jobs have at least one case that ran (a failed one
+ * makes the reading red by itself; a skipped one covers nothing).
  */
 export function coverageOf(cases, { tables, procedures, jobs = [] }) {
-  const has = (prefix, name) => cases.some((c) => c.title.startsWith(`${prefix} ${name}:`));
+  const has = (prefix, name) =>
+    cases.some((c) => c.title.startsWith(`${prefix} ${name}:`) && RAN.has(c.status));
   const hasJob = (name) =>
     cases.some(
       (c) =>
@@ -128,10 +183,11 @@ export async function expectedCoverage(root = repoRoot) {
 export function k1Reading(summary, seen, expected) {
   const coverage = coverageOf(seen.cases, expected);
   const jobs = expected.jobs ?? [];
-  const failed = summary.failed + seen.failedFiles.length;
+  const failed = summary.failed + seen.failedFiles.length + (seen.runner ? 1 : 0);
   const detail = [
     `${summary.total} cases, ${summary.failed} failed`,
     ...(seen.failedFiles.length > 0 ? [`${seen.failedFiles.length} test files failed to run`] : []),
+    ...(seen.runner ? [seen.runner] : []),
     `tenant tables covered ${coverage.tables.length} of ${expected.tables.length}`,
     `tenant procedures covered ${coverage.procedures.length} of ${expected.procedures.length}`,
     `tenant jobs covered ${coverage.jobs.length} of ${jobs.length}`,
@@ -149,17 +205,40 @@ export function k1Reading(summary, seen, expected) {
   };
 }
 
-export async function measureK1({ exec, expected } = {}) {
+export async function measureK1({ exec, expected, log = console.error } = {}) {
   const { run, seen } = isolationRun({}, exec);
-  const summary = runSuite([K1_SUITE], { minCases: K1_MIN_CASES, run });
+  let summary;
+  try {
+    summary = runSuite([K1_SUITE], { minCases: K1_MIN_CASES, run });
+  } finally {
+    // also when no reading can be taken: too few cases may mean files that failed to load
+    for (const failure of seen.failures) log(`K1 failed: ${failure}`);
+  }
   return k1Reading(summary, seen, expected ?? (await expectedCoverage()));
+}
+
+/**
+ * What the command prints of a recorded reading. The last line of a red one says so, and that the
+ * exit code does not when it is 0 (without `--gate`): a caller that reads only the end or only the
+ * exit code of a run with files that failed to load took it for a green one.
+ */
+export function readingLines({ entry, verdict, exitCode }) {
+  const lines = [`K1: ${entry.value} leaks (${entry.detail})`];
+  if (verdict !== 'pass') {
+    lines.push(
+      exitCode === 0
+        ? 'K1 IS RED. The exit code is 0 all the same and does not say so: `pnpm kpi:k1 --gate` exits 1.'
+        : `K1 IS RED (exit code ${exitCode}).`,
+    );
+  }
+  return lines;
 }
 
 if (isMain(import.meta.url)) {
   try {
-    const { entry, exitCode } = record('K1', await measureK1());
-    console.log(`K1: ${entry.value} leaks (${entry.detail})`);
-    process.exitCode = exitCode;
+    const r = record('K1', await measureK1());
+    for (const line of readingLines(r)) console.log(line);
+    process.exitCode = r.exitCode;
   } catch (e) {
     // No reading could be taken (no report, or too few cases): record that and fail.
     writeReading('K1', { value: null, pass: false, detail: String(e?.message ?? e) });

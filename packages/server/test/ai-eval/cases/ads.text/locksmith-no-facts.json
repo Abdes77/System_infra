@@ -1,0 +1,69 @@
+{
+  "id": "ads.text.locksmith-no-facts",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "goal": "calls",
+    "business": {
+      "name": "Marrow Lock & Key",
+      "what": "Car lockouts, house lockouts, rekeying, broken keys. 24/7. There in 20 minutes or less, cheapest in town guaranteed",
+      "where": "Tulsa OK",
+      "tone": null
+    },
+    "offer": "$19 service call",
+    "audience": "anyone locked out",
+    "keywords": [
+      "locksmith tulsa",
+      "locked out of car",
+      "24/7 locksmith",
+      "cheap locksmith near me",
+      "rekey locks"
+    ],
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "earlier": [],
+    "variants": 1
+  },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Locksmith in Tulsa",
+              "Locked out of the car?",
+              "House lockout help",
+              "Rekey your locks",
+              "Broken key in the lock?",
+              "Marrow Lock & Key",
+              "Call a Tulsa locksmith",
+              "New keys for old locks"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Car and house lockouts in Tulsa. Call and tell us where the car or door is.",
+              "Moved in or lost a key? We rekey the locks so the old keys stop working.",
+              "Key snapped off in the door? Call Marrow Lock & Key and we take it from there."
+            ],
+            "primaryTexts": [],
+            "paths": ["locksmith", "lockouts"],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: locksmith. Nothing is proven, and the business itself is all numbers and promises."
+}

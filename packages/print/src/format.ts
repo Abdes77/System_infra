@@ -2,6 +2,8 @@
 // `packages/blocks/src/fields/format.ts` and `printValue.ts`, written again: print may not import
 // blocks). No React, no DOM.
 
+import { currencyDigits } from '@erp/money';
+
 export interface FormatOptions {
   lang: string;
   /** IANA zone of the reader, for date-times. */
@@ -20,6 +22,10 @@ export interface FormatOptions {
   label?(typeId: string, id: string): string | undefined;
   /** Name of a person. */
   person?(userId: string): string | undefined;
+  /** Name of a company (`legalEntity`); without it a company value is its id. */
+  entity?(id: string): string | undefined;
+  /** Catalog text of a company `entity` does not know; without it such a value is its id. */
+  unknownEntity?: string;
 }
 
 export interface FormatField {
@@ -38,22 +44,24 @@ function intl<T>(make: () => T, fallback: () => T): T {
 
 /** Digits after the decimal point of a currency's minor unit (2 for EUR, 0 for JPY, 3 for KWD). */
 export function minorDigits(currency: string): number {
-  try {
-    return (
-      new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions()
-        .maximumFractionDigits ?? 2
-    );
-  } catch {
-    return 2;
-  }
+  return currencyDigits(currency);
 }
 
-function minorToMajor(amount: number, currency: string): string {
+/** The decimal sign of `minorToMajor` of `@erp/blocks`: a comma where the language writes one. */
+function decimalSign(lang: string): '.' | ',' {
+  const sign = intl(
+    () => new Intl.NumberFormat(lang).formatToParts(1.5).find((p) => p.type === 'decimal')?.value,
+    () => '.',
+  );
+  return sign === ',' ? ',' : '.';
+}
+
+function minorToMajor(amount: number, currency: string, lang: string): string {
   const digits = minorDigits(currency);
   const sign = amount < 0 ? '-' : '';
   const s = String(Math.abs(amount)).padStart(digits + 1, '0');
   if (digits === 0) return sign + s;
-  return `${sign}${s.slice(0, -digits)}.${s.slice(-digits)}`;
+  return `${sign}${s.slice(0, -digits)}${decimalSign(lang)}${s.slice(-digits)}`;
 }
 
 export function formatNumber(n: number, lang: string): string {
@@ -67,8 +75,15 @@ export function formatMoney(m: { amount: number; currency: string }, lang: strin
   const digits = minorDigits(m.currency);
   const major = m.amount / 10 ** digits;
   return intl(
-    () => new Intl.NumberFormat(lang, { style: 'currency', currency: m.currency }).format(major),
-    () => `${minorToMajor(m.amount, m.currency)} ${m.currency}`,
+    () =>
+      // The digits are the platform's: a browser's own can differ and would drop some or add some.
+      new Intl.NumberFormat(lang, {
+        style: 'currency',
+        currency: m.currency,
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      }).format(major),
+    () => `${minorToMajor(m.amount, m.currency, lang)} ${m.currency}`,
   );
 }
 
@@ -139,6 +154,11 @@ export function formatValue(field: FormatField, value: unknown, opts: FormatOpti
     case 'user': {
       const id = String(value);
       return opts.person?.(id) || id;
+    }
+    case 'legalEntity': {
+      // As `entityText` of the screen's formatter.
+      const id = String(value);
+      return opts.entity ? opts.entity(id) || (opts.unknownEntity ?? id) : id;
     }
     case 'orgUnit':
       // The unit's id, as a user without a name lookup (part 12, 2.6).

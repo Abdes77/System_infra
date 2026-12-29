@@ -53,12 +53,14 @@ const TABLES = `
     open_quantity numeric(15,6),
     amount bigint,
     amount_currency text,
+    share double precision default 0.1,
+    ratio double precision default 0.1,
     primary key (tenant_id, id),
     check ((amount is null) = (amount_currency is null)));
   select tenant_fn.protect('tenant.pg_line');
   create trigger pg_line_guard before insert or update or delete on tenant.pg_line
     for each row execute function tenant_fn.document_line_guard_op(
-      'pg_order', 'order_id', 'line_number,received_quantity', 'received_quantity,open_quantity');
+      'pg_order', 'order_id', 'line_number,received_quantity,share', 'received_quantity,open_quantity');
 
   create table tenant."pg Order" (${SYSTEM_COLUMNS} ${STATUS}
     primary key (tenant_id, id));
@@ -196,7 +198,7 @@ describe('the function', () => {
         owner: 'erp_migrator',
         volatility: 'v',
         definer: false,
-        config: ['search_path=pg_catalog, pg_temp'],
+        config: ['search_path=pg_catalog, pg_temp', 'extra_float_digits=1'],
         language: 'plpgsql',
         returns: 'trigger',
         args: 0,
@@ -425,6 +427,59 @@ describe.each(APP_ROLES)('as erp_%s', (role) => {
         expect(await attempt({ role, tenant: other, setting }, sql, [id])).toBe(0);
       }
     }
+  });
+
+  // The attack that migration 1515 closed in the guards of posted documents (tenant-move.test.ts):
+  // the statement changes the tenant as it runs, and the new tenant has an order with the same id.
+  it.each(SETTINGS)('no statement moves a line to another tenant, setting %s', async (setting) => {
+    const [tenant, other] = [newId(), newId()];
+    const context: Context = { role, tenant, setting };
+    const move = `set_config('app.tenant_id', $2, true)`;
+    const draft = await order(tenant);
+    const upsert = `insert into tenant.pg_line as t (tenant_id, id, order_id)
+      values ('${tenant}', $1, '${draft}') on conflict (tenant_id, id) do update`;
+    for (const status of ['draft', 'posted', 'reversed'] as const) {
+      const parent = await order(tenant, status);
+      const twin = { tenant_id: other, id: parent, status: 'draft' };
+      expect(await insert(asOwner(other), 'pg_order', twin)).toBe(1);
+      const id = await line(tenant, parent);
+      const before = await stored(tenant, id);
+      for (const sql of [
+        `update tenant.pg_line set tenant_id = $2::text::uuid, description = ${move} where id = $1`,
+        `${upsert} set tenant_id = $2::text::uuid, description = ${move}`,
+        `${upsert} set tenant_id = $2::text::uuid where ${move} is not null`,
+      ]) {
+        expect(await attempt(context, sql, [id, other]), sql).toBe(ROW_SECURITY);
+      }
+      expect(await stored(tenant, id)).toEqual(before);
+      expect(await stored(other, id)).toBeUndefined();
+      // The same tenant written again is no move.
+      const same = 'update tenant.pg_line set tenant_id = $2, version = version + 1 where id = $1';
+      expect(await attempt(context, same, [id, tenant])).toBe(status === 'reversed' ? POSTED : 1);
+    }
+  });
+
+  it('no session setting hides a change of a floating-point column', async () => {
+    const tenant = newId();
+    const near = 0.1000000000001;
+    const few = (sql: string, values: unknown[], setting: Setting = 'absent') =>
+      outcome(
+        inTx({ role, tenant, setting }, async (tx) => {
+          await tx.unsafe('set local extra_float_digits = -10');
+          return tx.unsafe(sql, params(values));
+        }),
+      );
+    const update = (column: string) => `update tenant.pg_line set ${column} = $2 where id = $1`;
+    const parent = await order(tenant);
+    const id = await line(tenant, parent);
+    const row = { tenant_id: tenant, id: newId(), order_id: parent, share: near };
+    expect(await few(...insertSql('pg_line', row))).toBe(SYSTEM);
+    expect(await few(update('share'), [id, near])).toBe(SYSTEM);
+    expect(await few(update('share'), [id, 0.1])).toBe(1);
+    const post = `update tenant.pg_order set status = 'posted' where id = $1`;
+    expect(await attempt(asOwner(tenant), post, [parent])).toBe(1);
+    expect(await few(update('ratio'), [id, near], 'on')).toBe(POSTED);
+    expect(await few(update('ratio'), [id, 0.1], 'on')).toBe(1);
   });
 
   it('a statement that touches several lines is refused as a whole', async () => {

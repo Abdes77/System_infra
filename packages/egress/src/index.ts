@@ -10,8 +10,16 @@ export {
   validatePolicy,
 } from './check.ts';
 export { hostMatches, isHostName, normalizeHost, normalizePattern } from './hosts.ts';
-export { type AddressClass, addressClass, isPublicAddress } from './ranges.ts';
-export { egressFromEnv, redactSecrets } from './request.ts';
+export {
+  type AddressClass,
+  addressClass,
+  addressFamily,
+  canonicalIPv6,
+  inSubnets,
+  ipv6Groups,
+  isPublicAddress,
+} from './ranges.ts';
+export { egressFromEnv, redactSecrets, secretRedactor } from './request.ts';
 export {
   checkSocketHost,
   resolveSocketTarget,
@@ -34,3 +42,4 @@ export {
   type EgressRequest,
   type EgressResponse,
 } from './types.ts';
+export { parseUrl } from './url.ts';

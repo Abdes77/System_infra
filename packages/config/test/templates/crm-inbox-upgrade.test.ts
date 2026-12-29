@@ -166,6 +166,12 @@ describe('the inbox types of the CRM template', () => {
       ['000000036207', 'sent_at', 'dateTime'],
       ['000000036208', 'kind', 'choice'],
       ['000000036209', 'email_subject', 'text'],
+      // The customer's pictures and files (TINB2S08b), an optional key of the inbox's binding.
+      ['000000036215', 'attachments', 'attachment'],
+      // The WhatsApp template fields (TINB2S07), optional keys of the inbox's binding.
+      ['000000036216', 'template_name', 'text'],
+      ['000000036217', 'template_language', 'text'],
+      ['000000036218', 'template_params', 'longText'],
     ]);
     expect(fieldsOf(`${P}000000036003`)).toEqual([
       ['000000036301', 'name', 'text'],

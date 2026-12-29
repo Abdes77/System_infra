@@ -1,0 +1,30 @@
+{
+  "operation": "downloadReport",
+  "page": "https://learn.microsoft.com/en-us/advertising/guides/reports?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "No page says what stands in place of a figure without a value. Our choice: spending that was not read must not look like none.",
+  "input": {
+    "level": "campaign",
+    "from": "2027-01-02",
+    "to": "2027-01-04",
+    "downloadUrl": "https://example0001.blob.core.windows.net/reports/901.zip?sig=example"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/x-zip-compressed"
+    },
+    "base64": "UEsDBBQAAAAIAABgJF7dAfxnhwAAAPcAAAAVAAAAMzAwMDAwMDAwMDAwMDA5MDEuY3N2fYy9DgIhEIR7H4NaLguHMZbG6jr/XoDgajYePwG555el0eq22PlmMhlxJ49nzBQfYiuOzsUaPhPzyfpk6RW6uSUMrJNPGUuhGApXZnLvDjEsmHt8qXamJyG3r7hgqCg2QoPeS1ASdIsP0E+B+pmxG6WHHTQ1wH/kyAydW43hb8msLkm5OvMFUEsBAhQAFAAAAAgAAGAkXt0B/GeHAAAA9wAAABUAAAAAAAAAAAAAAAAAAAAAADMwMDAwMDAwMDAwMDAwOTAxLmNzdlBLBQYAAAAAAQABAEMAAAC6AAAAAAA="
+  },
+  "result": {
+    "ok": false,
+    "error": {
+      "class": "unknown",
+      "code": "report_unreadable",
+      "retryAfterMs": null,
+      "field": "Spend",
+      "outcome": "unknown"
+    }
+  }
+}

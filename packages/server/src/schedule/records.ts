@@ -6,7 +6,7 @@
 // other type id is refused before the record store is called, for every method, `getMany`,
 // `labels`, `history` and a query object included (`restrictStore` of `../binding/by-keys.ts`). A
 // tenant without a binding, or with a stale one, gets no store at all.
-import { getTenantDb } from '@erp/db';
+import { getTenantDb, type TenantWriteTx } from '@erp/db';
 import { createRecordStore, type RecordStore, type SchemaView } from '@erp/records';
 import { systemPolicy } from '@erp/records/system';
 import { freezeDeep, publishedSchema, restrictStore } from '../binding/by-keys.ts';
@@ -53,6 +53,8 @@ export interface ScheduleRecordsOptions {
   schemaOf?: (tenantId: string) => Promise<SchemaView>;
   /** The store's clock; default the real time. */
   now?: () => Date;
+  /** Runs first in the transaction of every write of the store (records.md §6.1). */
+  beforeWrite?: (tx: TenantWriteTx) => Promise<void>;
 }
 
 /**
@@ -79,6 +81,7 @@ export async function scheduleRecords(
     policy: systemPolicy(),
     actor: { userId: null, staffId: null, requestId: 'schedule' },
     ...(options.now ? { now: options.now } : {}),
+    ...(options.beforeWrite ? { beforeWrite: options.beforeWrite } : {}),
   });
   const store = restrictStore(
     inner,

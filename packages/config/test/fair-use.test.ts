@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FAIR_USE, fairUseOf } from '../src/index.ts';
 
 describe('fairUseOf', () => {
-  it('names the ten keys of the design with their defaults', () => {
+  it('names the nineteen keys of the design with their defaults', () => {
     expect(Object.values(FAIR_USE).map((k) => [k.key, k.default])).toEqual([
       ['rate.tenant', 6000],
       ['rate.user', 600],
@@ -12,7 +12,16 @@ describe('fairUseOf', () => {
       ['records.count', null],
       ['storage.bytes', null],
       ['ai.tokens_month', null],
+      ['ai.overage', 0],
+      ['webhooks.deliveries_month', 50_000],
       ['import.rows', 5000],
+      ['ai.conversationDays', 90],
+      ['datasources.calls_month', 20000],
+      ['imports.schedules', 10],
+      ['api.calls_month', 100_000],
+      ['api.keys_max', 10],
+      ['portal.users', 1000],
+      ['portal.links', 1000],
       ['limits.enforce', null],
     ]);
   });
@@ -27,7 +36,16 @@ describe('fairUseOf', () => {
       recordsCount: null,
       storageBytes: null,
       aiTokensMonth: null,
+      aiOverage: 0,
+      webhooksDeliveriesMonth: 50_000,
       importRows: 5000,
+      aiConversationDays: 90,
+      dataSourceCallsMonth: 20000,
+      importSchedules: 10,
+      apiCallsMonth: 100_000,
+      apiKeysMax: 10,
+      portalUsers: 1000,
+      portalLinks: 1000,
       limitsEnforce: null,
     });
   });
@@ -41,6 +59,13 @@ describe('fairUseOf', () => {
       'storage.bytes': 1_000_000_000,
       'ai.tokens_month': 2_000_000,
       'import.rows': 20000,
+      'ai.conversationDays': 30,
+      'datasources.calls_month': 7,
+      'imports.schedules': 25,
+      'api.calls_month': 250_000,
+      'api.keys_max': 3,
+      'portal.users': 2500,
+      'portal.links': 10,
       'limits.enforce': 1,
     });
     expect(f).toMatchObject({
@@ -52,12 +77,19 @@ describe('fairUseOf', () => {
       storageBytes: 1_000_000_000,
       aiTokensMonth: 2_000_000,
       importRows: 20000,
+      aiConversationDays: 30,
+      dataSourceCallsMonth: 7,
+      importSchedules: 25,
+      apiCallsMonth: 250_000,
+      apiKeysMax: 3,
+      portalUsers: 2500,
+      portalLinks: 10,
       limitsEnforce: 1,
     });
   });
 
-  it.each([0, -3, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 2])(
-    'a value of %s is not a positive whole number: the default, and no quota',
+  it.each([-3, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 2])(
+    'a value of %s is not a whole number of 0 or more: the default, and no quota',
     (bad) => {
       const f = fairUseOf({
         'rate.tenant': bad,
@@ -66,6 +98,13 @@ describe('fairUseOf', () => {
         'rate.portal': bad,
         'db.concurrent': bad,
         'import.rows': bad,
+        'ai.conversationDays': bad,
+        'datasources.calls_month': bad,
+        'imports.schedules': bad,
+        'api.calls_month': bad,
+        'api.keys_max': bad,
+        'portal.users': bad,
+        'portal.links': bad,
         'records.count': bad,
         'storage.bytes': bad,
         'ai.tokens_month': bad,
@@ -85,6 +124,13 @@ describe('fairUseOf', () => {
     expect(fairUseOf({ 'limits.enforce': 1 }).limitsEnforce).toBe(1);
     for (const v of [2, -1, 0.5, Number.NaN])
       expect(fairUseOf({ 'limits.enforce': v }).limitsEnforce).toBeNull();
+  });
+
+  it('ai.overage is 1 only for the number 1', () => {
+    expect(fairUseOf({ 'ai.overage': 1 }).aiOverage).toBe(1);
+    for (const v of [0, 2, -1, 0.5, Number.NaN])
+      expect(fairUseOf({ 'ai.overage': v }).aiOverage).toBe(0);
+    expect(fairUseOf({ 'ai.overage': '1' } as never).aiOverage).toBe(0);
   });
 
   it('reads only its own keys, not inherited ones', () => {

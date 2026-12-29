@@ -4,8 +4,10 @@
 // in AUTH_PLATFORM_ONLY or the host is the platform address, and (c) the sign-in method the route
 // belongs to (AUTH_ROUTE_METHOD) is switched on for the deployment (`deployedMethods()` with the
 // instance's built list) and, on a tenant host, accepted by that tenant's effective policy. Every
-// other request answers 404 without reaching the library. Paths are compared as sent: another
-// letter case, a percent-encoded character or a trailing slash is another path, so never allowed.
+// other request answers 404 without reaching the library. What passes all three is shown to the
+// app's `beforeLibrary`, when it gave one, which may answer in the library's place. Paths are
+// compared as sent: another letter case, a percent-encoded character or a trailing slash is
+// another path, so never allowed.
 import { SIGNIN_FIRST_FACTORS } from '@erp/api-contract';
 import { normaliseHost } from '@erp/db';
 import { platformAppHost } from '../domain.ts';
@@ -60,9 +62,10 @@ async function methodOpen(route: string, request: Request, auth: ClientAuth): Pr
   if (on.length === 0) return false;
   const first = on.filter((m) => FIRST_FACTORS.includes(m));
   if (first.length === 0) return true;
-  // While no other first factor is switched on, every policy accepts exactly the emailed code
+  // While no other first factor is switched on, every policy accepts the emailed code
   // (`effectivePolicy` keeps `email-code` plus the deployed first factors, never none): today's
-  // code routes are decided without reading anything.
+  // code routes are decided without reading anything. The one exception, a stored policy of `sso`
+  // alone, is left to the session hook, which refuses the session (`method_not_allowed`).
   if (first.every((m) => m === 'email-code') && !deployed.some((m) => FIRST_FACTORS.includes(m))) {
     return true;
   }
@@ -73,8 +76,14 @@ async function methodOpen(route: string, request: Request, auth: ClientAuth): Pr
   return first.some((m) => policy.methods.includes(m));
 }
 
+/**
+ * Asked with every request the router would pass on, and its route (`'<METHOD> <path>'`): its
+ * answer is given instead of the library's, null lets the request on.
+ */
+export type BeforeLibrary = (request: Request, route: string) => Promise<Response | null>;
+
 /** The router over one instance; `auth` is a function so the default one is built on first use. */
-export function routerOver(auth: () => ClientAuth): AuthRouter {
+export function routerOver(auth: () => ClientAuth, beforeLibrary?: BeforeLibrary): AuthRouter {
   return {
     async fetch(request: Request) {
       const route = routeOf(request);
@@ -82,6 +91,8 @@ export function routerOver(auth: () => ClientAuth): AuthRouter {
       if (platformOnly.has(route) && !onPlatformAddress(request)) return notFound();
       const instance = auth();
       if (!(await methodOpen(route, request, instance))) return notFound();
+      const answered = await beforeLibrary?.(request, route);
+      if (answered) return answered;
       return instance.handler(request);
     },
   };

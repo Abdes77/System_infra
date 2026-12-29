@@ -1,0 +1,153 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-19T01:27:47Z",
+  "runner": "016VpDmkeC6GEREkKNcWi6KF",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "T13DS01": {
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2026-12-19T05:35:03Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T13DS02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-19T07:24:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T13DS03a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-21T23:36:45Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T13DS03b": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-22T02:02:53Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T13DS04": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm verify"
+      ],
+      "done_at": "2026-12-22T04:58:09Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T13DS05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T05:08:38Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T13DS06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T08:00:17Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T13DS07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T10:53:19Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T13DS08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-22T14:44:25Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T13DS09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T03:05:03Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "T13DS10": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "T13DS11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T07:08:28Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T13DS09a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T04:33:07Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "T13DS10a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-23T06:29:33Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    }
+  },
+  "known": [
+    "T13DS01",
+    "T13DS02",
+    "T13DS03a",
+    "T13DS03b",
+    "T13DS04",
+    "T13DS05",
+    "T13DS06",
+    "T13DS07",
+    "T13DS08",
+    "T13DS09",
+    "T13DS09a",
+    "T13DS10a",
+    "T13DS11"
+  ],
+  "watchdog": "trig_018yUe7bufvrGy83eqGEqS2o",
+  "runner_started_at": "2026-12-19T01:27:51Z",
+  "taken_over_at": "2026-12-23T01:14:45Z",
+  "last_failure": {
+    "id": "T13DS10",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T13DS10.md) says:\nReason: the step's gate runs the suite `verify` through `pnpm accept:run`, which stops it at 1,000 s\n(`tools/accept/suites.json`, `verify.timeout`). A full `pnpm verify` takes 1,330 to 1,660 s on this machine\nwith every test passing (docs/DECISIONS.md, the T13DS06 to T13DS09 lines; the last recorded entry in\n`docs/acceptance/suites.json` is `fail`, `timedOut`, 1,001.1 s). So the gate cannot pass as written, the same\ncase as T17PS08 and T18PS11 in docs/DECISIONS.md. The gate needs replanning. No limit was raised and the\n`verify` suite and its limit were not touched (orchestrator's instruction).\n\nParts 0 to 2 of the brief are done in full and left in the working tree; the next step can take them over.\n\n## Done\n\n**0. Reviews.** `autobuild/state.json`: T13DS01, T13DS02, T13DS03a, T13DS03b, T13DS04, T13DS05, T13DS06,\nT13DS07, T13DS08, T13DS09 (and T13DS09a) are all `done` with `review: \"applied\"`. No step is named.\n\n**1. Suites registered** (core, after `kpi:ai`, in `tools/accept/suites.json`):\n\n| id | command | step | timeout | measured (wall) | result |\n|---|---|---|---|---|---|\n| `ai:conversations` | `pnpm test packages/server/test/ai/conversations.test.ts` | T13DS04 | 30 s | 14.7 s ",
+    "log": null,
+    "at": "2026-12-23T04:36:39Z"
+  },
+  "finished_at": "2026-12-23T07:08:30Z"
+}

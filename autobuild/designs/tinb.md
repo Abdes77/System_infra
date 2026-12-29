@@ -15,7 +15,7 @@ All priority 2, state `prepared`, branches `claude/final-build-<id in lower case
 | Id | Name | Part | Needs | Steps | Spec |
 | --- | --- | ---: | --- | ---: | --- |
 | TINB | Unified inbox core: conversations and messages as records, routes to the tenant, email over IMAP and SMTP, test channel, send jobs | 36 | T00, T02A, T03, T07A, T08A (all merged) | 16 | `autobuild/archive/TINB/SPEC.md` |
-| TINB2 | Meta, WhatsApp and website chat channels | 36 | TINB | 14 | `autobuild/specs/TINB2/SPEC.md` |
+| TINB2 | Meta, WhatsApp and website chat channels | 36 | TINB | 14 | `autobuild/archive/TINB2/SPEC.md` |
 | TINB3 | AI reply and human takeover | 36 | TINB | 12 | `autobuild/archive/TINB3/SPEC.md` |
 | TINB4 | Lead matching across channels and AI lead qualification | 36 | TINB3 | 11 | `autobuild/specs/TINB4/SPEC.md` |
 

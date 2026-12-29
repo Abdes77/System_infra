@@ -48,9 +48,13 @@ export interface VisibleChanges {
  * Whether the caller may read the type (permissions.md §3.1), as the caller's own store says it:
  * `get` refuses a type that is not readable with `ForbiddenError` before anything of the request
  * is checked, and answers null for an id that is no UUID without reading the database. The policy
- * is looked at first only to skip that call when `read.allow` is not even `true`.
+ * is looked at first only to skip that call when `read.allow` is not even `true`. Exported for the
+ * grounds of stored chat answers (`../ai/grounds.ts`, T13DS04), which judge a type the same way.
  */
-async function readable(caller: FeedCaller, typeId: string): Promise<boolean> {
+export async function readable(
+  caller: Pick<FeedCaller, 'policy' | 'store'>,
+  typeId: string,
+): Promise<boolean> {
   const rule = caller.policy.types[typeId] ?? caller.policy.all;
   if (rule?.read?.allow !== true) return false;
   try {

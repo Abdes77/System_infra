@@ -15,9 +15,9 @@ every need is on `main` today (T00, T02A, T03, T08A, T12A, TOBS as named in each
 | Id | Name | Needs | Steps | Priority | Spec |
 | --- | --- | --- | ---: | ---: | --- |
 | TKNW | Knowledge base: website crawl, facts, retrieval | merged only (T00, T02A, T08A) | 14 | 3 | `autobuild/archive/TKNW/SPEC.md` |
-| TKNW2 | Knowledge in AI answers; industry playbooks | TKNW, TINB3, T13C | 10 | 4 | `autobuild/specs/TKNW2/SPEC.md` |
+| TKNW2 | Knowledge in AI answers; industry playbooks | TKNW, TINB3, T13C | 10 | 4 | `autobuild/archive/TKNW2/SPEC.md` |
 | TSCH | Scheduling: availability engine, bookings, Calendly | merged only (T00, T02A, T03, T08A) | 14 | 4 | `autobuild/archive/TSCH/SPEC.md` |
-| TSCH2 | Booking from the inbox AI; Google and Microsoft calendars | TSCH, TINB3, TOAU | 10 | 4 | `autobuild/specs/TSCH2/SPEC.md` |
+| TSCH2 | Booking from the inbox AI; Google and Microsoft calendars | TSCH, TINB3, TOAU | 10 | 4 | `autobuild/archive/TSCH2/SPEC.md` |
 | TOAU | OAuth 2 connections for connectors | merged only (T00, T02A, T08A) | 10 | 4 | `autobuild/archive/TOAU/SPEC.md` |
 | TINT | Integrations behind one adapter: HubSpot, GoHighLevel, Housecall Pro | merged only (T00, T02A, T03, T08A) | 14 | 4 | `autobuild/specs/TINT/SPEC.md` |
 | TINT2 | Jobber and ServiceTitan (OAuth integrations) | TINT, TOAU | 7 | 4 | `autobuild/specs/TINT2/SPEC.md` |
@@ -25,7 +25,7 @@ every need is on `main` today (T00, T02A, T03, T08A, T12A, TOBS as named in each
 | TEVL2 | Evaluation set of the inbox AI | TEVL, TINB4 | 6 | 4 | `autobuild/specs/TEVL2/SPEC.md` |
 | TSET | Typed settings registry for modules | merged only (T00, T12A) | 10 | 4 | `autobuild/archive/TSET/SPEC.md` |
 | TOBX | Observability extras: route limiter, readiness | merged only (T00, TOBS) | 5 | 6 | `autobuild/archive/TOBX/SPEC.md` |
-| TWEM | Chat widget client (logic only) | TINB2 | 6 | 4 | `autobuild/specs/TWEM/SPEC.md` |
+| TWEM | Chat widget client (logic only) | TINB2 | 6 | 4 | `autobuild/archive/TWEM/SPEC.md` |
 
 Total: 116 steps. Start today (merged needs only): TKNW, TSCH, TOAU, TINT, TEVL, TSET, TOBX.
 Priority: TKNW is 3 (the owner named the crawl; it feeds the inbox's answers); TOBX is 6 (with
@@ -135,6 +135,7 @@ import). TCH stays last (priority 9).
   `integrations`; whichever merges second widens it again), `THIRD_PARTY.md`, `pnpm-workspace.yaml`,
   `pnpm-lock.yaml`, layout and dependency checks (new packages `knowledge`, `scheduling`,
   `ai-evals`, `settings-registry`, `inbox-widget-client`).
+- TINB4's lead merge (`inbox.leads.merge`) must repoint `tenant.schedule_holds.caller_key` (where `caller_kind` is `inbox_lead`) of the merged lead under the booking lock (`writeHold`'s settings row lock), or a merged lead could hold two future bookings.
 
 ## Conflicts and risks
 

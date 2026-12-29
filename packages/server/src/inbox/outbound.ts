@@ -36,6 +36,13 @@
 // The conversation's and the lead's `last_message_*` and `last_channel` are not written here (a
 // member's store may not update system-owned fields): the send job writes them through
 // `inboxRecords`. No message text reaches an error, an audit row or an event.
+//
+// A WhatsApp template (TINB2S07) is queued with `template` instead of `text`: it must be `approved`
+// for the conversation's very channel in `tenant.inbox_wa_templates` and its parameters must fit
+// (`resolveTemplateSend`); the record's `body` holds the rendered text and its `template_name`,
+// `template_language` and `template_params` what the send job sends. No template data is kept in
+// `tenant.inbox_messages`. The template fields are optional binding keys: on a binding without
+// them a template is refused `inbox_template_unbound`.
 import {
   type Actor,
   commitChange,
@@ -57,6 +64,11 @@ import { MAX_OUTBOUND_PER_CHANNEL_PER_DAY } from './limits.ts';
 import { InboxBindingError, inboxRecords } from './records.ts';
 import { MAX_PAYLOAD_BYTES } from './stage.ts';
 import { inboxText } from './text.ts';
+import {
+  type ResolvedTemplate,
+  resolveTemplateSend,
+  type TemplateInput,
+} from './whatsapp/templates.ts';
 
 /** The job that sends one outbound message (defined by TINBS18; queued here by name). */
 export const INBOX_SEND_JOB = 'inbox.send';
@@ -80,8 +92,17 @@ export interface QueueOutboundInput {
   /** The conversation record's id (a row of `tenant.inbox_threads`). */
   conversationId: string;
   author: OutboundAuthor;
-  /** The text to send; trimmed, 1 to `OUTBOUND_TEXT_MAX` characters. */
-  text: string;
+  /**
+   * The text to send; trimmed, 1 to `OUTBOUND_TEXT_MAX` characters. Absent (or empty) when
+   * `template` is given.
+   */
+  text?: string;
+  /**
+   * A WhatsApp template instead of `text` (TINB2S07): refused `inbox_template_unbound`,
+   * `inbox_template_channel`, `inbox_template_not_approved` or `inbox_template_params` (path
+   * `template`).
+   */
+  template?: TemplateInput;
   /**
    * Set for a draft (TINB3's AI drafts waiting for a member's approval): the row stays `draft`
    * with this object as its `payload`, and no send is queued.
@@ -129,7 +150,7 @@ export interface QueueOutboundOptions {
 }
 
 /** Whether `policy` lets its holder create a record of `typeId` at all (a condition aside). */
-function mayCreateAny(policy: AccessPolicy, typeId: string): boolean {
+export function mayCreateAny(policy: AccessPolicy, typeId: string): boolean {
   const rule = policy.types[typeId] ?? policy.all;
   return rule?.create?.allow === true;
 }
@@ -207,7 +228,7 @@ export async function queueOutbound(
   store: RecordStore,
   options: QueueOutboundOptions = {},
 ): Promise<QueuedOutbound> {
-  const { conversationId, author, text, draft } = checkInput(actor, input);
+  const { conversationId, author, draft, text: checkedText } = checkInput(actor, input);
   const within = options.within;
   const binding = await readBinding(db);
   if (!binding.bindings) {
@@ -216,6 +237,12 @@ export async function queueOutbound(
       : new InboxBindingError('inbox_not_bound');
   }
   const bindings = binding.bindings;
+  if (input.template !== undefined) {
+    const f = bindings.inbox_message.fields;
+    if (!f.template_name || !f.template_language || !f.template_params) {
+      throw templateRefusal('inbox_template_unbound');
+    }
+  }
   const thread = await readThread(db, conversationId);
   if (!thread) throw new NotFoundError();
   // The writer must see the conversation: a member's store answers only what they may read.
@@ -225,6 +252,16 @@ export async function queueOutbound(
   // A writer without the create right on messages writes nothing, a member's hold included.
   if (options.policy && !mayCreateAny(options.policy, bindings.inbox_message.typeId)) {
     throw new ForbiddenError();
+  }
+  let template: ResolvedTemplate | null = null;
+  if (input.template !== undefined) {
+    if (thread.kind !== 'whatsapp') throw templateRefusal('inbox_template_channel');
+    // Approved for this very channel, its parameters fitting its body.
+    template = await resolveTemplateSend(db, thread.channelId, input.template);
+  }
+  const text = template ? template.text : checkedText;
+  if (text.length > OUTBOUND_TEXT_MAX) {
+    throw new ValidationError([{ path: 'template', code: 'too_long' }]);
   }
 
   const given = input.commandId;
@@ -349,7 +386,7 @@ export async function queueOutbound(
     await store.create(typeId, {
       id: messageId,
       commandId,
-      values: messageValues(bindings, conversationId, author, actor, text),
+      values: messageValues(bindings, conversationId, author, actor, text, template),
     });
   } catch (error) {
     // The record exists all the same (the store answered a replay): that is success.
@@ -471,7 +508,15 @@ export async function mirrorHold(db: TenantDb, actor: Actor, pause: PauseResult)
   }
 }
 
-/** The input checked; the text trimmed. Nothing of the text is put in an issue. */
+/** A refusal of a template send (path `template`) with its catalog text. */
+function templateRefusal(code: 'inbox_template_unbound' | 'inbox_template_channel') {
+  return new ValidationError([{ path: 'template', code, message: inboxText(`error.${code}`) }]);
+}
+
+/**
+ * The input checked; the text trimmed (empty for a template). Nothing of the text is put in an
+ * issue.
+ */
 function checkInput(
   actor: Actor,
   input: QueueOutboundInput,
@@ -489,7 +534,14 @@ function checkInput(
     issues.push({ path: 'author', code: 'member_required' });
   }
   const text = typeof input?.text === 'string' ? input.text.trim() : '';
-  if (text.length === 0) issues.push({ path: 'text', code: 'required' });
+  const template = input?.template;
+  if (template !== undefined) {
+    // A template or a text, never both.
+    if (text.length > 0) issues.push({ path: 'text', code: 'inbox_text_with_template' });
+    if (typeof template !== 'object' || template === null || Array.isArray(template)) {
+      issues.push({ path: 'template', code: 'invalid_format' });
+    }
+  } else if (text.length === 0) issues.push({ path: 'text', code: 'required' });
   else if (text.length > OUTBOUND_TEXT_MAX) issues.push({ path: 'text', code: 'too_long' });
   const commandId = input?.commandId;
   if (commandId !== undefined && (typeof commandId !== 'string' || !UUID.test(commandId))) {
@@ -514,18 +566,19 @@ function checkInput(
 async function readThread(
   db: TenantDb,
   conversationId: string,
-): Promise<{ channelId: string; leadId: string | null } | null> {
+): Promise<{ channelId: string; kind: string | null; leadId: string | null } | null> {
   const [row] = await db.read((tx) =>
-    tx.query<{ channel_id: string; lead_id: string | null }>(
-      `select t.channel_id, i.lead_id
+    tx.query<{ channel_id: string; kind: string | null; lead_id: string | null }>(
+      `select t.channel_id, c.kind, i.lead_id
          from tenant.inbox_threads t
+         left join tenant.inbox_channels c on c.tenant_id = t.tenant_id and c.id = t.channel_id
          left join tenant.inbox_identities i
            on i.tenant_id = t.tenant_id and i.id = t.identity_id
         where t.tenant_id = $1::uuid and t.conversation_id = $2::uuid`,
       [tx.tenantId, conversationId],
     ),
   );
-  return row ? { channelId: row.channel_id, leadId: row.lead_id } : null;
+  return row ? { channelId: row.channel_id, kind: row.kind, leadId: row.lead_id } : null;
 }
 
 /** The message record's values (the bound field ids of `inbox_message`). */
@@ -535,6 +588,7 @@ function messageValues(
   author: OutboundAuthor,
   actor: Actor,
   text: string,
+  template: ResolvedTemplate | null,
 ): ValuesPatch {
   const f = bindings.inbox_message.fields;
   const values: Record<string, unknown> = {
@@ -548,6 +602,11 @@ function messageValues(
   const preview = outboundPreview(text);
   if (preview) values[f.preview] = preview;
   if (author === 'member' && actor.userId) values[f.author_user] = actor.userId;
+  if (template && f.template_name && f.template_language && f.template_params) {
+    values[f.template_name] = template.name;
+    values[f.template_language] = template.language;
+    values[f.template_params] = template.params;
+  }
   return values as ValuesPatch;
 }
 

@@ -1,0 +1,44 @@
+{
+  "texts": [
+    {
+      "headlines": ["Groups of 6 or fewer", "The bar is waiting", "Strength work, no fuss"],
+      "longHeadlines": [],
+      "descriptions": ["Show up and lift", "Ask about a group"],
+      "primaryTexts": [
+        "Groups of 6 or fewer, so the coach sees every rep. Yes, the sloppy ones too. Send us a message and pick a group.",
+        "Squat, press, pull, rest, repeat. The plan is simple and the work is honest.",
+        "When a lift gets sloppy, we say so. Then we show you how to clean it up."
+      ],
+      "paths": [],
+      "businessName": ""
+    },
+    {
+      "headlines": ["New here? Walk right in", "We show you how", "Plain talk, heavy iron"],
+      "longHeadlines": [],
+      "descriptions": ["No audience, no speeches", "Book a visit"],
+      "primaryTexts": [
+        "New gym, strange equipment, no idea where to stand? We walk you through it, and then we get to work.",
+        "Coaches with a degree in exercise science. They explain the lift, you do the lift, and nobody makes a speech.",
+        "Drop your bag, pick up a bar, do the work. No cameras and no show. Message us to plan a visit."
+      ],
+      "paths": [],
+      "businessName": ""
+    },
+    {
+      "headlines": [
+        "6-week challenge for $199",
+        "Enough planning, go lift",
+        "Open gym and coaching"
+      ],
+      "longHeadlines": [],
+      "descriptions": ["Bring the effort", "Sign up with Ironwake"],
+      "primaryTexts": [
+        "6-week challenge for $199. You bring the effort, we bring the plan. Excuses can wait outside.",
+        "Lifting is part of the job. Our nutrition coaching covers what goes on in the kitchen. Ask us how it works.",
+        "Open gym is for the days you train on your own. The bar does not care about your mood, and that helps."
+      ],
+      "paths": [],
+      "businessName": ""
+    }
+  ]
+}

@@ -145,10 +145,8 @@ function formatIssues(doc: unknown): ConfigIssue[] {
 }
 
 describe('the kind workflow (§1.2, §2.10)', () => {
-  it('comes after theme in OBJECT_KINDS, just before view (part 9)', () => {
-    expect(OBJECT_KINDS.at(-1)).toBe('view');
-    expect(OBJECT_KINDS.indexOf('workflow')).toBe(OBJECT_KINDS.length - 2);
-    expect(OBJECT_KINDS.indexOf('theme')).toBe(OBJECT_KINDS.length - 3);
+  it('comes after theme in OBJECT_KINDS, just before view and data_source (part 9)', () => {
+    expect(OBJECT_KINDS.slice(-4)).toEqual(['theme', 'workflow', 'view', 'data_source']);
   });
 
   it('accepts a valid body in a document of format 2, unchanged', () => {
@@ -302,7 +300,7 @@ describe('workflows in the effective configuration and in resolveConfig (§3.5, 
   const ADMIN = '0190f100-0000-7000-8000-000000003501';
   const AGENT = '0190f100-0000-7000-8000-000000003502';
 
-  it('lists workflows after every other kind but view (part 9), by id', () => {
+  it('lists workflows after every other kind but view and data_source (part 9), by id', () => {
     const objects = effectiveConfig({ layers: [layer], doc: tenant }).objects;
     const kinds = objects.map((o) => o.kind);
     const first = kinds.indexOf('workflow');
@@ -310,7 +308,7 @@ describe('workflows in the effective configuration and in resolveConfig (§3.5, 
     expect(first).toBeGreaterThan(0);
     expect(kinds.slice(first, end).every((k) => k === 'workflow')).toBe(true);
     expect(kinds.slice(first, end)).toHaveLength(5);
-    expect(kinds.slice(end).every((k) => k === 'view')).toBe(true);
+    expect(kinds.slice(end).every((k) => k === 'view' || k === 'data_source')).toBe(true);
     const ids = objects.slice(first, end).map((o) => o.id);
     expect(ids).toEqual([...ids].sort());
     expect(new Set(kinds.slice(0, first)).has('workflow')).toBe(false);

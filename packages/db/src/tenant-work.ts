@@ -83,11 +83,14 @@ function tidy(tenantId: string, work: TenantWork): void {
 
 const positive = (v: unknown): v is number =>
   typeof v === 'number' && Number.isSafeInteger(v) && v > 0;
+/** A limit's value: 0 allows none (`isLimitValue` of `@erp/config`). */
+const isMax = (v: unknown): v is number => v === 0 || positive(v);
 
 /**
  * The cap of a tenant from its limits (`tenant_runtime.limits`: plan, then override), read as
  * `fairUseOf` and `limitsMode` of `@erp/config` and `@erp/server` read them (this package may not
- * import either): `max` is `db.concurrent` when it is a positive whole number, else 4; `enforce` is
+ * import either): `max` is `db.concurrent` when it is a whole number of 0 or more (0: no
+ * place, so every transaction waits and fails), else 4; `enforce` is
  * `limits.enforce` when it is 1 or 0, else whether `LIMITS_ENFORCE` is `1`.
  */
 export function tenantWorkSettingsOf(
@@ -98,7 +101,7 @@ export function tenantWorkSettingsOf(
   const max = read('db.concurrent');
   const own = read('limits.enforce');
   return {
-    max: positive(max) ? max : TENANT_WORK_DEFAULT,
+    max: isMax(max) ? max : TENANT_WORK_DEFAULT,
     enforce: own === 1 || own === 0 ? own === 1 : env.LIMITS_ENFORCE === '1',
   };
 }
@@ -131,9 +134,9 @@ export function setTenantWorkLimit(tenantId: string, settings: TenantWorkSetting
     throw new TypeError('setTenantWorkLimit: the tenant id must be a non-empty string');
   }
   const { max, enforce } = settings ?? {};
-  if (!positive(max) || typeof enforce !== 'boolean') {
+  if (!isMax(max) || typeof enforce !== 'boolean') {
     throw new TypeError(
-      'setTenantWorkLimit: max must be a positive whole number, enforce a boolean',
+      'setTenantWorkLimit: max must be a whole number of 0 or more, enforce a boolean',
     );
   }
   const work = workOf(tenantId);

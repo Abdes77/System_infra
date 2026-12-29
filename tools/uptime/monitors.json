@@ -26,6 +26,12 @@
       "periodSeconds": 2764800,
       "graceSeconds": 0,
       "variable": "BACKUP_VERIFY_HEARTBEAT_URL"
+    },
+    {
+      "name": "standby-lag",
+      "periodSeconds": 60,
+      "graceSeconds": 60,
+      "variable": "STANDBY_HEARTBEAT_URL"
     }
   ],
   "statusPage": {

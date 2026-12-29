@@ -13,8 +13,7 @@ export function ErrorView() {
       <Button
         variant="outline"
         onClick={async () => {
-          await signOut();
-          await router.navigate({ to: '/login' });
+          if (await signOut()) await router.navigate({ to: '/login' });
         }}
       >
         {t('auth:signOut')}

@@ -1,19 +1,53 @@
-// Vitest global setup: database check, then migrations of the test target (`split` under pnpm test:split).
+// Vitest global setup: database check, then migrations of the test target (`split` under pnpm test:split)
+// and of the targets `multi` and `moved`.
 // Every node project of vitest.config.ts names this file; the work runs once per vitest process,
 // whichever project asks first, and every project is given the same counts.
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { readdirSync, rmSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { lockedSql, psql, root, TEST_LOCKS } from './lib.mjs';
 import {
   deleteClosedTestTenants,
+  deleteOldTestRows,
   pruneTestTenants,
+  SETUP_OLD_ROWS,
   testPlatformDatabase,
 } from './prune-test-tenants.mjs';
+import { rebuildGrown, useTestDatabases } from './rebuild-grown.mjs';
+import { databaseReport, diskWaits } from './throwaway.mjs';
 
 function run(cmd, args) {
   const r = spawnSync(cmd, args, { cwd: root, stdio: 'inherit' });
   if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed`);
+}
+
+/**
+ * Runs the commands at the same time and waits for all of them, also when one fails; each one's
+ * output is written as a whole, in the order given. Throws with the names of those that failed.
+ */
+export async function runTogether(commands) {
+  const ended = await Promise.all(
+    commands.map(
+      ([cmd, args]) =>
+        new Promise((done) => {
+          const child = spawn(cmd, args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+          let output = '';
+          for (const stream of [child.stdout, child.stderr]) {
+            stream.setEncoding('utf8');
+            stream.on('data', (text) => {
+              output += text;
+            });
+          }
+          child.on('error', (error) => done({ code: null, output: `${output}${error.message}\n` }));
+          child.on('close', (code) => done({ code, output }));
+        }),
+    ),
+  );
+  for (const { output } of ended) process.stdout.write(output);
+  const failed = commands.filter((_, i) => ended[i].code !== 0);
+  if (failed.length > 0) {
+    throw new Error(`${failed.map(([cmd, args]) => `${cmd} ${args.join(' ')}`).join(', ')} failed`);
+  }
 }
 
 /** Removes the files of `dir` that `keep` does not spare and that were last written before `cutoff`. */
@@ -111,6 +145,28 @@ export function setLogsFlagOf(db, value) {
 function setTestLogsFlag(target) {
   const value = logsTestFlag();
   for (const db of testTenantDatabases(target)) setLogsFlagOf(db, value);
+}
+
+/** The tenant databases of target `multi` (`localDbEnv('multi')`): `main`, then `b`. */
+const MULTI_TENANT_DATABASES = ['erp_multi_a', 'erp_multi_b'];
+
+/**
+ * Brings the migrated target `multi` to the state its tests start from, as the local superuser,
+ * whichever of them runs first: database `b` is registered in `erp_multi_platform` (a move of a
+ * tenant to `b` is refused as `DATABASE_NOT_ACTIVE` otherwise; `main` is registered by the
+ * migrations), and both tenant databases hold the run's flag `logs` (a freshly migrated one says
+ * `v2`), as the other databases of the run do. A row of `b` that is there already is kept.
+ */
+export function prepareMultiTarget() {
+  psql(
+    `insert into platform.databases (id, region, note)
+     select 'b', region, 'the second tenant database of target multi' from platform.databases
+      where id = 'main'
+     on conflict (id) do nothing`,
+    { db: 'erp_multi_platform' },
+  );
+  const value = logsTestFlag();
+  for (const db of MULTI_TENANT_DATABASES) setLogsFlagOf(db, value);
 }
 
 /**
@@ -218,6 +274,26 @@ export async function deleteStaleTestTenants(options = SETUP_DELETE) {
   }
 }
 
+/**
+ * Deletes the old rows of earlier runs that outlive their tenants (`deleteOldTestRows`), within
+ * the setup's cutoff and limit; returns how many. Like the tenants: a refusal or a failure is
+ * logged and the run goes on.
+ */
+export async function deleteOldRows(options = SETUP_OLD_ROWS) {
+  try {
+    const { deleted, busy } = await deleteOldTestRows({
+      ...options,
+      onError: (table, error) =>
+        console.warn(`global setup: old rows of ${table} not deleted: ${error?.message ?? error}`),
+    });
+    if (busy) console.warn('global setup: another process is deleting old test rows');
+    return deleted;
+  } catch (error) {
+    console.warn(`global setup: old test rows not deleted: ${error?.message ?? error}`);
+    return 0;
+  }
+}
+
 /** Scratch templates: this checkout's (`erp_tpl_<16 hex>`) and a build in progress (`…_new_<pid>`). */
 const TEMPLATE_NAME = /^erp_tpl_[0-9a-f]{16}(_new_[0-9]+)?$/;
 
@@ -281,16 +357,65 @@ export async function buildScratchTemplate() {
   }
 }
 
+/**
+ * Declares this run on the test databases until its end (`atEnd`), in every environment, and, when
+ * no other run is there, rebuilds the databases of the target if they have grown. A refusal or a
+ * failure of the rebuild is logged and the run goes on with the databases as they are;
+ * `ensure.mjs` then makes one that is missing. Without the lock there is no run.
+ */
+async function claimTestDatabases(target, atEnd) {
+  const { alone, failure, end } = await useTestDatabases((lock) => rebuildGrown(target, lock));
+  atEnd(end);
+  if (alone === 'rebuilt') console.log('global setup: the grown test databases were rebuilt');
+  if (alone === 'in use') {
+    console.warn('global setup: the test databases have grown but are in use: not rebuilt');
+  }
+  if (failure !== undefined) {
+    console.warn(`global setup: test databases not rebuilt: ${failure?.message ?? failure}`);
+    run('node', ['tools/db/ensure.mjs']);
+  }
+}
+
+/** Says at the end of a run how the database fared; a report that fails never fails the run. */
+function reportDatabase(waitsBefore) {
+  try {
+    console.log(`global setup: ${databaseReport(waitsBefore)}`);
+  } catch (error) {
+    console.warn(`global setup: no report of the database: ${error?.message ?? error}`);
+  }
+}
+
 /** The setup's work, once per process: what it gives the projects. */
-async function prepare() {
+async function prepare(atEnd) {
   const started = Date.now();
   pruneFakeInbox();
   pruneFakePdfs();
   run('node', ['tools/db/ensure.mjs']);
   const target = process.env.ERP_TEST_ENV === 'split' ? 'split' : 'test';
-  run('pnpm', ['db:migrate', '--target', target]);
+  await claimTestDatabases(target, atEnd);
+  const waitsBefore = diskWaits();
+  atEnd(() => reportDatabase(waitsBefore));
+  // Three targets at the same time: each has databases of its own, platform and tenant; the
+  // migrator's locks are advisory locks, which count per database, and the roles, all that the
+  // targets share, are there already (ensure.mjs).
+  //
+  // Target `multi` (two tenant databases, design part 30, 2.8) is migrated here once per run,
+  // so no test file migrates it (docs/DECISIONS.md, TS6AS05a).
+  //
+  // `moved` (tests that make generated tables, design part 33, 2.3) is ready before any file runs.
+  // Without the generated phase: each test runs it for its own tenants only.
+  //
+  // `migrationsStartedAt`: the day they made the dated parts for. A run that passes midnight UTC
+  // finds one more part due than they could make (packages/db/test/dated/parts-support.ts).
+  const migrationsStartedAt = Date.now();
+  await runTogether([
+    ['pnpm', ['db:migrate', '--target', target]],
+    ['pnpm', ['db:migrate', '--target', 'multi']],
+    ['pnpm', ['db:migrate', '--target', 'moved', '--no-generated']],
+  ]);
   setTestRecordDefaults(target);
   setTestLogsFlag(target);
+  prepareMultiTarget();
   pruneTestPointers(target);
   pruneScratchQueues(target);
   try {
@@ -301,11 +426,13 @@ async function prepare() {
   }
   const staleTenantsClosed = pruneTestTenants(testPlatformDatabase());
   const staleTenantsDeleted = await deleteStaleTestTenants();
+  // After the tenants: the rows of a tenant deleted just now have no tenant any more.
+  const oldRowsDeleted = await deleteOldRows();
   const seconds = ((Date.now() - started) / 1000).toFixed(1);
   console.log(
-    `global setup: ok in ${seconds} s (closed ${staleTenantsClosed}, deleted ${staleTenantsDeleted} stale test tenants)`,
+    `global setup: ok in ${seconds} s (closed ${staleTenantsClosed}, deleted ${staleTenantsDeleted} stale test tenants, ${oldRowsDeleted} old rows)`,
   );
-  return { staleTenantsClosed, staleTenantsDeleted };
+  return { staleTenantsClosed, staleTenantsDeleted, oldRowsDeleted, migrationsStartedAt };
 }
 
 /**
@@ -313,19 +440,21 @@ async function prepare() {
  * project loads the file on its own and calls its setup in turn): the first call starts the work,
  * every call gives its project what the work answered (`provide`), and the last teardown forgets
  * it, so a later run of the same process (watch mode) works again. The work leaves nothing
- * running behind it: whatever it starts, it has awaited before it answers.
+ * running behind it but what it hands to `atEnd`: the last teardown calls and awaits those.
  */
 export function onceForAllProjects(work, key = Symbol.for('erp.test.global-setup')) {
   return async function setup(project) {
-    if (!globalThis[key]) globalThis[key] = { users: 0, work: undefined };
+    if (!globalThis[key]) globalThis[key] = { users: 0, work: undefined, ends: [] };
     const shared = globalThis[key];
     shared.users += 1;
-    shared.work ??= work();
+    shared.work ??= work((end) => shared.ends.push(end));
     const provided = await shared.work;
     for (const [name, value] of Object.entries(provided)) project.provide(name, value);
     return () => {
       shared.users -= 1;
-      if (shared.users === 0) delete globalThis[key];
+      if (shared.users > 0) return undefined;
+      delete globalThis[key];
+      return Promise.all(shared.ends.map((end) => end()));
     };
   };
 }

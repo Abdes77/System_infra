@@ -1,0 +1,83 @@
+{
+  "id": "intake.map.unknown-vendor-master",
+  "task": "intake.map",
+  "kind": "quality",
+  "tables": [
+    {
+      "name": "ZEXTR_KREDITOR",
+      "type": "organisation",
+      "columns": [
+        "LIFNR",
+        "NAME1",
+        "STRAS",
+        "ORT01",
+        "PSTLZ",
+        "LAND1",
+        "TELF1",
+        "SMTP_ADDR",
+        "STCEG",
+        "KTOKK"
+      ],
+      "expect": [
+        {
+          "kind": "identifier",
+          "field": null,
+          "note": "the source's own id"
+        },
+        {
+          "kind": "text",
+          "field": "name"
+        },
+        {
+          "kind": "text",
+          "field": "street"
+        },
+        {
+          "kind": "text",
+          "field": "city"
+        },
+        {
+          "kind": "text",
+          "field": "postal_code"
+        },
+        {
+          "kind": "choice",
+          "field": "country"
+        },
+        {
+          "kind": "phone",
+          "field": "phone"
+        },
+        {
+          "kind": "email",
+          "field": "email"
+        },
+        {
+          "kind": "identifier",
+          "field": null,
+          "note": "a VAT number, not the organisation number"
+        },
+        {
+          "kind": "choice",
+          "field": null,
+          "note": "the other program's account group"
+        }
+      ],
+      "rows": [
+        "0000104410¦Hartbeck Verpackung GmbH¦Lindenallee 14¦Kassel¦34117¦DE¦+49 30 23125 014¦einkauf@hartbeck.example¦DE000111201¦LIEF",
+        "0000104411¦Grenholm Emballage AB¦Hamngatan 3¦Ystad¦271 39¦SE¦+46 8 465 004 21¦order@grenholm.example¦SE000011122201¦LIEF",
+        "0000104419¦Montclair Outillage SARL¦12 rue des Forges¦Lyon¦69003¦FR¦+33 1 99 00 41 12¦contact@montclair.example¦FR00000111334¦KRED",
+        "0000104427¦Achterberg Spedition GmbH¦Kaistrasse 88¦Emden¦26721¦DE¦+49 30 23125 713¦planung@achterberg.example¦DE000111445¦LIEF",
+        "0000104430¦Brackwater Steel Ltd¦Unit 6 Dockside¦Hull¦HU1 1UU¦GB¦+44 20 7946 0133¦orders@brackwater.example¦GB000111556¦LIEF",
+        "0000104433¦Myrskog Maskin AB¦Industrivägen 9¦Borlänge¦781 70¦SE¦+46 31 390 06 33¦salj@myrskog.example¦SE000011166701¦KRED",
+        "0000104438¦Weidenhof Technik GmbH¦Am Kanal 27¦Bremen¦28195¦DE¦+49 30 23125 077¦info@weidenhof.example¦DE000111778¦LIEF",
+        "0000104442¦Beaurivage Marine SAS¦40 quai du Port¦Brest¦29200¦FR¦+33 1 99 00 17 45¦bonjour@beaurivage.example¦FR00000111889¦LIEF"
+      ]
+    }
+  ],
+  "samples": "examples",
+  "allowNewFields": true,
+  "standIn": "expected",
+  "expect": {},
+  "note": "A vendor list with the field names of an ERP system instead of headers."
+}

@@ -93,8 +93,9 @@ export function nameFitsType(name: string, contentType: string): boolean {
 
 // Control characters (C0, DEL, C1) and the marks that turn the writing direction (one placed
 // before `fdp.exe` makes `evil` + it + `fdp.exe` show as `evilexe.pdf`); all are dropped from a name.
-// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are removed on purpose
-const UNSAFE_CHARS = /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+export const UNSAFE_CHARS =
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are removed on purpose
+  /[\u0000-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
 
 /**
  * The name a file is kept under: the last part of a path (`/` or `\`), without control

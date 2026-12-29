@@ -5,9 +5,10 @@
 // (design part 4, 4.5, and part 8, 2.29) and, after that, against the tenant's features
 // (`featureIssue`, with `access.rules` of design part 12, 4.1); the
 // handlers otherwise only call the store of `@erp/config/server` and map what it refuses to the
-// codes of `@erp/api-contract`. `publish` and `rollback` give the store the check of the workflows
-// they make live (`publishCheck`, design part 8, 2.25, 2.26). `themeUpload` checks a file of the theme by its bytes and stores
-// it through the file adapter.
+// codes of `@erp/api-contract`. `publish` and `rollback` stand in `publishing.ts`. `draftApply` also
+// refuses an operation that would break a role's audience (`portalRoleIssue`, design part 20,
+// 4.4). `themeUpload` checks a file of the theme by its bytes and stores it through the file
+// adapter.
 import {
   ConfigConflictError,
   type ConfigDoc,
@@ -20,41 +21,46 @@ import {
   type DraftView,
   discardDraft,
   getDraft,
-  holderAttributes,
   type LoadedConfig,
   listVersions,
   loadConfigInput,
   type PreviewOptions,
-  type PublishCheck,
-  publish,
-  rollback,
 } from '@erp/config/server';
 import { type TenantDb, ValidationError, type ValidationIssue } from '@erp/db';
-import { grantsOf } from '@erp/permissions';
+import { CONFIG_GRANT_KEYS } from '@erp/permissions';
 import { imageDimensionsFromData } from 'image-dimensions';
 import { MAX_FILE_BYTES, storeFile } from '../adapters/files.ts';
-import { featureIssue, forbiddenOp } from '../config-edit-rules.ts';
+import { featureIssueWithHistory, forbiddenOp, portalRoleIssue } from '../config-edit-rules.ts';
 import { tenantContext } from '../middleware/context.ts';
-import {
-  publishedHolder,
-  workflowPublishIssues,
-  workflowsActiveOf,
-} from '../workflows/publish-check.ts';
+import { registerShellEntries } from '../shell/registry.ts';
+import { publishedConfig } from '../workflows/principal.ts';
 import { impl } from './base.ts';
 
 // The rules of an edit live in `config-edit-rules.ts`, shared with the builder help (T13ES02).
 export {
   ACCESS_RULES_FEATURE,
   addsFormula,
+  DATA_SOURCES_FEATURE,
   FORMULAS_FEATURE,
   featureIssue,
   forbiddenOp,
   grantOfKind,
+  portalRoleIssue,
   ROLE_APPS_FEATURE,
   THEME_FEATURE,
   VIEWS_FEATURE,
   WORKFLOWS_FEATURE,
 } from '../config-edit-rules.ts';
+
+registerShellEntries({
+  key: 'builder',
+  place: 'user',
+  labelKey: 'shell:builder',
+  opens: { route: '/builder' },
+  feature: 'builder',
+  right: CONFIG_GRANT_KEYS,
+  order: 10,
+});
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 
@@ -124,45 +130,8 @@ export function themeFileOf(input: { purpose: string; contentType: string; data:
   return { kind: 'app_icon', contentType: 'image/png', bytes };
 }
 
-/** The rights of nobody: what a write with neither a user nor staff behind it is judged with. */
-const NOBODY = { policy: { types: {} }, grants: grantsOf([]) };
-
-/**
- * The check `publish` and `rollback` give the store (design part 8, 2.25, 2.26, 4.3): it runs
- * under the store's lock with the published stack and the stack the write makes live, so what it
- * judges is what is written. Staff (`actor.staffId` set, as on the staff API's `tenantConfig.*`)
- * meet only the limit `workflows.active`. Anyone else is judged as the user of the actor (never
- * `ctx.user`, which the staff API fills with a staff id, and never `ctx.policy`, which a preview
- * replaces), with their roles read in the write's transaction and their rights in the published
- * configuration, and, when a live role of that configuration names a role variable, their
- * attributes read from `db` (the tenant's own) through the process-wide attribute cache (design
- * part 12, 2.8). Any issue refuses the write with VALIDATION; nothing is written.
- */
-export function publishCheck(
-  actor: { userId: string | null; staffId: string | null },
-  limits: Readonly<Record<string, number>>,
-  db: TenantDb,
-): PublishCheck {
-  const activeLimit = workflowsActiveOf(limits);
-  return async ({ before, after, roleIdsOf }) => {
-    const staff = actor.staffId !== null && actor.staffId !== undefined;
-    const userId = actor.userId;
-    const holder =
-      staff || userId === null || userId === undefined
-        ? NOBODY
-        : publishedHolder(
-            before,
-            await roleIdsOf(userId),
-            userId,
-            await holderAttributes(before, db, userId),
-          );
-    const issues = workflowPublishIssues({ holder, staff, activeLimit, before, after });
-    if (issues.length > 0) throw new ValidationError(issues);
-  };
-}
-
 /** Runs a store call and raises the contract error for what the store refused. */
-async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
+export async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
   const raise = errors as Raise;
   try {
     return await run();
@@ -225,6 +194,26 @@ export async function draftWithLayers(
   throw new Error('the configuration kept changing while its draft was read');
 }
 
+/**
+ * The stack `draftWithLayers` gives, for a procedure that shows no issue and nothing else of the
+ * draft: one read, so its document and layers are of one moment, and no issue is looked for (which
+ * reads the draft and the published stack several times more). Null for a tenant without a
+ * configuration.
+ */
+export async function draftStackOf(
+  db: TenantDb,
+): Promise<(Pick<LoadedConfig, 'layers'> & { draft: Pick<LoadedConfig, 'doc'> }) | null> {
+  try {
+    const { layers, doc } = await loadConfigInput(db.tenantId, {
+      preview: { stack: 'full', readOnly: true },
+    });
+    return { layers, draft: { doc } };
+  } catch (error) {
+    if (error instanceof ConfigConflictError && error.reason === 'not_provisioned') return null;
+    throw error;
+  }
+}
+
 export const builder = {
   draftGet: impl.builder.draftGet.handler(({ context, errors }) =>
     mapped(errors, async () => {
@@ -243,23 +232,32 @@ export const builder = {
   // operation without its grant refuses the whole call with FORBIDDEN. Then the features (the
   // theme, block roles and, for a workflow, `workflows.core` and the keys of its body): one
   // operation the tenant's features do not allow refuses the whole call with VALIDATION
-  // `feature_off` at its index.
+  // `feature_off` at its index, the key it needs as `message`; the last body known under an id is
+  // read under the same lock (`featureIssueWithHistory`, TUI02-F1). Last the audience of each role it writes, compared with the
+  // published configuration read before the write (publishing judges it again, so a publish in
+  // between changes nothing): VALIDATION at `objects.<id>`.
   draftApply: impl.builder.draftApply.handler(({ input, context, errors }) =>
-    mapped(errors, () => {
+    mapped(errors, async () => {
       const t = tenantContext(context);
       const { ops } = input;
       const limits = configLimitsOf(t.limits);
+      const published = (await publishedConfig(t.db.tenantId))?.effective ?? null;
       return applyDraftOps(
         t.db,
         t.actor,
         { expectedRev: input.expectedRev, ops, limits },
-        (target) => {
+        async (target) => {
           const index = forbiddenOp(target, ops, t.grants);
           if (index !== null) throw new DraftOpForbiddenError(index);
-          const off = featureIssue(target, ops, t.features);
+          const off = await featureIssueWithHistory(target, ops, t.features);
           if (off !== null) {
-            throw new ValidationError([{ path: `ops.${off}`, code: 'feature_off' }]);
+            const { index: at, feature } = off;
+            throw new ValidationError([
+              { path: `ops.${at}`, code: 'feature_off', message: feature },
+            ]);
           }
+          const audience = portalRoleIssue(target, published, ops);
+          if (audience !== null) throw new ValidationError([{ ...audience }]);
         },
       ).then((draft) => ({ ...draft, limits }));
     }),
@@ -275,39 +273,8 @@ export const builder = {
     }),
   ),
 
-  publish: impl.builder.publish.handler(({ input, context, errors }) =>
-    mapped(errors, () => {
-      const t = tenantContext(context);
-      return publish(
-        t.db,
-        t.actor,
-        {
-          baseVersion: input.baseVersion,
-          expectedRev: input.expectedRev,
-          ...(input.note !== undefined ? { note: input.note } : {}),
-        },
-        publishCheck(t.actor, t.limits, t.db),
-      );
-    }),
-  ),
-
   versions: impl.builder.versions.handler(({ context, errors }) =>
     mapped(errors, async () => ({ versions: await listVersions(tenantContext(context).db) })),
-  ),
-
-  rollback: impl.builder.rollback.handler(({ input, context, errors }) =>
-    mapped(errors, () => {
-      const t = tenantContext(context);
-      return rollback(
-        t.db,
-        t.actor,
-        {
-          toVersion: input.toVersion,
-          ...(input.note !== undefined ? { note: input.note } : {}),
-        },
-        publishCheck(t.actor, t.limits, t.db),
-      );
-    }),
   ),
 
   // The request path has checked `builder.theme` (NOT_FOUND) and `config.edit.pages`

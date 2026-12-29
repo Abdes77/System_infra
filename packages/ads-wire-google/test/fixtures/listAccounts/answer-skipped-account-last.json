@@ -1,0 +1,48 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/best-practices/common-errors",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Class `notFound`: an account made minutes ago. It is left out; no ids are left, so the list ends. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": {
+    "cursor": {
+      "$cursor": {
+        "stage": "account",
+        "token": "1234567890"
+      }
+    }
+  },
+  "status": 401,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00018"
+  },
+  "body": {
+    "error": {
+      "code": 401,
+      "message": "Request is missing required authentication credential.",
+      "status": "UNAUTHENTICATED",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "authenticationError": "CUSTOMER_NOT_FOUND"
+              },
+              "message": "No customer found for the provided customer ID."
+            }
+          ],
+          "requestId": "exampleRequestId00018"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [],
+      "nextCursor": null
+    }
+  }
+}

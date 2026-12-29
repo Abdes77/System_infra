@@ -6,8 +6,8 @@
 import { createHash, createHmac } from 'node:crypto';
 import { authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
-import { describe, expect, it } from 'vitest';
+import { closeConnections, withConn } from '@erp/db/testing';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   checkSignupCode,
   clientAddressHash,
@@ -22,6 +22,13 @@ import {
   SEND_CODE_PATH,
 } from '../../src/auth/rate-limit.ts';
 import { unique } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const rowsOf = (signupId: string) =>
   withConn('migrator', 'platform', (c) =>
@@ -68,10 +75,17 @@ describe('the signup code store', () => {
   });
 
   it('refuses an expired code, the right one included, and counts nothing', async () => {
-    const { signupId, code } = await sent(() => Date.now() - (CODE_SECONDS + 60) * 1000);
-    expect(await checkSignupCode(signupId, code)).toBe('ended');
-    expect(await checkSignupCode(signupId, wrongOf(code))).toBe('ended');
-    expect((await rowsOf(signupId))[0]?.value).toMatch(/:0$/);
+    // A sign-in of another test file may sweep expired codes at any moment, this row too: then the
+    // proof is taken on another expired code, never skipped.
+    let rows: Awaited<ReturnType<typeof rowsOf>> = [];
+    for (let n = 0; n < 5 && rows.length === 0; n += 1) {
+      const { signupId, code } = await sent(() => Date.now() - (CODE_SECONDS + 60) * 1000);
+      expect(await checkSignupCode(signupId, code)).toBe('ended');
+      expect(await checkSignupCode(signupId, wrongOf(code))).toBe('ended');
+      rows = await rowsOf(signupId);
+    }
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.value).toMatch(/:0$/);
   });
 
   it('counts parallel wrong guesses one by one: never more than the allowed attempts', async () => {
@@ -101,7 +115,7 @@ describe('the count of codes per address', () => {
     limitCodeRequests(
       {
         path,
-        body: { email },
+        body: path === SEND_CODE_PATH ? { email, type: 'sign-in' } : { email },
         headers: new Headers({ 'x-forwarded-for': `198.18.${Math.floor(Math.random() * 250)}.9` }),
       },
       authDb(),

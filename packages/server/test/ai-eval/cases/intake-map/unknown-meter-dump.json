@@ -1,0 +1,80 @@
+{
+  "id": "intake.map.unknown-meter-dump",
+  "task": "intake.map",
+  "kind": "quality",
+  "tables": [
+    {
+      "name": "mtr_dump",
+      "type": null,
+      "columns": [
+        "dev",
+        "ts_z",
+        "rd_kwh",
+        "dlt",
+        "st_cd",
+        "fw",
+        "sig_dbm",
+        "batt_mv",
+        "tamper",
+        "gw"
+      ],
+      "expect": [
+        {
+          "kind": "identifier",
+          "field": null
+        },
+        {
+          "kind": "dateTime",
+          "field": null
+        },
+        {
+          "kind": "number",
+          "field": null
+        },
+        {
+          "kind": "number",
+          "field": null
+        },
+        {
+          "kind": "choice",
+          "field": null
+        },
+        {
+          "kind": "text",
+          "field": null
+        },
+        {
+          "kind": "number",
+          "field": null
+        },
+        {
+          "kind": "number",
+          "field": null
+        },
+        {
+          "kind": "boolean",
+          "field": null
+        },
+        {
+          "kind": "choice",
+          "field": null
+        }
+      ],
+      "rows": [
+        "E7-00A1¦2026-03-01T00:00:00Z¦10442.118¦0.412¦A0¦2.4.1¦-71¦3604¦0¦gw-north",
+        "E7-00A2¦2026-03-01T00:00:04Z¦8812.907¦0.377¦A0¦2.4.1¦-80¦3588¦0¦gw-north",
+        "E7-00A7¦2026-03-01T00:00:09Z¦20118.450¦1.204¦A3¦2.3.9¦-66¦3571¦0¦gw-south",
+        "E7-00B0¦2026-03-01T00:00:15Z¦431.006¦0.055¦A0¦2.4.1¦-93¦3490¦1¦gw-south",
+        "E7-00B4¦2026-03-01T00:00:21Z¦15770.332¦0.918¦B1¦2.3.9¦-75¦3612¦0¦gw-north",
+        "E7-00C2¦2026-03-01T00:00:28Z¦992.764¦0.101¦A0¦2.4.1¦-88¦3555¦0¦gw-quay",
+        "E7-00C3¦2026-03-01T00:00:33Z¦6204.015¦0.266¦A0¦2.4.0¦-79¦3599¦0¦gw-quay",
+        "E7-00C9¦2026-03-01T00:00:40Z¦11875.590¦0.640¦A3¦2.4.1¦-70¦3603¦0¦gw-south"
+      ]
+    }
+  ],
+  "samples": "examples",
+  "allowNewFields": true,
+  "standIn": "expected",
+  "expect": {},
+  "note": "A dump of electricity meters: none of the three types."
+}

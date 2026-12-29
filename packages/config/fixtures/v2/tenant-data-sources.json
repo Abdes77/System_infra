@@ -1,0 +1,69 @@
+{
+  "about": "A tenant document on version 2 of the apps template with data sources only: the open orders of a shop as JSON, with params, for the role agent, and a price list as CSV, for everyone and never kept.",
+  "on": ["apps-template-v2.json"],
+  "doc": {
+    "schemaVersion": 2,
+    "objects": [
+      {
+        "id": "0190f109-0000-7000-8000-000000000301",
+        "kind": "data_source",
+        "key": "x_open_orders",
+        "rev": 1,
+        "body": {
+          "name": { "en": "Open orders", "de": "Offene Bestellungen" },
+          "kind": "connector",
+          "connectionKey": "shop",
+          "operation": "request",
+          "input": {
+            "method": "POST",
+            "path": "/orders/search",
+            "body": {
+              "filter": [{ "status": "open" }, { "since": "{{param:since}}" }],
+              "text": "{{param:text}} {{param:text}}"
+            }
+          },
+          "params": [
+            { "name": "since", "type": "date", "required": true },
+            { "name": "text", "type": "text" },
+            { "name": "only_paid", "type": "boolean", "required": false }
+          ],
+          "rows": { "format": "json", "pointer": "/result/orders" },
+          "columns": [
+            { "key": "number", "name": { "en": "Number" }, "type": "text", "from": "/number" },
+            { "key": "total", "name": { "en": "Total" }, "type": "number", "from": "/sum/a~1b" },
+            { "key": "paid", "name": { "en": "Paid" }, "type": "boolean", "from": "/paid" },
+            { "key": "due", "name": { "en": "Due" }, "type": "date", "from": "/dates/0" },
+            { "key": "placed_at", "name": { "en": "Placed" }, "type": "datetime", "from": "/at" }
+          ],
+          "cacheSeconds": 300,
+          "roles": ["0190f100-0000-7000-8000-000000003502"]
+        }
+      },
+      {
+        "id": "0190f109-0000-7000-8000-000000000302",
+        "kind": "data_source",
+        "key": "x_price_list",
+        "rev": 1,
+        "body": {
+          "name": { "en": "Price list" },
+          "kind": "connector",
+          "connectionKey": "supplier",
+          "operation": "request",
+          "input": { "method": "GET", "path": "/prices.csv" },
+          "params": [],
+          "rows": { "format": "csv" },
+          "columns": [
+            {
+              "key": "article",
+              "name": { "en": "Article" },
+              "type": "text",
+              "from": "Article no."
+            },
+            { "key": "price", "name": { "en": "Price" }, "type": "number", "from": "Net price" }
+          ],
+          "cacheSeconds": 0
+        }
+      }
+    ]
+  }
+}

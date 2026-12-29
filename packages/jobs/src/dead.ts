@@ -14,6 +14,7 @@ import {
   type QueueJobData,
   SETTLE_JOB,
 } from '@erp/db/queue';
+import { runFailedHook } from './failed.ts';
 
 const BATCH = 20;
 const DEFAULT_MAX = 200;
@@ -28,6 +29,8 @@ export interface ConsumeDeadOptions {
   role?: DbRole;
   /** The most dead jobs one call takes (default 200). */
   max?: number;
+  /** Take only the dead jobs whose data names one of these tenants (tests share one queue). */
+  tenantIds?: readonly string[];
 }
 
 /** The ids of the data, read leniently: refused data still gives a row. */
@@ -86,7 +89,10 @@ export async function consumeDead(queue: Queue, options: ConsumeDeadOptions = {}
   const max = options.max ?? DEFAULT_MAX;
   let taken = 0;
   while (taken < max) {
-    const jobs = await queue.fetch(DEAD_QUEUE, { batchSize: Math.min(BATCH, max - taken) });
+    const jobs = await queue.fetch(DEAD_QUEUE, {
+      batchSize: Math.min(BATCH, max - taken),
+      ...(options.tenantIds ? { tenantIds: options.tenantIds } : {}),
+    });
     if (jobs.length === 0) break;
     for (const dead of jobs) {
       const { row, expired, ok } = failureRow(dead);
@@ -98,6 +104,19 @@ export async function consumeDead(queue: Queue, options: ConsumeDeadOptions = {}
         await Promise.resolve()
           .then(() => failEvent(getTenantDb(tenantId, role), outboxId))
           .catch(() => {});
+      }
+      if (expired && ok && row.tenantId && row.job && row.job !== SETTLE_JOB) {
+        // The job's own "failed for good", which the runner calls for a throw (`failed.ts`).
+        await runFailedHook(
+          {
+            id: row.id,
+            job: row.job,
+            tenantId: row.tenantId,
+            ref: row.outboxId ?? null,
+            code: row.code,
+          },
+          role,
+        );
       }
       await queue.complete(DEAD_QUEUE, dead.id);
       taken++;

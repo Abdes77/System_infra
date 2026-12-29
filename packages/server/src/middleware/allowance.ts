@@ -2,6 +2,7 @@
 // and 4.3) does to the features and limits the request path holds: a trial loses its offer's
 // features and takes its offer's limits; a read-only tenant under a policy with
 // `readonly_features` keeps only those, and every feature a lock-exempt procedure needs.
+// Neither ever takes `signin.network` away (`ALWAYS_KEPT`).
 // It lives in `middleware/`, not `billing/`, because tenant mail (`email/`), which the portal
 // bundle loads, reads it too and the portal loads nothing of `billing/` (design part 20, 5.4);
 // `billing/state.ts` re-exports it.
@@ -24,6 +25,13 @@ export function lockExemptFeaturesOf(router: Parameters<typeof eachProcedure>[0]
 /** The features of every lock-exempt procedure of the tenant contract (`core` among them). */
 export const LOCK_EXEMPT_FEATURES: readonly string[] = lockExemptFeaturesOf(contract);
 
+/**
+ * The key of the network allow-list (`FEATURE_SIGNIN_NETWORK` of ../network-policy.ts, written out
+ * here because this file loads no request-path or sign-in code). A tenant that has it keeps it in
+ * every billing state: a trial offer or an unpaid bill must not open a workspace to every network.
+ */
+const ALWAYS_KEPT = 'signin.network';
+
 export interface FeaturesAndLimits {
   features: string[];
   limits: Record<string, number>;
@@ -32,7 +40,7 @@ export interface FeaturesAndLimits {
 /**
  * In state `trialing`: the offer's `trialFeaturesOff` are removed from the features and its
  * `trialLimits` laid over the limits (a trial limit key wins, seats included). Other states, and
- * a trial without an offer, keep both as they are.
+ * a trial without an offer, keep both as they are; `signin.network` stays whatever the offer says.
  */
 export function applyTrial(
   current: FeaturesAndLimits,
@@ -41,15 +49,15 @@ export function applyTrial(
   if (billing.state !== 'trialing') return current;
   const off = new Set(billing.trialFeaturesOff ?? []);
   return {
-    features: current.features.filter((key) => !off.has(key)),
+    features: current.features.filter((key) => key === ALWAYS_KEPT || !off.has(key)),
     limits: { ...current.limits, ...(billing.trialLimits ?? {}) },
   };
 }
 
 /**
  * In stage `restricted` with a policy's `readonlyFeatures` (not null): the features outside that
- * list are removed, except those of `exempt` (the lock-exempt procedures' features). Otherwise
- * the features stay as they are.
+ * list are removed, except those of `exempt` (the lock-exempt procedures' features) and
+ * `signin.network`. Otherwise the features stay as they are.
  */
 export function applyReadOnly(
   features: readonly string[],
@@ -57,7 +65,7 @@ export function applyReadOnly(
   exempt: readonly string[] = LOCK_EXEMPT_FEATURES,
 ): string[] {
   if (billing.stage !== 'restricted' || billing.readonlyFeatures === null) return [...features];
-  const kept = new Set([...billing.readonlyFeatures, ...exempt]);
+  const kept = new Set([...billing.readonlyFeatures, ...exempt, ALWAYS_KEPT]);
   return features.filter((key) => kept.has(key));
 }
 

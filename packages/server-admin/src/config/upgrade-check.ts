@@ -65,10 +65,16 @@ const ROLE_USER_ID = '00000000-0000-7000-8000-000000000000';
 /** The rights of nobody: what a workflow on a role that was not live before is judged against. */
 const NOBODY: PublishHolder = { policy: { types: {} }, grants: grantsOf([]) };
 
-/** The rights a role gave before the write: the holder of a workflow that runs as it. */
-const holderOf = (role: LiveRole | undefined): PublishHolder => {
+/**
+ * The rights a role gave before the write: the holder of a workflow that runs as it. `schema` is
+ * the schema of `before`, the stack the role is live in, which expands its tag rules.
+ */
+const holderOf = (
+  role: LiveRole | undefined,
+  schema: () => ReturnType<typeof toSchemaView>,
+): PublishHolder => {
   if (role === undefined) return NOBODY;
-  const def = roleDefOf(role);
+  const def = roleDefOf(role, schema());
   return { policy: buildAccessPolicy([def], { id: ROLE_USER_ID }), grants: grantsOf([def]) };
 };
 
@@ -160,7 +166,8 @@ export function workflowUpgradeIssues(input: WorkflowUpgradeInput): ConfigIssue[
     const changed =
       was === undefined ||
       !isDeepStrictEqual(was.body, w.body) ||
-      (roleId !== undefined && roleDiffers(prevRoles.get(roleId), role));
+      (roleId !== undefined &&
+        roleDiffers(prev, next, roleId, { before: prevSchemaOf, after: () => schema }));
     if (!changed) continue;
     const path = `objects.${w.id}`;
     const staffs = templateOf().workflows.get(w.id);
@@ -172,12 +179,12 @@ export function workflowUpgradeIssues(input: WorkflowUpgradeInput): ConfigIssue[
       const wasRunAs = was?.body.runAs;
       const holder =
         was === undefined
-          ? holderOf(prevRoles.get(roleId))
+          ? holderOf(prevRoles.get(roleId), prevSchemaOf)
           : wasRunAs?.kind === 'role'
-            ? holderOf(prevRoles.get(wasRunAs.roleId))
+            ? holderOf(prevRoles.get(wasRunAs.roleId), prevSchemaOf)
             : NOBODY;
       if (role !== undefined) {
-        const def = roleDefOf(role);
+        const def = roleDefOf(role, schema);
         const exceeds = [...coverIssues(holder, def), ...conditionIssues(holder, def)];
         if (exceeds.length > 0) {
           issues.push({ path, code: 'run_as_exceeds', message: JSON.stringify(exceeds) });

@@ -24,7 +24,7 @@
 // `UNTASKED_SETTINGS` (AI_MODEL, effort high, 1,024 output tokens), on either route.
 //
 // `askModel` runs ONE turn and never executes a tool: the tools are declared without an
-// `execute`, the caller (procedures/ai.ts) runs them through the record store and calls again.
+// `execute`, the caller (ai/loop.ts) runs them through the record store and calls again.
 // Optional bounds (a forced tool, the output cap, a signal, a timeout, the SDK's retries) go to
 // `generateText` as given; the mock ignores them.
 //
@@ -196,13 +196,55 @@ export class ModelUnavailableError extends Error {
   readonly usage: ModelUsage;
   /** Always `usage.input + usage.output`. */
   readonly tokens: number;
-  constructor(reason: 'route' | 'provider', message?: string, usage: ModelUsage = NO_USAGE) {
+  /** The status the provider answered with; undefined when it gave none (out of reach). */
+  readonly status: number | undefined;
+  constructor(
+    reason: 'route' | 'provider',
+    message?: string,
+    usage: ModelUsage = NO_USAGE,
+    status?: number,
+  ) {
     super(message ?? `model: the ${reason} is unavailable`);
     this.name = 'ModelUnavailableError';
     this.reason = reason;
     this.usage = usage;
     this.tokens = usage.input + usage.output;
+    this.status = status;
   }
+}
+
+/** What a turn had spent when it failed with an error that has no `usage` of its own. */
+const spentBefore = new WeakMap<object, ModelUsage>();
+
+/**
+ * The tokens known to be spent on a turn that failed: of a declined first ask whose fallback ask
+ * then failed, whatever the failure was. Undefined when nothing is known; never an estimate.
+ */
+export function usageBefore(error: unknown): ModelUsage | undefined {
+  if (error instanceof ModelUnavailableError) return error.tokens > 0 ? error.usage : undefined;
+  return typeof error === 'object' && error !== null ? spentBefore.get(error) : undefined;
+}
+
+/**
+ * What the providers say when the conversation does not fit the model (Anthropic, and it on Bedrock).
+ * Only these sentences: a tool schema that is "too large" or a name that is "too long" is our fault,
+ * and stays an error that staff see.
+ */
+const TOO_LARGE =
+  /(?<![\w.])(prompt is too long|input is too long for (the )?requested model|exceeds? (the )?context (limit|window|length))\b/i;
+
+/**
+ * Why the provider refused a request for what it is, so that the same request would fail again:
+ * `too_large`, or `refused` for any other 4xx except a timeout, a conflict or a rate limit. Null for
+ * every other error (an overloaded provider is `ModelUnavailableError`).
+ */
+export function requestRefusal(error: unknown): 'too_large' | 'refused' | null {
+  if (!APICallError.isInstance(error)) return null;
+  const status = error.statusCode;
+  if (status === undefined || status < 400 || status > 499) return null;
+  if (status === 408 || status === 409 || status === 429) return null;
+  if (status === 413 || (status === 400 && TOO_LARGE.test(error.message))) return 'too_large';
+  return 'refused';
 }
 
 /** One turn as the adapter runs it: `askModel`'s input, or `askText`'s as one user message. */
@@ -485,18 +527,27 @@ const NETWORK_FAILURE = /^(fetch failed|failed to fetch|network ?error)/i;
  */
 function providerFailure(error: unknown): unknown {
   if (RetryError.isInstance(error)) {
+    // Busy at first, then refused for its size: the refusal is what counts.
+    if (requestRefusal(error.lastError) === 'too_large') return error.lastError;
     const status = APICallError.isInstance(error.lastError)
       ? error.lastError.statusCode
       : undefined;
     return new ModelUnavailableError(
       'provider',
       `model: the provider failed after retries (${error.reason}${status ? `, status ${status}` : ''})`,
+      NO_USAGE,
+      status,
     );
   }
   if (APICallError.isInstance(error)) {
     const status = error.statusCode;
     if (status !== undefined && (status === 429 || status >= 500)) {
-      return new ModelUnavailableError('provider', `model: the provider answered status ${status}`);
+      return new ModelUnavailableError(
+        'provider',
+        `model: the provider answered status ${status}`,
+        NO_USAGE,
+        status,
+      );
     }
     return error;
   }
@@ -764,8 +815,11 @@ async function runTurn(asked: TurnRequest): Promise<ModelTurn> {
         error.reason,
         error.message,
         addUsage(error.usage, first.usage),
+        error.status,
       );
     }
+    // An error of another kind (the turn's end time, a refused request) is not changed.
+    if (typeof error === 'object' && error !== null) spentBefore.set(error, first.usage);
     throw error;
   }
 }
@@ -1240,6 +1294,7 @@ async function stepsRun(
         failure.reason,
         failure.message,
         addUsage(addUsage(before, failure.usage), spentHere),
+        failure.status,
       );
     }
     throw failure;

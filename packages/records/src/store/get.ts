@@ -12,10 +12,12 @@ import {
   ForbiddenError,
   type TenantDb,
   type TenantReadTx,
+  type TenantWriteTx,
   ValidationError,
 } from '@erp/db';
 import {
   type AccessPolicy,
+  type AccessRule,
   FIELD_TYPES,
   type FieldResolver,
   type FieldSql,
@@ -37,12 +39,15 @@ export interface StoreContext {
   policy: AccessPolicy;
   actor: Actor;
   now: () => Date;
+  /** `RecordStoreDeps.beforeWrite`; asked by `withCommand`, before the command is claimed. */
+  beforeWrite?: (tx: TenantWriteTx) => Promise<void>;
   /** The creator's primary org unit (`RecordStoreDeps.actorOrgUnitId`); absent: not loaded. */
   actorOrgUnitId?: string | null;
 }
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
+/** The form of a table name that may stand in SQL text. */
+export const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
 
 /** The type of `typeId` in the schema of the store; `NotFoundError` otherwise (§6.1). */
 export function typeOf(ctx: StoreContext, typeId: unknown): RecordTypeDef {
@@ -88,9 +93,13 @@ export function tableOf(type: RecordTypeDef): string {
   return `tenant."${type.table}"`;
 }
 
-/** A `timestamptz` as the stored date-time form of §2.1: UTC, milliseconds, `Z`. */
-const utcText = (sql: string) =>
-  `to_char(${sql} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
+/**
+ * SQL of a `timestamptz` as UTC text ending in `Z`: `MS` is the stored date-time form of §2.1,
+ * milliseconds, which every row shows; `US` is the whole value, microseconds, for what is compared
+ * with the column again (the cursor of `list`, `cursor.ts`).
+ */
+export const utcText = (sql: string, precision: 'MS' | 'US' = 'MS') =>
+  `to_char(${sql} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.${precision}"Z"')`;
 
 /** SQL of one field value in its stored JSON form (§2.1); `NULL` without a value. */
 function storedJson(f: FieldSql): string {
@@ -196,8 +205,10 @@ export function toRow(
  * five busy processes on the four CPUs K3 is measured on, no faster than four, and at the default
  * tuple cost the planner then picks the serial plan (about 2.4 s). Fairness: the workers come
  * from the server-wide pool (`max_parallel_workers`, 8 by default), so at most two totals over
- * large types run with all their workers at once, and a later one runs with fewer or none, never
- * waiting; a list or a write never uses that pool, and a small type is never planned in parallel.
+ * large tables run with all their workers at once, and a later one runs with fewer or none, never
+ * waiting. A list keeps the server's workers per gather (2 by default) and can be planned in
+ * parallel too, and whether a plan is parallel depends on the size of the shared table the type
+ * is stored in, not on the size of the type.
  */
 export const TOTALS_PARALLEL_WORKERS = 3;
 export const TOTALS_PARALLEL_TUPLE_COST = 0.01;
@@ -220,8 +231,9 @@ export async function readSettings(
 
 /**
  * Where the access policy meets a read (docs/contracts/permissions.md §3): every query of the
- * store asks this once per type, before it validates anything of the query, and uses all three
- * members. `P` is the policy of the type, `H` the custom fields of the type it hides.
+ * store asks this once per type, before it validates anything of the query, and uses all its
+ * members but `read`, which only stored totals need. `P` is the policy of the type, `H` the custom
+ * fields of the type it hides.
  */
 export interface ReadAccess {
   /** The fields a filter, a sort, a group or a measure may use: unknown and hidden ones are `unknown_field`. */
@@ -232,6 +244,12 @@ export interface ReadAccess {
   visible: RecordTypeDef;
   /** The values the caller may see: fields of the type that are not hidden (§3.4). */
   values(values: Values): Values;
+  /**
+   * The rule `conditions` was compiled from: what stored totals reduce (`rollup/store-totals.ts`).
+   * Absent when `conditions` hold more than that rule (a named action's, `actionAccess`): stored
+   * totals then reduce nothing and never answer.
+   */
+  read?: AccessRule;
 }
 
 /**
@@ -260,6 +278,7 @@ export function readAccessOrNull(ctx: StoreContext, type: RecordTypeDef): ReadAc
 
   const shown = new Set([...fieldIds].filter((id) => !hidden.has(id)));
   return {
+    read: rule.read,
     visible,
     resolve: (ref) => fieldSql(visible, ref),
     conditions: (params) => (condition ? [condition(params)] : []),

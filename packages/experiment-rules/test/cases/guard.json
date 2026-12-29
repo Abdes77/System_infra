@@ -1,0 +1,3107 @@
+[
+  {
+    "name": "no test: a",
+    "why": "section 8, line 1",
+    "input": {
+      "open": null,
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "no_test",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "no test: a is checked all the same, and refused",
+    "why": "section 8, line 1, and check in every line",
+    "input": {
+      "open": null,
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": false,
+          "code": "floor",
+          "kind": "never"
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "none",
+        "counts": null,
+        "why": "none_allowed",
+        "touch": {
+          "key": "a",
+          "code": "floor"
+        }
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "no test stands before off",
+    "why": "section 8, line 1 before line 2",
+    "input": {
+      "open": null,
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": true,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "no_test",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "no test stands before times that cannot be read",
+    "why": "section 8, line 1 before line 4",
+    "input": {
+      "open": null,
+      "now": "soon",
+      "readAt": "soon",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "no_test",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "off while running",
+    "why": "section 8, line 2",
+    "input": {
+      "open": {
+        "state": "running",
+        "winner": null,
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": true,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "off",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "off while it waits",
+    "why": "section 8, line 2",
+    "input": {
+      "open": {
+        "state": "waits",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": true,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "off",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "off while watching: a, not the winner",
+    "why": "section 8, line 2",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": true,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "off",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "off, and a is refused",
+    "why": "section 8, line 2, and check in every line",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": true,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": false,
+          "code": "floor",
+          "kind": "never"
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "none",
+        "counts": null,
+        "why": "none_allowed",
+        "touch": {
+          "key": "a",
+          "code": "floor"
+        }
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "off stands before a wanted return",
+    "why": "section 8, line 2 before line 3",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": true,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": true,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "off",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "off stands before a time that cannot be read",
+    "why": "section 8, line 2 before line 4",
+    "input": {
+      "open": {
+        "state": "running",
+        "winner": null,
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "soon",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": true,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "off",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "a return is wanted while watching: a, not the winner",
+    "why": "section 8, line 3",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": true,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "returning",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "a return is wanted while running",
+    "why": "section 8, line 3",
+    "input": {
+      "open": {
+        "state": "running",
+        "winner": null,
+        "returnWanted": true,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "returning",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "a return is wanted while it waits",
+    "why": "section 8, line 3",
+    "input": {
+      "open": {
+        "state": "waits",
+        "winner": "b",
+        "returnWanted": true,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "returning",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "a return is wanted, and a is refused",
+    "why": "section 8, line 3, and check in every line",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": true,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": false,
+          "code": "cap",
+          "kind": "most"
+        },
+        "b": {
+          "ok": false,
+          "code": "floor",
+          "kind": "never"
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "none",
+        "counts": null,
+        "why": "none_allowed",
+        "touch": {
+          "key": "a",
+          "code": "cap"
+        }
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "a wanted return stands before a watch that ran out",
+    "why": "section 8, line 3 before line 4",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": true,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T11:00:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "returning",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "a wanted return holds for a unit that takes no part",
+    "why": "section 8, line 3 before line 5",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": true,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": false,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "returning",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "running, the watch ends exactly now",
+    "why": "section 8, line 4, now ≥ watchedUntil",
+    "input": {
+      "open": {
+        "state": "running",
+        "winner": null,
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:00:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "paused",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "it waits, the watch ends exactly now",
+    "why": "section 8, line 4, now ≥ watchedUntil",
+    "input": {
+      "open": {
+        "state": "waits",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:00:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "paused",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "watching, the watch ends exactly now: a, not the winner",
+    "why": "section 8, line 4, now ≥ watchedUntil",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:00:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "paused",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "running, the watch ended an hour ago",
+    "why": "section 8, line 4, now ≥ watchedUntil",
+    "input": {
+      "open": {
+        "state": "running",
+        "winner": null,
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T11:00:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "paused",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "running, one millisecond before the watch ends",
+    "why": "section 8, line 4, now ≥ watchedUntil",
+    "input": {
+      "open": {
+        "state": "running",
+        "winner": null,
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:00:00.001Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "b",
+        "counts": "b",
+        "why": "drawn",
+        "touch": null
+      },
+      "draws": 1,
+      "checked": ["b"]
+    }
+  },
+  {
+    "name": "watching, one millisecond before the watch ends: the winner stays in use",
+    "why": "section 8, line 4, now ≥ watchedUntil",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:00:00.001Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": false,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "b",
+        "counts": null,
+        "why": "not_taking_part",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["b"]
+    }
+  },
+  {
+    "name": "times are compared as times, not as texts",
+    "why": "section 8, line 4, now ≥ watchedUntil",
+    "input": {
+      "open": {
+        "state": "running",
+        "winner": null,
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T14:30:00.000+02:00",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "b",
+        "counts": "b",
+        "why": "drawn",
+        "touch": null
+      },
+      "draws": 1,
+      "checked": ["b"]
+    }
+  },
+  {
+    "name": "running, the limits changed since",
+    "why": "section 8, line 4, limitsRev differs",
+    "input": {
+      "open": {
+        "state": "running",
+        "winner": null,
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 5,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "paused",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "it waits, the limits changed since",
+    "why": "section 8, line 4, limitsRev differs",
+    "input": {
+      "open": {
+        "state": "waits",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 5,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "paused",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "watching, a lower limitsRev pauses as well",
+    "why": "section 8, line 4, limitsRev lower [S19]",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 3,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "paused",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "running, read exactly 10,000 ms ago is fresh",
+    "why": "section 8, line 4, readAt",
+    "input": {
+      "open": {
+        "state": "running",
+        "winner": null,
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:50.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "b",
+        "counts": "b",
+        "why": "drawn",
+        "touch": null
+      },
+      "draws": 1,
+      "checked": ["b"]
+    }
+  },
+  {
+    "name": "running, read 10,001 ms ago is not",
+    "why": "section 8, line 4, readAt",
+    "input": {
+      "open": {
+        "state": "running",
+        "winner": null,
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:49.999Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "paused",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "watching, read 10,000 ms after now is fresh",
+    "why": "section 8, line 4, readAt after now [S27]",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T12:00:10.000Z",
+      "off": false,
+      "takesPart": false,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "b",
+        "counts": null,
+        "why": "not_taking_part",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["b"]
+    }
+  },
+  {
+    "name": "watching, read 10,001 ms after now is not",
+    "why": "section 8, line 4, readAt after now [S27]",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T12:00:10.001Z",
+      "off": false,
+      "takesPart": false,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "paused",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "it waits, read a minute ago",
+    "why": "section 8, line 4, readAt",
+    "input": {
+      "open": {
+        "state": "waits",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:00.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "paused",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "now cannot be read",
+    "why": "section 8, line 4, a time that cannot be read",
+    "input": {
+      "open": {
+        "state": "running",
+        "winner": null,
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "soon",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "paused",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "readAt cannot be read",
+    "why": "section 8, line 4, a time that cannot be read",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "paused",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "watchedUntil cannot be read",
+    "why": "section 8, line 4, a time that cannot be read",
+    "input": {
+      "open": {
+        "state": "waits",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "never",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "paused",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "paused, and a is refused",
+    "why": "section 8, line 4, and check in every line",
+    "input": {
+      "open": {
+        "state": "running",
+        "winner": null,
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:00:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": false,
+          "code": "floor",
+          "kind": "never"
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "none",
+        "counts": null,
+        "why": "none_allowed",
+        "touch": {
+          "key": "a",
+          "code": "floor"
+        }
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "paused while watching holds for a unit that takes no part",
+    "why": "section 8, line 4 before line 5",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": false,
+      "limitsRev": 5,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "paused",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "paused stands before a dropped version: nothing is drawn",
+    "why": "section 8, line 4 before line 6",
+    "input": {
+      "open": {
+        "state": "running",
+        "winner": null,
+        "returnWanted": false,
+        "dropped": ["b"],
+        "watchedUntil": "2026-03-01T12:00:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "paused",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "running, the unit takes no part",
+    "why": "section 8, line 5, not takesPart",
+    "input": {
+      "open": {
+        "state": "running",
+        "winner": null,
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": false,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "not_taking_part",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "it waits, the unit takes no part: a, the winner is not in use yet",
+    "why": "section 8, line 5, not takesPart; current",
+    "input": {
+      "open": {
+        "state": "waits",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": false,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "not_taking_part",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "watching, the unit takes no part: the winner",
+    "why": "section 8, line 5, not takesPart; current",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": false,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "b",
+        "counts": null,
+        "why": "not_taking_part",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["b"]
+    }
+  },
+  {
+    "name": "running, intake is over",
+    "why": "section 8, line 5, draw answers null",
+    "input": {
+      "open": {
+        "state": "running",
+        "winner": null,
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": null,
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "not_taking_part",
+        "touch": null
+      },
+      "draws": 1,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "it waits, intake is over: a, the winner is not in use yet",
+    "why": "section 8, line 5, draw answers null; current",
+    "input": {
+      "open": {
+        "state": "waits",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": null,
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "not_taking_part",
+        "touch": null
+      },
+      "draws": 1,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "watching, intake is over: the winner",
+    "why": "section 8, line 5, draw answers null; current",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": null,
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "b",
+        "counts": null,
+        "why": "not_taking_part",
+        "touch": null
+      },
+      "draws": 1,
+      "checked": ["b"]
+    }
+  },
+  {
+    "name": "watching, another winner than b",
+    "why": "section 8, line 5; current",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "d",
+        "returnWanted": false,
+        "dropped": ["b", "c"],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": null,
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "d": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "d",
+        "counts": null,
+        "why": "not_taking_part",
+        "touch": null
+      },
+      "draws": 1,
+      "checked": ["d"]
+    }
+  },
+  {
+    "name": "watching, the winner is refused for a unit that takes no part",
+    "why": "section 8, line 5 with a refused current [S18]",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": false,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": false,
+          "code": "floor",
+          "kind": "never"
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "refused",
+        "touch": {
+          "key": "b",
+          "code": "floor"
+        }
+      },
+      "draws": 0,
+      "checked": ["b", "a"]
+    }
+  },
+  {
+    "name": "watching, the winner is refused after intake",
+    "why": "section 8, line 5 with a refused current [S18]",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": null,
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": false,
+          "code": "floor",
+          "kind": "never"
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "refused",
+        "touch": {
+          "key": "b",
+          "code": "floor"
+        }
+      },
+      "draws": 1,
+      "checked": ["b", "a"]
+    }
+  },
+  {
+    "name": "watching, the winner and a are refused: the touch names the winner",
+    "why": "section 8, line 5, both refused [S18]",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": false,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": false,
+          "code": "cap",
+          "kind": "most"
+        },
+        "b": {
+          "ok": false,
+          "code": "floor",
+          "kind": "never"
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "none",
+        "counts": null,
+        "why": "none_allowed",
+        "touch": {
+          "key": "b",
+          "code": "floor"
+        }
+      },
+      "draws": 0,
+      "checked": ["b", "a"]
+    }
+  },
+  {
+    "name": "running, no part, and a is refused",
+    "why": "section 8, line 5, and check in every line",
+    "input": {
+      "open": {
+        "state": "running",
+        "winner": null,
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": false,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": false,
+          "code": "floor",
+          "kind": "never"
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "none",
+        "counts": null,
+        "why": "none_allowed",
+        "touch": {
+          "key": "a",
+          "code": "floor"
+        }
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "it waits, intake is over, and a is refused",
+    "why": "section 8, line 5, and check in every line",
+    "input": {
+      "open": {
+        "state": "waits",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": null,
+      "answers": {
+        "a": {
+          "ok": false,
+          "code": "floor",
+          "kind": "never"
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "none",
+        "counts": null,
+        "why": "none_allowed",
+        "touch": {
+          "key": "a",
+          "code": "floor"
+        }
+      },
+      "draws": 1,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "watching, a winner that is dropped is not given to a unit that takes no part",
+    "why": "section 8, current in `dropped` [S20]",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": ["b"],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": false,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "not_taking_part",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "watching, a winner that is dropped is not given after intake",
+    "why": "section 8, current in `dropped` [S20]",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": ["b"],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": null,
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "not_taking_part",
+        "touch": null
+      },
+      "draws": 1,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "watching, a winner that is dropped, and a is refused",
+    "why": "section 8, current in `dropped` [S20], and check in every line",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": ["b"],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": false,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": false,
+          "code": "cap",
+          "kind": "most"
+        },
+        "b": {
+          "ok": false,
+          "code": "floor",
+          "kind": "never"
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "none",
+        "counts": null,
+        "why": "none_allowed",
+        "touch": {
+          "key": "a",
+          "code": "cap"
+        }
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "watching without a winner",
+    "why": "section 8, `winner` null in watching [S20]",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": null,
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": false,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": null,
+        "why": "not_taking_part",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "running, the drawn version is dropped",
+    "why": "section 8, line 6",
+    "input": {
+      "open": {
+        "state": "running",
+        "winner": null,
+        "returnWanted": false,
+        "dropped": ["b"],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": "b",
+        "why": "dropped",
+        "touch": null
+      },
+      "draws": 1,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "it waits, the drawn version is dropped",
+    "why": "section 8, line 6",
+    "input": {
+      "open": {
+        "state": "waits",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": ["c"],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "c",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": "c",
+        "why": "dropped",
+        "touch": null
+      },
+      "draws": 1,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "watching, the drawn version is dropped: a, not the winner",
+    "why": "section 8, line 6",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": ["c"],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "c",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": "c",
+        "why": "dropped",
+        "touch": null
+      },
+      "draws": 1,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "watching, the winner is drawn and is dropped",
+    "why": "section 8, line 6",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": ["b"],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": "b",
+        "why": "dropped",
+        "touch": null
+      },
+      "draws": 1,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "the drawn version is dropped, and a is refused",
+    "why": "section 8, line 6, and check in every line",
+    "input": {
+      "open": {
+        "state": "running",
+        "winner": null,
+        "returnWanted": false,
+        "dropped": ["b"],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": false,
+          "code": "floor",
+          "kind": "never"
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "none",
+        "counts": "b",
+        "why": "none_allowed",
+        "touch": {
+          "key": "a",
+          "code": "floor"
+        }
+      },
+      "draws": 1,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "a dropped version is not checked, so it is no touch",
+    "why": "section 8, line 6 before line 7",
+    "input": {
+      "open": {
+        "state": "running",
+        "winner": null,
+        "returnWanted": false,
+        "dropped": ["c", "b"],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": false,
+          "code": "floor",
+          "kind": "never"
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": "b",
+        "why": "dropped",
+        "touch": null
+      },
+      "draws": 1,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "another version is dropped: the drawn one is given",
+    "why": "section 8, line 6, the drawn version only",
+    "input": {
+      "open": {
+        "state": "running",
+        "winner": null,
+        "returnWanted": false,
+        "dropped": ["c"],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "b",
+        "counts": "b",
+        "why": "drawn",
+        "touch": null
+      },
+      "draws": 1,
+      "checked": ["b"]
+    }
+  },
+  {
+    "name": "running, the drawn version is refused and a is allowed",
+    "why": "section 8, line 7",
+    "input": {
+      "open": {
+        "state": "running",
+        "winner": null,
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": false,
+          "code": "floor",
+          "kind": "never"
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": "b",
+        "why": "refused",
+        "touch": {
+          "key": "b",
+          "code": "floor"
+        }
+      },
+      "draws": 1,
+      "checked": ["b", "a"]
+    }
+  },
+  {
+    "name": "it waits, the drawn version is refused and a is allowed",
+    "why": "section 8, line 7",
+    "input": {
+      "open": {
+        "state": "waits",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": false,
+          "code": "floor",
+          "kind": "never"
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": "b",
+        "why": "refused",
+        "touch": {
+          "key": "b",
+          "code": "floor"
+        }
+      },
+      "draws": 1,
+      "checked": ["b", "a"]
+    }
+  },
+  {
+    "name": "watching, the drawn winner is refused and a is allowed",
+    "why": "section 8, line 7",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": false,
+          "code": "floor",
+          "kind": "never"
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": "b",
+        "why": "refused",
+        "touch": {
+          "key": "b",
+          "code": "floor"
+        }
+      },
+      "draws": 1,
+      "checked": ["b", "a"]
+    }
+  },
+  {
+    "name": "watching, another challenger is drawn and refused: a, not the winner",
+    "why": "section 8, line 7",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "c",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        },
+        "c": {
+          "ok": false,
+          "code": "cap",
+          "kind": "most"
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": "c",
+        "why": "refused",
+        "touch": {
+          "key": "c",
+          "code": "cap"
+        }
+      },
+      "draws": 1,
+      "checked": ["c", "a"]
+    }
+  },
+  {
+    "name": "running, both refused: the touch names the challenger",
+    "why": "section 8, line 7, both refused [S18]",
+    "input": {
+      "open": {
+        "state": "running",
+        "winner": null,
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": false,
+          "code": "cap",
+          "kind": "most"
+        },
+        "b": {
+          "ok": false,
+          "code": "floor",
+          "kind": "never"
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "none",
+        "counts": "b",
+        "why": "none_allowed",
+        "touch": {
+          "key": "b",
+          "code": "floor"
+        }
+      },
+      "draws": 1,
+      "checked": ["b", "a"]
+    }
+  },
+  {
+    "name": "it waits, both refused: the touch names the challenger",
+    "why": "section 8, line 7, both refused [S18]",
+    "input": {
+      "open": {
+        "state": "waits",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": false,
+          "code": "cap",
+          "kind": "most"
+        },
+        "b": {
+          "ok": false,
+          "code": "floor",
+          "kind": "never"
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "none",
+        "counts": "b",
+        "why": "none_allowed",
+        "touch": {
+          "key": "b",
+          "code": "floor"
+        }
+      },
+      "draws": 1,
+      "checked": ["b", "a"]
+    }
+  },
+  {
+    "name": "watching, both refused: the touch names the challenger",
+    "why": "section 8, line 7, both refused [S18]",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": false,
+          "code": "cap",
+          "kind": "most"
+        },
+        "b": {
+          "ok": false,
+          "code": "floor",
+          "kind": "never"
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "none",
+        "counts": "b",
+        "why": "none_allowed",
+        "touch": {
+          "key": "b",
+          "code": "floor"
+        }
+      },
+      "draws": 1,
+      "checked": ["b", "a"]
+    }
+  },
+  {
+    "name": "a is drawn and refused: nothing is left, and a is asked once",
+    "why": "section 8, line 7 with `a` drawn",
+    "input": {
+      "open": {
+        "state": "running",
+        "winner": null,
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "a",
+      "answers": {
+        "a": {
+          "ok": false,
+          "code": "floor",
+          "kind": "never"
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "none",
+        "counts": "a",
+        "why": "none_allowed",
+        "touch": {
+          "key": "a",
+          "code": "floor"
+        }
+      },
+      "draws": 1,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "an empty list: the challenger lacks a value, a goes on",
+    "why": "section 8, line 7, a refusal for a missing value",
+    "input": {
+      "open": {
+        "state": "running",
+        "winner": null,
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 0
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 0,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": false,
+          "code": "discount",
+          "kind": "limit_missing"
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": "b",
+        "why": "refused",
+        "touch": {
+          "key": "b",
+          "code": "discount"
+        }
+      },
+      "draws": 1,
+      "checked": ["b", "a"]
+    }
+  },
+  {
+    "name": "a fact is missing for both",
+    "why": "section 8, line 7, a refusal for a missing fact",
+    "input": {
+      "open": {
+        "state": "running",
+        "winner": null,
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": false,
+          "code": "amount",
+          "kind": "fact_missing"
+        },
+        "b": {
+          "ok": false,
+          "code": "amount",
+          "kind": "fact_missing"
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "none",
+        "counts": "b",
+        "why": "none_allowed",
+        "touch": {
+          "key": "b",
+          "code": "amount"
+        }
+      },
+      "draws": 1,
+      "checked": ["b", "a"]
+    }
+  },
+  {
+    "name": "running, the drawn version is given",
+    "why": "section 8, last line",
+    "input": {
+      "open": {
+        "state": "running",
+        "winner": null,
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "b",
+        "counts": "b",
+        "why": "drawn",
+        "touch": null
+      },
+      "draws": 1,
+      "checked": ["b"]
+    }
+  },
+  {
+    "name": "it waits, units go on being drawn",
+    "why": "section 8, last line",
+    "input": {
+      "open": {
+        "state": "waits",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "b",
+        "counts": "b",
+        "why": "drawn",
+        "touch": null
+      },
+      "draws": 1,
+      "checked": ["b"]
+    }
+  },
+  {
+    "name": "watching, the drawn winner is given",
+    "why": "section 8, last line",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "b",
+        "counts": "b",
+        "why": "drawn",
+        "touch": null
+      },
+      "draws": 1,
+      "checked": ["b"]
+    }
+  },
+  {
+    "name": "running, a is drawn",
+    "why": "section 8, last line",
+    "input": {
+      "open": {
+        "state": "running",
+        "winner": null,
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "a",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": "a",
+        "why": "drawn",
+        "touch": null
+      },
+      "draws": 1,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "it waits, another challenger than the winner is drawn",
+    "why": "section 8, last line",
+    "input": {
+      "open": {
+        "state": "waits",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "c",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        },
+        "c": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "c",
+        "counts": "c",
+        "why": "drawn",
+        "touch": null
+      },
+      "draws": 1,
+      "checked": ["c"]
+    }
+  },
+  {
+    "name": "watching, a is drawn: a, not the winner",
+    "why": "section 8, last line",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "a",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": "a",
+        "why": "drawn",
+        "touch": null
+      },
+      "draws": 1,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "the drawn version is allowed: that a would be refused does not matter",
+    "why": "section 8, last line, only the version given is checked",
+    "input": {
+      "open": {
+        "state": "running",
+        "winner": null,
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 4
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 4,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": false,
+          "code": "floor",
+          "kind": "never"
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "b",
+        "counts": "b",
+        "why": "drawn",
+        "touch": null
+      },
+      "draws": 1,
+      "checked": ["b"]
+    }
+  },
+  {
+    "name": "the version in use with an empty list goes on",
+    "why": "section 8, last line, with an empty list",
+    "input": {
+      "open": {
+        "state": "running",
+        "winner": null,
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 0
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": true,
+      "limitsRev": 0,
+      "drawn": "a",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": false,
+          "code": "discount",
+          "kind": "limit_missing"
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "a",
+        "counts": "a",
+        "why": "drawn",
+        "touch": null
+      },
+      "draws": 1,
+      "checked": ["a"]
+    }
+  },
+  {
+    "name": "the winner in use with an empty list goes on",
+    "why": "section 8, line 5; current, with an empty list",
+    "input": {
+      "open": {
+        "state": "watching",
+        "winner": "b",
+        "returnWanted": false,
+        "dropped": [],
+        "watchedUntil": "2026-03-01T12:05:00.000Z",
+        "limitsRev": 0
+      },
+      "now": "2026-03-01T12:00:00.000Z",
+      "readAt": "2026-03-01T11:59:58.000Z",
+      "off": false,
+      "takesPart": false,
+      "limitsRev": 0,
+      "drawn": "b",
+      "answers": {
+        "a": {
+          "ok": true
+        },
+        "b": {
+          "ok": true
+        }
+      }
+    },
+    "expect": {
+      "answer": {
+        "give": "b",
+        "counts": null,
+        "why": "not_taking_part",
+        "touch": null
+      },
+      "draws": 0,
+      "checked": ["b"]
+    }
+  }
+]

@@ -1,6 +1,9 @@
-// The client address of a request, for the per-address limits of the open routes only
-// (`route-limiter.ts`). Ported from the owner's repository (`apps/web/src/server/widget/http.ts`,
-// `clientIp`, see THIRD_PARTY.md); the options come from the environment, read per call.
+// The client address of a request, read in one of two ways; the options of both come from the
+// environment, read per call. `clientIp` is for the per-address limits of the open routes only
+// (`route-limiter.ts`): it always finds some address. `trustedClientIp` is for access decisions
+// (the network allow-list, through `clientAddress` of `../network.ts`): only the configured
+// source, no fallback. `clientIp` is ported from the owner's repository
+// (`apps/web/src/server/widget/http.ts`, see THIRD_PARTY.md).
 
 /** Which hop of the forwarding chain is the client: deployment settings, never tenant settings. */
 export interface ClientIpOptions {
@@ -63,6 +66,10 @@ const nonEmpty = (value: string | null | undefined): string | null => {
   return trimmed === undefined || trimmed === '' ? null : trimmed;
 };
 
+/** The trimmed entries of `x-forwarded-for`, blank ones included; several headers are one list. */
+const forwardedEntries = (headers: Headers): string[] =>
+  (headers.get('x-forwarded-for') ?? '').split(',').map((entry) => entry.trim());
+
 /**
  * The client's address, or null when the request carries none. Entries of `x-forwarded-for` are
  * appended hop by hop, so only the last `trustedHops` were written by proxies of this deployment;
@@ -81,13 +88,35 @@ export function clientIp(
 ): string | null {
   const header = edgeHeader(options.header);
   const fromEdge = header === null ? null : nonEmpty(request.headers.get(header)?.split(',')[0]);
-  const chain = (request.headers.get('x-forwarded-for') ?? '')
-    .split(',')
-    .map((entry) => entry.trim())
-    .filter((entry) => entry.length > 0);
+  const chain = forwardedEntries(request.headers).filter((entry) => entry.length > 0);
   const hops = boundedHops(options.trustedHops);
   const forwarded =
     chain.length === 0 ? null : chain[chain.length < hops ? chain.length - 1 : chain.length - hops];
   const ip = fromEdge ?? nonEmpty(forwarded) ?? nonEmpty(request.headers.get('x-real-ip'));
   return ip === null ? null : ip.slice(0, MAX_ADDRESS_LENGTH);
+}
+
+/**
+ * The address an access decision may rest on, as the header wrote it, or null. With
+ * `CLIENT_IP_HEADER` set, the value of that header alone: a list there means a proxy appended
+ * instead of overwriting, which proves nothing. Otherwise the entry of `x-forwarded-for` that is
+ * `TRUSTED_PROXY_HOPS` from the right; blank entries keep their place, and a chain shorter than
+ * the hops gives none. Never `x-real-ip` as a fallback, never an entry the client can have
+ * written. A value longer than an address can be is none, not cut.
+ */
+export function trustedClientIp(
+  request: Pick<Request, 'headers'>,
+  options: ClientIpOptions = clientIpOptionsFromEnv(),
+): string | null {
+  const header = edgeHeader(options.header);
+  let entry: string | undefined;
+  if (header === null) {
+    const chain = forwardedEntries(request.headers);
+    entry = chain[chain.length - boundedHops(options.trustedHops)];
+  } else {
+    const values = (request.headers.get(header) ?? '').split(',');
+    entry = values.length === 1 ? values[0] : undefined;
+  }
+  const ip = nonEmpty(entry);
+  return ip === null || ip.length > MAX_ADDRESS_LENGTH ? null : ip;
 }

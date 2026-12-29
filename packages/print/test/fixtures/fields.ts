@@ -70,4 +70,9 @@ export const FIELD_FIXTURES: FieldFixture[] = [
     field: { type: 'orgUnit' },
     values: ['0190a5e0-0000-7000-8000-0000000000aa', null],
   },
+  {
+    key: 'legalEntity',
+    field: { type: 'legalEntity' },
+    values: ['0190a5e0-0000-7000-8000-0000000000bb', null],
+  },
 ];

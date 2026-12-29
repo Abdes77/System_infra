@@ -125,6 +125,14 @@ describe.each([1, 2] as const)('a preview over configuration storage %s', (stora
       await g.call(m, 'records.totals', count(typeId), headers),
       await g.call(m, 'records.exportCsv', { typeId }, headers),
     ];
+    // An export says up to when its data reaches (`asOf`, track TS9A), a moment of its own call: it
+    // is checked here and left out of the text, whose every other character two calls must share.
+    const exported = answers[3];
+    if (exported?.status === 200) {
+      const { asOf, ...rest } = exported.data as { asOf?: unknown };
+      expect(asOf).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+      exported.data = rest;
+    }
     return { statuses: answers.map((a) => a.status), text: JSON.stringify(answers) };
   }
 

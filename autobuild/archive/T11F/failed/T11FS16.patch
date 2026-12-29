@@ -1,0 +1,334 @@
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index 40c39d7ea..e692040b8 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -12,31 +12,31 @@
+     "detail": "13003 of 13003 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 5223)"
+   },
+   "K3": {
+-    "value": 71.8,
++    "value": 63.9,
+     "target": "list p95 <= 300 ms, grouped total <= 1000 ms",
+     "pass": false,
+-    "detail": "list p95 71.8 ms, grouped total 1201.2 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 65 ms; page 21 p95 71.8 ms; count and money sum by status 1201.2 ms; count by month 887.5 ms; pages found by walk1 231)"
++    "detail": "list p95 63.9 ms, grouped total 1264.6 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 56.6 ms; page 21 p95 63.9 ms; count and money sum by status 1264.6 ms; count by month 903.9 ms; pages found by walk1 231)"
+   },
+   "K4": {
+     "value": 0,
+     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
+     "pass": true,
+-    "detail": "0 failed of 5111 requests (60/s over 85 s; A 1073, B 4038; latency p50 1964 ms, p95 5800 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1164 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows; migrations held to step 4 and applied under load: platform/1115_rollouts.sql (release before: main at 94e5a6a55d8c)"
++    "detail": "0 failed of 5107 requests (60/s over 85 s; A 803, B 4304; latency p50 208 ms, p95 3513 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1167 ms; jobs: 1532 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows; migrations held to step 4 and applied under load: platform/1130_lifecycle_ops.sql, tenant/1135_purge_batch.sql (release before: main at 6befe96fab74)"
+   },
+   "K5": {
+-    "value": 6.11,
++    "value": 8.27,
+     "target": "signup <= 60 s, provisioning <= 5 s",
+     "pass": true,
+-    "detail": "signup 6.11 s end to end, provisioning 1.3 s (mock payment, e2e/signup.spec.ts)"
++    "detail": "signup 8.27 s end to end, provisioning 4.25 s (mock payment, e2e/signup.spec.ts)"
+   },
+   "K6": {
+     "value": {
+-      "navP95Ms": 98.9,
++      "navP95Ms": 81.5,
+       "shellKb": 319.71
+     },
+     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
+     "pass": true,
+-    "detail": "navigation p95 98.9 ms (visited 98.9 ms over 60, hovered 43.1 ms over 20, 7 pages); shell 319.71 kB gzip (production build)"
++    "detail": "navigation p95 81.5 ms (visited 81.5 ms over 60, hovered 49.2 ms over 20, 7 pages); shell 319.71 kB gzip (production build)"
+   },
+   "K7": {
+     "value": 100,
+@@ -198,18 +198,18 @@
+     "value": 882,
+     "target": "one month of 1000 tenants: 0 failed of >= 5000; longest save during the drop <= 500 ms; mismatched 0",
+     "pass": false,
+-    "detail": "MISSED: 9 of 18 readings met it, 3 of 10 on the final code; those ten longest saves 580, 882, 627, 528, 813, 282, 367, 376 (review of T11FS15ac), 743, 768 ms (T11FS15b); failed requests 1 in the first, 0 in the others; value is the worst longest save on the final code; no suite measures it, because one would pass or fail by luck"
++    "detail": "MISSED: 4 of 11 readings on the final code met it; their longest saves 580, 882, 627, 528, 813, 282, 367, 376 (review of T11FS15ac), 743, 768 (T11FS15b), 474 ms (T11FS16); failed requests 1 in the first, 0 in the others (T11FS16: 0 of 5117); 10 of 19 readings since the repair of T11FS15ac met it; value is the worst longest save on the final code; no suite measures it, because one would pass or fail by luck"
+   },
+   "T11F-KL3": {
+-    "value": 68,
++    "value": 55.1,
+     "target": "K3 list p95 <= 300 ms while a tenant is deleted; no deletion transaction over 2 s",
+     "pass": true,
+-    "detail": "list p95 68 ms on the K3 tenant while 100,000 records and 300,000 index entries were deleted (page 21 p95 68 ms, max 68.1 ms (39 reads); page 1 p95 66.3 ms, max 68.2 ms (39 reads); alone before: page 21 p95 61.4 ms, max 74.2 ms (100 reads); page 1 p95 51.8 ms, max 67.4 ms (100 reads)); longest deletion transaction 46.7 ms of 926 (498 batches, p95 11 ms, max 33 ms; longest per phase: check 7.4 ms, retain 15.5 ms, objects 46.7 ms, purge 33 ms, platform 34.8 ms); deleted in 4.2 s, 20.9 s scaled linearly to 500,000, 1 tick(s) of 20 s one after the other"
++    "detail": "list p95 55.1 ms on the K3 tenant while 100,000 records and 300,000 index entries were deleted (page 21 p95 55.1 ms, max 55.2 ms (37 reads); page 1 p95 51 ms, max 52.6 ms (36 reads); alone before: page 21 p95 56.6 ms, max 72.4 ms (100 reads); page 1 p95 56.2 ms, max 66 ms (100 reads)); longest deletion transaction 48.9 ms of 926 (498 batches, p95 8.5 ms, max 21.5 ms; longest per phase: check 6.8 ms, retain 15.7 ms, objects 48.9 ms, purge 21.5 ms, platform 31.1 ms); deleted in 3.1 s, 15.7 s scaled linearly to 500,000, 1 tick(s) of 20 s one after the other"
+   },
+   "T11F-KL4": {
+-    "value": 13.1,
++    "value": 12.9,
+     "target": "no slice over 15 s; manifest counts equal the database's; peak memory of a slice <= 256 MB",
+     "pass": true,
+-    "detail": "longest of 10 slices 13.1 s; the manifest's counts of 100 tables equal the database's and the lines in the file; peak memory of a slice 98.7 MB above the at most 270.9 MB its process began with (each slice in a process of its own); 2,000,000 records (live) in 116 s of slices, 154 MB"
++    "detail": "longest of 9 slices 12.9 s; the manifest's counts of 100 tables equal the database's and the lines in the file; peak memory of a slice 101 MB above the at most 271.1 MB its process began with (each slice in a process of its own); 2,000,000 records (live) in 105.2 s of slices, 154 MB"
+   }
+ }
+diff --git a/docs/KPI_LOG.md b/docs/KPI_LOG.md
+index fc0c9001a..28d052329 100644
+--- a/docs/KPI_LOG.md
++++ b/docs/KPI_LOG.md
+@@ -1788,3 +1788,14 @@ fails unless this table has a row for that KPI.
+ | 2026-12-23 | T11FS15ba | T11F-KL4 | longest of 10 slices 13.1 s; the manifest's counts of 100 tables equal the database's and the lines in the file; peak memory of a slice 96.3 MB above the at most 267.9 MB its process began with (each slice in a process of its own); 2,000,000 records (live) in 126.2 s of slices, 154 MB | target met; pnpm kpi:lifecycle |
+ | 2026-12-23 | T11FS15ba | T11F-KL3 | list p95 68 ms on the K3 tenant while 100,000 records and 300,000 index entries were deleted (page 21 p95 68 ms, max 68.1 ms (39 reads); page 1 p95 66.3 ms, max 68.2 ms (39 reads); alone before: page 21 p95 61.4 ms, max 74.2 ms (100 reads); page 1 p95 51.8 ms, max 67.4 ms (100 reads)); longest deletion transaction 46.7 ms of 926 (498 batches, p95 11 ms, max 33 ms; longest per phase: check 7.4 ms, retain 15.5 ms, objects 46.7 ms, purge 33 ms, platform 34.8 ms); deleted in 4.2 s, 20.9 s scaled linearly to 500,000, 1 tick(s) of 20 s one after the other | target met; pnpm kpi:lifecycle |
+ | 2026-12-23 | T11FS15ba | T11F-KL4 | longest of 10 slices 13.1 s; the manifest's counts of 100 tables equal the database's and the lines in the file; peak memory of a slice 98.7 MB above the at most 270.9 MB its process began with (each slice in a process of its own); 2,000,000 records (live) in 116 s of slices, 154 MB | target met; pnpm kpi:lifecycle |
++| 2026-12-23 | T11FS16 | K3 | list p95 63.9 ms; total 1264.6 ms | target missed; with the read condition; 2,000,000 records, split layout, page 50 |
++| 2026-12-23 | T11FS16 | K3 vs base | branch median total 906.5 ms, base 1244.5 ms (ratio 0.728); list p95 median 57.1 ms | not worse than 6befe96f; 3 rounds each; absolute 1000 ms met |
++| 2026-12-23 | S066 | K5 | signup 8.27 s; provisioning 4.25 s | target met; mock payment; browser test e2e/signup.spec.ts |
++| 2026-12-23 | S081 | K6 | navigation p95 81.5 ms; shell 319.71 kB gzip | target met; visited p95 81.5 ms, hovered p95 49.2 ms; browser test e2e/perf/navigation.spec.ts |
++| 2026-12-23 | T11FS16 | T11F-KL5 | 0 failed of 5117; longest save during the drop 474 ms (21 saves), longest audit read 32 ms; 1000 tenants, 25500 rows, 1000 files, mismatched 0; archive 51397 ms, drop 1136 ms | target met; pnpm rehearse:archive |
++| 2026-12-23 | S083 | K4 | 0 failed of 5114; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 4573 ms, p95 8148 ms; queue empty after 6 s | target met; pnpm rehearse:upgrade |
++| 2026-12-23 | T11FS16 | T11F-KL3 | list p95 69.6 ms on the K3 tenant while 100,000 records and 300,000 index entries were deleted (page 21 p95 69.6 ms, max 78.3 ms (39 reads); page 1 p95 67.1 ms, max 72.4 ms (39 reads); alone before: page 21 p95 52 ms, max 61.4 ms (100 reads); page 1 p95 53 ms, max 65.2 ms (100 reads)); longest deletion transaction 70.5 ms of 926 (498 batches, p95 11.5 ms, max 70.5 ms; longest per phase: check 8.7 ms, retain 25.7 ms, objects 49.7 ms, purge 70.5 ms, platform 31 ms); deleted in 3.8 s, 19.1 s scaled linearly to 500,000, 1 tick(s) of 20 s one after the other | target met; pnpm kpi:lifecycle |
++| 2026-12-23 | T11FS16 | T11F-KL4 | longest of 9 slices 13.2 s; the manifest's counts of 100 tables equal the database's and the lines in the file; peak memory of a slice 64.1 MB above the at most 269.2 MB its process began with (each slice in a process of its own); 2,000,000 records (live) in 110.4 s of slices, 154 MB | target met; pnpm kpi:lifecycle |
++| 2026-12-23 | S083 | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 208 ms, p95 3513 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
++| 2026-12-23 | T11FS16 | T11F-KL3 | list p95 55.1 ms on the K3 tenant while 100,000 records and 300,000 index entries were deleted (page 21 p95 55.1 ms, max 55.2 ms (37 reads); page 1 p95 51 ms, max 52.6 ms (36 reads); alone before: page 21 p95 56.6 ms, max 72.4 ms (100 reads); page 1 p95 56.2 ms, max 66 ms (100 reads)); longest deletion transaction 48.9 ms of 926 (498 batches, p95 8.5 ms, max 21.5 ms; longest per phase: check 6.8 ms, retain 15.7 ms, objects 48.9 ms, purge 21.5 ms, platform 31.1 ms); deleted in 3.1 s, 15.7 s scaled linearly to 500,000, 1 tick(s) of 20 s one after the other | target met; pnpm kpi:lifecycle |
++| 2026-12-23 | T11FS16 | T11F-KL4 | longest of 9 slices 12.9 s; the manifest's counts of 100 tables equal the database's and the lines in the file; peak memory of a slice 101 MB above the at most 271.1 MB its process began with (each slice in a process of its own); 2,000,000 records (live) in 105.2 s of slices, 154 MB | target met; pnpm kpi:lifecycle |
+diff --git a/docs/acceptance/k3-vs-base.json b/docs/acceptance/k3-vs-base.json
+index 3f379d015..62a884437 100644
+--- a/docs/acceptance/k3-vs-base.json
++++ b/docs/acceptance/k3-vs-base.json
+@@ -1,46 +1,46 @@
+ {
+-  "step": "T11ES07",
+-  "date": "2026-12-19",
++  "step": "T11FS16",
++  "date": "2026-12-23",
+   "base": {
+-    "commit": "f6d7f9f456f7b87290df5a39d2ff381c3e1ea5d5",
++    "commit": "6befe96fab74804e31a4403c2c526f53e54653ec",
+     "readings": [
+       {
+-        "totalMs": 519.2,
+-        "listP95Ms": 37.3
++        "totalMs": 1244.5,
++        "listP95Ms": 56.5
+       },
+       {
+-        "totalMs": 509.6,
+-        "listP95Ms": 35.6
++        "totalMs": 1062.7,
++        "listP95Ms": 61.9
+       },
+       {
+-        "totalMs": 531.3,
+-        "listP95Ms": 38.3
++        "totalMs": 1254.5,
++        "listP95Ms": 45
+       }
+     ],
+-    "medianTotalMs": 519.2,
+-    "medianListP95Ms": 37.3
++    "medianTotalMs": 1244.5,
++    "medianListP95Ms": 56.5
+   },
+   "branch": {
+-    "commit": "a607ab089cb180610440c3bc17b738a73a49b50f",
++    "commit": "ef4f2bd05999dbdf223e979d5d0516a8a57bb233",
+     "dirty": true,
+     "readings": [
+       {
+-        "totalMs": 520.6,
+-        "listP95Ms": 38.3
++        "totalMs": 906.5,
++        "listP95Ms": 57.1
+       },
+       {
+-        "totalMs": 523.3,
+-        "listP95Ms": 38.8
++        "totalMs": 797.5,
++        "listP95Ms": 55.5
+       },
+       {
+-        "totalMs": 527.5,
+-        "listP95Ms": 33.7
++        "totalMs": 1229,
++        "listP95Ms": 70.8
+       }
+     ],
+-    "medianTotalMs": 523.3,
+-    "medianListP95Ms": 38.3
++    "medianTotalMs": 906.5,
++    "medianListP95Ms": 57.1
+   },
+-  "ratio": 1.008,
++  "ratio": 0.728,
+   "maxWorsePct": 5,
+   "listMaxMs": null,
+   "absoluteTotalMaxMs": 1000,
+diff --git a/docs/acceptance/suites.json b/docs/acceptance/suites.json
+index d46ef568a..db03fe5be 100644
+--- a/docs/acceptance/suites.json
++++ b/docs/acceptance/suites.json
+@@ -14,8 +14,8 @@
+     "command": "pnpm test:e2e",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 2116.3,
+-    "at": "2026-12-22T07:16:44.511Z",
++    "seconds": 2120.5,
++    "at": "2026-12-23T18:28:38.680Z",
+     "counts": {
+       "passed": 190,
+       "failed": 0,
+@@ -23,7 +23,7 @@
+       "skipped": 0,
+       "didNotRun": 0
+     },
+-    "tail": "[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a29c9b-b754-771d-a6c4-a2769e36f914\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a29c9b-b754-771d-a6c4-a2769e36f914\",\"key\":\"db.concurrent\"}\nK5_RESULT {\"signupMs\":3746,\"provisionMs\":2391}\n  ✓  177 [chromium] › e2e/signup.spec.ts:27:1 › a visitor signs up, pays and arrives in a working CRM (3.9s)\n  ✓  178 [chromium] › e2e/signup.spec.ts:88:1 › a failed payment returns to the signup with a message (2.3s)\n  ✓  179 [chromium] › e2e/signup.spec.ts:103:1 › a subdomain that is already taken is refused (1.4s)\n  ✓  180 [chromium] › e2e/signup.spec.ts:111:1 › the signup pages do not exist on a workspace address (967ms)\n  ✓  181 [chromium] › e2e/skeleton.spec.ts:46:1 › gallery: member signs in and the sidebar shows what the role allows (3.6s)\n  ✓  182 [chromium] › e2e/skeleton.spec.ts:81:1 › acme: sales signs in and records.list returns the ten seeded companies (1.5s)\n  ✓  183 [chromium] › e2e/skeleton.spec.ts:97:1 › acme: viewer gets the deals without the amount field (1.4s)\n  ✓  184 [chromium] › e2e/skeleton.spec.ts:106:1 › a signed-in globex user calling the API on acme gets 403 (1.2s)\n  ✓  185 [chromium] › e2e/smoke.spec.ts:8:1 › the API answers through the client app (8ms)\n  ✓  186 [chromium] › e2e/smoke.spec.ts:13:1 › the start page loads (946ms)\n  ✓  187 [chromium] › e2e/smoke.spec.ts:19:1 › sign-in works and me.get returns the tenant (202ms)\n  ✓  188 [chromium] › e2e/smoke.spec.ts:33:1 › a record created by an earlier run is gone (312ms)\n[WebServer] fx.fetch { days: 5, inserted: 150 }\n  ✓  189 [chromium] › e2e/support.spec.ts:102:1 › staff start a support session; the browser lands with the banner, edits an item and ends it (5.9s)\n  ✓  190 [chromium] › e2e/support.spec.ts:221:1 › a user without manageMembers gets the not-found page on the staff access page (1.4s)\n\n  190 passed (35.1m)"
++    "tail": "[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a429-34ab-741d-a599-41a74045ace8\",\"key\":\"db.concurrent\"}\n[WebServer] {\"msg\":\"limit.over\",\"tenantId\":\"01a2a429-34ab-741d-a599-41a74045ace8\",\"key\":\"db.concurrent\"}\nK5_RESULT {\"signupMs\":3764,\"provisionMs\":904}\n  ✓  177 [chromium] › e2e/signup.spec.ts:27:1 › a visitor signs up, pays and arrives in a working CRM (3.9s)\n  ✓  178 [chromium] › e2e/signup.spec.ts:88:1 › a failed payment returns to the signup with a message (2.4s)\n  ✓  179 [chromium] › e2e/signup.spec.ts:103:1 › a subdomain that is already taken is refused (1.4s)\n  ✓  180 [chromium] › e2e/signup.spec.ts:111:1 › the signup pages do not exist on a workspace address (953ms)\n  ✓  181 [chromium] › e2e/skeleton.spec.ts:46:1 › gallery: member signs in and the sidebar shows what the role allows (3.9s)\n  ✓  182 [chromium] › e2e/skeleton.spec.ts:81:1 › acme: sales signs in and records.list returns the ten seeded companies (1.6s)\n  ✓  183 [chromium] › e2e/skeleton.spec.ts:97:1 › acme: viewer gets the deals without the amount field (1.5s)\n  ✓  184 [chromium] › e2e/skeleton.spec.ts:106:1 › a signed-in globex user calling the API on acme gets 403 (1.2s)\n  ✓  185 [chromium] › e2e/smoke.spec.ts:8:1 › the API answers through the client app (8ms)\n  ✓  186 [chromium] › e2e/smoke.spec.ts:13:1 › the start page loads (846ms)\n  ✓  187 [chromium] › e2e/smoke.spec.ts:19:1 › sign-in works and me.get returns the tenant (195ms)\n  ✓  188 [chromium] › e2e/smoke.spec.ts:33:1 › a record created by an earlier run is gone (327ms)\n[WebServer] fx.fetch { days: 5, inserted: 150 }\n  ✓  189 [chromium] › e2e/support.spec.ts:102:1 › staff start a support session; the browser lands with the banner, edits an item and ends it (6.4s)\n  ✓  190 [chromium] › e2e/support.spec.ts:221:1 › a user without manageMembers gets the not-found page on the staff access page (1.3s)\n\n  190 passed (35.1m)"
+   },
+   {
+     "id": "test:a11y",
+@@ -64,8 +64,8 @@
+     "command": "pnpm check:selftest",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 49.1,
+-    "at": "2026-12-22T12:33:13.563Z",
++    "seconds": 48.2,
++    "at": "2026-12-23T18:29:26.843Z",
+     "tail": "selftest: record-tables/tools-src fails as expected\nselftest: log-tables/audit-v2 fails as expected\nselftest: log-tables/server-outbox fails as expected\nselftest: log-tables/sql fails as expected\nselftest: deploy-build/portal-imports-better-auth fails as expected\nselftest: deploy-build/portal-imports-member-path fails as expected\nselftest: deploy-build/startup-throw fails as expected\nselftest: deploy-build/ts-import fails as expected\nselftest: deploy-build/unresolved-erp fails as expected\nselftest: connector-call-sources/partial-union fails as expected\nselftest: ai-tasks/evidence-missing-file fails as expected\nselftest: ai-tasks/lower-effort-no-evidence fails as expected\nselftest: ai-tasks/no-evidence fails as expected\nselftest: ai-tasks/stand-in-report fails as expected\nselftest: ai-tasks/too-few-repeats fails as expected\nselftest: ai-tasks/worse-quality fails as expected\nselftest: ai-tasks/worse-safety fails as expected\nselftest: ai-catalogue/missing fails as expected\nselftest: ai-catalogue/stale fails as expected\nselftest ok: 203 fixtures of 37 checks"
+   },
+   {
+@@ -73,49 +73,49 @@
+     "command": "pnpm rehearse:restore",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 45.4,
+-    "at": "2026-12-23T14:08:47.850Z",
+-    "tail": "rehearse:restore ok   dump written (.tmp/rehearse-restore/backup.dump)\nrehearse:restore ok   dump restored (erp_rehearsal_copy)\nrehearse:restore ok   row counts of every table equal (187 tables, 3987 rows)\ntenant 01a2a33b-25d5-74c3-a294-e77c658b2624: epoch 2\ntenant 01a2a33b-2dfc-7417-ad38-65044c94075e: epoch 2\ntenant 01a2a33b-3503-700d-8f8f-c4d6e1e71b81: epoch 2\nfeed:reset 3 tenants\nrehearse:restore ok   feed epoch of every tenant of the copy above the source (3 tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nrehearse:restore ok   tenants found (acme and globex)\nrehearse:restore ok   export operation done (done, 1 runs, 928 ms)\nrehearse:restore ok   export file in the ops store (exports/01a2a33b-25d5-74c3-a294-e77c658b2624/01a2a33b-823c-73d2-b2ea-fd59bd78607c.tar.gz)\nrehearse:restore ok   export has a manifest of acme, format 2 (25 entries)\nrehearse:restore ok   neither index table is in the archive or its manifest (record_index, record_index_v2, record_index_fields, records_copy_dirty)\nrehearse:restore ok   manifest matches the live counts (95 tables)\nrehearse:restore ok   each file of the archive has the rows of the manifest\nrehearse:restore ok   acme deleted\nrehearse:restore ok   no row of acme is left\nrehearse:restore ok   globex is unchanged\nrehearse:restore done"
++    "seconds": 46.5,
++    "at": "2026-12-23T18:30:13.342Z",
++    "tail": "rehearse:restore ok   dump written (.tmp/rehearse-restore/backup.dump)\nrehearse:restore ok   dump restored (erp_rehearsal_copy)\nrehearse:restore ok   row counts of every table equal (187 tables, 3987 rows)\ntenant 01a2a42a-7686-7033-8026-cd0eadc448d2: epoch 2\ntenant 01a2a42a-7d86-7689-8c84-f2955b9a6dd4: epoch 2\ntenant 01a2a42a-83a0-76dc-a0f9-a5bb4cd5e76f: epoch 2\nfeed:reset 3 tenants\nrehearse:restore ok   feed epoch of every tenant of the copy above the source (3 tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nrehearse:restore ok   tenants found (acme and globex)\nrehearse:restore ok   export operation done (done, 1 runs, 1013 ms)\nrehearse:restore ok   export file in the ops store (exports/01a2a42a-7686-7033-8026-cd0eadc448d2/01a2a42a-d759-74b0-b602-a9a0fcc60633.tar.gz)\nrehearse:restore ok   export has a manifest of acme, format 2 (25 entries)\nrehearse:restore ok   neither index table is in the archive or its manifest (record_index, record_index_v2, record_index_fields, records_copy_dirty)\nrehearse:restore ok   manifest matches the live counts (95 tables)\nrehearse:restore ok   each file of the archive has the rows of the manifest\nrehearse:restore ok   acme deleted\nrehearse:restore ok   no row of acme is left\nrehearse:restore ok   globex is unchanged\nrehearse:restore done"
+   },
+   {
+     "id": "kpi:k1",
+     "command": "pnpm kpi:k1",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 218.8,
+-    "at": "2026-12-22T06:35:08.755Z",
++    "seconds": 232.7,
++    "at": "2026-12-23T19:24:23.211Z",
+     "kpi": "K1",
+-    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-KoGNav/report.json\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nK1: 0 leaks (2510 cases, 0 failed; tenant tables covered 96 of 96; tenant procedures covered 225 of 225; tenant jobs covered 49 of 49)"
++    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-DgY4XN/report.json\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nK1: 0 leaks (2542 cases, 0 failed; tenant tables covered 96 of 96; tenant procedures covered 225 of 225; tenant jobs covered 49 of 49)"
+   },
+   {
+     "id": "kpi:k2",
+     "command": "pnpm kpi:k2",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 68.7,
+-    "at": "2026-12-22T06:31:29.616Z",
++    "seconds": 59.9,
++    "at": "2026-12-23T18:35:43.302Z",
+     "kpi": "K2",
+-    "tail": "> node tools/kpi/k2.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/permissions/test/contract/matrix.test.ts packages/permissions/test/preview-matrix.test.ts packages/permissions/test/workflow-principal-matrix.test.ts packages/config/test/views-resolve.test.ts packages/permissions/test/matrix/part-03.test.ts packages/permissions/test/matrix/part-06a.test.ts packages/permissions/test/matrix/part-07c.test.ts packages/permissions/test/matrix/part-07d.test.ts packages/permissions/test/matrix/part-10a.test.ts packages/permissions/test/matrix/part-10b.test.ts packages/permissions/test/matrix/part-14.test.ts packages/permissions/test/matrix/part-36.test.ts packages/permissions/test/matrix/part-37.test.ts packages/permissions/test/matrix/scopes.test.ts --reporter=json --outputFile=/tmp/kpi-suite-02jOzY/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 4.5 s (closed 40, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-02jOzY/report.json\nK2: 100% (13003 of 13003 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 5223))"
++    "tail": "> node tools/kpi/k2.mjs\n\n\n> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/permissions/test/contract/matrix.test.ts packages/permissions/test/preview-matrix.test.ts packages/permissions/test/workflow-principal-matrix.test.ts packages/config/test/views-resolve.test.ts packages/permissions/test/matrix/part-03.test.ts packages/permissions/test/matrix/part-06a.test.ts packages/permissions/test/matrix/part-07c.test.ts packages/permissions/test/matrix/part-07d.test.ts packages/permissions/test/matrix/part-10a.test.ts packages/permissions/test/matrix/part-10b.test.ts packages/permissions/test/matrix/part-14.test.ts packages/permissions/test/matrix/part-36.test.ts packages/permissions/test/matrix/part-37.test.ts packages/permissions/test/matrix/scopes.test.ts --reporter=json --outputFile=/tmp/kpi-suite-fGBEev/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 3.8 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nJSON report written to /tmp/kpi-suite-fGBEev/report.json\nK2: 100% (13003 of 13003 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 5223))"
+   },
+   {
+     "id": "kpi:k3",
+     "command": "pnpm kpi:k3",
+-    "result": "pass",
++    "result": "missed",
+     "exitCode": 0,
+-    "seconds": 587,
+-    "at": "2026-12-21T23:02:25.143Z",
++    "seconds": 35.1,
++    "at": "2026-12-23T16:23:18.999Z",
+     "kpi": "K3",
+-    "tail": "records-split: tenant 01a29ace-97b2-732b-a3e5-9c7f0cff462f: 200 rows in 37 ms, longest lock 2 ms, repaired 0\nrecords-split: tenant 01a29ace-97b2-732c-91a1-6c45beed5e0c: 200 rows in 30 ms, longest lock 2 ms, repaired 0\nrecords-split: tenant 01a29ace-97b2-732d-a45c-ba162a381114: 200 rows in 29 ms, longest lock 2 ms, repaired 0\nrecords-split: tenant 01a29ace-97b2-732e-be8e-5a48c7c19313: 200 rows in 25 ms, longest lock 2 ms, repaired 0\nrecords-split: tenant 01a29ace-97b2-732f-a4c5-c12d1c6fcadb: 200 rows in 24 ms, longest lock 2 ms, repaired 0\nrecords-split: database main: default split after walk 2\nrecords-split: done: 1001 tenants, 2200000 rows in 333557 ms, longest lock 41 ms, repaired 0\nonline: running 0300_record_versions\nonline: running 0301_record_links\nonline: running 0400_config_object_rows\nconfig rows: 0 tenant(s) moved to storage 2, 1001 left alone, 0 failed\nonline: running 0401_config_overrides\nconfig patches: 0 tenant(s) converted, 1001 left alone, 0 skipped, 0 failed\nonline: running 1150_logs_switch\nlogs.switch.done {\"tenants\":0,\"copied\":0,\"deleted\":0,\"mismatched\":0}\nonline: ok on erp_perf, 9 step(s) run, 0 already done\nKS2: | 2026-12-21 | manual | KS2 | split of 2000000 records in 4.9 min; longest lock 37 ms | target met; 1001 tenants moved |\nk3: warmed tenant_part.records_v2_p21, tenant_part.record_index_v2_p21 as the migrator: 264859 of 264859 heap pages in 1117 ms\nK3_RESULT {\"conditionApplied\":true,\"listP95Ms\":47.7,\"totalMs\":553.3,\"records\":2000000,\"pageSize\":50,\"layout\":\"split\",\"index\":{\"fields\":3,\"readyFields\":3,\"entries\":6000000,\"needed\":6000000},\"paths\":{\"walk1\":231},\"list\":{\"page 1\":{\"p95Ms\":44.5,\"maxMs\":47.5,\"runs\":100},\"page 21\":{\"p95Ms\":47.7,\"maxMs\":52.3,\"runs\":100}},\"totals\":{\"count and money sum by status\":{\"maxMs\":553.3,\"runs\":5,\"groups\":8},\"count by month\":{\"maxMs\":432.2,\"runs\":5,\"groups\":73}}}\nK3: list p95 47.7 ms, grouped total 553.3 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 44.5 ms; page 21 p95 47.7 ms; count and money sum by status 553.3 ms; count by month 432.2 ms; pages found by walk1 231); target met"
++    "tail": "db ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\nperf:seed: already done (2000000 records), nothing to do\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\n\n> erp@ db:online /home/user/System_infra\n> tsx packages/db/src/online.ts --target perf\n\nonline: ok on erp_perf, 0 step(s) run, 10 already done\nk3: warmed tenant_part.records_v2_p10, tenant_part.record_index_v2_p10 as the migrator: 264610 of 264610 heap pages in 2072 ms\nK3_RESULT {\"conditionApplied\":true,\"listP95Ms\":63.9,\"totalMs\":1264.6,\"records\":2000000,\"pageSize\":50,\"layout\":\"split\",\"index\":{\"fields\":3,\"readyFields\":3,\"entries\":6000000,\"needed\":6000000},\"paths\":{\"walk1\":231},\"list\":{\"page 1\":{\"p95Ms\":56.6,\"maxMs\":69.3,\"runs\":100},\"page 21\":{\"p95Ms\":63.9,\"maxMs\":70.7,\"runs\":100}},\"totals\":{\"count and money sum by status\":{\"maxMs\":1264.6,\"runs\":5,\"groups\":8},\"count by month\":{\"maxMs\":903.9,\"runs\":5,\"groups\":73}}}\nK3: list p95 63.9 ms, grouped total 1264.6 ms (2,000,000 records in the split layout, index ready: 3 of 3 fields, 6000000 entries; page 50; with the read condition; page 1 p95 56.6 ms; page 21 p95 63.9 ms; count and money sum by status 1264.6 ms; count by month 903.9 ms; pages found by walk1 231); target missed"
+   },
+   {
+     "id": "kpi:k4",
+     "command": "pnpm kpi:k4",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 196.7,
+-    "at": "2026-12-21T23:05:41.848Z",
++    "seconds": 195,
++    "at": "2026-12-23T18:38:58.327Z",
+     "kpi": "K4",
+-    "tail": "online: running 0401_config_overrides\nconfig patches: 3 tenant(s) converted, 0 left alone, 0 skipped, 0 failed\nonline: running 1150_logs_switch\nlogs.switch.done {\"tenants\":0,\"copied\":0,\"deleted\":0,\"mismatched\":0}\nonline: ok on erp_rehearsal, 6 step(s) run, 3 already done\nconfig storage: every active tenant with a configuration is in storage 2 (3 checked)\nconfig patches: no tenant in storage 2 holds a whole-body override of an object live below (3 checked)\noverrides: acme: storage 2, version 3 holds page company_list and role viewer as patches, showing the same\noverrides: globex: storage 2, version 3 holds page company_list and role viewer as patches, showing the same\nrehearse: online steps 0250_records_split, 0300_record_versions, 0301_record_links, 0400_config_object_rows, 0401_config_overrides, 1150_logs_switch ran in 29593 ms under load (1755 request(s) meanwhile) at 157.8 s: 0300_record_versions 270 rows, 0301_record_links 398 rows\nrehearse: browser: record edited on the old session at 165.2 s\nrehearse: browser: deals board open on the old session at 166.3 s\nrehearse: worker B: schedules.run {\"databaseId\":\"main\",\"schedules\":[\"inbox.email.poll\"],\"claimed\":1,\"sent\":0,\"waiting\":0}\nrehearse: jobs: 1534 events, 0 lost, 0 run twice (queue empty after 1093 ms); record.created while both workers ran: 15, 15 reached rehearsal.probe.b\nrehearse: worker B: worker.stopping {\"id\":\"01a29ad9-7426-736b-ac8c-6249a3544d33\",\"kind\":\"worker\",\"graceMs\":25000}\nrehearse: worker B: worker.stopped {\"id\":\"01a29ad9-7426-736b-ac8c-6249a3544d33\",\"kind\":\"worker\"}\nrehearse: worker B exited (exit 0) 44 ms after SIGTERM\nrehearse: totals: 5111 requests, 0 failed (60/s over 85 s; A 1073, B 4038); old session worked\nK4_RESULT {\"failed\":0,\"total\":5111,\"oldSession\":true,\"rate\":60,\"seconds\":85,\"latencyMs\":{\"p50\":1964,\"p95\":5800,\"max\":6657},\"latencyBy\":{\"marks\":{\"switch\":11.3,\"firstB\":21.9,\"switchEnd\":31.9,\"online\":21.1,\"after\":50.7},\"phases\":{\"before\":{\"p50\":1624,\"p95\":1927,\"max\":2668,\"count\":679,\"byOp\":{\"config\":{\"p50\":1303,\"p95\":1696,\"max\":1730,\"count\":66},\"create\":{\"p50\":1729,\"p95\":1914,\"max\":2402,\"count\":69},\"get\":{\"p50\":1625,\"p95\":1849,\"max\":2280,\"count\":136},\"list\":{\"p50\":1632,\"p95\":1876,\"max\":2288,\"count\":204},\"me\":{\"p50\":1335,\"p95\":1650,\"max\":1726,\"count\":69},\"update\":{\"p50\":1762,\"p95\":2011,\"max\":2668,\"count\":135}},\"byBuild\":{\"A\":{\"p50\":1624,\"p95\":1927,\"max\":2668,\"count\":679}}},\"switch\":{\"p50\":5221,\"p95\":6083,\"max\":6657,\"count\":1234,\"byOp\":{\"config\":{\"p50\":4872,\"p95\":5361,\"max\":5775,\"count\":123},\"create\":{\"p50\":5491,\"p95\":6144,\"max\":6657,\"count\":123},\"get\":{\"p50\":5352,\"p95\":6081,\"max\":6348,\"count\":248},\"list\":{\"p50\":5402,\"p95\":6089,\"max\":6496,\"count\":371},\"me\":{\"p50\":4840,\"p95\":5385,\"max\":5858,\"count\":123},\"update\":{\"p50\":5539,\"p95\":6142,\"max\":6539,\"count\":246}},\"byBuild\":{\"A\":{\"p50\":3482,\"p95\":4209,\"max\":4342,\"count\":394},\"B\":{\"p50\":5597,\"p95\":6122,\"max\":6657,\"count\":840}}},\"online\":{\"p50\":3439,\"p95\":4995,\"max\":5330,\"count\":1130,\"byOp\":{\"config\":{\"p50\":2890,\"p95\":4487,\"max\":4584,\"count\":114},\"create\":{\"p50\":3531,\"p95\":5180,\"max\":5259,\"count\":114},\"get\":{\"p50\":3524,\"p95\":5046,\"max\":5194,\"count\":225},\"list\":{\"p50\":3518,\"p95\":5041,\"max\":5234,\"count\":340},\"me\":{\"p50\":2953,\"p95\":4458,\"max\":4569,\"count\":112},\"update\":{\"p50\":3653,\"p95\":5161,\"max\":5330,\"count\":225}},\"byBuild\":{\"B\":{\"p50\":3439,\"p95\":4995,\"max\":5330,\"count\":1130}}},\"after\":{\"p50\":57,\"p95\":2253,\"max\":2581,\"count\":2068,\"byOp\":{\"config\":{\"p50\":51,\"p95\":1741,\"max\":1995,\"count\":207},\"create\":{\"p50\":60,\"p95\":2316,\"max\":2567,\"count\":207},\"get\":{\"p50\":49,\"p95\":2309,\"max\":2452,\"count\":414},\"list\":{\"p50\":56,\"p95\":2318,\"max\":2435,\"count\":620},\"me\":{\"p50\":36,\"p95\":1699,\"max\":2300,\"count\":206},\"update\":{\"p50\":76,\"p95\":2438,\"max\":2581,\"count\":414}},\"byBuild\":{\"B\":{\"p50\":57,\"p95\":2253,\"max\":2581,\"count\":2068}}}},\"steady\":{\"p50\":88,\"p95\":2152,\"max\":2668,\"count\":2747}},\"byBuild\":{\"A\":1073,\"B\":4038},\"byOp\":{\"list\":{\"total\":1535,\"failed\":0},\"get\":{\"total\":1023,\"failed\":0},\"create\":{\"total\":513,\"failed\":0},\"me\":{\"total\":510,\"failed\":0},\"update\":{\"total\":1020,\"failed\":0},\"config\":{\"total\":510,\"failed\":0}},\"beforeSwitch\":903,\"openOnAAtSwitch\":128,\"drainMs\":1164,\"migrationMs\":980,\"held\":{\"base\":\"94e5a6a55d8cc7f5da09ae21e723542721c13854\",\"files\":[\"platform/1115_rollouts.sql\"]},\"online\":{\"ms\":29593,\"requests\":1755,\"steps\":[\"0250_records_split\",\"0300_record_versions\",\"0301_record_links\",\"0400_config_object_rows\",\"0401_config_overrides\",\"1150_logs_switch\"],\"rows\":{\"0300_record_versions\":270,\"0301_record_links\":398},\"preT03\":{\"versions\":270,\"links\":398}},\"builds\":{\"A\":\"20261221T230225Z-001c59e\",\"B\":\"20261221T230425Z-001c59e\"},\"jobs\":{\"events\":1534,\"lost\":0,\"twice\":0,\"lostBy\":{\"updatedWithoutProbe\":0,\"createdWithoutProbeB\":0,\"unprocessed\":0},\"created\":{\"afterBeatB\":420,\"bothAlive\":15,\"bothAliveReachedB\":15},\"settleMs\":1093,\"left\":{\"pointers\":0,\"jobs\":0}},\"workers\":{\"beatB\":\"2026-12-21 23:04:32.106892+00\",\"stopA\":\"2026-12-21 23:04:33.915511+00\",\"stopAMs\":77},\"scripts\":{\"A\":\"/assets/index-BMFFXMc5.js\",\"B\":\"/assets/index-CVUbJrFM.js\"},\"old\":{\"edited\":true,\"board\":true,\"sameDocument\":true,\"errors\":[],\"script\":\"/assets/index-BMFFXMc5.js\",\"refreshPrompt\":0},\"failures\":[]}\nK4: 0 failed of 5111 requests (60/s over 85 s; A 1073, B 4038; latency p50 1964 ms, p95 5800 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1164 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows; migrations held to step 4 and applied under load: platform/1115_rollouts.sql (release before: main at 94e5a6a55d8c); target met"
++    "tail": "{\"msg\":\"limit.over\",\"tenantId\":\"01a2a430-3d66-73d7-954c-3fa4340fe89c\",\"key\":\"db.concurrent\"}\n{\"msg\":\"limit.over\",\"tenantId\":\"01a2a430-3d66-73d7-954c-3fa4340fe89c\",\"key\":\"db.concurrent\"}\n{\"msg\":\"limit.over\",\"tenantId\":\"01a2a430-3d66-73d7-954c-3fa4340fe89c\",\"key\":\"db.concurrent\"}\n{\"msg\":\"limit.over\",\"tenantId\":\"01a2a430-3d66-73d7-954c-3fa4340fe89c\",\"key\":\"db.concurrent\"}\n{\"msg\":\"limit.over\",\"tenantId\":\"01a2a430-3d66-73d7-954c-3fa4340fe89c\",\"key\":\"db.concurrent\"}\n{\"msg\":\"limit.over\",\"tenantId\":\"01a2a430-3d66-73d7-954c-3fa4340fe89c\",\"key\":\"db.concurrent\"}\n{\"msg\":\"limit.over\",\"tenantId\":\"01a2a430-3d66-73d7-954c-3fa4340fe89c\",\"key\":\"db.concurrent\"}\n{\"msg\":\"limit.over\",\"tenantId\":\"01a2a430-3d66-73d7-954c-3fa4340fe89c\",\"key\":\"db.concurrent\"}\n{\"msg\":\"limit.over\",\"tenantId\":\"01a2a430-3d66-73d7-954c-3fa4340fe89c\",\"key\":\"db.concurrent\"}\n{\"msg\":\"limit.over\",\"tenantId\":\"01a2a430-3d66-73d7-954c-3fa4340fe89c\",\"key\":\"db.concurrent\"}\n{\"msg\":\"limit.over\",\"tenantId\":\"01a2a430-3d66-73d7-954c-3fa4340fe89c\",\"key\":\"db.concurrent\"}\n{\"msg\":\"limit.over\",\"tenantId\":\"01a2a430-3d66-73d7-954c-3fa4340fe89c\",\"key\":\"db.concurrent\"}\n{\"msg\":\"limit.over\",\"tenantId\":\"01a2a430-3d66-73d7-954c-3fa4340fe89c\",\"key\":\"db.concurrent\"}\nrehearse: jobs: 1532 events, 0 lost, 0 run twice (queue empty after 1106 ms); record.created while both workers ran: 15, 15 reached rehearsal.probe.b\nrehearse: worker B: worker.stopping {\"id\":\"01a2a431-dcf9-7605-9462-7e4e16b5236c\",\"kind\":\"worker\",\"graceMs\":25000}\nrehearse: worker B: worker.stopped {\"id\":\"01a2a431-dcf9-7605-9462-7e4e16b5236c\",\"kind\":\"worker\"}\nrehearse: worker B exited (exit 0) 36 ms after SIGTERM\nrehearse: totals: 5107 requests, 0 failed (60/s over 85 s; A 803, B 4304); old session worked\nK4_RESULT {\"failed\":0,\"total\":5107,\"oldSession\":true,\"rate\":60,\"seconds\":85,\"latencyMs\":{\"p50\":208,\"p95\":3513,\"max\":4409},\"latencyBy\":{\"marks\":{\"switch\":5.1,\"firstB\":15.4,\"switchEnd\":25.4,\"online\":15.5,\"after\":46.2},\"phases\":{\"before\":{\"p50\":594,\"p95\":851,\"max\":962,\"count\":308,\"byOp\":{\"config\":{\"p50\":496,\"p95\":683,\"max\":705,\"count\":30},\"create\":{\"p50\":621,\"p95\":829,\"max\":859,\"count\":32},\"get\":{\"p50\":588,\"p95\":763,\"max\":859,\"count\":63},\"list\":{\"p50\":622,\"p95\":767,\"max\":861,\"count\":93},\"me\":{\"p50\":443,\"p95\":638,\"max\":641,\"count\":30},\"update\":{\"p50\":733,\"p95\":917,\"max\":962,\"count\":60}},\"byBuild\":{\"A\":{\"p50\":594,\"p95\":851,\"max\":962,\"count\":308}}},\"switch\":{\"p50\":2738,\"p95\":4165,\"max\":4409,\"count\":1213,\"byOp\":{\"config\":{\"p50\":2493,\"p95\":3467,\"max\":3609,\"count\":120},\"create\":{\"p50\":2868,\"p95\":4238,\"max\":4397,\"count\":121},\"get\":{\"p50\":2763,\"p95\":4165,\"max\":4339,\"count\":243},\"list\":{\"p50\":2794,\"p95\":4187,\"max\":4389,\"count\":363},\"me\":{\"p50\":2463,\"p95\":3497,\"max\":3662,\"count\":123},\"update\":{\"p50\":2897,\"p95\":4282,\"max\":4409,\"count\":243}},\"byBuild\":{\"A\":{\"p50\":1766,\"p95\":2930,\"max\":3148,\"count\":495},\"B\":{\"p50\":3136,\"p95\":4235,\"max\":4409,\"count\":718}}},\"online\":{\"p50\":202,\"p95\":1413,\"max\":1938,\"count\":1249,\"byOp\":{\"config\":{\"p50\":176,\"p95\":1069,\"max\":1349,\"count\":126},\"create\":{\"p50\":235,\"p95\":1460,\"max\":1778,\"count\":126},\"get\":{\"p50\":197,\"p95\":1395,\"max\":1758,\"count\":249},\"list\":{\"p50\":196,\"p95\":1468,\"max\":1809,\"count\":376},\"me\":{\"p50\":137,\"p95\":1038,\"max\":1202,\"count\":123},\"update\":{\"p50\":273,\"p95\":1547,\"max\":1938,\"count\":249}},\"byBuild\":{\"B\":{\"p50\":202,\"p95\":1413,\"max\":1938,\"count\":1249}}},\"after\":{\"p50\":69,\"p95\":914,\"max\":1487,\"count\":2337,\"byOp\":{\"config\":{\"p50\":59,\"p95\":642,\"max\":1086,\"count\":234},\"create\":{\"p50\":68,\"p95\":958,\"max\":1394,\"count\":232},\"get\":{\"p50\":63,\"p95\":885,\"max\":1364,\"count\":468},\"list\":{\"p50\":64,\"p95\":928,\"max\":1362,\"count\":701},\"me\":{\"p50\":42,\"p95\":682,\"max\":1057,\"count\":234},\"update\":{\"p50\":96,\"p95\":1046,\"max\":1487,\"count\":468}},\"byBuild\":{\"B\":{\"p50\":69,\"p95\":914,\"max\":1487,\"count\":2337}}}},\"steady\":{\"p50\":80,\"p95\":885,\"max\":1487,\"count\":2645}},\"byBuild\":{\"A\":803,\"B\":4304},\"byOp\":{\"list\":{\"total\":1533,\"failed\":0},\"get\":{\"total\":1023,\"failed\":0},\"create\":{\"total\":511,\"failed\":0},\"me\":{\"total\":510,\"failed\":0},\"update\":{\"total\":1020,\"failed\":0},\"config\":{\"total\":510,\"failed\":0}},\"beforeSwitch\":669,\"openOnAAtSwitch\":128,\"drainMs\":1167,\"migrationMs\":863,\"held\":{\"base\":\"6befe96fab74804e31a4403c2c526f53e54653ec\",\"files\":[\"platform/1130_lifecycle_ops.sql\",\"tenant/1135_purge_batch.sql\"]},\"online\":{\"ms\":30689,\"requests\":1938,\"steps\":[\"0250_records_split\",\"0300_record_versions\",\"0301_record_links\",\"0400_config_object_rows\",\"0401_config_overrides\",\"1150_logs_switch\",\"1415_money_default_entity\"],\"rows\":{\"0300_record_versions\":270,\"0301_record_links\":398},\"preT03\":{\"versions\":270,\"links\":398},\"entitiesDeleted\":3,\"entitiesMade\":3},\"builds\":{\"A\":\"20261223T183543Z-ef4f2bd\",\"B\":\"20261223T183733Z-ef4f2bd\"},\"jobs\":{\"events\":1532,\"lost\":0,\"twice\":0,\"lostBy\":{\"updatedWithoutProbe\":0,\"createdWithoutProbeB\":0,\"unprocessed\":0},\"created\":{\"afterBeatB\":445,\"bothAlive\":15,\"bothAliveReachedB\":15},\"settleMs\":1106,\"left\":{\"pointers\":0,\"jobs\":0}},\"workers\":{\"beatB\":\"2026-12-23 18:37:41.064696+00\",\"stopA\":\"2026-12-23 18:37:42.757714+00\",\"stopAMs\":44},\"scripts\":{\"A\":\"/assets/index-cShTFMkZ.js\",\"B\":\"/assets/index-qed3X0yO.js\"},\"old\":{\"edited\":true,\"board\":true,\"sameDocument\":true,\"errors\":[],\"script\":\"/assets/index-cShTFMkZ.js\",\"refreshPrompt\":0},\"failures\":[]}\nK4: 0 failed of 5107 requests (60/s over 85 s; A 803, B 4304; latency p50 208 ms, p95 3513 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1167 ms; jobs: 1532 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows; migrations held to step 4 and applied under load: platform/1130_lifecycle_ops.sql, tenant/1135_purge_batch.sql (release before: main at 6befe96fab74); target met"
+   },
+   {
+     "id": "kpi:k5",
+@@ -460,8 +460,8 @@
+     "command": "node tools/checks/frozen.mjs --reviewed",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 1,
+-    "at": "2026-12-22T08:14:52.942Z",
++    "seconds": 1.3,
++    "at": "2026-12-23T18:38:59.606Z",
+     "tail": "frozen ok: 53 frozen files match the manifest and are reviewed"
+   },
+   {
+@@ -470,7 +470,7 @@
+     "result": "pass",
+     "exitCode": 0,
+     "seconds": 0,
+-    "at": "2026-12-22T08:14:52.991Z",
++    "at": "2026-12-23T18:38:59.648Z",
+     "tail": "e2e-gate ok: 0 recorded exceptions are reviewed"
+   },
+   {
+@@ -522,11 +522,11 @@
+   {
+     "id": "staff-roles",
+     "command": "pnpm test packages/server-admin/test/staff-roles packages/server-admin/test/staff-integration tools/staff/test",
+-    "result": "pass",
+-    "exitCode": 0,
+-    "seconds": 17,
+-    "at": "2026-12-12T00:45:09.042Z",
+-    "tail": "db ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  12 passed (12)\n      Tests  294 passed (294)\n   Start at  00:44:52\n   Duration  16.40s (tests 61%, import 33%, transform 6%)"
++    "result": "fail",
++    "exitCode": 1,
++    "seconds": 27.9,
++    "at": "2026-12-23T19:20:30.521Z",
++    "tail": "- 22\n+ 23\n\n ❯ tools/staff/test/owner.test.ts:86:32\n     84|     expect(r.out).toEqual([]);\n     85|     expect(await userOf(email)).toBeUndefined();\n     86|     expect(await auditCount()).toBe(before);\n       |                                ^\n     87|   });\n     88|\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n\n Test Files  1 failed | 11 passed (12)\n      Tests  1 failed | 443 passed (444)\n   Start at  19:20:04\n   Duration  26.37s (tests 47%, import 44%, transform 8%)\n\n ELIFECYCLE  Test failed. See above for more details."
+   },
+   {
+     "id": "test:org-closure",
+@@ -769,28 +769,28 @@
+     "command": "ERP_SLOW_TESTS=1 pnpm test packages/db/test/lifecycle/archive-drop.slow.test.ts packages/db/test/lifecycle/purge-all.slow.test.ts packages/server-admin/test/lifecycle/archive.slow.test.ts packages/server-admin/test/lifecycle/delete-all.slow.test.ts packages/server-admin/test/lifecycle/export-full.slow.test.ts",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 27.3,
+-    "at": "2026-12-23T16:22:15.140Z",
+-    "tail": "\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 5.6 s (closed 2499, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  5 passed (5)\n      Tests  21 passed (21)\n   Start at  16:21:51\n   Duration  23.81s (tests 75%, import 18%, transform 6%)"
++    "seconds": 50.9,
++    "at": "2026-12-23T18:42:46.030Z",
++    "tail": "\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 29.7 s (closed 145, deleted 1418 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  5 passed (5)\n      Tests  21 passed (21)\n   Start at  18:41:56\n   Duration  48.27s (tests 73%, import 19%, transform 7%)"
+   },
+   {
+     "id": "kpi:lifecycle:kl3",
+     "command": "pnpm kpi:lifecycle --only KL3 --gate",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 29.5,
+-    "at": "2026-12-23T16:19:03.607Z",
++    "seconds": 28.1,
++    "at": "2026-12-23T18:39:27.719Z",
+     "kpi": "T11F-KL3",
+-    "tail": "\nmigrate: ok, 0 file(s) applied\nk3-ready: ready (3003 of 3003 index fields ready, fields status, amount, day)\n\n> erp@ perf:seed /home/user/System_infra\n> tsx tools/perf/seed.ts --tenant perf-kl-delete --records 100000\n\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\nperf:seed: tenant perf-kl-delete 100000/100000\nperf:seed: tenant perf-kl-delete (01a2a3b2-8a4b-712e-ab5e-109f04a58574): 100000 records in 6 s\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKL3_RESULT {\"records\":100000,\"indexedFields\":3,\"deleted\":{\"records\":100000,\"entries\":300000,\"left\":0},\"durationMs\":4171,\"ticks\":1,\"tickMs\":[4170],\"phases\":{\"check\":{\"ms\":25,\"transactions\":8,\"maxMs\":7.4},\"retain\":{\"ms\":21,\"transactions\":4,\"maxMs\":15.5},\"objects\":{\"ms\":55,\"transactions\":4,\"maxMs\":46.7},\"purge\":{\"ms\":4011,\"transactions\":904,\"maxMs\":33},\"platform\":{\"ms\":58,\"transactions\":6,\"maxMs\":34.8}},\"batches\":{\"count\":498,\"p95Ms\":11,\"maxMs\":33,\"runs\":498},\"maxTransactionMs\":46.7,\"transactions\":926,\"listP95Ms\":68,\"list\":{\"page 21\":{\"p95Ms\":68,\"maxMs\":68.1,\"runs\":39},\"page 1\":{\"p95Ms\":66.3,\"maxMs\":68.2,\"runs\":39}},\"alone\":{\"page 21\":{\"p95Ms\":61.4,\"maxMs\":74.2,\"runs\":100},\"page 1\":{\"p95Ms\":51.8,\"maxMs\":67.4,\"runs\":100}}}\nT11F-KL3: list p95 68 ms on the K3 tenant while 100,000 records and 300,000 index entries were deleted (page 21 p95 68 ms, max 68.1 ms (39 reads); page 1 p95 66.3 ms, max 68.2 ms (39 reads); alone before: page 21 p95 61.4 ms, max 74.2 ms (100 reads); page 1 p95 51.8 ms, max 67.4 ms (100 reads)); longest deletion transaction 46.7 ms of 926 (498 batches, p95 11 ms, max 33 ms; longest per phase: check 7.4 ms, retain 15.5 ms, objects 46.7 ms, purge 33 ms, platform 34.8 ms); deleted in 4.2 s, 20.9 s scaled linearly to 500,000, 1 tick(s) of 20 s one after the other; target met\nkpi:lifecycle: KL3 took 28 s\nk3-ready: ready (3003 of 3003 index fields ready, fields status, amount, day)\nkpi:lifecycle: all took 29 s"
++    "tail": "\nmigrate: ok, 0 file(s) applied\nk3-ready: ready (3003 of 3003 index fields ready, fields status, amount, day)\n\n> erp@ perf:seed /home/user/System_infra\n> tsx tools/perf/seed.ts --tenant perf-kl-delete --records 100000\n\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\nperf:seed: tenant perf-kl-delete 100000/100000\nperf:seed: tenant perf-kl-delete (01a2a433-1a26-7121-8281-88580a47fb28): 100000 records in 6 s\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKL3_RESULT {\"records\":100000,\"indexedFields\":3,\"deleted\":{\"records\":100000,\"entries\":300000,\"left\":0},\"durationMs\":3147,\"ticks\":1,\"tickMs\":[3146],\"phases\":{\"check\":{\"ms\":18,\"transactions\":8,\"maxMs\":6.8},\"retain\":{\"ms\":21,\"transactions\":4,\"maxMs\":15.7},\"objects\":{\"ms\":60,\"transactions\":4,\"maxMs\":48.9},\"purge\":{\"ms\":2995,\"transactions\":904,\"maxMs\":21.5},\"platform\":{\"ms\":52,\"transactions\":6,\"maxMs\":31.1}},\"batches\":{\"count\":498,\"p95Ms\":8.5,\"maxMs\":21.5,\"runs\":498},\"maxTransactionMs\":48.9,\"transactions\":926,\"listP95Ms\":55.1,\"list\":{\"page 21\":{\"p95Ms\":55.1,\"maxMs\":55.2,\"runs\":37},\"page 1\":{\"p95Ms\":51,\"maxMs\":52.6,\"runs\":36}},\"alone\":{\"page 21\":{\"p95Ms\":56.6,\"maxMs\":72.4,\"runs\":100},\"page 1\":{\"p95Ms\":56.2,\"maxMs\":66,\"runs\":100}}}\nT11F-KL3: list p95 55.1 ms on the K3 tenant while 100,000 records and 300,000 index entries were deleted (page 21 p95 55.1 ms, max 55.2 ms (37 reads); page 1 p95 51 ms, max 52.6 ms (36 reads); alone before: page 21 p95 56.6 ms, max 72.4 ms (100 reads); page 1 p95 56.2 ms, max 66 ms (100 reads)); longest deletion transaction 48.9 ms of 926 (498 batches, p95 8.5 ms, max 21.5 ms; longest per phase: check 6.8 ms, retain 15.7 ms, objects 48.9 ms, purge 21.5 ms, platform 31.1 ms); deleted in 3.1 s, 15.7 s scaled linearly to 500,000, 1 tick(s) of 20 s one after the other; target met\nkpi:lifecycle: KL3 took 27 s\nk3-ready: ready (3003 of 3003 index fields ready, fields status, amount, day)\nkpi:lifecycle: all took 28 s"
+   },
+   {
+     "id": "kpi:lifecycle:kl4",
+     "command": "pnpm kpi:lifecycle --only KL4 --gate",
+     "result": "pass",
+     "exitCode": 0,
+-    "seconds": 164.2,
+-    "at": "2026-12-23T16:21:47.798Z",
++    "seconds": 147.4,
++    "at": "2026-12-23T18:41:55.106Z",
+     "kpi": "T11F-KL4",
+-    "tail": "kl4: slice 3: 12511 ms, 21.4 MB above 270.2 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 4: 12615 ms, 20.7 MB above 268.5 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 5: 12731 ms, 19.8 MB above 263.4 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 6: 12920 ms, 19.7 MB above 263.5 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 7: 12518 ms, 19.8 MB above 263.3 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 8: 13110 ms, 18.5 MB above 266.4 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 9: 12823 ms, 18 MB above 270.9 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 10: 1751 ms, 46.8 MB above 269.4 MB\nKL4_RESULT {\"records\":2000000,\"snapshot\":\"live\",\"slices\":10,\"budgetMs\":20000,\"maxSliceMs\":13110,\"maxPeakMb\":98.7,\"startMb\":270.9,\"durationMs\":116016,\"wallMs\":148413,\"bytes\":161417004,\"tables\":100,\"differences\":[],\"sliceMs\":[12493,12544,12511,12615,12731,12920,12518,13110,12823,1751],\"peakMb\":[98.7,18.7,21.4,20.7,19.8,19.7,19.8,18.5,18,46.8]}\nT11F-KL4: longest of 10 slices 13.1 s; the manifest's counts of 100 tables equal the database's and the lines in the file; peak memory of a slice 98.7 MB above the at most 270.9 MB its process began with (each slice in a process of its own); 2,000,000 records (live) in 116 s of slices, 154 MB; target met\nkpi:lifecycle: KL4 took 163 s\nk3-ready: ready (3003 of 3003 index fields ready, fields status, amount, day)\nkpi:lifecycle: all took 164 s"
++    "tail": "kl4: slice 2: 12496 ms, 24.3 MB above 261.1 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 3: 12875 ms, 22.1 MB above 271.1 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 4: 12608 ms, 21.1 MB above 263.1 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 5: 12752 ms, 20.3 MB above 260.3 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 6: 12650 ms, 15.4 MB above 268 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 7: 12684 ms, 18.4 MB above 266.4 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 8: 12827 ms, 96.4 MB above 263.2 MB\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkl4: slice 9: 3471 ms, 47.1 MB above 266 MB\nKL4_RESULT {\"records\":2000000,\"snapshot\":\"live\",\"slices\":9,\"budgetMs\":20000,\"maxSliceMs\":12875,\"maxPeakMb\":101,\"startMb\":271.1,\"durationMs\":105155,\"wallMs\":130224,\"bytes\":161416933,\"tables\":100,\"differences\":[],\"sliceMs\":[12792,12496,12875,12608,12752,12650,12684,12827,3471],\"peakMb\":[101,24.3,22.1,21.1,20.3,15.4,18.4,96.4,47.1]}\nT11F-KL4: longest of 9 slices 12.9 s; the manifest's counts of 100 tables equal the database's and the lines in the file; peak memory of a slice 101 MB above the at most 271.1 MB its process began with (each slice in a process of its own); 2,000,000 records (live) in 105.2 s of slices, 154 MB; target met\nkpi:lifecycle: KL4 took 146 s\nk3-ready: ready (3003 of 3003 index fields ready, fields status, amount, day)\nkpi:lifecycle: all took 147 s"
+   }
+ ]

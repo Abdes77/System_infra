@@ -1,14 +1,22 @@
 // Text that may reach a log or an error report loses what must not be kept there (F-12):
-// email addresses, 64-character hex tokens, the credentials of a URL, payment keys, phone numbers,
-// `bearer`/`basic`/`token` credentials, `key=value` credentials and long opaque keys.
+// email addresses, 64-character hex tokens, the credentials of a URL, payment keys, the platform's
+// own API credentials, phone numbers, `bearer`/`basic`/`token` credentials, `key=value` credentials
+// and long opaque keys.
 // Each pattern starts only where a run of its characters starts (the look-behinds), so a long
 // text without a match is scanned once and not once per position: the scrubbing of an error
-// message that holds a request's input stays linear in its length.
+// message that holds a request's input stays linear in its length. The URL-credential pattern is
+// the one of @erp/db (packages/db/src/url-scrub.ts), shared with the database error scrubbing.
+import { URL_CREDENTIALS } from '@erp/db';
+
 const EMAIL =
   /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
 const TOKEN = /(?<![0-9A-Fa-f])[0-9A-Fa-f]{64}(?![0-9A-Fa-f])/g;
-const URL_CREDENTIALS = /(?<![A-Za-z0-9+.-])([A-Za-z0-9+.-]+:\/\/)[^\s/@:]*:[^\s/@]*@/g;
-const SECRET = /\b(?:(?:sk|rk)_(?:live|test)_|whsec_)[A-Za-z0-9_]+/g;
+// Payment keys; a `whsec_` signing secret whole (standard base64, so it holds `+`, `/` and ends in
+// `=`); and the credentials of `/api/v1` (`erpk1_…`, `erps1_…`) whole: a secret with many `-` and
+// `_` has no part long enough for LONG_OPAQUE. The last two have no `\b` before them, since a letter
+// or digit may touch them (`%20erpk1_…` in a URL, `\nwhsec_…` in a JSON text).
+const SECRET =
+  /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9_]+|whsec_[A-Za-z0-9_+/]+={0,2}|erp[A-Za-z]\d_[A-Za-z0-9_-]+/g;
 // The patterns below are the owner's own (customer-support, observability/src/scrub.ts). Each
 // starts only where a run of its characters starts, and every repetition that is not bounded
 // consumes what it matches, so none of them is retried at every position of a long run.

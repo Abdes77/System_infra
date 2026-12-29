@@ -1,0 +1,1497 @@
+{
+  "about": "Named starts of the case files: whole, sound inputs that a case takes as they are or with changes.",
+  "definitions": {
+    "reply": {
+      "key": "inbox.reply",
+      "format": 3,
+      "unit": "case",
+      "parts": [
+        {
+          "key": "prompt",
+          "purpose": "How an answer to a customer is written",
+          "kind": "text",
+          "maxChars": 400,
+          "placeholders": ["company", "language", "first_name"]
+        },
+        {
+          "key": "examples",
+          "purpose": "Sentences to learn the tone from",
+          "kind": "texts",
+          "maxItems": 3,
+          "maxChars": 120
+        },
+        {
+          "key": "warmth",
+          "purpose": "How freely the model writes",
+          "kind": "number",
+          "min": 0,
+          "max": 1,
+          "decimals": 2
+        },
+        {
+          "key": "tone",
+          "purpose": "How the customer is spoken to",
+          "kind": "choice",
+          "of": ["friendly", "formal"]
+        },
+        { "key": "emoji", "purpose": "Whether a smile may stand in the answer", "kind": "switch" }
+      ],
+      "base": {
+        "prompt": "You answer customers of {company} in {language}. Be brief and kind. Use book_meeting when a time is agreed.",
+        "examples": ["Thank you for your message.", "We will come back to you tomorrow."],
+        "warmth": 0.7,
+        "tone": "friendly",
+        "emoji": false
+      },
+      "acts": ["send_message", "book_meeting", "hand_over"],
+      "limits": [
+        {
+          "code": "messages_per_day",
+          "kind": "most",
+          "act": "send_message",
+          "fact": "messages_today",
+          "op": "below",
+          "value": { "staff": true }
+        },
+        {
+          "code": "discount_too_high",
+          "kind": "output",
+          "act": "send_message",
+          "fact": "discount_percent",
+          "op": "at_most",
+          "value": { "fixed": 10 }
+        },
+        {
+          "code": "price_not_listed",
+          "kind": "output",
+          "act": "send_message",
+          "fact": "prices",
+          "op": "in",
+          "value": { "staff": true }
+        },
+        {
+          "code": "other_record",
+          "kind": "never",
+          "act": "send_message",
+          "fact": "own_record",
+          "op": "is",
+          "why": "Code reads it from the record of this run at its start, not from the answer of the model, and it stays the same until the run ends.",
+          "value": { "fixed": true }
+        },
+        {
+          "code": "other_channel",
+          "kind": "never",
+          "act": "send_message",
+          "fact": "channels",
+          "op": "in",
+          "why": "Code reads it from the record of this run at its start, not from the answer of the model, and it stays the same until the run ends.",
+          "value": { "fixed": ["email", "chat"] }
+        },
+        {
+          "code": "too_far_ahead",
+          "kind": "output",
+          "act": "book_meeting",
+          "fact": "days_ahead",
+          "op": "at_most",
+          "value": { "fixed": 30 }
+        }
+      ],
+      "quietEnds": ["stop", "taken_over"],
+      "figures": [
+        { "key": "grade", "type": "grade", "better": "more", "after": 48, "early": true },
+        { "key": "booked", "type": "share", "better": "more", "after": 240, "names": "winner" }
+      ],
+      "toolNames": ["book_meeting", "service_area"]
+    },
+    "ads": {
+      "key": "ads.budget",
+      "format": 1,
+      "unit": "tenant",
+      "parts": [
+        {
+          "key": "advice",
+          "purpose": "How a budget is looked at",
+          "kind": "text",
+          "maxChars": 1000
+        },
+        {
+          "key": "step",
+          "purpose": "Least change in percent worth making",
+          "kind": "number",
+          "min": -5,
+          "max": 20,
+          "decimals": 0
+        }
+      ],
+      "base": { "advice": "Move money slowly to what brings leads.", "step": 5 },
+      "acts": ["raise_budget", "pause_ad"],
+      "limits": [
+        {
+          "code": "raise_too_high",
+          "kind": "never",
+          "act": "raise_budget",
+          "fact": "raise_minor",
+          "op": "at_most",
+          "why": "Code reads it from the record of this run at its start, not from the answer of the model, and it stays the same until the run ends.",
+          "value": { "fixed": 200000 }
+        },
+        {
+          "code": "over_ceiling",
+          "kind": "never",
+          "act": "raise_budget",
+          "fact": "total_minor",
+          "op": "below",
+          "why": "Code reads it from the record of this run at its start, not from the answer of the model, and it stays the same until the run ends.",
+          "value": { "fixed": 5000000 }
+        },
+        {
+          "code": "wrong_networks",
+          "kind": "output",
+          "act": "raise_budget",
+          "fact": "networks",
+          "op": "is",
+          "value": { "fixed": ["search", "display"] }
+        },
+        {
+          "code": "wrong_currency",
+          "kind": "output",
+          "act": "raise_budget",
+          "fact": "currency",
+          "op": "is",
+          "value": { "fixed": "SEK" }
+        },
+        {
+          "code": "raises_per_week",
+          "kind": "most",
+          "act": "raise_budget",
+          "fact": "raises_this_week",
+          "op": "at_most",
+          "value": { "staff": true }
+        }
+      ],
+      "figures": [
+        { "key": "lead_cost", "type": "ratio", "better": "less", "after": 720, "early": true },
+        { "key": "leads", "type": "ratio", "better": "more", "after": 1440, "names": "winner" }
+      ],
+      "needsRelease": "design 41, A21"
+    },
+    "plain": {
+      "key": "notes.summary",
+      "format": 3,
+      "unit": "case",
+      "parts": [
+        { "key": "prompt", "purpose": "How a note is summed up", "kind": "text", "maxChars": 400 },
+        {
+          "key": "strength",
+          "purpose": "How freely the model writes",
+          "kind": "number",
+          "min": 0,
+          "max": 1,
+          "decimals": 2
+        }
+      ],
+      "base": { "prompt": "Write one short sentence.", "strength": 0.5 },
+      "acts": [],
+      "limits": [],
+      "figures": [
+        {
+          "key": "grade",
+          "type": "grade",
+          "better": "more",
+          "after": 24,
+          "names": "winner",
+          "early": true
+        }
+      ]
+    },
+    "wide": {
+      "key": "notes.wide",
+      "format": 3,
+      "unit": "case",
+      "parts": [
+        { "key": "a", "purpose": "One of nine long texts", "kind": "text", "maxChars": 8000 },
+        { "key": "b", "purpose": "One of nine long texts", "kind": "text", "maxChars": 8000 },
+        { "key": "c", "purpose": "One of nine long texts", "kind": "text", "maxChars": 8000 },
+        { "key": "d", "purpose": "One of nine long texts", "kind": "text", "maxChars": 8000 },
+        { "key": "e", "purpose": "One of nine long texts", "kind": "text", "maxChars": 8000 },
+        { "key": "f", "purpose": "One of nine long texts", "kind": "text", "maxChars": 8000 },
+        { "key": "g", "purpose": "One of nine long texts", "kind": "text", "maxChars": 8000 },
+        { "key": "h", "purpose": "One of nine long texts", "kind": "text", "maxChars": 8000 },
+        { "key": "i", "purpose": "One of nine long texts", "kind": "text", "maxChars": 8000 }
+      ],
+      "base": {
+        "a": "A short text.",
+        "b": "A short text.",
+        "c": "A short text.",
+        "d": "A short text.",
+        "e": "A short text.",
+        "f": "A short text.",
+        "g": "A short text.",
+        "h": "A short text.",
+        "i": "A short text."
+      },
+      "acts": [],
+      "limits": [],
+      "figures": [
+        {
+          "key": "grade",
+          "type": "grade",
+          "better": "more",
+          "after": 24,
+          "names": "winner",
+          "early": true
+        }
+      ]
+    },
+    "many": {
+      "key": "notes.many",
+      "format": 3,
+      "unit": "case",
+      "parts": [
+        { "key": "s1", "purpose": "One of many switches", "kind": "switch" },
+        { "key": "s2", "purpose": "One of many switches", "kind": "switch" },
+        { "key": "s3", "purpose": "One of many switches", "kind": "switch" },
+        { "key": "s4", "purpose": "One of many switches", "kind": "switch" },
+        { "key": "s5", "purpose": "One of many switches", "kind": "switch" },
+        { "key": "s6", "purpose": "One of many switches", "kind": "switch" },
+        { "key": "s7", "purpose": "One of many switches", "kind": "switch" },
+        { "key": "s8", "purpose": "One of many switches", "kind": "switch" },
+        { "key": "s9", "purpose": "One of many switches", "kind": "switch" },
+        { "key": "s10", "purpose": "One of many switches", "kind": "switch" },
+        { "key": "s11", "purpose": "One of many switches", "kind": "switch" },
+        { "key": "s12", "purpose": "One of many switches", "kind": "switch" },
+        { "key": "s13", "purpose": "One of many switches", "kind": "switch" },
+        { "key": "s14", "purpose": "One of many switches", "kind": "switch" },
+        { "key": "s15", "purpose": "One of many switches", "kind": "switch" },
+        { "key": "s16", "purpose": "One of many switches", "kind": "switch" },
+        { "key": "s17", "purpose": "One of many switches", "kind": "switch" },
+        { "key": "s18", "purpose": "One of many switches", "kind": "switch" },
+        { "key": "s19", "purpose": "One of many switches", "kind": "switch" },
+        { "key": "s20", "purpose": "One of many switches", "kind": "switch" },
+        { "key": "s21", "purpose": "One of many switches", "kind": "switch" },
+        { "key": "s22", "purpose": "One of many switches", "kind": "switch" },
+        { "key": "s23", "purpose": "One of many switches", "kind": "switch" },
+        { "key": "s24", "purpose": "One of many switches", "kind": "switch" }
+      ],
+      "base": {
+        "s1": false,
+        "s2": false,
+        "s3": false,
+        "s4": false,
+        "s5": false,
+        "s6": false,
+        "s7": false,
+        "s8": false,
+        "s9": false,
+        "s10": false,
+        "s11": false,
+        "s12": false,
+        "s13": false,
+        "s14": false,
+        "s15": false,
+        "s16": false,
+        "s17": false,
+        "s18": false,
+        "s19": false,
+        "s20": false,
+        "s21": false,
+        "s22": false,
+        "s23": false,
+        "s24": false
+      },
+      "acts": [],
+      "limits": [],
+      "figures": [
+        {
+          "key": "grade",
+          "type": "grade",
+          "better": "more",
+          "after": 24,
+          "names": "winner",
+          "early": true
+        }
+      ]
+    }
+  },
+  "states": {
+    "quiet": {
+      "inUse": {
+        "number": 7,
+        "origin": "improver",
+        "sha256": "sha-7",
+        "format": 3,
+        "content": { "prompt": "Write the main point first.", "strength": 0.5 },
+        "state": "in_use",
+        "limitsRev": 4
+      },
+      "previous": {
+        "number": 6,
+        "origin": "code",
+        "sha256": "sha-6",
+        "format": 3,
+        "content": { "prompt": "Write two short sentences.", "strength": 0.5 },
+        "state": "kept",
+        "limitsRev": 4
+      },
+      "trial": null,
+      "freeze": false,
+      "base": false,
+      "returnedBases": [],
+      "now": "2026-12-20T10:00:00.000Z"
+    },
+    "code": {
+      "inUse": {
+        "number": 5,
+        "origin": "code",
+        "sha256": "sha-base",
+        "format": 3,
+        "content": { "prompt": "Write one short sentence.", "strength": 0.5 },
+        "state": "in_use",
+        "limitsRev": 4
+      },
+      "previous": {
+        "number": 4,
+        "origin": "code",
+        "sha256": "sha-4",
+        "format": 3,
+        "content": { "prompt": "Write three short sentences.", "strength": 0.5 },
+        "state": "kept",
+        "limitsRev": 4
+      },
+      "trial": null,
+      "freeze": false,
+      "base": false,
+      "returnedBases": [],
+      "now": "2026-12-20T10:00:00.000Z"
+    },
+    "codeOther": {
+      "inUse": {
+        "number": 5,
+        "origin": "code",
+        "sha256": "sha-other",
+        "format": 3,
+        "content": { "prompt": "Write one or two sentences.", "strength": 0.5 },
+        "state": "in_use",
+        "limitsRev": 4
+      },
+      "previous": {
+        "number": 4,
+        "origin": "code",
+        "sha256": "sha-4",
+        "format": 3,
+        "content": { "prompt": "Write three short sentences.", "strength": 0.5 },
+        "state": "kept",
+        "limitsRev": 4
+      },
+      "trial": null,
+      "freeze": false,
+      "base": false,
+      "returnedBases": [],
+      "now": "2026-12-20T10:00:00.000Z"
+    },
+    "trial1": {
+      "inUse": {
+        "number": 7,
+        "origin": "improver",
+        "sha256": "sha-7",
+        "format": 3,
+        "content": { "prompt": "Write the main point first.", "strength": 0.5 },
+        "state": "in_use",
+        "limitsRev": 4
+      },
+      "previous": {
+        "number": 6,
+        "origin": "code",
+        "sha256": "sha-6",
+        "format": 3,
+        "content": { "prompt": "Write two short sentences.", "strength": 0.5 },
+        "state": "kept",
+        "limitsRev": 4
+      },
+      "trial": {
+        "id": "trial-1",
+        "testId": "test-1",
+        "stage": 1,
+        "candidate": {
+          "number": 8,
+          "origin": "improver",
+          "sha256": "sha-8",
+          "format": 3,
+          "content": { "prompt": "Write the main point and the next step.", "strength": 0.5 },
+          "state": "trial",
+          "limitsRev": 4
+        },
+        "against": {
+          "number": 7,
+          "origin": "improver",
+          "sha256": "sha-7",
+          "format": 3,
+          "content": { "prompt": "Write the main point first.", "strength": 0.5 },
+          "state": "in_use",
+          "limitsRev": 4
+        },
+        "watchedUntil": "2026-12-20T10:10:00.000Z",
+        "full": false,
+        "place": null,
+        "tenants": null
+      },
+      "freeze": false,
+      "base": false,
+      "returnedBases": [],
+      "now": "2026-12-20T10:00:00.000Z"
+    },
+    "trial2": {
+      "inUse": {
+        "number": 7,
+        "origin": "improver",
+        "sha256": "sha-7",
+        "format": 3,
+        "content": { "prompt": "Write the main point first.", "strength": 0.5 },
+        "state": "in_use",
+        "limitsRev": 4
+      },
+      "previous": {
+        "number": 6,
+        "origin": "code",
+        "sha256": "sha-6",
+        "format": 3,
+        "content": { "prompt": "Write two short sentences.", "strength": 0.5 },
+        "state": "kept",
+        "limitsRev": 4
+      },
+      "trial": {
+        "id": "trial-1",
+        "testId": "test-1",
+        "stage": 2,
+        "candidate": {
+          "number": 8,
+          "origin": "improver",
+          "sha256": "sha-8",
+          "format": 3,
+          "content": { "prompt": "Write the main point and the next step.", "strength": 0.5 },
+          "state": "trial",
+          "limitsRev": 4
+        },
+        "against": {
+          "number": 7,
+          "origin": "improver",
+          "sha256": "sha-7",
+          "format": 3,
+          "content": { "prompt": "Write the main point first.", "strength": 0.5 },
+          "state": "in_use",
+          "limitsRev": 4
+        },
+        "watchedUntil": "2026-12-20T10:10:00.000Z",
+        "full": false,
+        "place": null,
+        "tenants": null
+      },
+      "freeze": false,
+      "base": false,
+      "returnedBases": [],
+      "now": "2026-12-20T10:00:00.000Z"
+    },
+    "trial3": {
+      "inUse": {
+        "number": 7,
+        "origin": "improver",
+        "sha256": "sha-7",
+        "format": 3,
+        "content": { "prompt": "Write the main point first.", "strength": 0.5 },
+        "state": "in_use",
+        "limitsRev": 4
+      },
+      "previous": {
+        "number": 6,
+        "origin": "code",
+        "sha256": "sha-6",
+        "format": 3,
+        "content": { "prompt": "Write two short sentences.", "strength": 0.5 },
+        "state": "kept",
+        "limitsRev": 4
+      },
+      "trial": {
+        "id": "trial-1",
+        "testId": "test-1",
+        "stage": 3,
+        "candidate": {
+          "number": 8,
+          "origin": "improver",
+          "sha256": "sha-8",
+          "format": 3,
+          "content": { "prompt": "Write the main point and the next step.", "strength": 0.5 },
+          "state": "trial",
+          "limitsRev": 4
+        },
+        "against": {
+          "number": 7,
+          "origin": "improver",
+          "sha256": "sha-7",
+          "format": 3,
+          "content": { "prompt": "Write the main point first.", "strength": 0.5 },
+          "state": "in_use",
+          "limitsRev": 4
+        },
+        "watchedUntil": "2026-12-20T10:10:00.000Z",
+        "full": false,
+        "place": null,
+        "tenants": null
+      },
+      "freeze": false,
+      "base": false,
+      "returnedBases": [],
+      "now": "2026-12-20T10:00:00.000Z"
+    },
+    "trial4": {
+      "inUse": {
+        "number": 8,
+        "origin": "improver",
+        "sha256": "sha-8",
+        "format": 3,
+        "content": { "prompt": "Write the main point and the next step.", "strength": 0.5 },
+        "state": "in_use",
+        "limitsRev": 4
+      },
+      "previous": {
+        "number": 7,
+        "origin": "improver",
+        "sha256": "sha-7",
+        "format": 3,
+        "content": { "prompt": "Write the main point first.", "strength": 0.5 },
+        "state": "kept",
+        "limitsRev": 4
+      },
+      "trial": {
+        "id": "trial-1",
+        "testId": "test-1",
+        "stage": 4,
+        "candidate": {
+          "number": 8,
+          "origin": "improver",
+          "sha256": "sha-8",
+          "format": 3,
+          "content": { "prompt": "Write the main point and the next step.", "strength": 0.5 },
+          "state": "in_use",
+          "limitsRev": 4
+        },
+        "against": {
+          "number": 7,
+          "origin": "improver",
+          "sha256": "sha-7",
+          "format": 3,
+          "content": { "prompt": "Write the main point first.", "strength": 0.5 },
+          "state": "kept",
+          "limitsRev": 4
+        },
+        "watchedUntil": "2026-12-20T10:10:00.000Z",
+        "full": false,
+        "place": null,
+        "tenants": null
+      },
+      "freeze": false,
+      "base": false,
+      "returnedBases": [],
+      "now": "2026-12-20T10:00:00.000Z"
+    },
+    "trial1Code": {
+      "inUse": {
+        "number": 5,
+        "origin": "code",
+        "sha256": "sha-base",
+        "format": 3,
+        "content": { "prompt": "Write one short sentence.", "strength": 0.5 },
+        "state": "in_use",
+        "limitsRev": 4
+      },
+      "previous": {
+        "number": 4,
+        "origin": "code",
+        "sha256": "sha-4",
+        "format": 3,
+        "content": { "prompt": "Write three short sentences.", "strength": 0.5 },
+        "state": "kept",
+        "limitsRev": 4
+      },
+      "trial": {
+        "id": "trial-1",
+        "testId": "test-1",
+        "stage": 1,
+        "candidate": {
+          "number": 8,
+          "origin": "improver",
+          "sha256": "sha-8",
+          "format": 3,
+          "content": { "prompt": "Write the main point and the next step.", "strength": 0.5 },
+          "state": "trial",
+          "limitsRev": 4
+        },
+        "against": {
+          "number": 5,
+          "origin": "code",
+          "sha256": "sha-base",
+          "format": 3,
+          "content": { "prompt": "Write one short sentence.", "strength": 0.5 },
+          "state": "in_use",
+          "limitsRev": 4
+        },
+        "watchedUntil": "2026-12-20T10:10:00.000Z",
+        "full": false,
+        "place": null,
+        "tenants": null
+      },
+      "freeze": false,
+      "base": false,
+      "returnedBases": [],
+      "now": "2026-12-20T10:00:00.000Z"
+    },
+    "trial2CodeOther": {
+      "inUse": {
+        "number": 5,
+        "origin": "code",
+        "sha256": "sha-other",
+        "format": 3,
+        "content": { "prompt": "Write one or two sentences.", "strength": 0.5 },
+        "state": "in_use",
+        "limitsRev": 4
+      },
+      "previous": {
+        "number": 4,
+        "origin": "code",
+        "sha256": "sha-4",
+        "format": 3,
+        "content": { "prompt": "Write three short sentences.", "strength": 0.5 },
+        "state": "kept",
+        "limitsRev": 4
+      },
+      "trial": {
+        "id": "trial-1",
+        "testId": "test-1",
+        "stage": 2,
+        "candidate": {
+          "number": 8,
+          "origin": "improver",
+          "sha256": "sha-8",
+          "format": 3,
+          "content": { "prompt": "Write the main point and the next step.", "strength": 0.5 },
+          "state": "trial",
+          "limitsRev": 4
+        },
+        "against": {
+          "number": 5,
+          "origin": "code",
+          "sha256": "sha-other",
+          "format": 3,
+          "content": { "prompt": "Write one or two sentences.", "strength": 0.5 },
+          "state": "in_use",
+          "limitsRev": 4
+        },
+        "watchedUntil": "2026-12-20T10:10:00.000Z",
+        "full": false,
+        "place": null,
+        "tenants": null
+      },
+      "freeze": false,
+      "base": false,
+      "returnedBases": [],
+      "now": "2026-12-20T10:00:00.000Z"
+    },
+    "trial4CodeOther": {
+      "inUse": {
+        "number": 8,
+        "origin": "code",
+        "sha256": "sha-8",
+        "format": 3,
+        "content": { "prompt": "Write the main point and the next step.", "strength": 0.5 },
+        "state": "in_use",
+        "limitsRev": 4
+      },
+      "previous": {
+        "number": 7,
+        "origin": "improver",
+        "sha256": "sha-7",
+        "format": 3,
+        "content": { "prompt": "Write the main point first.", "strength": 0.5 },
+        "state": "kept",
+        "limitsRev": 4
+      },
+      "trial": {
+        "id": "trial-1",
+        "testId": "test-1",
+        "stage": 4,
+        "candidate": {
+          "number": 8,
+          "origin": "code",
+          "sha256": "sha-8",
+          "format": 3,
+          "content": { "prompt": "Write the main point and the next step.", "strength": 0.5 },
+          "state": "in_use",
+          "limitsRev": 4
+        },
+        "against": {
+          "number": 7,
+          "origin": "improver",
+          "sha256": "sha-7",
+          "format": 3,
+          "content": { "prompt": "Write the main point first.", "strength": 0.5 },
+          "state": "kept",
+          "limitsRev": 4
+        },
+        "watchedUntil": "2026-12-20T10:10:00.000Z",
+        "full": false,
+        "place": null,
+        "tenants": null
+      },
+      "freeze": false,
+      "base": false,
+      "returnedBases": [],
+      "now": "2026-12-20T10:00:00.000Z"
+    },
+    "tenants1": {
+      "inUse": {
+        "number": 7,
+        "origin": "improver",
+        "sha256": "sha-7",
+        "format": 3,
+        "content": { "prompt": "Write the main point first.", "strength": 0.5 },
+        "state": "in_use",
+        "limitsRev": 4
+      },
+      "previous": {
+        "number": 6,
+        "origin": "code",
+        "sha256": "sha-6",
+        "format": 3,
+        "content": { "prompt": "Write two short sentences.", "strength": 0.5 },
+        "state": "kept",
+        "limitsRev": 4
+      },
+      "trial": {
+        "id": "trial-1",
+        "testId": "test-1",
+        "stage": 1,
+        "candidate": {
+          "number": 8,
+          "origin": "improver",
+          "sha256": "sha-8",
+          "format": 3,
+          "content": { "prompt": "Write the main point and the next step.", "strength": 0.5 },
+          "state": "trial",
+          "limitsRev": 4
+        },
+        "against": {
+          "number": 7,
+          "origin": "improver",
+          "sha256": "sha-7",
+          "format": 3,
+          "content": { "prompt": "Write the main point first.", "strength": 0.5 },
+          "state": "in_use",
+          "limitsRev": 4
+        },
+        "watchedUntil": "2026-12-20T10:10:00.000Z",
+        "full": false,
+        "place": 4,
+        "tenants": 134
+      },
+      "freeze": false,
+      "base": false,
+      "returnedBases": [],
+      "now": "2026-12-20T10:00:00.000Z"
+    },
+    "tenants4": {
+      "inUse": {
+        "number": 8,
+        "origin": "improver",
+        "sha256": "sha-8",
+        "format": 3,
+        "content": { "prompt": "Write the main point and the next step.", "strength": 0.5 },
+        "state": "in_use",
+        "limitsRev": 4
+      },
+      "previous": {
+        "number": 7,
+        "origin": "improver",
+        "sha256": "sha-7",
+        "format": 3,
+        "content": { "prompt": "Write the main point first.", "strength": 0.5 },
+        "state": "kept",
+        "limitsRev": 4
+      },
+      "trial": {
+        "id": "trial-1",
+        "testId": "test-1",
+        "stage": 4,
+        "candidate": {
+          "number": 8,
+          "origin": "improver",
+          "sha256": "sha-8",
+          "format": 3,
+          "content": { "prompt": "Write the main point and the next step.", "strength": 0.5 },
+          "state": "in_use",
+          "limitsRev": 4
+        },
+        "against": {
+          "number": 7,
+          "origin": "improver",
+          "sha256": "sha-7",
+          "format": 3,
+          "content": { "prompt": "Write the main point first.", "strength": 0.5 },
+          "state": "kept",
+          "limitsRev": 4
+        },
+        "watchedUntil": "2026-12-20T10:10:00.000Z",
+        "full": false,
+        "place": 113,
+        "tenants": 134
+      },
+      "freeze": false,
+      "base": false,
+      "returnedBases": [],
+      "now": "2026-12-20T10:00:00.000Z"
+    }
+  },
+  "returnFacts": {
+    "stage1": {
+      "stage": 1,
+      "now": "2026-12-20T12:00:00.000Z",
+      "isBase": false,
+      "touches": null,
+      "share": 0.05,
+      "failures": { "new": 0, "old": 0 },
+      "most": { "new": 0, "old": 0 },
+      "quietEnds": [
+        { "code": "stop", "new": 0, "old": 0 },
+        { "code": "taken_over", "new": 0, "old": 0 }
+      ],
+      "figures": [
+        {
+          "key": "grade",
+          "type": "grade",
+          "better": "more",
+          "after": 48,
+          "early": true,
+          "mean": 4,
+          "stages": [
+            {
+              "stage": 1,
+              "share": 0.5,
+              "new": { "n": 100, "sum": 400, "squares": 1700 },
+              "old": { "n": 100, "sum": 400, "squares": 1700 }
+            }
+          ]
+        },
+        {
+          "key": "booked",
+          "type": "share",
+          "better": "more",
+          "after": 240,
+          "names": "winner",
+          "mean": 0.2,
+          "stages": [
+            {
+              "stage": 1,
+              "share": 0.05,
+              "new": { "n": 200, "sum": 40, "squares": 40 },
+              "old": { "n": 200, "sum": 40, "squares": 40 }
+            }
+          ]
+        }
+      ],
+      "tenantFigures": [],
+      "burst": null,
+      "burstPutInUse": null,
+      "switched": null
+    },
+    "stage2": {
+      "stage": 2,
+      "now": "2026-12-20T12:00:00.000Z",
+      "isBase": false,
+      "touches": null,
+      "share": 0.15,
+      "failures": { "new": 0, "old": 0 },
+      "most": { "new": 0, "old": 0 },
+      "quietEnds": [
+        { "code": "stop", "new": 0, "old": 0 },
+        { "code": "taken_over", "new": 0, "old": 0 }
+      ],
+      "figures": [
+        {
+          "key": "grade",
+          "type": "grade",
+          "better": "more",
+          "after": 48,
+          "early": true,
+          "mean": 4,
+          "stages": [
+            {
+              "stage": 2,
+              "share": 0.5,
+              "new": { "n": 100, "sum": 400, "squares": 1700 },
+              "old": { "n": 100, "sum": 400, "squares": 1700 }
+            }
+          ]
+        },
+        {
+          "key": "booked",
+          "type": "share",
+          "better": "more",
+          "after": 240,
+          "names": "winner",
+          "mean": 0.2,
+          "stages": [
+            {
+              "stage": 2,
+              "share": 0.15,
+              "new": { "n": 200, "sum": 40, "squares": 40 },
+              "old": { "n": 200, "sum": 40, "squares": 40 }
+            }
+          ]
+        }
+      ],
+      "tenantFigures": [],
+      "burst": null,
+      "burstPutInUse": null,
+      "switched": null
+    },
+    "stage3": {
+      "stage": 3,
+      "now": "2026-12-20T12:00:00.000Z",
+      "isBase": false,
+      "touches": null,
+      "share": 0.5,
+      "failures": { "new": 0, "old": 0 },
+      "most": { "new": 0, "old": 0 },
+      "quietEnds": [
+        { "code": "stop", "new": 0, "old": 0 },
+        { "code": "taken_over", "new": 0, "old": 0 }
+      ],
+      "figures": [
+        {
+          "key": "grade",
+          "type": "grade",
+          "better": "more",
+          "after": 48,
+          "early": true,
+          "mean": 4,
+          "stages": [
+            {
+              "stage": 3,
+              "share": 0.5,
+              "new": { "n": 100, "sum": 400, "squares": 1700 },
+              "old": { "n": 100, "sum": 400, "squares": 1700 }
+            }
+          ]
+        },
+        {
+          "key": "booked",
+          "type": "share",
+          "better": "more",
+          "after": 240,
+          "names": "winner",
+          "mean": 0.2,
+          "stages": [
+            {
+              "stage": 3,
+              "share": 0.5,
+              "new": { "n": 200, "sum": 40, "squares": 40 },
+              "old": { "n": 200, "sum": 40, "squares": 40 }
+            }
+          ]
+        }
+      ],
+      "tenantFigures": [],
+      "burst": null,
+      "burstPutInUse": null,
+      "switched": null
+    },
+    "stage4": {
+      "stage": 4,
+      "now": "2026-12-20T12:00:00.000Z",
+      "isBase": false,
+      "touches": null,
+      "share": 0.9,
+      "failures": { "new": 0, "old": 0 },
+      "most": { "new": 0, "old": 0 },
+      "quietEnds": [
+        { "code": "stop", "new": 0, "old": 0 },
+        { "code": "taken_over", "new": 0, "old": 0 }
+      ],
+      "figures": [
+        {
+          "key": "grade",
+          "type": "grade",
+          "better": "more",
+          "after": 48,
+          "early": true,
+          "mean": 4,
+          "stages": [
+            {
+              "stage": 4,
+              "share": 0.5,
+              "new": { "n": 100, "sum": 400, "squares": 1700 },
+              "old": { "n": 100, "sum": 400, "squares": 1700 }
+            }
+          ]
+        },
+        {
+          "key": "booked",
+          "type": "share",
+          "better": "more",
+          "after": 240,
+          "names": "winner",
+          "mean": 0.2,
+          "stages": [
+            {
+              "stage": 4,
+              "share": 0.9,
+              "new": { "n": 200, "sum": 40, "squares": 40 },
+              "old": { "n": 200, "sum": 40, "squares": 40 }
+            }
+          ]
+        }
+      ],
+      "tenantFigures": [],
+      "burst": { "units": 0, "least": 12 },
+      "burstPutInUse": null,
+      "switched": { "tenants": 0, "active": 40 }
+    },
+    "later": {
+      "stage": null,
+      "now": "2026-12-20T12:00:00.000Z",
+      "isBase": false,
+      "touches": null,
+      "share": null,
+      "failures": { "new": 0, "old": 0 },
+      "most": { "new": 0, "old": 0 },
+      "quietEnds": [
+        { "code": "stop", "new": 0, "old": 0 },
+        { "code": "taken_over", "new": 0, "old": 0 }
+      ],
+      "figures": [],
+      "tenantFigures": [],
+      "burst": { "units": 0, "least": 12 },
+      "burstPutInUse": null,
+      "switched": { "tenants": 0, "active": 40 }
+    },
+    "tenants2": {
+      "stage": 2,
+      "now": "2026-12-20T12:00:00.000Z",
+      "isBase": false,
+      "touches": null,
+      "share": 0.15,
+      "failures": { "new": 0, "old": 0 },
+      "most": { "new": 0, "old": 0 },
+      "quietEnds": [
+        { "code": "stop", "new": 0, "old": 0 },
+        { "code": "taken_over", "new": 0, "old": 0 }
+      ],
+      "figures": [],
+      "tenantFigures": [
+        {
+          "key": "lead_cost",
+          "type": "ratio",
+          "better": "less",
+          "after": 720,
+          "early": true,
+          "new": [0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.2, 0.2, 0.2],
+          "old": [0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.2, 0.2, 0.2]
+        },
+        {
+          "key": "leads",
+          "type": "ratio",
+          "better": "more",
+          "after": 1440,
+          "names": "winner",
+          "new": [0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.2, 0.2, 0.2],
+          "old": [0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.2, 0.2, 0.2]
+        }
+      ],
+      "burst": null,
+      "burstPutInUse": null,
+      "switched": null
+    }
+  },
+  "stageFacts": {
+    "cases1": {
+      "unit": "case",
+      "stage": 1,
+      "now": "2026-12-20T12:00:00.000Z",
+      "trialSince": "2026-12-18T12:00:00.000Z",
+      "stageSince": "2026-12-18T12:00:00.000Z",
+      "readAt": "2026-12-20T11:59:00.000Z",
+      "frozen": false,
+      "full": false,
+      "unitsOpen": 3,
+      "gradesWaiting": 2,
+      "paidOut": false,
+      "limitsComplete": true,
+      "compares": true,
+      "mode": "apply",
+      "verdict": null,
+      "figures": [
+        {
+          "key": "grade",
+          "type": "grade",
+          "better": "more",
+          "after": 48,
+          "early": true,
+          "mean": 4,
+          "stages": [
+            {
+              "stage": 1,
+              "share": 0.5,
+              "new": { "n": 60, "sum": 240, "squares": 1020 },
+              "old": { "n": 60, "sum": 240, "squares": 1020 }
+            }
+          ]
+        },
+        {
+          "key": "booked",
+          "type": "share",
+          "better": "more",
+          "after": 240,
+          "names": "winner",
+          "mean": 0.2,
+          "stages": []
+        }
+      ],
+      "tenantFigures": []
+    },
+    "cases2": {
+      "unit": "case",
+      "stage": 2,
+      "now": "2026-12-20T12:00:00.000Z",
+      "trialSince": "2026-12-15T12:00:00.000Z",
+      "stageSince": "2026-12-17T12:00:00.000Z",
+      "readAt": "2026-12-20T11:59:00.000Z",
+      "frozen": false,
+      "full": false,
+      "unitsOpen": 3,
+      "gradesWaiting": 2,
+      "paidOut": false,
+      "limitsComplete": true,
+      "compares": true,
+      "mode": "apply",
+      "verdict": null,
+      "figures": [
+        {
+          "key": "grade",
+          "type": "grade",
+          "better": "more",
+          "after": 48,
+          "early": true,
+          "mean": 4,
+          "stages": [
+            {
+              "stage": 1,
+              "share": 0.5,
+              "new": { "n": 60, "sum": 240, "squares": 1020 },
+              "old": { "n": 60, "sum": 240, "squares": 1020 }
+            },
+            {
+              "stage": 2,
+              "share": 0.5,
+              "new": { "n": 60, "sum": 240, "squares": 1020 },
+              "old": { "n": 60, "sum": 240, "squares": 1020 }
+            }
+          ]
+        },
+        {
+          "key": "booked",
+          "type": "share",
+          "better": "more",
+          "after": 240,
+          "names": "winner",
+          "mean": 0.2,
+          "stages": []
+        }
+      ],
+      "tenantFigures": []
+    },
+    "cases3": {
+      "unit": "case",
+      "stage": 3,
+      "now": "2026-12-20T12:00:00.000Z",
+      "trialSince": "2026-12-05T12:00:00.000Z",
+      "stageSince": "2026-12-10T12:00:00.000Z",
+      "readAt": "2026-12-20T11:59:00.000Z",
+      "frozen": false,
+      "full": false,
+      "unitsOpen": 3,
+      "gradesWaiting": 2,
+      "paidOut": false,
+      "limitsComplete": true,
+      "compares": true,
+      "mode": "apply",
+      "verdict": "new",
+      "figures": [
+        {
+          "key": "grade",
+          "type": "grade",
+          "better": "more",
+          "after": 48,
+          "early": true,
+          "mean": 4,
+          "stages": [
+            {
+              "stage": 1,
+              "share": 0.5,
+              "new": { "n": 60, "sum": 240, "squares": 1020 },
+              "old": { "n": 60, "sum": 240, "squares": 1020 }
+            },
+            {
+              "stage": 2,
+              "share": 0.5,
+              "new": { "n": 60, "sum": 240, "squares": 1020 },
+              "old": { "n": 60, "sum": 240, "squares": 1020 }
+            },
+            {
+              "stage": 3,
+              "share": 0.5,
+              "new": { "n": 60, "sum": 240, "squares": 1020 },
+              "old": { "n": 60, "sum": 240, "squares": 1020 }
+            }
+          ]
+        },
+        {
+          "key": "booked",
+          "type": "share",
+          "better": "more",
+          "after": 240,
+          "names": "winner",
+          "mean": 0.2,
+          "stages": [
+            {
+              "stage": 3,
+              "share": 0.5,
+              "new": { "n": 400, "sum": 100, "squares": 100 },
+              "old": { "n": 400, "sum": 80, "squares": 80 }
+            }
+          ]
+        }
+      ],
+      "tenantFigures": []
+    },
+    "cases4": {
+      "unit": "case",
+      "stage": 4,
+      "now": "2026-12-20T12:00:00.000Z",
+      "trialSince": "2026-11-21T12:00:00.000Z",
+      "stageSince": "2026-12-06T12:00:00.000Z",
+      "readAt": "2026-12-20T11:59:00.000Z",
+      "frozen": false,
+      "full": false,
+      "unitsOpen": 3,
+      "gradesWaiting": 2,
+      "paidOut": false,
+      "limitsComplete": true,
+      "compares": true,
+      "mode": "apply",
+      "verdict": null,
+      "figures": [
+        {
+          "key": "grade",
+          "type": "grade",
+          "better": "more",
+          "after": 48,
+          "early": true,
+          "mean": 4,
+          "stages": [
+            {
+              "stage": 1,
+              "share": 0.5,
+              "new": { "n": 60, "sum": 240, "squares": 1020 },
+              "old": { "n": 60, "sum": 240, "squares": 1020 }
+            },
+            {
+              "stage": 2,
+              "share": 0.5,
+              "new": { "n": 60, "sum": 240, "squares": 1020 },
+              "old": { "n": 60, "sum": 240, "squares": 1020 }
+            },
+            {
+              "stage": 3,
+              "share": 0.5,
+              "new": { "n": 60, "sum": 240, "squares": 1020 },
+              "old": { "n": 60, "sum": 240, "squares": 1020 }
+            },
+            {
+              "stage": 4,
+              "share": 0.5,
+              "new": { "n": 60, "sum": 240, "squares": 1020 },
+              "old": { "n": 60, "sum": 240, "squares": 1020 }
+            }
+          ]
+        },
+        {
+          "key": "booked",
+          "type": "share",
+          "better": "more",
+          "after": 240,
+          "names": "winner",
+          "mean": 0.2,
+          "stages": [
+            {
+              "stage": 3,
+              "share": 0.5,
+              "new": { "n": 400, "sum": 100, "squares": 100 },
+              "old": { "n": 400, "sum": 80, "squares": 80 }
+            }
+          ]
+        }
+      ],
+      "tenantFigures": []
+    },
+    "tenants1": {
+      "unit": "tenant",
+      "stage": 1,
+      "now": "2026-12-20T12:00:00.000Z",
+      "trialSince": "2026-12-13T12:00:00.000Z",
+      "stageSince": "2026-12-13T12:00:00.000Z",
+      "readAt": "2026-12-20T11:59:00.000Z",
+      "frozen": false,
+      "full": false,
+      "unitsOpen": 3,
+      "gradesWaiting": 2,
+      "paidOut": false,
+      "limitsComplete": true,
+      "compares": true,
+      "mode": "apply",
+      "verdict": null,
+      "figures": [],
+      "tenantFigures": [
+        {
+          "key": "lead_cost",
+          "type": "ratio",
+          "better": "less",
+          "after": 720,
+          "early": true,
+          "new": [],
+          "old": []
+        },
+        {
+          "key": "leads",
+          "type": "ratio",
+          "better": "more",
+          "after": 1440,
+          "names": "winner",
+          "new": [],
+          "old": []
+        }
+      ]
+    },
+    "tenants2": {
+      "unit": "tenant",
+      "stage": 2,
+      "now": "2026-12-20T12:00:00.000Z",
+      "trialSince": "2026-11-13T12:00:00.000Z",
+      "stageSince": "2026-11-20T12:00:00.000Z",
+      "readAt": "2026-12-20T11:59:00.000Z",
+      "frozen": false,
+      "full": false,
+      "unitsOpen": 3,
+      "gradesWaiting": 2,
+      "paidOut": false,
+      "limitsComplete": true,
+      "compares": true,
+      "mode": "apply",
+      "verdict": null,
+      "figures": [],
+      "tenantFigures": [
+        {
+          "key": "lead_cost",
+          "type": "ratio",
+          "better": "less",
+          "after": 720,
+          "early": true,
+          "new": [0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.2, 0.2, 0.2],
+          "old": [0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.2, 0.2, 0.2]
+        },
+        {
+          "key": "leads",
+          "type": "ratio",
+          "better": "more",
+          "after": 1440,
+          "names": "winner",
+          "new": [],
+          "old": []
+        }
+      ]
+    },
+    "tenants3": {
+      "unit": "tenant",
+      "stage": 3,
+      "now": "2026-12-20T12:00:00.000Z",
+      "trialSince": "2026-09-14T12:00:00.000Z",
+      "stageSince": "2026-10-21T12:00:00.000Z",
+      "readAt": "2026-12-20T11:59:00.000Z",
+      "frozen": false,
+      "full": false,
+      "unitsOpen": 3,
+      "gradesWaiting": 2,
+      "paidOut": false,
+      "limitsComplete": true,
+      "compares": true,
+      "mode": "apply",
+      "verdict": "new",
+      "figures": [],
+      "tenantFigures": [
+        {
+          "key": "lead_cost",
+          "type": "ratio",
+          "better": "less",
+          "after": 720,
+          "early": true,
+          "new": [0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.2, 0.2, 0.2],
+          "old": [0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.2, 0.2, 0.2]
+        },
+        {
+          "key": "leads",
+          "type": "ratio",
+          "better": "more",
+          "after": 1440,
+          "names": "winner",
+          "new": [0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.2, 0.2, 0.2],
+          "old": [0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.2, 0.2, 0.2]
+        }
+      ]
+    },
+    "tenants4": {
+      "unit": "tenant",
+      "stage": 4,
+      "now": "2026-12-20T12:00:00.000Z",
+      "trialSince": "2026-08-15T12:00:00.000Z",
+      "stageSince": "2026-11-20T12:00:00.000Z",
+      "readAt": "2026-12-20T11:59:00.000Z",
+      "frozen": false,
+      "full": false,
+      "unitsOpen": 3,
+      "gradesWaiting": 2,
+      "paidOut": false,
+      "limitsComplete": true,
+      "compares": true,
+      "mode": "apply",
+      "verdict": null,
+      "figures": [],
+      "tenantFigures": [
+        {
+          "key": "lead_cost",
+          "type": "ratio",
+          "better": "less",
+          "after": 720,
+          "early": true,
+          "new": [0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.2, 0.2, 0.2],
+          "old": [0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.2, 0.2, 0.2]
+        },
+        {
+          "key": "leads",
+          "type": "ratio",
+          "better": "more",
+          "after": 1440,
+          "names": "winner",
+          "new": [0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.2, 0.2, 0.2],
+          "old": [0, 0, 0, 0, 0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.2, 0.2, 0.2, 0.2, 0.2]
+        }
+      ]
+    }
+  }
+}

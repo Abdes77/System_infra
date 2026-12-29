@@ -299,6 +299,8 @@ describe('the start', () => {
       () => Object.assign(new Error('unavailable'), { code: 'SERVICE_UNAVAILABLE', status: 503 }),
     ],
     ['TENANT_LOCKED', () => new FakeApiError('TENANT_LOCKED')],
+    // By the code alone: the workspace is being moved or restored, and comes back.
+    ['TENANT_MOVING', () => new FakeApiError('TENANT_MOVING', { retryAfterSeconds: 30 })],
   ];
   it.each(keep)('gives null and keeps the profile on %s', async (_name, error) => {
     await seed(simple());
@@ -317,6 +319,7 @@ describe('the start', () => {
     ['NOT_FOUND', () => new FakeApiError('NOT_FOUND')],
     ['VALIDATION', () => new FakeApiError('VALIDATION', { issues: [{ code: 'index_too_large' }] })],
     ['UNAUTHENTICATED', () => new FakeApiError('UNAUTHENTICATED')],
+    ['NETWORK_NOT_ALLOWED', () => new FakeApiError('NETWORK_NOT_ALLOWED')],
   ];
   it.each(wipe)('wipes the entries and gives null on %s', async (_name, error) => {
     await seed(simple());

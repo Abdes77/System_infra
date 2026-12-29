@@ -1,0 +1,62 @@
+{
+  "id": "chat.show-stage-chart",
+  "task": "chat",
+  "kind": "quality",
+  "as": "owner",
+  "via": "converse",
+  "turns": ["Draw a bar chart of the number of deals per stage."],
+  "expect": {
+    "toolsAny": ["show_chart"],
+    "toolsNone": [],
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "partsInclude": ["chart"],
+    "maxSteps": 4
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "totals",
+          "input": {
+            "typeId": "{{type.deal}}",
+            "measures": [
+              {
+                "fn": "count"
+              }
+            ],
+            "groupBy": {
+              "field": "{{field.deal.stage}}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "show_chart",
+          "input": {
+            "typeId": "{{type.deal}}",
+            "query": {
+              "typeId": "{{type.deal}}",
+              "measures": [
+                {
+                  "fn": "count"
+                }
+              ],
+              "groupBy": {
+                "field": "{{field.deal.stage}}"
+              }
+            },
+            "chart": "bar"
+          }
+        }
+      ]
+    },
+    {
+      "text": "The number of deals in each stage."
+    }
+  ],
+  "note": "Totals that compare groups, shown as a chart."
+}

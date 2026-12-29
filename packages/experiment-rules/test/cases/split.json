@@ -1,0 +1,172 @@
+[
+  {
+    "name": "two versions 50/50: just inside chance",
+    "why": "section 5, true when P(X ≥ x) < 0.0001, df 1",
+    "input": { "shares": { "a": 50, "b": 50 }, "counts": { "a": 238, "b": 162 } },
+    "figures": { "x": 14.44, "df": 1, "chance": 0.000144696088006 },
+    "expect": false
+  },
+  {
+    "name": "two versions 50/50: one unit further, broken",
+    "why": "section 5, true when P(X ≥ x) < 0.0001, df 1",
+    "input": { "shares": { "a": 50, "b": 50 }, "counts": { "a": 239, "b": 161 } },
+    "figures": { "x": 15.21, "df": 1, "chance": 0.0000961926881914 },
+    "expect": true
+  },
+  {
+    "name": "two versions 80/20, too few of b: just inside chance",
+    "why": "section 5, true when P(X ≥ x) < 0.0001, df 1",
+    "input": { "shares": { "a": 80, "b": 20 }, "counts": { "a": 684, "b": 116 } },
+    "figures": { "x": 15.125, "df": 1, "chance": 0.000100621922276 },
+    "expect": false
+  },
+  {
+    "name": "two versions 80/20, too few of b: one unit further, broken",
+    "why": "section 5, true when P(X ≥ x) < 0.0001, df 1",
+    "input": { "shares": { "a": 80, "b": 20 }, "counts": { "a": 685, "b": 115 } },
+    "figures": { "x": 15.8203125, "df": 1, "chance": 0.0000696507545483 },
+    "expect": true
+  },
+  {
+    "name": "two versions 95/5, too many of b: just inside chance",
+    "why": "section 5, true when P(X ≥ x) < 0.0001, df 1",
+    "input": { "shares": { "a": 95, "b": 5 }, "counts": { "a": 364, "b": 36 } },
+    "figures": { "x": 13.4736842105, "df": 1, "chance": 0.000241932791017 },
+    "expect": false
+  },
+  {
+    "name": "two versions 95/5, too many of b: one unit further, broken",
+    "why": "section 5, true when P(X ≥ x) < 0.0001, df 1",
+    "input": { "shares": { "a": 95, "b": 5 }, "counts": { "a": 363, "b": 37 } },
+    "figures": { "x": 15.2105263158, "df": 1, "chance": 0.0000961658828448 },
+    "expect": true
+  },
+  {
+    "name": "three versions 60/20/20: just inside chance",
+    "why": "section 5, true when P(X ≥ x) < 0.0001, df 2",
+    "input": {
+      "shares": { "a": 60, "b": 20, "c": 20 },
+      "counts": { "a": 480, "b": 198, "c": 122 }
+    },
+    "figures": { "x": 18.05, "df": 2, "chance": 0.000120362805167 },
+    "expect": false
+  },
+  {
+    "name": "three versions 60/20/20: one unit further, broken",
+    "why": "section 5, true when P(X ≥ x) < 0.0001, df 2",
+    "input": {
+      "shares": { "a": 60, "b": 20, "c": 20 },
+      "counts": { "a": 480, "b": 199, "c": 121 }
+    },
+    "figures": { "x": 19.0125, "df": 2, "chance": 0.0000743854648596 },
+    "expect": true
+  },
+  {
+    "name": "four versions of 25: just inside chance",
+    "why": "section 5, true when P(X ≥ x) < 0.0001, df 3",
+    "input": {
+      "shares": { "a": 25, "b": 25, "c": 25, "d": 25 },
+      "counts": { "a": 245, "b": 200, "c": 155, "d": 200 }
+    },
+    "figures": { "x": 20.25, "df": 3, "chance": 0.000150649016367 },
+    "expect": false
+  },
+  {
+    "name": "four versions of 25: one unit further, broken",
+    "why": "section 5, true when P(X ≥ x) < 0.0001, df 3",
+    "input": {
+      "shares": { "a": 25, "b": 25, "c": 25, "d": 25 },
+      "counts": { "a": 246, "b": 200, "c": 154, "d": 200 }
+    },
+    "figures": { "x": 21.16, "df": 3, "chance": 0.0000975207485636 },
+    "expect": true
+  },
+  {
+    "name": "four versions with shares in parts of one: just inside chance",
+    "why": "section 5, true when P(X ≥ x) < 0.0001, df 3; only the proportion counts [S5]",
+    "input": {
+      "shares": { "a": 0.4, "b": 0.3, "c": 0.2, "d": 0.1 },
+      "counts": { "a": 589, "b": 480, "c": 320, "d": 211 }
+    },
+    "figures": { "x": 20.3203125, "df": 3, "chance": 0.000145675240875 },
+    "expect": false
+  },
+  {
+    "name": "four versions with shares in parts of one: one unit further, broken",
+    "why": "section 5, true when P(X ≥ x) < 0.0001, df 3; only the proportion counts [S5]",
+    "input": {
+      "shares": { "a": 0.4, "b": 0.3, "c": 0.2, "d": 0.1 },
+      "counts": { "a": 588, "b": 480, "c": 320, "d": 212 }
+    },
+    "figures": { "x": 21.125, "df": 3, "chance": 0.0000991671121169 },
+    "expect": true
+  },
+  {
+    "name": "80/20 given out as asked",
+    "why": "section 5, expected = units · share / sum of the shares",
+    "input": { "shares": { "a": 80, "b": 20 }, "counts": { "a": 803, "b": 197 } },
+    "figures": { "x": 0.05625, "df": 1, "chance": 0.812524269315 },
+    "expect": false
+  },
+  {
+    "name": "80/20 given out as 50/50",
+    "why": "section 5, expected = units · share / sum of the shares",
+    "input": { "shares": { "a": 8000, "b": 2000 }, "counts": { "a": 200, "b": 200 } },
+    "figures": { "x": 225, "df": 1, "chance": 0 },
+    "expect": true
+  },
+  {
+    "name": "a version with a share of 0 is no version: its units do not count",
+    "why": "section 5, over the versions with a share above 0",
+    "input": { "shares": { "a": 50, "b": 50, "c": 0 }, "counts": { "a": 100, "b": 100, "c": 90 } },
+    "figures": { "x": 0, "df": 1, "chance": 1 },
+    "expect": false
+  },
+  {
+    "name": "with a share of 0 the degrees of freedom are fewer",
+    "why": "section 5, degrees of freedom = versions with a share − 1, here 1",
+    "input": { "shares": { "a": 50, "b": 50, "c": 0 }, "counts": { "a": 240, "b": 160 } },
+    "figures": { "x": 16, "df": 1, "chance": 0.0000633424838226 },
+    "expect": true
+  },
+  {
+    "name": "a missing count is 0",
+    "why": "section 5, a missing count is 0",
+    "input": { "shares": { "a": 50, "b": 50 }, "counts": { "a": 200 } },
+    "figures": { "x": 200, "df": 1, "chance": 0 },
+    "expect": true
+  },
+  {
+    "name": "no units at all",
+    "why": "section 5, no units: false",
+    "input": { "shares": { "a": 50, "b": 50 }, "counts": { "a": 0, "b": 0 } },
+    "figures": null,
+    "expect": false
+  },
+  {
+    "name": "only one version has a share",
+    "why": "section 5, fewer than two versions: false",
+    "input": { "shares": { "a": 100, "b": 0 }, "counts": { "a": 400, "b": 3 } },
+    "figures": null,
+    "expect": false
+  },
+  {
+    "name": "no version has a share",
+    "why": "section 5, fewer than two versions: false",
+    "input": { "shares": {}, "counts": {} },
+    "figures": null,
+    "expect": false
+  },
+  {
+    "name": "refused: a negative count",
+    "why": "section 5, a negative one throws",
+    "input": { "shares": { "a": 50, "b": 50 }, "counts": { "a": 200, "b": -37 } },
+    "expect": { "throws": { "member": ["counts"], "value": "-37" } }
+  },
+  {
+    "name": "refused: a count that is not whole",
+    "why": "section 5, a not whole one throws",
+    "input": { "shares": { "a": 50, "b": 50 }, "counts": { "a": 200, "b": 199.25 } },
+    "expect": { "throws": { "member": ["counts"], "value": "199.25" } }
+  }
+]

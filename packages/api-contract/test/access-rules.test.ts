@@ -26,13 +26,14 @@ const roleBody = (read: unknown) => ({
 });
 
 describe('a role rule through the API schemas', () => {
-  it('names the five role variables of @erp/permissions', () => {
+  it('names the six role variables of @erp/permissions', () => {
     expect(ROLE_VARIABLES.map((v) => v.name)).toEqual([
       'user.orgUnits',
       'user.orgUnitsBelow',
       'user.groups',
       'user.colleagues',
       'user.primaryOrgUnit',
+      'user.portalRecord',
     ]);
   });
 
@@ -82,6 +83,44 @@ describe('a role rule through the API schemas', () => {
   });
 });
 
+describe('what a link rule asks of the linked record (chain F repair F3)', () => {
+  it('a role rule keeps `action` on an entry, and an entry without one stays without', () => {
+    for (const via of [
+      [{ field: LINK, action: 'update' }],
+      [{ field: LINK, action: 'read' }, { field: FIELD }],
+    ]) {
+      const body = roleBody({ allow: true, via });
+      expect(schemas.roleBodySchema.parse(body)).toEqual(body);
+      expect(schemas.objectBodySchema.parse(body)).toEqual(body);
+    }
+  });
+
+  it('an action nobody knows is refused whole, never dropped', () => {
+    const ok = (via: unknown): boolean =>
+      schemas.roleBodySchema.safeParse(roleBody({ allow: true, via })).success;
+    for (const action of ['delete', 'create', 'export', 'Update', '', null, 1]) {
+      expect(ok([{ field: LINK, action }]), String(action)).toBe(false);
+    }
+    expect(ok([{ field: LINK, action: 'update', extra: 1 }])).toBe(false);
+    expect(ok([{ action: 'update' }])).toBe(false);
+  });
+
+  it('a policy rule keeps what its branches ask', () => {
+    const rule = {
+      allow: true,
+      when: expr({ op: 'or', args: [] }),
+      via: [
+        { field: LINK, action: 'update' },
+        { field: FIELD, when: expr({ op: 'empty', arg: { field: FIELD } }), action: 'read' },
+        { field: LINK },
+      ],
+    };
+    expect(schemas.accessRuleSchema.parse(rule)).toEqual(rule);
+    const bad = { ...rule, via: [{ field: LINK, action: 'delete' }] };
+    expect(schemas.accessRuleSchema.safeParse(bad).success).toBe(false);
+  });
+});
+
 describe('role variables are for role rules only', () => {
   it.each(ROLE_VARIABLES)('a filter and a display condition refuse $name', (v) => {
     const when = conditionWith(v);
@@ -127,5 +166,13 @@ describe('the rule of a policy and the field body', () => {
     expect(schemas.resolvedFieldSchema.parse(resolved)).toEqual(resolved);
     const other = { ...body, orgUnitDefault: 'owner' };
     expect(schemas.fieldBodySchema.safeParse(other).success).toBe(false);
+  });
+
+  it('a field body of type legalEntity passes the API schemas as it is (T14FS01)', () => {
+    const body = { typeId: TYPE, type: 'legalEntity', name: { en: 'Company' }, order: 1 };
+    expect(schemas.fieldBodySchema.parse(body)).toEqual(body);
+    expect(schemas.objectBodySchema.parse(body)).toEqual(body);
+    const resolved = { ...body, id: FIELD, key: 'x_company', readonly: false };
+    expect(schemas.resolvedFieldSchema.parse(resolved)).toEqual(resolved);
   });
 });

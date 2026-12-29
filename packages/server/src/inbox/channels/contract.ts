@@ -40,12 +40,12 @@ export const AttachmentSource = z.discriminatedUnion('type', [
   z.object({ type: z.literal('provider_media'), mediaId: z.string().min(1) }),
   /** Short-lived provider URL (Messenger, Instagram). Fetch through the SSRF-safe fetcher. */
   z.object({ type: z.literal('url'), url: z.url() }),
-  /** Already in our private storage (widget uploads, IMAP attachments saved at ingest). */
-  z.object({
-    type: z.literal('storage'),
-    bucket: z.string().min(1),
-    path: z.string().min(1),
-  }),
+  /**
+   * Already in our private storage (widget uploads, email attachments saved at ingest): the
+   * `tenant.file_objects` row the system-file writer made. The object store keys bytes by tenant
+   * and file id, so no bucket or path is ever named.
+   */
+  z.object({ type: z.literal('storage'), fileId: Uuid }),
 ]);
 export type AttachmentSource = z.infer<typeof AttachmentSource>;
 
@@ -577,6 +577,14 @@ export interface ChannelAdapter {
 
   /** Marks a customer message as read, where the channel has read receipts. */
   markRead?(channel: ChannelContext, parts: SendParts, externalMessageId: string): Promise<void>;
+
+  /**
+   * The person's name at the provider, for a new identity whose messages carry none (Messenger
+   * and Instagram send only an id). Null when the provider gives none or refuses. The ingest
+   * calls it at most once per new identity of a channel with a connection, with no transaction
+   * open; a failure leaves the name empty and never stops the ingest (TINB2S05).
+   */
+  profileName?(channel: ChannelContext, identityExternalId: string): Promise<string | null>;
 
   /** Downloads an inbound attachment that is not yet in our storage. */
   fetchAttachment?(

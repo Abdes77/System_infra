@@ -1,6 +1,7 @@
 // The roles editor's decisions, apart from the screen.
-import { applyOps, type ConfigDoc } from '@erp/config';
+import { applyOps, type ConfigDoc, type LiveObject, type RoleBody } from '@erp/config';
 import { describe, expect, it } from 'vitest';
+import { copyRoleOps } from '../../src/roles-editor/copy.ts';
 import {
   actionMode,
   addRoleOps,
@@ -11,6 +12,7 @@ import {
   setActionWhen,
   setFieldAccess,
   setGrant,
+  withHomePage,
 } from '../../src/roles-editor/model.ts';
 
 const TYPE = '0190f300-0000-7000-8000-00000000000a';
@@ -141,5 +143,84 @@ describe('new roles', () => {
       key: 'x_auditor',
       body: { name: { en: 'Auditor' }, grants: {}, rules: {} },
     });
+  });
+});
+
+// T12DS02a (design part 12, 2.12): the editor has no control for tag rules, and keeps them as they
+// are when it saves or copies a role; dropping one would widen the role.
+describe('tag rules', () => {
+  const tags = { financial: 'hidden' as const, personal: 'readonly' as const };
+  const tagged: RoleRules = { [TYPE]: { read: { allow: true }, tags } };
+
+  it("keeps a type rule's tags through every edit of its actions and fields", () => {
+    expect(setActionMode(tagged, TYPE, 'create', 'all')[TYPE]?.tags).toEqual(tags);
+    expect(setActionMode(tagged, TYPE, 'read', 'own')[TYPE]?.tags).toEqual(tags);
+    expect(setActionWhen(tagged, TYPE, 'read', OWN_RECORDS)[TYPE]?.tags).toEqual(tags);
+    const hidden = setFieldAccess(tagged, TYPE, FIELD, 'hidden');
+    expect(hidden[TYPE]).toEqual({ read: { allow: true }, fields: { [FIELD]: 'hidden' }, tags });
+    expect(setFieldAccess(hidden, TYPE, FIELD, 'visible')[TYPE]).toEqual(tagged[TYPE]);
+    // A rule that allows nothing but still carries tags stays: the tags are part of the role.
+    expect(setActionMode(tagged, TYPE, 'read', 'none')).toEqual({ [TYPE]: { tags } });
+  });
+
+  it("keeps the role's tagRules when a grant or the home page changes", () => {
+    const body: RoleBody = { name: { en: 'R' }, grants: {}, rules: tagged, tagRules: tags };
+    expect(setGrant(body, 'customize', true).tagRules).toEqual(tags);
+    expect(withHomePage(body, ID).tagRules).toEqual(tags);
+  });
+
+  it('copies the tagRules and the tags of type rules to the new role', () => {
+    const source: LiveObject = {
+      id: ID,
+      kind: 'role',
+      key: 'clerk',
+      rev: 1,
+      body: { name: { en: 'Clerk' }, grants: {}, rules: tagged, tagRules: { secret: 'hidden' } },
+    };
+    const newId = '0190f300-0000-7000-8000-0000000000c2';
+    const [first] = copyRoleOps([source], ID, { id: newId, name: { en: 'Clerk 2' } });
+    const body = first?.op === 'add' ? (first.object.body as RoleBody) : undefined;
+    expect(body?.tagRules).toEqual({ secret: 'hidden' });
+    expect(body?.rules[TYPE]?.tags).toEqual(tags);
+    expect(body?.tagRules).not.toBe((source.body as RoleBody).tagRules);
+  });
+});
+
+// T12DS03a (design part 12, 2.14): the editor has no control for named actions, and keeps them as
+// they are when it saves or copies a role; dropping `export: { allow: false }` would widen the role.
+describe('named actions', () => {
+  const actions = { export: { allow: false }, approve: { allow: true } };
+  const named: RoleRules = { [TYPE]: { read: { allow: true }, actions } };
+
+  it("keeps a type rule's actions through every edit of its actions and fields", () => {
+    expect(setActionMode(named, TYPE, 'create', 'all')[TYPE]?.actions).toEqual(actions);
+    expect(setActionMode(named, TYPE, 'read', 'own')[TYPE]?.actions).toEqual(actions);
+    expect(setActionWhen(named, TYPE, 'read', OWN_RECORDS)[TYPE]?.actions).toEqual(actions);
+    const hidden = setFieldAccess(named, TYPE, FIELD, 'hidden');
+    expect(hidden[TYPE]).toEqual({ read: { allow: true }, fields: { [FIELD]: 'hidden' }, actions });
+    expect(setFieldAccess(hidden, TYPE, FIELD, 'visible')[TYPE]).toEqual(named[TYPE]);
+    // A rule that allows nothing but still carries actions stays: they are part of the role.
+    expect(setActionMode(named, TYPE, 'read', 'none')).toEqual({ [TYPE]: { actions } });
+  });
+
+  it('keeps the actions when a grant or the home page changes', () => {
+    const body: RoleBody = { name: { en: 'R' }, grants: {}, rules: named };
+    expect(setGrant(body, 'customize', true).rules).toEqual(named);
+    expect(withHomePage(body, ID).rules).toEqual(named);
+  });
+
+  it('copies the actions of type rules to the new role, as a copy', () => {
+    const source: LiveObject = {
+      id: ID,
+      kind: 'role',
+      key: 'clerk',
+      rev: 1,
+      body: { name: { en: 'Clerk' }, grants: {}, rules: named },
+    };
+    const newId = '0190f300-0000-7000-8000-0000000000c3';
+    const [first] = copyRoleOps([source], ID, { id: newId, name: { en: 'Clerk 2' } });
+    const body = first?.op === 'add' ? (first.object.body as RoleBody) : undefined;
+    expect(body?.rules[TYPE]?.actions).toEqual(actions);
+    expect(body?.rules[TYPE]?.actions).not.toBe(actions);
   });
 });

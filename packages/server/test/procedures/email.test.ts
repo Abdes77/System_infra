@@ -589,12 +589,20 @@ describe('every email procedure names the feature and the grant (T09CS13)', () =
 });
 
 describe('staff email procedures stay in the staff contract (T09CS13)', () => {
-  it('the tenant contract has no emailOps group and no pause or resume procedure', () => {
+  it('the tenant contract has no emailOps group and no pause or resume but those of scheduled imports and webhook endpoints', () => {
     expect(Object.keys(contract)).not.toContain('emailOps');
-    for (const [group, procedures] of Object.entries(contract)) {
-      for (const name of Object.keys(procedures as object)) {
-        expect(['pause', 'resume'], `${group}.${name}`).not.toContain(name);
-      }
-    }
+    const named = Object.entries(contract).flatMap(([group, procedures]) =>
+      Object.keys(procedures as object)
+        .filter((name) => ['pause', 'resume'].includes(name))
+        .map((name) => `${group}.${name}`),
+    );
+    // `importSchedules` (docs/design/part-09.md 4.6) stops a workspace's own schedules, no e-mail;
+    // `webhooks.resume` starts its own webhook endpoint again, no mail (T09ES04).
+    expect(named.sort()).toEqual([
+      'importSchedules.pause',
+      'importSchedules.resume',
+      'webhooks.resume',
+    ]);
+    expect(contract.webhooks.resume['~orpc'].meta).toMatchObject({ feature: 'webhooks.core' });
   });
 });

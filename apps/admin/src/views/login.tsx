@@ -5,9 +5,14 @@ import { LanguageSwitch, useTranslation } from '@erp/i18n';
 import { AuthLayout, Button, Input, Label } from '@erp/ui';
 import { useRouter } from '@tanstack/react-router';
 import { type FormEvent, useState } from 'react';
-import { sendCode, startEnrolment, verifyAuthenticatorCode, verifyEmailCode } from '../api';
+import {
+  forgetSession,
+  sendCode,
+  startEnrolment,
+  verifyAuthenticatorCode,
+  verifyEmailCode,
+} from '../api';
 import { QrCode, secretOf } from '../qr';
-import { forgetSession } from './root';
 
 type Step = 'email' | 'code' | 'authenticator' | 'enrol';
 type Problem = 'sendFailed' | 'codeRefused' | 'authenticatorRefused' | 'enrolFailed' | null;

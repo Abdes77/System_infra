@@ -4,7 +4,7 @@
 > **Correction (owner, 9 December 2026).** The owner's staff need no customer permission to
 > enter a workspace: the time-limited grant with a reason and every approval step described in
 > this design are dropped. Every staff access is recorded in the tenant's audit log and the
-> tenant's admins are told. See the current `autobuild/specs/T12G/SPEC.md` and
+> tenant's admins are told. See the current `autobuild/archive/T12G/SPEC.md` and
 > `autobuild/specs/T12H/SPEC.md` (and, for part 19, the `memberId` in place of a grant in
 > `autobuild/archive/T19A`, `T19B`, `T19C`), which win over the sections of this design that
 > describe grants.
@@ -422,7 +422,7 @@ beside it lists staff roles, adds or removes a profile and sets its home page an
 **2.35 A third app on its own address.** Decision 011 ("add a third build: the client shell plus
 selected staff blocks, still without control-plane features") and the roadmap. Choice:
 `apps/workspace`, a hosting project of its own at `WORKSPACE_HOST` (in production
-`work.vanyretechnologies.com`), serving tenant number one only. It mounts the client app through a
+`work.vanyre.ai`), serving tenant number one only. It mounts the client app through a
 new entry `@erp/client/app` (`mountClientApp({ root, registry, kind })`), with a registry made of
 the standard blocks and `registerWorkspaceBlocks` of `@erp/blocks-staff/workspace`. The builder in
 it offers those blocks; tenant number one's roles get their own apps there exactly as in the client
@@ -1174,9 +1174,9 @@ Lines (section "Part 19: staff scripts and the staff workspace"):
    tenant if the default does not fit.
 6. Workspace: create the hosting project `workspace` from `apps/workspace` (region Frankfurt) with
    the client project's database settings, `TENANT_SECRETS_KEYS`, `RESEND_API_KEY`, `EMAIL_FROM`,
-   `APP_DOMAIN`, `TENANT_DOMAIN`, `SENTRY_DSN`, `WORKSPACE_HOST=work.vanyretechnologies.com`,
-   `WORKSPACE_TENANT_HOST=<tenant one's subdomain>.vanyreapp.com`; add that domain. Confirm:
-   `https://work.vanyretechnologies.com/api/health` answers 200 and the sign-in page shows tenant
+   `APP_DOMAIN`, `TENANT_DOMAIN`, `SENTRY_DSN`, `WORKSPACE_HOST=work.vanyre.ai`,
+   `WORKSPACE_TENANT_HOST=<tenant one's subdomain>.vanyre.app`; add that domain. Confirm:
+   `https://work.vanyre.ai/api/health` answers 200 and the sign-in page shows tenant
    one's logo.
 7. Before the first flagged publish is relied on, run `pnpm scripts:flagged` and have it
    reviewed independently (decision 027), then again after every flagged publish.

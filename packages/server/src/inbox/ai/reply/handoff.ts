@@ -1,13 +1,14 @@
 // Who hears of an AI handover (TINB3S07; autobuild/SPEC.md QINB.47; docs/design/part-36.md D14):
 // the notification `inbox.handoff` instead of the source's SMTP, Twilio and WhatsApp alerts
 // (`packages/handoff/src/alerts`, not ported). Sent for every AI handover (`handOver` of
-// `commit.ts`) and, once a UTC day, when the tenant's daily AI limit stopped a turn.
+// `commit.ts`) and, once a UTC day, when the tenant's AI limit (day or month) stopped a turn.
 //
 // The recipients are worked out with no transaction open, before the change that notifies: the
 // conversation's assignee when they may read it now (`recipientAccess`: a member of the tenant now,
 // their own store answers the conversation); else the members with the update right on the
 // conversation type (their policy) whose own store answers the conversation, at most
-// `MAX_RECIPIENTS`. The notification holds the conversation's id only.
+// `MAX_RECIPIENTS`. The notification holds the conversation's id only, and the id of the lead's live
+// booking when the handover told the customer nothing (TSCH2S06b, `meeting.ts`).
 import type { TenantDb, TenantWriteTx } from '@erp/db';
 import { listTenantMembers } from '../../../auth/members.ts';
 import { INBOX_HANDOFF } from '../../../notifications/kinds.ts';
@@ -19,6 +20,8 @@ import type { InboxRecords } from '../../records.ts';
 export interface HandoffNotice {
   typeId: string;
   userIds: string[];
+  /** The lead's live booking the members are told of; absent when there is none to tell. */
+  bookingId?: string;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -73,7 +76,7 @@ export async function handoffRecipients(
   return { typeId, userIds };
 }
 
-/** The `dedupeKey` of the daily-limit notice: one per UTC day. */
+/** The `dedupeKey` of the AI-limit notice (the day's or the month's): one per UTC day. */
 export function aiLimitDedupeKey(now: Date): string {
   return `${INBOX_HANDOFF.key}:ai_limit:${now.toISOString().slice(0, 10)}`;
 }
@@ -91,7 +94,7 @@ export async function notifyHandoff(
     userIds: notice.userIds,
     typeId: notice.typeId,
     recordId: conversationId,
-    subject: { conversationId },
+    subject: { conversationId, ...(notice.bookingId ? { bookingId: notice.bookingId } : {}) },
     ...(dedupeKey ? { dedupeKey } : {}),
   });
 }

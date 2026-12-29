@@ -4,9 +4,10 @@
 // store; `me` is exactly `me.get`'s answer; every RPC answer, refusals included, is `no-store`;
 // neither the key nor the index ever reaches the console.
 import { createCipheriv, randomBytes } from 'node:crypto';
-import { withConn } from '@erp/db/testing';
+import { platformApi } from '@erp/db';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PREVIEW_HEADER } from '../../src/context.ts';
 import { DEVICE_INDEX_AAD, deriveDevice } from '../../src/device/key.ts';
 import { signInAs, testApp } from '../../src/testing.ts';
@@ -24,7 +25,17 @@ import {
   type Workspace,
 } from '../procedures/support.ts';
 import { seedPlan } from '../request-path/support.ts';
+import { removeSupportStaff } from '../support/staff-member.ts';
 import { supportSession } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
+
+afterAll(removeSupportStaff);
 
 // Every record store the request path builds (`withAccess`) is the real one, with its `getMany`
 // counted: the type and the number of ids of each call.
@@ -310,6 +321,21 @@ describe('device.open', () => {
       const o = await opened(m.session, a.host);
       expect(o.me).toEqual(me.data);
     }
+  });
+
+  it('names no staff-only key in `me`, here or in me.get, for a tenant that has it', async () => {
+    await grant(b.tenantId, 'lifecycle.auto_delete');
+    // For the next case: the server keeps a tenant's features for 30 s from here.
+    await grant(b.tenantId, 'notifications.inbox');
+    const m = b.members.viewer;
+    // The key is on for the server.
+    expect((await platformApi().tenant_runtime(b.tenantId))?.features).toContain(
+      'lifecycle.auto_delete',
+    );
+    const me = await rpc<{ features: string[] }>(m.session, b.host, 'me.get');
+    expect(me.data.features).toContain('core');
+    expect(me.text).not.toContain('lifecycle.');
+    expect((await opened(m.session, b.host)).me).toEqual(me.data);
   });
 
   it('answers `me` with the inbox count exactly as me.get does when notifications.inbox is on', async () => {

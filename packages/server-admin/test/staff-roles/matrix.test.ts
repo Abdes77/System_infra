@@ -17,6 +17,7 @@ import { setIsolationCheckForTests } from '../../src/fleet/isolation.ts';
 import { clearStaffRoleCache, tableRolePermissions } from '../../src/staff-roles.ts';
 import { adminTestApp, type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 import { fakeIsolationSeam } from '../fleet/isolation-seam.ts';
+import { REFUSED_SETTINGS } from '../record-type-moves/inputs.ts';
 
 type Schema = { type?: string; properties?: Record<string, Schema>; required?: string[] };
 
@@ -45,7 +46,9 @@ function sample(schema: Schema | null): unknown {
 const procedures = contractToJson(adminContract).procedures.map((p) => ({
   path: p.path,
   permission: (p.meta as unknown as AdminMeta).permission,
-  input: sample(p.input as Schema | null),
+  // Never the generated input there: it is valid and would change the shared settings row.
+  input:
+    p.path === 'recordTypeMoves.settingsSet' ? REFUSED_SETTINGS : sample(p.input as Schema | null),
 }));
 
 const sql = (text: string, params: unknown[] = []) =>

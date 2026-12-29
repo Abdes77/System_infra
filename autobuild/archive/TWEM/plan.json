@@ -1,0 +1,505 @@
+{
+  "version": 1,
+  "project": "erp-final-TWEM",
+  "branch": "claude/final-build-twem",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmmEcngNP9zSqWnu6HK",
+  "requirements": {
+    "Q37.150": "Package @erp/inbox-widget-client: browser-safe, no DOM, start, send, retry, discard, onMessages, setVisible, stop; token per widget key and origin; polling 3 s visible and 30 s hidden with backoff; one new session after a dead one",
+    "Q37.151": "pnpm build:widget writes one minified script exposing only window.VanyreWidget.createClient, at most 15 KiB gzipped, tested",
+    "Q37.152": "Unit tests against a fake server implementing TINB2's three routes: start, send, receive, token reuse, expiry, 429 backoff, origin-scoped storage; the fake is held to the real routes by one set of cases",
+    "Q37.153": "No screen and no browser test; ported code recorded in THIRD_PARTY.md; the screen recorded in UI_DEFERRED"
+  },
+  "kpis": [
+    {
+      "id": "KW1",
+      "name": "Client cases",
+      "target": "every case of Q37.152 passes, on the fake and on the real routes",
+      "how": "twem-checks.mjs code TWEMS07 reads them from the kept report of the full verify; row in docs/KPI_LOG.md",
+      "step": "TWEMS07"
+    },
+    {
+      "id": "KW2",
+      "name": "Size of the script",
+      "target": "<= 15360 bytes gzipped",
+      "how": "pnpm build:widget prints it and fails above it; row in docs/KPI_LOG.md",
+      "step": "TWEMS07"
+    },
+    {
+      "id": "KW3",
+      "name": "New browser tests",
+      "target": "0",
+      "how": "twem-checks.mjs code TWEMS07 finds no file of e2e that differs from what the track stands on (TINB2's commit until main contains it, then the merge base with main)",
+      "step": "TWEMS07"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "A",
+      "title": "Group A: client, fake server and script, before TINB2 is in main"
+    },
+    {
+      "id": "B",
+      "title": "Group B: proof on TINB2's routes, review, acceptance, documents, after TINB2 was merged into this branch"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TWEMS01",
+      "title": "Package, input rules, token storage and transport",
+      "milestone": "A",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Group A: needs no TINB2 code because it only writes requests, checks and types from the contract quoted in TWEM-wire.md and tests them with hand-written answers. One package, exact rules and named tests, so Sonnet at medium; Opus reviews because the token is handled here.",
+      "depends_on": [],
+      "covers": [
+        "Q37.150"
+      ],
+      "checks": [
+        "node autobuild/steps/twem-checks.mjs report TWEMS01",
+        {
+          "cmd": "node autobuild/steps/twem-checks.mjs code TWEMS01",
+          "timeout_s": 1200
+        },
+        "pnpm install --frozen-lockfile",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/server",
+        "autobuild/steps/twem-checks.mjs",
+        "packages/db",
+        "packages/api-contract",
+        "packages/permissions",
+        "packages/records",
+        "apps",
+        "templates",
+        "e2e",
+        "playwright.config.ts",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "autobuild/specs",
+        "autobuild/archive",
+        "CLAUDE.md"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TWEMS02",
+      "title": "Fake server and the contract as runnable cases",
+      "milestone": "A",
+      "kind": "test",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Group A: needs no TINB2 code because fake and cases are written from TWEM-wire.md and reach a server only through an object they are given. Every case is listed, so Sonnet at medium; Opus reviews because a vague case here is a drift nobody sees later.",
+      "depends_on": [
+        "TWEMS01"
+      ],
+      "covers": [
+        "Q37.152"
+      ],
+      "checks": [
+        "node autobuild/steps/twem-checks.mjs report TWEMS02",
+        {
+          "cmd": "node autobuild/steps/twem-checks.mjs code TWEMS02",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/server",
+        "autobuild/steps/twem-checks.mjs",
+        "packages/db",
+        "packages/api-contract",
+        "packages/permissions",
+        "packages/records",
+        "apps",
+        "templates",
+        "e2e",
+        "playwright.config.ts",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "autobuild/specs",
+        "autobuild/archive",
+        "CLAUDE.md"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TWEMS03",
+      "title": "The client: session, sending, polling, recovery",
+      "milestone": "A",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Group A: needs no TINB2 code because it uses only the package and is proven on the fake of TWEMS02. A state machine with a scheduler, a send queue and races between them, so Opus at high (COORDINATION 13, PLANNING 6); a second Opus that did not see the work reviews the races.",
+      "depends_on": [
+        "TWEMS01",
+        "TWEMS02"
+      ],
+      "covers": [
+        "Q37.150",
+        "Q37.152",
+        "Q37.153"
+      ],
+      "checks": [
+        "node autobuild/steps/twem-checks.mjs report TWEMS03",
+        {
+          "cmd": "node autobuild/steps/twem-checks.mjs code TWEMS03",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/inbox-widget-client/src/testing/contract-cases.ts",
+        "packages/server",
+        "autobuild/steps/twem-checks.mjs",
+        "packages/db",
+        "packages/api-contract",
+        "packages/permissions",
+        "packages/records",
+        "apps",
+        "templates",
+        "e2e",
+        "playwright.config.ts",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "autobuild/specs",
+        "autobuild/archive",
+        "CLAUDE.md"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TWEMS04",
+      "title": "The script: pnpm build:widget; group A closed",
+      "milestone": "A",
+      "kind": "integrate",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Group A: needs no TINB2 code because it bundles this package only and runs the script in an empty context. A port with a tried esbuild call and named tests, so Sonnet at medium; Opus reviews because one check gets an exception. Kind integrate, so that its gate issues nothing after it.",
+      "depends_on": [
+        "TWEMS03"
+      ],
+      "covers": [
+        "Q37.151",
+        "Q37.153"
+      ],
+      "checks": [
+        "node autobuild/steps/twem-checks.mjs report TWEMS04",
+        "pnpm build:widget",
+        {
+          "cmd": "node autobuild/steps/twem-checks.mjs code TWEMS04",
+          "timeout_s": 1200
+        },
+        "pnpm install --frozen-lockfile",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "packages/server",
+        "autobuild/steps/twem-checks.mjs",
+        "packages/db",
+        "packages/api-contract",
+        "packages/permissions",
+        "packages/records",
+        "apps",
+        "templates",
+        "e2e",
+        "playwright.config.ts",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "autobuild/specs",
+        "autobuild/archive",
+        "CLAUDE.md"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TWEMS05",
+      "title": "Proof against TINB2's real routes",
+      "milestone": "B",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Group B: runs the contract cases and the client on TINB2's routes and database, so TINB2 must be merged here (done, from its branch head b9abb275c). Across packages and on the database, therefore Opus at high; reviewed because it decides which side of a difference is right.",
+      "depends_on": [
+        "TWEMS02",
+        "TWEMS03",
+        "TWEMS04"
+      ],
+      "covers": [
+        "Q37.152"
+      ],
+      "checks": [
+        "node autobuild/steps/twem-checks.mjs report TWEMS05",
+        {
+          "cmd": "node autobuild/steps/twem-checks.mjs code TWEMS05",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test packages/server/test/inbox/widget",
+          "timeout_s": 1200
+        },
+        "pnpm install --frozen-lockfile",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/server/src",
+        "autobuild/steps/twem-checks.mjs",
+        "packages/db",
+        "packages/api-contract",
+        "packages/permissions",
+        "packages/records",
+        "apps",
+        "templates",
+        "e2e",
+        "playwright.config.ts",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "autobuild/specs",
+        "autobuild/archive",
+        "CLAUDE.md"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TWEMS06",
+      "title": "Independent review of the client on a stranger's website",
+      "milestone": "B",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Group B: judges the client against the real answers of the server. The independent review of design part 37 section 5 by an agent that saw none of the work; it changes no isolation, sign-in or permission rule, so Opus at high is final. It may repair the token code, so a second Opus that saw neither building nor attack reviews it.",
+      "depends_on": [
+        "TWEMS04",
+        "TWEMS05"
+      ],
+      "covers": [
+        "Q37.150",
+        "Q37.151"
+      ],
+      "checks": [
+        "node autobuild/steps/twem-checks.mjs report TWEMS06",
+        {
+          "cmd": "node autobuild/steps/twem-checks.mjs code TWEMS06",
+          "timeout_s": 1200
+        },
+        "pnpm build:widget",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/inbox-widget-client/src/testing/contract-cases.ts",
+        "packages/server/test/inbox/widget/client-contract.test.ts",
+        "packages/server/src",
+        "autobuild/steps/twem-checks.mjs",
+        "packages/db",
+        "packages/api-contract",
+        "packages/permissions",
+        "packages/records",
+        "apps",
+        "templates",
+        "e2e",
+        "playwright.config.ts",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "autobuild/specs",
+        "autobuild/archive",
+        "CLAUDE.md"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TWEMS07",
+      "title": "Acceptance: the whole suite, KW1, KW2, no browser test",
+      "milestone": "B",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Group B: KW1 counts only with the real routes. Runs commands and writes down readings that the checks read again from the kept record, so Sonnet at medium without a review.",
+      "depends_on": [
+        "TWEMS05",
+        "TWEMS06"
+      ],
+      "covers": [
+        "Q37.150",
+        "Q37.151",
+        "Q37.152",
+        "Q37.153"
+      ],
+      "checks": [
+        "node autobuild/steps/twem-checks.mjs report TWEMS07",
+        {
+          "cmd": "node autobuild/steps/twem-checks.mjs code TWEMS07",
+          "timeout_s": 1200
+        },
+        "pnpm build:widget",
+        "node tools/checks/kpi-log.mjs KW1 && node tools/checks/kpi-log.mjs KW2",
+        "node tools/checks/frozen.mjs --reviewed",
+        "node tools/checks/e2e-gate.mjs --reviewed",
+        {
+          "cmd": "pnpm accept:run --only check:selftest --strict",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": null,
+      "protect": [
+        "packages",
+        "tools",
+        "apps",
+        "templates",
+        "e2e",
+        "autobuild/steps/twem-checks.mjs"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TWEMS08a",
+      "title": "Documents",
+      "milestone": "B",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Group B: describes the client together with how a widget channel is made. Added text along a list, so Sonnet at medium; Opus reviews because no command can tell a wrong sentence.",
+      "depends_on": [
+        "TWEMS07"
+      ],
+      "covers": [
+        "Q37.153"
+      ],
+      "checks": [
+        "node autobuild/steps/twem-checks.mjs report TWEMS08a",
+        {
+          "cmd": "node autobuild/steps/twem-checks.mjs code TWEMS08a",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages",
+        "tools",
+        "apps",
+        "templates",
+        "e2e",
+        "docs/contracts",
+        "autobuild/steps/twem-checks.mjs"
+      ],
+      "skip_verify": true
+    }
+  ]
+}

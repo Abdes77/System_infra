@@ -1,0 +1,24 @@
+{
+  "commit": "4a3dfb7efe96a48ff64eeee22e377e744e3d1ea5",
+  "K5": {
+    "value": 7.1,
+    "target": "signup <= 60 s, provisioning <= 5 s",
+    "pass": true,
+    "detail": "signup 7.1 s end to end, provisioning 3.29 s (mock payment, e2e/signup.spec.ts)"
+  },
+  "K6": {
+    "value": {
+      "navP95Ms": 75.2,
+      "shellKb": 319.71
+    },
+    "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
+    "pass": true,
+    "detail": "navigation p95 75.2 ms (visited 75.2 ms over 60, hovered 35.6 ms over 20, 7 pages); shell 319.71 kB gzip (production build)"
+  },
+  "K7": {
+    "value": 100,
+    "target": "100% of fixtures",
+    "pass": true,
+    "detail": "69 of 69 fixture cases open, 0 fail"
+  }
+}

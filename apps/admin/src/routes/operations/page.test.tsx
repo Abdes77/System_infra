@@ -117,4 +117,21 @@ describe('the Operations page', () => {
       i18n.t('admin:operations.noWorker'),
     );
   });
+
+  it('counts pointers that are all due later without an age, and says the age of a due one', async () => {
+    fake.permissions = ['jobs.read'];
+    fake.overview.mockResolvedValue({ ...OVERVIEW, due: { count: 2, oldestSeconds: 0 } });
+    await render();
+    const text = () => host.querySelector('p[data-slot="operations-due"]')?.textContent;
+    const count = i18n.t('admin:operations.pointersCount', { count: 2 });
+    expect(text()).toBe(count);
+
+    fake.overview.mockResolvedValue({ ...OVERVIEW, due: { count: 2, oldestSeconds: 660 } });
+    await act(async () => {
+      await client.refetchQueries({ queryKey: ['operations', 'overview'] });
+    });
+    await settle();
+    expect(text()?.startsWith(`${count} `)).toBe(true);
+    expect(text()).toContain('11');
+  });
 });

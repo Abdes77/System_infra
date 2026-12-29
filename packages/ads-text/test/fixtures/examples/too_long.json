@@ -1,0 +1,463 @@
+[
+  {
+    "id": "too_long.bakery.bad.01",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Fresh sourdough bread every day",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "too_long"
+  },
+  {
+    "id": "too_long.plumbing.bad.02",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Leaky tap? Our plumbers can help",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "too_long"
+  },
+  {
+    "id": "too_long.roofing.bad.03",
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Slate, tile and shingle roof repair",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "too_long"
+  },
+  {
+    "id": "too_long.florist.bad.04",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Wedding flowers arranged by hand in our shop",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "too_long"
+  },
+  {
+    "id": "too_long.dental.bad.05",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Cleanings, fillings and crowns for adults and children, with evening visits on most weekdays.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "too_long"
+  },
+  {
+    "id": "too_long.landscaping.bad.06",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "descriptions",
+    "line": "We plant trees, trim hedges, lay sod and build stone paths for homes and small offices nearby.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "too_long"
+  },
+  {
+    "id": "too_long.moving.bad.07",
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "en",
+    "categories": [],
+    "field": "longHeadlines",
+    "line": "We pack your boxes, wrap your furniture, load the truck and set up your beds in the new home the same day",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "too_long"
+  },
+  {
+    "id": "too_long.hvac.bad.08",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "paths",
+    "line": "heating-and-cooling",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "too_long"
+  },
+  {
+    "id": "too_long.real_estate.bad.09",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Looking for a house near the river? Walk through our listings with an agent who knows every street here.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "too_long"
+  },
+  {
+    "id": "too_long.law.bad.10",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "businessName",
+    "line": "Harbor and Pine Family Law",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "too_long"
+  },
+  {
+    "id": "too_long.restaurant.bad.11",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Our kitchen opens at noon and serves soup, salads, roasted vegetables, grilled fish, slow cooked beans and warm bread from the wood oven, and in the evening we add a short menu of small plates that changes with what the farmers near us bring to the back door each day",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "too_long"
+  },
+  {
+    "id": "too_long.accounting.bad.12",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Bookkeeping, payroll and tax filing for restaurants, shops and contractors, with a named bookkeeper who visits your office, learns how you work, closes your books each month and explains the figures in plain words",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "too_long"
+  },
+  {
+    "id": "too_long.landscaping.bad.13",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "A garden is easier to live with when somebody has thought about it before the first shovel goes into the ground. We start by walking around the house with you. We look at where the sun falls in the morning and in the afternoon, where the water stands after rain, which trees are healthy and which ones are not. Then we draw a plan on paper, with the names of the plants, so that you can change your mind while it is still easy. When you are happy with the plan, our crew comes with the soil, the stones and the plants, and works through the garden from the back fence to the front gate. We clean up at the end of each day and we keep the path to your door open. After the planting we show you how to water, when to prune and what to leave alone. In spring we come by again to see how everything has settled, and if a plant has not taken, we talk about what could grow better in that spot. You can also ask us only for the plan and do the digging with your own family and friends. Many people do, and we are glad to answer their questions along the way.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "too_long"
+  },
+  {
+    "id": "too_long.salon.bad.14",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Cuts, color, blowouts & updos 💇",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "too_long",
+    "note": "An emoji counts as two characters at Microsoft"
+  },
+  {
+    "id": "too_long.restaurant.bad.15",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Sushi and ramen, 寿司とラーメン",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "too_long",
+    "note": "Google counts a Japanese character as two"
+  },
+  {
+    "id": "too_long.bakery.bad.16",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Pan recién horneado cada mañana",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "too_long"
+  },
+  {
+    "id": "too_long.cleaning.bad.17",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "descriptions",
+    "line": "Limpiamos casas, oficinas y locales, con productos suaves y un equipo que conoce tu horario.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "too_long"
+  },
+  {
+    "id": "too_long.auto_repair.bad.18",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "es",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Revisamos frenos, luces, aceite y batería de tu auto y te explicamos con calma qué necesita y por qué.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "too_long"
+  },
+  {
+    "id": "too_long.flooring.bad.19",
+    "platform": "google",
+    "textKind": "performance_max",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Pisos de madera para toda la casa",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": "too_long"
+  },
+  {
+    "id": "too_long.bakery.near.20",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Warm bread and cake every week",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Exactly 30 characters"
+  },
+  {
+    "id": "too_long.plumbing.near.21",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Leaky tap? Our plumber can fix",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Exactly 30 characters"
+  },
+  {
+    "id": "too_long.painting.near.22",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Interior and exterior painting",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Exactly 30 characters"
+  },
+  {
+    "id": "too_long.storage.near.23",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "paths",
+    "line": "storage-lockers",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Exactly 15 characters"
+  },
+  {
+    "id": "too_long.electrician.near.24",
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Outlets, lights and panels, wired neatly",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Exactly 40 characters"
+  },
+  {
+    "id": "too_long.law.near.25",
+    "platform": "google",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "field": "businessName",
+    "line": "Harbor & Pine Law Offices",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Exactly 25 characters"
+  },
+  {
+    "id": "too_long.tutoring.near.26",
+    "platform": "tiktok",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Math, reading and science tutoring after school, in small groups or at your kitchen table, all year.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Exactly 100 characters"
+  },
+  {
+    "id": "too_long.landscaping.near.27",
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Jardines con sombra y pájaros.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Exactly 30 characters; an accented letter counts as one"
+  },
+  {
+    "id": "too_long.bakery.near.28",
+    "platform": "google",
+    "textKind": "search",
+    "language": "es",
+    "categories": [],
+    "field": "headlines",
+    "line": "Pan dulce, café y piñas asadas",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null,
+    "note": "Exactly 30 characters; ñ and é count as one"
+  },
+  {
+    "id": "too_long.real_estate.good.29",
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "primaryTexts",
+    "line": "Looking for a house near the river? Walk through our listings with an agent who knows the streets, the schools and the bus lines. Bring your questions, your plans and a pair of good shoes.",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  },
+  {
+    "id": "too_long.accounting.good.30",
+    "platform": "linkedin",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "field": "headlines",
+    "line": "Bookkeeping, payroll and tax filing for restaurants, shops and contractors, by people you can meet",
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "expect": null
+  }
+]

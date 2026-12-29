@@ -4,9 +4,11 @@
 // Never written: a totals answer or any other key, anything of a preview client, a value of an
 // `offDevice` field, anything of a type the server did not list, anything while the versions are
 // unknown, a value put in the cache by hand (`setQueryData`: optimistic rows, a rollback, a
-// hydrate), and records of a type while a change of it is pending. A refused or failed write is
+// hydrate), an answer that did not come from the server (part 21: a read without a connection), and
+// records of a type while a change of it is pending. A refused or failed write is
 // swallowed: the copy is an optimisation and never breaks the page.
 import type { Query, QueryCacheNotifyEvent, QueryClient, QueryKey } from '@tanstack/react-query';
+import { answeredByServer, offlineOf } from '../data/cache.ts';
 import { DEVICE_CAP_BYTES, type EntryKind, type IndexItem } from './format.ts';
 import type { DeviceStore } from './store.ts';
 
@@ -90,7 +92,7 @@ function isPage(value: unknown): value is Page {
 }
 
 /** The row without the values of `off` (the row is stored without them). */
-function stripRow(row: Row, off: readonly string[]): Row {
+export function stripRow(row: Row, off: readonly string[]): Row {
   const values = row.values;
   if (off.length === 0 || typeof values !== 'object' || values === null) return row;
   const kept: Record<string, unknown> = {};
@@ -241,8 +243,12 @@ export function persistQueries(
       if (mark.shape.typeId !== null && !type) continue;
       const entry = entryOf(mark, type?.offDevice ?? []);
       if (!entry) {
-        // An answer that is not written leaves no older one of this page behind.
-        if (written.has(hash)) drops.push({ hash, key: mark.queryKey });
+        // An answer that is not written leaves no older one of this page behind. With offline use
+        // a record the server no longer has, and a list too long to write, leave none of an
+        // earlier start either: a read without a connection would bring back what is gone.
+        const outdated =
+          offlineOf(client) !== undefined && (mark.data === null || mark.shape.kind === 'list');
+        if (written.has(hash) || outdated) drops.push({ hash, key: mark.queryKey });
         continue;
       }
       const digest = type?.digest ?? null;
@@ -341,6 +347,7 @@ export function persistQueries(
     }
     const { status, fetchStatus, data } = query.state;
     if (status !== 'success' || fetchStatus !== 'idle') return;
+    if (!answeredByServer(query)) return;
     fetched.set(hash, data);
     const shape = shapeOf(query.queryKey);
     if (!shape) return;

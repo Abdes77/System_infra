@@ -1,0 +1,12 @@
+# What never enters the watcher's image (docker reads this file next to the Dockerfile it is named
+# after). The image is built from the whole repository, so a build from a working copy instead of a
+# fresh clone must not carry the operator's settings, a switch's state file or the build machine's data.
+.git
+**/node_modules
+**/.env
+**/.env.*
+!.env.example
+**/.vercel
+**/.turbo
+.tmp
+**/standby-switch*.json*

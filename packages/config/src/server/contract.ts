@@ -1,11 +1,13 @@
 // Server-side types of docs/contracts/configuration.md §7. Only files under `src/server` may
 // import `@erp/db`, so the tenant store's types are not in `../contract.ts`.
+import type { SqlRunner } from '@erp/db';
 import type {
   ConfigDoc,
   ConfigIssue,
   ConfigLayer,
   ConfigStack,
   DraftOp,
+  LiveObject,
   Pin,
   VersionSource,
 } from '../contract.ts';
@@ -61,9 +63,29 @@ export interface DraftOpsTarget {
   doc: ConfigDoc;
   /** The template layers under it, in the order of its pins. */
   layers: readonly ConfigLayer[];
+  /**
+   * The document of the published version, its bodies whole as those of `doc` are. A store makes
+   * it only when the check reads it. Absent on a target no store made: nothing is published then.
+   */
+  readonly published?: ConfigDoc;
+  /**
+   * The object each of `ids` last was in the versions of the tenant: as the newest version that
+   * has it has it, by that version's own document (a change of a template object whole) or,
+   * where that document has no entry for it, live in a template layer that version pinned; a
+   * version that has removed it does not have it. An id no version has is left out. Read from
+   * both forms of a version, in the transaction of the write and under its lock, so no version is
+   * written in between; nothing is read unless the check asks. Absent on a target no store made.
+   */
+  lastHeld?(ids: readonly string[]): Promise<Map<string, LiveObject>>;
 }
-/** Refuses operations by throwing; runs before any of them is applied. */
-export type DraftOpsCheck = (target: DraftOpsTarget, ops: readonly DraftOp[]) => void;
+/**
+ * Refuses operations by throwing, or by a promise that rejects; runs before any of them is
+ * applied, and the write waits for it.
+ */
+export type DraftOpsCheck = (
+  target: DraftOpsTarget,
+  ops: readonly DraftOp[],
+) => void | Promise<void>;
 export interface DiscardDraftInput {
   expectedRev: number;
 }
@@ -75,6 +97,8 @@ export interface PublishInput {
 }
 export interface RollbackInput {
   toVersion: number;
+  /** The published version the caller decided on; any other, read under the lock, is `stale_base`. */
+  expectedVersion?: number;
   note?: string;
 }
 /**
@@ -88,7 +112,40 @@ export interface PublishCheckInput {
   after: ConfigStack;
   /** The role ids of a user in `tenant.user_roles`, ascending, read in the write's transaction. */
   roleIdsOf(userId: string): Promise<string[]>;
+  /**
+   * Runs `run` with the write's transaction, under the write's lock (design part 12, 2.13): the
+   * caller takes the per-tenant lock of role assignments there and counts the holders of a role
+   * (`last_admin`). The check only reads; what `run` throws refuses the write.
+   */
+  inTransaction<T>(run: (tx: PublishCheckTx) => Promise<T>): Promise<T>;
+  /**
+   * The ids of `ids` under which no version of the tenant holds an entry, in its document or in a
+   * template layer it pinned. Read in the write's transaction, from the versions written so far.
+   * Records of a record type among them may still exist: a preview could write them under a type
+   * only the draft had until §8.3 gave previews the published types.
+   */
+  neverHeld(ids: readonly string[]): Promise<string[]>;
+  /**
+   * For each id of `ids` that a version of the tenant had live as a field: the stack of the newest
+   * such version for every record type the field ever belonged to, newest first. Another object
+   * under the id counts for nothing; an id that never was a field has no entry. Each says which
+   * version came after it, so a caller can ask what was true when it ended. Read in the write's
+   * transaction with one pass over what the versions store under these ids.
+   */
+  lastFields(ids: readonly string[]): Promise<Map<string, PastStack[]>>;
+  /**
+   * The object each of `ids` last was in the versions of the tenant, as `lastHeld` of
+   * `DraftOpsTarget` gives it: read in the write's transaction, under its lock, and only when the
+   * check asks.
+   */
+  lastHeld(ids: readonly string[]): Promise<Map<string, LiveObject>>;
 }
+/** The stack of a version and the number of the version after it; null for the newest one. */
+export interface PastStack extends ConfigStack {
+  endedBy: number | null;
+}
+/** The write's transaction as a publish check sees it: queries of the tenant of the write. */
+export type PublishCheckTx = SqlRunner & { readonly tenantId: string };
 /** Refuses the write by throwing; nothing is written then. */
 export type PublishCheck = (input: PublishCheckInput) => Promise<void>;
 /** Writes a version with given pins: the first one of a tenant, or a template upgrade. */

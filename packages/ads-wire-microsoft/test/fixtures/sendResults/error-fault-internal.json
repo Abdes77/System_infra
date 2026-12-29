@@ -1,0 +1,110 @@
+{
+  "operation": "sendResults",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/adapifaultdetail?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The results may have been taken all the same. The body is on the pages. Which HTTP status comes with which code is not (Open: status of refusals).",
+  "input": {
+    "conversionId": "Won deals",
+    "results": [
+      {
+        "key": "result-1",
+        "kind": "won",
+        "at": "2027-01-04T14:00:00Z",
+        "valueMinor": 90000,
+        "currency": "USD",
+        "clickIds": {
+          "msclkid": "00000000000000000000000000000a01"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "granted"
+      },
+      {
+        "key": "result-2",
+        "kind": "won",
+        "at": "2027-01-04T14:00:00Z",
+        "valueMinor": 90000,
+        "currency": "USD",
+        "clickIds": {
+          "msclkid": "00000000000000000000000000000a02"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "unknown"
+      },
+      {
+        "key": "result-3",
+        "kind": "won",
+        "at": "2027-01-04T14:00:00Z",
+        "valueMinor": 90000,
+        "currency": "USD",
+        "clickIds": {
+          "msclkid": "00000000000000000000000000000a03"
+        },
+        "platformLeadId": null,
+        "email": null,
+        "phone": null,
+        "consent": "granted"
+      }
+    ]
+  },
+  "response": {
+    "status": 500,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "TrackingId": "00000000-0000-4000-8000-000000000001",
+      "Type": "AdApiFaultDetail",
+      "Errors": [
+        {
+          "Code": 0,
+          "Detail": null,
+          "ErrorCode": "InternalError",
+          "Message": "An unidentified error has occurred."
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": [
+      {
+        "key": "result-1",
+        "error": {
+          "class": "transient",
+          "code": "0",
+          "message": "An unidentified error has occurred.",
+          "retryAfterMs": null,
+          "field": null,
+          "outcome": "unknown"
+        }
+      },
+      {
+        "key": "result-2",
+        "error": {
+          "class": "invalid",
+          "code": "no_consent",
+          "retryAfterMs": null,
+          "field": "consent",
+          "outcome": "not_applied"
+        }
+      },
+      {
+        "key": "result-3",
+        "error": {
+          "class": "transient",
+          "code": "0",
+          "message": "An unidentified error has occurred.",
+          "retryAfterMs": null,
+          "field": null,
+          "outcome": "unknown"
+        }
+      }
+    ]
+  }
+}

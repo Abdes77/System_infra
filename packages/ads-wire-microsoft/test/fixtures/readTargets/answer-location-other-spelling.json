@@ -1,0 +1,59 @@
+{
+  "operation": "readTargets",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/locationcriterion?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The text of the page says Location \"when you retrieve\", its JSON tab LocationCriterion: both are read.",
+  "input": {
+    "campaignId": "9000000301",
+    "type": "Location"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "CampaignCriterions": [
+        {
+          "Id": "9000001001",
+          "CampaignId": "9000000301",
+          "Type": "BiddableCampaignCriterion",
+          "Status": "Active",
+          "Criterion": {
+            "Type": "Location",
+            "LocationId": "43000001",
+            "DisplayName": "Springfield, Massachusetts, United States",
+            "LocationType": "City",
+            "EnclosedLocationIds": null
+          },
+          "CriterionBid": {
+            "Type": "BidMultiplier",
+            "Multiplier": 0
+          }
+        }
+      ],
+      "PartialErrors": []
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "type": "Location",
+      "places": [
+        {
+          "criterionId": "9000001001",
+          "place": {
+            "kind": "platform",
+            "id": "43000001",
+            "label": "Springfield, Massachusetts, United States"
+          },
+          "excluded": false,
+          "inForce": true
+        }
+      ],
+      "intent": null
+    }
+  }
+}

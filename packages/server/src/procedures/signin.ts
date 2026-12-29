@@ -2,11 +2,21 @@
 // 2.5 to 2.7 and 4.6; docs/contracts/tenancy.md §6.5). Every procedure needs the grant
 // `manageMembers` (checked by the request path before a handler runs).
 //
-// - `policyGet`: the stored policy (the default without a row), its version and what may be chosen.
+// A stored policy holds whatever the plan says (../auth/signin-policy.ts); the key `signin.policy`
+// only opens its editor `policySet`. `policyGet` and `policyLoosen` name `core`, are lock-exempt and
+// answer `NOT_FOUND` where there is nothing to read or to loosen.
+//
+// - `policyGet`: the stored policy (the default without a row), its version, whether the plan lets it
+//   be edited (`editable`) and what may be chosen.
+// - `policyLoosen`: drops parts of the stored policy, never makes a value stricter; what then ends is said
+//   at `loosened`; one `commitChange` (audit `signin.policy_set`, event `signin.policy_loosened`, which nothing has to
+//   apply). A support session gives a reason, kept in the audit row.
 // - `policySet`: a sign-in no older than 15 minutes, the stored `version`, a policy nobody is locked
 //   out by; one `commitChange` (upsert, audit `signin.policy_set`, event `signin.policy_changed`),
 //   then the policy is applied to the tenant's sessions, the caller's own kept. The outbox handler
-//   of the event applies it again (../cron.ts), so a stop between the two loses nothing.
+//   of the event applies it again (../cron.ts), so a stop between the two loses nothing. With
+//   `ssoRequired` (docs/design/part-12.md 2.20) the people of the verified domains, all but the
+//   break-glass member, use company sign-on only, and their other sessions end with it.
 // - `sessionsEnd`: one `commitChange` for the audit row, then the member's sessions of this tenant end.
 //
 // On the platform address (scope `app`, design 2.2 and 4.6), the caller's own credentials and
@@ -16,25 +26,33 @@
 // - `deviceEnd`: `signin_session_end_one`; another person's session id ends nothing (`ended: false`).
 // - `devicesEndOthers`: `signin_sessions_end_others`, this session's token kept.
 // No table SQL on `auth`; no token, key or secret in any answer.
-import { SIGNIN_FIRST_FACTORS } from '@erp/api-contract';
+// `networkGet` and `networkSet` of the network allow-list are in `signin-network.ts`.
+import { SIGNIN_FIRST_FACTORS, type SigninPolicyPart } from '@erp/api-contract';
 import { commitChange, platformApi, type SigninSession } from '@erp/db';
 import { accountFacts } from '../auth/account.ts';
 import {
-  applyInput,
+  applyEffective,
   applyPolicy,
   assertFreshSignIn,
+  DEFAULT_POLICY,
   deployedMethods,
   effectivePolicy,
   FEATURE_SIGNIN_METHODS,
+  FEATURE_SIGNIN_POLICY,
   findMember,
-  MemberError,
+  forgetSigninPolicy,
+  isMember,
   NULL_METHODS,
+  type PolicyFacts,
+  reliesOnSso,
   SIGNIN_FRESH_SECONDS,
   type SigninDeps,
   type SigninPolicy,
   type SigninPolicyRow,
   satisfies,
   signinDeps,
+  ssoActive,
+  tenantFeaturesOf,
 } from '../auth/index.ts';
 import { resolveWorkspace } from '../domain.ts';
 import {
@@ -44,9 +62,17 @@ import {
   tenantContext,
   type UserInfo,
 } from '../middleware/context.ts';
+import { SSO_METHOD } from '../sso/connections.ts';
+import { verifiedDomains } from '../sso/domains.ts';
+import { FEATURE_SSO } from '../sso/features.ts';
 import { impl } from './base.ts';
-
-type Raise = Record<string, (options?: { data?: unknown }) => Error>;
+import {
+  assertFreshAdmin,
+  type Issue,
+  mapped,
+  reasonGiven,
+  StaleVersion,
+} from './signin-shared.ts';
 
 const MINUTE = 60;
 const HOUR = 3600;
@@ -66,15 +92,12 @@ export type PolicyInput = {
   idleMinutes: number;
   rememberIdleDays: number | null;
   absoluteHours: number;
+  ssoRequired: boolean;
+  breakGlassUserId: string | null;
 };
 
 /** The stored row, with what `policyGet` and the version check read. */
 type StoredRow = SigninPolicyRow & { version: number };
-
-interface Issue {
-  path: string;
-  code: string;
-}
 
 /** The policy of a stored row. */
 function fromRow(row: SigninPolicyRow): PolicyInput {
@@ -84,6 +107,8 @@ function fromRow(row: SigninPolicyRow): PolicyInput {
     idleMinutes: row.idle_minutes,
     rememberIdleDays: row.remember_idle_days,
     absoluteHours: row.absolute_hours,
+    ssoRequired: row.sso_required === true,
+    breakGlassUserId: row.break_glass_user_id ?? null,
   };
 }
 
@@ -95,6 +120,8 @@ function toRow(policy: PolicyInput): SigninPolicyRow {
     idle_minutes: policy.idleMinutes,
     remember_idle_days: policy.rememberIdleDays,
     absolute_hours: policy.absoluteHours,
+    sso_required: policy.ssoRequired,
+    break_glass_user_id: policy.breakGlassUserId,
   };
 }
 
@@ -107,46 +134,78 @@ function fromEffective(policy: SigninPolicy): PolicyInput {
     rememberIdleDays:
       policy.rememberIdleSeconds === null ? null : Math.round(policy.rememberIdleSeconds / DAY),
     absoluteHours: Math.round(policy.absoluteSeconds / HOUR),
+    ssoRequired: policy.ssoRequired,
+    breakGlassUserId: policy.breakGlassUserId,
   };
 }
 
-/** What the policy depends on besides the row: the tenant's features and the deployed methods. */
+/**
+ * The audit detail of a change. Company sign-on is named, on both sides, only where one of the two
+ * policies says something about it.
+ */
+function auditOf(before: PolicyInput | null, after: PolicyInput) {
+  const named = [before, after].some((p) => p?.ssoRequired || p?.breakGlassUserId != null);
+  const detail = ({ ssoRequired, breakGlassUserId, ...rest }: PolicyInput) =>
+    named ? { ...rest, ssoRequired, breakGlassUserId } : rest;
+  return { old: before ? detail(before) : null, new: detail(after) };
+}
+
+/**
+ * What the policy depends on besides the row: the features, the deployed methods, the connection,
+ * the verified domains.
+ */
 interface Situation {
   deps: SigninDeps;
   features: readonly string[];
   deployed: string[];
-  available: { methods: string[]; secondFactor: boolean };
+  facts: PolicyFacts;
+  available: { methods: string[]; secondFactor: boolean; ssoRequired: boolean };
 }
 
 /**
  * The tenant's features (the instance's `tenantFeatures` when it has one, else the request's),
- * the deployed methods, and what may be chosen: the emailed code plus, with `signin.methods`,
- * the deployed first factors; a second factor when `totp` is deployed or a passkey can be chosen.
+ * the deployed methods, and what may be chosen: the emailed code plus the deployed first factors with
+ * `signin.methods`, or those the saved row `row` names already, and `sso` with an active connection
+ * and `signin.sso` or a row that relies on it; a second factor while `totp` is deployed; company
+ * sign-on can be required with an active connection, a verified domain (the domains are read only with
+ * the first) and `signin.sso` or a row that requires it already.
  */
-async function situationOf(t: TenantContext): Promise<Situation> {
+async function situationOf(t: TenantContext, row: SigninPolicyRow | null): Promise<Situation> {
   const deps = signinDeps(t.auth);
   const features = deps.tenantFeatures ? await deps.tenantFeatures(t.tenant.id) : t.features;
   const deployed = deployedMethods(process.env, deps.builtMethods);
   const withMethods = features.includes(FEATURE_SIGNIN_METHODS);
-  const methods = SIGNIN_FIRST_FACTORS.filter(
-    (m) => m === 'email-code' || (withMethods && deployed.includes(m)),
-  );
+  const active = await ssoActive(t.tenant.id, features, row);
+  const ssoDomains = active ? await verifiedDomains(t.db) : [];
+  const facts: PolicyFacts = { ssoActive: active, ssoDomains };
+  const methods = SIGNIN_FIRST_FACTORS.filter((m) => {
+    if (m === 'sso') return facts.ssoActive;
+    const open = withMethods || row?.methods.includes(m) === true;
+    return m === 'email-code' || (open && deployed.includes(m));
+  });
   return {
     deps,
     features,
     deployed,
+    facts,
     available: {
       methods,
-      secondFactor: deployed.includes('totp') || methods.includes('passkey'),
+      secondFactor: deployed.includes('totp'),
+      ssoRequired:
+        active &&
+        ssoDomains.length > 0 &&
+        (features.includes(FEATURE_SSO) || row?.sso_required === true),
     },
   };
 }
 
+const ROW_COLUMNS = `methods, second_factor, idle_minutes, remember_idle_days, absolute_hours,
+  sso_required, break_glass_user_id::text, version`;
+
 async function storedRow(t: TenantContext): Promise<StoredRow | null> {
   return t.db.read(async (tx) => {
     const rows = await tx.query<StoredRow>(
-      `select methods, second_factor, idle_minutes, remember_idle_days, absolute_hours, version
-         from tenant.signin_policy where tenant_id = $1::uuid`,
+      `select ${ROW_COLUMNS} from tenant.signin_policy where tenant_id = $1::uuid`,
       [t.tenant.id],
     );
     return rows[0] ?? null;
@@ -158,14 +217,17 @@ const whole = (value: number, [min, max]: readonly [number, number]): boolean =>
 
 /**
  * The issues of a policy (design 4.6): `no_method`, `method_unavailable` (not a first factor, not
- * deployed, or the tenant lacks `signin.methods`), `needs_second_factor` (`required` with Google
- * or Microsoft, which could never work: rules R-A and R-B), `second_factor_unavailable`
- * (`required` while nobody could give a second factor: no `totp` deployed and no passkey
- * accepted), `limits` (outside the ranges of design 3.4, an idle limit longer than the total).
+ * deployed, the tenant lacks `signin.methods`, or `sso` without an active connection),
+ * `needs_second_factor` (`required` with Google or Microsoft, which could never work: rules R-A
+ * and R-B), `second_factor_unavailable` (`required` while no `totp` is deployed, also beside passkeys:
+ * whoever has none yet could not get in, and a saved `required` is never read as less), `limits` (outside the ranges of design 3.4, an idle limit longer than the total),
+ * `sso_unavailable` (company sign-on required without `signin.sso`, an active connection or a
+ * verified domain). `no_method` also for a break-glass member while `sso` is the only method: the
+ * exemption would leave them no way in when the company's identity provider is down.
  */
 export function policyIssues(
   policy: PolicyInput,
-  available: { methods: readonly string[] },
+  available: { methods: readonly string[]; ssoRequired: boolean },
   deployed: readonly string[],
 ): Issue[] {
   const issues: Issue[] = [];
@@ -181,7 +243,7 @@ export function policyIssues(
     if (methods.some((m) => m === 'google' || m === 'microsoft')) {
       issues.push({ path: 'policy.secondFactor', code: 'needs_second_factor' });
     }
-    if (!deployed.includes('totp') && !methods.includes('passkey')) {
+    if (!deployed.includes('totp')) {
       issues.push({ path: 'policy.secondFactor', code: 'second_factor_unavailable' });
     }
   }
@@ -201,27 +263,48 @@ export function policyIssues(
   if (rememberIdleDays !== null && rememberIdleDays * 24 > absoluteHours) {
     issues.push({ path: 'policy.rememberIdleDays', code: 'limits' });
   }
+  if (policy.ssoRequired && !available.ssoRequired) {
+    issues.push({ path: 'policy.ssoRequired', code: 'sso_unavailable' });
+  }
+  const ssoOnly = methods.length > 0 && methods.every((m) => m === SSO_METHOD);
+  if (policy.ssoRequired && policy.breakGlassUserId !== null && ssoOnly) {
+    issues.push({ path: 'policy.breakGlassUserId', code: 'no_method' });
+  }
   return issues;
 }
 
-/** The version the caller read is no longer the stored one. */
-class StaleVersion extends Error {}
-
-/** The contract error for what the sign-in library refused; else rethrown. */
-async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
-  const raise = errors as Raise;
-  try {
-    return await run();
-  } catch (error) {
-    if (error instanceof StaleVersion) throw raise.CONFLICT?.({ data: { reason: 'version' } });
-    if (error instanceof MemberError) {
-      if (error.reason === 'forbidden') throw raise.FORBIDDEN?.();
-      throw raise.NOT_FOUND?.();
-    }
-    throw error;
+/**
+ * `policy` without its parts `drop`; every value stays or becomes looser. `ssoByRule`: a connection
+ * serves here only because the rule relies on it (`reliesOnSso`). Where the rest of the rule does not,
+ * company sign-on leaves with the part, so the emailed code is accepted instead: whoever came in that
+ * way would be left outside by a rule that was loosened. The sessions of company sign-on are refused
+ * from then on. A second factor that stays required is asked of these people too: company sign-on
+ * counted as one, the emailed code does not.
+ */
+export function loosened(
+  policy: PolicyInput,
+  drop: readonly SigninPolicyPart[],
+  ssoByRule = false,
+): PolicyInput {
+  const next = { ...policy };
+  if (drop.includes('secondFactor')) next.secondFactor = 'optional';
+  if (drop.includes('ssoRequired')) next.ssoRequired = false;
+  const ssoLeaves = ssoByRule && reliesOnSso(toRow(policy)) && !reliesOnSso(toRow(next));
+  if (drop.includes('methods') || ssoLeaves) {
+    next.methods = [...new Set([...policy.methods, 'email-code'])];
   }
+  if (drop.includes('limits')) {
+    const usual = fromEffective(DEFAULT_POLICY);
+    next.idleMinutes = Math.max(policy.idleMinutes, usual.idleMinutes);
+    // No days at all ("Stay signed in" not offered) is the strictest choice.
+    next.rememberIdleDays = Math.max(policy.rememberIdleDays ?? 0, usual.rememberIdleDays ?? 0);
+    next.absoluteHours = Math.max(policy.absoluteHours, usual.absoluteHours);
+  }
+  return next;
 }
 
+/** An id as the product gives it out: the database reads other spellings, a comparison does not. */
+const USER_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** The signed-in person and their session on the platform address, or null. */
@@ -327,16 +410,22 @@ export const signin = {
     return { ended };
   }),
 
-  policyGet: impl.signin.policyGet.handler(async ({ context }) => {
+  policyGet: impl.signin.policyGet.handler(async ({ context, errors }) => {
     const t = tenantContext(context);
-    const [situation, row] = await Promise.all([situationOf(t), storedRow(t)]);
+    const editable = t.features.includes(FEATURE_SIGNIN_POLICY);
+    const row = await storedRow(t);
+    if (!editable && !row) throw errors.NOT_FOUND();
+    const situation = await situationOf(t, row);
     const policy = row
       ? fromRow(row)
-      : fromEffective(effectivePolicy(null, situation.features, situation.deployed));
+      : fromEffective(
+          effectivePolicy(null, situation.features, situation.deployed, situation.facts),
+        );
     return {
       policy,
       isDefault: row === null,
       version: row?.version ?? 0,
+      editable,
       available: situation.available,
     };
   }),
@@ -344,22 +433,44 @@ export const signin = {
   policySet: impl.signin.policySet.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
       const t = tenantContext(context);
-      // The step-up of design 2.7: an absent sign-in time (a context without a sign-in) is stale.
-      assertFreshSignIn(
-        { authenticatedAt: t.session.authenticatedAt ?? new Date(0) },
-        SIGNIN_FRESH_SECONDS,
-      );
-      const [situation, row] = await Promise.all([situationOf(t), storedRow(t)]);
+      assertFreshAdmin(t);
+      const row = await storedRow(t);
       const current = row?.version ?? 0;
       if (input.version !== current) throw new StaleVersion();
+      const situation = await situationOf(t, row);
 
-      const wanted: PolicyInput = { ...input.policy, methods: [...new Set(input.policy.methods)] };
+      // A caller from before company sign-on names neither field: nobody is required, nobody exempt.
+      const wanted: PolicyInput = {
+        ...input.policy,
+        methods: [...new Set(input.policy.methods)],
+        ssoRequired: input.policy.ssoRequired ?? false,
+        breakGlassUserId: input.policy.breakGlassUserId ?? null,
+      };
       const issues = policyIssues(wanted, situation.available, situation.deployed);
+      // Without `signin.sso` a connection serves only a rule that relies on it: as one method of
+      // several it would be saved and not accepted.
+      if (
+        wanted.methods.includes(SSO_METHOD) &&
+        !situation.features.includes(FEATURE_SSO) &&
+        !reliesOnSso(toRow(wanted)) &&
+        !issues.some((i) => i.code === 'method_unavailable')
+      ) {
+        issues.push({ path: 'policy.methods', code: 'method_unavailable' });
+      }
+      const exempt = wanted.breakGlassUserId;
+      if (
+        exempt !== null &&
+        !(USER_ID.test(exempt) && (await isMember(t.tenant.id, exempt, t.auth)))
+      ) {
+        issues.push({ path: 'policy.breakGlassUserId', code: 'unknown_member' });
+      }
       if (issues.length > 0) throw errors.VALIDATION({ data: { issues } });
-      const next = effectivePolicy(toRow(wanted), situation.features, situation.deployed);
+      const { features, deployed, facts } = situation;
+      const next = effectivePolicy(toRow(wanted), features, deployed, facts);
       // The caller's own session must satisfy the new policy (support sessions are outside it):
       // an administrator signs in the new way first and cannot lock themselves out.
-      if (!t.session.supportStaffId && !satisfies(next, t.session.methods ?? NULL_METHODS)) {
+      const own = t.session.methods ?? NULL_METHODS;
+      if (!t.session.supportStaffId && !satisfies(next, own, t.user)) {
         throw errors.VALIDATION({
           data: { issues: [{ path: 'policy.methods', code: 'own_session' }] },
         });
@@ -367,9 +478,7 @@ export const signin = {
       const keepToken = t.session.token ?? null;
 
       if (input.dryRun) {
-        const count = await platformApi().signin_sessions_apply_policy(
-          applyInput(t.tenant.id, next, keepToken, true),
-        );
+        const count = await applyEffective(t.tenant.id, next, keepToken, true);
         return { version: current, applied: false, sessionsEnded: count };
       }
 
@@ -381,8 +490,7 @@ export const signin = {
         validate: async () => {},
         apply: async (tx) => {
           const found = await tx.query<StoredRow>(
-            `select methods, second_factor, idle_minutes, remember_idle_days, absolute_hours, version
-               from tenant.signin_policy where tenant_id = $1::uuid for update`,
+            `select ${ROW_COLUMNS} from tenant.signin_policy where tenant_id = $1::uuid for update`,
             [tx.tenantId],
           );
           const old = found[0] ?? null;
@@ -395,12 +503,15 @@ export const signin = {
             wanted.rememberIdleDays,
             wanted.absoluteHours,
             t.user.id,
+            wanted.ssoRequired,
+            wanted.breakGlassUserId,
           ];
           const stored = old
             ? await tx.query<{ version: number }>(
                 `update tenant.signin_policy
                     set methods = $2::text[], second_factor = $3, idle_minutes = $4,
                         remember_idle_days = $5, absolute_hours = $6, updated_by = $7::uuid,
+                        sso_required = $8, break_glass_user_id = $9::uuid,
                         updated_at = now(), version = version + 1
                   where tenant_id = $1::uuid
                   returning version`,
@@ -409,8 +520,9 @@ export const signin = {
             : await tx.query<{ version: number }>(
                 `insert into tenant.signin_policy
                    (tenant_id, methods, second_factor, idle_minutes, remember_idle_days,
-                    absolute_hours, updated_by, version, updated_at)
-                 values ($1::uuid, $2::text[], $3, $4, $5, $6, $7::uuid, 1, now())
+                    absolute_hours, updated_by, sso_required, break_glass_user_id, version,
+                    updated_at)
+                 values ($1::uuid, $2::text[], $3, $4, $5, $6, $7::uuid, $8, $9::uuid, 1, now())
                  on conflict (tenant_id) do nothing
                  returning version`,
                 values,
@@ -420,12 +532,13 @@ export const signin = {
           if (version === undefined) throw new StaleVersion();
           return { version, old: old ? fromRow(old) : null, new: wanted };
         },
-        audit: (result) => ({ old: result.old, new: result.new }),
+        audit: (result) => auditOf(result.old, result.new),
         events: (result) => [
           { topic: 'signin.policy_changed', payload: { version: result.version } },
         ],
       });
 
+      forgetSigninPolicy(t.tenant.id);
       // Applied now, the caller's session kept. Should this fail, the outbox handler of
       // `signin.policy_changed` applies the stored policy: the answer says it is not applied yet.
       try {
@@ -438,6 +551,70 @@ export const signin = {
         );
         return { version: written.version, applied: false, sessionsEnded: 0 };
       }
+    }),
+  ),
+
+  policyLoosen: impl.signin.policyLoosen.handler(({ input, context, errors }) =>
+    mapped(errors, async () => {
+      const t = tenantContext(context);
+      const row = await storedRow(t);
+      if (!row) throw errors.NOT_FOUND();
+      assertFreshAdmin(t);
+      if (input.version !== row.version) throw new StaleVersion();
+      const why = reasonGiven(t, input.reason);
+      if ('issue' in why) throw errors.VALIDATION({ data: { issues: [why.issue] } });
+      const drop = [...new Set(input.drop)];
+      // The row is at this version, so what changes nothing now changes nothing in the transaction.
+      const before = fromRow(row);
+      // The features the sign-in itself asks: what a billing state takes from the request's stops no
+      // connection.
+      const { deps, facts } = await situationOf(t, row);
+      const held = await tenantFeaturesOf(t.tenant.id, deps);
+      const ssoByRule = facts.ssoActive && !held.includes(FEATURE_SSO);
+      if (JSON.stringify(loosened(before, drop, ssoByRule)) === JSON.stringify(before)) {
+        return { version: row.version };
+      }
+      const written = await commitChange(t.db, {
+        actor: t.actor,
+        action: 'signin.policy_set',
+        object: { kind: 'signin_policy', id: t.tenant.id },
+        authorize: async () => {},
+        validate: async () => {},
+        apply: async (tx) => {
+          const [found] = await tx.query<StoredRow>(
+            `select ${ROW_COLUMNS} from tenant.signin_policy where tenant_id = $1::uuid for update`,
+            [tx.tenantId],
+          );
+          if (found?.version !== input.version) throw new StaleVersion();
+          const old = fromRow(found);
+          const next = loosened(old, drop, ssoByRule);
+          await tx.query(
+            `update tenant.signin_policy
+                set methods = $2::text[], second_factor = $3, idle_minutes = $4,
+                    remember_idle_days = $5, absolute_hours = $6, updated_by = $7::uuid,
+                    sso_required = $8, updated_at = now(), version = version + 1
+              where tenant_id = $1::uuid`,
+            [
+              tx.tenantId,
+              next.methods,
+              next.secondFactor,
+              next.idleMinutes,
+              next.rememberIdleDays,
+              next.absoluteHours,
+              t.user.id,
+              next.ssoRequired,
+            ],
+          );
+          return { version: found.version + 1, old, new: next };
+        },
+        audit: (result) => ({ ...auditOf(result.old, result.new), loosened: drop, ...why }),
+        // Not `signin.policy_changed`: its handler applies the policy, and loosening applies none.
+        events: (result) => [
+          { topic: 'signin.policy_loosened', payload: { version: result.version } },
+        ],
+      });
+      forgetSigninPolicy(t.tenant.id);
+      return { version: written.version };
     }),
   ),
 

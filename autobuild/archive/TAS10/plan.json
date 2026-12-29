@@ -1,0 +1,1297 @@
+{
+  "version": 1,
+  "project": "erp-final-TAS10",
+  "branch": "claude/final-build-tas10",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 2,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmoPcLXQkwXa8rtF9zw",
+  "requirements": {
+    "Q46.180": "ScreenDoc, its Zod schema screenSchema and SCREEN_BLOCKS in packages/api-contract, browser-safe, with the limits of design 4.6; unknown members are refused",
+    "Q46.181": "checkScreen(ctx, input): pure over the caller's configuration, policy and features; new ids by newId(); issues { path, code } that never tell hidden from unknown",
+    "Q46.182": "SCREEN_REFS: one table of what each setting of each block means, a test that fails for a setting it does not know, filters walked with conditionFields and their literals listed with the field they are compared with",
+    "Q46.183": "probeScreen(ctx, screen): each list and total once with limit 1 through the caller's store, at most 12, within 3 seconds; a refused query is an issue",
+    "Q46.184": "trimScreen(ctx, screen, { dropText }): takes out what the viewer may not see (records named by id included), a block whose filter, grouping, measure or sorting uses a hidden field, and on demand every free text; counts what is gone; the result passes checkScreen",
+    "Q46.185": "screenTools: get_blocks (at most 12,000 characters, only features the tenant has) and show_screen (check, probe, two tries) as plain tool definitions",
+    "Q46.186": "Procedure screens.check({ screen }) -> { screen, removed }, effect read, feature assistant.screens (off)",
+    "Q46.187": "AnswerScreen({ screen }) in packages/runtime, lazily loaded: title and blocks through BlockTree, events do nothing, text without links or pictures, a failing block shows the existing block error",
+    "Q46.188": "Documents: ARCHITECTURE, BLOCKS, HOWTO, DECISIONS; isolation inputs of the procedure"
+  },
+  "kpis": [
+    {
+      "id": "KTAS10A",
+      "name": "Never shows what is hidden",
+      "target": "5,000 generated screens over 6 roles: 0 hidden types or fields after checkScreen or trimScreen, 0 differences between hidden and unknown, 0 orders by a hidden field, 0 free texts after dropText",
+      "how": "pnpm test packages/server/test/assistant/screens.test.ts (line \"TAS10 KPI hidden:\")",
+      "step": "TAS10S03"
+    },
+    {
+      "id": "KTAS10B",
+      "name": "Time of check and probe",
+      "target": "p95 <= 20 ms and <= 300 ms for 12 blocks on the seeded tenant",
+      "how": "SCREENS_KPI=1 pnpm test packages/server/test/assistant/screens.test.ts (line \"TAS10 KPI time:\"); without the variable the same reading is printed and not judged",
+      "step": "TAS10S04"
+    },
+    {
+      "id": "K1",
+      "name": "Isolation",
+      "target": "0 leaks, every new procedure covered",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TAS10S05"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TAS10S07"
+    },
+    {
+      "id": "K5",
+      "name": "Start of the app (signup), and K6 (navigation, shell size) and K7 (configuration fixtures)",
+      "target": "at their targets, not worse than at the branch start",
+      "how": "pnpm kpi:k5 --gate, pnpm kpi:k6 --gate, pnpm kpi:k7 --gate",
+      "step": "TAS10S09b"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "A screen described, checked and trimmed"
+    },
+    {
+      "id": "M2",
+      "title": "Tried, asked for and drawn"
+    },
+    {
+      "id": "M3",
+      "title": "Hardened, independently reviewed, accepted and documented"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TAS10S01",
+      "title": "The shape of a screen and the table of what its settings refer to",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Three packages and the table every later check stands on: a setting classified wrongly here is a leak nobody sees later. Across packages is opus at high (COORDINATION.md section 13), reviewed by an agent that did not see the work. The gate runs the step's checks and typecheck, lint and check, and asks for the report line \"Verify: exit 0\" (CHAIN_C.md, difference 8).",
+      "depends_on": [],
+      "covers": [
+        "Q46.180",
+        "Q46.182"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS10S01.md || { echo 'the report has no line \"Verify: exit 0\"'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas10-s01.json .tmp/tas10-s01.txt; pnpm exec vitest run packages/api-contract/test packages/config/test/format packages/server/test/ai/ packages/server/test/assistant/screens.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tas10-s01.json >.tmp/tas10-s01.txt 2>&1; test -s .tmp/tas10-s01.json || { tail -n 60 .tmp/tas10-s01.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status===\"failed\"||x.status===\"todo\").map((x)=>x.fullName+\": \"+x.status+\" \"+((x.failureMessages||[])[0]||\"\").slice(0,300));if(j.success!==true)bad.push(\"the run did not succeed\");for(const a of process.argv.slice(2)){const i=a.lastIndexOf(\"=\");const d=a.slice(0,i),n=Number(a.slice(i+1));const m=t.filter((x)=>x.ancestorTitles.includes(d));const p=m.filter((x)=>x.status===\"passed\").length;if(p<n)bad.push(\"describe \\\"\"+d+\"\\\": \"+p+\" passing tests, at least \"+n+\" expected\");if(p!==m.length)bad.push(\"describe \\\"\"+d+\"\\\": \"+(m.length-p)+\" tests failed or skipped\")}if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(t.length+\" tests, none failed\")' .tmp/tas10-s01.json 'screenSchema=8' 'screen references=6' 'filter literals=6'",
+          "timeout_s": 900
+        },
+        "grep -qE '^- TAS10S01: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS10S01'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/api-contract-admin",
+        "packages/builder",
+        "packages/blocks-staff",
+        "packages/db",
+        "packages/jobs",
+        "packages/permissions",
+        "packages/records",
+        "packages/server-admin",
+        "packages/ui",
+        "packages/workflow",
+        "packages/knowledge",
+        "packages/print",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "apps",
+        "e2e",
+        "templates",
+        "contracts",
+        "tools",
+        ".github",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "CLAUDE.md",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "packages/blocks",
+        "packages/runtime",
+        "packages/i18n"
+      ]
+    },
+    {
+      "id": "TAS10S02a",
+      "title": "The test world, the fixtures, and the proof that server and blocks agree",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The hand-written list of what six roles may see is what every later proof is judged by, and it spans the server, the configuration and the blocks: a mistake here hides a leak in all of them. Opus at high, reviewed by opus at high. The gate runs the step's checks and typecheck, lint and check, and asks for the report line \"Verify: exit 0\" (CHAIN_C.md, difference 8).",
+      "depends_on": [
+        "TAS10S01"
+      ],
+      "covers": [
+        "Q46.181",
+        "Q46.182"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS10S02a.md || { echo 'the report has no line \"Verify: exit 0\"'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas10-s02a.json .tmp/tas10-s02a.txt; pnpm exec vitest run packages/server/test/assistant/screens.test.ts packages/blocks/test/screen-settings.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tas10-s02a.json >.tmp/tas10-s02a.txt 2>&1; test -s .tmp/tas10-s02a.json || { tail -n 60 .tmp/tas10-s02a.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status===\"failed\"||x.status===\"todo\").map((x)=>x.fullName+\": \"+x.status+\" \"+((x.failureMessages||[])[0]||\"\").slice(0,300));if(j.success!==true)bad.push(\"the run did not succeed\");for(const a of process.argv.slice(2)){const i=a.lastIndexOf(\"=\");const d=a.slice(0,i),n=Number(a.slice(i+1));const m=t.filter((x)=>x.ancestorTitles.includes(d));const p=m.filter((x)=>x.status===\"passed\").length;if(p<n)bad.push(\"describe \\\"\"+d+\"\\\": \"+p+\" passing tests, at least \"+n+\" expected\");if(p!==m.length)bad.push(\"describe \\\"\"+d+\"\\\": \"+(m.length-p)+\" tests failed or skipped\")}if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(t.length+\" tests, none failed\")' .tmp/tas10-s02a.json 'screen references=6' 'filter literals=6' 'screen world=5' 'screen settings=16'",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/api-contract-admin",
+        "packages/builder",
+        "packages/blocks-staff",
+        "packages/db",
+        "packages/jobs",
+        "packages/permissions",
+        "packages/records",
+        "packages/server-admin",
+        "packages/ui",
+        "packages/workflow",
+        "packages/knowledge",
+        "packages/print",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "apps",
+        "e2e",
+        "templates",
+        "contracts",
+        "tools",
+        ".github",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "CLAUDE.md",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "packages/api-contract",
+        "packages/blocks/src",
+        "packages/blocks/test/board",
+        "packages/blocks/test/calendar",
+        "packages/blocks/test/chat",
+        "packages/blocks/test/fields",
+        "packages/blocks/test/figures",
+        "packages/blocks/test/form",
+        "packages/blocks/test/form-defaults.test.tsx",
+        "packages/blocks/test/hooks-part-03.test.tsx",
+        "packages/blocks/test/layout/layout.test.tsx",
+        "packages/blocks/test/list",
+        "packages/blocks/test/money",
+        "packages/blocks/test/print",
+        "packages/blocks/test/security",
+        "packages/blocks/test/standard.test.ts",
+        "packages/blocks/test/use-reports.test.tsx",
+        "packages/blocks/test/user-picker.test.tsx",
+        "packages/runtime",
+        "packages/config",
+        "packages/i18n"
+      ]
+    },
+    {
+      "id": "TAS10S02b",
+      "title": "checkScreen: a screen checked for the person who asks",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Section 13 would give a step in one package to sonnet; this one stays on opus at high because it is the wall that decides what a person may put on a screen, with hidden and unknown the same in every place, and the approved step outline of the spec names it so. Opus review; the Fable review of S08 reads it again. The gate runs the step's checks and typecheck, lint and check, and asks for the report line \"Verify: exit 0\" (CHAIN_C.md, difference 8).",
+      "depends_on": [
+        "TAS10S01",
+        "TAS10S02a"
+      ],
+      "covers": [
+        "Q46.181"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS10S02b.md || { echo 'the report has no line \"Verify: exit 0\"'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas10-s02b.json .tmp/tas10-s02b.txt; pnpm exec vitest run packages/server/test/assistant/screens.test.ts packages/server/test/ai/ packages/api-contract/test packages/blocks/test/screen-settings.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tas10-s02b.json >.tmp/tas10-s02b.txt 2>&1; test -s .tmp/tas10-s02b.json || { tail -n 60 .tmp/tas10-s02b.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status===\"failed\"||x.status===\"todo\").map((x)=>x.fullName+\": \"+x.status+\" \"+((x.failureMessages||[])[0]||\"\").slice(0,300));if(j.success!==true)bad.push(\"the run did not succeed\");for(const a of process.argv.slice(2)){const i=a.lastIndexOf(\"=\");const d=a.slice(0,i),n=Number(a.slice(i+1));const m=t.filter((x)=>x.ancestorTitles.includes(d));const p=m.filter((x)=>x.status===\"passed\").length;if(p<n)bad.push(\"describe \\\"\"+d+\"\\\": \"+p+\" passing tests, at least \"+n+\" expected\");if(p!==m.length)bad.push(\"describe \\\"\"+d+\"\\\": \"+(m.length-p)+\" tests failed or skipped\")}if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(t.length+\" tests, none failed\")' .tmp/tas10-s02b.json 'screen references=6' 'filter literals=6' 'screen world=5' 'checkScreen=30' 'screen settings=16'",
+          "timeout_s": 900
+        },
+        "grep -qE '^- TAS10S02b: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS10S02b'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/api-contract-admin",
+        "packages/builder",
+        "packages/blocks-staff",
+        "packages/db",
+        "packages/jobs",
+        "packages/permissions",
+        "packages/records",
+        "packages/server-admin",
+        "packages/ui",
+        "packages/workflow",
+        "packages/knowledge",
+        "packages/print",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "apps",
+        "e2e",
+        "templates",
+        "contracts",
+        "tools",
+        ".github",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "CLAUDE.md",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "packages/api-contract/src/contract",
+        "packages/blocks",
+        "packages/runtime",
+        "packages/config",
+        "packages/i18n"
+      ]
+    },
+    {
+      "id": "TAS10S03",
+      "title": "trimScreen: a screen cut to what another person may see, and 5,000 generated screens",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Section 13 would give a step in one package to sonnet; this one stays on opus at high because it is the wall that decides what a person may see (TAS4, TAS5 and TAS11 stand on it), its proof has to be independent of the code it judges, and the approved step outline of the spec names it so. Opus review at high. The gate runs the step's checks and typecheck, lint and check, and asks for the report line \"Verify: exit 0\" (CHAIN_C.md, difference 8).",
+      "depends_on": [
+        "TAS10S02b"
+      ],
+      "covers": [
+        "Q46.184"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS10S03.md || { echo 'the report has no line \"Verify: exit 0\"'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas10-s03.json .tmp/tas10-s03.txt; SCREENS_KPI=1 pnpm exec vitest run packages/server/test/assistant/screens.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tas10-s03.json >.tmp/tas10-s03.txt 2>&1; test -s .tmp/tas10-s03.json || { tail -n 60 .tmp/tas10-s03.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status===\"failed\"||x.status===\"todo\").map((x)=>x.fullName+\": \"+x.status+\" \"+((x.failureMessages||[])[0]||\"\").slice(0,300));if(j.success!==true)bad.push(\"the run did not succeed\");for(const a of process.argv.slice(2)){const i=a.lastIndexOf(\"=\");const d=a.slice(0,i),n=Number(a.slice(i+1));const m=t.filter((x)=>x.ancestorTitles.includes(d));const p=m.filter((x)=>x.status===\"passed\").length;if(p<n)bad.push(\"describe \\\"\"+d+\"\\\": \"+p+\" passing tests, at least \"+n+\" expected\");if(p!==m.length)bad.push(\"describe \\\"\"+d+\"\\\": \"+(m.length-p)+\" tests failed or skipped\")}if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(t.length+\" tests, none failed\")' .tmp/tas10-s03.json 'screen references=6' 'filter literals=6' 'screen world=5' 'checkScreen=30' 'trimScreen=20' 'generated screens=26' 'the judge notices=4' && { grep -E 'TAS10 KPI hidden: screens=5000 roles=6 leaks=0 differences=0 hidden_sorts=0 free_texts=0( |$)' .tmp/tas10-s03.txt || { echo 'no line \"TAS10 KPI hidden: ...\" with 5,000 screens, 6 roles and four zeros'; exit 1; }; }",
+          "timeout_s": 900
+        },
+        "grep -qE '^- TAS10S03: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS10S03'; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/api-contract-admin",
+        "packages/builder",
+        "packages/blocks-staff",
+        "packages/db",
+        "packages/jobs",
+        "packages/permissions",
+        "packages/records",
+        "packages/server-admin",
+        "packages/ui",
+        "packages/workflow",
+        "packages/knowledge",
+        "packages/print",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "apps",
+        "e2e",
+        "templates",
+        "contracts",
+        "tools",
+        ".github",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "CLAUDE.md",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "packages/api-contract",
+        "packages/blocks",
+        "packages/runtime",
+        "packages/config",
+        "packages/i18n"
+      ]
+    },
+    {
+      "id": "TAS10S04",
+      "title": "probeScreen and the two tools",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Database and concurrency: four calls at a time, a deadline, late rejections, which errors are the screen's and which are not. Section 13 gives that to opus at high; the spec outline said sonnet and is corrected. Opus review at high. The gate runs the step's checks and typecheck, lint and check, and asks for the report line \"Verify: exit 0\" (CHAIN_C.md, difference 8).",
+      "depends_on": [
+        "TAS10S02b",
+        "TAS10S03"
+      ],
+      "covers": [
+        "Q46.183",
+        "Q46.185"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS10S04.md || { echo 'the report has no line \"Verify: exit 0\"'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas10-s04.json .tmp/tas10-s04.txt; SCREENS_KPI=1 pnpm exec vitest run packages/server/test/assistant/screens.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tas10-s04.json >.tmp/tas10-s04.txt 2>&1; test -s .tmp/tas10-s04.json || { tail -n 60 .tmp/tas10-s04.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status===\"failed\"||x.status===\"todo\").map((x)=>x.fullName+\": \"+x.status+\" \"+((x.failureMessages||[])[0]||\"\").slice(0,300));if(j.success!==true)bad.push(\"the run did not succeed\");for(const a of process.argv.slice(2)){const i=a.lastIndexOf(\"=\");const d=a.slice(0,i),n=Number(a.slice(i+1));const m=t.filter((x)=>x.ancestorTitles.includes(d));const p=m.filter((x)=>x.status===\"passed\").length;if(p<n)bad.push(\"describe \\\"\"+d+\"\\\": \"+p+\" passing tests, at least \"+n+\" expected\");if(p!==m.length)bad.push(\"describe \\\"\"+d+\"\\\": \"+(m.length-p)+\" tests failed or skipped\")}if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(t.length+\" tests, none failed\")' .tmp/tas10-s04.json 'screen references=6' 'filter literals=6' 'screen world=5' 'checkScreen=30' 'trimScreen=20' 'generated screens=26' 'the judge notices=4' 'probeScreen=9' 'screen tools=8' 'time of check and probe=2' && { grep -E 'TAS10 KPI hidden: screens=5000 roles=6 leaks=0 differences=0 hidden_sorts=0 free_texts=0( |$)' .tmp/tas10-s04.txt || { echo 'no line \"TAS10 KPI hidden: ...\" with 5,000 screens, 6 roles and four zeros'; exit 1; }; } && { grep -E 'TAS10 KPI time: check_p95=[0-9.]+ms probe_p95=[0-9.]+ms blocks=12( |$)' .tmp/tas10-s04.txt || { echo 'no line \"TAS10 KPI time: ...\"'; exit 1; }; }",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/api-contract-admin",
+        "packages/builder",
+        "packages/blocks-staff",
+        "packages/db",
+        "packages/jobs",
+        "packages/permissions",
+        "packages/records",
+        "packages/server-admin",
+        "packages/ui",
+        "packages/workflow",
+        "packages/knowledge",
+        "packages/print",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "apps",
+        "e2e",
+        "templates",
+        "contracts",
+        "tools",
+        ".github",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "CLAUDE.md",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "packages/api-contract",
+        "packages/blocks",
+        "packages/runtime",
+        "packages/config",
+        "packages/i18n"
+      ]
+    },
+    {
+      "id": "TAS10S05",
+      "title": "Procedure screens.check and the feature assistant.screens",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A thin procedure, but across three packages and into five shared lists that two other tracks change at the same time; section 13 gives a step across packages to opus at high, and the spec outline (sonnet) is corrected. A new way to ask about hidden things gets an opus review at high. The gate runs the step's checks and typecheck, lint and check, and asks for the report line \"Verify: exit 0\" (CHAIN_C.md, difference 8).",
+      "depends_on": [
+        "TAS10S03",
+        "TAS10S04"
+      ],
+      "covers": [
+        "Q46.186"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS10S05.md || { echo 'the report has no line \"Verify: exit 0\"'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas10-s05.json .tmp/tas10-s05.txt; pnpm exec vitest run packages/api-contract/test packages/server/test/billing-stage packages/server/test/billing/ packages/server/test/assistant/screens-procedure.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tas10-s05.json >.tmp/tas10-s05.txt 2>&1; test -s .tmp/tas10-s05.json || { tail -n 60 .tmp/tas10-s05.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status===\"failed\"||x.status===\"todo\").map((x)=>x.fullName+\": \"+x.status+\" \"+((x.failureMessages||[])[0]||\"\").slice(0,300));if(j.success!==true)bad.push(\"the run did not succeed\");for(const a of process.argv.slice(2)){const i=a.lastIndexOf(\"=\");const d=a.slice(0,i),n=Number(a.slice(i+1));const m=t.filter((x)=>x.ancestorTitles.includes(d));const p=m.filter((x)=>x.status===\"passed\").length;if(p<n)bad.push(\"describe \\\"\"+d+\"\\\": \"+p+\" passing tests, at least \"+n+\" expected\");if(p!==m.length)bad.push(\"describe \\\"\"+d+\"\\\": \"+(m.length-p)+\" tests failed or skipped\")}if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(t.length+\" tests, none failed\")' .tmp/tas10-s05.json 'screens.check=8'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/api-contract-admin",
+        "packages/builder",
+        "packages/blocks-staff",
+        "packages/db",
+        "packages/jobs",
+        "packages/permissions",
+        "packages/records",
+        "packages/server-admin",
+        "packages/ui",
+        "packages/workflow",
+        "packages/knowledge",
+        "packages/print",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "apps",
+        "e2e",
+        "templates",
+        "contracts",
+        "tools",
+        ".github",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "CLAUDE.md",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "packages/blocks",
+        "packages/runtime",
+        "packages/i18n"
+      ]
+    },
+    {
+      "id": "TAS10S06",
+      "title": "AnswerScreen: a screen drawn, showing only",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Blocks write without events (a board card is dragged, a calendar entry moved, a file imported), so \"shows only\" has to be found across blocks and runtime; opus at high, reviewed by opus at high. The gate runs the step's checks and typecheck, lint and check, and asks for the report line \"Verify: exit 0\" (CHAIN_C.md, difference 8).",
+      "depends_on": [
+        "TAS10S01",
+        "TAS10S02a"
+      ],
+      "covers": [
+        "Q46.187"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS10S06.md || { echo 'the report has no line \"Verify: exit 0\"'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas10-s06.json .tmp/tas10-s06.txt; pnpm exec vitest run packages/runtime/test packages/blocks/test packages/i18n/test --reporter=default --reporter=json --outputFile.json=.tmp/tas10-s06.json >.tmp/tas10-s06.txt 2>&1; test -s .tmp/tas10-s06.json || { tail -n 60 .tmp/tas10-s06.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status===\"failed\"||x.status===\"todo\").map((x)=>x.fullName+\": \"+x.status+\" \"+((x.failureMessages||[])[0]||\"\").slice(0,300));if(j.success!==true)bad.push(\"the run did not succeed\");for(const a of process.argv.slice(2)){const i=a.lastIndexOf(\"=\");const d=a.slice(0,i),n=Number(a.slice(i+1));const m=t.filter((x)=>x.ancestorTitles.includes(d));const p=m.filter((x)=>x.status===\"passed\").length;if(p<n)bad.push(\"describe \\\"\"+d+\"\\\": \"+p+\" passing tests, at least \"+n+\" expected\");if(p!==m.length)bad.push(\"describe \\\"\"+d+\"\\\": \"+(m.length-p)+\" tests failed or skipped\")}if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(t.length+\" tests, none failed\")' .tmp/tas10-s06.json 'AnswerScreen=14' 'screen settings=16'",
+          "timeout_s": 900
+        },
+        "test -s packages/blocks/test/layout/show-only.test.tsx",
+        "! grep -rnE \"(export|import) [^(]*from '\\./render/AnswerScreen\" packages/runtime/src/index.ts packages/runtime/src/AppRuntime.tsx"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/api-contract-admin",
+        "packages/builder",
+        "packages/blocks-staff",
+        "packages/db",
+        "packages/jobs",
+        "packages/permissions",
+        "packages/records",
+        "packages/server-admin",
+        "packages/ui",
+        "packages/workflow",
+        "packages/knowledge",
+        "packages/print",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "apps",
+        "e2e",
+        "templates",
+        "contracts",
+        "tools",
+        ".github",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "CLAUDE.md",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "packages/server/src",
+        "packages/config",
+        "packages/api-contract/src",
+        "packages/i18n/test",
+        "packages/blocks/test/board",
+        "packages/blocks/test/calendar",
+        "packages/blocks/test/chat",
+        "packages/blocks/test/fields",
+        "packages/blocks/test/figures",
+        "packages/blocks/test/form",
+        "packages/blocks/test/form-defaults.test.tsx",
+        "packages/blocks/test/hooks-part-03.test.tsx",
+        "packages/blocks/test/layout/layout.test.tsx",
+        "packages/blocks/test/list",
+        "packages/blocks/test/money",
+        "packages/blocks/test/print",
+        "packages/blocks/test/security",
+        "packages/blocks/test/standard.test.ts",
+        "packages/blocks/test/use-reports.test.tsx",
+        "packages/blocks/test/user-picker.test.tsx",
+        "packages/blocks/test/screen-settings.test.ts",
+        "packages/runtime/test/add-block.test.tsx",
+        "packages/runtime/test/data",
+        "packages/runtime/test/device",
+        "packages/runtime/test/feed-provider.test.tsx",
+        "packages/runtime/test/feed-tabs.test.ts",
+        "packages/runtime/test/feed.test.ts",
+        "packages/runtime/test/formulas.test.tsx",
+        "packages/runtime/test/money",
+        "packages/runtime/test/nav",
+        "packages/runtime/test/offline",
+        "packages/runtime/test/print",
+        "packages/runtime/test/print.test.tsx",
+        "packages/runtime/test/reports.test.tsx",
+        "packages/runtime/test/timeline.test.tsx",
+        "packages/runtime/test/views.test.ts",
+        "packages/runtime/test/render/actions.test.tsx",
+        "packages/runtime/test/render/drawer.test.tsx",
+        "packages/runtime/test/render/modal.test.tsx",
+        "packages/runtime/test/render/nav.test.tsx",
+        "packages/runtime/test/render/page.test.tsx",
+        "packages/runtime/test/render/prefetch.test.tsx"
+      ]
+    },
+    {
+      "id": "TAS10S07",
+      "title": "Harden: a hostile screen document from end to end",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Finding what the cases of S01 to S06 did not think of is judgment; opus at high, and an opus review at high of what was found and repaired. Its fixes are in place before the Fable review reads the code. The gate runs the step's checks and typecheck, lint and check, and asks for the report line \"Verify: exit 0\" (CHAIN_C.md, difference 8).",
+      "depends_on": [
+        "TAS10S03",
+        "TAS10S04",
+        "TAS10S05",
+        "TAS10S06"
+      ],
+      "covers": [
+        "Q46.180",
+        "Q46.181",
+        "Q46.182",
+        "Q46.183",
+        "Q46.184",
+        "Q46.185",
+        "Q46.186",
+        "Q46.187"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS10S07.md || { echo 'the report has no line \"Verify: exit 0\"'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "for n in P1 P2 P3 P4 P5 P6 P7 P8 M1 M2 M3 M4 M5 M6; do grep -qE \"^(- )?$n: .*\\`[^\\`]+\\`\" autobuild/reports/TAS10S07.md || { echo \"the report has no line $n: that names a test\"; exit 1; }; done",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas10-s07.json .tmp/tas10-s07.txt; SCREENS_KPI=1 pnpm exec vitest run packages/server/test/assistant --reporter=default --reporter=json --outputFile.json=.tmp/tas10-s07.json >.tmp/tas10-s07.txt 2>&1; test -s .tmp/tas10-s07.json || { tail -n 60 .tmp/tas10-s07.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status===\"failed\"||x.status===\"todo\").map((x)=>x.fullName+\": \"+x.status+\" \"+((x.failureMessages||[])[0]||\"\").slice(0,300));if(j.success!==true)bad.push(\"the run did not succeed\");for(const a of process.argv.slice(2)){const i=a.lastIndexOf(\"=\");const d=a.slice(0,i),n=Number(a.slice(i+1));const m=t.filter((x)=>x.ancestorTitles.includes(d));const p=m.filter((x)=>x.status===\"passed\").length;if(p<n)bad.push(\"describe \\\"\"+d+\"\\\": \"+p+\" passing tests, at least \"+n+\" expected\");if(p!==m.length)bad.push(\"describe \\\"\"+d+\"\\\": \"+(m.length-p)+\" tests failed or skipped\")}if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(t.length+\" tests, none failed\")' .tmp/tas10-s07.json 'screen references=6' 'filter literals=6' 'screen world=5' 'checkScreen=30' 'trimScreen=20' 'generated screens=26' 'the judge notices=4' 'probeScreen=9' 'screen tools=8' 'time of check and probe=2' 'screens.check=8' 'hostile screens=12' 'TAS10 case 18=3' && { grep -E 'TAS10 KPI hidden: screens=5000 roles=6 leaks=0 differences=0 hidden_sorts=0 free_texts=0( |$)' .tmp/tas10-s07.txt || { echo 'no line \"TAS10 KPI hidden: ...\" with 5,000 screens, 6 roles and four zeros'; exit 1; }; } && { grep -E 'TAS10 KPI time: check_p95=[0-9.]+ms probe_p95=[0-9.]+ms blocks=12( |$)' .tmp/tas10-s07.txt || { echo 'no line \"TAS10 KPI time: ...\"'; exit 1; }; }",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas10-s07b.json .tmp/tas10-s07b.txt; pnpm exec vitest run packages/api-contract/test packages/runtime/test/render packages/blocks/test --reporter=default --reporter=json --outputFile.json=.tmp/tas10-s07b.json >.tmp/tas10-s07b.txt 2>&1; test -s .tmp/tas10-s07b.json || { tail -n 60 .tmp/tas10-s07b.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status===\"failed\"||x.status===\"todo\").map((x)=>x.fullName+\": \"+x.status+\" \"+((x.failureMessages||[])[0]||\"\").slice(0,300));if(j.success!==true)bad.push(\"the run did not succeed\");for(const a of process.argv.slice(2)){const i=a.lastIndexOf(\"=\");const d=a.slice(0,i),n=Number(a.slice(i+1));const m=t.filter((x)=>x.ancestorTitles.includes(d));const p=m.filter((x)=>x.status===\"passed\").length;if(p<n)bad.push(\"describe \\\"\"+d+\"\\\": \"+p+\" passing tests, at least \"+n+\" expected\");if(p!==m.length)bad.push(\"describe \\\"\"+d+\"\\\": \"+(m.length-p)+\" tests failed or skipped\")}if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(t.length+\" tests, none failed\")' .tmp/tas10-s07b.json 'screenSchema=8' 'AnswerScreen=14' 'screen settings=16'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/api-contract-admin",
+        "packages/builder",
+        "packages/blocks-staff",
+        "packages/db",
+        "packages/jobs",
+        "packages/permissions",
+        "packages/records",
+        "packages/server-admin",
+        "packages/ui",
+        "packages/workflow",
+        "packages/knowledge",
+        "packages/print",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "apps",
+        "e2e",
+        "templates",
+        "contracts",
+        "tools",
+        ".github",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "CLAUDE.md",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "packages/i18n"
+      ]
+    },
+    {
+      "id": "TAS10S08",
+      "title": "Independent review: can a person see, count, order or read anything that is hidden?",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "COORDINATION.md section 13, point 1: what the assistant may do for a user is reviewed on Fable at high before the merge, by an agent that did not see the work. The builder (opus, high, also fresh) answers the ten questions with proof and repairs first, so the Fable agent stays short. The orchestrator reads the week's Fable usage when this review is printed (autobuild/PLAN_REVIEW.md). The suites, K1, K2 and the full verify run again only when code changed since TAS10S07, whose gate ran them on that code.",
+      "depends_on": [
+        "TAS10S07"
+      ],
+      "covers": [
+        "Q46.180",
+        "Q46.181",
+        "Q46.182",
+        "Q46.183",
+        "Q46.184",
+        "Q46.185",
+        "Q46.186",
+        "Q46.187"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "node tools/checks/findings.mjs --closed TAS10S08",
+        "node tools/checks/findings.mjs --schema",
+        "node tools/checks/findings.mjs --report",
+        "for n in 1 2 3 4 5 6 7 8 9 10; do grep -qE \"^(- )?Q$n: (holds|repaired)\" autobuild/reports/TAS10S08.md || { echo \"question $n has no answer in the report\"; exit 1; }; done",
+        "grep -qF 'Findings:' autobuild/reports/TAS10S08.md || { echo 'the report has no line \"Findings:\"'; exit 1; }",
+        "f=autobuild/reports/TAS10S08.review.md; test ! -f $f || { grep -qE '^Verdict: ships' $f || { echo 'the independent review does not say \"Verdict: ships\"'; exit 1; }; for n in 1 2 3 4 5 6 7 8 9 10; do grep -qE \"^(- )?Q$n: \" $f || { echo \"question $n has no answer in the review\"; exit 1; }; done; }",
+        {
+          "cmd": "b=$(git log -1 --format=%H -E --grep='^TAS10S07: '); if test -z \"$b\" || test -n \"$(git status --porcelain -- packages)\" || ! git diff --quiet \"$b\" -- packages; then grep -qE '^Verify: exit 0' autobuild/reports/TAS10S08.md autobuild/reports/TAS10S08.review.md 2>/dev/null || { echo 'code changed since TAS10S07 and no report has a line \"Verify: exit 0\"'; exit 1; }; else grep -qE '^Verify: (no code changed since TAS10S07|exit 0)' autobuild/reports/TAS10S08.md || { echo 'the report has no line \"Verify: no code changed since TAS10S07\"'; exit 1; }; fi",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas10-s08.json .tmp/tas10-s08.txt; SCREENS_KPI=1 pnpm exec vitest run packages/server/test/assistant packages/api-contract/test packages/runtime/test/render --reporter=default --reporter=json --outputFile.json=.tmp/tas10-s08.json >.tmp/tas10-s08.txt 2>&1; test -s .tmp/tas10-s08.json || { tail -n 60 .tmp/tas10-s08.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status===\"failed\"||x.status===\"todo\").map((x)=>x.fullName+\": \"+x.status+\" \"+((x.failureMessages||[])[0]||\"\").slice(0,300));if(j.success!==true)bad.push(\"the run did not succeed\");for(const a of process.argv.slice(2)){const i=a.lastIndexOf(\"=\");const d=a.slice(0,i),n=Number(a.slice(i+1));const m=t.filter((x)=>x.ancestorTitles.includes(d));const p=m.filter((x)=>x.status===\"passed\").length;if(p<n)bad.push(\"describe \\\"\"+d+\"\\\": \"+p+\" passing tests, at least \"+n+\" expected\");if(p!==m.length)bad.push(\"describe \\\"\"+d+\"\\\": \"+(m.length-p)+\" tests failed or skipped\")}if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(t.length+\" tests, none failed\")' .tmp/tas10-s08.json 'screen references=6' 'filter literals=6' 'screen world=5' 'checkScreen=30' 'trimScreen=20' 'generated screens=26' 'the judge notices=4' 'probeScreen=9' 'screen tools=8' 'time of check and probe=2' 'screens.check=8' 'hostile screens=12' 'TAS10 case 18=3' 'screenSchema=8' 'AnswerScreen=14' && { grep -E 'TAS10 KPI hidden: screens=5000 roles=6 leaks=0 differences=0 hidden_sorts=0 free_texts=0( |$)' .tmp/tas10-s08.txt || { echo 'no line \"TAS10 KPI hidden: ...\" with 5,000 screens, 6 roles and four zeros'; exit 1; }; } && { grep -E 'TAS10 KPI time: check_p95=[0-9.]+ms probe_p95=[0-9.]+ms blocks=12( |$)' .tmp/tas10-s08.txt || { echo 'no line \"TAS10 KPI time: ...\"'; exit 1; }; }",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; b=$(git log -1 --format=%H -E --grep='^TAS10S07: '); if test -z \"$b\" || test -n \"$(git status --porcelain -- packages)\" || ! git diff --quiet \"$b\" -- packages; then pnpm kpi:k2 --gate && pnpm kpi:k1 --gate; else echo 'no code changed since TAS10S07: its K1 and K2 stand'; fi",
+          "timeout_s": 2400
+        }
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/api-contract-admin",
+        "packages/builder",
+        "packages/blocks-staff",
+        "packages/db",
+        "packages/jobs",
+        "packages/permissions",
+        "packages/records",
+        "packages/server-admin",
+        "packages/ui",
+        "packages/workflow",
+        "packages/knowledge",
+        "packages/print",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "apps",
+        "e2e",
+        "templates",
+        "contracts",
+        "tools",
+        ".github",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "CLAUDE.md",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "packages/i18n"
+      ]
+    },
+    {
+      "id": "TAS10S09a",
+      "title": "Repair: the start of the app back to its size",
+      "milestone": "M3",
+      "kind": "optimize",
+      "model": "opus",
+      "effort": "high",
+      "why": "The acceptance read a shell of 321.51 kB against 319.71 at the branch start. The planner found the cause and a way that reads 313.82; what is left is judgment about how the client's build cuts its files, which every page of the app loads, so opus at high, reviewed by opus at high. The gate compares with 319.71 itself, without an allowance, and proves that AnswerScreen is still a lazy chunk, so the growth cannot be hidden. The gate asks for the report line \"Verify: exit 0\" (CHAIN_C.md, difference 8).",
+      "depends_on": [
+        "TAS10S08"
+      ],
+      "covers": [
+        "Q46.187"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS10S09a.md || { echo 'the report has no line \"Verify: exit 0\"'; exit 1; }",
+        "grep -qE '^(- )?Own growth: ' autobuild/reports/TAS10S09a.md || { echo 'the report has no line \"Own growth:\"'; exit 1; }",
+        "grep -qE '^- TAS10S09a: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS10S09a'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "rm -rf apps/client/dist && mkdir -p .tmp && { pnpm bundle:report >.tmp/tas10-s09a-bundle.txt 2>&1 || { tail -n 40 .tmp/tas10-s09a-bundle.txt; exit 1; }; } && node -e 'const r=JSON.parse(require(\"fs\").readFileSync(\"apps/client/dist/bundle-report.json\",\"utf8\"));const has=(l)=>l.some((f)=>/\\/AnswerScreen-[^/]*\\.js$/.test(f.file));const bad=[];if(!(r.shellKb<=319.71))bad.push(\"the shell is \"+r.shellKb+\" kB gzip, the branch start was 319.71\");if(r.parserInShell!==false)bad.push(\"the formula parser is in the shell\");if(has(r.shell))bad.push(\"AnswerScreen is in the shell\");if(!has(r.lazy))bad.push(\"AnswerScreen is no lazy chunk of the build: its size would be hidden, not gone\");if(!r.lazy.some((f)=>/\\/builder-[^/]*\\.js$/.test(f.file)))bad.push(\"the builder is no lazy chunk\");if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(\"shell \"+r.shellKb+\" kB gzip in \"+r.shell.length+\" files, lazy \"+r.lazyKb+\" kB\")'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas10-s09a.json .tmp/tas10-s09a.txt; pnpm exec vitest run packages/runtime/test packages/blocks/test apps/client/test tools/bundle/test tools/kpi/test/k6.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tas10-s09a.json >.tmp/tas10-s09a.txt 2>&1; test -s .tmp/tas10-s09a.json || { tail -n 60 .tmp/tas10-s09a.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status===\"failed\"||x.status===\"todo\").map((x)=>x.fullName+\": \"+x.status+\" \"+((x.failureMessages||[])[0]||\"\").slice(0,300));if(j.success!==true)bad.push(\"the run did not succeed\");for(const a of process.argv.slice(2)){const i=a.lastIndexOf(\"=\");const d=a.slice(0,i),n=Number(a.slice(i+1));const m=t.filter((x)=>x.ancestorTitles.includes(d));const p=m.filter((x)=>x.status===\"passed\").length;if(p<n)bad.push(\"describe \\\"\"+d+\"\\\": \"+p+\" passing tests, at least \"+n+\" expected\");if(p!==m.length)bad.push(\"describe \\\"\"+d+\"\\\": \"+(m.length-p)+\" tests failed or skipped\")}if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(t.length+\" tests, none failed\")' .tmp/tas10-s09a.json 'AnswerScreen=35' 'text block, showing only=7' 'tabs block, showing only=4' 'refused settings, showing only=2'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:pwa",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp; pnpm test:perf >.tmp/tas10-s09a-perf.txt 2>&1 || { tail -n 60 .tmp/tas10-s09a-perf.txt; exit 1; }; node -e 'const fs=require(\"fs\");import(process.cwd()+\"/tools/kpi/k6.mjs\").then((k)=>{const r=k.parseResult(fs.readFileSync(\".tmp/tas10-s09a-perf.txt\",\"utf8\"));if(!r)throw new Error(\"no line K6_NAV_RESULT\");const ms=Math.max(r.visited.p95Ms,r.hovered.p95Ms);console.log(\"navigation p95 \"+ms+\" ms\");if(!(ms<=k.NAV_P95_MAX_MS))process.exit(1)}).catch((e)=>{console.error(e.message);process.exit(1)})'",
+          "timeout_s": 1200
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/api-contract-admin",
+        "packages/builder",
+        "packages/blocks-staff",
+        "packages/db",
+        "packages/jobs",
+        "packages/permissions",
+        "packages/records",
+        "packages/server-admin",
+        "packages/ui",
+        "packages/workflow",
+        "packages/knowledge",
+        "packages/print",
+        "e2e",
+        "templates",
+        "contracts",
+        "tools",
+        ".github",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "CLAUDE.md",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "docs/HUMAN_TODO.md",
+        "docs/security",
+        "docs/ARCHITECTURE.md",
+        "docs/BLOCKS.md",
+        "docs/HOWTO.md",
+        "docs/acceptance",
+        "apps/admin",
+        "apps/portal",
+        "apps/worker",
+        "apps/client/src",
+        "apps/client/test",
+        "apps/client/server",
+        "apps/client/public",
+        "apps/client/index.html",
+        "apps/client/package.json",
+        "apps/client/tailwind.ts",
+        "apps/client/tsconfig.json",
+        "apps/client/vercel.json",
+        "packages/server",
+        "packages/config",
+        "packages/api-contract",
+        "packages/i18n",
+        "packages/runtime",
+        "packages/blocks/test"
+      ]
+    },
+    {
+      "id": "TAS10S09b",
+      "title": "Acceptance",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs fixed commands and copies readings; code is protected and the gate itself runs every suite as a check of its own, cheap ones first, so a rerun repeats one suite. Sonnet at medium without a review. The full pnpm verify is one of those checks and must exit 0 (skip_verify only keeps the runner from running it a second time against 1,000 s; the suite of accept:run stops at the same 1,000 s, verify takes 1,000 to 1,600 s here). It takes the place of TAS10S09 after the repair of the app's shell in TAS10S09a: the same checks under the new id, and the review of TAS10S09a in the first one.",
+      "depends_on": [
+        "TAS10S09a"
+      ],
+      "covers": [
+        "Q46.180",
+        "Q46.181",
+        "Q46.182",
+        "Q46.183",
+        "Q46.184",
+        "Q46.185",
+        "Q46.186",
+        "Q46.187"
+      ],
+      "checks": [
+        "node -e 'const s=JSON.parse(require(\"fs\").readFileSync(\"autobuild/state.json\",\"utf8\"));const bad=[\"TAS10S01\",\"TAS10S02a\",\"TAS10S02b\",\"TAS10S03\",\"TAS10S04\",\"TAS10S05\",\"TAS10S06\",\"TAS10S07\",\"TAS10S08\",\"TAS10S09a\"].filter((i)=>s.steps?.[i]?.review!==\"applied\");if(bad.length){console.error(\"review not applied: \"+bad.join(\", \"));process.exit(1)}'",
+        "grep -qE '^Verdict: ships' autobuild/reports/TAS10S08.review.md || { echo 'the independent review does not say \"Verdict: ships\"'; exit 1; }",
+        "grep -qF 'Before (branch start):' autobuild/reports/TAS10S09b.md || { echo 'the report has no line \"Before (branch start):\"'; exit 1; }",
+        "grep -qF 'Deploy: nothing' autobuild/reports/TAS10S09b.md || { echo 'the report has no line \"Deploy: nothing\"'; exit 1; }",
+        "grep -qF 'For the closing merge:' autobuild/reports/TAS10S09b.md || { echo 'the report has no line \"For the closing merge:\"'; exit 1; }",
+        "grep -qE '^- TAS10S09b: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS10S09b'; exit 1; }",
+        "for k in KTAS10A KTAS10B; do node tools/checks/kpi-log.mjs $k || exit 1; done",
+        {
+          "cmd": "git fetch -q --unshallow origin 2>/dev/null || true; node tools/checks/frozen.mjs --reviewed",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/checks/e2e-gate.mjs --reviewed",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only check:selftest --strict",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas10-s09.json .tmp/tas10-s09.txt; SCREENS_KPI=1 pnpm exec vitest run packages/server/test/assistant/screens.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tas10-s09.json >.tmp/tas10-s09.txt 2>&1; test -s .tmp/tas10-s09.json || { tail -n 60 .tmp/tas10-s09.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status===\"failed\"||x.status===\"todo\").map((x)=>x.fullName+\": \"+x.status+\" \"+((x.failureMessages||[])[0]||\"\").slice(0,300));if(j.success!==true)bad.push(\"the run did not succeed\");for(const a of process.argv.slice(2)){const i=a.lastIndexOf(\"=\");const d=a.slice(0,i),n=Number(a.slice(i+1));const m=t.filter((x)=>x.ancestorTitles.includes(d));const p=m.filter((x)=>x.status===\"passed\").length;if(p<n)bad.push(\"describe \\\"\"+d+\"\\\": \"+p+\" passing tests, at least \"+n+\" expected\");if(p!==m.length)bad.push(\"describe \\\"\"+d+\"\\\": \"+(m.length-p)+\" tests failed or skipped\")}if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(t.length+\" tests, none failed\")' .tmp/tas10-s09.json 'screen references=6' 'filter literals=6' 'screen world=5' 'checkScreen=30' 'trimScreen=20' 'generated screens=26' 'the judge notices=4' 'probeScreen=9' 'screen tools=8' 'time of check and probe=2' && { grep -E 'TAS10 KPI hidden: screens=5000 roles=6 leaks=0 differences=0 hidden_sorts=0 free_texts=0( |$)' .tmp/tas10-s09.txt || { echo 'no line \"TAS10 KPI hidden: ...\" with 5,000 screens, 6 roles and four zeros'; exit 1; }; } && { grep -E 'TAS10 KPI time: check_p95=[0-9.]+ms probe_p95=[0-9.]+ms blocks=12( |$)' .tmp/tas10-s09.txt || { echo 'no line \"TAS10 KPI time: ...\"'; exit 1; }; }",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k7 --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k5 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k6 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only test:a11y --strict",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; s=$(date +%s); pnpm verify && echo \"verify: exit 0 in $(($(date +%s)-s)) s\"",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only test:e2e --strict",
+          "timeout_s": 3600
+        }
+      ],
+      "review": null,
+      "skip_verify": true,
+      "protect": [
+        "packages/api-contract-admin",
+        "packages/builder",
+        "packages/blocks-staff",
+        "packages/db",
+        "packages/jobs",
+        "packages/permissions",
+        "packages/records",
+        "packages/server-admin",
+        "packages/ui",
+        "packages/workflow",
+        "packages/knowledge",
+        "packages/print",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "apps",
+        "e2e",
+        "templates",
+        "contracts",
+        "tools",
+        ".github",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "CLAUDE.md",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "packages",
+        "docs/ARCHITECTURE.md",
+        "docs/BLOCKS.md",
+        "docs/HOWTO.md",
+        "docs/HUMAN_TODO.md",
+        "docs/security"
+      ]
+    },
+    {
+      "id": "TAS10S10",
+      "title": "Documents: architecture, blocks, how-to, decisions",
+      "milestone": "M3",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added sections whose content the brief lists, so sonnet at medium; whether each sentence is true of the code is judgment no word check proves, so an opus review at high. It can touch documents only, so typecheck, lint and a full verify would prove nothing: check and the one test that reads ARCHITECTURE run.",
+      "depends_on": [
+        "TAS10S09b"
+      ],
+      "covers": [
+        "Q46.188"
+      ],
+      "checks": [
+        "grep -qx '## Screens made of blocks (track TAS10)' docs/ARCHITECTURE.md && grep -qx '## What a screen may hold' docs/BLOCKS.md && grep -qx '## Let a block be used in a screen' docs/HOWTO.md",
+        "node -e 'const fs=require(\"fs\");const cut=(f,h)=>{const t=fs.readFileSync(f,\"utf8\").split(\"\\n\");const i=t.indexOf(h);let e=t.findIndex((l,n)=>n>i&&l.startsWith(\"## \"));return t.slice(i,e<0?undefined:e).join(\"\\n\")};const bad=[];const need=(f,h,ws)=>{const s=cut(f,h);for(const w of ws)if(!s.includes(w))bad.push(f+\": \"+w)};need(\"docs/ARCHITECTURE.md\",\"## Screens made of blocks (track TAS10)\",[\"checkScreen\",\"trimScreen\",\"probeScreen\",\"dropText\",\"SCREEN_REFS\",\"screenTools\",\"screens.check\",\"assistant.screens\",\"AnswerScreen\",\"not_available\"]);need(\"docs/BLOCKS.md\",\"## What a screen may hold\",[\"figure\",\"chart\",\"list\",\"board\",\"calendar\",\"detail\",\"text\",\"tabs\",\"12\",\"AnswerScreen\"]);need(\"docs/HOWTO.md\",\"## Let a block be used in a screen\",[\"SCREEN_BLOCKS\",\"SCREEN_REFS\",\"pnpm ai:catalogue\",\"every-block.json\",\"settings-rules.json\"]);if(bad.length){console.error(\"missing: \"+bad.join(\"; \"));process.exit(1)}'",
+        "grep -qE '^- TAS10S10: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS10S10'; exit 1; }",
+        "pnpm exec vitest run packages/api-contract/test/contract.test.ts",
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/api-contract-admin",
+        "packages/builder",
+        "packages/blocks-staff",
+        "packages/db",
+        "packages/jobs",
+        "packages/permissions",
+        "packages/records",
+        "packages/server-admin",
+        "packages/ui",
+        "packages/workflow",
+        "packages/knowledge",
+        "packages/print",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/server/test/contract",
+        "apps",
+        "e2e",
+        "templates",
+        "contracts",
+        "tools",
+        ".github",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "CLAUDE.md",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "packages",
+        "docs/acceptance",
+        "docs/security",
+        "docs/KPI_LOG.md",
+        "docs/HUMAN_TODO.md",
+        "docs/THREAT_MODEL.md"
+      ]
+    }
+  ]
+}

@@ -38,6 +38,8 @@ describe('db:migrate --extra', () => {
       schema: s.meta,
       log: () => {},
       extraFiles: [{ kind: 'tenant' as const, path: extra }],
+      // The files alone: the generated phase is tested with its own tenants (generated/apply.test.ts).
+      generated: 'skip' as const,
     };
     const first = await migrate(options);
     expect(first.applied.map((a) => `${a.kind}/${a.name}`)).toEqual([

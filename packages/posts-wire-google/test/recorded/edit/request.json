@@ -1,0 +1,21 @@
+{
+  "page": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts/patch",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "request": {
+    "host": "mybusiness.googleapis.com",
+    "method": "PATCH",
+    "path": "/v4/accounts/1001/locations/2002/localPosts/3003",
+    "query": {
+      "updateMask": "summary"
+    },
+    "headers": {
+      "x-goog-api-format-version": "2",
+      "content-type": "application/json"
+    },
+    "body": {
+      "summary": "New words."
+    }
+  }
+}

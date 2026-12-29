@@ -7,6 +7,8 @@
 // every write is refused, also with `live`. Without the feature `builder.role_preview`, without a
 // builder grant or without the preview header the roles header is ignored, and so is an id that
 // names no live role of the preview stack, a malformed value and more than 50 ids.
+import type { DraftOp } from '@erp/config';
+import { applyDraftOps, getDraft, publish } from '@erp/config/server';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import type { Grants } from '@erp/permissions';
@@ -31,7 +33,7 @@ import {
   ROLE_IDS,
   STAGE,
 } from '../procedures/support.ts';
-import { type GrantWorkspace, grantWorkspace, type View } from './support.ts';
+import { type GrantWorkspace, grantWorkspace, pageOp, type View } from './support.ts';
 
 const actor = { userId: null, staffId: null, requestId: 'preview-roles-test' };
 const READ_ONLY = { [PREVIEW_HEADER]: '1' };
@@ -571,6 +573,61 @@ describe('the roles header is ignored', () => {
       );
     } finally {
       await setFeature(ROLE_PREVIEW_FEATURE, true);
+    }
+  }, 120_000);
+});
+
+describe('a preview as a portal role', () => {
+  it("draws the portal role's page and reads within the previewer, read-only, no linked record", async () => {
+    const [reader, linked, portalPage] = [newId(), newId(), newId()];
+    const record = {
+      v: 1,
+      root: { op: 'eq', left: { field: 'id' }, right: { var: 'user.portalRecord' } },
+    };
+    const role = (id: string, key: string, rules: Record<string, unknown>) => ({
+      op: 'add',
+      object: {
+        id,
+        kind: 'role',
+        key,
+        body: { name: { en: key }, audience: 'portal', grants: {}, rules },
+      },
+    });
+    const own = pageOp(portalPage, 'x_portal_page');
+    const ops = [
+      role(reader, 'x_portal_reader', {
+        [DEAL]: { read: { allow: true }, update: { allow: true } },
+        [COMPANY]: { read: { allow: true } },
+      }),
+      role(linked, 'x_portal_linked', { [COMPANY]: { read: { allow: true, when: record } } }),
+      { ...own, object: { ...own.object, body: { ...own.object.body, roles: [reader] } } },
+    ] as unknown as DraftOp[];
+    const before = await getDraft(g.ws.db);
+    const view = await applyDraftOps(g.ws.db, actor, { expectedRev: before?.rev ?? 0, ops });
+    await publish(g.ws.db, actor, { baseVersion: view.baseVersion, expectedRev: view.rev });
+    await hold(g.roleOf['config.edit.pages'], LIMITED_ROLE);
+    const mine = await reads(mover(), READ_ONLY);
+    expect(mine[COMPANY]).toBe(403);
+    for (const preview of [READ_ONLY, LIVE]) {
+      const headers = { ...preview, ...as(reader) };
+      // The admin reads what the role reads; the mover no company and no amount, as without it.
+      const wide = await reads(admin(), headers);
+      expect(wide[COMPANY]).toHaveLength(1);
+      expect(wide.get).toContain(AMOUNT);
+      expect(await reads(mover(), headers), JSON.stringify(preview)).toEqual(mine);
+      expect(await writes(admin(), headers, adminDeal)).toEqual([403, 403, 403]);
+      expect(await writes(mover(), headers, moverDeal)).toEqual([403, 403, 403]);
+      const config = await resolvedAs(admin(), headers);
+      expect(config.heldRoleIds).toEqual([reader]);
+      expect(config.pages.map((p) => p.id)).toEqual([portalPage]);
+      expect(Object.values(config.grants).some(Boolean)).toBe(false);
+      // The admin stands for no record, so the role that opens only the linked one opens none.
+      const none = await reads(admin(), { ...preview, ...as(linked) });
+      expect(none[COMPANY]).toEqual([]);
+      // Beside a member role the portal role is left out.
+      const beside = { ...preview, ...as(reader, ROLE_IDS.viewer) };
+      expect((await resolvedAs(admin(), beside)).heldRoleIds).toEqual([ROLE_IDS.viewer]);
+      expect(await reads(admin(), beside)).toEqual(await reads(viewer(), {}));
     }
   }, 120_000);
 });

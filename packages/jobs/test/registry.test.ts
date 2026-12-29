@@ -1,6 +1,6 @@
 import type { OutboxDelivery } from '@erp/db';
 import { WORK_QUEUES, type WorkQueueName } from '@erp/db/queue';
-import { beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, expectTypeOf, it, vi } from 'vitest';
 import {
   configureJobs,
   defineJob,
@@ -16,6 +16,12 @@ import {
 } from '../src/index.ts';
 import { JOB_QUEUES } from '../src/registry.ts';
 import { resetJobs } from '../src/testing.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  resetJobs();
+  configureJobs({});
+});
 
 const noop = async () => {};
 const job = (name: string, queue: 'interactive' | 'staff' | 'bulk' = 'interactive') =>
@@ -84,6 +90,18 @@ describe('defineSchedule', () => {
     const j = job('a');
     defineSchedule({ name: 'a.every', job: j, everySeconds: 60 });
     expect(registeredSchedules()).toEqual([{ name: 'a.every', job: j, everySeconds: 60 }]);
+  });
+
+  it('may-wait: kept when it is true, absent otherwise', () => {
+    const j = job('a');
+    defineSchedule({ name: 'a.waits', job: j, everySeconds: 60, mayWait: true });
+    defineSchedule({ name: 'a.wakes', job: j, everySeconds: 60, mayWait: false });
+    defineSchedule({ name: 'a.unsaid', job: j, everySeconds: 60 });
+    expect(registeredSchedules()).toStrictEqual([
+      { name: 'a.waits', job: j, everySeconds: 60, mayWait: true },
+      { name: 'a.wakes', job: j, everySeconds: 60 },
+      { name: 'a.unsaid', job: j, everySeconds: 60 },
+    ]);
   });
 
   it('refuses under 60 seconds', () => {
