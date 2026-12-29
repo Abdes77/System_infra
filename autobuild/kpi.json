@@ -51,10 +51,10 @@
     "notBuilt": "S065"
   },
   "KF1": {
-    "value": 23.1,
+    "value": 17.9,
     "target": "p95 <= 200 ms at 5,000 tenants",
     "pass": true,
-    "detail": "p95 at 5,000: first page 5.1 ms, search 23.1 ms, filtered next page 5.9 ms, health next page 7.2 ms; at 50,000 (no target): first page 7.3 ms, search 148.6 ms, filtered next page 11.1 ms, health next page 20.9 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search \"Copper Garden\" matched 28 at 5,000; page 50"
+    "detail": "p95 at 5,000: first page 4.9 ms, search 17.9 ms, filtered next page 5.3 ms, health next page 8.3 ms; at 50,000 (no target): first page 6.5 ms, search 110 ms, filtered next page 9.9 ms, health next page 19.2 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search \"Copper Garden\" matched 28 at 5,000; page 50"
   },
   "KJ1": {
     "value": {
@@ -142,7 +142,7 @@
     "value": 2,
     "target": "all 5,000 tenants refreshed within 10 ticks of one minute; no tick over its budget",
     "pass": true,
-    "detail": "3599 of 3599 active tenants refreshed in 2 ticks (2 simulated minutes); slowest tick 1 6078.9 ms of its 8000 ms budget (isolation+rules+experiments+credits+health); no tick over its budget; isolation check on tick 1: probe 1029 ms (part 1052.7 ms, 1 database(s)); pages per tick 36/10, rows per tick 3600/1000; configurations: every fleet tenant holds a real published configuration copied from one provisioned by commitVersion, 3599 snapshots carry its version"
+    "detail": "3599 of 3599 active tenants refreshed in 2 ticks (2 simulated minutes); slowest tick 1 6007.1 ms of its 8000 ms budget (isolation+rules+experiments+credits+health); no tick over its budget; isolation check on tick 1: probe 863 ms (part 888.7 ms, 1 database(s)); pages per tick 32/14, rows per tick 3200/1400; configurations: every fleet tenant holds a real published configuration copied from one provisioned by commitVersion, 3599 snapshots carry its version"
   },
   "KX1": {
     "value": 100,
