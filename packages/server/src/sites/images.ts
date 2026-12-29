@@ -263,8 +263,8 @@ export async function siteImageIds(run: SqlRunner, siteId: string): Promise<Read
 /**
  * The picture `id` of this site in its smallest file at least `width` wide, else in its widest.
  * Null for a `width` that is not one of `SITE_IMAGE_WIDTHS`, before the store or the database is
- * asked: a stranger can cause no more reads of a picture than there are widths. Null too for an id
- * that is no picture of this site, and for a missing object.
+ * asked: a made-up width costs nothing. Nothing is kept here, so each call for a width of the list
+ * reads the object. Null too for an id that is no picture of this site, and for a missing object.
  */
 export async function siteImage(
   site: SiteRef,
