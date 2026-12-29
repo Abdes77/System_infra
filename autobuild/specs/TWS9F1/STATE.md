@@ -1,33 +1,23 @@
 # TWS9-F1: state
 
-25 December 2026, branch `chain-f-tws9f1`. Base: main c235e15c79 (T15D and TAS8, merged as 18c65feb4e).
+29 December 2026, branch `claude/chain-f-tws9f1-a` (a copy of `chain-f-tws9f1`), `main` 5067f0a71 merged in.
 
 ## Done
 
-- Step 1 (TWS9F1S01): a closed workspace settles its payments.
-- Step 2 (TWS9F1S02): a deletion waits for open refunds in `check` and once more in the closing transaction; alert
-  `deletion_refunds` after 30 days; `payments.refunds.open` and `.cancel` with the staff page; the rows of kept tables are
-  compared in the closing transaction. Texts, RUNBOOK, HUMAN_TODO, ARCHITECTURE, THREAT_MODEL, DECISIONS.
+- Step 1 (TWS9F1S01) and step 2 (TWS9F1S02), 25 December.
+- The join with step S5a of T15D (`lifecycle/delete.ts`: one closing transaction, `endWritesUnless`) with two new tests, and
+  `deletion_stuck` leaves out a deletion that waits for refunds.
+- KWS20 closes, opens and deletes workspaces between any two steps (`tools/kpi/payments-closings.mjs`). Red without step 1
+  (6 lost refunds) and without step 2 (14).
+- Red before: with the source of both steps taken back 24 of the 44 cases of `refunds.test.ts`, `closed.test.ts` and
+  `accounts.test.ts` fail.
 
-## Open
+## Under way
 
-- KWS20: no history yet in which a workspace is closed, opened again or deleted between two steps (`tools/kpi/payments.mjs`).
-  It needs tenants of their own (its 25 are shared by all histories) and a process that runs the deletion.
-- The money review (`autobuild/reports/TWS9F1S01.review.md`), one for both steps. `frozen.mjs --reviewed` is red until then.
-- Join onto S5a of T15D (`lifecycle/delete.ts`): `deletion_refunds` can be folded into its `deletion_stuck`; the comparison
-  of kept rows stands beside its comparison of documents in the closing transaction.
-- `pnpm verify` and the browser suites did not run on this tree.
+- The money review of commit 68ae0e23a (`autobuild/reports/TWS9F1S01.review.md`). `frozen.mjs --reviewed` waits for it alone
+  (it needs the whole history: `git fetch --unshallow`).
 
-## Next step
+## Next
 
-The KWS20 histories, or the review first; then join S5a.
-
-## Checks
-
-- Green: typecheck 57 of 57; `run.mjs --no-database --no-build`; `frozen.mjs`; server-admin `test/lifecycle` (with the new
-  `refunds.test.ts`), `gate`, `overrides`, `coverage`, `tenant-access`, `export-delete`; `payments-cancel.test.ts` (14, with
-  100 rounds of cancel against the job); api-contract-admin; the changed files of packages/db; `tools/seed/platform.test.ts`;
-  the two admin pages' tests.
-- **Not run on this tree:** K1 `--gate`, K2, KWS20, the whole payments, jobs and server-admin suites (the wide run was
-  stopped for time after three failures in `export-delete.test.ts`, repaired since), `test/isolation`, step 2's tests against
-  the old source ("red before").
+Repair what the review finds; then once, on the final code: `pnpm verify`, `pnpm test:e2e`, K1 `--gate`, K2, KWS20 (recorded,
+`KWS_STEP=TWS9F1`); the closing (archive, FINDINGS line, pull request, lane with `--chain a`, message to the chain session).
