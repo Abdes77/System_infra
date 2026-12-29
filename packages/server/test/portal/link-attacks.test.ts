@@ -82,7 +82,11 @@ const quote = {
   after: computed(QUOTE, 'x_after', 'COUNT(x_quote)', 'number'),
   lines: computed(QUOTE, 'x_lines', 'COUNT(x_line)', 'number'),
 };
-const line = { text: field(LINE, 'x_text'), quote: field(LINE, 'x_quote', reference(QUOTE)) };
+const line = {
+  text: field(LINE, 'x_text'),
+  quote: field(LINE, 'x_quote', reference(QUOTE)),
+  price: field(LINE, 'x_price_of_line', reference(PRICE)),
+};
 // Its label names the member who made it.
 const maker = computed(NOTE, 'x_maker', '"by " & created_by');
 const note = { maker, line: field(NOTE, 'x_line', reference(LINE)) };
@@ -662,6 +666,84 @@ describe('T20D attack 3: another record', () => {
       expect(JSON.stringify(answers)).not.toContain(secret);
     }
   });
+
+  /** The status of a list of the lines, asked with the link and by a portal user of its role. */
+  const linesFor = async (own: Workspace, token: string, cookie: string) => {
+    const by = newApp();
+    const theirs = await by.as({ cookie }, own.host).call('portal.records.list', { typeId: LINE });
+    const its = await ask(own, token, 'records.list', { typeId: LINE }, by);
+    const ids = ({ status, data }: Answer) =>
+      status === 200 ? (data as { rows: RecordRow[] }).rows.map((r) => r.id).sort() : status;
+    return { user: ids(theirs), link: ids(its) };
+  };
+
+  it('T20D attack 3: a way in that asks for the right to update the record shows a link nothing, whatever its role may update', async () => {
+    const own = await workspace();
+    const { token } = await linkOf(own);
+    const email = `updater-${tag}@portal-attack.test`;
+    await seedPortalUser({ tenantId: own.tenantId, email, roleIds: [VIEWER] });
+    const { cookie } = await portalSignIn(email, own.host);
+    const lines = [own.older.line, own.mine.line, own.newer.line].sort();
+    const through = (action: string) =>
+      configWith({
+        [QUOTE]: { read: all, update: all },
+        [LINE]: { read: { allow: true, via: [{ field: line.quote.id, action }] } },
+      });
+    await publish(own, 1, through('update'));
+    expect(await linesFor(own, token, cookie)).toEqual({ user: lines, link: 404 });
+    for (const [procedure, input] of [
+      ['records.get', { typeId: LINE, id: own.mine.line }],
+      ['records.labels', { typeId: LINE, ids: [own.mine.line] }],
+      ['records.totals', { typeId: LINE, measures: count }],
+      ['records.computed', { typeId: LINE, ids: [own.mine.line] }],
+    ] as const) {
+      expect((await ask(own, token, procedure, input)).status, procedure).toBe(404);
+    }
+    expect(JSON.stringify(await read(own, token, 'config'))).not.toContain(LINE);
+    expect(await idsOf(own, token, QUOTE)).toEqual([own.mine.id]);
+    // The control: the same way in that asks to read it.
+    await publish(own, 2, through('read'));
+    expect(await linesFor(own, token, cookie)).toEqual({ user: lines, link: [own.mine.line] });
+  });
+
+  it('T20D attack 3: a rule the store refuses for the role shows a link nothing of the type', async () => {
+    // Over 20,000 parameters the store refuses the rule whole. The link leaves out the way through the
+    // untied prices, and what is left of the rule is small: only the look at the rule as it was
+    // (`ruleAllowsIn`) keeps the lines closed.
+    const own = await workspace();
+    const { token } = await linkOf(own);
+    const email = `bound-${tag}@portal-attack.test`;
+    await seedPortalUser({ tenantId: own.tenantId, email, roleIds: [VIEWER] });
+    const { cookie } = await portalSignIn(email, own.host);
+    const named = (names: number) =>
+      reads({
+        op: 'or',
+        args: Array.from({ length: names / 200 }, (_, n) => ({
+          op: 'in',
+          left: { field: price.name.id },
+          right: Array.from({ length: 200 }, (_, i) => ({ value: `price ${n * 200 + i}` })),
+        })),
+      });
+    const ruled = (names: number) =>
+      configWith({
+        [QUOTE]: { read: all },
+        [PRICE]: named(names),
+        [LINE]: {
+          read: { allow: true, via: [{ field: line.quote.id }, { field: line.price.id }] },
+        },
+      });
+    await publish(own, 1, ruled(20_000));
+    const closed = await linesFor(own, token, cookie);
+    expect(closed.link).toBe(404);
+    expect(closed.user).not.toContain(own.mine.line);
+    expect(JSON.stringify(await read(own, token, 'config'))).not.toContain(LINE);
+    // The control: the same rule within the bound.
+    await publish(own, 2, ruled(200));
+    expect(await linesFor(own, token, cookie)).toEqual({
+      user: [own.older.line, own.mine.line, own.newer.line].sort(),
+      link: [own.mine.line],
+    });
+  });
 });
 
 describe('T20D attack 4: the role and the creator', () => {
@@ -705,6 +787,26 @@ describe('T20D attack 4: the role and the creator', () => {
     );
     expect((await ask(own, token, 'records.list', { typeId: PRICE })).status).toBe(404);
     expect(await idsOf(own, token, QUOTE)).toEqual([own.mine.id]);
+  });
+
+  it('T20D attack 4: a condition on a field that is hidden from the creator closes the link at the next request', async () => {
+    // Whether the price is shown would tell the creator what its hidden name is.
+    const own = await workspace();
+    const { token } = await linkOf(own);
+    const named = { op: 'eq', left: { field: price.name.id }, right: { value: 'Mine price' } };
+    const rules = {
+      [QUOTE]: { read: all },
+      [PRICE]: {
+        ...reads({ op: 'and', args: [ofLink(price.of.id), named] }),
+        fields: { [price.name.id]: 'hidden' },
+      },
+    };
+    const sharer = (priceRule: Body) => ({ [QUOTE]: everything, [PRICE]: priceRule });
+    await publish(own, 1, configWith(rules, sharer(everything)));
+    expect(await idsOf(own, token, PRICE)).toEqual([own.mine.price]);
+    const blind = { ...everything, fields: { [price.name.id]: 'hidden' } };
+    await publish(own, 2, configWith(rules, sharer(blind)));
+    expect(await statusOf(own, token)).toBe(404);
   });
 
   it('T20D attack 4: the link of a creator who is no member opens by the roles they still hold, until those are cleared', async () => {

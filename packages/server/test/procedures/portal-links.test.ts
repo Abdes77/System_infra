@@ -71,6 +71,8 @@ const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
 const DEAL_NAME = objectOf('field', 'name', DEAL).id;
 const DEAL_STAGE = objectOf('field', 'stage', DEAL).id;
 const DEAL_COMPANY = objectOf('field', 'company', DEAL).id;
+const DEAL_CONTACT = objectOf('field', 'contact', DEAL).id;
+const CONTACT = objectOf('record_type', 'contact').id;
 
 const all = { allow: true };
 const eq = (field: string, name: string) => ({
@@ -1043,6 +1045,52 @@ describe('T20D attacks 6 and 8: making and listing links', () => {
       expect(JSON.stringify(res.data).length, key).toBeLessThan(2_000);
     }
     expect(await written()).toEqual(before);
+  });
+
+  it('T20D attack 3: a rule the store refuses for the role is left out where links are made, as where they open', async () => {
+    const DEAL_VIA = { allow: true, via: [{ field: DEAL_COMPANY }, { field: DEAL_CONTACT }] };
+    const ids = (count: number) => ({
+      allow: true,
+      when: {
+        v: 1,
+        root: {
+          op: 'or',
+          args: Array.from({ length: count / 200 }, () => ({
+            op: 'in',
+            left: { field: 'id' },
+            right: Array.from({ length: 200 }, () => ({ value: newId() })),
+          })),
+        },
+      },
+    });
+    const rules = (count: number) => ({
+      [COMPANY]: { read: ofRecord },
+      [CONTACT]: { read: ids(count) },
+      [DEAL]: { read: DEAL_VIA },
+    });
+    const large = portalRole('x_p_large', rules(20_000));
+    const small = portalRole('x_p_small', rules(200));
+    const its = page('x_sized', [large, small], [idParam('company', true)]);
+    await publishOps(
+      ...[large, small, its].map(({ id, kind, key, body }) => ({
+        op: 'add',
+        object: { id, kind, key, body },
+      })),
+    );
+    try {
+      const told = await options('admin');
+      for (const [given, shownTypeIds, leftOutTypeIds] of [
+        [large, [], [CONTACT, DEAL].sort()],
+        [small, [DEAL], [CONTACT]],
+      ] as const) {
+        const row = { shownTypeIds, leftOutTypeIds };
+        expect(told.roles.find((r) => r.id === given.id)).toMatchObject(row);
+        const more = { roleId: given.id, pageId: its.id };
+        expect(await made('admin', more)).toMatchObject(row);
+      }
+    } finally {
+      await publishOps(...[its, large, small].map(({ id }) => ({ op: 'remove', id })));
+    }
   });
 
   it('T20D attack 8: 1,000 links are listed by pages of at most 100, in their order', async () => {

@@ -15798,6 +15798,7 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - T20D: a link of somebody who is no member but holds roles again after a restore by staff stays a named residual risk (T20D-F5) and is not closed here: the contract judges the creator's roles and not membership, membership stands in the other database, and the restore is not this track's code (T20DS05)
 - T20D: the methods PUT, PATCH, DELETE and OPTIONS answer a link as POST does and stay so: they need the token, read the same and change nothing, and no answer lets another origin read it (T20DS05)
 - T20D: the case of 1,000 links reads the first page of 100 and the end of the list, not all ten pages: a page takes over half a second and a case must stay well under 5 s (T20DS05)
+- T20D: what the merge of main repaired (a branch that asks for `update`, the creator judged with `applied`, a limit of 0) is attacked once more by a link's own requests through the portal, beside the cases of `@erp/config` and `@erp/permissions`: those call the functions, and only a request proves that the server hands them the right things (T20DS05)
 
 ### T20D: merge of main 5067f0a71 (29 December 2026)
 

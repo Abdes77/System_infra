@@ -362,6 +362,31 @@ describe('link limits act in observe too', () => {
   });
 });
 
+describe('a limit of 0', () => {
+  it('T20D attack 8: a limit of 0 refuses every link request and nobody else, in both modes', async () => {
+    for (const mode of [0, 1]) {
+      for (const key of ['rate.links', 'rate.linksTenant']) {
+        const t = await workspace({ 'limits.enforce': mode, [key]: 0 });
+        const store = still();
+        const app = portalApp({ rateStore: store });
+        for (const ip of [HOME, AWAY, null]) {
+          const res = await app.fetch(linkCall(t.portalHost, { ip }));
+          expect(res.status, key).toBe(429);
+          expect(res.headers.get('Retry-After'), key).toBe('1');
+          expect(rateHeaders(res), key).toEqual({ limit: '0', remaining: '0', reset: '0' });
+        }
+        // A refusal by a limit of 0 keeps nothing in memory.
+        expect(store.size(), key).toBe(0);
+        const visitor = portalCall(t.portalHost, 'portal.me', t.visitor.cookie);
+        expect((await app.fetch(visitor)).status, key).toBe(200);
+        expect((await testApp({ rateStore: store }).fetch(t.memberCall())).status, key).toBe(200);
+      }
+      const call = linkApp(newId(), { 'limits.enforce': mode, 'rate.perLink': 0 }, still());
+      expect((await call(newId())).status).toBe(429);
+    }
+  });
+});
+
 describe('the bucket of one link', () => {
   it('the bucket of a link is in the headers of its own refusal only', async () => {
     const tenantId = newId();
