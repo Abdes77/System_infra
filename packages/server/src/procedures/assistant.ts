@@ -38,7 +38,8 @@ import {
   workOn,
 } from '../assistant/turns/work.ts';
 import { previewAsked } from '../device/mode.ts';
-import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { type TenantContext, type TenantState, tenantContext } from '../middleware/context.ts';
+import { stageRefusal } from '../middleware/stage.ts';
 import { unstorableText } from '../storable-text.ts';
 import { localeOf } from './approvals.ts';
 import { answered } from './assistant-files.ts';
@@ -50,8 +51,15 @@ type SendErrors = Parameters<Parameters<typeof impl.assistant.send.handler>[0]>[
 
 /** What the assistant works with; without one of them no turn starts. */
 const PARTS = ['ai.chat', 'ai.history', 'ai.actions'];
-const hasParts = ({ features }: TenantContext): boolean =>
+const hasParts = ({ features }: Pick<TenantContext, 'features'>): boolean =>
   PARTS.every((key) => features.includes(key));
+
+/** Whether a tenant in this state may use the assistant: what the request path asks, once more. */
+const mayWork = (now: TenantState | null | undefined): boolean =>
+  now?.status === 'active' &&
+  stageRefusal({}, now.billing.stage) === null &&
+  now.features.includes('assistant.core') &&
+  hasParts(now);
 
 /** The limits of a day (`countTurn`), as the codes of their refusal. */
 const DAY_LIMITS = ['user_day', 'tenant_day'] as const satisfies schemas.TurnRefusal[];
@@ -71,9 +79,21 @@ function ownContext(errors: SendErrors, context: Parameters<typeof tenantContext
   return t;
 }
 
+/**
+ * May the assistant go on now (`TurnDeps.state`)? The answer may be as old as the caches behind it:
+ * the mode 5 s, the features 30 s, or as new as a read with `fresh`. The mode is asked on both sides
+ * of the features, so that no read of the one makes the other older than that: the first may take 4 s
+ * and stands before the features, the second comes from memory unless the features were just read.
+ */
+async function stateOf(t: TenantContext, o?: { fresh?: boolean }) {
+  await assistantMode();
+  const featuresOn = mayWork(await t.runtimeNow?.(o));
+  return { mode: await assistantMode(), featuresOn };
+}
+
 const depsOf = (t: TenantContext): WorkDeps => ({
   run: runCall,
-  state: async () => ({ mode: await assistantMode(), featuresOn: hasParts(t) }),
+  state: (o) => stateOf(t, o),
   text: async (key) => assistantText(`assistant.turn.${key}`, await localeOf(t)),
 });
 

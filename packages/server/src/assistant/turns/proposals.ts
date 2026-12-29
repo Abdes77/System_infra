@@ -107,11 +107,24 @@ export type Begin = {
 };
 
 /**
+ * The staff's stop and the tenant's features as they are now: a turn may work for long after it
+ * began. Switched off, the run ends; in `read_only` it goes on, and only the proposal is refused.
+ */
+async function refuseWhileStopped(run: ToolRun): Promise<void> {
+  const { mode, featuresOn } = await run.deps.state();
+  if (mode === 'off' || !featuresOn) run.end('off');
+  else if (mode !== 'read_only') return;
+  const message = 'the assistant may only read now: propose no change, and tell the user so';
+  throw new NotStoredError(failure('assistant_read_only', message));
+}
+
+/**
  * Stores the proposal of one call in the turn of `run`, with the calls that waited, this one's entry
  * and all that the turn has read (`run.grounds`). With `created: false` the turn had the change
  * already: `row` is that proposal as it is, nothing was written, and the entry of the call is still
- * to be. Throws `NotStoredError` past `PROPOSALS_PER_TURN` and when a proposal of `dependsOn` is not
- * open any more, and what `lockTurn` and `addCalls` throw.
+ * to be. Throws `NotStoredError` while the assistant may not propose (`refuseWhileStopped`), past
+ * `PROPOSALS_PER_TURN` and when a proposal of `dependsOn` is not open any more, and what `lockTurn` and
+ * `addCalls` throw.
  */
 export async function storeInTurn(
   ctx: TenantContext,
@@ -120,6 +133,7 @@ export async function storeInTurn(
   draft: ProposalDraft,
   { dependsOn, begin }: { dependsOn: string[]; begin?: Begin },
 ): Promise<{ row: ProposalRow; created: boolean }> {
+  await refuseWhileStopped(run);
   const { lease } = run.held;
   const { turnId, userId } = lease;
   const { action, commandId } = draft;

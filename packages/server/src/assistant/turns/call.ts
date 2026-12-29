@@ -38,6 +38,7 @@ import { AI_TURNS_UNMETERED, countModelUsage } from '../../ai/usage.ts';
 import type { TenantContext } from '../../middleware/context.ts';
 import { reportError } from '../../middleware/report.ts';
 import { parseStack } from '../../middleware/stack.ts';
+import type { AssistantMode } from '../mode.ts';
 import {
   callClock,
   type LimitCode,
@@ -58,8 +59,6 @@ import {
   type TurnRow,
 } from './store.ts';
 import { assistantTools, countedCalls, reasonOf, type ToolRun } from './tools.ts';
-
-export type AssistantMode = 'on' | 'ask_always' | 'read_only' | 'off';
 
 /** What a call asks of its surroundings. */
 export interface TurnDeps {
