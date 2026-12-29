@@ -1,5 +1,6 @@
 {
   "note": "Seconds of each test file on GitHub, by which --shard balances its shards. Never edited by hand: node tools/test/shard-durations.mjs <logs or reports of whole runs>",
+  "unit": "seconds",
   "seconds": {
     "apps/admin/src/routes/connectors.test.tsx": 0.1,
     "apps/admin/src/routes/credits/queries.test.ts": 0,

@@ -10,7 +10,7 @@ import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { closeConnections } from '../../packages/db/src/testing.ts';
 import config from '../../vitest.config.ts';
-import { readDurations, splitShards } from './shard-split.mjs';
+import { DURATIONS_FILE, readDurations, splitShards } from './shard-split.mjs';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 vi.hoisted(() => vi.resetModules());
@@ -41,6 +41,12 @@ async function listed(name: string, ...args: string[]): Promise<string[]> {
   return files.map((f) => `${f.projectName} ${f.file.slice(root.length + 1)}`).sort();
 }
 
+/** The file of a line `<project> <file>`. */
+const fileOf = (line: string) => ({
+  project: line.slice(0, line.indexOf(' ')),
+  path: line.slice(line.indexOf(' ') + 1),
+});
+
 let whole: string[] = [];
 let shards: string[][] = [];
 beforeAll(async () => {
@@ -67,18 +73,37 @@ describe('the shards of the test phase on GitHub', () => {
     expect(seen).toContain('node-alone');
   });
 
-  // Of one size in time, by the committed durations (shard-split.mjs): the gate waits for the slowest.
-  it('are of one size, give or take a file', () => {
-    const costOf = (shard: string[]) => {
-      const files = shard.map((f) => ({
-        project: f.slice(0, f.indexOf(' ')),
-        path: f.slice(f.indexOf(' ') + 1),
-      }));
-      return splitShards(files, 1, readDurations())[0]?.cost as number;
-    };
-    const costs = shards.map(costOf);
+  // The gate waits for the slowest shard. Until 29 December 2026 this case held the number of files
+  // to one more or less; the split goes by time since (shard-split.mjs).
+  it('take the same predicted time, within 3 % of the mean', () => {
+    const durations = readDurations();
+    const costs = shards.map((shard) => splitShards(shard.map(fileOf), 1, durations)[0]?.cost ?? 0);
     const mean = costs.reduce((sum, cost) => sum + cost, 0) / count;
     expect(Math.max(...costs), costs.join(', ')).toBeLessThanOrEqual(mean * 1.03);
     expect(Math.min(...costs), costs.join(', ')).toBeGreaterThanOrEqual(mean * 0.97);
+  });
+
+  // Loosely: the files a shard has more than another pay for themselves in time.
+  it('hold between half and twice the mean number of files', () => {
+    const mean = whole.length / count;
+    for (const { length } of shards) {
+      expect(length).toBeGreaterThanOrEqual(mean / 2);
+      expect(length).toBeLessThanOrEqual(mean * 2);
+    }
+  });
+
+  it('are balanced by durations that know at least 90 % of the files', () => {
+    const { unit, seconds } = JSON.parse(readFileSync(join(root, DURATIONS_FILE), 'utf8'));
+    expect(unit).toBe('seconds');
+    const wrong = Object.entries(seconds).filter(
+      // an hour: a file that long is in milliseconds, or no test file
+      ([, s]) => typeof s !== 'number' || !Number.isFinite(s) || s < 0 || s > 3600,
+    );
+    expect(wrong).toEqual([]);
+    const unknown = whole.map((f) => fileOf(f).path).filter((f) => !Object.hasOwn(seconds, f));
+    expect(
+      unknown.length,
+      `make ${DURATIONS_FILE} anew (docs/HOWTO.md), it lacks:\n${unknown.join('\n')}`,
+    ).toBeLessThanOrEqual(whole.length * 0.1);
   });
 });

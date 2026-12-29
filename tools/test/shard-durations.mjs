@@ -66,7 +66,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
   writeFileSync(
     join(root, DURATIONS_FILE),
-    `${JSON.stringify({ note: NOTE, seconds }, null, 2)}\n`,
+    `${JSON.stringify({ note: NOTE, unit: 'seconds', seconds }, null, 2)}\n`,
   );
   console.log(`shard-durations: ${count} files -> ${DURATIONS_FILE}`);
 }
