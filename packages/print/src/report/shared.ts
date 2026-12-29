@@ -1,15 +1,17 @@
 // What the report definitions after `report.table` share (design part 10, 4.3): the env of a
 // context, the base of a totals need, the frame of a printed block (title, content, "as of" line),
+// the time of a stored figure (the oldest of a block's results, on paper and in its sheet),
 // and the two ways of adding measure values that exist (the pivot's and the chart's "Other"; no
 // other code sums record values, design 10.2).
 import { pickText } from '../blocks/common.ts';
-import type { DocNode } from '../model.ts';
+import type { DocNode, XlsxCell } from '../model.ts';
 import type {
   PrintCtx,
   PrintMeasureValue,
   PrintMoneyTotal,
   PrintNeedsEnv,
   PrintTotalsNeed,
+  PrintTotalsResult,
   Scope,
 } from '../walk.ts';
 import { isMoneyList, storeMeasure } from './common.ts';
@@ -63,6 +65,32 @@ export function varText(scope: Scope, name: string): string | null {
 export const titleOf = (title: Record<string, string> | undefined, ctx: PrintCtx): string =>
   title ? pickText(title, ctx.lang) : '';
 
+/**
+ * The earliest `computedAt` of the results a block read, compared as instants; `undefined` when
+ * none has one. A result without it was computed just now and does not count.
+ */
+export function oldestTime(
+  ...results: (PrintTotalsResult | null | undefined)[]
+): string | undefined {
+  let oldest: string | undefined;
+  for (const result of results) {
+    const at = result?.computedAt;
+    if (at === undefined) continue;
+    if (oldest === undefined || Date.parse(at) < Date.parse(oldest)) oldest = at;
+  }
+  return oldest;
+}
+
+/** "Figures as of {time}", the time formatted as every `dateTime`. */
+const asOfText = (ctx: PrintCtx, time: string): string =>
+  ctx.t('reports:asOf', { time: ctx.format({ type: 'dateTime' }, time) });
+
+/** The "as of" row of a sheet `width` columns wide; no row without a time. */
+export function asOfRows(ctx: PrintCtx, time: string | undefined, width: number): XlsxCell[][] {
+  if (time === undefined) return [];
+  return [[asOfText(ctx, time), ...Array.from({ length: width - 1 }, () => null)]];
+}
+
 /** The printed frame of a block: its heading, the content and the "as of" line. */
 export function frame(
   ctx: PrintCtx,
@@ -74,11 +102,7 @@ export function frame(
   if (title !== '') children.push({ kind: 'text', text: title, style: 'heading' });
   children.push(...content);
   if (computedAt !== undefined) {
-    children.push({
-      kind: 'text',
-      text: ctx.t('reports:asOf', { time: ctx.format({ type: 'dateTime' }, computedAt) }),
-      style: 'muted',
-    });
+    children.push({ kind: 'text', text: asOfText(ctx, computedAt), style: 'muted' });
   }
   return { kind: 'stack', children };
 }

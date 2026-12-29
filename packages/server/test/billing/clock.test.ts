@@ -3,7 +3,7 @@
 // keeps one. Every case runs through the stand-in's own invoices, whose states follow Stripe's.
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { onBillingEvent } from '../../src/billing/events.ts';
 import { createCheckout, createTenantCheckout } from '../../src/billing/index.ts';
@@ -20,6 +20,14 @@ import {
   testPlan,
   trialTenant,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 let rig: BillingRig;
 let planKey: string;

@@ -4,8 +4,8 @@
 // or Pipedrive's own shapes. The rows A1 to A13 the tests name are those of the step's report.
 import type { Json, JsonObject } from '@erp/config';
 import { getTenantDb } from '@erp/db';
-import { withConn } from '@erp/db/testing';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections, withConn } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ConnectorInputError,
   readConnection,
@@ -48,6 +48,16 @@ import {
   startSource,
   textOf,
 } from './kit.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.mock('../../../src/connectors/oauth/refresh.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../../src/connectors/oauth/refresh.ts')>();

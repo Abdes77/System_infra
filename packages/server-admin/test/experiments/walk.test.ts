@@ -4,6 +4,7 @@
 import { authDb, getTenantDb, platformApi, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
+  closeConnections,
   createTestTenant,
   grantTenantFeature,
   purgeTenant,
@@ -29,6 +30,14 @@ import { experimentsPart, type PlatformTickStep } from '../../src/experiments/ti
 import { answerOf, type Walk, walkTenants } from '../../src/experiments/walk.ts';
 import { readCursor } from '../../src/fleet/cursors.ts';
 import { FLEET_STOP_MARGIN_MS } from '../../src/fleet/tick.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const seam = vi.hoisted(() => ({
   /** The tenants whose features were asked for one by one, in order. */

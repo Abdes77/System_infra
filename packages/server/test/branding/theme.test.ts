@@ -5,8 +5,9 @@
 // `builder.draftApply` refuses an operation on a theme without `builder.theme`.
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
 import { createRoleCache } from '@erp/permissions/server';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { readFile, storeFile } from '../../src/adapters/index.ts';
 import { brandingOf } from '../../src/branding.ts';
 import type { TenantInfo } from '../../src/middleware/context.ts';
@@ -16,6 +17,19 @@ import { APP_HOST } from '../isolation/world.ts';
 import { type GrantWorkspace, grantWorkspace, overrideFeatures } from '../permissions/support.ts';
 import type { Member } from '../procedures/support.ts';
 import { applePng, b64, jpeg, notAnImage, png, webp } from './images.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const actor = { userId: null, staffId: null, requestId: 'theme-test' };
 const STATIC_ICONS = [

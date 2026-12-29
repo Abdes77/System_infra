@@ -9,7 +9,7 @@ import {
   type TenantDb,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant } from '@erp/db/testing';
+import { closeConnections, createTestTenant, restoreProcessEnv } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { tenantOrigin } from '../../src/domain.ts';
 import {
@@ -22,6 +22,20 @@ import { type PaymentProvider, paymentProvider } from '../../src/tenant-payments
 import type { AccountState } from '../../src/tenant-payments/types.ts';
 import { asMigrator } from '../schedule/support.ts';
 import { clearPaymentsEnv, type PaymentsRig, startRig } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const HOUR = 3_600_000;
 const NOON = new Date('2026-06-01T12:10:00Z');

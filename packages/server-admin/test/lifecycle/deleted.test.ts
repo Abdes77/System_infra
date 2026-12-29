@@ -5,7 +5,7 @@
 import { gunzipSync } from 'node:zlib';
 import { authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { createLocalObjectStore } from '@erp/server/adapters';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import '../../src/index.ts';
@@ -34,6 +34,19 @@ import {
   stubStores,
 } from './delete-support.ts';
 import { fakeS3, tempDir } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const NOW = new Date();
 const platform = (text: string, params: unknown[]) =>

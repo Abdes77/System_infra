@@ -28,7 +28,7 @@ import { newId } from '../../src/id.ts';
 import { databaseUrl, resetRegistryCaches, tenantDatabaseIds } from '../../src/registry.ts';
 import { credentialAad, loadSecretKeys, type RingKey, sealSecret } from '../../src/seal.ts';
 import { endTenantPools, openTenantPool, tenantDbFor } from '../../src/tenant-db.ts';
-import { tenantDatabases } from '../../src/testing.ts';
+import { closeConnections, tenantDatabases } from '../../src/testing.ts';
 import { commitChange } from '../../src/write-path.ts';
 import {
   createScratch,
@@ -38,6 +38,15 @@ import {
   SCRATCH_TIMEOUT_MS,
   superuserSql,
 } from './scratch.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Sql = ReturnType<typeof postgres>;
 
@@ -352,6 +361,11 @@ describe('a pool evicted while its transactions run (TENANT_POOL_MAX)', () => {
   it('lets every running and waiting transaction end once on it; the function runs once each', async () => {
     vi.stubEnv('TENANT_POOL_MAX', '1');
     const env: Env = { ...envE, CLIENT_TENANT_DATABASE_URL_ZZ: clientUrl(QDB, 'hardening_zz') };
+    // Registered, so its region is known (TS7BS12).
+    await migratorP?.unsafe(
+      `insert into platform.databases (id, region, kind, host, state)
+       values ('zz', 'eu', 'shared', 'local', 'active')`,
+    );
     const db = tenantDbFor(tenantP, 'client', env);
     await db.read(async () => {}); // q's pool is open and proven
     const pool = await openTenantPool(Q, 'client', env);

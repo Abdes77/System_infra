@@ -41,6 +41,7 @@ import { DEFAULT_CONNECT_SECRET } from '../stripe-mock/connect.mjs';
 import { signature } from '../stripe-mock/server.mjs';
 import { logRow } from './k3.mjs';
 import { AUDIT_ALL, isMain, OUTBOX_ALL, repoRoot, writeReading } from './lib.mjs';
+import { CLOSINGS, Closings, closingsOf, LOST, withGone } from './payments-closings.mjs';
 
 export const DATABASE = 'erp_payments_kpi';
 export const KPIS = ['KWS20'];
@@ -50,6 +51,7 @@ export const COUNTS = [
   'foreignAccount',
   'refundedBeyond',
   'wrongState',
+  LOST,
 ];
 /** Where a kill lands: the first four at the stand-in, two in the child itself, one anywhere. */
 export const KILLS = [
@@ -78,9 +80,11 @@ export const LEAST = {
   inStripe: 100,
   /** Refunds that failed after they were done. */
   failedLater: 20,
+  /** Workspaces that were closed, opened again or deleted between two steps. */
+  closings: CLOSINGS,
 };
 export const TARGET =
-  '1,000 histories with repeated, late, lost, swapped and foreign events, methods that pay later, refunds and disputes made in Stripe, sums that differ and killed processes: 0 paid without effect, 0 effect without payment, 0 use of another account, 0 refunded beyond what was paid, 0 in a wrong state';
+  '1,000 histories with repeated, late, lost, swapped and foreign events, methods that pay later, refunds and disputes made in Stripe, sums that differ and killed processes: 0 paid without effect, 0 effect without payment, 0 use of another account, 0 refunded beyond what was paid, 0 in a wrong state; with 60 workspaces closed, opened again or deleted between two steps of a payment: 0 refunds asked for and lost';
 
 const TENANTS = 25;
 /** These lose the feature after their payments started. */
@@ -96,8 +100,8 @@ const AT_ONCE = 24;
 const REPEATS = 10;
 const PAUSE_MS = 100;
 const PURPOSE = 'kpi.effect';
-/** The bundle of tools/kpi/payments-worker.ts in the folder of the run. */
-const WORKER_FILE = 'worker.mjs';
+/** The bundles in the folder of the run, by the file each is made of. */
+const BUNDLES = { 'payments-worker.ts': 'worker.mjs', 'payments-staff.ts': 'staff.mjs' };
 const HOOK_HOST = 'app.erp.test';
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -968,6 +972,7 @@ export function shortfalls(done, least = LEAST) {
     ['accepted sums', done.accepted, least.accepted],
     ['payments with a refund or dispute made in Stripe', done.inStripe, least.inStripe],
     ['refunds that failed later', done.failedLater, least.failedLater],
+    ['closed workspaces', done.closings, least.closings],
   ]
     .filter(([, n, wanted]) => !(n >= wanted))
     .map(([what, n, wanted]) => `${n ?? 0} ${what}, fewer than ${wanted}`);
@@ -992,7 +997,9 @@ function detailOf(done, shown) {
     `kills with SIGKILL (${kills}), ${done.lost} lost events, ${done.foreign} foreign ones, ` +
     `${done.races} races for refunds; ${done.waited} payments waited, ${done.differed} differed ` +
     `(${done.accepted} accepted), ${done.inStripe} had a refund or dispute made in Stripe, ` +
-    `${done.failedLater} refunds failed later; not judged: ${done.givenUp} events our hook did not ` +
+    `${done.failedLater} refunds failed later; ${done.closings} workspaces closed, opened again or ` +
+    `deleted between two steps (${done.deletions} deletions done, ${done.deletionsWaited} waited for ` +
+    `a refund, ${done.deletionsKilled} killed); not judged: ${done.givenUp} events our hook did not ` +
     `take in six deliveries, ${shown.handAfterTheLook} payments given back beyond the amount by ` +
     `hand after our look, ${shown.lookupsForForeignEvents} lookups an event of another account ` +
     `caused on its own account, ${shown.refundsOfClosedAccounts} refunds under way when a tenant ` +
@@ -1037,6 +1044,9 @@ export function paymentsEnv(base, { folder }) {
   env.DISPATCH_TENANT_DATABASE_URL = url('dispatch');
   env.FAKE_INBOX_DIR = join(folder, 'inbox');
   env.FAKE_EGRESS_DIR = join(folder, 'egress');
+  // What a deletion removes and keeps.
+  env.FILES_DIR = join(folder, 'files');
+  env.OPS_DIR = join(folder, 'ops');
   env.TSX_TSCONFIG_PATH = join(repoRoot, 'tools/dev/tsconfig.json');
   // The stand-in is reached only without a key, and no real one is ever used here.
   for (const name of Object.keys(env)) {
@@ -1084,12 +1094,12 @@ const BANNER = [
 ].join('\n');
 
 /**
- * Writes tools/kpi/payments-worker.ts and everything it imports into one file, as the deploy build
+ * Writes tools/kpi/payments-worker.ts (and payments-staff.ts) with everything it imports into one file, as the deploy build
  * does with the hosted entries (tools/build/functions.mjs): a child starts in less than half of the
  * time, and a run starts some two hundred. Each module keeps its own `import.meta.url`, because some read
  * files beside themselves.
  */
-async function bundleWorker() {
+async function bundleWorkers() {
   const ownUrl = {
     name: 'own-url',
     setup(b) {
@@ -1102,17 +1112,19 @@ async function bundleWorker() {
       });
     },
   };
-  await build({
-    absWorkingDir: repoRoot,
-    stdin: {
-      contents: "import { start } from './payments-worker.ts';\nawait start();\n",
-      resolveDir: join(repoRoot, 'tools', 'kpi'),
-    },
-    outfile: join(folder, WORKER_FILE),
-    tsconfig: join(repoRoot, 'tools', 'dev', 'tsconfig.json'),
-    ...{ bundle: true, platform: 'node', target: 'node22', format: 'esm' },
-    ...{ ignoreAnnotations: true, banner: { js: BANNER }, plugins: [ownUrl], logLevel: 'error' },
-  });
+  const one = ([source, file]) =>
+    build({
+      absWorkingDir: repoRoot,
+      stdin: {
+        contents: `import { start } from './${source}';\nawait start();\n`,
+        resolveDir: join(repoRoot, 'tools', 'kpi'),
+      },
+      outfile: join(folder, file),
+      tsconfig: join(repoRoot, 'tools', 'dev', 'tsconfig.json'),
+      ...{ bundle: true, platform: 'node', target: 'node22', format: 'esm' },
+      ...{ ignoreAnnotations: true, banner: { js: BANNER }, plugins: [ownUrl], logLevel: 'error' },
+    });
+  await Promise.all(Object.entries(BUNDLES).map(one));
   await stopBuilding();
 }
 
@@ -1129,7 +1141,8 @@ class Child {
     this.lines = [];
     this.waiting = new Map();
     this.calls = 0;
-    this.proc = spawn(process.execPath, [join(folder, WORKER_FILE), mode, JSON.stringify(config)], {
+    const file = BUNDLES[mode === 'staff' ? 'payments-staff.ts' : 'payments-worker.ts'];
+    this.proc = spawn(process.execPath, [join(folder, file), mode, JSON.stringify(config)], {
       ...{ cwd: repoRoot, env, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] },
     });
     processes.add(this.proc);
@@ -1220,8 +1233,8 @@ class Fleet {
   constructor(standin, env) {
     this.standin = standin;
     this.env = env;
-    this.live = { app: [], worker: [] };
-    this.spare = { app: null, worker: null };
+    this.live = { app: [], worker: [], staff: [] };
+    this.spare = { app: null, worker: null, staff: null };
     this.kills = [];
     this.stopping = false;
   }
@@ -1248,6 +1261,11 @@ class Fleet {
   async fill() {
     const modes = [...Array(APPS).fill('app'), ...Array(WORKERS).fill('worker')];
     await Promise.all(modes.map((mode) => this.#replace(mode)));
+  }
+
+  /** `count` staff processes, only for the closings. */
+  async fillStaff(count) {
+    await Promise.all(Array.from({ length: count }, () => this.#replace('staff')));
   }
 
   async #ended(child, signal, error) {
@@ -1285,7 +1303,7 @@ class Fleet {
 
   async stop() {
     this.stopping = true;
-    for (const mode of ['app', 'worker']) await this.spare[mode]?.catch(() => {});
+    for (const mode of ['app', 'worker', 'staff']) await this.spare[mode]?.catch(() => {});
   }
 }
 
@@ -1372,6 +1390,16 @@ async function pool(list, atOnce, work) {
     for (let one = queue.shift(); one !== undefined; one = queue.shift()) await work(one);
   };
   await Promise.all(Array.from({ length: atOnce }, lane));
+}
+
+/** The request that brings an event, signed as Stripe signs it at this moment. */
+function signedEvent(event) {
+  const body = JSON.stringify(event);
+  const headers = {
+    'content-type': 'application/json; charset=utf-8',
+    'stripe-signature': signature(body, DEFAULT_CONNECT_SECRET),
+  };
+  return { path: '/api/hooks/payments', headers, body };
 }
 
 /** What can happen, so that a run shows what it never met. */
@@ -2062,12 +2090,7 @@ class Histories {
 
   /** Posts an event as Stripe does, signed at this moment; the status, or null. */
   async post(h, child, event, kills = []) {
-    const body = JSON.stringify(event);
-    const headers = {
-      'content-type': 'application/json; charset=utf-8',
-      'stripe-signature': signature(body, DEFAULT_CONNECT_SECRET),
-    };
-    const answer = await this.ask(h, child, { path: '/api/hooks/payments', headers, body }, kills);
+    const answer = await this.ask(h, child, signedEvent(event), kills);
     if (answer !== null && ![200, 500].includes(answer.status)) {
       throw new Error(`the hook answered ${answer.status} to ${event.type}`);
     }
@@ -2355,6 +2378,46 @@ const underWay = async (fleet) => {
   return row.n;
 };
 
+/** The histories of ./payments-closings.mjs, with tenants of their own, and their reading. */
+async function closingsReading({ seed, count, env, url, standin, fleet, takeEvents }) {
+  const [setup] = await Promise.all([
+    new Child('tenants', { count, first: TENANTS + 1 }, { ...env, STRIPE_MOCK_URL: url }).ready,
+    fleet.fillStaff(2),
+  ]);
+  setup.proc.kill('SIGTERM');
+  const { tenants } = setup;
+  log(`${count} workspaces that are closed, opened again or deleted`);
+  const closings = new Closings({
+    ...{ seed, tenants, standin, fleet, sql, random, ask, until, sleep, pool, log, broken },
+    ...{ purpose: PURPOSE, underWay: () => underWay(fleet) },
+    daily: async () => {
+      await claimSchedule(fleet);
+      await idle('the daily job of the closings', fleet);
+    },
+    eventRequest: signedEvent,
+  });
+  takeEvents((event) => closings.takes(event));
+  await closings.run();
+  const { asked, books, ...told } = await standin.call('report');
+  const accounts = Object.fromEntries(tenants.map((t) => [t.tenantId, t.accountId]));
+  const own = new Set(Object.values(accounts));
+  const mine = (list) => list.filter(({ account }) => own.has(account));
+  const run = {
+    ...told,
+    accounts,
+    books: Object.fromEntries(Object.entries(books).map(([kind, list]) => [kind, mine(list)])),
+    asked: mine(asked),
+    calls: closings.calls,
+    ...{ accepts: [], tooLate: [], foreign: { events: [], lookups: [], decoys: [], refunds: [] } },
+    rows: await rowsOf(Object.keys(accounts)),
+  };
+  if (run.rows.payments.length !== count) {
+    throw new Error(`${run.rows.payments.length} payments for ${count} closings`);
+  }
+  const { value, found } = closingsOf(readingOf, run, closings.histories());
+  return { value, found, seen: closings.seen, never: closings.never(), closings };
+}
+
 /** Waits until no job of payments is due any more. */
 async function idle(what, fleet) {
   let quiet = 0;
@@ -2515,8 +2578,16 @@ async function finish({ histories, standin, fleet, tenants }) {
   await idle('the last jobs', fleet);
 }
 
-/** What the database holds, for `readingOf`. */
-async function rowsOf() {
+/**
+ * What the database holds, for `readingOf`; with `tenantIds` of these tenants alone and with the rows
+ * that a deletion took.
+ */
+async function rowsOf(tenantIds = null) {
+  const table = (name) => sql.unsafe(tenantIds === null ? name : withGone(name));
+  const mine = (alias) =>
+    tenantIds === null
+      ? sql`true`
+      : sql`${sql.unsafe(alias)}.tenant_id = any(${tenantIds}::uuid[])`;
   const [payments, refunds, events, effects, audits, tries] = await Promise.all([
     sql`select id, tenant_id as "tenantId", account_id as "accountId", state,
                amount_minor::float8 as "amountMinor", currency, session_id as "sessionId",
@@ -2524,25 +2595,27 @@ async function rowsOf() {
                received_minor::float8 as "receivedMinor", dispute, alarm_code as alarm,
                waiting_at is not null as waited, expired_at is not null as expired,
                received_currency as "receivedCurrency"
-          from tenant.payments order by id`,
+          from ${table('tenant.payments')} p where ${mine('p')} order by id`,
     sql`select id, tenant_id as "tenantId", payment_id as "paymentId",
                command_id as "commandId", amount_minor::float8 as "amountMinor", state,
                provider_refund_id as "providerRefundId", error_code as "errorCode"
-          from tenant.payment_refunds order by id`,
-    sql`select event_id as "eventId", payment_id as "paymentId", type from tenant.payment_events`,
+          from ${table('tenant.payment_refunds')} r where ${mine('r')} order by id`,
+    sql`select event_id as "eventId", payment_id as "paymentId", type
+          from ${table('tenant.payment_events')} e where ${mine('e')}`,
     sql`select o.id, o.tenant_id as "tenantId", o.payload->>'paymentId' as "paymentId",
                o.payload->>'kind' as kind, (o.payload->>'amountMinor')::float8 as "amountMinor",
                (o.payload->>'receivedMinor')::float8 as "receivedMinor",
                o.payload->>'dispute' as dispute
-          from ${sql.unsafe(OUTBOX_ALL)} o where o.topic = ${PURPOSE}`,
+          from ${table(OUTBOX_ALL)} o where o.topic = ${PURPOSE} and ${mine('o')}`,
     sql`select a.id, a.detail->>'eventId' as "eventId", a.object_id as "paymentId"
-          from ${sql.unsafe(AUDIT_ALL)} a
-         where a.action = 'payments.event' and a.detail->>'eventId' is not null`,
+          from ${table(AUDIT_ALL)} a
+         where a.action = 'payments.event' and a.detail->>'eventId' is not null
+           and ${mine('a')}`,
     // A job that will really run: its event is open, and a pointer or a queued run leads to it.
     sql`select coalesce(o.payload->>'refundId', o.payload->>'paymentId') as id
           from ${sql.unsafe(OUTBOX_ALL)} o
          where o.topic in ('job.payments.look', 'job.payments.refund.send')
-           and o.processed_at is null
+           and o.processed_at is null and ${mine('o')}
            and (exists (select from jobs.due d where d.outbox_id = o.id)
                 or exists (select from pgboss.job j
                             where j.data->>'ref' = o.id::text
@@ -2594,13 +2667,15 @@ async function buildDatabase(env) {
 async function measure({ seed, histories: count }) {
   const env = childEnv();
   log(`building ${DATABASE}`);
-  await Promise.all([buildDatabase(env), bundleWorker()]);
+  await Promise.all([buildDatabase(env), bundleWorkers()]);
 
   let fleet;
   let histories;
+  /** Takes an event of the closings, once they are there. */
+  let takesOfClosings = () => false;
   const standin = new Child('standin', {}, env, {
     onMessage: ({ event, killed }) => {
-      if (event !== undefined) histories?.arrives(event);
+      if (event !== undefined && !takesOfClosings(event)) histories?.arrives(event);
       if (killed !== undefined) fleet.killed(killed);
     },
     onEnd: (_child, _signal, error) => broken(error),
@@ -2641,7 +2716,6 @@ async function measure({ seed, histories: count }) {
   if (missing.length > 0 || rows.payments.length !== count) {
     throw new Error(`${rows.payments.length} payments for ${count} histories`);
   }
-  await fleet.stop();
   const accounts = Object.fromEntries(tenants.map((t) => [t.tenantId, t.accountId]));
   const { calls, accepts, foreign, seen, lost, givenUp, races } = histories;
   const tooLate = histories.tooLate.map((h) => h.paymentId);
@@ -2653,7 +2727,25 @@ async function measure({ seed, histories: count }) {
   const never = [...Object.entries(seen), ...Object.entries(kills)]
     .filter(([, n]) => n === 0)
     .map(([name]) => name);
-  const index = new Map(histories.all.map((h) => [h.paymentId, h.index]));
+  // After the reading of the first part, whose rows and kills are counted.
+  const closed = await closingsReading({
+    ...{ seed, count: Math.min(CLOSINGS, Math.max(21, count)), env, url, standin, fleet },
+    takeEvents: (takes) => {
+      takesOfClosings = takes;
+    },
+  });
+  await fleet.stop();
+  for (const name of COUNTS) {
+    reading.value[name] += closed.value[name] ?? 0;
+    reading.found[name].push(
+      ...closed.found[name].map((one) => ({ ...one, what: `closing: ${one.what}` })),
+    );
+  }
+  never.push(...closed.never);
+  Object.assign(seen, closed.seen);
+  const index = new Map(
+    [...histories.all, ...closed.closings.all].map((h) => [h.paymentId, h.index]),
+  );
   return {
     ...reading,
     seen,
@@ -2667,6 +2759,10 @@ async function measure({ seed, histories: count }) {
       givenUp,
       races,
       foreign: histories.foreignAnswered,
+      closings: closed.closings.all.length,
+      deletions: closed.seen['a deletion done'],
+      deletionsWaited: closed.seen['a deletion that waited for a refund'],
+      deletionsKilled: closed.seen['a deletion killed'],
       never,
       ...met,
     },

@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { type ConfigObject, type ConfigStack, effectiveConfig, toSchemaView } from '@erp/config';
 import { applyDraftOps, getDraft, listVersions, publish } from '@erp/config/server';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { grantsOf } from '@erp/permissions';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { plansOf } from '@erp/records/formula/server';
@@ -32,6 +33,13 @@ import {
   ROLE_IDS,
   type Workspace,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** Runs once between the read of the draft and the rest of the handler. */
 const between = vi.hoisted(() => ({ run: null as null | (() => Promise<void>) }));
