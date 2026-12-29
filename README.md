@@ -1053,7 +1053,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TEVL2: chain f, since 2026-12-24T23:10Z
 - TIMPU2: chain f, since 2026-12-25T15:24Z
 - TIMPVG: chain d, since 2026-12-22T21:21Z
-- TIMPVH: chain f, since 2026-12-24T23:12Z
+- TIMPVH: chain a, since 2026-12-29T12:10Z
 - TIMPVM: chain d, since 2026-12-22T22:22Z
 - TINB4: chain f, since 2026-12-25T19:39Z
 - TIP1: chain f, since 2026-12-24T23:11Z
