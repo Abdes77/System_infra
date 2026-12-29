@@ -11,7 +11,8 @@ Staff read the results of the last 90 days, newest first, in plain words, with t
 
 ## Owns
 
-- `experiments.results` in packages/api-contract-admin/src/contract.ts and its handler in packages/server-admin/src/procedures/experiment-proposals.ts; packages/server-admin/src/experiments/results.ts; packages/server-admin/test/experiments/results.test.ts; its entry in the exact lists of procedures and in `READ_ONLY_PROCEDURES` (packages/server-admin/src/audit.ts)
+- `experiments.results` in packages/api-contract-admin/src/contract.ts and its handler in packages/server-admin/src/procedures/experiment-proposals.ts; packages/server-admin/src/experiments/results.ts; packages/server-admin/test/experiments/results.test.ts; its entry in the exact lists of procedures (packages/api-contract-admin/test/contract.test.ts, packages/server-admin/test/{gate/gate,overrides/no-record-data,experiments/permissions}.test.ts) and in `READ_ONLY_PROCEDURES` (packages/server-admin/src/audit.ts)
+- the guard of who opens a tenant: `experiments.results` in the row `tests_read` of docs/ARCHITECTURE.md, and in packages/server-admin/test/tenant-access/logged.test.ts wherever `experiments.proposals.list` stands (reason, request path, case of the log row, case as `admin`, fail closed with its count). Its case about experiment-proposals.ts counts the calls of `lookInto`, `opened` and `tenantHome` (three; four with yours) and names every import of that file from `../experiments/`: `results.ts` is a new one. Each grows by your entry, none is loosened
 - one added function in each of packages/server/src/experiments/{stored-figures,tenant-report}.ts and packages/server-admin/src/experiments/report.ts; nothing there is changed. `resultReading` and `tenantResultInput` in packages/server/src/experiments/index.ts and in the exact list in packages/server/test/experiments/kinds.test.ts; `platformResultInput` in packages/server-admin/src/experiments/index.ts
 
 ## Interfaces
