@@ -8483,7 +8483,10 @@ passed**; K2 24,131 of 24,131 in 101 s against 100 s; KWS20 all five counts 0 in
 **The deletion of a workspace waits for its refunds** (finding TWS9-F1 in `autobuild/FINDINGS.md`, steps TWS9F1S01 and
 TWS9F1S02, 25 December 2026). A closed workspace settles its payments: a refund that was asked for is sent after the
 closing. A deletion waits while one is open, staff are told after 30 days, and staff can cancel one with a reason; Stripe
-is asked first. Not measured: KWS20 has no history yet in which a workspace is closed or deleted between two steps.
+is asked first. KWS20 has a second part since 29 December 2026 (`tools/kpi/payments-closings.mjs`): 60 workspaces of their own are
+closed, opened again or deleted between any two steps of a payment, with killed senders and killed deletions, and a sixth
+count, refunds asked for and lost. Proof that it can fail: without step 1 it finds 6 lost refunds in 21 workspaces, without
+step 2 it finds 14 in 28. The readings stand in `docs/KPI_LOG.md`, step TWS9F1.
 
 Closing runs on the final code (25 December 2026, four CPUs, `main` f4948a84c merged in):
 
