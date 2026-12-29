@@ -274,7 +274,12 @@ function ListView({ id, settings, emit, type, filter, userFilter, setUserFilter 
   const filterFields = useMemo(() => filterableFields(type, modes), [type, modes]);
 
   return (
-    <section data-slot="list-block" data-block-id={id} className="flex flex-col gap-3">
+    // The table scrolls in its own box: its width must not widen the page beside a sidebar.
+    <section
+      data-slot="list-block"
+      data-block-id={id}
+      className="flex flex-col gap-3 [&_[data-slot=table-container]]:contain-inline-size"
+    >
       {settings.userFilter || canCreate || csv ? (
         // Empty when its one button, "New record", stands in the page's title row.
         <div data-slot="list-toolbar" className="flex flex-wrap items-center gap-2 empty:hidden">

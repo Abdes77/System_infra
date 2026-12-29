@@ -3189,3 +3189,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | TIMPVJS09 | K6 | navigation p95 86.6 ms; shell 319.83 kB gzip | target met; visited p95 86.6 ms, hovered p95 65.6 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | TIMPVJS09 | K6 | navigation p95 82 ms; shell 319.83 kB gzip | target met; visited p95 82 ms, hovered p95 65.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | S081 | K6 | navigation p95 75.7 ms; shell 327.46 kB gzip | target met; visited p95 75.7 ms, hovered p95 50.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TUI05S27 | K6 | navigation p95 61.6 ms; shell 327.96 kB gzip | target met; visited p95 61.6 ms, hovered p95 53.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-25 | TUI05S19 | K6 | navigation p95 90.1 ms; shell 347.67 kB gzip | target met; visited p95 75.7 ms, hovered p95 90.1 ms; browser test e2e/perf/navigation.spec.ts |

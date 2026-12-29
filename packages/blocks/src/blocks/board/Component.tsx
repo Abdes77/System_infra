@@ -251,6 +251,12 @@ function Board({
     />
   );
 
+  // The keys reach the columns through a card; without one, the row that scrolls takes the focus.
+  const scroller =
+    records.rows.length === 0
+      ? { role: 'group', tabIndex: 0, 'aria-label': pickText(type.pluralName, lang) || type.key }
+      : {};
+
   return (
     <section data-slot="board-block" data-block-id={id} className="flex flex-col gap-2">
       {notice ? (
@@ -271,7 +277,12 @@ function Board({
         onDragEnd={onDragEnd}
         onDragCancel={() => setActiveId(null)}
       >
-        <div data-slot="board-columns" className="flex items-start gap-3 overflow-x-auto pb-2">
+        {/* Its columns scroll in here: their width together must not widen the page beside a sidebar. */}
+        <div
+          data-slot="board-columns"
+          {...scroller}
+          className="flex items-start gap-3 overflow-x-auto pb-2 contain-inline-size"
+        >
           {columns.map((col, at) => (
             <Column
               key={col.id}
