@@ -527,3 +527,31 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-24 10:35 UTC: TUI01 (7c5d249eb), TUI04 (39e22cfb6) and TUI10 (ad5cd9e64) parked again; the leak test's repair reviewed (may land).
 - 2026-12-24 10:35 UTC: TUI02 parked (092424c30). Every track of chain A stands still; hand-over table of 10:36 UTC.
 - 2026-12-24 10:58 UTC: 202 LANDED (main ad16bedf9): TAB1, T13B, T11F; 180, 185, 187 closed. CHAIN A STOPS until Tuesday 29 December 16:00 UTC. First on return: main's health, wake the tracks by autobuild/handoff/CHAIN_A.md (screens first), kpi:k1's time, 192, 196.
+- 2026-12-29 12:20 UTC: CHAIN A IS BACK (order 995). 25 sessions started or woken, on copies ending in -a:
+  - TBLK1 session_016VpDmoc4SEMTermKBAcQhi claude/final-build-tblk1
+  - TUI01 session_016VpDmnFsUEMx5GCniGwUhX claude/final-build-tui01-f-a
+  - TUI04 session_016VpDmn2FvkGBbGRfhoNY2v claude/final-build-tui04-d-e-f-a
+  - TUI10 session_016VpDmoiV9WXAGkFCbtHTZn claude/final-build-tui10-d-e-a
+  - TUI02 session_016VpDmo1AUKN9wahTv6R3mT claude/final-build-tui02-e-a
+  - TUI09 session_016VpDmnWH9V2jx8GB2vMHzy claude/final-build-tui09-e-a
+  - TUI16 session_016VpDmkeaQk1P8XREQY5huu claude/final-build-tui16-e-a
+  - TUI19 session_016VpDmnq3mEQTFeFkgjKumt claude/final-build-tui19-e-a
+  - TIMPVH session_016VpDmnVocz9VZfmSNwDZUr claude/final-build-timpvh-a
+  - TIMPU2 session_016VpDmnjvwTjfAbA5uaTbeD claude/final-build-timpu2-f-a
+  - TUP5 session_016VpDmmUF5iWgtTYHNWcpMu claude/final-build-tup5-f-a
+  - TS9C session_016VpDmoczzLycW5WSn4MqoF claude/final-build-ts9c-f-a
+  - T12H session_016VpDmk55mo5t1eGGm4N9x1 claude/final-build-t12h-a
+  - TINB4 session_016VpDmmZ5JSCZiuRmGyRnsB claude/final-build-tinb4-e-f-a
+  - T15I session_016VpDmkZGRnev3nM9EGQeC9 claude/final-build-t15i-f-a
+  - T15U session_016VpDmo9WGWiaf1V2PbLP4o claude/final-build-t15u-f-a
+  - TUI18 session_016VpDmjtPLhqEeZpeU6FCnh claude/final-build-tui18-f-a
+  - TUI05 session_016VpDmotXeQhLi7VVwur6Sx claude/final-build-tui05-f-a
+  - TS6B session_016VpDmp4CZjarB4QvfcVe9H claude/final-build-ts6b-f-a
+  - TEVL2 session_016VpDmoLMdG9uAU1HK7CjjD claude/final-build-tevl2-f-a
+  - T20D session_016VpDmmHAqT8GvuF7CEtRaM claude/final-build-t20d-a
+  - TAS5 session_016VpDmoPPBvPK9MTTNzNiUU claude/final-build-tas5-f-a
+  - TS7B session_016VpDmmBeCBQD5TaSc61Yuo claude/final-build-ts7b
+  - TVSP2 session_016VpDmnininh7rx8XVdjQzT claude/final-build-tvsp2-b-a
+  - TWS9F1 session_016VpDmkFDyKWLYPZTv2mzfc claude/chain-f-tws9f1-a
+- 2026-12-29 12:19 UTC: T15N looked, only steps that wait for T15U and T15I are left; its place went to TINB4 (session_016VpDmn21J8iQZvfzpg1hfh sleeps, wake it when both are done). The hold of 323 on TS7B and TVSP2 lifted by order 995.
+- 2026-12-29 12:25 UTC: order 994: cause found, test only (it crossed midnight UTC); pull request 275, at the head of the lane.
