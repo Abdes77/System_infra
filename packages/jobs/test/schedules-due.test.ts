@@ -334,6 +334,31 @@ describe('schedules with due', () => {
     expect(platform.sweeps).toBe(0);
   });
 
+  // `due` is a hint and may name any id: the status is asked here, whatever the job's `account`
+  // lets through (review of the merge of main 4117a9995).
+  it('a named tenant that is closed gets no job, also of a job that goes on or settles', async () => {
+    const due = async () => [closed, a];
+    const names: string[] = [];
+    const wanted: Record<string, string[]> = {};
+    for (const account of ['records', 'settles'] as const) {
+      const job = defineJob({
+        name: uniqueName(account),
+        queue: 'interactive',
+        feature: 'core',
+        account,
+        async handler() {},
+      });
+      const name = uniqueName('every');
+      defineSchedule({ name, job, everySeconds: 60, due });
+      names.push(name);
+      wanted[job.name] = [a];
+    }
+    expect(await run(queue, names)).toEqual({ claimed: 2, sent: 2, waiting: 0 });
+    expect(await fetched(queue)).toEqual(wanted);
+    // Nor are the closed tenants that still settle walked for it.
+    expect(platform.sweeps).toBe(0);
+  });
+
   it('a named tenant deleted between the two reads is passed by, the others keep theirs', async () => {
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
     platform.deleted.add(b);

@@ -213444,7 +213444,7 @@
    }
   },
   "packages/jobs/test/schedules-due.test.ts": {
-   "tests": 28,
+   "tests": 29,
    "skipped": 0,
    "names": {
     "schedules with due > sends to exactly the named tenants, asks once and walks no tenants": [
@@ -213464,6 +213464,10 @@
      0
     ],
     "schedules with due > a named tenant whose account is not open gets a job only when the job goes on there": [
+     1,
+     0
+    ],
+    "schedules with due > a named tenant that is closed gets no job, also of a job that goes on or settles": [
      1,
      0
     ],
@@ -589972,6 +589976,6 @@
    }
   }
  },
- "tests": 146938,
+ "tests": 146939,
  "skipped": 86
 }
