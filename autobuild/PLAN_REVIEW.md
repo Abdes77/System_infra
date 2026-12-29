@@ -60,6 +60,28 @@
 | C12 | The browser servers start twice | Applied: one call, the time read from Playwright's report |
 | C13 | SPEC and plan differ on models | Applied: the outline is the plan's |
 
+# Round 2, 29 December 2026
+
+Two critics: rights, isolation and data (R), buildability and gates (B). 14 findings, all applied. Where round 1 says something else, round 2 holds.
+
+| Id | Finding | Result |
+| --- | --- | --- |
+| R1 | `tenantAdmins` falls back to the person who pays | Applied in S09, with a test |
+| R2 | Installing B gives A's admins' role again | Applied in S09 (`from_version`), two tests; attacks in S17 |
+| R3 | Holders that are no members | Applied: `assignedRolesOf` (S09), judged in S09c. Found besides the four named: runs that have not ended (`workflow_runs.principal_role_id`). Left out with a reason in the code: `offline_settings.role_ids`, open invitations, `platform.script_versions.role_id`. A test reads the catalog, so that a new column is not forgotten |
+| R4, B3 | A repair could be blocked for good | Applied as decided, in S09, S09b, S09c, S11, with tests in each |
+| R5 | An upgrade wakes old assignments | Applied: two functions from S09c, used in S12 and S13; attack in S17 |
+| R6 | `industry.admins` gives what the members' road refuses | Applied in S10; attack in S17 |
+| R7 | The directory and the limit of roles | Applied in S10; attack in S17 |
+| R8 | The table lacks columns | Applied in S09 |
+| R9 | A repair after a restore | Applied in S09c (`restored`), S11 |
+| B1 | `testing.ts` breaks the import rules | Applied: `src/server/testing.ts` (S04, S14, gate) |
+| B2 | The samples are refused | Applied: `refs` in S04, S14, S15; `FEATURE_KEYS` in S03 |
+| B4 | The default base after S14 | Applied in S04 |
+| B5 | Pins suite 14 or 16 | Applied in S08 |
+
+**S09 had grown past one sitting** and is split. S09 keeps the table, `installLayers`, the roles and the guards, and refuses wherever a changed role is held. The new S09c, right after it, brings the fine judgement, the taking off and the repair. The tests of S09 stay true after S09c. The waiting tracks still need only S09; until S09c they install by staff or signup when a base role changes.
+
 ## Warnings of `ab.mjs validate` that stay
 
 S04, S06 and S08 protect files under `packages/config/test/contract/layers/` that do not exist now: S01 and S04 make them, and the later steps may not touch them. Right as they are.

@@ -40,7 +40,7 @@ No file of TIP1 (the list in `autobuild/SPEC.md`, "What TIP1 owns"): a fault the
 
 The titles are the text of the `it`, not of its `describe`; the counts are minimums the gate counts. A test file stays at most at 1.5 s per test alone.
 
-- every title of the frozen pins suite (14) and plan suite (17)
+- every title of the frozen pins suite (16) and plan suite (17)
 - `one layer:` 1 (property, 200 runs: `planLayers` with one upgrade and `planUpgrade` give the same members, on stacks from the case files and the samples)
 - `whole plan:` in `test/layers/plan.test.ts` 9 (a change of industry lists exactly texts, options and the pack's fields; going back to the former pack restores every text; an own page survives both; an own field on a module's type survives an upgrade; an adopted type on a typed table is an issue in words; 101 formulas; `requires` with two modules at once; a widened role; a role that only lost rights is not widened)
 - `patch on a module:` 3 (a patch over a module's page is merged at its upgrade; its `base.layer` is the module; a tombstone stays)

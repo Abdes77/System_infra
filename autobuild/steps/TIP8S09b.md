@@ -9,7 +9,7 @@ Needs of a later part of TIP1: none; what is held in this branch (TIP1S01 to S07
 ## Read
 
 - `autobuild/RULES.md`; `autobuild/SPEC.md`: "Rules that hold for every step" and Q48.807
-- the report of TIP8S09; `packages/server/src/industry/{install,roles,changes}.ts`
+- the reports of TIP8S09 and TIP8S09c; `packages/server/src/industry/{install,roles,changes}.ts`
 - `docs/design/part-48.md` lines 67 to 78 (D5, D6), 395 to 431 (4.5, 5)
 - `packages/jobs/src/account.ts`, `run.ts` 335 to 420 (what the runner does with an account that is not open, and with a closed one), `enqueue.ts` (`jobEvent`, `runAt`); `packages/server/src/jobs/{accounts,index,totals-plan}.ts`; `packages/server/test/jobs/accounts.test.ts`
 - `packages/server/test/isolation-jobs/README.md` and one file there; `docs/HOWTO.md`, job
@@ -26,9 +26,10 @@ No file of TIP1 (the list in `autobuild/SPEC.md`, "What TIP1 owns"): a fault the
 ## Interfaces and rules
 
 - `industry.finish`: started by the change itself with a delay of 60 s, looks for rows `planned` or `written` older than that, runs the steps again as the same command, gives up on a refusal with the row `undone` and the reason; no hourly job per company. After a crash between version and roles the admins have their roles within five minutes.
+- **Rows of kind `repair` in state `planned` it leaves alone, in every stage and at any age**: `industry.look` (TIP8S11) is their own retry, and an `undone` written here would only be noise. A `written` one it ends like any other. All it needs stands in the row (`asked`, `answer`, `reason`).
 - **Before it goes on** it asks what TIP8S09 asks when a command is taken up again: are the layers still pinned (else `undone`), is the acting person still a member with `customize`, and with roles to give also `manageMembers` (else no role in their name; the admins' roles are the system's and are given all the same, and the row ends `done` with the refusals).
-- **The account.** `defineJob` gets `account: 'records'` and the feature `core`: an event that waits keeps its day's part of the outbox open for every tenant, which is why only two jobs may be `waits` (`packages/server/src/jobs/accounts.ts`, pinned by `accounts.test.ts`), and `records` is the kind of a job whose handler asks the stage itself. So the handler asks `accountOpen`: a row `written` is ended in every stage, since the version is live and only its roles are missing; a row `planned` of an account that is not open becomes `undone` with `account_not_open`, never an install weeks later. The job names its account at `defineJob`; the list in `accounts.ts` is for jobs older than that member and gets no line.
-- **A closed workspace**: the runner passes the job by and leaves the event undone. After a reopening the pointer is written again by `pnpm jobs:rebuild --tenant <id>` (`docs/RUNBOOK.md`); then the rules above hold, a `planned` row is `undone` because it is older than an hour. A row `planned` older than one hour is never carried out, in any stage. Hand the line for the runbook to TIP8S19.
+- **The account.** `defineJob` gets `account: 'records'` and the feature `core`: an event that waits keeps its day's part of the outbox open for every tenant, which is why only two jobs may be `waits` (`packages/server/src/jobs/accounts.ts`, pinned by `accounts.test.ts`), and `records` is the kind of a job whose handler asks the stage itself. So the handler asks `accountOpen`: a row `written` is ended in every stage, since the version is live and only its roles are missing; a row `planned` of an account that is not open (but a repair) becomes `undone` with `account_not_open`, never an install weeks later. The job names its account at `defineJob`; the list in `accounts.ts` is for jobs older than that member and gets no line.
+- **A closed workspace**: the runner passes the job by and leaves the event undone. After a reopening the pointer is written again by `pnpm jobs:rebuild --tenant <id>` (`docs/RUNBOOK.md`); then the rules above hold, a `planned` row is `undone` because it is older than an hour. A row `planned` older than one hour is never carried out here, in any stage. Hand the line for the runbook to TIP8S19.
 - Staff file: `staffInstallLayers(ctx, { …, overrides: { feature, reason }[] })` calls `installLayers` and then the existing override procedure's function, once per command; it refuses a key beginning with `market.` and a module of `MODULES_BY_CONSENT` (`by_consent`); `installLayers` refuses that module too, for every `by`.
 - **Hard rule (design D5)**: as in TIP8S09; staff give through `installLayers`, never beside it.
 
@@ -37,7 +38,7 @@ No file of TIP1 (the list in `autobuild/SPEC.md`, "What TIP1 owns"): a fault the
 The titles are the text of the `it`, not of its `describe`; the counts are minimums the gate counts. A test file stays at most at 1.5 s per test alone.
 
 - `kill:` 8 (the process stops after each step, and in the middle of the members, then the job: the same state as without a stop; rolled back meanwhile: `undone`, no role; the acting person lost `manageMembers`: only the admins' roles)
-- `account:` 5 (restricted between version and roles: ended; restricted with a `planned` row: `undone`; closed: passed by, the event open; reopened and rebuilt: ended; a `planned` row of two hours: `undone`)
+- `account:` 7 (a `planned` row of a repair, restricted and two hours old: left as it is; a `written` one: ended; restricted between version and roles: ended; restricted with a `planned` row: `undone`; closed: passed by, the event open; reopened and rebuilt: ended; a `planned` row of two hours: `undone`)
 - `staff:` 3 (without `tenants.write`; without `config.edit`; both: installed)
 - `override:` 3 (given once; `market.x` refused; refused after the version: the answer says so)
 

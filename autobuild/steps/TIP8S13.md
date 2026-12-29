@@ -30,6 +30,7 @@ No file of TIP1 (the list in `autobuild/SPEC.md`, "What TIP1 owns"): a fault the
 - Candidates: one statement over the stored health `pins`; at least one of the layers pinned with a lower version. Tenants whose health is old are handled as today. A layer a company does not pin is not added by a rollout.
 - Done: every layer that the company pinned at its start is at the target or newer (`upgradeWrittenOf` in `waves.ts` looks at one pin today). A company that got one of two by hand meanwhile is still a target for the other; one that is ahead in all is `skipped` as today.
 - The upgrade is `applyUpgrade` with the list, one version. Its rollback goes back over one version and meets `layer_has_data` with the sentence; a company that is refused is reported and does not stop the others.
+- `applyUpgrade` takes off old assignments of a role that comes (TIP8S12); the rollout keeps the count of `revoked` in what it stores of the company, if there is a place, else in the log.
 - Gate and alerts count companies, not layers. Health and the fleet page's data show all layers with kind, key and version.
 - `create` takes `{ templateId, version }` as today or `layers`; rights stay `upgrades.run`. `KPI rollout` and the perf tool work without a change of theirs, or with one line.
 - The rollout code has no switch of its own today. `createRollout` is `plan.ts` 289, `isOpenRolloutClash` beside it; `upgradeWrittenOf` is `waves.ts` 191 and is called at 252 and 287.
@@ -42,6 +43,7 @@ The titles are the text of the `it`, not of its `describe`; the counts are minim
 - `switch:` 3 (missing: a rollout of two layers refused, of one as today; `on`: created; `severalLayers` in the list)
 - `new admins role:` 1 (a rollout brings it, the process stops before the job: the admins have it after)
 - `layers:` 12 (two layers, three companies with one, both and none; done when both are; one by hand meanwhile; ahead in both; an old row without `layers` goes on; the first layer must be the old columns; 11 layers; the same template twice; an open rollout that shares the second layer; the other way round; two creations at once; an unknown version)
+- `revived:` 1 (rolled back, then a newer rollout brings the role again: the old assignment is off)
 - `rollback:` 3 (both layers back in one version; refused with `layer_has_data`, the rest goes on; `from_versions` kept)
 - `killed:` 2 (between the upgrade and the target's row; run again: one version)
 - `health:` 2 (12 layers shown with kind and version; candidates found over them)

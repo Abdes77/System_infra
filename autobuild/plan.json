@@ -418,11 +418,11 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tip8s04.json && { pnpm exec vitest run packages/config/ --reporter=json --outputFile=.tmp/tip8s04.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/tip8s04.json');const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);bad.push(...j.testResults.filter(f=>f.status!=='passed'&&!f.assertionResults.length).map(f=>'did not run: '+f.name));for(const w of process.argv.slice(1)){const i=w.lastIndexOf('#');const p=w.slice(0,i),n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed tests titled '+p+' ..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join(' | '));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'compose:#24' 'property:#4' 'same object:#3' 'base when:#4' 'composeStack:#7' 'pair:#3'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tip8s04.json && { pnpm exec vitest run packages/config/ --reporter=json --outputFile=.tmp/tip8s04.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/tip8s04.json');const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);bad.push(...j.testResults.filter(f=>f.status!=='passed'&&!f.assertionResults.length).map(f=>'did not run: '+f.name));for(const w of process.argv.slice(1)){const i=w.lastIndexOf('#');const p=w.slice(0,i),n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed tests titled '+p+' ..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join(' | '));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'compose:#24' 'property:#4' 'same object:#3' 'base when:#4' 'composeStack:#9' 'pair:#3'",
           "timeout_s": 900
         },
         "node tools/checks/frozen.mjs",
-        "pnpm exec tsx -e \"import('./packages/config/src/testing.ts').then(m=>{if(typeof m.composeStack!=='function')process.exit(1)})\" && grep -q '\"./testing\"' packages/config/package.json",
+        "pnpm exec tsx -e \"import('./packages/config/src/server/testing.ts').then(m=>{if(typeof m.composeStack!=='function')process.exit(1)})\" && grep -q '\"./testing\"' packages/config/package.json",
         "for w in 'Bundle:' 'For other tracks:' 'Rule 14:'; do grep -qF \"$w\" autobuild/reports/TIP8S04.md || { echo \"autobuild/reports/TIP8S04.md lacks the line $w\"; exit 1; }; done"
       ],
       "protect": [
@@ -1317,7 +1317,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tip8s09.json && { pnpm exec vitest run packages/config/ packages/server/test/industry packages/db/test/tenant-tables.test.ts packages/server/test/export/export-secrets.test.ts packages/server-admin/test/upgrades --reporter=json --outputFile=.tmp/tip8s09.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/tip8s09.json');const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);bad.push(...j.testResults.filter(f=>f.status!=='passed'&&!f.assertionResults.length).map(f=>'did not run: '+f.name));for(const w of process.argv.slice(1)){const i=w.lastIndexOf('#');const p=w.slice(0,i),n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed tests titled '+p+' ..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join(' | '));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'install:#10' 'upgrade:#3' 'roles:#12' 'admins rule:#7' 'revived:#5' 'guard:#8' 'widened:#7' 'again:#7' 'two at once:#2'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tip8s09.json && { pnpm exec vitest run packages/config/ packages/server/test/industry packages/db/test/tenant-tables.test.ts packages/server/test/export/export-secrets.test.ts packages/server-admin/test/upgrades --reporter=json --outputFile=.tmp/tip8s09.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/tip8s09.json');const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);bad.push(...j.testResults.filter(f=>f.status!=='passed'&&!f.assertionResults.length).map(f=>'did not run: '+f.name));for(const w of process.argv.slice(1)){const i=w.lastIndexOf('#');const p=w.slice(0,i),n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed tests titled '+p+' ..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join(' | '));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'install:#11' 'roles:#15' 'admins rule:#7' 'guard:#8' 'again:#7' 'held:#6' 'places:#9' 'two at once:#2'",
           "timeout_s": 900
         },
         {
@@ -1416,6 +1416,137 @@
         "tools/kpi/test/industry-files.test.ts",
         "tools/kpi/test/industry.test.ts",
         "tools/kpi/test/industry-fixtures"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TIP8S09c",
+      "title": "Installing among roles that are held, and the repair",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The judgement of who gets more by an install, over eight places that hold a role: permissions, so opus at high; the independent review of the track reads it again in TIP8S17.",
+      "depends_on": [
+        "TIP8S09"
+      ],
+      "covers": [
+        "Q48.805",
+        "Q48.807"
+      ],
+      "checks": [
+        "grep -q '^- TIP8S09c:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIP8S09c'; exit 1; }",
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TIP8S09c.md || { echo 'autobuild/reports/TIP8S09c.md lacks the line Verify: exit 0 (a full pnpm verify run to its end)'; exit 1; }",
+        "test \"$(tail -n 1 .tmp/tip8s09c-verify.log)\" = 'TIP8S09c verify exit 0' || { echo 'the last line of .tmp/tip8s09c-verify.log is not: TIP8S09c verify exit 0'; exit 1; }",
+        "node -e \"const f=require('node:fs');if(f.existsSync('autobuild/reports/TIP8S09c.review.md'))process.exit(0);const t=f.statSync('.tmp/tip8s09c-verify.log').mtimeMs;const g=a=>require('node:child_process').execFileSync('git',a,{encoding:'utf8',maxBuffer:1e8}).split('\\0').filter(Boolean);const late=[...g(['diff','--name-only','-z','HEAD']),...g(['ls-files','-o','--exclude-standard','-z'])].filter(x=>!/^(autobuild|docs)\\//.test(x)&&f.existsSync(x)&&f.statSync(x).mtimeMs>t);if(late.length){console.error('changed after the whole verify, run it again: '+late.slice(0,20).join(', '));process.exit(1)}\"",
+        {
+          "cmd": "mkdir -p .tmp && node tools/db/ensure.mjs || exit 1; for p in typecheck lint check; do rm -f .tmp/gate-$p.code; { pnpm $p >.tmp/gate-$p.log 2>&1; echo $? >.tmp/gate-$p.code; } & done; wait; r=0; for p in typecheck lint check; do c=$(cat .tmp/gate-$p.code 2>/dev/null); [ \"$c\" = 0 ] || { echo \"pnpm $p: exit ${c:-none}\"; tail -n 40 .tmp/gate-$p.log; r=1; }; done; exit $r",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tip8s09c.json && { pnpm exec vitest run packages/config/ packages/server/test/industry packages/db/test/tenant-tables.test.ts packages/server/test/export/export-secrets.test.ts packages/server-admin/test/upgrades --reporter=json --outputFile=.tmp/tip8s09c.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/tip8s09c.json');const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);bad.push(...j.testResults.filter(f=>f.status!=='passed'&&!f.assertionResults.length).map(f=>'did not run: '+f.name));for(const w of process.argv.slice(1)){const i=w.lastIndexOf('#');const p=w.slice(0,i),n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed tests titled '+p+' ..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join(' | '));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'widened:#12' 'revived:#9' 'upgrade:#3' 'try again:#5' 'held:#6' 'install:#11' 'roles:#15' 'admins rule:#7' 'guard:#8' 'again:#7' 'places:#9' 'two at once:#2'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        }
+      ],
+      "protect": [
+        "e2e",
+        "apps/admin",
+        "apps/client",
+        "apps/portal",
+        "apps/worker",
+        "templates",
+        "packages/ads",
+        "packages/ads-signals",
+        "packages/ads-text",
+        "packages/ads-wire-google",
+        "packages/ads-wire-linkedin",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-microsoft",
+        "packages/ads-wire-tiktok",
+        "packages/ai-evals",
+        "packages/api-contract",
+        "packages/api-contract-admin",
+        "packages/automations",
+        "packages/blocks",
+        "packages/blocks-staff",
+        "packages/builder",
+        "packages/country-packs",
+        "packages/egress",
+        "packages/einvoice",
+        "packages/experiment-rules",
+        "packages/experiments",
+        "packages/formula",
+        "packages/i18n",
+        "packages/inbox-widget-client",
+        "packages/industry-packs",
+        "packages/intake",
+        "packages/intake-docs",
+        "packages/intake-files",
+        "packages/jobs",
+        "packages/knowledge",
+        "packages/ledger",
+        "packages/money",
+        "packages/print",
+        "packages/purchasing",
+        "packages/records",
+        "packages/regions",
+        "packages/runtime",
+        "packages/scheduling",
+        "packages/script-sandbox",
+        "packages/script-sdk",
+        "packages/settings-registry",
+        "packages/site",
+        "packages/stock",
+        "packages/tax",
+        "packages/ui",
+        "packages/workflow",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "vitest.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        "playwright.config.ts",
+        "CLAUDE.md",
+        "docs/acceptance",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/README.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/HUMAN_TODO.md",
+        "docs/ARCHITECTURE.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HOWTO.md",
+        "autobuild/specs",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/verify.mjs",
+        "tools/accept",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/finder",
+        "packages/units",
+        "packages/posts",
+        "packages/posts-wire-google",
+        "tools/kpi/industry.mjs",
+        "tools/kpi/test/industry-files.test.ts",
+        "tools/kpi/test/industry.test.ts",
+        "tools/kpi/test/industry-fixtures",
+        "packages/db/migrations",
+        "packages/db/src"
       ],
       "review": {
         "model": "opus",
@@ -1611,7 +1742,8 @@
       "effort": "high",
       "why": "A job that gives rights after a crash, in every stage of an account, and the staff door: concurrency and permissions, so opus at high; the independent review reads it again in TIP8S17.",
       "depends_on": [
-        "TIP8S09"
+        "TIP8S09",
+        "TIP8S09c"
       ],
       "covers": [
         "Q48.807"
@@ -1626,7 +1758,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tip8s09b.json && { pnpm exec vitest run packages/server/test/industry packages/server/test/jobs packages/server-admin/test/layers packages/server-admin/test/overrides --reporter=json --outputFile=.tmp/tip8s09b.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/tip8s09b.json');const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);bad.push(...j.testResults.filter(f=>f.status!=='passed'&&!f.assertionResults.length).map(f=>'did not run: '+f.name));for(const w of process.argv.slice(1)){const i=w.lastIndexOf('#');const p=w.slice(0,i),n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed tests titled '+p+' ..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join(' | '));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'kill:#8' 'account:#5' 'staff:#3' 'override:#3'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tip8s09b.json && { pnpm exec vitest run packages/server/test/industry packages/server/test/jobs packages/server-admin/test/layers packages/server-admin/test/overrides --reporter=json --outputFile=.tmp/tip8s09b.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/tip8s09b.json');const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);bad.push(...j.testResults.filter(f=>f.status!=='passed'&&!f.assertionResults.length).map(f=>'did not run: '+f.name));for(const w of process.argv.slice(1)){const i=w.lastIndexOf('#');const p=w.slice(0,i),n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed tests titled '+p+' ..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join(' | '));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'kill:#8' 'account:#7' 'staff:#3' 'override:#3'",
           "timeout_s": 900
         },
         {
@@ -1743,6 +1875,7 @@
       "why": "Every road on which somebody becomes an admin, sign-in among them, and a job that gives roles: permissions, so opus at high and read again in TIP8S17.",
       "depends_on": [
         "TIP8S09",
+        "TIP8S09c",
         "TIP8S09b"
       ],
       "covers": [
@@ -1759,7 +1892,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tip8s10.json && { pnpm exec vitest run packages/server/test/industry packages/server/test/scim packages/server/test/sso packages/server/test/auth packages/server/test/procedures packages/server/test/jobs packages/server-admin/test/layers --reporter=json --outputFile=.tmp/tip8s10.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/tip8s10.json');const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);bad.push(...j.testResults.filter(f=>f.status!=='passed'&&!f.assertionResults.length).map(f=>'did not run: '+f.name));for(const w of process.argv.slice(1)){const i=w.lastIndexOf('#');const p=w.slice(0,i),n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed tests titled '+p+' ..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join(' | '));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'section:#11' 'sections:#3' 'later admin:#10' 'changed role:#3' 'admins job:#8' 'new admins role:#2' 'no other road:#1'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tip8s10.json && { pnpm exec vitest run packages/server/test/industry packages/server/test/scim packages/server/test/sso packages/server/test/auth packages/server/test/procedures packages/server/test/jobs packages/server-admin/test/layers --reporter=json --outputFile=.tmp/tip8s10.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/tip8s10.json');const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);bad.push(...j.testResults.filter(f=>f.status!=='passed'&&!f.assertionResults.length).map(f=>'did not run: '+f.name));for(const w of process.argv.slice(1)){const i=w.lastIndexOf('#');const p=w.slice(0,i),n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed tests titled '+p+' ..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join(' | '));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'section:#11' 'sections:#3' 'later admin:#12' 'changed role:#3' 'admins job:#10' 'new admins role:#2' 'no other road:#1'",
           "timeout_s": 900
         },
         {
@@ -1938,6 +2071,7 @@
       "effort": "high",
       "why": "A job against a race, a restore that writes its own version, and the matrix over two storages.",
       "depends_on": [
+        "TIP8S09c",
         "TIP8S07",
         "TIP8S09b",
         "TIP8S10"
@@ -1955,7 +2089,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tip8s11.json && { pnpm exec vitest run packages/config/test/layers packages/config/test/server packages/server/test/industry packages/server/test/jobs packages/server/test/notifications packages/server-admin/test/layers packages/server-admin/test/restore/swap.test.ts packages/server-admin/test/restore/after-restore.test.ts --reporter=json --outputFile=.tmp/tip8s11.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/tip8s11.json');const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);bad.push(...j.testResults.filter(f=>f.status!=='passed'&&!f.assertionResults.length).map(f=>'did not run: '+f.name));for(const w of process.argv.slice(1)){const i=w.lastIndexOf('#');const p=w.slice(0,i),n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed tests titled '+p+' ..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join(' | '));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'twelve: storage 1#11' 'twelve: storage 2#11' 'way:#5' 'restore:#3' 'repair:#6' 'stage:#2' 'look:#11' 'old words:#2'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tip8s11.json && { pnpm exec vitest run packages/config/test/layers packages/config/test/server packages/server/test/industry packages/server/test/jobs packages/server/test/notifications packages/server-admin/test/layers packages/server-admin/test/restore/swap.test.ts packages/server-admin/test/restore/after-restore.test.ts --reporter=json --outputFile=.tmp/tip8s11.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/tip8s11.json');const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);bad.push(...j.testResults.filter(f=>f.status!=='passed'&&!f.assertionResults.length).map(f=>'did not run: '+f.name));for(const w of process.argv.slice(1)){const i=w.lastIndexOf('#');const p=w.slice(0,i),n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed tests titled '+p+' ..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join(' | '));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'twelve: storage 1#11' 'twelve: storage 2#11' 'way:#5' 'restore:#4' 'repair:#8' 'stage:#2' 'look:#11' 'old words:#2'",
           "timeout_s": 900
         },
         {
@@ -2068,6 +2202,7 @@
         "TIP8S07",
         "TIP8S08",
         "TIP8S09",
+        "TIP8S09c",
         "TIP8S10"
       ],
       "covers": [
@@ -2083,7 +2218,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tip8s12.json && { pnpm exec vitest run packages/server-admin/test/contract packages/server-admin/test/upgrades --reporter=json --outputFile=.tmp/tip8s12.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/tip8s12.json');const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);bad.push(...j.testResults.filter(f=>f.status!=='passed'&&!f.assertionResults.length).map(f=>'did not run: '+f.name));for(const w of process.argv.slice(1)){const i=w.lastIndexOf('#');const p=w.slice(0,i),n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed tests titled '+p+' ..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join(' | '));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'several:#12' 'per company:#3' 'undo:#3' 'input:#4' 'tenant pins:#3' 'new admins role:#1'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tip8s12.json && { pnpm exec vitest run packages/server-admin/test/contract packages/server-admin/test/upgrades --reporter=json --outputFile=.tmp/tip8s12.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/tip8s12.json');const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);bad.push(...j.testResults.filter(f=>f.status!=='passed'&&!f.assertionResults.length).map(f=>'did not run: '+f.name));for(const w of process.argv.slice(1)){const i=w.lastIndexOf('#');const p=w.slice(0,i),n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed tests titled '+p+' ..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join(' | '));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'several:#12' 'per company:#3' 'undo:#3' 'input:#4' 'tenant pins:#3' 'new admins role:#1' 'revived:#2'",
           "timeout_s": 900
         },
         "node tools/checks/contract.mjs",
@@ -2208,7 +2343,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tip8s13.json && { pnpm exec vitest run packages/server-admin/test/rollouts packages/server/test/isolation/rollouts.test.ts --reporter=json --outputFile=.tmp/tip8s13.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/tip8s13.json');const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);bad.push(...j.testResults.filter(f=>f.status!=='passed'&&!f.assertionResults.length).map(f=>'did not run: '+f.name));for(const w of process.argv.slice(1)){const i=w.lastIndexOf('#');const p=w.slice(0,i),n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed tests titled '+p+' ..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join(' | '));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'layers:#12' 'switch:#3' 'rollback:#3' 'killed:#2' 'health:#2' 'new admins role:#1'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tip8s13.json && { pnpm exec vitest run packages/server-admin/test/rollouts packages/server/test/isolation/rollouts.test.ts --reporter=json --outputFile=.tmp/tip8s13.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/tip8s13.json');const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);bad.push(...j.testResults.filter(f=>f.status!=='passed'&&!f.assertionResults.length).map(f=>'did not run: '+f.name));for(const w of process.argv.slice(1)){const i=w.lastIndexOf('#');const p=w.slice(0,i),n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed tests titled '+p+' ..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join(' | '));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'layers:#12' 'switch:#3' 'rollback:#3' 'killed:#2' 'health:#2' 'new admins role:#1' 'revived:#1'",
           "timeout_s": 900
         },
         "node tools/checks/migrations.mjs",
@@ -2787,6 +2922,7 @@
       "effort": "high",
       "why": "The spec says sonnet; 1,000 histories with stops, races and an oracle are database and concurrency, which COORDINATION section 13 gives to opus at high.",
       "depends_on": [
+        "TIP8S09c",
         "TIP8S07",
         "TIP8S10",
         "TIP8S11",
@@ -2927,6 +3063,7 @@
       "effort": "high",
       "why": "Rights and isolation of the whole track. The attacks are made by an opus agent that built nothing here; the review the project demands is done by another opus agent at high that saw neither the work nor the attacks, and is written to autobuild/FABLE_OWED.md.",
       "depends_on": [
+        "TIP8S09c",
         "TIP8S07",
         "TIP8S09b",
         "TIP8S10",
@@ -2951,7 +3088,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tip8s17.json && { pnpm exec vitest run packages/server/test/isolation/part-48-layers.test.ts packages/permissions/test/matrix/part-48-layers.test.ts --reporter=json --outputFile=.tmp/tip8s17.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/tip8s17.json');const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);bad.push(...j.testResults.filter(f=>f.status!=='passed'&&!f.assertionResults.length).map(f=>'did not run: '+f.name));for(const w of process.argv.slice(1)){const i=w.lastIndexOf('#');const p=w.slice(0,i),n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed tests titled '+p+' ..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join(' | '));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'case 1:#4' 'case 2:#9' 'case 12:#16' 'layers matrix:#14' 'tried:#8'",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tip8s17.json && { pnpm exec vitest run packages/server/test/isolation/part-48-layers.test.ts packages/permissions/test/matrix/part-48-layers.test.ts --reporter=json --outputFile=.tmp/tip8s17.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/tip8s17.json');const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);bad.push(...j.testResults.filter(f=>f.status!=='passed'&&!f.assertionResults.length).map(f=>'did not run: '+f.name));for(const w of process.argv.slice(1)){const i=w.lastIndexOf('#');const p=w.slice(0,i),n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed tests titled '+p+' ..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join(' | '));process.exit(1)}console.log(t.length+' tests passed, every label counted')\" 'case 1:#4' 'case 2:#9' 'case 12:#21' 'layers matrix:#14' 'tried:#8'",
           "timeout_s": 900
         },
         {

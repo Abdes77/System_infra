@@ -17,7 +17,7 @@ Needs of a later part of TIP1: none; what is held in this branch (TIP1S01 to S07
 
 ## Owns
 
-New `packages/config/src/compose.ts`, `packages/config/src/testing.ts` (entry `./testing` in `packages/config/package.json`), lines in `src/index.ts`; `packages/config/test/contract/layers/compose.test.ts` (hands `composeLayers` to the frozen suite, nothing else; record line); `packages/config/test/layers/{compose,modules,testing}.test.ts`.
+New `packages/config/src/compose.ts`, `packages/config/src/server/testing.ts` (entry `"./testing": "./src/server/testing.ts"` in `packages/config/package.json`), lines in `src/index.ts`; `packages/config/test/contract/layers/compose.test.ts` (hands `composeLayers` to the frozen suite, nothing else; record line); `packages/config/test/layers/{compose,modules,testing}.test.ts`.
 
 ## Do not change
 
@@ -30,7 +30,7 @@ No file of TIP1 (the list in `autobuild/SPEC.md`, "What TIP1 owns"): a fault the
 - Step 2, options, as clause 3.7 orders them; option ids are the class keys and the state keys, labels from the pack (`unit.classes[].name`, `unit.states.words` over the labels in the document).
 - Step 3, words, only when `manifest.words`: language maps and the strings in page `settings`, for each language of the map; `wordsFor(activePack, lang)`, the neutral ones without a pack. When a text cannot be made (a fault of ours), the neutral word is used and `onFault` (an optional second argument, called at most once per layer) is told; never a throw.
 - A layer in which nothing was replaced is returned as the same object, a changed one shares its unchanged objects. `crm` of today is therefore `===`.
-- `testing.ts`: `composeStack(modules: readonly string[], pack?: string | IndustryPack | null, opts?: { folders?: string[]; base?: string }): ConfigStack` reads `templates/<base>` (default the one template folder there is), `templates/modules/<key>` and `opts.folders`, sorts by rank, checks each with `parseModule`, composes, and **throws with every issue** of `stackIssues`; a module that another requires is named when missing. A pack by key is read from `packages/industry-packs/packs/<key>.json`; that folder comes with a later part of TIP1 (three `.json` files beside an `index.ts`), so tests use `samplePack()`, and an unknown key is a named error. Do not import `PACKS` or `shippedPacks`, which are not in this tree. It reads files with `node:fs` and is never imported by `src/index.ts`.
+- `testing.ts` stands under `src/server`, since only that folder of the package may import `@erp/db` (`TENANT_TABLES`; `.dependency-cruiser.cjs` 146); `src/server/index.ts` does not export it. `composeStack(modules: readonly string[], pack?: string | IndustryPack | null, opts?: { folders?: string[]; base?: string; refs?: Partial<ModuleRefs> }): ConfigStack` reads `templates/<base>` (default the one folder under `templates/` that holds a `template.json`; `templates/modules`, which TIP8S14 makes, is never a base), `templates/modules/<key>` and `opts.folders`, sorts by rank, checks each with `parseModule` and the real lists (`MODULE_RANKS`, `FEATURE_KEYS`, the keys of `TENANT_TABLES`), over which `opts.refs` is laid member by member (tests of the samples pass `sampleRefs` and the folder `packages/config/fixtures/modules`; no sample key goes into a real list), composes, and **throws with every issue** of `stackIssues`; a module that another requires is named when missing. A pack by key is read from `packages/industry-packs/packs/<key>.json`; that folder comes with a later part of TIP1 (three `.json` files beside an `index.ts`), so tests use `samplePack()`, and an unknown key is a named error. Do not import `PACKS` or `shippedPacks`, which are not in this tree. It reads files with `node:fs` and is never imported by `src/index.ts`.
 - `modules.test.ts` is **the shared suite of every later module**: all module folders found, plus the samples, alone with what they require and in all pairs, each without a pack and with each pack found and `samplePack()`: composed, sound by `stackIssues`, composed twice the same, no `$t(words:` left. With no real module yet it runs on the samples.
 - `@erp/config` is loaded by the client app: `compose.ts` must not pull the words into its start. Show with `esbuild` that importing `resolveConfig` from `src/index.ts` with tree shaking does not contain `composeLayers`, and write both sizes into the report (`Bundle:`).
 - The pack's layer in `composeStack` is `packObjects(pack, refs)`, the refs made from the parsed modules. Reuse `parseConfigDoc`, `keepParsed` (`format/document.ts`), `stackIssues`; write no second reader of words. If the typecheck needs `@types/node` for `testing.ts`, it is a development dependency as in `packages/industry-packs/package.json`.
@@ -43,7 +43,7 @@ The titles are the text of the `it`, not of its `describe`; the counts are minim
 - `property:` 4 (200 runs each at most: the order of the input changes no document; no input changed; composing twice is composing once; every composed document opens with `parseConfigDoc`)
 - `same object:` 3 (crm alone, a module without words, `when` and options, a pack without a missing type)
 - `base when:` 4 (a workflow with and without its module; one rule of a role with and without)
-- `composeStack:` 7 (alpha; alpha and beta; beta alone names alpha; with a pack; an unknown module; an unsound stack throws all issues; order of the list does not matter)
+- `composeStack:` 9 (a root that holds both a base and `modules`: the base is found; a sample without `refs`: `rank_changed`; alpha; alpha and beta; beta alone names alpha; with a pack; an unknown module; an unsound stack throws all issues; order of the list does not matter)
 - `pair:` 3 or more in `modules.test.ts`
 
 ## Working on this machine
@@ -62,7 +62,7 @@ The titles are the text of the `it`, not of its `describe`; the counts are minim
 ## Done when
 
 - the frozen compose suite passes, unchanged, through `compose.test.ts`
-- `composeStack(['alpha', 'beta'], samplePack())` gives a sound stack from the fixtures, and `import('@erp/config/testing')` works from another package
+- `composeStack(['alpha', 'beta'], samplePack(), { folders: [<packages/config/fixtures/modules>], refs: sampleRefs })` gives a sound stack from the fixtures, and `import('@erp/config/testing')` works from another package
 - the report has the line `Bundle:` with both sizes and `For other tracks:` with how to call `composeStack`
 - one record line for the new file under `test/contract`
 - `pnpm verify` exits 0, run by you as above, and the report says so

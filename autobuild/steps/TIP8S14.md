@@ -12,7 +12,7 @@ Needs of a later part of TIP1: none, to build it or to pass its gate: the folder
 - `docs/design/part-48.md` lines 65 to 66 (D4), 79 to 84 (D7, D8), 102 (D14), 325, 331 to 333, 611 to 633 (10.3)
 - `tools/seed/templates.mjs` whole (224 lines; `oneWayMembers`, `refusedMembers`, `--new-build-serves`), `tools/seed/template-order.test.ts`, `tools/seed/index.mjs` around 360, `tools/seed/crm-seed.test.ts`; every reader of `templateFolders` (grep in `tools`, `packages/*/test`, `e2e`)
 - `packages/server-admin/src/config/template-store.ts` whole, `change-sets.ts`; `packages/server-admin/test/contract/templates.test.ts` (frozen); `packages/api-contract-admin/src/contract.ts` 365 to 411; `docs/contracts/configuration.md` section 9
-- `packages/industry-packs/src/index.ts` (`checkPack`, `packObjects`, `packRefs`), `src/check/` for the codes against the version before; `packages/config/src/{module-file,compose,testing}.ts`
+- `packages/industry-packs/src/index.ts` (`checkPack`, `packObjects`, `packRefs`), `src/check/` for the codes against the version before; `packages/config/src/{module-file,compose}.ts`, `packages/config/src/server/testing.ts`
 - a check with fixtures (`tools/checks/one-layer-door.mjs`, `tools/checks/index.json`)
 
 ## Owns
@@ -27,7 +27,7 @@ No file of TIP1 (the list in `autobuild/SPEC.md`, "What TIP1 owns"): a fault the
 
 - **The reader first**: `templates/modules/` would be read as a template today. `templateFolders` skips `modules`; `moduleFolders` reads it in the order of `rank`. All readers of `templateFolders` keep their answers.
 - Order: bases, modules by rank, packs. Packs are read from `packages/industry-packs/packs/*.json` when that folder is there (it comes with a later part of TIP1, with an `index.ts` beside the files, which is not read; without the folder nothing happens and nothing fails). A base's `template.json` may hold `when`, stored as its `manifest`.
-- `publishLayer(conn, actor, { kind, … })`: modules and packs never have a draft edited by staff here; one transaction writes version, `doc`, `manifest` (with `words` set by code) or `pack`. Unchanged content publishes nothing: twice gives nothing new.
+- `publishLayer(conn, actor, { kind, …, refs? })`: `refs` (as in `composeStack`), which the seed function takes too, is for tests of the samples only; the command `pnpm seed:templates` and the check `module-layers` never pass it. modules and packs never have a draft edited by staff here; one transaction writes version, `doc`, `manifest` (with `words` set by code) or `pack`. Unchanged content publishes nothing: twice gives nothing new.
 - `rev`: `packObjects` always gives 1, and a module's file holds none. The publisher sets it: an object equal to the one before keeps its `rev`, a changed one gets it plus 1, a new one 1. `opsBetween` gives that for a draft; use one rule for both.
 - **Checked at publishing**, with `stackIssues` and `changeIssues` on composed stacks: a module on the base with what it requires, then with every optional module of its `when`, once more without each, without a pack and with each published pack; a base with a `when` with and without; a pack with every published module it names. At most 100 formulas on a record type is part of `stackIssues`; do not test it apart. Modules it could stand with are read once, not per stack.
 - **Nothing taken back** (`module-changes.ts`, pure): against the version before, a type, field, role or option id that is gone is `removed_type`, `removed_field`, `removed_role`, `removed_option`; `key` changed `key_changed`, `rank` `rank_changed`, a type's key in `types` `type_changed`. `features` and `when` may grow and change. Retired is allowed.
@@ -74,7 +74,7 @@ The titles are the text of the `it`, not of its `describe`; the counts are minim
 ## Done when
 
 - the named tests pass; `templates.test.ts` (frozen) passes with no line changed
-- `pnpm seed:templates` on a fresh test database, twice: the second run publishes nothing (a test does it with the samples as extra folders)
+- `pnpm seed:templates` on a fresh test database, twice: the second run publishes nothing (a test does it with the samples as extra folders and `sampleRefs`)
 - `node tools/checks/module-layers.mjs` passes on the tree and `pnpm check:selftest` covers its fixtures
 - `templates/crm` is unchanged
 - `pnpm verify` exits 0, run by you as above, and the report says so
