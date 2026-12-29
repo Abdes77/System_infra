@@ -21,7 +21,7 @@ Every `fc.assert` is awaited or returned, else the test cannot fail (board order
 
 The checks of this step:
 - `pnpm --filter @erp/workspace build`
-- `pnpm test --project browser apps/workspace`
+- `pnpm test --project browser apps/workspace apps/client/test/design-tokens.test.ts apps/client/test/style-sources.test.ts apps/admin/test/style-sources.test.ts`
 - `pg_ctlcluster 16 main start >/dev/null 2>&1; flock /tmp/erp-test.lock pnpm test packages/server/test/workspace packages/server/test/isolation/workspace.test.ts`
 - `pg_ctlcluster 16 main start >/dev/null 2>&1; node tools/checks/deploy-build.mjs`
 - `node tools/checks/deploy-config.mjs && node tools/checks/layout.mjs`
@@ -41,16 +41,18 @@ The staff's own workspace has an app at an address of its own, and it answers fo
 ## Read
 
 - autobuild/SPEC.md: QU19.10, section 5 with its table of checks, Decisions 13 to 15
-- docs/design/part-19.md 2.35 to 2.38, 4.5; packages/server/src/middleware/workspace.ts, packages/server/src/app.ts lines 60 to 130; docs/HOWTO.md lines 249 to 282 ("Build a workspace host")
-- apps/client/{package.json,index.html,vite.config.ts,tailwind.ts,tsconfig.json,vercel.json,server/**}
-- tools/checks/{layout,deploy-config,deploy-build,lib}.mjs with their fixtures; tools/build/functions.mjs; tools/dev/{lib,vite-app,stack}.mjs; .dependency-cruiser.cjs lines 1 to 20 and 185 to 262
+- docs/design/part-19.md 2.35 to 2.38, 4.5; packages/server/src/middleware/workspace.ts, packages/server/src/app.ts lines 81 to 130 (`AppDeps`) and 205 to 335 (`createApp`); docs/HOWTO.md lines 306 to 364 ("Build a workspace host", "Add a check"); docs/ARCHITECTURE.md lines 7681 to 7713 ("Staff workspace host (track T19W)")
+- apps/client/{package.json,index.html,vite.config.ts,tailwind.ts,tsconfig.json,vercel.json,server/**}, apps/client/src/{app.tsx,env.d.ts}
+- the style build, new on main: packages/ui/tailwind.ts, tools/test/style-sources.ts, apps/{client,admin}/test/style-sources.test.ts, apps/client/test/design-tokens.test.ts lines 125 to 135
+- tools/checks/{layout,deploy-config,deploy-build,lib}.mjs with their fixtures; tools/build/functions.mjs; tools/dev/{lib,vite-app,stack}.mjs; .dependency-cruiser.cjs lines 1 to 93, 259 to 340 and 540 to 552
 
 ## Owns
 
 - apps/workspace/** (new)
 - tools/checks/{layout,deploy-config,deploy-build}.mjs and new cases in their fixtures, as the table in SPEC section 5 says; .dependency-cruiser.cjs: the folder and what it may import
 - tools/dev/workspace.mjs, two ports in tools/dev/lib.mjs, `dev:workspace` in package.json, pnpm-lock.yaml (workspace links only), .env.example
-- tools/build/functions.mjs only where it names the apps
+- tools/build/functions.mjs only where it names the apps (it finds them by their `vercel.json`)
+- packages/ui/tailwind.ts and tools/test/style-sources.ts: only the place where each turns the name `@erp/<name>` into a folder (see "Interfaces")
 - lines at the end of docs/DECISIONS.md; packages/i18n/locales/ar-XB.json only through `pnpm i18n:test-language`
 
 ## Do not change
@@ -60,17 +62,21 @@ The staff's own workspace has an app at an address of its own, and it answers fo
 
 ## Interfaces
 
-- Files, server entry and headers: as SPEC section 5 fixes them. `src/main.tsx` calls `mountClientApp({ root, register: registerWorkspaceBlocks, kind: "workspace" })`; `src` holds `main.tsx`, `index.ts`, `marker.ts` and nothing else.
+- Files, server entry and headers: as SPEC section 5 fixes them, with the two differences of main named below. `src/main.tsx` calls `mountClientApp({ root, register: registerWorkspaceBlocks, kind: "workspace" })`; `src` holds `main.tsx`, `index.ts`, `marker.ts` and nothing else.
+- **Headers.** Since Q46.78 the client alone may ask for the microphone and play a sound made in the page, and `deploy-config.mjs` (`checkDevices`) holds every other app to `camera=()`, `microphone=()` and no `media-src`, each policy header sent by the one rule for `/(.*)`. So `apps/workspace/vercel.json` has the client's headers but the `sw.js` rule, with `microphone=()` and without `media-src`, plus `X-Robots-Tag`; the rule for `/api/pay/(.*)` stays. `checkDevices` is not widened. One line in docs/DECISIONS.md: speaking to the assistant does not work at this address.
+- **Style build.** `tailwind.ts` is the same five lines as the client's (`tailwindFor(import.meta.dirname)`): the sources follow from the `dependencies` of the app's package.json. Today that throws for this app: `workspaceDependencies` in packages/ui/tailwind.ts looks for `@erp/client` under `packages/` only (`ENOENT .../packages/client/package.json`), and so does apps/client/test/design-tokens.test.ts, which reads every app with a `tailwind.ts`. Let a name with no folder under `packages/` lead to the folder under `apps/`, there and in tools/test/style-sources.ts; nothing else changes there. `@erp/client` and `@erp/blocks-staff` stand under `dependencies`, not `devDependencies`. The build works per package, so it reads all of `packages/blocks-staff/src` and not only `workspace` (SPEC section 5): class names only, no code; one line in docs/DECISIONS.md.
+- `brandingColors` and `designDefault` are exported by `apps/client/server/index.ts` and by no entry of `@erp/client`: `server/index.ts` imports them from that file by its path, as packages/server/test/workspace/host.test.ts does, and the import rule names exactly that file for `apps/workspace/server/`. No copy, no change of the client.
 - Catalogs: `vite.config.ts` calls the client's config and takes the plugin named `erp-locales`; it fails with a clear message when there is none. No copy, no change of the client.
 - `server/hosted.ts` without `WORKSPACE_HOST` or `WORKSPACE_TENANT_HOST`: 503 `workspace-not-configured` on every path; a wrong sign-in configuration is refused as in the client. No cron.
-- Ports `workspaceApp: 5175`, `workspaceApi: 3005`; `node tools/dev/workspace.mjs [--target e2e]` starts app and API, says when both answer, ends both on SIGTERM.
+- Ports `workspaceApp: 5175`, `workspaceApi: 3005`; `node tools/dev/workspace.mjs [--target e2e]` starts app and API, says when both answer, ends both on SIGTERM. Its API gets the environment that `tools/dev/stack.mjs` gives the client API, as that file stands now (lines 38 to 90 and `secretsEnv('client API')`): the empty keys of Resend, Stripe, Stripe Connect and Azure Speech, `STRIPE_MOCK_URL`, `FAKE_EGRESS_DIR`, `FILES_SCAN`, `PDF_RENDERER_URL`, then `envFile(target)`; so no local run reaches a real service.
 - deploy-build: `/api/health` 200 at the workspace host, 404 at another; the function holds no file of the four staff packages.
 
 ## Done when
 
 - `pnpm verify` was run as the gate note says, and its one line stands in the report
 - tests in apps/workspace/test (the file begins with `// @vitest-environment node`, no database): 503 on every path without each name, 404 at another host, no other host's name in an answer. That it answers for the tenant is proven by deploy-build and by S14
-- deploy-config and deploy-build fail for each new fixture for its own reason: a missing `X-Robots-Tag`, a cron, a rule for `sw.js`, a file of a staff package in the function
+- apps/workspace/test/style-sources.test.ts, after the pattern of the client's: the stylesheet has every class of every package the app draws with, `client` and `blocks-staff` among them, and reads no server package; the same tests of the client and the console stay green
+- deploy-config and deploy-build fail for each new fixture for its own reason (a new `deploy-config` case holds the client, the console, the portal and the workspace app whole; `client-microphone-shut` has the first three to copy and correct): a missing `X-Robots-Tag`, a cron, a rule for `sw.js`, a file of a staff package in the function
 - a test that uses the support of packages/server/test/workspace registers `afterAll(removeSupportStaff)`
 - `pnpm dev:workspace` answers at `work.localhost:5175` and leaves no process behind (show both in the report)
 - `en.json` is served in `dev` and stands in `dist`

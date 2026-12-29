@@ -1857,7 +1857,7 @@
           "timeout_s": 300
         },
         {
-          "cmd": "pnpm test --project browser apps/workspace",
+          "cmd": "pnpm test --project browser apps/workspace apps/client/test/design-tokens.test.ts apps/client/test/style-sources.test.ts apps/admin/test/style-sources.test.ts",
           "timeout_s": 600
         },
         {
