@@ -9,8 +9,8 @@
     "phase": "build",
     "attempt": 2,
     "base": "20472f6747f80c96ccab20c323a47d7782401539",
-    "issued": false,
-    "issued_at": "2026-12-29T19:54:49Z",
+    "issued": true,
+    "issued_at": "2026-12-29T19:55:21Z",
     "top": true
   },
   "steps": {
@@ -299,7 +299,7 @@
     "TS6DS15",
     "TS6DS16"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01JqS6xPr9Rf8Jskt7aBmKer",
   "runner_started_at": "2026-12-22T21:49:30Z",
   "taken_over_at": "2026-12-29T19:55:18Z",
   "last_failure": {
