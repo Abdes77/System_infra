@@ -88,6 +88,12 @@ Two causes found by running the files together:
 1. **A worker with fresh modules got slower with every file** (step 06's design, unnoticed with 228 files). The first try was stopped after 41 minutes, unfinished, with 4 GB in one worker; a profile showed 41 % of the time in Node's list of `AsyncLocalStorage` objects and 28 % in garbage collection. `closeConnections` ends both causes now, with two new cases. The same run then took 22 minutes and printed no listener warning.
 2. **`api-keys/usage.test.ts`** counted one use over `db.concurrent`: our `crmWorkspace` signed five members in at once, more than main's cap of 4 on a tenant's work at the same time. Two at a time now.
 
+## Counts
+
+New baseline: 3,221 files, 142,667 tests, 86 skipped. It is put together: the names from a run that only collects, the skipped ones from a real run of the 48 files that skip a test (76 passed, 0 failed).
+
+Compared with the eight logs of GitHub's run of main: all 3,216 files of main are there, each with at least main's number of tests and exactly main's number of skipped ones (main has 142,611 tests). Ours on top: 56 tests, in five new files and seven changed ones.
+
 ## Not proven
 
 - The speed on GitHub, and every test file that was not run here (list above).
@@ -95,7 +101,7 @@ Two causes found by running the files together:
 
 ## Open
 
-1. The count baseline is not refreshed yet (step 4).
+1. The comparison of names with main's own list (`baseline-refresh.mjs --main`), see "Counts".
 2. The new `node-fresh` files have not all run in one single worker.
 3. `contractToJson` runs three times each time the server loads (`middleware/rpc.ts`, `api-keys/stage.ts`, `portal/rpc.ts`), 0.13 to 0.2 s each here. Every fresh and every isolated server file pays it. The repair would be in the request path of sign-in, so it was left alone.
 4. The seven files under `tools/seed` could share a worker again if `inbox-demo.mjs` did not set `globalThis.Date`.

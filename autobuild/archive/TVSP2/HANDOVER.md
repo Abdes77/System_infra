@@ -6,7 +6,7 @@ Read `reports/TVSP2-merge-main-2.md` first. Branch `claude/final-build-tvsp2-b-a
 
 - **Done:** merge of main 5067f0a71 (typecheck, lint, check green); 514 test files with an undo block; balanced shards; repair of the worker that got slower with every file (`closeConnections`).
 - **Open, in this order:**
-  1. The count baseline (`tools/test/count-baseline.json`) is still that of merge 2, so `count.mjs --compare` fails until it is made anew. Collect main's list and this tree's list (`vitest run -t '^$no-test-has-this-name^' --reporter=json --outputFile.json=<report>`, main in a worktree of its own), then `checks/baseline-refresh.mjs --old HEAD --main <main's report>`. A report that only collects marks every test as skipped: take the skipped ones from a real run (12 files outside `test/live`, listed in the report).
+  1. The count baseline is new; every file of main has main's number of tests in it. Still to do: compare the names, `checks/baseline-refresh.mjs --old HEAD~1 --main <main's report>`, main's report from a worktree of main 5067f0a71 (`vitest run -t '^$no-test-has-this-name^' --reporter=json --outputFile.json=<report>`, about 35 minutes with two workers).
   2. The new `node-fresh` files ran once with two workers, all together, and not yet all in one worker.
   3. GitHub's run of the pull request: the measurement of speed, and the first run of all files on this tree.
   4. An independent review. No product code of sign-in, permissions or isolation differs from main, but about 40 test files of sign-in have a changed first hook.
