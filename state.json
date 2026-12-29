@@ -31,7 +31,7 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-29T21:23:01.795Z",
+   "beat": "2026-12-29T21:23:05.014Z",
    "slots": 12,
    "read": 1008
   },
@@ -240,7 +240,7 @@
   "T16C": {
    "chain": "c",
    "at": "2026-12-23T02:14:14.104Z",
-   "session": "session_01Mqro97PYaRb1cbhuSYupgT"
+   "session": "session_01Mqro97bVgFszEXjvfxTy61"
   },
   "T17O": {
    "chain": "c",
