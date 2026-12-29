@@ -15864,5 +15864,5 @@ The corrections of the payment events after their required review (R14c), decide
 - TAS5S17r: a link lives 90 days, can be taken back at once and is dead while its owner is no member.
 - TAS5S17r: a copy cannot be called back: taking a share back stops only the mails not yet begun.
 - TAS5S17r: "may export" is two questions in one file (`reports/may-export.ts`): the workspace's features (`mayExport`) and the person's `export` rule (`mayExportTypes`, `exportAccess`). This corrects the line of the part 46 design that no right to export per role exists.
-- TAS5S17r: the sender is never told why a mail did not go out; `not_sent` still shows beside `sent` which address was held (F-TAS5-10).
+- TAS5S17r: the sender is never told why a mail did not go out; where mail to outsiders is held, `not_sent` beside `sent` still shows which address belongs to no member (F-TAS5-10).
 - TAS5S17r: the documents also name what the brief does not ask for where leaving it out would make a sentence untrue: a closed account keeps its addresses (TAS5-merge3-L1), and a first share can only be made through the API.
