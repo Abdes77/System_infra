@@ -115,6 +115,8 @@ export interface OpenOptions {
   check?: (input: { id: string; body: unknown }) => Promise<unknown>;
   /** The server's `formulas.*`; without it there is none. */
   formulas?: Record<string, unknown>;
+  /** The server's `connections.list` and `types`; without them there is no client, as for staff. */
+  connections?: unknown;
 }
 
 /** The builder with the section "Workflows" open. */
@@ -124,6 +126,7 @@ export async function openWorkflows({
   stage = 'ok',
   check,
   formulas,
+  connections,
 }: OpenOptions = {}) {
   const view: Mounted = mount();
   const api = {
@@ -131,6 +134,7 @@ export async function openWorkflows({
     builder: {},
     ...(check ? { workflows: { check } } : {}),
     ...(formulas ? { formulas } : {}),
+    ...(connections ? { connections } : {}),
   };
   await view.render(
     <Builder api={api as unknown as BuilderApi} registry={registry} source={source} />,

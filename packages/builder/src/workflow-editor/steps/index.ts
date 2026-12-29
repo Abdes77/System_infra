@@ -13,6 +13,6 @@ export const stepForms: { [T in Step['type']]: StepForm<T> } = {
   notify: lazy(() => import('./Notify.tsx')),
   approval: lazy(() => import('./Approval.tsx')),
   wait: lazy(() => import('./Wait.tsx')),
-  callConnector: lazy(() => import('./NameOnly.tsx')),
-  ai: lazy(() => import('./NameOnly.tsx')),
+  callConnector: lazy(() => import('./CallConnector.tsx')),
+  ai: lazy(() => import('./Ai.tsx')),
 };

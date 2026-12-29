@@ -6265,7 +6265,6 @@
       "add": "Add step",
       "noTypes": "No step can be added",
       "name": "Name of the step (optional)",
-      "nameOnly": "Only the name of this step can be changed here so far.",
       "menu": "Actions for {{name}}",
       "edit": "Edit",
       "up": "Move up",
@@ -6317,7 +6316,8 @@
         "recordType": "Choose the record type this step works with.",
         "chooseType": "Choose a record type",
         "noTypes": "There is no record type yet. Make one first.",
-        "connection": "A call to a connected system needs a connection and one of its operations. They cannot be chosen here yet."
+        "connection": "A call to a connected system needs a connection and one of its operations.",
+        "chooseBoth": "Choose a connection and an operation."
       },
       "preset": {
         "emailSubject": "News from a workflow",
@@ -6433,10 +6433,87 @@
         "dateHint": "A formula that gives a date, or a date and time."
       },
       "callConnector": {
-        "name": "Call a connected system"
+        "name": "Call a connected system",
+        "connection": "Connection",
+        "operation": "Operation",
+        "choose": "Choose…",
+        "unknown": "{{key}} (not found)",
+        "option": "{{name}} ({{connector}})",
+        "disabledOption": "{{name}}, switched off",
+        "loading": "Loading the connections…",
+        "failed": "The connections could not be loaded.",
+        "tryAgain": "Try again",
+        "off": {
+          "template": "A template has no connections of its own. The connection can be chosen inside the workspace; what is stored is kept.",
+          "feature": "Connections are not switched on in this workspace. What is stored is kept."
+        },
+        "note": {
+          "none": "There are no connections yet. Add one in the settings, under Connections.",
+          "gone": "This connection is not there any more. Choose another one.",
+          "disabled": "This connection is switched off. The call fails until it is switched on.",
+          "connectorOff": "This type of connection is switched off for the workspace. The call fails."
+        },
+        "inputs": "What is sent",
+        "noInputs": "This operation takes no inputs.",
+        "asFormula": "As a formula",
+        "asFormulaFor": "As a formula: {{name}}",
+        "required": "Fill this in.",
+        "unknownInput": "The operation does not know this input.",
+        "removeInput": "Remove the input {{name}}",
+        "dropTitle": "Change what is called?",
+        "dropText": "Values you entered for inputs would be removed or replaced.",
+        "dropKeep": "Keep it as it is",
+        "dropConfirm": "Change",
+        "outputs": "From the answer",
+        "statusAlways": "The status of the answer is always there, as status.",
+        "outputsNeedName": "Give a name under “What later steps can use”, or later steps cannot use these.",
+        "unusable": "Later steps cannot use this one.",
+        "pointerHint": "A place starts with a slash: /data/id reads id inside data. Leave it empty for the whole answer.",
+        "outputName": "Name {{n}}",
+        "outputPointer": "Place in the answer {{n}}",
+        "outputType": "Type {{n}}",
+        "types": {
+          "text": "Text",
+          "number": "Number",
+          "boolean": "Yes or no",
+          "date": "Date"
+        },
+        "addOutput": "Add a value",
+        "removeOutput": "Remove value {{n}}",
+        "outputsFull": "A call can take at most {{max}} values.",
+        "nameProblem": "Small letters, digits and _, starting with a letter, at most 40.",
+        "statusProblem": "status is always there; choose another name.",
+        "sameName": "Two values have this name.",
+        "pointerProblem": "A place starts with a slash, at most 200 characters. In a name, ~ is written as ~0 and / as ~1."
       },
       "ai": {
-        "name": "Ask the AI"
+        "name": "Ask the AI",
+        "instruction": "What the AI is asked",
+        "answer": "What the answer is",
+        "kinds": {
+          "text": "A text",
+          "choice": "One of some options",
+          "number": "A number"
+        },
+        "maxChars": "Longest answer, in characters",
+        "maxCharsProblem": "Enter a whole number from 1 to {{max}}.",
+        "options": "Options",
+        "option": "Option {{n}}",
+        "addOption": "Add an option",
+        "removeOption": "Remove option {{n}}",
+        "optionsFull": "There can be at most {{max}} options.",
+        "optionEmpty": "Write the option.",
+        "optionLong": "At most {{max}} characters.",
+        "optionSame": "Two options are the same.",
+        "noOption": "Add at least one option.",
+        "needName": "Give a name: the answer has to be saved under one.",
+        "later": "Later steps use it as",
+        "provider": "The text goes to the AI provider of the workspace.",
+        "stops": "An answer that does not fit stops the run.",
+        "dropTitle": "Change what the answer is?",
+        "dropText": "The options you wrote are removed.",
+        "dropKeep": "Keep it as it is",
+        "dropConfirm": "Change"
       },
       "formulaFull": "A formula may have at most {{max}} characters.",
       "values": {

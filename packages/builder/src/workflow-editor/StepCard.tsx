@@ -41,7 +41,7 @@ const ICONS: Record<Step['type'], LucideIcon> = {
 
 /** Amber is the AI step's alone. */
 const AI_CARD = { borderColor: 'var(--signal)' } as const;
-const AI_BADGE = {
+export const AI_BADGE = {
   background: 'var(--signal)',
   borderColor: 'var(--signal)',
   color: 'var(--signal-foreground)',

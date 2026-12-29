@@ -30,7 +30,8 @@ import {
   setWidth,
   TITLE,
 } from './helpers.tsx';
-import '../../src/workflow-editor/steps/NameOnly.tsx';
+import '../../src/workflow-editor/steps/Ai.tsx';
+import '../../src/workflow-editor/steps/CallConnector.tsx';
 
 const EVERY = [...ALL_FEATURES, 'workflows.connectors', 'workflows.ai'];
 const TYPES = [

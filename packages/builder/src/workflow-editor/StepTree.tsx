@@ -25,7 +25,7 @@ import {
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useBuilder } from '../context.tsx';
 import type { FormLookups } from '../forms/index.ts';
-import { AddStep, AskStep, TARGET, useFreshStep } from './AddStep.tsx';
+import { AddStep, AskStep, type StepAnswer, TARGET, useFreshStep } from './AddStep.tsx';
 import { coveredText, issueText } from './issue-text.ts';
 import { RefusedNote } from './RefusedNote.tsx';
 import { type CardActions, StepCard } from './StepCard.tsx';
@@ -158,12 +158,12 @@ export function StepTree({ lookups, offId }: { lookups: FormLookups; offId: stri
     });
   }
 
-  function answer(typeId: string) {
+  function answer(given: StepAnswer) {
     if (!asking) return;
     const { type, at } = asking;
     closeAsking(() => {
       if (refusedByLock()) return;
-      const step = freshStep(type, typeId);
+      const step = freshStep(type, given);
       if (step) void insert(at, step);
       else say(refusal('invalid_step'));
     });

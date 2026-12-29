@@ -15823,3 +15823,7 @@ The corrections of the payment events after their required review (R14c), decide
 - TUI04S07: an e-mail form does not add a first address by itself, and the last one may be removed (the format allows none); a sentence asks for one.
 - TUI04S07: a due time that is no whole number from 1 to 2,160 is kept in the copy as a number the format refuses, so the step cannot be saved; emptying it drops `dueHours` and `escalateTo`, and the choice comes back when hours are typed again.
 - TUI04S07: `triggerType` of the record step's form is exported for "Link to"; the message form tests share `messages-harness.tsx`.
+- TUI04S08: `ConnectionPicker` also takes `children(chosen)` and the problems of its two selects, and `onChange` gives the connector types before and after, so that `useConnections` runs once per form; the form needs the operation's inputs and outputs.
+- TUI04S08: a list an operation fixes is stored in `outputs` (pointer `/<name>`) when the name or the operation is chosen, only the names the format allows (lowercase, not `status`), since later steps read only declared outputs; the others are shown and marked as not usable.
+- TUI04S08: a `number` or `boolean` input stored as a text is shown as a text with the switch to a formula; a text stored with other languages than English is shown with its languages; an emptied input is left out.
+- TUI04S08: "What later steps can use" of a call stays optional while rows of outputs exist; the form says they need a name, since the format takes rows without one.

@@ -80,9 +80,13 @@ export async function show(
     issues?: WorkflowIssue[];
     people?: ReturnType<typeof peopleApi> | null;
     stepId?: string;
+    /** `connections` of the tenant's client; absent as for staff. */
+    connections?: unknown;
+    features?: string[];
   } = {},
 ): Promise<Shown> {
   const { issues = [], people = peopleApi(), stepId = body.steps.at(-1)?.id } = options;
+  const { connections, features = [] } = options;
   const view = mount();
   const changes: Step[] = [];
   const first = body.steps.find((s) => s.id === stepId) as Step;
@@ -96,8 +100,8 @@ export async function show(
   };
   const builder = {
     store: { objects: OBJECTS },
-    api: people ? { people } : {},
-    features: [],
+    api: { ...(people ? { people } : {}), ...(connections ? { connections } : {}) },
+    features,
   } as unknown as BuilderContextValue;
   const Untyped = Form as unknown as ComponentType<StepFormProps>;
   function Held() {

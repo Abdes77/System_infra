@@ -36,6 +36,12 @@ export interface TemplateInputProps {
   /** The step it is in: which names it may use. */
   stepId: string;
   multiline?: boolean | undefined;
+  /**
+   * One text in English under the field's own label, without languages; a text that already has
+   * another language is shown with its languages.
+   */
+  single?: boolean | undefined;
+  required?: boolean | undefined;
 }
 
 /** A value the text names, as listed under it. */
@@ -50,6 +56,8 @@ export interface LanguageTextsProps {
   onChange(value: LocalizedText): void;
   path: string;
   multiline?: boolean | undefined;
+  single?: boolean | undefined;
+  required?: boolean | undefined;
   /** What a language's text shows: its problems in words and the values it names. */
   read(text: string, issues: readonly WorkflowIssue[]): { words: string[]; values: NamedValue[] };
   /** The controls that put something at the cursor; `apply` puts the cursor behind it. */
@@ -68,6 +76,20 @@ export function LanguageTexts(props: LanguageTextsProps) {
   const rows = Object.keys(value).length > 0 ? Object.keys(value) : [languages[0] ?? 'en'];
   const free = languages.filter((l) => !rows.includes(l));
   const whole = [...new Set(check.at(path).map((issue) => issueText(t as never, issue)))];
+  if (props.single && Object.keys(value).every((lang) => lang === 'en')) {
+    return (
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <ErrorList id={wholeId} errors={whole} />
+        <LanguageRow
+          {...props}
+          lang="en"
+          issues={check.at(`${path}.en`)}
+          wholeId={whole.length > 0 ? wholeId : undefined}
+          onRemove={undefined}
+        />
+      </div>
+    );
+  }
   return (
     <Group label={label} errors={[]}>
       <ErrorList id={wholeId} errors={whole} />
@@ -124,6 +146,9 @@ function LanguageRow({
   read,
   tools,
   menu,
+  label,
+  single,
+  required,
 }: LanguageTextsProps & {
   lang: string;
   issues: readonly WorkflowIssue[];
@@ -167,7 +192,8 @@ function LanguageRow({
     ref: field,
     dir: dirOf(lang),
     value: written,
-    'aria-label': t('builder:forms.languageText', { lang }),
+    'aria-label': single ? undefined : t('builder:forms.languageText', { lang }),
+    'aria-required': required || undefined,
     'aria-invalid': invalid || undefined,
     'aria-describedby': described || undefined,
     onFocus: () => {
@@ -177,10 +203,17 @@ function LanguageRow({
   };
   return (
     <div data-slot="language-text" data-lang={lang} className="flex min-w-0 flex-col gap-1.5">
-      <div className="flex items-start gap-2">
-        <label htmlFor={id} className="shrink-0 text-sm text-muted-foreground" style={LANGUAGE}>
-          {lang}
+      {single ? (
+        <label htmlFor={id} className="text-sm font-semibold">
+          {label}
         </label>
+      ) : null}
+      <div className="flex items-start gap-2">
+        {single ? null : (
+          <label htmlFor={id} className="shrink-0 text-sm text-muted-foreground" style={LANGUAGE}>
+            {lang}
+          </label>
+        )}
         {multiline ? <Textarea {...control} className="min-h-24" /> : <Input {...control} />}
         {onRemove ? (
           <SmallButton label={t('builder:forms.removeLanguage', { lang })} onClick={onRemove}>

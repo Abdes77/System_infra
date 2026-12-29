@@ -26,6 +26,7 @@ import { Plus } from 'lucide-react';
 import { type FormEvent, useId, useRef, useState } from 'react';
 import type { PickerRecordType } from '../forms/index.ts';
 import { ErrorList, selectClass } from '../forms/parts.tsx';
+import { type Choice, ConnectionPicker } from './ConnectionPicker.tsx';
 
 /** The smallest target on a phone. */
 export const TARGET = { minHeight: 40 } as const;
@@ -40,19 +41,22 @@ function freeName(body: WorkflowBody): string {
   return name;
 }
 
+/** What a person says before there can be a step of a type. */
+export type StepAnswer = { typeId: string } | Choice;
+
 /**
  * The fresh step of `type`, with the preset texts of the catalog; `null` when the type needs
  * something only a person can say.
  */
 export function useFreshStep(body: WorkflowBody) {
   const { i18n } = useTranslation('workflowEditor');
-  return (type: Step['type'], typeId?: string): Step | null => {
+  return (type: Step['type'], answer?: StepAnswer): Step | null => {
     // A stored text always has English, whatever language the person reads.
     const english = i18n.getFixedT('en', 'workflowEditor');
     const preset = (key: Preset): LocalizedText => ({ en: english(`tree.preset.${key}`) });
     const input: WorkflowStarterStepInput = {
       id: newId(),
-      ...(typeId === undefined ? {} : { typeId }),
+      ...answer,
       ...(type === 'email' ? { subject: preset('emailSubject'), body: preset('emailBody') } : {}),
       ...(type === 'notify' ? { title: preset('notifyTitle') } : {}),
       ...(type === 'approval' ? { title: preset('approvalTitle') } : {}),
@@ -149,25 +153,43 @@ export function AddStep(props: AddStepProps) {
 export interface AskStepProps {
   type: Step['type'];
   recordTypes: readonly PickerRecordType[];
-  onAdd(typeId: string): void;
+  onAdd(answer: StepAnswer): void;
   onClose(): void;
 }
 
-/** What `type` needs first: a record type, or, for a call, what cannot be chosen here. */
+/** What `type` needs first: a record type, or, for a call, a connection and its operation. */
 export function AskStep({ type, recordTypes, onAdd, onClose }: AskStepProps) {
   const { t, i18n } = useTranslation('workflowEditor');
   const base = useId();
   const [typeId, setTypeId] = useState('');
   const [missing, setMissing] = useState(false);
+  const [chosen, setChosen] = useState<Choice>({ connectionId: '', operation: '' });
   const call = type === 'callConnector';
   const none = !call && recordTypes.length === 0;
   const errors = missing ? [t('tree.ask.chooseType')] : [];
+  const bothChosen = chosen.connectionId !== '' && chosen.operation !== '';
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (typeId === '') setMissing(true);
-    else onAdd(typeId);
+    if (call ? !bothChosen : typeId === '') setMissing(true);
+    else onAdd(call ? chosen : { typeId });
   }
+
+  const footer = (add: boolean, unchosen: boolean) => (
+    <>
+      <ErrorList errors={unchosen ? [t('tree.ask.chooseBoth')] : []} />
+      <DialogFooter>
+        <Button type="button" variant="outline" style={TARGET} onClick={onClose}>
+          {t('editor.cancel')}
+        </Button>
+        {add ? (
+          <Button type="submit" style={TARGET}>
+            {t('tree.add')}
+          </Button>
+        ) : null}
+      </DialogFooter>
+    </>
+  );
 
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
@@ -184,6 +206,23 @@ export function AskStep({ type, recordTypes, onAdd, onClose }: AskStepProps) {
           </DialogDescription>
         </DialogHeader>
         <form noValidate onSubmit={submit} className="flex min-w-0 flex-col gap-4">
+          {call ? (
+            // Mounted with this dialog only: it asks for the connections.
+            <ConnectionPicker
+              {...chosen}
+              onChange={(next, { from, to }) => {
+                setMissing(false);
+                const only = to?.operations.length === 1 ? (to.operations[0]?.key ?? '') : '';
+                const kept = from === to || from?.key === to?.key;
+                setChosen({
+                  connectionId: next.connectionId,
+                  operation: kept && next.operation !== '' ? next.operation : only,
+                });
+              }}
+            >
+              {({ ready }) => footer(ready, missing)}
+            </ConnectionPicker>
+          ) : null}
           {call || none ? null : (
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={`${base}-type`}>{t('trigger.recordType')}</Label>
@@ -209,16 +248,7 @@ export function AskStep({ type, recordTypes, onAdd, onClose }: AskStepProps) {
               <ErrorList id={`${base}-error`} errors={errors} />
             </div>
           )}
-          <DialogFooter>
-            <Button type="button" variant="outline" style={TARGET} onClick={onClose}>
-              {t('editor.cancel')}
-            </Button>
-            {call || none ? null : (
-              <Button type="submit" style={TARGET}>
-                {t('tree.add')}
-              </Button>
-            )}
-          </DialogFooter>
+          {call ? null : footer(!none, false)}
         </form>
       </DialogContent>
     </Dialog>
