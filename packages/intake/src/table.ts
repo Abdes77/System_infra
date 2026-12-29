@@ -9,7 +9,7 @@ export interface SourceTable {
   rows: Cell[][];
 }
 export interface SourceBundle {
-  kind: 'csv' | 'xlsx' | 'vcard' | 'json' | 'zip';
+  kind: 'csv' | 'xlsx' | 'vcard' | 'json' | 'zip' | 'document';
   tables: SourceTable[];
 }
 

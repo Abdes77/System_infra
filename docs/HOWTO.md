@@ -814,7 +814,11 @@ A job is work that runs on the queue, in the job's own tenant, as the system act
    `name` is lower case (`a-z`, digits, `.`, `_`, `-`; a name starting `staff.` is a staff job
    and belongs in `packages/server-admin/src/jobs/` on queue `staff`, never here). `queue` is
    `interactive`, `automation`, `bulk` or `pdf`. `feature` is an existing feature key, written
-   as a string literal (a new key starts off: "Add a feature key").
+   as a string literal (a new key starts off: "Add a feature key"). `account` says what the job does
+   for a workspace that does not pay (`packages/jobs/src/account.ts`): `waits`, `drops`, `records`, or
+   `settles`, which also runs when the workspace is **closed**. `settles` is only for ending what is
+   owed or already happened outside; such a job starts nothing new and stands with its reason in
+   `packages/server/test/jobs/accounts.test.ts`.
 2. Write the handler to the rules: it gets only `ctx` (tenant id from the queue data, `ctx.db`,
    `ctx.event`, `ctx.idempotencyKey`, `ctx.signal`) and reads the event again from the tenant;
    a database effect goes through `ctx.commit(change)` (the audit row, the outbox row and "done"
@@ -856,7 +860,7 @@ one topic, or of a family `<prefix>.*`; each job of a topic is delivered the eve
 ## Add a schedule
 
 A schedule runs a job for every active tenant on a timer (the tenant must have the job's
-feature). The run has no event; `ctx.idempotencyKey` is `<job>:<tenant id>:<scheduled time>`.
+feature), and for closed ones when the job says `account: 'settles'`. The run has no event; `ctx.idempotencyKey` is `<job>:<tenant id>:<scheduled time>`.
 
 1. Define the job as in "Add a job", then in the same register function call
    `defineSchedule({ name, job, everySeconds })`. `everySeconds` is 60 or more (a smaller number
@@ -2060,6 +2064,10 @@ registered itself; one that says yes, or fails, makes the assistant ask.
 - A workflow step's task: `pnpm ai:eval --task workflow.step` (stand-in), and with `--live` as above.
 - The mapping of a file: `pnpm ai:eval --task intake.map` (stand-in), with `--live` as above; the readings KIMP8 and KIMP2: `node tools/kpi/intake-map.mjs` (KIMP2 only with `--report <a live report>`).
 - A case of `intake.map`: one JSON file in `packages/server/test/ai-eval/cases/intake-map/` (no dot in the name before `.json`; fields: `intakeMapCaseSchema` in `case.ts`), then `pnpm test packages/server/test/ai-eval`.
+- The rows of a document: `pnpm ai:eval --task intake.extract` (stand-in: proves our code, no quality reading), with `--live` as above. The readings: `node tools/kpi/intake-extract.mjs --print` shows KIMP33I and KIMP35 and writes nothing; `--step <id>` writes them; KIMP33 has a value only with `--report <a live report>`.
+- The sizes of its pieces: `pnpm exec tsx --tsconfig packages/server/tsconfig.json packages/server/test/ai-eval/intake-extract-sizes.ts [--live] [--efforts medium,high]`. It changes nothing; with live figures set `LIMITS` in `packages/server/src/intake/documents/types.ts` by hand.
+- The rule of the halves (`HALVES` in `intake-extract-case.ts`): change an instruction, a size or a factor only by looking at the half `tune`, then read once on the half `read`. Whoever tunes on `read` has no reading left.
+- A case of `intake.extract`: one JSON file in `packages/server/test/ai-eval/cases/intake-extract/` (fields: `extractCaseSchema` in `intake-extract-case.ts`; a `quality` case names a made-up document, an attack is written out with its `proof`, a `permission` case refuses in one way). A quality case with rows for the model to give also needs its line in the table `INVENTED` of `intake-extract.test.ts`, a new `text` document its half in `HALVES` and in the fixed lists of `intake-extract-cases.test.ts`. Then `pnpm test packages/server/test/ai-eval`.
 - The report goes to `docs/ai-eval/` (commit it). Per model and effort it holds the quality rate
   and safety rate over the repeats, the tokens (input, output, cache read, cache write), the cost
   (`costOf`), and the median and p95 time of a case.
@@ -2411,11 +2419,19 @@ decides a write.
 2. Read record data through a second record store built with the request's own dependencies and only
    the handle changed: `createRecordStore({ ...storeDeps, db: copy.db })`. Never build the policy or
    the actor again. Other queries of the same result go through the same reporting handle.
+   **A file that is an export** may hold only what the person may export, and that store reads what
+   they may read. Read through `exportAccess(copy.db, access, actor)`
+   (`packages/server/src/print/access.ts`), its `store` and its `policy`, as
+   `packages/server/src/reports/export.ts` does; or name `action: 'export'` on every `list` and read
+   record data in no other way, as `records.exportCsv` does (`totals`, `get`, `getMany`, `labels`
+   and `computed` take no action). The second read on the database itself (step 5) uses the same
+   export access, never the person's reading store.
 3. `fn` of `read` can run twice (once more on the database itself after a recovery conflict or a lost
    connection), so it only reads and starts no side effect.
 4. Answer with `asOf`: the earliest `tx.asOf` over all the transactions of the result, as
-   `trackingAsOf` in `csv.ts` keeps it (move it where both callers can use it rather than writing it
-   again). Show "Data as of" where the result is shown or in the file.
+   `trackingAsOf` in `packages/server/src/reporting-as-of.ts` keeps it (`earliest`; `dataAsOf` is
+   null unless a read got its result on the copy). Show "Data as of" where the result is shown or in
+   the file.
 5. Handle what a copy that is behind may refuse: `records.exportCsv` reads again from the database
    itself on `field_not_ready` or `FILTER_INDEX_FILLING`.
 6. A wrapper of a handle keeps `TenantDb.copy` (`{ ...db }`). Keep no answer of the copy in a
@@ -2425,7 +2441,8 @@ decides a write.
 database under `application_name=erp_reporting`; `current_setting('application_name')` or
 `tx.source` shows where a read ran; `setReportingProbeForTests` forces `lag` or `error` (pass `null`
 afterwards) and `endReportingPools()` closes the pools. Compare the result through the copy with the
-result on the database itself for a caller with a hidden field and a read condition. Put the
+result on the database itself for a caller with a hidden field and a read condition, and for an
+export also for a caller with an `export` rule narrower than their `read`. Put the
 isolation cases beside the K1 cases in `packages/server/test/isolation/reporting-copy.test.ts`, and
 run `pnpm kpi:k1 --gate`. A real standby: `pnpm test:replica`.
 
@@ -3187,7 +3204,7 @@ A proposal is a change that an answer of `ai.converse` suggests and the person c
 
 A deletion keeps the audit log, and any table listed in `RETAINED_ON_DELETION` (`packages/server-admin/src/lifecycle/retained.ts`; empty today), before it purges the tenant (track T11F). Posted documents need no entry ("Add a document table", point 6). For another table that must outlive its tenant, in one change (it keeps whole tables only: an invoice that is a record of a customer's own type is not kept this way, `docs/OPEN_QUESTIONS.md`, C11F-1):
 
-1. Add an entry to `RETAINED_ON_DELETION`: `{ kind, table, at, id }`. `kind` (lower-case letters) is the folder of the files and the value of `retained_archives.kind`; `table` is the unqualified table of schema `tenant`; `at` is its `timestamptz` column whose UTC month names the file; `id` is the `uuid` column that orders rows of the same time.
+1. Add an entry to `RETAINED_ON_DELETION`: `{ kind, table, at, id, changed }`. `changed` is the column that every change of a row moves (or `at` when rows never change): the closing transaction compares it and writes the table again when it moved, so an update that leaves it as it was would go unseen. `kind` (lower-case letters) is the folder of the files and the value of `retained_archives.kind`; `table` is the unqualified table of schema `tenant`; `at` is its `timestamptz` column whose UTC month names the file; `id` is the `uuid` column that orders rows of the same time.
 2. In a platform migration of your number block, widen the `kind` check of `platform.retained_archives` with a new constraint that lists the kinds of `1517` and yours (additive; never edit `1130` or `1517`).
 3. Add a test that deletes a tenant with rows in the table and finds them, once, in `retained/<tenant>/<kind>/` and in the certificate.
 
@@ -3831,6 +3848,7 @@ export async function buyTicket(
 
 **The six handlers** (`paid`, `waiting`, `expired`, `refunded`, `disputed`, `differs`):
 
+- They also run when the workspace is closed, until its deletion began to remove rows. A job that a handler queues is skipped there, unless it is on the list of jobs that settle (`account: 'settles'`, "Add a job"): write what must not be lost in the handler itself.
 - They run in the transaction that stores the fact. Keep them short and call nothing outside; queue a job (`enqueueJob`) for a mail or a call. If one throws, nothing is stored and the whole event comes again.
 - The purpose's file must be imported in the client app and the worker, or payments of it cannot be worked off.
 - `paid` can come after `expired`: money wins. Be ready to deliver, or to give back.

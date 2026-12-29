@@ -18,7 +18,7 @@ const inputOf = (procedure: unknown): z.ZodType =>
 const jobFailuresInput = inputOf(adminContract.jobs.failures);
 
 describe('staff contract', () => {
-  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, recordTypeMoves, totalsRollups, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, assistantSwitch, lifecycle, rollouts, changeSets, experiments, finder and advertisingManagers', () => {
+  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, recordTypeMoves, totalsRollups, reporting, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, assistantSwitch, lifecycle, rollouts, changeSets, experiments, finder, advertisingManagers and payments', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
         'advertisingManagers',
@@ -39,10 +39,12 @@ describe('staff contract', () => {
         'lifecycle',
         'limits',
         'overrides',
+        'payments',
         'plans',
         'recordStorage',
         'recordTypeMoves',
         'totalsRollups',
+        'reporting',
         'rollouts',
         'signin',
         'staff',
@@ -221,16 +223,32 @@ describe('staff roles', () => {
   });
 
   it('advertising.read is held by owner and support, advertising.money by owner only', () => {
-    expect(STAFF_PERMISSIONS.slice(-3)).toEqual([
+    expect(STAFF_PERMISSIONS.slice(-4)).toEqual([
       'advertising.read',
       'advertising.manage',
       'advertising.money',
+      'payments.refunds',
     ]);
     expect(STAFF_ROLES.owner).toEqual(
       expect.arrayContaining(['advertising.read', 'advertising.money']),
     );
     expect(STAFF_ROLES.support).toContain('advertising.read');
     expect(STAFF_ROLES.support).not.toContain('advertising.money');
+  });
+});
+
+describe('the payments group', () => {
+  it('needs payments.refunds for both, held by owner only', () => {
+    const json = contractToJson(adminContract).procedures.filter((p) =>
+      p.path.startsWith('payments.'),
+    );
+    const meta = { feature: 'admin.core', permission: 'payments.refunds' };
+    expect(json.map((p) => [p.path, p.meta]).sort()).toEqual([
+      ['payments.refunds.cancel', meta],
+      ['payments.refunds.open', meta],
+    ]);
+    expect(STAFF_ROLES.owner).toContain('payments.refunds');
+    expect(STAFF_ROLES.support).not.toContain('payments.refunds');
   });
 });
 
@@ -262,6 +280,19 @@ describe('the recordStorage group', () => {
     expect(Object.keys(((json?.input ?? {}) as { properties?: object }).properties ?? {})).toEqual([
       'tenantId',
     ]);
+  });
+});
+
+describe('the reporting group', () => {
+  it('has status, with jobs.read (owner and support) and no input', () => {
+    expect(Object.keys(adminContract.reporting)).toEqual(['status']);
+    const json = contractToJson(adminContract).procedures.find(
+      (p) => p.path === 'reporting.status',
+    );
+    expect(json?.meta).toEqual({ feature: 'admin.core', permission: 'jobs.read' });
+    expect(json?.input ?? null).toBeNull();
+    expect(STAFF_ROLES.owner).toContain('jobs.read');
+    expect(STAFF_ROLES.support).toContain('jobs.read');
   });
 });
 
