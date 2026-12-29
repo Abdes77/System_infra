@@ -3,7 +3,7 @@
 Round one: three read-only critics (architecture; step design; model, effort and cost) read the plan of 30
 steps. Each finding was checked against the code and then applied or rejected. The plan now has 44 steps. The numbers of
 round four stay; a step put in later has the number before it and an "a". `S08` means `TS10BS08`; `S06` is
-`TS10BS06a` and `S07` is `TS10BS07a` since their rescues. Order after `S07`: `S08`, `S09`, `S09a`, `S10` to `S12`, `S12a`, `S13`, `S13a`, `S14` to `S16`, `S16b` (was `S16a`), `S17` to `S25`, **`S28`**, **`S28b`**, `S26`, `S27`, `S28a`, `S29` to `S33`, `S33a`, `S34`, `S34a`, `S35`, `S36`.
+`TS10BS06a` and `S07` is `TS10BS07a` since their rescues. Order after `S07`: `S08`, `S09`, `S09a`, `S10` to `S12`, `S12a`, `S13`, `S13a`, `S14` to `S16`, `S16b` (was `S16a`), `S17` to `S25`, **`S28`**, **`S28b`**, `S26`, `S27`, `S28a`, `S29` to `S32`, `S32a`, `S33`, `S33a`, `S34` to `S36`.
 
 ## The hold after TS10BS07a
 
@@ -388,7 +388,7 @@ says "after the merge of `main` at the stop after TS10BS18".
 - `docs/HOWTO.md` of `main`: a column `version` outside the primary key is taken as the lock of a save. Our tables of the
   placements call theirs `rev`.
 
-**Open before TS10BS35**: settled in round twelve, 4 ("The stop after TS10BS34a").
+**Open before TS10BS35**: settled in round twelve, 4 ("When TS10BS35 ends BLOCKED").
 
 **After `S15` was built** (its report, "Plan changes needed"):
 
@@ -431,15 +431,20 @@ required changed, no check became weaker but where point 2 says how a full run i
 
    `S28b` is a step of its own because `S28` already holds export, guard, versions and locks with 19 titles, and `deleted.ts` (850 lines) has rules of its own.
    Not of this track: typed document tables never move (`SPEC.md`, "Out of scope"), so the guards of posted documents and the cleaning do not meet.
-4. **The acceptance caps** (the open point of the hand-over). New step **`S34a`**, after the last product change: it measures the four suites at their limit and moves room by the rule in
-   `CHAIN.md`; `ts10b-room.mjs` checks it. Found by reading every version of the records: 455 s can be freed at 1.5 times the slowest passed run, and 6 s are free. `test:legacy` alone
-   needs some 527 s more, so it will probably not fit, and `kpi:k1` goes first. Board order 764 forbids a new suite and a raised cap; moving room inside the cap is what
-   `CHAIN.md` provides, as T12C and T11F did.
-   **The stop after TS10BS34a** (an integrate step). Without a line `Not met on time:` in its report: `next`. With one: in the check of `S35` in `plan.json` that reads `docs/acceptance/suites.json`,
-   replace `r.result!=='pass')bad.push(id+': '+r.result)` by `r.result!=='pass'&&!(r.timedOut===true&&late(id)))bad.push(id+': '+r.result)`, and put
-   `const late=(id)=>new RegExp('^Not met on time: '+id+' [0-9]+ s of [0-9]+ s, whole run exit 0$','m').test(require('fs').readFileSync('autobuild/reports/TS10BS34a.md','utf8'));` before
-   `const bad=[];` (tried). Then one line in `docs/DECISIONS.md`, `validate`, `replan`, `next`. It excuses only a suite that was stopped by the clock and is green in a whole run, and the closing report says
-   "not met on time". Any other red suite still fails `S35`.
+4. **Suites at their time limit** (the open point of the hand-over). `main`'s own newest record of `test:legacy` (29 December 2026, 12:36) is `fail`, stopped after 225 s: it
+   is red there too and belongs to the keeper (COORDINATION section 4), but for what this track adds. New step **`S32a`**, before the reviews `S33` and `S34` so that code may still
+   change: it measures `test:legacy`, `kpi:k1`, `kpi:k2` and `kpi:k4` here and, where one is over its limit, on `main` with a database of its own; takes away by its cause what this
+   track added; and writes the rest as a finding for the keeper. `ts10b-times.mjs` proves that `tools/accept` is `main`'s, that no case is gone and that the table is there.
+   No limit is raised and no check of `S35` is loosened (`START_29DEC.md`, point 7; COORDINATION section 10, point 3). The rule on room in `CHAIN.md` is for a new suite, and
+   this track adds none.
+   **When TS10BS35 ends BLOCKED.** Its check asks for a passing record of each suite. If the only red one is a suite over its limit because of `main` (finding of
+   `S32a`), do not `retry` it and do not `replan` its check:
+   - `node autobuild/ab.mjs block "<suite> over its time limit, on main too: TS10B-F<n>"`. `S36` depends on `S34`, so it is built and not skipped.
+   - `block` takes the readings out of the tree with everything but the reports, `docs/DECISIONS.md` and `docs/HUMAN_TODO.md`, and saves them. Bring them back before `next`:
+     `git apply autobuild/failed/TS10BS35.patch`, look that only `docs/KPI_LOG.md`, `autobuild/kpi.json`, `docs/acceptance/suites.json` and `autobuild/FINDINGS.md` came, commit.
+   - Then `CHAIN.md`, "A track session", step 7: close as far as `pnpm verify` is green, and say plainly in the pull request and the message to the chain session which
+     suite is missing, with both times. If the keeper's repair is in `main` before closing, merge it and run that suite again.
+   Any other red suite is the track's: a repair step by `replan` ("Fable", last paragraph).
 5. **Jobs** name what they do for an account that is not open (check `job-account`): `records` for both of ours. `records.counts` has `mayWait` now, so on a sleeping
    database a click of staff is answered by the hourly job, which does not wait (`S26`, `S27`).
 6. **The local server commits without waiting for its log.** A vacuum right after the rows marks nothing: `S21`, `S29`, `S31`, `S32` make one waiting commit first, in tests and tools only.

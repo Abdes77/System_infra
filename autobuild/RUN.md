@@ -13,7 +13,7 @@ What stands where: `autobuild/handoff/TS10B/HANDOVER.md`.
   that passed alone: `request-path.test.ts`, `prune-test-tenants.test.ts` case (d), `fx-path.test.ts` beside
   `fx-rates.test.ts`, `knowledge.test.ts` (set-up). At closing, enter those not yet in `FINDINGS.md`.
 - Fable: at the stops after TS10BS18 and TS10BS33a, see "Fable" in `PLAN_REVIEW.md`. The second hold is over.
-- `test:legacy` (501 s here, limit 225 s): TS10BS34a and `PLAN_REVIEW.md`, "The stop after TS10BS34a".
+- `test:legacy` (501 s here, limit 225 s): TS10BS32a, and `PLAN_REVIEW.md`, "When TS10BS35 ends BLOCKED".
 - `git fetch --unshallow origin` before closing, or `frozen.mjs --reviewed` fails on old lines.
 
 **Told to chain A:** board order 240 is closed by 3814 (step `25ceee8d2`, review `f885ee6f7`). On `main` it works only

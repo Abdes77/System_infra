@@ -4,7 +4,7 @@ Part 33 of `docs/plan/BUILD_ORDER.md`, third track of work group S11 of `docs/pl
 design is `docs/design/part-33.md` (sections 2.1, 2.5 to 2.12, 2.15, 3.3, 4.3, 5.3, 6, 7, 9); it
 holds the exact names, states and shapes, and this spec points at its sections. Requirement ids
 `Q33.40` to `Q33.69`; the 44 steps are `autobuild/plan.json` (`TS10BS01` to
-`TS10BS36`; `06a` and `07a` in place of `06` and `07`; `09a`, `12a`, `16b`, `28a`, `28b`, `33a` and `34a` between them). Migrations: tenant
+`TS10BS36`; `06a` and `07a` in place of `06` and `07`; `09a`, `12a`, `16b`, `28a`, `28b`, `32a` and `33a` between them). Migrations: tenant
 `3302`, and `3811` to `3815` in the block of part 38; no platform migration, no online step.
 Branch `claude/final-build-ts10b-e-a`.
 
@@ -308,8 +308,8 @@ Existing screens keep working and their tests stay as they are.
 The steps, their order, models, reviews and checks are `autobuild/plan.json`; what each one builds is
 `autobuild/steps/<id>.md`. M1 (TS10BS01 to 07a) needs neither TS10A nor TS10S; M2 (08) checks the merge of TS10A;
 M3 (09 to 19, with 09a and 16b) teaches database, store and suites a moved type; M4 (20 to 29, with 28a and 28b; 28 and 28b are built before
-26 and 27) is the move itself; M5 (30 to 33) is isolation cases, measurements and the review of the engine; M6 (33a to 36) is the staff
-procedures with the jobs, the last review, room in the acceptance budget (34a), acceptance and documents. Fable is used only for two of the three
+26 and 27) is the move itself; M5 (30 to 33) is isolation cases, measurements, the suites at their time limit (32a) and the review of the engine; M6 (33a to 36) is the staff
+procedures with the jobs, the last review, acceptance and documents. Fable is used only for two of the three
 independent reviews, TS10BS19 and TS10BS34; TS10BS33 runs on Opus (`autobuild/PLAN_REVIEW.md`, "Fable").
 
 Shared files with other tracks: `packages/records/src/store/{get,write,list,totals,guard,index-plan,index-entries}.ts`,

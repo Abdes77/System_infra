@@ -1756,6 +1756,53 @@
       "skip_verify": true
     },
     {
+      "id": "TS10BS32a",
+      "title": "What this track adds to the suites that stand at their time limit",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "It measures two versions on databases of their own, finds a cost by its cause and may touch the prologue or the store, so opus at high for build and review; before the isolation reviews, because code may change.",
+      "depends_on": [
+        "TS10BS32"
+      ],
+      "covers": [
+        "Q33.43"
+      ],
+      "checks": [
+        "test -d autobuild/archive/TS10A || { echo 'autobuild/archive/TS10A is missing: merge claude/final-build-ts10a (or a main that has it) first'; exit 1; }; git cat-file -e HEAD:packages/db/migrations/tenant/3301_record_type_placements.sql && git diff --quiet HEAD -- packages/db/migrations/tenant/3301_record_type_placements.sql packages/db/migrations/platform/3300_record_type_moves.sql || { echo 'migrations 3300 and 3301 must be on this branch, unchanged'; exit 1; }",
+        "echo '0203ec2b902044e2388cdd669fba4345d5bd95cd86f4fac07bcb0eaff2c89163  autobuild/steps/ts10b-times.mjs' | sha256sum -c --quiet - && node autobuild/steps/ts10b-times.mjs autobuild/reports/TS10BS32a.md",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && node autobuild/steps/ts10b-tests.mjs TS10BS32a --min=140 packages/records/test/move packages/server/test/records-moving packages/server/test/isolation/record-type-moves-tenant.test.ts packages/server/test/isolation/record-type-moves.test.ts --",
+          "timeout_s": 2400
+        },
+        "grep -qE '^- TS10BS32a:' docs/DECISIONS.md",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; echo '022f64ae7b588569d9c42f369c14ddc7dec353dcb66ccd3f973f1248c95e8950  autobuild/steps/ts10b-suites.mjs' | sha256sum -c --quiet - && node autobuild/steps/ts10b-suites.mjs TS10BS32a",
+          "timeout_s": 7200
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "tools/accept",
+        "vitest.config.ts",
+        "packages/db/migrations",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "autobuild/steps/ts10b-tests.mjs",
+        "autobuild/steps/ts10b-suites.mjs",
+        "autobuild/steps/ts10b-times.mjs"
+      ]
+    },
+    {
       "id": "TS10BS33",
       "title": "After TS10A is merged: independent isolation review of the engine that moves the records",
       "milestone": "M5",
@@ -1764,7 +1811,7 @@
       "effort": "high",
       "why": "The independent review of the engine by an agent that did not see the work, a step of its own over a list of files; opus at high, because the boundary it runs inside is reviewed on fable in TS10BS19 and the finished whole in TS10BS34 (PLAN_REVIEW.md, \"Fable\"); after the measurements, because they may change this code; no review of the review.",
       "depends_on": [
-        "TS10BS32"
+        "TS10BS32a"
       ],
       "covers": [
         "Q33.42",
@@ -1909,44 +1956,6 @@
       "skip_verify": true
     },
     {
-      "id": "TS10BS34a",
-      "title": "Room in the acceptance time budget, before the acceptance run",
-      "milestone": "M6",
-      "kind": "integrate",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "Runs fixed commands and moves seconds between limits by a written rule, and a script checks every number against the records, so sonnet at medium without a review; kind integrate, so that the run stops after it for the one decision left.",
-      "depends_on": [
-        "TS10BS34"
-      ],
-      "covers": [
-        "Q33.43"
-      ],
-      "checks": [
-        "echo '004377ebc1fd8e3e3e200a1eca04d092ff77d9a970d54aa646d98d2bf1cc4b00  autobuild/steps/ts10b-room.mjs' | sha256sum -c --quiet - && node autobuild/steps/ts10b-room.mjs --since=\"$(git log -1 --format=%cI --grep='^TS10BS34:')\" --report=autobuild/reports/TS10BS34a.md",
-        "grep -qE '^Room: ' autobuild/reports/TS10BS34a.md && grep -q 'Plan changes needed:' autobuild/reports/TS10BS34a.md && grep -qE '^- TS10BS34a:' docs/DECISIONS.md",
-        "test -z \"$(git status --porcelain --untracked-files=all -- apps packages templates e2e tools ':!tools/accept/suites.json')\" || { echo 'this step changes limits only'; exit 1; }",
-        {
-          "cmd": "pnpm test tools/accept",
-          "timeout_s": 600
-        },
-        "node tools/verify.mjs --only typecheck",
-        "node tools/verify.mjs --only lint",
-        "node tools/verify.mjs --only check"
-      ],
-      "protect": [
-        "apps",
-        "packages",
-        "e2e",
-        "templates",
-        "tools/accept/run.mjs",
-        "tools/accept/test",
-        "autobuild/steps/ts10b-room.mjs"
-      ],
-      "review": null,
-      "skip_verify": true
-    },
-    {
       "id": "TS10BS35",
       "title": "After TS10S is merged: acceptance run of the track",
       "milestone": "M6",
@@ -1955,7 +1964,7 @@
       "effort": "medium",
       "why": "Runs fixed commands and records readings; all code is protected and the gate checks fresh records or proofs of every suite, so sonnet at medium without a review.",
       "depends_on": [
-        "TS10BS34a"
+        "TS10BS34"
       ],
       "covers": [
         "Q33.40",
@@ -2010,7 +2019,7 @@
       "effort": "medium",
       "why": "Added sections whose content the brief lists and the code and reports give, with commands that prove nothing was removed and every point is named, so sonnet at medium without a review.",
       "depends_on": [
-        "TS10BS35"
+        "TS10BS34"
       ],
       "covers": [
         "Q33.56",
