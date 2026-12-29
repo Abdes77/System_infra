@@ -25,7 +25,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-29T12:11:21.962Z",
+   "beat": "2026-12-29T12:11:27.765Z",
    "slots": 25,
    "read": 995
   },
@@ -237,10 +237,10 @@
    "branch": "claude/final-build-tadt2"
   },
   "T15I": {
-   "chain": "f",
-   "at": "2026-12-25T14:09:51.178Z",
-   "branch": "claude/final-build-t15i-f",
-   "from": "c"
+   "chain": "a",
+   "at": "2026-12-29T12:11:27.765Z",
+   "branch": "claude/final-build-t15i-f-a",
+   "from": "f"
   },
   "T18L": {
    "chain": "c",
