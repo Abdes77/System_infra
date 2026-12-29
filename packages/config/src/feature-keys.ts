@@ -111,6 +111,7 @@ const KEYS = [
   'finance.periods',
   'assistant.voice',
   'intake.monday',
+  'intake.documents',
 ] as const;
 
 export type FeatureKey = (typeof KEYS)[number];
