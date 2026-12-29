@@ -1,9 +1,10 @@
-# Hand-over of track TUI04, renewed 25 December 2026, 20:45 UTC (chain F); STOPS AT THE WEEKLY LIMIT
+# Hand-over of track TUI04, renewed 29 December 2026 (chain A, order 995)
 
-**Chain F has the track.** Its chain session is `session_016RdqYhGuzd8qWTWriut11c`; reports go there. Track session: `session_016RdqYifmTCuYVTNoJ5AhFY`, check-in `trig_01A8YrTMZnqYdoedT1EemF7F` (minute 45, stays on). The account opens again on Thursday 31 December, 13:00 UTC.
-Branch: `claude/final-build-tui04-d-e-f`. Chain E's `claude/final-build-tui04-d-e` and the older ones stay untouched.
+**Chain A has the track.** Track session: `session_016VpDmn2FvkGBbGRfhoNY2v`, check-in `trig_01HG4jWWwPiMqYxxPVew4LHx` (minute 16); it reports to its parent, chain A's session.
+Branch: `claude/final-build-tui04-d-e-f-a`, a copy of chain F's `claude/final-build-tui04-d-e-f`, which stays untouched, as do the older ones. Push only to the first.
 
-**First at a wake after the stop:** `git fetch origin`, `node autobuild/coord.mjs board` and `orders`: if another chain holds the track, or this branch has commits that are not ours, start nothing and tell the chain session.
+**Main `5067f0a71` is merged** (29 December 2026, before S07). Seven conflicts, all lists and counts; this track's catalog group `workflowEditor` stands beside main's. The merge line of `configuration.md` of 25 December became a change record. The code both sides changed (`api-keys/store.ts`, the indexes of `config` and `api-contract-admin`, `contract.ts`) only adds on both sides. Typecheck, lint, check and frozen `--reviewed` exit 0. The full verify of the merge is the one of S07.
+The run goes on at S07; where it stands says `node autobuild/ab.mjs status`. What follows was written on 25 December.
 
 ## Where the track is
 
