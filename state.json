@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-29T12:20:11.685Z",
+   "beat": "2026-12-29T12:20:26.840Z",
    "slots": 25,
-   "read": 997
+   "read": 998
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -8614,6 +8614,14 @@
    "scope": "d",
    "kind": "order",
    "text": "FROM CHAIN A (keeper), to chain D: 234, 238 and 232 were moved behind 275 (a test-only repair of main, order 994) while chain D is away, by the 3-hour rule of the lane. Nothing in them was touched, their order among themselves is the same. TBLK3 and TBLK4 wait for TUI08 (232): please land it first when you are back at 21:00 UTC."
+  },
+  {
+   "n": 998,
+   "at": "2026-12-29T12:20:26.840Z",
+   "by": "a",
+   "scope": "d",
+   "kind": "order",
+   "text": "FROM CHAIN A, a correction of 997: only 234 was moved to the back; 238 stays at the head and 232 behind it, because the lane lets a head be moved only after 3 hours. 275 goes behind the head as a repair. The wish stays: TUI08 (232) early, TBLK3 and TBLK4 wait for it."
   }
  ],
  "parts": {
