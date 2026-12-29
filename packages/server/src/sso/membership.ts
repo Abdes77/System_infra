@@ -4,7 +4,7 @@
 // directory then decides who is a member. Nor, once the feed is off, someone it had taken out.
 import { effectiveConfig, rolesOf } from '@erp/config';
 import { loadConfigInput } from '@erp/config/server';
-import { type Actor, getTenantDb, type TenantDb } from '@erp/db';
+import { type Actor, getTenantDb, platformApi, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { rolesPerUserLimit } from '@erp/permissions';
 import { removeOrgMember, setUserRoles } from '@erp/permissions/server';
@@ -18,12 +18,13 @@ import {
   invitedHere,
   isMember,
   type SeatsAsked,
+  verifiedEmail,
 } from '../auth/index.ts';
 import type { TenantState } from '../middleware/context.ts';
 import { runtimeReader } from '../middleware/tenant-state.ts';
 import { recomputeMembers, rolesOfJoining } from '../scim/mapping.ts';
 import { openConnection, type SsoConnection } from './connections.ts';
-import { FEATURE_SCIM } from './features.ts';
+import { FEATURE_SCIM, FEATURE_SSO } from './features.ts';
 import { SsoRefused } from './refusal.ts';
 
 /**
@@ -76,26 +77,32 @@ async function defaultRoles(
 
 /**
  * Throws `SsoRefused` (`seat_limit`) when the tenant takes no new member: no free seat, or a payment
- * stage that takes none. `invited` says whether the person holds an open invitation: `countSeats`
+ * stage that takes none. `address` answers the person's verified address, or null: `countSeats`
  * counts the open invitations too, and one for the person themselves already holds the seat they take
  * now, as when they accept it. Answers what `addMembership` asks again where the membership is
- * written, for others may take the seat in between; undefined without a limit.
+ * written, the invitation too, for others may take the seat in between;
+ * undefined without a limit and an open invitation.
  */
 export async function requireSeat(
   tenantId: string,
   state: Pick<TenantState, 'billing' | 'limits'>,
-  invited: () => Promise<boolean>,
+  address: () => Promise<string | null>,
   auth?: ClientAuth,
 ): Promise<SeatsAsked | undefined> {
   // As an invitation: a new member changes the bill, so a read-only or shut workspace takes none.
   const { stage } = state.billing;
   if (stage === 'restricted' || stage === 'shut') throw new SsoRefused('seat_limit');
   const limit = state.limits.seats;
-  if (limit === undefined) return undefined;
-  const asked = { limit, invited: await invited() };
+  const email = await address();
+  const invited = async () =>
+    email !== null && (await platformApi().signin_invitation_open(tenantId, email));
+  // Without a limit there is nothing to count: only an open invitation to close, if there is one.
+  if (limit === undefined) {
+    return (await invited()) ? { limit: Number.POSITIVE_INFINITY, email } : undefined;
+  }
   const used = await countSeats(tenantId, auth);
-  if (used > limit || (used === limit && !asked.invited)) throw new SsoRefused('seat_limit');
-  return asked;
+  if (used > limit || (used === limit && !(await invited()))) throw new SsoRefused('seat_limit');
+  return { limit, email };
 }
 
 /** The code of the library's refusal, or of the database's (`23505`, a row that exists). */
@@ -173,19 +180,21 @@ export async function ensureMembership(
   if (await isMember(tenantId, userId, auth)) return { added: false };
   const db = getTenantDb(tenantId);
   const state = await runtimeReader().get(tenantId);
-  if (!state || !connection.jit || (await scimTokensActive(db, state.features))) {
+  // Without `signin.sso` the connection serves for a saved rule alone (J-3). The directory's tokens
+  // then count whether or not `signin.scim` is held: losing keys never lets more people join.
+  const keys = state?.features.includes(FEATURE_SSO) ? state.features : [FEATURE_SCIM];
+  if (!state || !connection.jit || (await scimTokensActive(db, keys))) {
     throw new SsoRefused('sso_not_member');
   }
-  const invited = () => invitedHere(tenantId, userId, auth);
   // An invitation is newer than what the directory said, for its removal cancels the open ones: an
   // administrator wants them back.
-  if ((await removedByDirectory(db, userId)) && !(await invited())) {
+  if ((await removedByDirectory(db, userId)) && !(await invitedHere(tenantId, userId, auth))) {
     throw new SsoRefused('sso_not_member');
   }
   if (!(await db.read((tx) => openConnection(tx, connection)))) {
     throw new SsoRefused('sso_connection_changed');
   }
-  const seats = await requireSeat(tenantId, state, invited, auth);
+  const seats = await requireSeat(tenantId, state, () => verifiedEmail(userId, auth), auth);
   const roleIds = await defaultRoles(
     tenantId,
     connection.defaultRoleIds,

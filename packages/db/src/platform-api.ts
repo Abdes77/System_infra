@@ -6,6 +6,7 @@ import { markInTransaction } from './connection-failure.ts';
 import type {
   AdsManager,
   BillingAdvance,
+  BillingEventClaim,
   BillingNotice,
   BillingNoticeKind,
   BillingStage,
@@ -203,6 +204,9 @@ export const PING_LIMIT_MS = 5000;
 
 /** How long `database_touch` waits for an answer, in milliseconds. */
 export const TOUCH_LIMIT_MS = 5000;
+
+/** How long `assistant_mode` waits for an answer, in milliseconds. */
+export const ASSISTANT_MODE_LIMIT_MS = 4000;
 
 /**
  * `select 1` on a pooled platform connection of `role`; it reads no table. It rejects when the
@@ -701,6 +705,27 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     async billing_event_once(eventId) {
       const r = await first('select platform_api.billing_event_once($1::text) as first', [eventId]);
       return (r as Row).first as boolean;
+    },
+    async billing_event_begin(eventId, token) {
+      const r = await first(
+        'select platform_api.billing_event_begin($1::text, $2::uuid) as claim',
+        [eventId, token],
+      );
+      return (r as Row).claim as BillingEventClaim;
+    },
+    async billing_event_finish(eventId, token) {
+      const r = await first('select platform_api.billing_event_finish($1::text, $2::uuid) as ok', [
+        eventId,
+        token,
+      ]);
+      return (r as Row).ok as boolean;
+    },
+    async billing_event_release(eventId, token) {
+      const r = await first('select platform_api.billing_event_release($1::text, $2::uuid) as ok', [
+        eventId,
+        token,
+      ]);
+      return (r as Row).ok as boolean;
     },
     async revenue_put(entries) {
       const batch = entries.map((e) => ({
@@ -1412,6 +1437,22 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         code,
       ]);
     },
+    async oauth_client_refusal_note(connector, code) {
+      await rows('select platform_api.oauth_client_refusal_note($1::text, $2::text)', [
+        connector,
+        code,
+      ]);
+    },
+    async oauth_refresh_outcome_note(connector, outcome) {
+      await rows('select platform_api.oauth_refresh_outcome_note($1::text, $2::text)', [
+        connector,
+        outcome,
+      ]);
+    },
+    async oauth_refreshed_at(connector) {
+      const r = await first('select platform_api.oauth_refreshed_at($1::text) as at', [connector]);
+      return r?.at ? new Date(r.at as Date | string) : null;
+    },
     async ads_manager_get(platform) {
       const r = await first('select * from platform_api.ads_manager_get($1::text)', [platform]);
       if (!r) return null;
@@ -1628,6 +1669,12 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     async finder_removed(ids) {
       const r = await first('select platform_api.finder_removed($1::text[]) as removed', [ids]);
       return (r as Row).removed as string[];
+    },
+    async assistant_mode() {
+      // Cancelled when it takes too long: a stop that hangs must not keep the pool's connections.
+      const text = 'select platform_api.assistant_mode() as mode';
+      const [r] = await rows(text, [], ASSISTANT_MODE_LIMIT_MS);
+      return String((r as Row).mode);
     },
     async intake_profile_offer(tenantId, offerId, offeredBy, signatures, body, unfamiliar) {
       await rows(

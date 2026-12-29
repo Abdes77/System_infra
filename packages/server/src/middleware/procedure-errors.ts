@@ -1,25 +1,30 @@
 // The error mapping around a procedure handler, shared by every oRPC handler of the server
 // (`rpc.ts`, `../portal/rpc.ts`, `../api-keys/stage.ts`). The portal function bundles this file, so
 // it imports nothing of `auth/`, `billing/` or `procedures/`.
-import { isDbUnavailable, isWriteHeldUp, TenantBusyError } from '@erp/db';
+import { isDbUnavailable } from '@erp/db';
 import { ORPCError } from '@orpc/server';
+import { busySeconds } from './busy.ts';
 import { serviceUnavailableError, tenantBusyError } from './errors.ts';
 import { hostingRefusal, hostingRefusalError, logDatabaseMismatch } from './hosting.ts';
 import type { ErrorReporter } from './report.ts';
-
-/**
- * The wait named to a client whose save was held up by the tenant's locks (the swap of a tenant
- * restore takes a second or two, the flip of the records' move less).
- */
-const HELD_UP_RETRY_SECONDS = 5;
 
 /**
  * Whether an error thrown inside a procedure is one to report: anything that is not one of the
  * contract's errors (the oRPC handler answers it as a 500), and a contract error of status 500
  * or more. `NOT_FOUND`, `VALIDATION` and the like are answers, not failures.
  */
-function reportable(error: unknown): boolean {
+export function reportable(error: unknown): boolean {
   return !(error instanceof ORPCError) || error.status >= 500;
+}
+
+/**
+ * `TENANT_BUSY` for a call refused by the cap on database work and for a save held up by the
+ * tenant's locks; null for any other error. The assistant's door (`../assistant/run.ts`) asks it
+ * too, so both doors give the same answer.
+ */
+export function busyRefusal(thrown: unknown): ORPCError<'TENANT_BUSY', unknown> | null {
+  const busy = busySeconds(thrown);
+  return busy === null ? null : tenantBusyError(busy);
 }
 
 /**
@@ -42,9 +47,7 @@ export function procedureErrors(deps: { report?: ErrorReporter | undefined }) {
       const refusal = hostingRefusal(thrown);
       if (refusal) throw new ORPCError(...hostingRefusalError(options.context, refusal));
       logDatabaseMismatch(thrown);
-      let error = thrown;
-      if (thrown instanceof TenantBusyError) error = tenantBusyError(thrown.retryAfterSeconds);
-      else if (isWriteHeldUp(thrown)) error = tenantBusyError(HELD_UP_RETRY_SECONDS);
+      const error = busyRefusal(thrown) ?? thrown;
       const report = deps.report;
       if (report !== undefined && reportable(error)) {
         const { requestId } = options.context;

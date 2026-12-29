@@ -10,6 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import {
   type ConnectorDef,
+  ConnectorInputError,
   defineConnector,
   getConnector,
   readConnection,
@@ -787,6 +788,43 @@ describe('connections.test', () => {
       code: 'http_503',
     });
     expect(trail.outbox.map((r) => r.topic)).toContain('connection.test');
+  });
+
+  // GraphQL and chat vendors refuse a token inside an answer of status 200. The operation reads that
+  // and throws; `callConnector` then names no status, so a connector's `ok` is never asked.
+  it.each([
+    ['its own range', (status: number) => status >= 200 && status < 300],
+    ['any status below 500', (status: number) => status < 500],
+    ['no rule', undefined],
+  ])('is not ok for a refusal inside a 200, with %s of good statuses', async (_name, ok) => {
+    const key = `conntest_inside_${tag()}`;
+    defineConnector({
+      key,
+      feature: 'connectors.http',
+      nameKey: 'connectors:conntest.name',
+      hosts: { fixed: [API] },
+      settings: [],
+      secrets: [{ name: 'token', labelKey: 'connectors:conntest.token' }],
+      operations: [
+        {
+          key: 'me',
+          labelKey: 'connectors:conntest.me',
+          input: [],
+          output: [],
+          build: () => ({ method: 'GET', url: `https://${API}/me` }),
+          read: () => {
+            throw new ConnectorInputError('invalid_answer', 'body');
+          },
+        },
+      ],
+      test: { operation: 'me', input: {}, ...(ok === undefined ? {} : { ok }) },
+    });
+    const made = await create({ connector: key, settings: {} });
+    server.requests.length = 0;
+    const res = await call('connections.test', { id: made.id });
+    expect(res).toMatchObject({ status: 200, data: { ok: false, code: 'invalid_answer' } });
+    expect(server.requests).toHaveLength(1);
+    expect((await listed(made.id))?.lastTest).toMatchObject({ ok: false, code: 'invalid_answer' });
   });
 
   it('refuses the 11th test of a connection in an hour with rate_limited', async () => {

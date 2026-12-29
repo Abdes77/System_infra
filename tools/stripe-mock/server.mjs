@@ -65,9 +65,28 @@
 //        newest first, `limit` 10 (at most 100), `has_more`; an unknown `customer`, and an unknown
 //        `subscription` that no invoice names, answers 404
 //        `resource_missing`. Every invoice is kept, those of "Pay" and renewals too.
+//   A failed renewal leaves its invoice `open` and `attempted`, and it stays so until it is paid
+//   itself: a later paid renewal pays its own invoice only, as at Stripe ("Other outstanding
+//   invoices don't prevent the subscription from becoming `active`", status resolution by the
+//   most recent invoice, the default; docs.stripe.com/billing/subscriptions/overview, read on
+//   25 December 2026).
+//   POST /mock/invoices/:id/pay   (`payInvoice(id)`) the customer pays one open or uncollectible
+//        invoice, or Stripe's retry of it succeeds: `invoice.paid`; when it is the subscription's
+//        most recent invoice and the subscription was `incomplete`, `past_due` or `unpaid`, the
+//        subscription becomes `active` (customer.subscription.updated). Another invoice leaves
+//        the status as it is.
+//   POST /mock/invoices/:id/void   (`voidInvoice(id)`) an open or uncollectible invoice becomes
+//        `void` for good: `invoice.voided`. "Voided invoices don't affect subscription status":
+//        the most recent invoice that is not void decides it.
+//   POST /mock/invoices/:id/uncollectible {reason?='user_forgiven'}   (`writeOff(id, reason)`) an
+//        open invoice becomes `uncollectible` with that `status_details.uncollectible.reason`:
+//        `invoice.marked_uncollectible`. Forgiven by hand (`user_forgiven`) it settles the
+//        invoice; the other four reasons are Stripe's own write-offs (`max_payment_attempts`,
+//        `payment_not_received`, `subscription_canceled`, `subscription_paused`), and the status
+//        stays (docs.stripe.com/api/invoices/object, docs.stripe.com/billing/subscriptions/overview).
 // Reading revenue (TAB2). Lists take `limit` (10, at most 100), `starting_after` and answer
 // `has_more`; an unknown id answers 404 `resource_missing` (in a filter too, when nothing matches):
-//   GET  /v1/invoices/:id   the invoice with its first ten lines and `has_more`
+//   GET  /v1/invoices/:id   the invoice as it is now, with its first ten lines and `has_more`
 //   GET  /v1/invoices/:id/lines                        all lines, in the invoice's order
 //   GET  /v1/invoice_payments?invoice=&payment[type]=&payment[payment_intent]=&status=
 //   GET  /v1/charges/:id
@@ -90,7 +109,16 @@
 // Control (JSON, for tests and scripts):
 //   POST /mock/subscriptions/:id/quantity {quantity}   seat change (customer.subscription.updated)
 //   POST /mock/subscriptions/:id/invoice {outcome}     renewal: "paid" or "failed"
-//   POST /mock/subscriptions/:id/cancel                cancellation (customer.subscription.deleted)
+//   POST /mock/subscriptions/:id/cancel                cancellation (customer.subscription.deleted);
+//        its open invoices stay open
+//   POST /mock/sessions/:id/decline   (`decline(id)`) the first payment of a Checkout is declined
+//        and the customer leaves: an `incomplete` subscription with an open, attempted invoice
+//        (customer.subscription.created, invoice.payment_failed). Its invoice can still be paid
+//        (`payInvoice`); the session itself cannot any more (a retry inside the session is not
+//        modelled). The button "Fail" of the page makes no subscription.
+//   POST /mock/subscriptions/:id/expire   (`expireIncomplete(id)`) 23 hours later: the
+//        subscription is `incomplete_expired` for good and its invoice `void`
+//        (customer.subscription.updated, invoice.voided)
 //   POST /mock/subscriptions/:id/trial-end {outcome}   ends a trial now: "paid" makes it `active`
 //        (invoice.paid), "failed" `past_due` (invoice.payment_failed), each then
 //        customer.subscription.updated; answers `{ subscription, invoice }`
@@ -179,6 +207,21 @@ export const FIXTURE_TYPES = [
   'charge.dispute.funds_reinstated',
 ];
 
+/** Events without a recorded fixture, and the fixture whose envelope they have. */
+const SHAPED_LIKE = {
+  'invoice.voided': 'invoice.paid',
+  'invoice.marked_uncollectible': 'invoice.paid',
+};
+
+/** The reasons of `status_details.uncollectible` (docs.stripe.com/api/invoices/object). */
+export const UNCOLLECTIBLE_REASONS = [
+  'max_payment_attempts',
+  'payment_not_received',
+  'subscription_canceled',
+  'subscription_paused',
+  'user_forgiven',
+];
+
 /** The recorded event of a type, as stored in ./fixtures. */
 export function fixture(type) {
   if (!FIXTURE_TYPES.includes(type)) throw new Error(`stripe-mock: no fixture for ${type}`);
@@ -213,7 +256,7 @@ export function signature(payload, secret, timestamp = now()) {
  * `previous` becomes `data.previous_attributes` (subscription updates).
  */
 export function buildEvent(type, object, previous) {
-  const event = fixture(type);
+  const event = { ...fixture(SHAPED_LIKE[type] ?? type), type };
   event.id = mockId('evt');
   event.created = now();
   event.data = { object: clone(object) };
@@ -1742,11 +1785,14 @@ export async function startStripeMock(options = {}) {
     return invoice;
   }
 
-  /** "Pay": customer, subscription and paid invoice; the three webhooks of a paid Checkout. */
-  async function pay(sessionId) {
-    const session = state.sessions.get(sessionId);
+  function sessionOf(id) {
+    const session = state.sessions.get(id);
     if (!session) throw Object.assign(new Error('no such session'), { status: 404 });
-    if (session.status === 'complete') return session;
+    return session;
+  }
+
+  /** The customer and the subscription a Checkout session makes, with its first invoice. */
+  function subscribe(session, paid) {
     const created = now();
     // The address Checkout collects when it is required (the stand-in always "enters" this one).
     const collected =
@@ -1782,7 +1828,7 @@ export async function startStripeMock(options = {}) {
       billing_cycle_anchor: created,
       customer: customer.id,
       metadata: clone(session._subscription_metadata),
-      status: 'active',
+      status: paid ? 'active' : 'incomplete',
     });
     const trialDays = session._trial_days;
     const price = clone(state.prices.get(line.price));
@@ -1809,14 +1855,27 @@ export async function startStripeMock(options = {}) {
     };
     state.subscriptions.set(subId, sub);
     // A trial's first invoice is zero; Stripe charges at the trial's end.
-    const invoice = invoiceFor(sub, 'invoice.paid', trialDays ? 0 : undefined);
+    const invoice = invoiceFor(
+      sub,
+      paid ? 'invoice.paid' : 'invoice.payment_failed',
+      trialDays ? 0 : undefined,
+    );
     settle(invoice);
+    return { customer, sub, invoice, collected };
+  }
+
+  /** "Pay": customer, subscription and paid invoice; the three webhooks of a paid Checkout. */
+  async function pay(sessionId) {
+    const session = sessionOf(sessionId);
+    if (session.status === 'complete') return session;
+    if (session.status !== 'open') throw badRequest('This Checkout session is not open.', 'id');
+    const { customer, sub, invoice, collected } = subscribe(session, true);
     Object.assign(session, {
       status: 'complete',
       // Stripe's answer for a session whose payment is delayed to the trial's end.
-      payment_status: trialDays ? 'no_payment_required' : 'paid',
+      payment_status: session._trial_days ? 'no_payment_required' : 'paid',
       customer: customer.id,
-      subscription: subId,
+      subscription: sub.id,
       invoice: invoice.id,
       customer_details: {
         ...session.customer_details,
@@ -1831,6 +1890,34 @@ export async function startStripeMock(options = {}) {
     return session;
   }
 
+  /** The first payment of a Checkout is declined, and the customer leaves it. */
+  async function decline(sessionId) {
+    const session = sessionOf(sessionId);
+    if (session.status !== 'open') throw badRequest('This Checkout session is not open.', 'id');
+    if (session._trial_days) throw badRequest('A session with a trial has no first payment.', 'id');
+    const { sub, invoice } = subscribe(session, false);
+    invoice.billing_reason = 'subscription_create';
+    Object.assign(session, { status: 'expired', url: null });
+    await send('customer.subscription.created', sub);
+    await send('invoice.payment_failed', invoice);
+    return { subscription: sub, invoice };
+  }
+
+  /** 23 hours after a first payment that never came: the subscription expires, its invoice is void. */
+  async function expireIncomplete(subId) {
+    const sub = subscriptionOf(subId);
+    if (sub.status !== 'incomplete') {
+      throw badRequest(`The subscription '${subId}' is not incomplete.`);
+    }
+    const invoice = invoiceOf(sub.latest_invoice);
+    const previous = { status: sub.status };
+    sub.status = 'incomplete_expired';
+    invoice.status = 'void';
+    await send('customer.subscription.updated', sub, previous);
+    await send('invoice.voided', invoice);
+    return { subscription: sub, invoice };
+  }
+
   async function setQuantity(subId, quantity) {
     const sub = subscriptionOf(subId);
     const item = seatItem(sub);
@@ -1838,6 +1925,90 @@ export async function startStripeMock(options = {}) {
     item.quantity = quantity;
     await send('customer.subscription.updated', sub, previous);
     return sub;
+  }
+
+  /** The invoice of that id, or 404 `resource_missing` as Stripe answers. */
+  function invoiceOf(id) {
+    const invoice = state.invoices.get(id);
+    if (!invoice) throw missing(`No such invoice: '${id}'`, 'id');
+    return invoice;
+  }
+
+  /** Marks an invoice as paid, as Stripe shows one that was paid after it had failed. */
+  function markPaid(invoice) {
+    Object.assign(invoice, {
+      status: 'paid',
+      attempted: true,
+      amount_paid: invoice.amount_due,
+      amount_remaining: 0,
+      status_transitions: { ...invoice.status_transitions, paid_at: now() },
+    });
+    settle(invoice);
+  }
+
+  /** Whether nothing is owed of the invoice at Stripe: paid, or forgiven by hand. */
+  const isSettled = (invoice) =>
+    invoice.status === 'paid' ||
+    (invoice.status === 'uncollectible' &&
+      invoice.status_details?.uncollectible?.reason === 'user_forgiven');
+
+  /**
+   * Sends the event of an invoice that changed, then what it did to its subscription. Stripe's
+   * default: the status follows the most recent invoice that is not void, so settling that one
+   * makes an `incomplete`, `past_due` or `unpaid` subscription `active`; another one changes no
+   * status. A subscription that ended stays as it is.
+   */
+  async function invoiceChanged(type, invoice) {
+    const subId = invoice.parent?.subscription_details?.subscription;
+    const sub = state.subscriptions.get(subId);
+    const latest = [...state.invoices.values()]
+      .filter((i) => i.parent?.subscription_details?.subscription === subId && i.status !== 'void')
+      .at(-1);
+    const recovers =
+      sub &&
+      latest &&
+      isSettled(latest) &&
+      (type === 'invoice.voided' || latest.id === invoice.id) &&
+      ['incomplete', 'past_due', 'unpaid'].includes(sub.status);
+    const previous = recovers ? { status: sub.status } : null;
+    if (recovers) sub.status = 'active';
+    await send(type, invoice);
+    if (previous) await send('customer.subscription.updated', sub, previous);
+    return invoice;
+  }
+
+  /** Pays one invoice (open, or written off before) and sends its `invoice.paid`. */
+  async function payInvoice(invoiceId) {
+    const invoice = invoiceOf(invoiceId);
+    if (!['open', 'uncollectible'].includes(invoice.status)) {
+      throw badRequest('Invoice is not open.', 'id');
+    }
+    markPaid(invoice);
+    return invoiceChanged('invoice.paid', invoice);
+  }
+
+  /** Voids one invoice by hand and sends its `invoice.voided`. */
+  async function voidInvoice(invoiceId) {
+    const invoice = invoiceOf(invoiceId);
+    if (!['open', 'uncollectible'].includes(invoice.status)) {
+      throw badRequest('You can only void an invoice that is open or uncollectible.', 'id');
+    }
+    invoice.status = 'void';
+    return invoiceChanged('invoice.voided', invoice);
+  }
+
+  /** Writes one open invoice off, for the reason Stripe gives, and sends the event of it. */
+  async function writeOff(invoiceId, reason = 'user_forgiven') {
+    const invoice = invoiceOf(invoiceId);
+    if (!UNCOLLECTIBLE_REASONS.includes(reason)) {
+      throw badRequest(`Invalid reason: ${reason}`, 'reason');
+    }
+    if (invoice.status !== 'open') throw badRequest('Invoice is not open.', 'id');
+    Object.assign(invoice, {
+      status: 'uncollectible',
+      status_details: { ...invoice.status_details, uncollectible: { reason } },
+    });
+    return invoiceChanged('invoice.marked_uncollectible', invoice);
   }
 
   /** A renewal: a paid invoice clears a past-due subscription, a failed one makes it past due. */
@@ -2224,7 +2395,7 @@ export async function startStripeMock(options = {}) {
         return redirect(res, `/portal/${portal.id}`);
       }
     }
-    m = path.match(/^\/mock\/subscriptions\/([^/]+)\/(quantity|invoice|cancel|trial-end)$/);
+    m = path.match(/^\/mock\/subscriptions\/([^/]+)\/(quantity|invoice|cancel|trial-end|expire)$/);
     if (m) {
       if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
       const input = body ? JSON.parse(body) : {};
@@ -2232,11 +2403,25 @@ export async function startStripeMock(options = {}) {
         return json(res, 200, await setQuantity(m[1], Number(input.quantity)));
       if (m[2] === 'invoice') return json(res, 200, await renew(m[1], input.outcome));
       if (m[2] === 'trial-end') return json(res, 200, await endTrial(m[1], input.outcome));
+      if (m[2] === 'expire') return json(res, 200, await expireIncomplete(m[1]));
       return json(res, 200, await cancel(m[1]));
     }
     if (path === '/mock/prices') {
       if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
       return json(res, 200, addPrice(body ? JSON.parse(body) : {}));
+    }
+    m = path.match(/^\/mock\/invoices\/([^/]+)\/(pay|void|uncollectible)$/);
+    if (m) {
+      if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
+      if (m[2] === 'pay') return json(res, 200, await payInvoice(m[1]));
+      if (m[2] === 'void') return json(res, 200, await voidInvoice(m[1]));
+      const input = body ? JSON.parse(body) : {};
+      return json(res, 200, await writeOff(m[1], input.reason));
+    }
+    m = path.match(/^\/mock\/sessions\/([^/]+)\/decline$/);
+    if (m) {
+      if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
+      return json(res, 200, await decline(m[1]));
     }
     if (path === '/mock/meters') {
       if (req.method !== 'POST') return json(res, 405, { error: { message: 'POST only' } });
@@ -2339,6 +2524,11 @@ export async function startStripeMock(options = {}) {
     pay,
     setQuantity,
     renew,
+    payInvoice,
+    voidInvoice,
+    writeOff,
+    decline,
+    expireIncomplete,
     cancel,
     endTrial,
     addPrice,

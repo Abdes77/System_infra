@@ -111,8 +111,13 @@ export class WordFile {
         const { Id: id, Type: type, Target: target, TargetMode: mode } = element.attributes;
         if (!id || !type || !target || mode?.toLowerCase() === 'external') return;
         const base = `file:///${key}`;
-        if (!URL.canParse(target, base)) return;
-        let path = new URL(target, base).pathname;
+        let path: string;
+        try {
+          // Not the static check of `URL`: Node 22 answers it wrongly once its call is optimised.
+          path = new URL(target, base).pathname;
+        } catch {
+          return;
+        }
         try {
           path = decodeURIComponent(path);
         } catch {

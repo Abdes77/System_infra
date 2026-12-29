@@ -84,7 +84,7 @@ beforeEach(async () => {
     },
   });
   await forgetSeconds(ws.tenantId);
-  await setLimits(ws.tenantId, { [DAY_LIMIT]: 1800, 'limits.enforce': 0, [MONTH]: 0 });
+  await setLimits(ws.tenantId, { [DAY_LIMIT]: 1800, 'limits.enforce': 0, [MONTH]: null });
 });
 afterEach(() => {
   vi.unstubAllEnvs();

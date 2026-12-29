@@ -37,9 +37,9 @@
 // - Whether search takes 100 a page as other lists do: if not, a 400.
 // - Whose id the items of a rollup carry: theirs are not compared.
 //
-// Refusals go by the status alone: the vendor's `code` and `message` go nowhere. `Retry-After` and the
-// reason of a 429 could be read by an operation's `readError`, but the runner drops that detail
-// (`callVendor` in intake/sources/run.ts passes on code and status only), so there is none here.
+// Refusals go by the status alone: the vendor's `code` and `message` go nowhere. `callConnector` reads
+// the `Retry-After` of a 429, a 529 or another 5xx for every connector, and the runner waits that
+// long, so there is no `readError` here.
 
 import type { Json, JsonObject } from '@erp/config';
 import type { EgressResponse } from '@erp/egress';

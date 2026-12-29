@@ -24,26 +24,70 @@ export interface DeletedAuthRows {
   deletedUsers: number;
 }
 
+/**
+ * The columns of the sign-in tables that `exportAuthRows` gives. It goes to the customer, so a new
+ * column is left out until it is named here (a test compares the lists with the database); of a
+ * member it gives the columns of the row and the person's name and address, never the account.
+ */
+export const AUTH_COLUMNS = {
+  organization: ['id', 'name', 'slug', 'logo', 'created_at', 'metadata', 'stripe_customer_id'],
+  member: ['id', 'organization_id', 'user_id', 'role', 'created_at'],
+  invitation: [
+    'id',
+    'organization_id',
+    'email',
+    'role',
+    'status',
+    'expires_at',
+    'created_at',
+    'inviter_id',
+  ],
+  subscription: [
+    'id',
+    'plan',
+    'reference_id',
+    'stripe_customer_id',
+    'stripe_subscription_id',
+    'status',
+    'period_start',
+    'period_end',
+    'trial_start',
+    'trial_end',
+    'cancel_at_period_end',
+    'cancel_at',
+    'canceled_at',
+    'ended_at',
+    'seats',
+    'billing_interval',
+    'stripe_schedule_id',
+  ],
+} as const;
+
+const columnsOf = (table: keyof typeof AUTH_COLUMNS): string =>
+  AUTH_COLUMNS[table].map((column) => `t."${column}"`).join(', ');
+
 /** The organization, members, invitations and subscriptions of the tenant. */
 export async function exportAuthRows(conn: SqlRunner, tenantId: string): Promise<AuthRows> {
-  const organization = await conn.query('select * from auth.organization where id = $1::uuid', [
-    tenantId,
-  ]);
+  const organization = await conn.query(
+    `select ${columnsOf('organization')} from auth.organization t where t.id = $1::uuid`,
+    [tenantId],
+  );
   const members = await conn.query(
-    `select m.id, m.organization_id, m.user_id, m.role, m.created_at,
-            u.name as user_name, u.email as user_email
-       from auth.member m
-       left join auth."user" u on u.id = m.user_id
-      where m.organization_id = $1::uuid
-      order by m.created_at, m.id`,
+    `select ${columnsOf('member')}, u.name as user_name, u.email as user_email
+       from auth.member t
+       left join auth."user" u on u.id = t.user_id
+      where t.organization_id = $1::uuid
+      order by t.created_at, t.id`,
     [tenantId],
   );
   const invitations = await conn.query(
-    'select * from auth.invitation where organization_id = $1::uuid order by created_at, id',
+    `select ${columnsOf('invitation')} from auth.invitation t
+      where t.organization_id = $1::uuid order by t.created_at, t.id`,
     [tenantId],
   );
   const subscriptions = await conn.query(
-    'select * from auth.subscription where reference_id = $1::uuid order by id',
+    `select ${columnsOf('subscription')} from auth.subscription t
+      where t.reference_id = $1::uuid order by t.id`,
     [tenantId],
   );
   return { organization, members, invitations, subscriptions };

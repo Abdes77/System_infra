@@ -26,6 +26,10 @@ const MAX_LANGUAGES = 10;
 export const MAX_PRICES = 50;
 export const MAX_AMOUNT = 1_000_000_000_000;
 
+// `majorToMinor` and `minorToMajor` are given and asked the plain text of an amount, whose decimals
+// follow a point: never a text as a person typed it, which they would read by its language.
+const PLAIN = 'en';
+
 export type Price = { label: string; amountMinor: number | null; currency: string };
 
 /**
@@ -50,13 +54,13 @@ export function parseAmount(text: string, language: string, currency: string): n
   const grouped = new RegExp(`^(\\d*|\\d{1,3}(${g}\\d{3})+|\\d{1,2}(${g}\\d{2})*${g}\\d{3})$`);
   if (more.length > 0 || !grouped.test(whole) || !/^\d*$/.test(fraction)) return null;
   if (whole === '' && fraction === '') return null;
-  const minor = majorToMinor(`${whole.replaceAll(group, '') || '0'}.${fraction}`, currency);
+  const minor = majorToMinor(`${whole.replaceAll(group, '') || '0'}.${fraction}`, currency, PLAIN);
   return minor === null || Number.isNaN(minor) ? null : minor;
 }
 
 /** Minor units as `language` writes the amount. */
 export function formatAmount(minor: number, language: string, currency: string): string {
-  const major = minorToMajor(minor, currency);
+  const major = minorToMajor(minor, currency, PLAIN);
   const digits = major.split('.')[1]?.length ?? 0;
   return new Intl.NumberFormat(language, {
     minimumFractionDigits: digits,

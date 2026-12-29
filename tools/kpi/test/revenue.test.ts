@@ -191,8 +191,12 @@ describe('a delivery that is cut off', () => {
         made.push('put');
         return { added: 1, unknown: 0 };
       },
-      billing_event_once: async () => {
-        made.push('once');
+      billing_event_begin: async () => {
+        made.push('begin');
+        return 'run';
+      },
+      billing_event_finish: async () => {
+        made.push('finish');
         return true;
       },
       billing_set_past_due: async () => {
@@ -203,19 +207,19 @@ describe('a delivery that is cut off', () => {
   }
 
   it.each([
-    { isAfter: false, made: ['put', 'once', 'once'] },
-    { isAfter: true, made: ['put', 'once', 'past due', 'once'] },
+    { isAfter: false, made: ['put', 'begin', 'finish'] },
+    { isAfter: true, made: ['put', 'begin', 'past due', 'finish'] },
   ])('throws once, at the write that was chosen (after it: $isAfter)', async (story) => {
     const { made, api } = platform();
     const cut = cutting(api, 2, story.isAfter);
     await cut.platform.revenue_put([]);
     cut.arm();
-    await cut.platform.billing_event_once('evt');
+    await cut.platform.billing_event_begin('evt', 'run');
     expect(cut.made()).toBe(false);
     await expect(cut.platform.billing_set_past_due('t', null)).rejects.toThrow(/cut off/);
     expect(cut.made()).toBe(true);
     cut.arm();
-    await cut.platform.billing_event_once('evt');
+    await cut.platform.billing_event_finish('evt', 'run');
     expect(made).toEqual(story.made);
   });
 });

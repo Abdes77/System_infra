@@ -47,12 +47,21 @@ export function minorDigits(currency: string): number {
   return currencyDigits(currency);
 }
 
-function minorToMajor(amount: number, currency: string): string {
+/** The decimal sign of `minorToMajor` of `@erp/blocks`: a comma where the language writes one. */
+function decimalSign(lang: string): '.' | ',' {
+  const sign = intl(
+    () => new Intl.NumberFormat(lang).formatToParts(1.5).find((p) => p.type === 'decimal')?.value,
+    () => '.',
+  );
+  return sign === ',' ? ',' : '.';
+}
+
+function minorToMajor(amount: number, currency: string, lang: string): string {
   const digits = minorDigits(currency);
   const sign = amount < 0 ? '-' : '';
   const s = String(Math.abs(amount)).padStart(digits + 1, '0');
   if (digits === 0) return sign + s;
-  return `${sign}${s.slice(0, -digits)}.${s.slice(-digits)}`;
+  return `${sign}${s.slice(0, -digits)}${decimalSign(lang)}${s.slice(-digits)}`;
 }
 
 export function formatNumber(n: number, lang: string): string {
@@ -74,7 +83,7 @@ export function formatMoney(m: { amount: number; currency: string }, lang: strin
         minimumFractionDigits: digits,
         maximumFractionDigits: digits,
       }).format(major),
-    () => `${minorToMajor(m.amount, m.currency)} ${m.currency}`,
+    () => `${minorToMajor(m.amount, m.currency, lang)} ${m.currency}`,
   );
 }
 
