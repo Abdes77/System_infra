@@ -760,6 +760,8 @@ describe('the shape of the test tables', () => {
       platform: {
         ...shared(''),
         experiment_units_user_idx: '(user_id) WHERE (user_id IS NOT NULL)',
+        experiment_units_count_idx:
+          '(test_id, stage, goals_done) INCLUDE (seen_at, due_at) WHERE counted',
         experiment_switches_pkey: 'UNIQUE (scope)',
         experiment_index_pkey: 'UNIQUE (tenant_id, test_id)',
         experiment_index_test_key: 'UNIQUE (test_id)',

@@ -49,7 +49,7 @@ import { type Json, PlatformApiError, platformApi, type TenantDb } from '@erp/db
 import { newId } from '@erp/db/id';
 import type { JobContext, JobResult } from '@erp/jobs';
 import { INBOX_CHANNEL_ERROR } from '../notifications/kinds.ts';
-import { notify } from '../notifications/notify.ts';
+import { notifyAll } from '../notifications/notify.ts';
 import { tenantAdmins } from '../tenant-admins.ts';
 import { whatsappAccountProven } from './channels/store.ts';
 import { whatsappChannelsOfAccount } from './signals.ts';
@@ -290,7 +290,7 @@ export async function reconcileRoutes(ctx: JobContext): Promise<JobResult> {
         );
         nowTaken.push(channel.id);
         if (row.status !== 'error') {
-          await notify(tx, {
+          await notifyAll(tx, {
             kind: INBOX_CHANNEL_ERROR.key,
             userIds: admins,
             subject: { channelId: channel.id, code: ROUTE_TAKEN_CODE },

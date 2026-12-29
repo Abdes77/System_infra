@@ -8,6 +8,7 @@ import type { InvitationState } from './changes.ts';
 import { createAuth } from './index.ts';
 import { instanceOf, invitationRoles, roleIdsOf } from './instance.ts';
 import { recordAuthCall } from './keys.ts';
+import { withInvitationRule } from './seats.ts';
 import type { ClientAuth } from './types.ts';
 
 export interface MemberRow {
@@ -45,6 +46,24 @@ export class MemberError extends Error {
   ) {
     super(`${reason}: ${code}`);
     this.name = 'MemberError';
+  }
+}
+
+/** What a workspace may still invite: its seats (null: no limit) and its invitations a day. */
+export interface InvitationRoom {
+  seats: number | null;
+  perDay: number;
+}
+
+/** `inviteMember` made nothing: no free seat (`used` of `limit`), or the day's number is reached. */
+export class NoInvitationRoom extends Error {
+  constructor(
+    readonly reason: 'seats' | 'day',
+    readonly used: number,
+    readonly limit: number,
+  ) {
+    super(`no room for an invitation: ${reason}`);
+    this.name = 'NoInvitationRoom';
   }
 }
 
@@ -365,6 +384,26 @@ export async function tenantMember(
 }
 
 /**
+ * The member of the tenant with this address (in any case, blanks around it ignored), read now
+ * like `tenantMember`, or null: for a user of another tenant only, for an invited person who has
+ * not accepted and for an unknown address. Server code; it needs no session. Only the job that
+ * sends a share calls it, to tell a member's address from an outside one: its answer says who is
+ * a member, so no request may reach it.
+ */
+export async function tenantMemberByEmail(
+  tenantId: string,
+  email: string,
+  auth?: ClientAuth,
+): Promise<MemberRow | null> {
+  const { adapter } = await instanceOf(auth ?? createAuth()).$context;
+  const user = await adapter.findOne<{ id: string }>({
+    model: 'user',
+    where: [{ field: 'email', value: email.trim().toLowerCase() }],
+  });
+  return user ? tenantMember(tenantId, user.id, auth) : null;
+}
+
+/**
  * The invitations a tenant created in the last 24 hours, whatever their status (F-11): revoking
  * one does not give its place back.
  */
@@ -380,7 +419,9 @@ export async function invitationsInLastDay(tenantId: string): Promise<number> {
 /**
  * Invites an address to the tenant with the given tenant roles, as the signed-in member. The
  * request mails nothing: the job `auth.invitation.email` mails the invitation from the event
- * `invitation.create`. Does not look at seats: the caller checks `countSeats`.
+ * `invitation.create`. `room` is asked in the step that writes the invitation (./seats.ts), so
+ * invitations made at one moment do not pass it together: `NoInvitationRoom` when it is full.
+ * Without `room` nothing is counted.
  */
 export async function inviteMember(
   headers: Headers,
@@ -388,14 +429,30 @@ export async function inviteMember(
   email: string,
   roleIds: readonly string[],
   auth?: ClientAuth,
+  room?: InvitationRoom,
 ): Promise<InvitationRow> {
   const create = apiOf(auth).createInvitation;
   if (!create) throw new Error('the sign-in instance has no createInvitation endpoint');
-  const made = (await invitationRoles
-    .run({ roleIds }, () =>
+  const invite = () =>
+    invitationRoles.run({ roleIds }, () =>
       create({ headers, body: { email, role: 'member', organizationId: tenantId } }),
-    )
-    .catch(refusal)) as LibraryInvitation;
+    );
+  const checked = (of: InvitationRoom) =>
+    withInvitationRule(
+      {
+        tenantId,
+        async check(counts) {
+          if (of.seats !== null) {
+            const used = (await counts.members()) + (await counts.open());
+            if (used + 1 > of.seats) throw new NoInvitationRoom('seats', used, of.seats);
+          }
+          const today = await counts.recent();
+          if (today >= of.perDay) throw new NoInvitationRoom('day', today, of.perDay);
+        },
+      },
+      invite,
+    );
+  const made = (await (room ? checked(room) : invite()).catch(refusal)) as LibraryInvitation;
   return invitationRow({ ...made, role: roleIds.join(',') });
 }
 

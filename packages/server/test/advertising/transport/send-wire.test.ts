@@ -8,7 +8,7 @@ import type { AddressInfo } from 'node:net';
 import net from 'node:net';
 import type { AdsPaceTake } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { type Egress, EgressError, type EgressErrorCode, type EgressPolicy } from '@erp/egress';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../../src/adapters/egress.ts';
@@ -42,6 +42,7 @@ import {
   ALL_ON,
   adsTenant,
   alarmsOf,
+  basicOf,
   discoveryFor,
   inputFor,
   mark,
@@ -62,6 +63,15 @@ import {
   stubAds,
   WITHOUT_FEATURES,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The database as it is, but for one case an alarm that cannot be noted; what pacing asked it. */
 const database = vi.hoisted(() => ({ noteFails: false, takes: [] as AdsPaceTake[] }));
@@ -983,15 +993,21 @@ describe('line 7: sent or not', () => {
 
   const HOST = READS.meta.host;
   /** A port that speaks no TLS, and one where nobody listens. */
-  async function port(speaks: boolean): Promise<{ port: number; close: () => void }> {
+  async function port(speaks: boolean): Promise<{ port: number; close: () => Promise<void> }> {
+    const sockets = new Set<net.Socket>();
     const server = net.createServer((socket) => {
+      sockets.add(socket);
       socket.on('error', () => {});
       socket.end('HTTP/1.1 400 Bad Request\r\n\r\n');
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const { port: at } = server.address() as AddressInfo;
     if (!speaks) await new Promise((resolve) => server.close(resolve));
-    return { port: at, close: () => server.close() };
+    const close = async () => {
+      for (const socket of sockets) socket.destroy();
+      if (server.listening) await new Promise((resolve) => server.close(resolve));
+    };
+    return { port: at, close };
   }
   it.each([
     ['connect_failed', false, { kind: 'lost', code: 'connect_failed' }],
@@ -1000,7 +1016,7 @@ describe('line 7: sent or not', () => {
     const at = await port(speaks);
     setEgressForTests(world.gate({ connect: { [HOST]: { address: '127.0.0.1', port: at.port } } }));
     expect(await send('meta')).toEqual(expected);
-    at.close();
+    await at.close();
     nothingSent();
   });
 
@@ -1240,7 +1256,7 @@ describe('line 9: the clean answer', () => {
 
   it.each(PLATFORMS)('%s: no value of the call comes back in any form', async (platform) => {
     const { access, refresh } = signIns[platform];
-    const values = [access, refresh, app.appSecret];
+    const values = [access, refresh, app.appSecret, basicOf(app)];
     if (platform === 'meta')
       values.push(createHmac('sha256', app.appSecret).update(access).digest('hex'));
     if (platform === 'microsoft') values.push(app.developerToken);

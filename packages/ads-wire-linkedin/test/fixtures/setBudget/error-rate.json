@@ -1,0 +1,34 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/shared/api-guide/concepts/error-handling",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "Not confirmed: the code, which only the pages of the pictures and the figures name for 429. The text is the page's.",
+  "ctx": {},
+  "input": {
+    "kind": "ad_group",
+    "id": "140000001",
+    "dailyMinor": 300
+  },
+  "response": {
+    "status": 429,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "status": 429,
+      "code": "TOO_MANY_REQUESTS",
+      "message": "Resource level throttle limit for calls to this resource is reached."
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "rate",
+      "code": "TOO_MANY_REQUESTS",
+      "message": "Resource level throttle limit for calls to this resource is reached.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

@@ -28,9 +28,33 @@
       "title": "The test file of the place catalogue is missing",
       "body": "The file t/finder-canary is not in the file store. The monthly import of the place catalogue needs it to prove that its key cannot read the files of tenants. Do not run the import until the file is there again: put it back as item 39.TLFC-1 of docs/HUMAN_TODO.md says, and find out who removed it."
     },
+    "billing_event_open": {
+      "title": "Payment events of Stripe are not done",
+      "body": "{{open}} payment events were received more than an hour ago and their work is still not done: each failed at every delivery, or its run stopped. A customer may have paid and wait for a workspace or a subscription. Follow docs/RUNBOOK.md, \"A payment event that is never done\"."
+    },
+    "oauth_client_refused": {
+      "title": "A vendor refuses our own sign-in app: {{connector}}",
+      "body": "The vendor of the connector {{connector}} refuses the platform's own OAuth client ({{code}}), so no customer's connection of it can renew its token. Usually the client secret is wrong or has run out: check the client id and secret of this connector in the server's environment against the app at the vendor, correct them and deploy. No customer has to sign in again: every connection is asked again within 30 minutes."
+    },
+    "oauth_refusal_unlisted": {
+      "title": "A vendor refuses token renewals with an unknown code: {{connector}}",
+      "body": "The vendor of the connector {{connector}} refuses to renew a customer's token, at least three times in a row, with the code {{code}}, which our code cannot tell the meaning of. After a day of it the customer's administrators are asked to connect again; the vendor is still asked, less and less often, and this alert stands as long as one such connection is refused. From LinkedIn oauth_invalid_request is mostly a token that has run out: nothing to do for a single customer, but for many at once look for a mistake in our request. Look any other code up in the vendor's documentation and list it in the server's file connectors/oauth/refresh.ts: as a dead token, as a fault of ours, or as one that passes."
+    },
+    "oauth_vendor_away": {
+      "title": "A vendor cannot be reached to renew tokens: {{connector}}",
+      "body": "For six hours or more every renewal of a customer's token at the vendor of the connector {{connector}} failed: no connection, a certificate that is not valid, or an error of the vendor's own server. No customer has to sign in again, and every connection is asked again by itself. Look at the vendor's status page first. If the vendor works for others, look whether its token address moved or our outgoing calls are blocked. This alert ends when a renewal works."
+    },
+    "signin_rule_unmet": {
+      "title": "People cannot sign in: a saved sign-in rule cannot be met",
+      "body": "At least {{count}} workspaces have a saved sign-in rule that asks for a way to sign in, or a second factor, that the client app does not offer now. The rule stays in force, so people of these workspaces cannot sign in. Run pnpm signin:rules with the client project's list of methods to see which workspaces they are, then put the method back or loosen the rule with the workspace, as docs/RUNBOOK.md says."
+    },
     "ads_wrong_account": {
       "title": "A request for a foreign advertising account was refused",
       "body": "Tenant {{tenantId}}, platform {{platform}}: {{count}} requests of today and yesterday (UTC) named an account or object that is not this tenant's, and none of them was sent. Check first the row of the tenant's advertising account (its account and manager ids at the platform against what the tenant connected or we opened), then the server's log lines ads.wrong_account of this tenant, which name our id of the account. A wrong row or a mistake in the code that builds the request is the usual cause; treat a case you cannot explain as an attempt to reach another tenant's account."
+    },
+    "database_last_open": {
+      "title": "Database {{databaseId}} is nearly full and is the last one open",
+      "body": "The shared database {{databaseId}} is at {{percent}} percent of its limit of {{reason}}, and no other shared database of its region takes new tenants. It stays open, so that sign-ups keep working. Add a shared database to the region, or raise the limit."
     },
     "rollout_paused": {
       "title": "A rollout stopped after wave {{wave}}",
@@ -38,7 +62,7 @@
     },
     "lifecycle_failed": {
       "title": "A tenant {{kind}} operation failed",
-      "body": "The {{kind}} operation of tenant {{tenantId}} failed with the code {{code}} and no later one has finished. no_store: the storage for exports and for the audit logs of deleted tenants is not set up. Open the tenant's operations in the admin app, fix the cause, and start the operation again."
+      "body": "The {{kind}} operation of tenant {{tenantId}} failed with the code {{code}} and no later one has finished. no_store: the storage for exports and for the audit logs of deleted tenants is not set up. posted_unreadable: the tenant's database could not be asked for posted financial documents. Open the tenant's operations in the admin app and fix the cause. document_file_missing, document_file_altered: a stored file of a posted financial document is not in the file storage, or is not the one that was stored; no_file_store: the file storage is not set up; documents_incomplete: posted documents changed while they were being kept. With these four nothing was deleted, unless the operation shows removalStartedAt. Start an export again. Do not start a deletion again by hand when the system had started it by itself: a new one is made after 24 hours. What to do: docs/RUNBOOK.md, \"A failed deletion\"."
     },
     "archive_refused": {
       "title": "The archive drop of {{month}} was refused",
@@ -55,6 +79,30 @@
     "deletion_due": {
       "title": "A tenant is due for automatic deletion",
       "body": "Tenant {{tenantId}} will be deleted automatically on {{day}}. If it must be kept, cancel the deletion, change its retention or reopen the tenant before that day."
+    },
+    "deletion_untold": {
+      "title": "A closed tenant was not deleted: nobody could be told",
+      "body": "Tenant {{tenantId}} is closed and its data was due for deletion on {{day}}. Nobody could be told 7 days before: there is no usable email address, or the notice could not be sent. So it is not deleted automatically. Delete the tenant by hand in the admin app, or see docs/RUNBOOK.md."
+    },
+    "deletion_withheld": {
+      "title": "A closed tenant is kept: it has posted financial documents",
+      "body": "Tenant {{tenantId}} is closed and its data would have been due for automatic deletion on {{day}}. It has at least one posted invoice or credit note, which the law makes the customer keep, so it is not deleted automatically. When you delete the tenant by hand in the admin app, these documents are first written to the storage for retained files. What to do: docs/RUNBOOK.md, \"Kept for its posted documents\"."
+    },
+    "deletion_stuck": {
+      "title": "The automatic deletion of a closed tenant does not go on",
+      "body": "Tenant {{tenantId}} is closed and its day for deletion is {{day}}. For more than a day the deletion should have been announced or carried out, and it was not. Often the tenant's database does not answer the question about posted financial documents. Nothing was deleted, and the system tries again every hour. What to look at: docs/RUNBOOK.md, \"An automatic deletion that does not go on\"."
+    },
+    "experiment_figures_missing": {
+      "title": "A test is missing {{percent}} % of its results",
+      "body": "For {{count}} visitors or customers of test {{test}} the result that decides the test never came. That is {{percent}} % of those whose time is over, and above 2 % the test names no winner. Find out why the results are missing and check the source they come from. The alert closes by itself when the share is 2 % or less again, or when the test ends."
+    },
+    "deletion_refunds": {
+      "title": "A deletion waits for refunds nobody knows the end of",
+      "body": "Tenant {{tenantId}} is to be deleted, but the deletion has waited for 30 days: refunds that were asked for and are not settled: {{refunds}}. It goes on by itself when they are settled or cancelled. What to do: docs/RUNBOOK.md, \"A deletion waits for refunds\"."
+    },
+    "deletion_undone": {
+      "title": "A deleted tenant stands in the list again",
+      "body": "Tenant {{tenantId}} was deleted, and it is in the platform database again. Usually that database was put back from a backup made before the deletion. Its people may be able to sign in, and its data should no longer exist. Close the tenant and delete it again in the admin app. See docs/RUNBOOK.md, After a restore: deleted workspaces that stand again."
     }
   },
   "reasons": {

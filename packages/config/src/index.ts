@@ -24,7 +24,8 @@ export {
 } from './delegation-check.ts';
 export { planUpgrade } from './diff.ts';
 export { FAIR_USE, type FairUse, fairUseOf } from './fair-use.ts';
-export * from './features.ts';
+export * from './feature-keys.ts';
+export { FEATURES, type FeatureInfo } from './features.ts';
 export {
   changeIssues,
   conditionFields,
@@ -43,12 +44,26 @@ export {
   workflowObjectBodySchema,
 } from './format/index.ts';
 export { nodesOf } from './format/refs.ts';
+export { INTAKE_LIMITS, type IntakeLimits, intakeLimitsOf } from './intake-limits.ts';
 export {
   CONFIG_LIMIT_KEYS,
   type ConfigLimits,
   configLimitsOf,
   DEFAULT_CONFIG_LIMITS,
+  isLimitValue,
+  limitOr,
 } from './limits.ts';
+export { lockedModules, type ModuleLock } from './locked-modules.ts';
+export {
+  type AnswerBlock,
+  type AnswerInline,
+  type Inline,
+  isSafeHref,
+  type MarkdownBlock,
+  type MarkdownOptions,
+  parseInline,
+  parseMarkdown,
+} from './markdown.ts';
 export {
   applyPatch,
   diffBody,
@@ -57,6 +72,7 @@ export {
   materialize,
   rebasePatch,
 } from './merge.ts';
+export { NAV_ICON_NAMES, type NavIconName } from './nav-icons.ts';
 export { applyOps, rebaseDraft } from './ops.ts';
 export {
   isMemberRole,
@@ -82,6 +98,7 @@ export {
   type RoleSource,
   roleDefChanged,
 } from './role-compare.ts';
+export { VOICE_USER_DAY_SECONDS, voiceDaySecondsOf } from './voice-limits.ts';
 export {
   checkerFor,
   resetWorkflowCheckCache,

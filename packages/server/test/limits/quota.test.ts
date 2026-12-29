@@ -5,10 +5,10 @@
 // never reads another tenant's usage.
 import { QUOTA_SITES } from '@erp/api-contract';
 import { platformApi, type UsageItem, type UsageNow } from '@erp/db';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { ORPCError } from '@orpc/server';
 import { Hono } from 'hono';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
   checkQuota,
   definedQuotas,
@@ -26,6 +26,20 @@ import { usageStage } from '../../src/middleware/usage.ts';
 import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
 import { UsageCounters, usageOf } from '../../src/usage.ts';
 import { unique } from '../request-path/support.ts';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -111,9 +125,9 @@ describe('the quotas of track T06C', () => {
     );
   });
 
-  it('a quota without a positive whole value is no quota', () => {
+  it('a quota without a whole value of 0 or more is no quota, and 0 allows none', () => {
     expect(quotaLimit({}, 'records.count')).toBeNull();
-    expect(quotaLimit({ 'records.count': 0 }, 'records.count')).toBeNull();
+    expect(quotaLimit({ 'records.count': 0 }, 'records.count')).toBe(0);
     expect(quotaLimit({ 'records.count': -3 }, 'records.count')).toBeNull();
     expect(quotaLimit({ 'records.count': 2.5 }, 'records.count')).toBeNull();
     expect(quotaLimit({ 'records.count': 10 }, 'records.count')).toBe(10);
@@ -267,6 +281,92 @@ describe('checkQuota', () => {
     await expect(
       checkQuota({ tenantId: T1, limits: {}, cache: cacheWith([]) }, 'nope.quota'),
     ).rejects.toThrow(/not defined/);
+  });
+});
+
+describe('readers at once (parallel jobs)', () => {
+  it('one reading for all who ask meanwhile: a slower one never drops what was written since', async () => {
+    const today = new Date().toISOString().slice(0, 10);
+    const answers: (() => void)[] = [];
+    const cache = quotaUsageCache({
+      read: () =>
+        new Promise((resolve) => {
+          answers.push(() => resolve([row('ai_tokens', 10, today, 10)]));
+        }),
+    });
+    const all = Array.from({ length: 20 }, () => cache.usageNow(T1));
+    answers[0]?.();
+    await all[0];
+    cache.note(T1, [item(T1, today, 'ai_tokens', 5)]);
+    // The other readings of the same moment end only now, with what they saw before the write.
+    for (const answer of answers.slice(1)) answer();
+    await Promise.all(all);
+    expect((await cache.usageNow(T1)).ai_tokens?.monthSum).toBe(15);
+    expect(answers).toHaveLength(1);
+  });
+
+  it('two tenants who ask at once each get their own figure', async () => {
+    const answers = new Map<string, () => void>();
+    const cache = quotaUsageCache({
+      read: (tenantId) =>
+        new Promise((resolve) => {
+          const sum = tenantId === T1 ? 500 : 7;
+          answers.set(tenantId, () => resolve([row('ai_tokens', sum, '2026-01-01', sum)]));
+        }),
+    });
+    const both = [cache.usageNow(T1), cache.usageNow(T2)];
+    await vi.waitFor(() => expect([...answers.keys()]).toEqual([T1, T2]));
+    for (const answer of answers.values()) answer();
+    expect((await Promise.all(both)).map((u) => u.ai_tokens?.monthSum)).toEqual([500, 7]);
+  });
+
+  it('a reading that never ends fails for who waits, and the next one asks again', async () => {
+    let calls = 0;
+    let late = () => {};
+    const cache = quotaUsageCache({
+      readLimitMs: 20,
+      read: () => {
+        calls += 1;
+        if (calls > 1) return Promise.resolve([row('ai_tokens', 10, '2026-01-01', 10)]);
+        return new Promise((resolve) => {
+          late = () => resolve([row('ai_tokens', 1, '2026-01-01', 1)]);
+        });
+      },
+    });
+    const both = await Promise.allSettled([cache.usageNow(T1), cache.usageNow(T1)]);
+    expect(both.map((r) => r.status)).toEqual(['rejected', 'rejected']);
+    expect((await cache.usageNow(T1)).ai_tokens?.monthSum).toBe(10);
+    // Its answer, come after all, does not replace the newer one.
+    late();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect((await cache.usageNow(T1)).ai_tokens?.monthSum).toBe(10);
+    expect(calls).toBe(2);
+  });
+
+  it('a reading that answered in time leaves no timer behind', async () => {
+    vi.useFakeTimers();
+    try {
+      const cache = quotaUsageCache({ read: async () => [row('ai_tokens', 1, '2026-01-01', 1)] });
+      await cache.usageNow(T1);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a reading that failed is not kept: the next one asks again', async () => {
+    let calls = 0;
+    const cache = quotaUsageCache({
+      read: async () => {
+        calls += 1;
+        if (calls === 1) throw new Error('away');
+        return [row('ai_tokens', 10, '2026-01-01', 10)];
+      },
+    });
+    const both = await Promise.allSettled([cache.usageNow(T1), cache.usageNow(T1)]);
+    expect(both.map((r) => r.status)).toEqual(['rejected', 'rejected']);
+    expect((await cache.usageNow(T1)).ai_tokens?.monthSum).toBe(10);
+    expect(calls).toBe(2);
   });
 });
 

@@ -254,6 +254,6 @@
   ],
   "watchdog": null,
   "runner_started_at": "2026-12-23T01:24:36Z",
-  "reason": "S04d waits for TADS's confirmed cap rule; every later step waits for TADR, TADS and TADM in main",
+  "reason": "merging main, and the cap rule is being read",
   "taken_over_at": "2026-12-29T21:26:16Z"
 }

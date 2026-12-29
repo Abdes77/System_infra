@@ -5,20 +5,20 @@
 import { madeIn } from './create/links.ts';
 import { quoted, select } from './gaql.ts';
 import { digits, lastId, resource } from './ids.ts';
-import { toMicros, toMinor } from './money.ts';
+import { digitsFor, limitMicros, toMicros, toMinor } from './money.ts';
 import { operation } from './operation.ts';
 import {
   digitsAt,
   type JsonObject,
-  listAt,
   member,
   objectAt,
   optObject,
   optText,
+  rowsOf,
   textAt,
   Unreadable,
 } from './read.ts';
-import { refusal, refusalError, refusalRequest } from './refuse.ts';
+import { amountRefusal, refusal, refusalError, refusalRequest } from './refuse.ts';
 import { adsPost, search } from './request.ts';
 import { localText } from './time.ts';
 import type { WireContext, WireOperation, WireOperations } from './wire.ts';
@@ -73,16 +73,19 @@ export function accountCapFor(ids: {
   const { billingSetupId, accountBudgetId } = ids;
   return operation({
     effect: 'change',
-    check(_ctx, input) {
+    check(ctx, input) {
       digits(billingSetupId, 'billingSetupId');
       if (accountBudgetId !== null) digits(accountBudgetId, 'accountBudgetId');
+      digitsFor(ctx);
       limitOf(input);
       if (accountBudgetId === null && input.spentMinor !== 0) {
         throw new TypeError('spentMinor is not 0 although there is no budget yet');
       }
     },
+    refuse: (ctx, input) =>
+      limitMicros(ctx, limitOf(input)) === null ? amountRefusal('moreMinor') : null,
     build(ctx, input) {
-      const proposedSpendingLimitMicros = toMicros(limitOf(input), ctx.currencyDigits);
+      const proposedSpendingLimitMicros = limitMicros(ctx, limitOf(input));
       const proposal =
         accountBudgetId === null
           ? {
@@ -139,8 +142,9 @@ function spendingLimit(budget: JsonObject, which: 'approved' | 'adjusted'): bigi
 
 /** Rounded down, so that neither limit nor spending reads higher than Google's. */
 function minorOf(ctx: WireContext, micros: bigint): number {
-  const unit = BigInt(toMicros(1, ctx.currencyDigits));
-  return toMinor((micros - (micros % unit)).toString(), ctx.currencyDigits);
+  const digits = digitsFor(ctx);
+  const unit = BigInt(toMicros(1, digits));
+  return toMinor((micros - (micros % unit)).toString(), digits);
 }
 
 /** A credit comes on top of the limit we propose, so it comes off both (C14). */
@@ -232,8 +236,11 @@ export const readAccountBudget: WireOperation<
   effect: 'read',
   build: (ctx) => search(ctx, BUDGET_QUERY),
   read(ctx, _input, json) {
-    const rows = listAt(json, 'results') as JsonObject[];
-    const budgets = rows.map((row) => objectAt(row, 'accountBudget'));
+    const rows = rowsOf(ctx.accountId, json);
+    // One that waits or was cancelled is no limit, whatever the query asked for.
+    const budgets = rows
+      .map((row) => objectAt(row, 'accountBudget'))
+      .filter((budget) => textAt(budget, 'status') === 'APPROVED');
     const budget = runningAt(budgets, localText(ctx.now, ctx.timeZone));
     if (budget === null) return { ok: true, value: null };
     const proposal = optObject(budget, 'pendingProposal');

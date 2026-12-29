@@ -6,9 +6,9 @@
 import { contract, publicPaths } from '@erp/api-contract';
 import type { UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { implement } from '@orpc/server';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineApiCredentialKind } from '../../src/api-keys/credentials.ts';
 import { mintApiKey } from '../../src/api-keys/format.ts';
 import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
@@ -30,6 +30,15 @@ import {
 } from '../procedures/support.ts';
 import { closeTenant, lockTenant } from '../request-path/support.ts';
 import { keyFor, v1Request } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const wire = vi.hoisted(() => ({
   on: false,
@@ -275,17 +284,17 @@ describe('an accepted key and the list', () => {
     }
   });
 
-  it('without a list, and without the feature, any address passes', async () => {
+  it('without a list any address passes; the feature switched off opens nothing', async () => {
     const { app } = countingApp();
     expect(await storedNetworkPolicy(b.tenantId)).toBeNull();
     for (const from of [OUTSIDE, INSIDE, null]) {
       expect(codeOf(await ask(app, b.host, ofB.key, { from }))).toEqual(ok);
     }
-    // The feature switched off keeps the list and applies it no more; on again, it holds again. The
-    // state is read for each accepted key, so both act on the next request.
+    // The feature switched off keeps the list and its force (J-3).
     expect(codeOf(await ask(app, a.host, key.key, { from: OUTSIDE }))).toEqual(refused);
     await overrideFeatures(a.tenantId, { [KEY]: false });
-    expect(codeOf(await ask(app, a.host, key.key, { from: OUTSIDE }))).toEqual(ok);
+    expect(codeOf(await ask(app, a.host, key.key, { from: OUTSIDE }))).toEqual(refused);
+    expect(codeOf(await ask(app, a.host, key.key, { from: INSIDE }))).toEqual(ok);
     expect(await storedNetworkPolicy(a.tenantId)).toEqual(LISTS);
     await overrideFeatures(a.tenantId, { [KEY]: true });
     expect(codeOf(await ask(app, a.host, key.key, { from: OUTSIDE }))).toEqual(refused);
@@ -522,7 +531,7 @@ describe('every kind of credential', () => {
 });
 
 describe('what the check costs', () => {
-  it('no statement without the feature, one read per 30 s with it', async () => {
+  it('one read per 30 s, with the feature and without it', async () => {
     // The clock of the tenant state stands still, so nothing is read again in between.
     const { app } = newApp({ now: () => 0 });
     const statements = () =>
@@ -538,9 +547,10 @@ describe('what the check costs', () => {
     expect(listReads(cold)).toHaveLength(1);
     expect(cold.length).toBeGreaterThan(warm.length);
 
-    // The list is kept while the feature is off, and is not looked at.
+    // The list holds while the feature is off (J-3), at the same cost.
     await overrideFeatures(a.tenantId, { [KEY]: false });
-    forgetNetworkPolicy(a.tenantId);
     expect(await statements()).toEqual(warm);
+    forgetNetworkPolicy(a.tenantId);
+    expect(listReads(await statements())).toHaveLength(1);
   });
 });

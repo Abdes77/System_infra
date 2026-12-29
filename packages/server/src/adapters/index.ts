@@ -30,7 +30,9 @@ export {
   type TenantMail,
 } from './email.ts';
 export {
+  canSendEmail,
   type EmailAttachment,
+  type EmailKeyConflict,
   type EmailProvider,
   EmailProviderError,
   emailProvider,
@@ -73,9 +75,13 @@ export {
   type DnsRecord,
   type DomainCheck,
   HostingConflictError,
+  type HostingProject,
+  HostingUnavailableError,
+  hostingFor,
   type MockDomain,
   type MockDomains,
   mockHostedDomains,
+  type ProjectHosting,
   removeDomain,
   setMockDomains,
 } from './hosting.ts';
@@ -148,9 +154,11 @@ export {
 export {
   containsEicar,
   EICAR_TEST_STRING,
+  NO_SCANNER,
   type ScanResult,
   type ScanVerdict,
   scanFile,
+  scanMode,
 } from './scan.ts';
 export { scrubError, scrubSecrets } from './scrub.ts';
 export { fromStripe, STRIPE_DIGITS, StripeCurrencyError, toStripe } from './stripe-decimals.ts';

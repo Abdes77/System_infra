@@ -4,6 +4,8 @@
 // Adapted in part from packages/knowledge/src/playbooks/generate.test.ts of the owner's repository
 // (THIRD_PARTY.md). No live model call and no live search: the one test that builds the real request
 // answers it from a stubbed `fetch`.
+
+import { closeConnections } from '@erp/db/testing';
 import {
   completenessIssues,
   type PlaybookDocument,
@@ -12,7 +14,7 @@ import {
 import { ModelUnavailableError, modelHooks, runModelSteps } from '@erp/server/adapters';
 import { APICallError } from 'ai';
 import { MockLanguageModelV4 } from 'ai/test';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { moneyAmounts } from '../../knowledge/src/index.ts';
 import {
   generatePlaybook,
@@ -34,6 +36,15 @@ import {
   step,
   submit,
 } from './fixtures/playbooks/script.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.mock('@erp/server/adapters', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@erp/server/adapters')>();

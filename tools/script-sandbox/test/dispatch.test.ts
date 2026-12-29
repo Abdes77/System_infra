@@ -248,6 +248,37 @@ describe('a run', () => {
     expect(typeof result.wallMs).toBe('number');
   });
 
+  it('passes on only what a run answers, never a measure the script claims', async () => {
+    const claim = (over: Record<string, unknown>) =>
+      fakeDispatcher(
+        async () =>
+          new Response(
+            JSON.stringify({ status: 'ok', output: 1, logs: ['hi'], calls: 2, hosts: [], ...over }),
+          ),
+      );
+    const run = async (over: Record<string, unknown>) => {
+      const { DISPATCHER } = claim(over);
+      const res = await dispatch.fetch(signed(runBody()), {
+        DISPATCHER,
+        SCRIPT_DISPATCH_SECRET: SECRET,
+      } as never);
+      return (await res.json()) as Record<string, unknown>;
+    };
+    expect(await run({ cpuMs: 1, wallMs: 1e9, extra: 'x', calls: 999 })).toEqual({
+      status: 'ok',
+      output: 1,
+      logs: ['hi'],
+      calls: 50,
+      cpuMs: null,
+      wallMs: expect.any(Number),
+    });
+    expect((await run({ wallMs: 1e9 })).wallMs).toBeLessThan(10_000);
+    // Only this Worker knows whether a run ran out of time.
+    for (const status of ['timeout', 'done', 7]) {
+      expect(await run({ status })).toMatchObject({ status: 'error', errorCode: 'crashed' });
+    }
+  });
+
   it('forwards only the run: no signature header, no secret, no name', async () => {
     const fake = fakeDispatcher();
     const body = runBody();

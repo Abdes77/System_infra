@@ -146,6 +146,10 @@ export const emailOpsPause = impl.emailOps.pause.handler(async ({ input, context
 
 export const emailOpsResume = impl.emailOps.resume.handler(async ({ input, context, errors }) => {
   const reason = checkInput(errors, input);
+  // Typed by one staff member, sent under the session of another (two people, one browser).
+  if (input.staffId !== undefined && input.staffId !== context.staff.staffId) {
+    throw errors.CONFLICT({ data: { reason: 'other_staff' } });
+  }
   await authDb('admin').transaction(async (tx) => {
     if (!(await lockTenant(tx, input.tenantId, 'no key update'))) {
       throw (errors as Raise).NOT_FOUND?.();

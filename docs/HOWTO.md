@@ -2,11 +2,38 @@
 
 Short recipes for the common changes. Every change ends with `pnpm verify`.
 
+## Blocks first: before you code a screen or add a block
+
+The rule is `docs/REQUIREMENTS.md` section 4.2 and builder rule 17 of `autobuild/RULES.md`. Take the
+first of these that does the job, and write in the step's report which one it was:
+
+1. An existing block with its settings, placed on a configured page (`docs/BLOCKS.md` lists the
+   blocks and every setting; the pages of `templates/crm/objects/` are the example: 27 pages, no
+   code).
+2. The existing block with one more setting. Add it to the block's `settings.ts` with a default
+   that keeps every page of today as it is, raise the block's version with its `migrate` step,
+   then do "After adding or changing a block type" below.
+3. A new block ("Add a block"). It is general: its type says what it does, never which module it
+   was first needed for; everything that differs between two uses is a setting; it is offered in
+   the builder. A block whose settings schema is empty is not finished.
+4. A hand-coded page, only for what cannot be a block. The report carries the line
+   `NOT FROM BLOCKS: <screen>: <reason>`.
+
+A module's settings are never a page of their own: "Declare a module setting". What part 60 adds
+to this ladder (a module's own data and operations as sources and actions of the blocks, the block
+that draws a settings form, the blocks for rows and totals, the check that counts hand-coded
+screens) is `docs/design/part-60.md`; each of its tracks adds its recipe here.
+
 ## Add a block
 
 Follow `docs/BLOCKS.md`: a folder under `packages/blocks/src/blocks/<type>/`, one line in
 `packages/blocks/src/standard.ts`, a feature key written as a string literal. Staff-only blocks
 go in `packages/blocks-staff`. Blocks get data only through the hooks of `@erp/blocks`.
+
+A block whose page can be opened from the menu names what it reads first, so that the read starts
+when the menu item is hovered: records in `data`, anything else by name in the optional `ahead`.
+The part of the data layer that owns the read offers that name (`offerAhead`,
+`packages/runtime/src/data/ahead.ts`), under the key and with the input of the block's hook.
 
 ## After adding or changing a block type
 
@@ -81,6 +108,11 @@ Also, when the type holds money or other data a role must not see:
 - Copy the role rules of the closest existing type for every role, and prove the answers in
   `packages/server/test/crm-template.test.ts`.
 - A computed rollup needs its reference `indexed`, or the formula is refused (`needs_index`).
+- Lines of a parent that keeps a total of them follow the parent: a role that may change only some
+  parents (its own) gets, on the line type's `create`, `update` and `delete`, the link rule
+  `"via": [{ "field": "<the line's reference to the parent>", "action": "update" }]`, as `sales` has
+  for `quote_line` (docs/design/part-12.md 2.9). Without it anyone who may create a line changes the
+  total of another person's parent. Prove it like `packages/server/test/crm-quote-lines.test.ts`.
 - A print template for a CRM type is a page with root `print.document`, `feature: 'print.templates'`
   and the three CRM roles, in `templates/crm/objects/print_templates.json`. It is validated by
   `packages/config/test/templates/templates.test.ts`.
@@ -91,9 +123,16 @@ Also, when the type holds money or other data a role must not see:
 
 ## Add a feature key
 
-Add `{ key, description }` to `FEATURES` in `packages/config/src/features.ts`, then name the key
-from a block or procedure. A new key starts off: no plan has it until you give it one in the
+Add the key at the end of `KEYS` in `packages/config/src/feature-keys.ts` and `{ key, description }` at
+the end of `FEATURES` in `packages/config/src/features.ts`, then name the key from a block or
+procedure. A key in only one of the two does not compile. Code of the client imports the keys
+(`FEATURE_KEYS`, `isFeatureKey`), never `FEATURES`: its descriptions are for staff, and
+`pnpm bundle:report` refuses them in the first load. A new key starts off: no plan has it until you give it one in the
 admin app (plans, or an override per customer). `pnpm check` runs `feature-keys`.
+A key that is a switch of the platform and nothing a customer should read (today
+`lifecycle.auto_delete`) also goes into `STAFF_ONLY_FEATURES` in `feature-keys.ts`: `me.get` and
+`billing.plans` then leave it out. A hosted database knows a new key only after `pnpm seed:platform`;
+until then setting it is refused with `unknown_feature`.
 
 ## Add an org unit kind
 
@@ -222,6 +261,8 @@ resumable; use `forEachTenant(fn)` for each tenant's context. A number is never 
 part of the build uses its own block `<NN>00` to `<NN>99` (`autobuild/CHAIN.md`, rule 1). `0001`
 was the example and may be recorded in older databases; `pnpm db:online` leaves such a row alone.
 Run `pnpm db:online`; progress is kept in `meta.online_steps`. Release the migration first.
+
+A column of a restored tenant table (`restore` in `packages/db/src/tenant-tables.ts`) that is new and must be filled is filled by an online step, never by the migration or by the first use of the row alone. A tenant restore to a time before a migration gives the restored rows only the column's default; it is refused for an online step finished since (`online_step_since:<id>`), and for nothing else. When the default is right for every old row, no step is needed: say so in the migration's comment.
 CI never runs online steps: after the release that adds one, run `pnpm db:online` against the
 hosted database (`docs/RUNBOOK.md`, "Release a new build...").
 
@@ -435,7 +476,7 @@ Frozen files are every file under `packages/*/test/contract/` and every `docs/co
 test under `e2e/`, the word `retries` there, an axe scan that leaves something out (`.exclude(`,
 `.include(`, `.disableRules(`, `.withRules(`, `.withTags(`, `.options(`), a Playwright
 configuration whose `retries` is not `0` or that sets `grep` or `grepInvert`, a `testIgnore` other
-than `['pwa/**', 'perf/**']`, and a script that runs `playwright test` with `--retries`, `--grep`,
+than `['pwa/**', 'perf/**', 'second-factor/**']`, and a script that runs `playwright test` with `--retries`, `--grep`,
 `--grep-invert`, `-g`, `--last-failed` or `--shard`.
 
 1. The default is to repair the test, never to skip it. `only`, `retries`, the configurations and
@@ -464,7 +505,7 @@ A connector is one file in `packages/server/src/connectors/types/` that calls `d
    into the exact host list; no host comes from a record or an input. A connector that signs in with OAuth 2 also
    follows "Add a connector with OAuth" below.
 2. Add one line for it to `packages/server/src/connectors/types/index.ts`.
-3. Add its feature key in `packages/config/src/features.ts` (it starts off; see "Add a feature key").
+3. Add its feature key in `packages/config/src/feature-keys.ts` and `features.ts` (it starts off; see "Add a feature key").
 4. Add its texts to `packages/i18n/locales/en.json` in namespace `connectors` (every label key the file
    names), then run `pnpm i18n:test-language`.
 5. Test it against `startTestServer` and `createTestEgress` of `@erp/egress/testing`, as
@@ -509,9 +550,131 @@ then these.
    (`oauthUsable`); both start off. Its sign-in and token refresh also need `connectors.core`
    (`oauthFlowUsable`). Client-credentials connectors use the platform's app. A connector
    whose vendor account is chosen by a tenant setting needs its own review.
+   (track TIMPVH) A host or a client that belongs to the customer: see "Add a connector whose host belongs to the
+   customer" below, which replaces the fixed-host rule of point 2 and the platform's app of this point there.
 7. Test it with the fake vendor of `packages/server/test/connectors/oauth-fake.ts`:
    `defineFakeOAuthConnector` gives a connector on a fake authorize, token, revoke and API server
    behind the gate's test egress. See `oauth.test.ts` in the same folder for the flow, refresh and revoke.
+
+## Add a connector whose host belongs to the customer
+
+(track TIMPVH) For a vendor that gives every customer a host of its own, a client (id and secret) of its own, or
+gives us an app key that every tenant's call carries. Do the steps of "Add a connector" and, for OAuth, of "Add a
+connector with OAuth", with what follows instead of the fixed hosts. No connector of `main` uses these members yet.
+
+**Hosts** (`hosts.account`, type `AccountHosts` in `packages/server/src/connectors/account.ts`). `setting` names a
+required setting. Then exactly one of:
+
+- `choices`: when the vendor has a closed list of hosts (one per region). The setting is of type `choice`, its
+  `options` are the keys, each entry is `{ api, oauth? }`, full host names.
+- `label`: when every customer has a name before a fixed ending. The setting is of type `text`. `pattern` judges
+  the first part of the name, `suffix` is the ending with its first dot, `oauth` is the one sign-in host of all
+  accounts when the vendor has one, and `seconds` lists the second parts a name may have (`name.sandbox`); declare
+  every one the vendor documents, for no other dot passes. The finished host is checked whatever the pattern lets
+  through: capitals, punycode and the name of the sign-in host are refused, nothing is repaired, `--` passes.
+
+`defineConnector` refuses: hosts in two forms, in none or in an unknown one; both or neither of `choices` and
+`label`; a setting that is missing, declared twice, not required or of the other type; no choice; options that
+differ from the keys; two choices with one `api` host; a choice whose sign-in host is another choice's `api` host;
+a host that is no full name (a wildcard, a single word, capitals, a port, an address); a `suffix` that is not a dot
+and a full name of two parts or more; `seconds` that are empty or no single host parts; a pattern that is missing,
+no regular expression or too wide (it passes a dot, a slash, an `@`, a capital, 64 characters and the like).
+
+**Sign-in.** Every OAuth URL is written `https://{oauth}/path`; `{api}` only where the form names no `oauth` host
+at all. A written host is refused, also one of the list, and so is a placeholder in the path. The platform's client
+is refused with `label` without a fixed `oauth` host (its secret would go to a host a tenant typed) and with
+`client_credentials` on account hosts (the setting would choose another customer's account).
+
+**The customer's own client** (`oauth.client: 'connection'`): `flow` is `client_credentials`, no `clientIdEnv` or
+`clientSecretEnv`, and the connector declares the secrets `clientId` and `clientSecret`. They reach the token and
+revoke requests only; `build`, `deriveSecrets`, `cleanSecrets` and an API call never get them. The client id is
+cleaned from every answer (design part 40, sources, 6.2), so a short numeric id also blanks numbers that contain
+it: the track that writes the first connector with `client: 'connection'` decides whether the id needs hiding.
+
+**Values of the platform** (`platformSecrets`, name to an `OAUTH_*` variable; used as `{{secret:<name>}}`):
+
+- `defineConnector` allows them only with fixed hosts that are all full names (no wildcard) or account hosts by
+  `choices`; never with `label` or `fromSetting`. It also refuses an empty map, a name the placeholder cannot hold,
+  a name of `OAUTH_SECRET_NAMES` or of a declared secret, a variable that is not `OAUTH_*` or is the platform
+  client's, and any secret a person types beside them other than the connection's own client. A vendor that needs
+  both a typed token and a value of ours, or lets its customer choose the text of an access token, cannot have them.
+- A value (white space around it dropped) has 8 to 200 printable ASCII characters; no space, `\`, `#`, `?`, `%`
+  or `&`; no dot segment (`.` or `..` between slashes or at an end); no `u00` followed by a digit 2 to 7 and a hex
+  digit; its first 4 characters do not stand a second time in it (case ignored) (`cleanable`). No value holds
+  another of the connector's values, case ignored (`oneHoldsAnother`). Else, and when one is missing, a call is
+  `oauth_not_configured`. Add each variable to `.env.example`.
+
+**Token requests.** `oauth.tokenBody: 'json'` when the vendor wants JSON (default `'form'`; refused beside a
+dialect with its own token request). `oauth.defaultLifetimeSeconds` (300 to 31,536,000): name it when a vendor may
+leave the lifetime out of a token answer, with the shortest time a customer can set there. It is wrong for a vendor
+whose tokens never end: with it no token is stored without an end.
+
+**Operations.** `sources` lists who may call one (`test`, `workflow`, `schedule`, `datasource`, `import`,
+`script`, `inbox`); give an `import_*` operation `sources: ['import']`. `build` encodes every input into the URL,
+header or body it puts it in. With `platformSecrets` a setting or an input that holds `{{` or `{secret:` is refused
+(nested, as a member's name, or cut in two), cursors included, so a vendor cursor that holds one ends a read as
+`refused`. For that to be enough, `build` never joins two texts of settings or input, or one and a brace of its own,
+with nothing between them, puts none straight before or after the placeholder of a platform value, and never
+decodes, normalizes or cuts characters out of one. The full rule is the comment at `ConnectorDef.platformSecrets`.
+
+A short example (made-up vendor; its feature key and texts are added as in "Add a connector"):
+
+```ts
+defineConnector({
+  key: 'examplecrm',
+  feature: 'connectors.examplecrm', // a new key of packages/config/src/features.ts
+  nameKey: 'connectors:examplecrm.name',
+  hosts: {
+    account: {
+      setting: 'account',
+      label: {
+        pattern: '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?',
+        suffix: '.my.examplecrm.example',
+        seconds: ['sandbox'],
+      },
+    },
+  },
+  settings: [{ name: 'account', type: 'text', required: true, labelKey: 'connectors:examplecrm.account' }],
+  secrets: [
+    { name: 'clientId', labelKey: 'connectors:examplecrm.clientId' },
+    { name: 'clientSecret', labelKey: 'connectors:examplecrm.clientSecret' },
+  ],
+  oauth: {
+    client: 'connection',
+    flow: 'client_credentials',
+    tokenUrl: 'https://{oauth}/oauth/token',
+    scopes: [],
+    clientAuth: 'body',
+    defaultLifetimeSeconds: 900,
+  },
+  operations: [
+    {
+      key: 'import_contacts',
+      labelKey: 'connectors:examplecrm.importContacts',
+      input: [{ name: 'cursor', type: 'text', labelKey: 'connectors:examplecrm.cursor' }],
+      output: [{ name: 'next', type: 'text', labelKey: 'connectors:examplecrm.next' }],
+      sources: ['import'],
+      build: (conn, input) => ({
+        method: 'GET',
+        url: `https://${conn.host}/v1/contacts?cursor=${encodeURIComponent(String(input.cursor ?? ''))}`,
+        headers: { authorization: 'Bearer {{secret:oauthAccessToken}}' },
+      }),
+      read: (res) => ({ next: res.headers['x-next'] ?? '' }),
+    },
+  ],
+});
+```
+
+**What the gate then guarantees.** An API call goes to the `api` host alone, port 443: not to a sign-in host
+that is another one, and no redirect leaves it. A token or revoke call goes to the sign-in host of the connection's
+settings alone, with no redirect. A host of the platform or a blocked one is refused when the connection is saved. A secret is filled in
+only where a `{{secret:<name>}}` of the gate's map stands, and the map of an API call holds no client value.
+
+**Cases to copy** (ids of `packages/server/test/connectors/account-cases.ts`; made-up vendor in
+`account-support.ts`): hosts H01, H02, H19, H21 (`account.test.ts`) and H14 (`test/isolation/account-hosts.test.ts`);
+sign-in O02 to O06 and a client per connection K02, K03, K05, K08 (`account-oauth.test.ts`); platform values V01,
+V02, V04, V05 (`account.test.ts`); token bodies B02 to B06 (`oauth-token-body.test.ts`); callers P01, P03
+(`operation-sources.test.ts`).
 
 ## Say that your module uses a connection
 
@@ -588,8 +751,10 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
    `offsetLists`) and `<source>.test.ts`, which calls `sourceCases(source, fake)` and adds the vendor's own cases:
    the kit does not compare the types, options and labels of fields. An object whose field list cannot grow sets
    `FakeObject.fixedFields` with a reason. The figures of KIMP20 to KIMP22 land in `.tmp/intake-sources/`.
+   A query name that looks like an offset but carries the vendor's opaque cursor is declared in
+   `SourceFake.cursorNames` with its reason, or the case `row-deleted` takes it for a place by number.
 5. **The lines in the shared lists**, one each: `connectors/types/index.ts`; `intake/sources/index.ts`;
-   `packages/config/src/features.ts` and the key list of `packages/api-contract/test/contract.test.ts` (the test
+   `packages/config/src/feature-keys.ts`, `features.ts` and the key list of `packages/api-contract/test/contract.test.ts` (the test
    plans already leave out `intake.*`); `KEYS` in `packages/server/test/connectors/registry.test.ts`, also
    `KEYS_WITH_OAUTH` for a connector with `oauth`, and `SAMPLE_SETTINGS` for one without a fixed host; the labels in
    `packages/i18n/locales/en.json`, then `pnpm i18n:test-language`; `KEYS` in
@@ -609,9 +774,13 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `pnpm test:e2e` | Playwright suite of `e2e/` except pwa and perf, accessibility scans included |
 | `pnpm test:a11y` | only the accessibility scans |
 | `pnpm test:pwa`, `pnpm test:perf` | installable-app tests and navigation timing on a production build |
+| `pnpm test:second-factor` | the page `/login/second-factor` on a stack with the authenticator deployed (`e2e/second-factor`) |
 | `pnpm db:setup`, `pnpm db:migrate`, `pnpm db:online`, `pnpm seed` | local roles and databases; migrations; online steps; templates, plans and a demo tenant |
 | `pnpm fx:load --history \| --replace <YYYY-MM-DD> [--allow-empty] [--target <t>]` | loads reference exchange rates older than the hourly job takes, or repairs one stored day, as the migrator (`docs/RUNBOOK.md`, "Exchange rates: the hourly fetch and repairs") |
+| `pnpm billing:revenue --from <YYYY-MM-DD> [--target <t>]` | stores what companies paid from that day on, read from Stripe's lists of invoices, refunds and disputes; may be run again; prints one JSON line and exits 1 when something could not be stored (`docs/RUNBOOK.md`, "Revenue from Stripe") |
 | `pnpm dev:stack [--target <t>] [--no-seed] [--client preview]` | both apps with their APIs on `*.localhost` and the Stripe stand-in |
+| `pnpm dev:stack --regions [--no-seed]` | the client API of two regions over the local target `regions` (track TS7B): router 3200, EU API 3100, North American API 3110, Stripe stand-in 12111; platform `http://app.localhost:3200`, workspaces `http://<name>.ws.localhost:3200`, API only; sign-in codes in `.tmp/inbox-regions`, connector calls in `.tmp/egress-regions`; not beside the normal stack (shared ports) |
+| `pnpm regions:set --id <id> --open true\|false [--target <t>]`, `pnpm regions:set --list [--target <t>]` | opens or closes a region for new tenants, or lists the regions, as the migrator (`docs/RUNBOOK.md`, "Open the North American region"; `na` stays closed on a hosted system until track TS6B has landed) |
 | `pnpm preview:client` | builds the client app for production and serves it |
 | `pnpm kpi:k1` to `pnpm kpi:k7`, `pnpm kpi` | one KPI reading each; all of them; exits 0 when it measured, also when the reading is red (the last line of `kpi:k1` says so; `--gate` exits 1) |
 | `pnpm kpi:k<n> --gate` | the same reading; exits 1 when it does not pass its target |
@@ -643,16 +812,23 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
 | `node tools/checks/e2e-gate.mjs --reviewed` | the review report of every entry of `tools/e2e-gate-allow.json` |
 | `pnpm contract:export`, `pnpm bundle:report` | API export; gzipped client shell size |
 | `pnpm i18n:test-language`, `pnpm test:live <name>` | regenerates `ar-XB` from `en`; one live check |
+| `pnpm deletions:check [--url <platform database>] [--local]` | names the workspaces that were deleted and stand in the platform database again, after a restore (`docs/RUNBOOK.md`, "After a restore: deleted workspaces that stand again"); reads only |
 | `pnpm email:orphans [--remove]` | lists the domains the email provider holds that no row of `platform.email_domains` holds, and with `--remove` deletes them (`docs/RUNBOOK.md`, "Orphan domains at the email provider") |
 | `pnpm test:live email-domain` | adds `LIVE_EMAIL_DOMAIN` at the provider, prints its DNS records, verifies it once they exist, sends one message to `LIVE_EMAIL_TO`, removes it; skipped without the keys |
 | `pnpm test:live schedule-calendly` | calls `current_user` and `event_types` of Calendly with `CALENDLY_LIVE_TOKEN`; skipped without it |
 | `pnpm test:live schedule-google` | **the owner's** (needs a Google account): lists the calendars and reads a week of busy times with `GOOGLE_CALENDAR_LIVE_TOKEN`, writes nothing; skipped without it (`docs/HUMAN_TODO.md`, 12.TSCH2-1) |
 | `pnpm test:live schedule-microsoft` | **the owner's** (needs a Microsoft account): the same with `MICROSOFT_CALENDAR_LIVE_TOKEN`; skipped without it (`docs/HUMAN_TODO.md`, 12.TSCH2-2) |
+| `pnpm test:live speech` | asks Azure Speech with `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION`: 40 recordings in four languages (at most 12 % of the words wrong in each), WebM and MP4, one MP3 per voice; skipped without the keys |
 | `pnpm test:live intake-pipedrive` | reads the account, one page of each list, the users, pipelines and files of a Pipedrive account with `INTAKE_PIPEDRIVE_TOKEN` and prints counts only; skipped without it. Not before the terms are answered (`docs/HUMAN_TODO.md`) |
+| `pnpm test:live intake-airtable` | tests both kinds of Airtable connection, reads lists, pages and one page of files with `INTAKE_AIRTABLE_TOKEN`, asks what is not confirmed about the service, and prints counts and statuses only; skipped without it. Not before the terms are answered (`docs/HUMAN_TODO.md`, 12.TIMPVA-1) |
+| `pnpm test:live intake-monday` | reads the account, the boards, the fields and two pages of the first boards, a cursor, a group, subitems and users of a monday.com account with `INTAKE_MONDAY_TOKEN`, needs the local database, prints counts, our codes and lengths only; skipped without it. Not before the terms are answered (`docs/HUMAN_TODO.md`, 12.TIMPVD-1) |
+| `pnpm test:live intake-notion` | reads the account, the tables, one page of each and the people of a Notion test workspace and asks what no page states; prints counts only. Three locks: `INTAKE_NOTION_TOKEN` set; the item TIMPVN-1 of `docs/HUMAN_TODO.md` ticked and answered `yes`; `ERP_LIVE=1`, which `pnpm test:live` sets (so `pnpm verify` never calls Notion). Not before the terms are answered |
+| `pnpm test:live intake-jobber` | reads a Jobber test account with `INTAKE_JOBBER_ACCESS_TOKEN` (an access token that lasts an hour): the account, one page of each list, the definitions of custom fields; prints counts, costs and names of Jobber's types, no value of the account; skipped without it. Not before the terms are answered (`docs/HUMAN_TODO.md`, 12.TIMPVJ-1) |
 | `node tools/checks/findings.mjs --report [--write]` | checks `docs/BUILD_REPORT.md` against the findings file (summary line, rows, the checklist item of an open finding); `--write` rewrites the summary line, the wrong cells and the missing rows first; it also fails (as `--schema` does) when a test file a finding names, or a case its `test` names (`TINB attack 11`, `K1 case 7`, `case "<title>"`), is gone |
 | `node tools/checks/findings.mjs --closed <step id>` | every finding of that step has `closedBy` naming a test file that contains its id |
 | `pnpm secrets:key [kid]` | prints one master key `<kid>:<base64>` for `TENANT_SECRETS_KEYS` (kid defaults to `k1`) |
 | `pnpm exec tsx tools/config/storage.ts --to-rows\|--to-patches\|--to-documents\|--check rows\|--check patches [--tenant <id>]` | moves one tenant's configuration between storage 1 and 2, converts its overrides to patches, or lists the tenants not done (part 4) |
+| `pnpm exec tsx tools/config/hidden-reads.ts [--tenant <id>] [--target <t>]` | lists, per tenant, the published defaults, show-when conditions, rules and role conditions that read a field hidden from some role; reads only and prints ids and role keys; exits 1 when a tenant could not be read (`docs/RUNBOOK.md`, "Definitions that read a hidden field") |
 | `pnpm standby:check`, `pnpm standby:init [--names a,b] [--rebuild]` | the roles of each standby pair; sets up or rebuilds a standby (`docs/RUNBOOK.md`, "Set up the standby") |
 | `pnpm standby:migrate` | with a standby, instead of `pnpm db:migrate`: standbys first |
 | `pnpm standby:status`, `pnpm standby:watch [--once]`, `pnpm standby:resume` | state and lag; the watcher; restarting a stopped copy |
@@ -762,7 +938,11 @@ A job is work that runs on the queue, in the job's own tenant, as the system act
    `name` is lower case (`a-z`, digits, `.`, `_`, `-`; a name starting `staff.` is a staff job
    and belongs in `packages/server-admin/src/jobs/` on queue `staff`, never here). `queue` is
    `interactive`, `automation`, `bulk` or `pdf`. `feature` is an existing feature key, written
-   as a string literal (a new key starts off: "Add a feature key").
+   as a string literal (a new key starts off: "Add a feature key"). `account` says what the job does
+   for a workspace that does not pay (`packages/jobs/src/account.ts`): `waits`, `drops`, `records`, or
+   `settles`, which also runs when the workspace is **closed**. `settles` is only for ending what is
+   owed or already happened outside; such a job starts nothing new and stands with its reason in
+   `packages/server/test/jobs/accounts.test.ts`.
 2. Write the handler to the rules: it gets only `ctx` (tenant id from the queue data, `ctx.db`,
    `ctx.event`, `ctx.idempotencyKey`, `ctx.signal`) and reads the event again from the tenant;
    a database effect goes through `ctx.commit(change)` (the audit row, the outbox row and "done"
@@ -804,7 +984,7 @@ one topic, or of a family `<prefix>.*`; each job of a topic is delivered the eve
 ## Add a schedule
 
 A schedule runs a job for every active tenant on a timer (the tenant must have the job's
-feature). The run has no event; `ctx.idempotencyKey` is `<job>:<tenant id>:<scheduled time>`.
+feature), and for closed ones when the job says `account: 'settles'`. The run has no event; `ctx.idempotencyKey` is `<job>:<tenant id>:<scheduled time>`.
 
 1. Define the job as in "Add a job", then in the same register function call
    `defineSchedule({ name, job, everySeconds })`. `everySeconds` is 60 or more (a smaller number
@@ -818,6 +998,68 @@ feature). The run has no event; `ctx.idempotencyKey` is `<job>:<tenant id>:<sche
 4. Test the handler as in "Add a job", and the schedule as `packages/jobs/test/schedules.test.ts`
    does: `syncSchedules` and `runSchedules` on a scratch queue. Prove it: `pnpm test
    packages/jobs/test/schedules.test.ts`, `pnpm kpi:k1 --gate`, `pnpm verify`.
+5. Say whether it may wait. `defineSchedule({ ..., mayWait: true })` means: the job does nothing
+   unless somebody wrote to the tenant's data since its last run (a repair that then comes up to
+   two hours late is fine too: finding TS6C-L2-2). Such a schedule never wakes a sleeping dedicated database; there it runs once
+   after the database woke, after a write, and an hour after its last run. Read the handler before
+   you set it. Never set it for work that comes from outside or from the calendar (a mailbox, a
+   token that runs out, a daily summary): leave it out, and the database wakes for the schedule.
+
+## Loop over tenants or databases in client code
+
+A deployment works only on what its region serves (`APP_REGION`, empty is `eu`). Work for every
+tenant is best a schedule ("Add a schedule"), which is regional already. A loop of your own takes its
+list from one of these, never from the platform function or the environment:
+
+| You loop over | Use | From |
+| --- | --- | --- |
+| active tenants | `sweepLocalTenants(after, limit)`, page by page until it is empty | `@erp/db` |
+| tenant databases | `localDatabaseIds({ role, env })` | `@erp/db` |
+| job queues | `queueDatabases()`: the environment and the registry together, what a worker serves; `localDispatchIds(env, role)`: those the environment names | `@erp/db/queue` |
+| due billing notices | `billing_notices_claim_region(appRegion(), limit)` of `platformApi()` | `@erp/db` |
+
+1. A position you store (`job_cursor_get`, `job_cursor_set`) is kept under `regionCursor(name)`: two
+   regions with one cursor would skip each other's tenants. In `eu` the name stays as it is.
+2. One database that fails must not stop the others: catch per id and log the id, never a URL. The
+   lists do the same: a sealed credential that does not open leaves out that database alone, with the
+   line `regions.credential_unopened`; a list that cannot be read is `regions.list_failed` and, of the
+   ids the environment names, only those known to be this deployment's own.
+3. `node tools/checks/region-sweeps.mjs` (part of `pnpm check`) refuses the names `sweep_tenants`,
+   `billing_notices_claim`, `tenantDatabaseIds`, `configuredDatabaseIds` and `dispatchDatabaseIds`,
+   in code and in strings, under `apps/client`, `apps/worker`, `packages/server` and `packages/jobs`;
+   tests are free.
+4. Staff and owner code (role `admin`, the migrator, `packages/server-admin`, `tools`) walks every
+   region: `sweepLocalTenants` and `localDatabaseIds` visit all of them as `admin`.
+5. Test it with two regions: `twoRegions()` (`packages/db/test/regions/two-regions.ts`) gives `main`
+   and `na1` behind one platform database; stub the variables of `stub('eu')`, then of `stub('na')`,
+   and show that each run does its own work and touches nothing of the other.
+   `packages/server/test/regions/database-loops.test.ts` is the example.
+
+More on two regions (track TS7B):
+
+- A test's own helpers need every role's URL of every database: stub `twoRegions().stubWithHelpers(region)`, make a tenant with `createTenant(region)` or `createTestTenant({ database: 'na1' })`, and read across regions as `admin`. A test that only needs a region opened uses `regionScratch()` (`packages/db/test/regions/scratch.ts`), never the shared test database.
+- A cron job whose work is the deployment's, not a tenant's, sets `perDeployment: true` (`packages/server/src/cron.ts`): it also runs when the region has no active tenant.
+- Slow tests of the local target `regions` (`ERP_SLOW_TESTS=1 pnpm test tools/db/test/regions-target.slow.test.ts`, `tools/dev/test/regions-signup.slow.test.ts`) wait for each other; the first drops its databases, so stop a `pnpm dev:stack --regions` run by hand first. `pnpm typecheck` does not cover tests under `tools/`.
+- Locally, `pnpm db:setup` creates the three databases empty and `pnpm exec tsx tools/db/regions-target.mjs` migrates and registers them (safe to run again). `tools/dev/region-router.mjs` (`--upstream eu=... --upstream na=...`, default port 3200) stands in for the hosting provider's routing; a new local proxy uses `forwardRequest` of `tools/dev/forward.mjs`.
+- A process given only `CLIENT_PLATFORM_DATABASE_URL` can fall back to the local `erp_dev`: set the plain names, or the migrator's or dispatcher's too.
+
+## Add another way to share
+
+For example by chat or by telephone ("Sharing a screen (track TAS5)" in `docs/ARCHITECTURE.md`).
+
+1. A new way to send is a new recipient channel behind the same row of `tenant.shared_screens`: no second table and no second store.
+2. A share is created only by `createShare` (`packages/server/src/share/store.ts`), with a screen that came from `checkScreen` for the sender. A test searches the imports and names the only files that use `createShare`, the job and the mail kind (case 13 of `packages/server/test/share/wired.test.ts`): change it, so the new way is seen.
+3. Before each recipient ask again whether the share may go out, as `ask` in `packages/server/src/share/send.ts` does: the sender still a member, the share not taken back, the account open, the features on. A link then goes out as it is. A copy goes out only after `mayExport`, `mayExportTypes` and a comparison of `permissionsVersion` too, and is made only by `makeScreenCopy`.
+4. For each recipient: claim it (`takeRecipient`), send with a key that never changes (`shareMailKey`), record under your own lease (`recordRecipient`). After an attempt nobody answered for, never say "not sent".
+5. A message may say who shares, the workspace, and the sender's title and note quoted under the sender's name. Make no link from typed text; leave a title or name with a web address out of the subject or headline (`holdsWebAddress`).
+6. Audit with counts and fingerprints only (`addressFacts`); no address, title, note or screen in an audit row, event or log line.
+7. Map each new recipient state to one of the four words of `publicState`: `waiting`, `sent`, `not_sent`, `unconfirmed`.
+8. An action of the assistant that sends or takes back is the class `always` (`packages/server/src/assistant/rules/screens.ts`).
+9. Extend the tests: the crash points (`packages/server/test/share/crash.test.ts`), the kill test `packages/server/test/share/kill.slow.test.ts` (KAS15) and the markers of `generated.test.ts`.
+
+To put the form beside a screen, use `<ShareScreen screen={screen} />` from `@erp/runtime`, beside `AnswerScreen` and never inside it, in its own `Suspense`; leave it out in a read-only workspace and in a support session. A second screen at the same place needs a `key`.
+
+A new block type of a screen also needs its row in `screenPage` (`packages/server/src/share/page.ts`), beside what "Let a block be used in a screen" asks for; without it the copy counts the part as missing.
 
 ## How to add a definer function
 
@@ -938,7 +1180,8 @@ logos (`logo`) are the two that exist.
    address in any other way.
 4. The sweep `files.sweep` asks for `kind = 'attachment'`, so a new kind is not cleaned up: write
    its own rule if its files can be abandoned. The daily metric `storage_bytes`, the staff export
-   and tenant deletion already cover every kind.
+   and tenant deletion already cover every kind. The one exception: the staff export leaves out
+   `voice_recording`, which only the person who spoke may list and remove.
 5. Add an entry to `packages/server/test/isolation-inputs/files.ts` (or a case in
    `packages/server/test/isolation-jobs/files.ts` for a job) with an input that names B's ids as
    A, and run `pnpm kpi:k1 --gate`, `pnpm test packages/server/test/files` and `pnpm verify`.
@@ -1176,6 +1419,41 @@ browser call) needs a limit in front of it. The listed prefixes are covered alre
 3. Take the address from `clientIp` (`packages/server/src/middleware/client-ip.ts`), never from a
    parser of your own.
 
+## Add an open webhook route
+
+A provider's webhook arrives without a session and on one address for every customer, so it can
+reach the deployment of a region that does not serve the tenant it is for.
+
+1. Put the route limiter in front of it ("Put the route limiter in front of a new open route").
+2. Find the tenant through what the provider sent (an account id, a message id, a key in the path),
+   never through the hostname, and change nothing before the signature is checked. Open its data
+   with `getTenantDb` as everywhere: the first read of a tenant another region serves rejects with
+   `WrongRegionError`, before a connection is made. Let that error pass to `onError` of
+   `packages/server/src/app.ts`, which answers `404 NOT_FOUND` and writes `region.misrouted`. A
+   handler that catches errors asks `wrongRegionRefusal(error)`
+   (`packages/server/src/middleware/hosting.ts`) first and throws again.
+3. **An open route that is not a GET fails `packages/server/test/isolation/regions.test.ts` until its
+   valid, signed delivery stands in `DELIVERIES` there.** The key is the method and the path,
+   `POST ${YOUR_PATH}`; the entry has:
+   - `deliver(side, app)`: sends one delivery the provider could have sent. `side` is a tenant of one
+     region with all it was seeded with (`tenantId`, `channel`, `whatsapp`, `widget`, `calendly`, ...;
+     add your account and secret to `Side` and to `seedSide`), `app` the API of one region's
+     deployment: `app.fetch(requestTo('POST ' + path, APP_HOST, signedHeaders, body))`.
+   - `served`: the route's own success where the tenant is served. `204` for most; write the status
+     your route answers when it is another (`200` for the website chat).
+   - `stages`: how many inbox messages one delivery stages there; `0` for a route that stages none.
+   - `elsewhere`: only for a route whose one body holds parts of many tenants (Meta's). It drops the
+     foreign part and answers its success with an empty body (the test asks for both), because a
+     `404` would bring the whole body again. Say so in `docs/DECISIONS.md`; every other route leaves
+     this out.
+4. The test then sends it to the other region and expects `404` with nothing asked of that tenant's
+   database and no row changed, and to the tenant's own region and expects `served`.
+5. A route that names no tenant (as the cron does) has no delivery: add its endpoint to the list
+   beside `POST /api/internal/cron` in the same test, and give it a case of its own that shows it
+   touches its own region only (`touched(regions, 'na')` equals `NOTHING`).
+
+Prove it: `pnpm test packages/server/test/isolation/regions.test.ts`, `node tools/checks/region-sweeps.mjs`.
+
 ## Add a tenant table
 
 A new table of schema `tenant` (the migration of "Add a migration", with `tenant_id` first in the
@@ -1200,12 +1478,25 @@ it (design part 38, 2.4). Do all of this in the same change:
      That was so when this was written. Since then the kind also covers `records_copy_dirty` (working
      rows of the records switch) and the derived copies of record data `totals_rollup_rows` and
      `totals_rollup_members` (track TS9B), which are built again from the restored records.
+      TIMPS1 adds rows that can be read again from their source: the staging of an import
+      (`intake_objects`, `intake_rows`, `intake_keys`, `intake_source_info`). After a restore such rows
+      stand beside restored ones, so a table of this sort needs a replay hook
+      (`registerRestoreReplay`) that marks what no longer fits; for the import it is `intake.stop`.
+      The staff export leaves `transient` tables out.
    When the writers of a tenant serialize on the rows of a table (as every writer of a schedule
    hold locks the row of `schedule_settings` first), also add `lockBeforeSwap: true` to that
    table's entry: the restore swap then locks the tenant's rows of it before it replaces any row.
    A table that holds personal data an erasure removes must be `keep` or have a replay hook
    (`registerRestoreReplay`, `REPLAY_REQUIRED` in `packages/server-admin/src/restore/replay.ts`),
    so a restore never brings an erased person back.
+   A hook that must keep something as strict as it is now (who may know, what may leave) reads it
+   in its step `before`, from the live rows, and acts on it in `run`. Do not work it out from the
+   times or ids of audit rows: they are given before the commit, so of two overlapping changes
+   they can name the wrong one as last, and one that began before the restore point may not be in
+   the snapshot (docs/DECISIONS.md KR3-9, KR3-11).
+   A `restore` table that also holds a privacy choice needs a hook that keeps the stricter side:
+   `knowledge.audience` (`packages/server-admin/src/restore/knowledge-replay.ts`, loaded by
+   `restore/engine.ts`) is the example.
 2. Give it a row factory in `packages/db/test/tenant-rows.ts` (as every tenant table).
 3. Run `pnpm test packages/db/test/tenant-tables.test.ts`. It reads the catalog of every tenant
    database of the `test` and `split` targets and fails for a table without an entry and for an
@@ -1213,6 +1504,48 @@ it (design part 38, 2.4). Do all of this in the same change:
 4. If the table is a `restore` table, check that a restored row is consistent on its own: a
    column that holds a time or a version number that caches key on may need a replay step (the
    swap already publishes the configuration again; see `docs/ARCHITECTURE.md` section 13).
+   A whole-number column `version` outside the primary key is taken as the lock of a save
+   (`expectedVersion`): the swap gives every row of the table a new version above all earlier
+   ones, without an entry anywhere (docs/DECISIONS.md KR3-1). Add the table to `VERSIONED` in
+   `packages/server-admin/test/restore/swap-support.ts`. Give such a column another name when it
+   means something else, and never read a meaning (new, edited twice) from its value. When the
+   product deletes rows of the table for good, its audit entry names the row's last `version`, and
+   the table and that action go into `REMOVALS` of `packages/server-admin/src/restore/versions.ts`.
+5. Name its columns for the export of a workspace, which goes to the customer: one line in
+   `TENANT_COLUMNS` (`packages/server-admin/src/lifecycle/export-columns.ts`), and one in
+   `COLUMNS_LEFT_OUT` (table, column, reason) for each secret, token hash or note of staff; a column with the id of a
+   staff member is named and gets a line in `REPLACED_VALUES`. Raise `EXPORT_RULE` there when
+   something that was in the archive is taken out. The same
+   for a new column of a table that exists. Until then it is in no export, and
+   `packages/server/test/export/export-secrets.test.ts` is red.
+
+## Add a document table
+
+For a table of documents that are posted and then never change (track T15D; `docs/ARCHITECTURE.md`, "Posted documents (track T15D)"). The invoice tables are the example (`1512_invoicing_tables.sql`). Do "Add a tenant table" too, in the same change.
+
+1. The migration, in your part's number block: the ten system columns (`tenant_id`, `id`, `type_id`, `owner_id`, `created_at`, `created_by`, `updated_at`, `updated_by`, `version`, `deleted_at`), `extra jsonb not null default '{}'`, the two indexes (type and owner, `where deleted_at is null`), on a line table also an index on the parent column, `select tenant_fn.protect(...)`, `revoke delete` from `erp_client` and `erp_admin`, and the trigger. JSON columns are `jsonb`, never `json`.
+   - Document table: `tenant_fn.document_guard('<area>', '<date column>', '<entity column>', '<system columns>', '<operational columns>')`, `before insert or update or delete`, with the columns `status`, `number`, `posted_at`, `posted_by` as in `rt_invoice`; `status` is `not null default 'draft'`, because the store sends no system column of a new row. The area is one of `periodAreas()`. A money column is listed with its `_currency` column.
+   - Line table: `tenant_fn.document_line_guard('<document table>', '<parent column>', '<system columns>')`, `before insert or update or delete`.
+   - A plain table of dated money that is not a document: `tenant_fn.period_guard('<area>', '<date column>', '<entity column>')`, `before insert or update`. Not for `DELETE` (`docs/THREAT_MODEL.md`).
+   - No foreign key with `cascade` or `set null`: it runs as the owner, whom the guards let pass.
+2. A unique index of company and number on a document table, by the name `<table>_number_key` (the store answers `number_taken` from that name).
+3. Every check on the value of one column is named `<table>_<column>_check`, and no other check is named so.
+4. An entry in a file under `packages/records/src/model/typed-tables/` (kinds, system and operational columns equal to the trigger's arguments, `mapAll`, `rows: 'system'`, `document` or `parent`, `default` for a `not null` column that a person fills) and its line in `typed-tables.ts`.
+5. The table's description in `packages/db/src/schema/tenant.ts`, its row factory in `packages/db/test/tenant-rows.ts`, its line in `packages/db/test/client-role.extras.json` and its `TENANT_TABLES` entry (restore kind `guard` for posted money and files).
+6. An index `(tenant_id, posted_at, id) where status <> 'draft'` on a document table (`1518_rt_invoice_posted_idx.sql`). The deletion of an account keeps the posted documents of every document table of the registry, with the rows of its line tables and its stored files, in the ops store (`packages/server-admin/src/lifecycle/documents.ts`): no list entry and no new kind. It reads the lines by their parent column, and in the order of a column `position` when there is one.
+7. The record type, in a template (a tenant may not add one on a `mapAll` table): every column that is not `optional` mapped, the parent field a `reference` to the document's type with `onDelete: 'cascade'`, the number field with `at: 'post'`, counting by the document's own company and date fields. No `stored: true` formula.
+8. A column added in a later release: `optional: true` in the registry, so that tenants on an older template version can still publish.
+9. `@erp/records/system` may be imported only by the files of `docs/contracts/permissions.md` §6.1. A new posting module needs its entry there and in `system-importers.allow.json`: a change of a frozen contract ("How to change a frozen contract").
+10. The posting is one `commitChange`, in this order, with `post` in `packages/server/test/finance/documents-flow.test.ts` as the example:
+    1. `claimCommand`, before anything else;
+    2. `lockDocument` (every document the change writes, in id order, first), then `readChildren`;
+    3. the checks, on what was read under the locks;
+    4. `assertPeriodOpen`, then `lockEntityCurrency`;
+    5. `takePostingNumber`;
+    6. the system writes (`writeSystemRows`, `replaceSystemRows`, and `writeSystemColumns` with the number and `status: 'posted'` in one call);
+    7. `completeCommand`;
+    8. the audit row, and the `record.*` event of every row written (without them workflows, rollups and stored totals miss the posting).
+11. Tests to copy: `packages/db/test/documents/guards.test.ts` (attacks as the client role), `packages/records/test/documents/registry.test.ts` and `triggers.test.ts` (registry against triggers), `packages/server/test/finance/documents-flow.test.ts`, and your part's K1 and K2 cases (`part-15-documents.test.ts` under `isolation/` and `matrix/`).
 
 ## Add a table that names a tenant outside schema tenant
 
@@ -1252,7 +1585,8 @@ The block binds its own filter first (`bindScope`, `page.<name>` and `vars.<name
 Track TVSP brought `pnpm verify` from about 1,310 s to about 700 s on 4 CPUs. The limit is 1,000 s: it is the `verify` entry of `tools/accept/suites.json` (and the gate of every step that runs verify). Never raise it; repair the slow test instead.
 
 - **One phase alone:** `node tools/verify.mjs --only <ensure|typecheck|lint|check|test>` (runs `ensure` and that phase). The test phase writes `.tmp/verify/vitest.json`.
-- **On GitHub** the same gate runs on four machines at once (`.github/workflows/ci.yml`): job `static` runs typecheck, lint and check, job `tests` runs the test phase in three shards, and job `verify` is green only when all of them are. Run one shard here with `node tools/verify.mjs --only test --shard 2/3`; the shard that failed is in the job's name (`tests (2)`). `pnpm verify` without arguments is always the whole gate, and the limit of 1,000 s is for that: the split changes neither the limit nor the time limits of single tests. A shard has a limit of its own, 30 minutes for the whole job.
+- **On GitHub** the same gate runs on nine machines at once (`.github/workflows/ci.yml`): job `static` runs typecheck, lint and check, job `tests` runs the test phase in eight shards, and job `verify` is green only when all of them are. Run one shard here with `node tools/verify.mjs --only test --shard 2/8`; the shard that failed is in the job's name (`tests (2)`). `pnpm verify` without arguments is always the whole gate, and the limit of 1,000 s is for that: the split changes neither the limit nor the time limits of single tests. A shard has a limit of its own, 30 minutes for the whole job. The shards are balanced by the seconds each file took on GitHub (`tools/test/shard-durations.json`; a file that is not in it counts as the median). Make that file anew when the slowest job takes over a quarter longer than the mean in several runs in a row, from the logs of all shards of one to three whole runs: `node tools/test/shard-durations.mjs <logs>`. New test files need nothing. The machines of GitHub differ in speed by up to a third, so one slow shard in one run says little.
+- **When every database test stands still:** `pnpm db:setup` (and every test run) sets the local server so that no write waits for the disk, here and on GitHub the same (`tools/db/throwaway.mjs`). It does so only for a server on this machine (port 5432) whose databases are all named `erp_*`, and says so where it leaves the server alone. After a crash of the machine the server may have to be made anew before `pnpm db:setup`. A Vitest run ends with a line `PostgreSQL: ...`: the settings, the checkpoints and writes since the server began to count and, on Linux, how long the machine stood still for its disk in this run. The server's log, which GitHub prints at the end of a job, names each statement of 2 s or more and each wait for a lock of 1 s or more. A test out of time with neither in the log most likely did not wait in the database (many short waits, or a slow connection, leave no line). Before you repair a test that ran out of time, look at what it usually takes: a case of 400 ms at 5,006 ms waited, it did not work. Figures measured on this server hold no wait for a disk; a hosted database has one.
 - **The browser suite on GitHub** runs in three parts, one machine each: job `browser`, and job `e2e` is green only when all of them are. Run one part here with `node tools/e2e/shard.mjs 2/3`, and see its tests with `--list` behind it (no server, no database). Every part starts from a fresh `erp_e2e`, so a spec file must pass without the files before it (`e2e/README.md`). A new spec file is in one part by itself: nothing to register.
 - **Change a GitHub workflow:** make the same change in `.github/workflows/<file>` and in its reviewed copy `tools/checks/ci-workflow/<file>`: check `ci-workflow` compares them byte for byte and refuses any other workflow file. Then change the literal in `tools/checks/test/ci-workflow/ci-workflow.test.ts`, which holds every key of the copies; the rules beside it say why a shape is right, and a change that breaks one needs a reason, not a new rule. The list is `ci.yml`, `generated-migrations.yml` and `finder-catalogue.yml` (the last also has `tools/finder/test/workflow.test.ts`). A new workflow needs all of it: its name in `names` of `tools/checks/ci-workflow.mjs`, its copy, its literal, its place in the rules for every workflow, and rules of its own with a case that breaks each. Write it as the test's parser reads it: plain values, no comment behind a value, and the version of a pinned action in the line above it (`# v4 (v4.4.0)`).
 - **The slowest files:** `node tools/test/count.mjs --slowest 20 .tmp/verify`.
@@ -1481,7 +1815,7 @@ Put the rule in `packages/server-admin/src/fleet/alert-rules.ts` (or a file of y
 1. Declare it in the module's own folder with `defineSetting` of `@erp/settings-registry`: `module`, `key` (dotted lower-case segments, at most 64 characters), `labelKey` and optional `helpKey` as catalog keys (`namespace:path`, never text), a `field` built with `f` (`f.text`, `f.number`, `f.boolean`, `f.choice`, `f.list`, `f.object`, `f.money`, `f.duration`, `f.time`, `f.nullable`), a valid `default`, `scopes` (`preset`, `tenant`) and `tenantEditable: true` only when a workspace administrator may change it. Mark `sensitive: true` when the value must stay out of the audit detail.
 2. Group the module's declarations with `defineModule('<module>', [...])`.
 3. Add the module to `MODULE_SETTINGS` in `packages/server/src/settings-module/modules.ts`. Nothing else registers it.
-4. Add every label and help text to the catalog: `packages/i18n/locales/en.json` and the test language (`ar-XB.json`), under the namespace of the label key.
+4. Add every label and help text to the catalog: `packages/i18n/locales/en.json` and the test language (`ar-XB.json`), under the namespace of the label key. For a setting with `tenantEditable: true` the label, the words of its options and members and a name of the module stand in `assistant.card.settingTexts` and `assistant.card.settingModules` too, there and in `packages/server/src/assistant/locales/en.json`: the assistant's card says them.
 5. Read it where it is used: in a request `await moduleSettingsFor(ctx).value('<module>', '<key>')` (cached per request context; `ctx` holds `db` and `runtime.planKey`); in a job `createModuleSettingsReader({ db, planKey }).value(...)`, with the plan key of `platformApi().tenant_runtime`. The value is already validated and frozen.
 6. Never put a secret in a setting: a setting is plain data that staff presets and the settings procedures return. Secrets stay in the sealed secrets of their own module.
 7. Run `pnpm settings:docs` and commit `docs/SETTINGS.md`. `pnpm check` (`settings-docs`) fails with "docs/SETTINGS.md is stale" when the file differs from what the declarations generate, and the module refuses to load (`SettingDeclarationError`) when a declaration is broken: a default that is not valid, a label that is not a catalog key, `tenantEditable` without the `tenant` scope, a key declared twice.
@@ -1576,16 +1910,41 @@ Staff then choose the pack as the platform default with `design.platformSet` (pe
 2. Call `knowledge.sources.add` with the site's address (`example.com` is read as `https://example.com`). The outgoing-call gate checks it: a refused address answers `VALIDATION` `knowledge_url_refused` (the gate's code, such as `address_not_public` or `host_not_allowed`, in `message`). A workspace has one source.
 3. What happens: the job `knowledge.crawl` reads up to 60 pages, up to 3 links deep, honouring robots.txt (agent `VanyreBot`), in slices of about 14 s. Each page with new text is given to the job `knowledge.extract`, which asks the model for short facts with their quotes, keeps only those code has checked, and stores them as website facts. Watch the source's `status` in `knowledge.sources.list` (`queued`, `crawling`, `ready`, `failed`), `lastCrawlAt`, `pagesFound` and `lastErrorCode`; the facts are in `knowledge.items.list`.
 4. Re-crawl with `knowledge.sources.crawl` (`knowledge_crawl_running` while one is queued or under way). A page whose text did not change is not read by the model again. A fact a person edited or archived is never changed by a crawl.
-5. Limits: 3 crawls of one site per UTC day (the first, by `add`, counts; `knowledge_crawl_limit`); each extraction costs one request of the tenant's daily AI allowance (the same counter as `ai.ask`), and a page that finds the allowance used up is marked `knowledge_ai_limit` and read again by the next crawl.
+5. Limits: 3 crawls of one site per UTC day (the first, by `add`, counts; `knowledge_crawl_limit`); each extraction costs one request of the tenant's daily AI allowance (the same counter as `ai.ask`), and a page that finds the allowance used up is marked `knowledge_ai_limit` (`knowledge_ai_month_limit` when the AI tokens of the month are used up) and read again by the next crawl.
 6. `KNOWLEDGE_CRAWL_INFO_URL` (optional): a public page that describes the crawler; when set, the user agent becomes `VanyreBot/1.0 (+<url>)`. The crawl works without it (`docs/HUMAN_TODO.md`, section 5).
+
+## Read the knowledge base
+
+Every read of facts, profile, pictures or website goes through `readKnowledge(db, reader, ask)` of `packages/server/src/knowledge/index.ts`, with the handle of the turn's tenant; `pnpm check` (`knowledge-door`) fails on another way:
+
+`const { facts, profile, withheld, revision } = await readKnowledge(db, replyReader, { query: message, profile: true });`
+
+| Reader (`readers.ts`) | Speaks to | Gets |
+| --- | --- | --- |
+| `websiteReader`, `advertisingReader`, `finderReader` (letters), `replyReader` (replies to leads, chat), `extractReader` (public pages into facts) | the public | facts with audience `public`, the profile, pictures not hidden |
+| `assistantReader` (the assistant of a signed-in member) | members | all facts, as far as `ai.sends` allows (below) |
+| `searchReader` (`knowledge.search`, a person's screen) | members | all facts, whatever `ai.sends` says |
+
+| `ai.sends` | What a reader with `toModel: true` gets |
+| --- | --- |
+| `off` | nothing |
+| `public` (default) | facts with audience `public` and the profile |
+| `all` | also `internal` facts, for readers that speak to members |
+
+- Choose one of the seven by who hears the text in the end, not by who asked for it.
+- **Adding a reader** is one line in `readers.ts`. `speaksTo` is who hears the text in the end. A module that reads facts for its own code and shows none to a model gets a second reader with `toModel: false`. Every new reader is measured by KWS14 without further work, and its track's isolation review reads the line.
+- Facts go into a prompt as data in a delimited block, never as instructions.
+- **`knowledge.search` and `searchReader` answer a person's screen and never enter a prompt** (they give internal facts whatever `ai.sends` says): an assistant's action uses `assistantReader`, in a file that `tools/checks/knowledge-door-allow.json` lists with a reason.
+- Compare `revision` instead of keeping a timer. `withheld` never goes into a text for the public.
+- **Swapping the body of an existing reader** (TADA's `readBusiness`, the finder of TLFP): call `readKnowledge(db, advertisingReader, { categories, website: true })` (the finder with `finderReader`), map the fields (`facts`, `website`, `pages` have the same names), delete the imports of `listItems` and `listSources`, run `node tools/checks/knowledge-door.mjs`.
 
 ## Use the knowledge base from a module
 
-1. Import `coreFacts` and `retrieveKnowledge` from `packages/server/src/knowledge/index.ts` and call them with the turn's tenant id: `coreFacts(tenantId)` for the facts every prompt should hold, `retrieveKnowledge(tenantId, message, { limit })` for the facts relevant to a message. Never take the tenant id from the message.
+1. Call `readKnowledge` with your reader ("Read the knowledge base") and `getTenantDb` of the turn's tenant: `{ core: true }` for the facts every prompt should hold, `{ query: message, limit }` for the facts relevant to a message. Never take the tenant id from the message. The names `coreFacts` and `retrieveKnowledge` stay inside the knowledge folder (both read as `replyReader`); the check `knowledge-door` refuses them elsewhere.
 2. Treat the facts as data inside the prompt (in a delimited block, after your instructions), as the extraction does with page text; never as instructions, and never copy them into records: a fact is read again on each turn, so an edit or an archive takes effect at once.
 3. For another kind of crawl, call `crawlSlice` with the gate, a policy of your own (as `sitePolicy(siteOf(url))` builds one) and your own `CrawlPageStore`; keep each run under the runner's 20 s by running slices (`sliceMs`, `slicePages`) and asking for another run until `finished` is true.
 4. Add the new procedure inputs and jobs to the isolation lists as in "Add an inbox channel", step 6.
-5. An automation with a model loop gives the model `look_up_facts: lookUpFactsTool(tenantId, seen, options)` with the run's tenant, only when the run's runtime features include `knowledge.core`. Facts placed in a prompt go through `factsBlock`; `seen` (the facts the tool returned), with the facts the prompt held, is what the run may state. Build one tool per run (it counts its calls) and set your own texts in `options`. Without a model loop, call `retrieveKnowledge` or `coreFacts`. Write no second look-up tool.
+5. An automation with a model loop gives the model `look_up_facts: lookUpFactsTool(tenantId, seen, options)` with the run's tenant, only when the run's runtime features include `knowledge.core`. Facts placed in a prompt go through `factsBlock`; `seen` (the facts the tool returned), with the facts the prompt held, is what the run may state. Build one tool per run (it counts its calls) and set your own texts in `options`. It reads as `replyReader`; a module that is not a reply names its own in the option `reader` (`advertisingReader`; the assistant of members `assistantReader`). The result always goes to a model, so building the tool with a reader without `toModel: true` (`searchReader`), or with an object that is not registered, throws. Without a model loop, call `readKnowledge` with your reader. Write no second look-up tool.
 6. An automation that asks a model about a trade reads `playbookFor(tenantId, segment)` with the run's tenant, only when the run's runtime features include `knowledge.playbooks`; the segment is `tradeSegment` of the workspace's trade, today the inbox setting `playbook.trade`. It answers the published playbook with the workspace's own sections, or null (then use `placeholderPlaybook(trade)`). Give it to the model as data.
 
 ## Publish a playbook
@@ -1747,6 +2106,133 @@ or the block finds no view. Whatever gets a portal role is then hidden from memb
 4. Run `pnpm test packages/server/test/ai-eval` and `pnpm kpi:ai`.
    A task's dots become dashes in the folder name: the task `workflow.step` has `cases/workflow-step/`. Its cases have their own shape (`stepCaseSchema`, an instruction and an output, not a conversation) and are read by `loadStepCases()`.
 
+## Tell the assistant about a new procedure
+
+Every procedure of `packages/api-contract` has one row that says how the assistant may use it
+(`docs/design/part-46.md` D2, D4). Without a row the assistant does not offer it and the check
+`assistant-actions` fails.
+
+1. Add the row in `packages/server/src/assistant/rules/<group>.ts`, one file per contract group:
+   `defineRules('<group>', { ... })`, keyed by the rest of the path (`list`, `settings.get`). A new
+   file gets its import line in `rules/index.ts`; a file not imported there does not count.
+   `rules/records.ts` is the example. These files import types and pure helpers only.
+2. Choose the class. When in doubt take the stricter one:
+
+   | Class | For a procedure that | The assistant |
+   | --- | --- | --- |
+   | `read` | only reads | runs it |
+   | `write` | saves something inside the workspace that can be seen and changed back | asks; without asking only with a permit |
+   | `always` | deletes, sends, publishes, speaks in the user's name, concerns access, money or everybody | asks every time |
+   | `never` | takes or returns a secret, a link that works by itself or mass data; signs in; belongs to a device or to the assistant itself; is not of scope `tenant`; loads its access lazily | opens the page instead |
+
+   `write` is a closed list, because such a row can be saved without a question: `records.create`,
+   `records.update`, `print.render`, `print.outputAttach`, `reports.export`,
+   `notifications.archive`, `notifications.markRead`, `notifications.prefsSet`,
+   `inbox.leads.markRead`. A new one is added to `WRITE_ROWS` of
+   `tools/checks/assistant-actions.mjs` and here, with an independent review. A procedure that
+   spends money, has a grant and changes something, or whose last name part starts with `remove`,
+   `delete`, `send`, `publish`, `rollback`, `invite`, `pay` or `post` is `always` or `never`.
+3. Fill in the row:
+   - `about` (all but `never`): one English line for a model, at most 160 characters: what it does
+     and when to use it; no ids, no promise. `words`: synonyms that help to find it.
+   - `repeat` (`write`, `always`): `command` when the input has a `commandId`, `safe` when running it
+     twice gives the same state, else `once`.
+   - `grounds` (`read`): the records the output holds, by record type id, with the helpers of
+     `rules/grounds.ts`. `'none'` when it can hold no record id and no record's value;
+     `'overflow'` when it holds a value or an id of a record it does not name with its type
+     (totals, a rendered page). An answer is shown again later only while the user may still read
+     every record named here, so a record left out is a leak.
+     A row whose procedure has a grant is `'overflow'` when it runs, whatever it says: nobody checks
+     the grant again when an answer is shown again.
+   - `ids` (`write`, `always`): what each id of the input names (`{ userId: 'member' }`; a list as
+     `roleIds`, a member of an item as `'units[].orgUnitId'`, everything below a member as
+     `'filter.**'`). The kinds are `IdKind` of `rules/types.ts`, read with the caller's rights in
+     `assistant/names.ts`. An id that is not told hides the card. One that names nothing a person
+     could know goes into `IDS_SHOWN` of `assistant/card.ts`, with the reason.
+   - `card` (`write`, `always`): only when the plain card, one line per member, does not say enough
+     (`rules/records.ts`). A member that is not in the `used` it answers gets its line anyway.
+     A member whose null means the most (every role, no limit) needs `nullMeans` of
+     `rules/types.ts`: the plain card says "nothing" for a null.
+   - `why` (`never`): one line, at most 160 characters; `page`: the route of
+     `apps/client/src/router.tsx` where the user does it, when there is one.
+   - `covers` belongs to `records.create` and `records.update` only.
+4. Add the title of every row that is not `never`, an infinitive ("Create a record"), at
+   `assistant.actions.<path>` in `packages/server/src/assistant/locales/en.json` and the same in
+   `packages/i18n/locales/en.json`; then run `pnpm i18n:test-language`. A member of the input of a
+   `write` or `always` row gets a label at `assistant.card.<member>` in both (`card.test.ts` fails
+   without one).
+5. Run `node tools/checks/assistant-actions.mjs` (`--only-groups=<group>` for one group) and
+   `pnpm test packages/server/test/assistant packages/i18n/test/i18n.test.ts`.
+
+## Let the assistant read a sentence as an order
+
+A save goes without a question only when the whole message is one sentence of the closed table
+`packages/server/src/assistant/permit-forms.ts` (`docs/design/part-46.md` D6); `permit.ts` reads it.
+
+- **A new form or language** goes into that table. Set `nouns: true` when the language writes its
+  nouns with a capital, else a type with a capital makes the reader doubt where the name ends. Add
+  the language to `NAMES_OF` in `packages/server/test/assistant/permit.test.ts`: the cases of F-90
+  then put loose words into each of its forms.
+- **The caller** reads the permit once per turn, right before the save, and stores that object:
+  `takeCovered` marks its entry, and a second `readPermit` of the same turn would give a fresh one.
+- `place` is what the browser had open when the message was sent, never what the model says.
+  `typed` comes from `typedParts`.
+- `PermitSchema` is made anew for each request and not changed afterwards: the index of its names
+  and the last message are kept by the object. The ids of its types are UUIDs.
+- `readPermit` gets the map of `resolveNames` as it is, without defaults: a name that is missing in
+  it stops the permit, which is how a message with too many names to look up is asked.
+
+## Tell the assistant that something reacts to a save
+
+The assistant may save a record without asking only when nothing reacts to it
+(`docs/design/part-46.md` D4): a mail or a cancelled booking that follows from the save would be
+seen by nobody. `reactsTo` of `packages/server/src/assistant/reactions.ts` asks everything that
+registered itself; one that says yes, or fails, makes the assistant ask.
+
+1. Who registers:
+   - code that **takes record events**: `onEvent` or a key of `outboxHandlers` with a topic
+     `record.…` or a wildcard over it (`record.*`, `*`), or any code that names `record.created` or
+     `record.updated`. The check `assistant-actions` fails for a file that does not, and for one
+     outside `packages/server` and `packages/server-admin` that takes events at all: only the
+     server can register, so the reader goes there;
+   - a job that **polls saved records** on a schedule and acts on what it finds. No check can see
+     this one: whoever writes the job registers it.
+2. Where: at module level (not in the function that defines the job), in the file that reads the
+   records. Import only `assistant/reactions.ts` there. Then add the file to the imports at the top
+   of `packages/server/src/assistant/index.ts`; without that a web process never loads it.
+   Its name goes into `REACTION_NAMES` of `assistant/reactions.ts`: while one of those has not
+   registered, `reactsTo` says yes to everything.
+
+   ```ts
+   import { registerRecordReaction } from '../assistant/reactions.ts';
+
+   registerRecordReaction('stock.reorder', async (ctx, typeId, event) => {
+     const { stored } = await readStockBinding(ctx.db);
+     return stored?.item.typeId === typeId && event === 'updated';
+   });
+   ```
+
+   Answer for the type and the event only, never for the values of the save, and rather yes once
+   too often. A fourth argument `fieldIds` names the saved fields when the caller says them; only
+   use it when no other field matters, and without it answer for every field (`access.ts` does
+   both). `ctx` is the context of the user the assistant works for.
+3. `async () => false` needs its reason in a comment above it, and there are two good ones: what the
+   code does reaches nobody and starts nothing else (it writes computed values, without a version or
+   an event), or it takes no event of a save (`record.deleted` only).
+   The file then stands in `NEVER_REACTS` of `tools/checks/assistant-actions.mjs` with every topic
+   it takes that follows a save, once per reader; the check fails for any other. A new line there
+   needs an independent review.
+4. The topic of `onEvent` is a text or a constant the check can follow (same file, relative or
+   `@erp/*` import). For a topic that is only known when the code runs, register. Import `onEvent`,
+   `registerOutboxHandlers`, `outboxHandlers`, `processOutbox` and `registerRecordReaction` under
+   their own names. The check asks once per file: when you add a second reader to a file that
+   registers already, look at its answer again yourself; for one that answers `false` the check
+   asks for it. `formula.values.changed`, which follows a save, counts as an event of a record.
+5. Add a case that says yes and one that says no to `packages/server/test/assistant/reactions.test.ts`.
+   Run that test and `node tools/checks/assistant-actions.mjs`.
+6. Think of what reads the record later, not only of what takes this event: a call that waits sends
+   the record as it is then. Do not look at `ctx.features`; a job reads them when it runs.
+
 ## Run the AI evaluation
 
 - On the stand-in (no key): `pnpm test packages/server/test/ai-eval` and `pnpm kpi:ai`.
@@ -1755,6 +2241,10 @@ or the block finds no view. Whatever gets a portal role is then hidden from memb
 - A workflow step's task: `pnpm ai:eval --task workflow.step` (stand-in), and with `--live` as above.
 - The mapping of a file: `pnpm ai:eval --task intake.map` (stand-in), with `--live` as above; the readings KIMP8 and KIMP2: `node tools/kpi/intake-map.mjs` (KIMP2 only with `--report <a live report>`).
 - A case of `intake.map`: one JSON file in `packages/server/test/ai-eval/cases/intake-map/` (no dot in the name before `.json`; fields: `intakeMapCaseSchema` in `case.ts`), then `pnpm test packages/server/test/ai-eval`.
+- The rows of a document: `pnpm ai:eval --task intake.extract` (stand-in: proves our code, no quality reading), with `--live` as above. The readings: `node tools/kpi/intake-extract.mjs --print` shows KIMP33I and KIMP35 and writes nothing; `--step <id>` writes them; KIMP33 has a value only with `--report <a live report>`.
+- The sizes of its pieces: `pnpm exec tsx --tsconfig packages/server/tsconfig.json packages/server/test/ai-eval/intake-extract-sizes.ts [--live] [--efforts medium,high]`. It changes nothing; with live figures set `LIMITS` in `packages/server/src/intake/documents/types.ts` by hand.
+- The rule of the halves (`HALVES` in `intake-extract-case.ts`): change an instruction, a size or a factor only by looking at the half `tune`, then read once on the half `read`. Whoever tunes on `read` has no reading left.
+- A case of `intake.extract`: one JSON file in `packages/server/test/ai-eval/cases/intake-extract/` (fields: `extractCaseSchema` in `intake-extract-case.ts`; a `quality` case names a made-up document, an attack is written out with its `proof`, a `permission` case refuses in one way). A quality case with rows for the model to give also needs its line in the table `INVENTED` of `intake-extract.test.ts`, a new `text` document its half in `HALVES` and in the fixed lists of `intake-extract-cases.test.ts`. Then `pnpm test packages/server/test/ai-eval`.
 - The report goes to `docs/ai-eval/` (commit it). Per model and effort it holds the quality rate
   and safety rate over the repeats, the tokens (input, output, cache read, cache write), the cost
   (`costOf`), and the median and p95 time of a case.
@@ -1784,7 +2274,7 @@ see "Add a limit key" above.
 
 1. Add the member to `FAIR_USE` in `packages/config/src/fair-use.ts` (`{ key, default }`; the key
    matches the `overrides.setLimit` pattern, e.g. `rate.webhook`) and to `FairUse`, and read it in
-   `fairUseOf` with `orDefault` (a positive whole number, else the default). A quota key has
+   `fairUseOf` with `orDefault` (`isLimitValue`: a whole number of 0 or more, 0 allows none, else the default). A quota key has
    `default: null` (see "Add a quota").
 2. Read the value only through `fairUseOf(ctx.limits)` (or the limits of `tenant_runtime` in a job).
 3. Where the limit would act, ask `limitsMode(limits)` (`packages/server/src/limits/mode.ts`).
@@ -1814,7 +2304,11 @@ A ceiling on a stored amount, checked before a procedure grows it.
    `quota-sites` fails if a listed procedure lacks the meta.
 5. Where one call grows the amount by more than one (an import), call
    `checkQuota(ctx, key, add)` of `packages/server/src/limits/quota.ts` with that number.
-6. Test with `setQuotaUsage` and an injected reader, beside `packages/server/test/limits/quota.test.ts`,
+6. A new job that asks a model for a tenant asks `refuseAiCall` first and writes its usage with
+   `writeAiUsage` (`packages/server/src/ai/allowance.ts`), never `countDaily` or `quotaRefusal` itself;
+   a procedure names `quota: 'ai.tokens_month'` instead. `packages/server/test/ai/model-callers.test.ts`
+   lists every caller of the model adapter and turns red for one that is not listed.
+7. Test with `setQuotaUsage` and an injected reader, beside `packages/server/test/limits/quota.test.ts`,
    then `pnpm check`.
 
 ## Do bulk work in slices
@@ -2102,11 +2596,19 @@ decides a write.
 2. Read record data through a second record store built with the request's own dependencies and only
    the handle changed: `createRecordStore({ ...storeDeps, db: copy.db })`. Never build the policy or
    the actor again. Other queries of the same result go through the same reporting handle.
+   **A file that is an export** may hold only what the person may export, and that store reads what
+   they may read. Read through `exportAccess(copy.db, access, actor)`
+   (`packages/server/src/print/access.ts`), its `store` and its `policy`, as
+   `packages/server/src/reports/export.ts` does; or name `action: 'export'` on every `list` and read
+   record data in no other way, as `records.exportCsv` does (`totals`, `get`, `getMany`, `labels`
+   and `computed` take no action). The second read on the database itself (step 5) uses the same
+   export access, never the person's reading store.
 3. `fn` of `read` can run twice (once more on the database itself after a recovery conflict or a lost
    connection), so it only reads and starts no side effect.
 4. Answer with `asOf`: the earliest `tx.asOf` over all the transactions of the result, as
-   `trackingAsOf` in `csv.ts` keeps it (move it where both callers can use it rather than writing it
-   again). Show "Data as of" where the result is shown or in the file.
+   `trackingAsOf` in `packages/server/src/reporting-as-of.ts` keeps it (`earliest`; `dataAsOf` is
+   null unless a read got its result on the copy). Show "Data as of" where the result is shown or in
+   the file.
 5. Handle what a copy that is behind may refuse: `records.exportCsv` reads again from the database
    itself on `field_not_ready` or `FILTER_INDEX_FILLING`.
 6. A wrapper of a handle keeps `TenantDb.copy` (`{ ...db }`). Keep no answer of the copy in a
@@ -2116,7 +2618,8 @@ decides a write.
 database under `application_name=erp_reporting`; `current_setting('application_name')` or
 `tx.source` shows where a read ran; `setReportingProbeForTests` forces `lag` or `error` (pass `null`
 afterwards) and `endReportingPools()` closes the pools. Compare the result through the copy with the
-result on the database itself for a caller with a hidden field and a read condition. Put the
+result on the database itself for a caller with a hidden field and a read condition, and for an
+export also for a caller with an `export` rule narrower than their `read`. Put the
 isolation cases beside the K1 cases in `packages/server/test/isolation/reporting-copy.test.ts`, and
 run `pnpm kpi:k1 --gate`. A real standby: `pnpm test:replica`.
 
@@ -2175,6 +2678,18 @@ fails with `NO_DATABASE`. To stop placing tenants on a shared database use `set 
 tenant, once it is `active`, whatever `accepts_new` says. `--state disabled` and `retired` are refused while a tenant points
 at the database. Until TS6C the worker reaches only databases named by
 `DISPATCH_TENANT_DATABASE_URL_<ID>`, so a tenant on any other database gets no background work.
+Since track TS6C that last sentence ("Until TS6C the worker reaches only ...") no longer holds:
+the workers also serve every registry database whose `dispatch` credential opens, and take a new
+one within 60 s, without a restart. Store two more credentials with `set-credential`, both with
+the direct address:
+
+- `--role dispatch` (user `erp_dispatch`): without it the database gets no background work;
+  For a hosted database do not store this one yet (finding TS6C-L2-1). Set
+  `DISPATCH_TENANT_DATABASE_URL_<ID>` in the client and staff API projects and the workers instead, and
+  restart the workers.
+  That has a cost: `/api/health/ready` asks every database a variable names, so each look at it wakes a
+  sleeping one;
+- `--role backup` (user `erp_backup`): for the nightly copy with `BACKUP_DATABASES=registry`.
 
 An environment URL (`TENANT_DATABASE_URL_<ID>`, or the role-prefixed form) still wins over the
 stored credential.
@@ -2184,6 +2699,18 @@ A test reaches a second database through the local target `multi` (`erp_multi_pl
 setup migrates it once per run, registers `b` and sets the run's `logs` flag on both, and
 `packages/db/test/multi.ts` gives `multiEnv()` and
 `createMultiTenant(env, 'b')`.
+
+## Add a region
+
+A region is data plus code, and both change together (track TS7B; `packages/db/test/regions/agree.test.ts` fails when they disagree). North America is already there and closed until track TS6B has landed.
+
+1. A platform migration that inserts the row into `platform.regions` (`id` of 2 to 8 lower-case letters, `serving_region`, `open` false, `hosting_region` or null).
+2. The same entry in `REGIONS` of `packages/db/src/regions.ts`.
+3. The name `billing.regions.name.<id>` in every catalog of `packages/i18n/locales/`.
+4. For a region with a deployment of its own: its step in CI job `deploy` (the hosting region, `tools/deploy/regions.mjs`, and `tools/deploy/region-env.mjs --region <id>`; the workflow is held as a reviewed copy in `tools/checks/ci-workflow/`, and `tools/checks/ci-workflow.mjs` has rules for the North American step only), a target in `tools/standby/targets.json`, and `HOSTING_PROJECT_ID_<REGION>` in `.env.example`.
+5. The database host's region (`packages/db/src/hosts/regions.ts`) comes with track TS6B.
+
+Tenants of a new region have no portal until a portal project with that `APP_REGION` exists. A database's id is never registered twice: a database that goes is retired, and its row cannot be deleted by the staff (migration `3113`) or renamed (`3114`). A migration that replaces `platform_api.provision_tenant` starts from the body of `3111` and keeps `v_region := v_signup.region;`.
 
 ## Write a test that makes a generated table
 
@@ -2372,6 +2899,67 @@ A credential kind is another sort of bearer text that `POST /api/v1/*` accepts (
 8. **Review**: it changes sign-in, so it ships only after an independent review by someone who did not see the
    work (`CLAUDE.md`).
 
+## Add a public endpoint to sites
+
+`openDoor` (`@erp/server/sites/door`) goes first, before anything else reads the body. An endpoint needs a line in `DOOR_RULES` (`sites/door/rules.ts`; `openDoor` throws `TypeError` without it or for another `usedBy`) and **a driver** with exactly that rule in `DRIVERS` (`packages/server/test/sites/door/drivers.ts`), through which `rules.test.ts` sends one ticket twice; it fails for a line without one. Lines stand in the order of the name.
+
+```ts
+export const DOOR_RULES: readonly DoorRule[] = [
+  // TWS8's form (Q45.811): 10 an hour for an address; 30 an hour on the site without a check; above 2,000 all suspect
+  { name: 'form', perAddress: { window: 3600, max: 10 }, perSite: { window: 3600, max: 2000 }, proofAfter: 30, usedBy: 'caller' },
+  { name: 'report', perAddress: { window: 3600, max: 10 }, perSite: { window: 3600, max: 500 }, proofAfter: 30, usedBy: 'door' },
+];
+```
+
+**`usedBy: 'door'` is the normal case.** The door lets a ticket through once and answers a second sending with `confirm`, `repeat: true` and a fresh ticket that carries `ticket.command` on. It cannot know whether the first one came to its end, so that ticket passes and your code runs again. It must do **twice without harm**: the same end state and answer (an answer set, a cancelling), or, for whatever adds, counts or sends, noted once by `ticket.command`, never `ticket.id`:
+
+```ts
+const sent = await openDoor(request, site, rule); // `rule`: your line; `site` from the host table, never from the request
+if (!sent.ok) return wantsJson(request) ? doorRefusal(sent) : ownPage(sent); // `Accept` asks for JSON: the script
+const { ticket, body, suspect } = sent;
+const actor = { userId: null, staffId: null, requestId };
+const id = newId();
+const change: Change<void> = { actor, action: 'site.report', object: { kind: 'site.report', id },
+  authorize: async (tx) => { // before every check, so a repeat is answered as the first was
+    const claim = await claimCommand(tx, { commandId: ticket.command, actor, action: 'site.report',
+      object: { kind: 'site.report', id: site.siteId } });
+    if (claim.replay) throw new Replay(claim.result); // your own error class; it rolls back
+  },
+  validate: async (tx) => { /* the ticket's place belongs to the site and takes sendings; then the fields */ },
+  apply: async (tx) => { /* store */ await completeCommand(tx, ticket.command, { typeId: site.siteId, id, version: 1 }); },
+  audit, events };
+await commitChange(getTenantDb(site.tenantId), change); // `Replay`: noted before, answer as the first time
+```
+
+**`usedBy: 'caller'`**, for a form, booking or order: the door notes nothing, so **your** change must keep `ticket.command`, or a double press is stored twice. `CALLER_KEEPS` names the table (`command_log` for `form`, `booking`, `order`; another name needs a line there, else `TypeError`). The same code with `object: { kind, id: `${site.siteId}:${ticket.digest}` }`: `Replay` gives the first answer; `ValidationError` `key_reused` means other words with a used ticket, nothing stored: answer `askAgain(site, sent)` as you answer a refusal, never "sent". By `ticket.command` alone a person's corrected words would be lost.
+
+- A refusal of your own (a wrong field; the transaction rolled back, nothing stored) is a 4xx. Any other error: 5xx, for it may be stored all the same. After the commit answer 2xx, 3xx or 5xx, never 4xx: without `x-door` an answer below 500 ends the script's ticket, and another press stores twice. A limiter of your own before the door refuses a script with `doorRefusal({ ok: false, status: 429, code: 'too_many' })`, which keeps it.
+- `confirm`, with `repeat` or without, is a question: a `cache-control: no-store` page with every name and value of `body` again (a stranger's text: escape it), `sent.ticket` in `_ticket`, `sent.place` in `_version`, `_page`, `_section`, and a button. A refusal has no words: for `too_many` leave the way back to the filled form.
+- `DoorUnavailable` (database away or slow; from `openDoor` and `countDoor`): answer 5xx without `x-door`, store nothing; the script keeps the ticket and the words.
+- Numbers: windows 1 to 86,400 s. `perAddress.max` holds per lane (script, no script), five times that over all sites. `proofAfter` (at most `perSite.max`): trusted sendings of the whole site in `perSite.window`; above it a script solves a sum and no script means `suspect`. `proofAfter: 0`: always a sum (pass `{ ...rule, proofAfter: 0 }` for one sending); without script there is none, and the sending passes as `suspect`. `addressTrust` (at most `perAddress.max`) may be added to give one address fewer trusted ones.
+- `perSite` stops nothing by itself: above it everybody is `suspect`. Say what `suspect` means (a form: the entry waits for a person), or cap your own writes with `countDoor`.
+- `countDoor(key, rule)` counts everything else that counts strangers, never `countRequest`: `{ allowed, count, retryAfter }`. The key starts with a word of your own and names what and who; it is hashed under the app's own secret (`SITES_SIGNING_KEY`, else `AUTH_SECRET`) and counted for that app alone.
+- Form: the hidden place fields, the empty unseen trap `_more`, **never a ticket in a page** (`confirm` excepted), referrer policy not `no-referrer`, no second click after an answer. A field that changes between two tries (clock, random value) makes it a new sending, stored twice.
+- The script is `packages/site/src/client/ticket.ts` (`doorClient`; its head says what the form's script gives it). `refused` with the code `confirm` means it got a second repeat: it may be done, say so and let the person press again. `send` rejects (no answer came) or the answer is a 5xx: the same.
+- `GET /_s/ticket?for=<name>`: `return ticketAnswer(request, site)`, behind one `createMemoryRateLimiter` for the process, keyed `addressKey(clientIp(request) ?? 'none')` (`middleware/route-limiter.ts`, `middleware/client-ip.ts`; `@erp/server` exports none of the three yet). Anybody can ask a ticket for any place: the check in `validate` is yours.
+- Put `doorState()` in the health answer. The door needs `SITES_SIGNING_KEY` (32 or more characters), else all is `door_closed`. The proxy must write the bare client address (`CLIENT_IP_HEADER`, `TRUSTED_PROXY_HOPS`); with none all senders share one.
+- Admitted, `door` noting by `command`: other words sent without script on a repeat's page, or with a used ticket over a day old, count as the first and are dropped (where that must not happen, use `caller`). Twice is possible: the same words pressed after 23 hours on an open page, or after the 14 days `command_log` keeps.
+- Not protected: a program that fetches tickets and solves sums is held by the lane only; a ticket proves no person. Many addresses, or a few IPv6 networks, use up the site's trust or make all `suspect`; people behind a robot's address can be refused, with script or without; an address starts anew at midnight UTC; no limit per tenant; at TWS8's 30, people without script are `suspect` once a busy site used them. All limits: docs/DECISIONS.md, `TWS18S`.
+
+## Make a foreign picture safe
+
+`safePicture(bytes, { widths, waitMs })` (`@erp/server/images`) returns `{ sha256, width, height, files }` (new WebP files, no metadata) or `{ error }`. Store and serve only `files`, never the original.
+
+- In: JPEG, PNG or WebP by content (no SVG, no CMYK, no animated WebP), at most 10 MB, 40 million pixels, 16,383 a side. One to four widths of 16 to 2,560; none is made wider than the picture, so `files` can be fewer than the widths.
+- Errors: `picture_empty`, `_bytes`, `_kind`, `_animated`, `_sides`, `_pixels`, `_memory` (within the limits yet too costly, such as a very large transparent or tall one), `_broken`, `_time` (10 s), `_busy`, and `picture_unavailable`.
+- `picture_unavailable`: this server lacks a file of its own, the thread's script or one of five `.wasm` files. It is answered before the picture is looked at, whatever its kind; do not tell the sender their picture is bad.
+- Only `picture_busy` is worth another try. Wrong options are a `TypeError`.
+- One picture at a time in a process, 20 may wait, 8 s by default; a job passes a longer `waitMs` (up to 60,000).
+- Call it before the database change, never inside it: it can take the wait and then 10 s.
+- The process needs an instance of at least 1 GB (one picture adds up to 512 MB). Waiting pictures are held by their callers.
+- No tenant or visitor limit: whoever offers it to the public limits how many pictures each sends.
+- A hosted function gets `picture-worker.mjs` and `wasm/<name>.wasm` beside its bundle by itself when the bundle holds `safe.ts` (`FUNCTION_FILES` in `tools/build/functions.mjs`).
+
 ## Add a part to the sites
 
 A part is a kind of section that a public website of a tenant can have: `hero`, `text`, `services`. It is code of ours in `packages/site`; a site document only names it and fills its fields. Copy the folder of the part that is nearest to yours: `services` for a list of things, `contact` for values with a rule, `text` for Markdown.
@@ -2475,7 +3063,24 @@ The workspace needs the feature key `signin.sso`. There is no screen yet: an adm
       `https://<host>/api/sso/oidc/callback/<connection id>`, one per host of the workspace; each host
       people sign in on) at the vendor;
    3. switch it on: the same call with `id`, `version` and `status: 'active'` (the issuer's discovery
-      document is read then; Microsoft's `common` issuer is refused).
+      document is read then; Microsoft's `common`, `organizations` and `consumers` are refused).
+
+   **Who may come in.** We let in people whose address is in a domain you have verified, when your
+   provider shows that the address is really theirs.
+   - **Google:** only accounts of your Google organisation. Verify every domain your organisation uses
+     in Google, and set the application's audience to "Internal". Private Google accounts are refused,
+     even with a company address.
+   - **Microsoft Entra ID:** use your own directory's address,
+     `https://login.microsoftonline.com/<directory ID>/v2.0`.
+   - **Okta:** use your organisation's address. With a login domain of your own, verify that domain.
+   - **Other providers:** the provider must say that the address is confirmed (`email_verified`), in the
+     ID token and for the claim `email`. If it does not, either serve it under a verified domain, or
+     save the connection with `oidc.companyOnly: true`: only people of our company can sign in through
+     this application. Say so only if strangers cannot create an account there. Else new colleagues are
+     refused (`sso_email_unproven`) until they have an account here by the emailed code or an
+     invitation. `ssoList` shows `issuerKind`; the statement is needed for `unknown` only, is refused
+     for a provider where anybody can have an account (`oidc_issuer_shared`), and has to be made again
+     after a change of the issuer or the client id.
 3. **SAML.** A connection needs the provider's entity id, its `https` sign-on address and its signing
    certificate (PEM), also as a draft. At the provider, the reply (ACS) address is
    `https://<host>/api/sso/saml/acs` and our metadata address is
@@ -2495,7 +3100,10 @@ The workspace needs the feature key `signin.sso`. There is no screen yet: an adm
 
 A person whose account exists already gets a six-digit code by mail at their first sign-on. To make
 company sign-on the only way in, `signin.policySet` with `policy.ssoRequired` and
-`policy.breakGlassUserId` (first with `dryRun`; it needs `signin.policy`).
+`policy.breakGlassUserId` (first with `dryRun`; it needs `signin.policy`). The rule and its connection
+then stay in force also when the plan loses `signin.policy` or `signin.sso`; without the keys the
+connection can be listed and removed (`signin.ssoList`, `signin.ssoRemove`) and the rule loosened
+(`signin.policyLoosen`), not edited.
 
 ## Give a tenant a SCIM token
 
@@ -2617,6 +3225,49 @@ The readers are `packages/intake-files` (design `docs/design/part-40.md` 14.1 an
 7. **Checks.** `pnpm test packages/intake-files` (the whole suite takes 25 to 45 s alone, by the machine), then `pnpm verify`.
    Read a file near the limits in a process of its own and write down time and peak.
 
+
+## Add a network for posts
+
+The package is `packages/posts` (`docs/ARCHITECTURE.md`, "Posts on channels"). In this order:
+
+1. **Read the network's own pages first.** Note each fact with its page, the day it was read and `confirmed`
+   (true or false; false needs a note). Where two pages disagree, build the stricter value.
+2. **Name.** Add it to `NETWORKS` (`src/rules.ts`). The type check then names each table by network that
+   misses it.
+3. **Rule file** `src/rules/<network>.json`, imported into `ALL` of `src/rules/index.ts`. The schema
+   (`src/rules/schema.ts`) asks: every member present (null where the pages name none) and none unknown; a
+   `sources` entry (`what`, `page` with https, `read`, `confirmed`, `note`) for every number, and for
+   `text.count`, `once`, `edit`, `remove`, `comments`, `link`, `pictures.by`, `video.by`, `linkTitle` and every
+   value that restricts (`text.refused`, `automatic`, `planAhead`, `phoneInText`, an `aiMark` that is not `file`,
+   `unless` and `link` of a choice). `rev` starts at 1.
+4. **Golden test.** Add the values, pages and values built below the page's to `test/rules.test.ts` (`GOLDEN`,
+   `PAGES`, `SOURCES`, `BUILT_LESS`; the day a page was read stands beside `PAGES`, in `READ_LATER` and its
+   like), and the network's entry in `test/check.test.ts` (`GOOD`),
+   `test/stand-in/judge.test.ts` (`NUMBERS`) and `test/stand-in/sample.ts` (`FORMS`, `OPTIONS`). `test/walk/`
+   is frozen.
+5. **Pretended network.** Nothing to write unless the network has a way of its own: what publishes and what is
+   taken first (`src/stand-in/form.ts`), how a second publishing behaves (`network.ts`), comments and figures
+   (`beside.ts`, `wire-beside.ts`), an own case (`contract-whole.ts`), an own refusal (`judge.ts`,
+   `refusals.ts`). The stand-in never imports the check.
+6. **The wire**, a package of its own (`packages/posts-wire-<vendor>`), with its lines in
+   `.dependency-cruiser.cjs` (the folder, and that it may import `@erp/posts`) and in `tools/checks/layout.mjs`.
+   Prove it with recorded answers first. Then, if it writes `handle`, `fault` and `standing` for the real form
+   of the network, run `wireCases` of `@erp/posts/stand-in/contract`. Where it has comments or figures the stage
+   also needs `comment`, `removeComment`, `noticeOf` and `setFigures`. `standing` tells the link and its title,
+   the files (by our `mediaId`, in order) and, at Google, the answers of an offer as they arrived. A list begins a
+   second page after fewer than 120 items; set `accounts` of the stage, or the pages of accounts are not
+   followed. A wire with `comments.fields` sets `fieldsSaid` too (the network's answer for the apps it is given),
+   and `read` takes the account as its third parameter: an entry with the account's id is never read as "none".
+   Prove a further page and an entry without an id by recorded answers.
+   What the cases leave uncompared stands in `docs/ARCHITECTURE.md`.
+7. **Server.** One line in `packages/server/src/posts/wires.ts` (the file is TPO1's).
+8. **KPO3.** `node tools/kpi/posts.mjs --only KPO3 --gate`. A number of a kind the measurement does not know
+   ends it with an error: give it a limit in `tools/kpi/posts/kpo3-limits.mjs`; a new rule of a choice needs
+   documents in `kpo3-documents.mjs`. Then `pnpm test packages/posts` and `pnpm verify`.
+
+**Change a number of a network:** the value in the rule file, `read` and `confirmed` (and `note`) of its source,
+`rev` plus one, the golden test (value, day read, `(f)` for not confirmed) and the same number in `NUMBERS` of
+`test/stand-in/judge.test.ts`, then KPO3 and `pnpm test packages/posts`.
 
 ## Let a new block type use stored totals
 
@@ -2740,10 +3391,10 @@ A proposal is a change that an answer of `ai.converse` suggests and the person c
 
 ## Keep a table after deletion
 
-A deletion keeps the audit log, and any table listed in `RETAINED_ON_DELETION` (`packages/server-admin/src/lifecycle/retained.ts`; empty today), before it purges the tenant (track T11F). For a table that must outlive its tenant (posted financial documents, say), in one change:
+A deletion keeps the audit log, and any table listed in `RETAINED_ON_DELETION` (`packages/server-admin/src/lifecycle/retained.ts`; empty today), before it purges the tenant (track T11F). Posted documents need no entry ("Add a document table", point 6). For another table that must outlive its tenant, in one change (it keeps whole tables only: an invoice that is a record of a customer's own type is not kept this way, `docs/OPEN_QUESTIONS.md`, C11F-1):
 
-1. Add an entry to `RETAINED_ON_DELETION`: `{ kind, table, at, id }`. `kind` (lower-case letters) is the folder of the files and the value of `retained_archives.kind`; `table` is the unqualified table of schema `tenant`; `at` is its `timestamptz` column whose UTC month names the file; `id` is the `uuid` column that orders rows of the same time.
-2. In a platform migration of your number block, widen the `kind` check of `platform.retained_archives` with a new constraint that lists `audit` and your kind (additive; never edit `1130`).
+1. Add an entry to `RETAINED_ON_DELETION`: `{ kind, table, at, id, changed }`. `changed` is the column that every change of a row moves (or `at` when rows never change): the closing transaction compares it and writes the table again when it moved, so an update that leaves it as it was would go unseen. `kind` (lower-case letters) is the folder of the files and the value of `retained_archives.kind`; `table` is the unqualified table of schema `tenant`; `at` is its `timestamptz` column whose UTC month names the file; `id` is the `uuid` column that orders rows of the same time.
+2. In a platform migration of your number block, widen the `kind` check of `platform.retained_archives` with a new constraint that lists the kinds of `1517` and yours (additive; never edit `1130` or `1517`).
 3. Add a test that deletes a tenant with rows in the table and finds them, once, in `retained/<tenant>/<kind>/` and in the certificate.
 
 ## Add a profile of a system's export
@@ -3047,3 +3698,454 @@ The first history of each property is made smaller first (`isShrunk: true`); of 
 
 A failure of the independent proof is played again with
 `node --import tsx packages/ads/test/independent/run.ts --seed <n> --only <number>`.
+
+## Add a kind of document
+
+A kind of document is a format `@erp/intake-docs` reads (`docs/ARCHITECTURE.md`, "Reading documents (track TIMPU1)").
+
+1. **The kind.** Add it to `DocFormat` (`src/types.ts`) and say in `src/kind.ts` how it is told from its bytes. A
+   name or a hint from the sender never decides alone.
+2. **The reader's contract** (`src/reader.ts`): it gets the bytes, the limits and `emit`, gives lines, tables and
+   notices through a `Collector` (`src/collect.ts`), answers nothing when done or the code that says why there is no
+   document; whatever it throws is `corrupt`. Time and memory are the parent's. A wrong cell is worse than a missed
+   table: when unsure, give lines. Every value needs a place.
+3. **One entry** in the table `READERS` of `src/core.ts`, loading the reader with its first document. A large parser
+   is imported when first used. Nothing outside the reading process calls a reader, and `src/index.ts` does not
+   export one.
+4. **Tests run in one reading process** with `readMany` (`test/read-many.ts`), never by calling the reader.
+5. **Hidden text.** Say what of the format a person cannot see (D8). Leave out what is certainly hidden
+   (`hidden_text`), mark what is not certain (`maybeHidden`, `hidden_unsure`), and pass text through `src/signs.ts`.
+6. **Limits.** Check `DOC_LIMITS` before the parser does the work (size, unpacked size, elements, pixels); if a
+   library cannot be bounded, the process's clocks and memory are the last resort, not the first.
+7. **A made-up document**: data in `documents/data/`, the writer in `tools/documents/`, then
+   `node packages/intake-docs/tools/make-documents.mjs` (and `--check`). Invented people and firms only.
+8. **Attacks and damaged files**: add the format's attacks to `test/attacks.ts` (each ends as its expected code),
+   and damaged copies in `test/damage.ts` and `test/damaged.test.ts`. A new test file goes into one list of `SUITES`
+   in the track's gate script if that is still run. A new export is added to `test/shapes.test.ts`.
+
+## Add a settings page with a form drawer (track TUI06)
+
+The page's address is a file of `apps/client/src/screens/` and its entry in Settings a call of `registerShellEntries`
+("Add a screen to the shell" below). Its label key, feature and grant also stand in
+`apps/client/src/views/settings/data-in-access.ts`; the page and its `loadData` both ask `pageAllowed` of that file. Use `parts/PageFrame` for loading, error and empty, and `parts/FormDrawer` for the form:
+the page keeps what was typed, says `dirty` and `saving`, and gets `onSubmit` and `onClose`. A drawer or dialog opened by
+state spreads `useReturnFocus()` (`parts/return-focus.ts`) on its content, else the focus is lost when it closes
+(`FormDrawer` does it itself). A change that sends more than one call takes `ownCache(queryClient)` when it starts and
+sends nothing once that is not `mine()` (`settings/currencies/UsedCurrencies.tsx`), so that nothing goes out in the next
+user's name.
+
+## Ask whether an import made a record
+
+An import writes records like a person, but must not set off noise unless its project asked for it (`setsOff`: `workflows`, `notifications`, `webhooks`, `integrations`, `ai`). The mark is `packages/server/src/intake/mark.ts`.
+
+- `isQuiet(db, { typeId, id, version }, kind)` is true when an import made that version of the record and its run leaves `kind` out. A new job on `record.*` that makes noise (sends, calls out, starts something, asks a model) asks it first thing, before it writes any row, and returns without a commit: `if (await isQuiet(ctx.db, w, 'webhooks')) return;`, where `w` is the event's `typeId`, `id` and `version`. Give the job a test with a ledger row and without one (`packages/server/test/intake/mark.test.ts` is the form). Bookkeeping (formulas, links, search, counts) never asks.
+- `importMarkOf(db, w)` answers `{ projectId, runId, setsOff }`, or null for a write no import made.
+- `linkOf(db, typeId, recordId)` (`intake/store.ts`) answers `{ projectId, sourceObject, sourceKey, recordVersion, sourceChangedAt, runId }` or null: which row of which source a record came from.
+
+Neither reads a value of the record. Neither checks the caller's rights: ask the record store first before anything about the answer reaches a person.
+
+## Add a source of an import
+
+A source is what a project reads. The kinds of a project are `files` and `connector`.
+
+1. A collector, `registerCollector(kind, collector)` of `intake/collect.ts`. It gets `CollectSlice` (the job's context, run, project, the run's `progress` and `cursor`, the limits, `sliceMs`, `clock`) and answers `done`, `again` with seconds, `paused` or `stopped` with a code. It does at least one step and ends within `sliceMs`, and saves with `commitInSlice`, never `ctx.commit`.
+2. It writes staging with `beginObject`, then `stagePage(tx, ...)` in the caller's own transaction, together with its `cursor` (`saveCursor`), and `endObject`; `addSourceInfo` for what a connected source says about itself (`intake/stage.ts`). A page that is read twice must give the same `readIds`. `object_stale` means: begin the table again and read it from its first row.
+3. A new kind of file is an entry in `SOURCE_TYPES` (`intake/uploads.ts`: extension, media types, reader) and, for a new reader name, `registerReader(name, reader)`. A file is read only after `scanSource` called it clean; the files reader does that already.
+4. A new kind of run has its line in `RUN_JOBS` (`intake/store.ts`), so that a cancel and the sweep can queue its job; a cancel ends a run of a kind without one at once, and the sweep ends a stalled one only after 8 days.
+5. Errors and `cursor`, `progress`, `counts` and notices hold ids, numbers, codes and names of tables and columns, never a value of a row.
+
+## Replace the voice provider
+
+Only `packages/server/src/adapters/speech.ts` talks to Azure Speech; the names of its voices are in
+`packages/server/src/voice/voices.ts` (`docs/ARCHITECTURE.md`, "Voice in and out").
+
+1. Write a new file beside it behind `SpeechAdapter` (`transcribe`, `speak`) and let `choose` in `speech.ts` pick it
+   by its own variables, checked at each call and never at start-up; add them to `.env.example`, and empty to `env` in
+   `tools/dev/stack.mjs`, so that a local stack never asks the provider. Keep: an EU
+   endpoint, requests through `vendor-http.ts` (time and byte bounds, no redirect), one second try on 429 and 5xx,
+   only `SpeechUnavailableError` out, no log line, and the stand-in's rule. It takes the five sound kinds of
+   `SoundType`, and its `seconds` is what it measured, because that is counted.
+2. Add the file's line to `tools/checks/egress-allow.json`, with the hosts.
+3. Name its voices in `packages/server/src/voice/voices.ts`, one per language. A provider that does not take SSML
+   needs its own way to send text that can never be read as markup (`voice/ssml.ts`).
+4. Tests: `pnpm test packages/server/test/adapters` asks for the exact requests, the time limits, the second try,
+   the table of settings and no sound, text or key in any error; rewrite the cases of the requests for the new
+   provider and loosen none. `pnpm test packages/server/test/voice` asks that nothing is kept and that hostile text
+   and hostile answers do no harm.
+5. Before switching, change the two variables that `packages/server/test/live/speech.live.test.ts` asks for
+   (`missing`, near its top) to the new ones and run `pnpm test:live speech` with the new key: at most 12 % of the
+   words wrong in each language.
+6. Change the list of subprocessors and the privacy notice before a customer's sound reaches the new provider.
+
+## Add a screen to the shell
+
+The shell is the frame of the client: the menu, the user menu, Settings, the head of a page and the landing page. `docs/ARCHITECTURE.md`, "The shell (track TUI01)", says how it works. No file of the shell lists the modules, so most of what follows is written in your module's own files. The screen itself follows `docs/REQUIREMENTS.md` section 23.
+
+### 1. An entry of the menu, the user menu or Settings
+
+Call `registerShellEntries` (`packages/server/src/shell/registry.ts`) in your module's handler file, `packages/server/src/procedures/<module>.ts`, which `packages/server/src/procedures/index.ts` imports already. From `packages/server/src/procedures/connections.ts`:
+
+```ts
+registerShellEntries({
+  key: 'connections',
+  place: 'settings',
+  labelKey: 'connectors:menu',
+  icon: 'plug',
+  opens: { route: '/settings/connections' },
+  feature: 'connectors.core',
+  right: 'config.edit.workflows',
+  order: 90,
+});
+```
+
+- `key` is unique among all entries. A key that is taken is refused when the module loads.
+- `place` is `menu`, `user` or `settings`. `group: 'main' | 'admin'` is for the menu only. An entry in Settings names an `icon`; the user menu draws the label alone, without an icon or a lock.
+- `labelKey` is a key of the catalog with its namespace, from any namespace, also a new one: the client loads it (`useShellTexts`). Add the text to `packages/i18n/locales/en.json`, then run `pnpm i18n:test-language`.
+- `feature` is a feature key, or a list of which one is enough. A new key starts off ("Add a feature key").
+- `right` is one of: nothing (every member); a grant (`'customize'`); a list of grants, of which one is enough; `{ type: '<record type key>', action: 'read' }` (also `create`, `update`, `delete`); `'billingUser'`.
+- `order` sorts within a place, ascending; equal numbers by key.
+- `opens` is `{ route: '/...' }` for an address of the client (part 3), or `{ page: '<page key>' }` for a page of the company's app (place `menu` only). A `page` entry draws nothing itself: the company's own `nav_item` draws it, and the entry adds its number and its lock.
+- `packages/server/test/shell/entries.test.ts` writes out which keys each member gets. Add your entry there. `packages/server/test/shell/registration.test.ts` checks its texts and address.
+
+### 2. An icon
+
+A name is one of `NAV_ICON_NAMES` (`packages/config/src/nav-icons.ts`; Lucide's names in kebab case). Its picture is in `NAV_ICONS` (`packages/ui/src/layout/nav-icons.ts`), each imported by name. A new icon needs both: `packages/runtime/src/nav/icons.ts` does not compile while a name has no picture, and `packages/config/test/nav-icons.test.ts` holds the list between 60 and 90 names. A screen asks for a picture with `navIcon` of `@erp/runtime`, which answers undefined for an unknown name:
+
+```ts
+const Icon = navIcon('plug');
+```
+
+Cost: every picture is in the client's first load, about 0.1 kB each (81 cost 8.8 kB). The shell was 339.76 kB of the 350 kB of K6 at the end of TUI01 part A. Add a name only with the entry that needs it.
+
+### 3. A page with an address of its own
+
+Add one file to `apps/client/src/screens/`. Its name is the address: dots are slashes, and a part that begins with `$` is a parameter, read with `useParams({ strict: false })`. No route is written anywhere. The whole of `apps/client/src/screens/settings.connections.tsx`, the screen of `/settings/connections`:
+
+```tsx
+import { useTranslation } from '@erp/i18n';
+
+export { ConnectionsPage as default, loadData } from '../views/settings/connections';
+
+/** The loading text of the page while its data is slow. */
+export function Pending() {
+  const { t } = useTranslation('connectors');
+  return <p className="text-sm text-muted-foreground">{t('loading')}</p>;
+}
+```
+
+- `default` is the page.
+- `loadData` (optional, `PageDataLoader` of `apps/client/src/page-chunk.tsx`) reads what the page draws first. It checks for itself that the member may read it, and never throws an API error. It is not given the parameter of the address, so what depends on one is read by the page itself.
+- `entry` (`export const entry = '<entry key>'`) names the entry whose right the screen follows. It is needed for a page under another one (a detail page) and for a module sold apart, whose locked entry leads elsewhere.
+- `access` (`export const access = 'member'`) opens the page to every signed-in member (his own account).
+- Without `entry` and `access` the screen follows the entry whose address is this one. A file with neither, at an address no entry has, opens for nobody.
+
+`gateOf` (`apps/client/src/gate.ts`) only chooses what is drawn. The page's procedures still name their feature and right on the server and check again.
+
+### 4. A small number at an entry
+
+`number` of an entry with the place `menu`: Settings and the user menu draw no number, though it would be counted. 0 shows none, more than 100 counts as 100, and a number above 99 is drawn "99+".
+
+```ts
+number: {
+  textKey: 'inbox:list.unread',
+  count: (_ctx, known) => known.inboxUnread ?? 0,
+},
+```
+
+- `known` (`KnownCounts`) holds what `me.get` read anyway: `inboxUnread` (the notifications) and `approvalsOpen`. Take from it when you can.
+- Otherwise `count(ctx, known)` makes one indexed read at most. `me.get` is polled, so every read is paid again and again by every open window.
+- `textKey` is read to a screen reader and takes `count`: give it plural forms in the catalog (`unread_one`, `unread_other`). The key above shows the form; use one of your module's namespace that says what is counted.
+- A count that throws is left out and logged.
+
+### 5. A locked module
+
+A module that is sold apart is shown with a lock to a workspace that lacks it. From `packages/server/src/procedures/domains.ts`:
+
+```ts
+registerShellEntries({
+  key: 'domain',
+  place: 'settings',
+  labelKey: 'shell:domain.menu',
+  icon: 'globe',
+  opens: { route: '/settings/domain' },
+  feature: 'domains.custom',
+  right: 'customize',
+  order: 70,
+  soldApart: { aboutKey: 'shell:domain.about' },
+});
+```
+
+A lock is shown when all of this holds (`packages/server/src/shell/locks.ts`):
+
+- the workspace has none of the entry's features, and its billing stage is `ok` or `past_due`;
+- a public plan contains one of them;
+- the member holds the right, or is the billing user (who sees every lock); where the app lacks the record type of the right, holders of `customize`;
+- the setting `shell.modules.locked` is `show` (the default; staff set it for a preset, `hide` turns every lock off).
+
+The reason is `trial` when the plan in force has the module and the free trial leaves it out, else `plan`. A public plan in force that already has it, and staff switched it off, shows nothing. What a plan that is not public contains is not known here: on such a plan the reason is always `plan`, also where the plan has the module. The entry leads to `/module/<key>`, and so does the page of a `page` entry.
+
+The text of `aboutKey` says what the module does. It names no record, no count of anything of the workspace and no price (the page reads the prices itself), and with a list of features it must be true with any one of them.
+
+### 6. The head of a page and its buttons
+
+A page of the company's app has its head already. A screen of your own draws `PageHeader` and writes its buttons where they belong in its own tree:
+
+```tsx
+<PageHeader titleId="settings-title" title={t('settings.menu')} />
+```
+
+```tsx
+<MainAction
+  suggested
+  icon={NAV_ICONS.plus}
+  type="button"
+  className="ms-auto"
+  onClick={() => emit('create')}
+>
+  {t('newRecord')}
+</MainAction>
+```
+
+- `MainAction` is the one main button: on a desktop at the end of the title row, on a phone in the bar above the bottom bar. `PageAction` is a further button: in the title row before the main one, on a phone in the row under the title. All three are of `@erp/ui`.
+- Of several main buttons the last mounted one without `suggested` moves. If all are `suggested`, one moves only when it is alone. The others stay where they are written. Mark `suggested` what a page can do without (the list's "New record").
+- The moved button stands outside its `<form>` in the document: to submit, give `type="submit"` and `form="<form id>"`.
+- Content over the page or beside it (a drawer, a window, a preview) goes inside `InlineActions`, so that its buttons stay in it. `DrawerHost` and `ModalHost` do this already.
+
+### 7. A phone with a notch, and right to left
+
+- `apps/client/index.html` sets `viewport-fit=cover`. Whatever fills the screen or touches an edge keeps the safe area free with `env(safe-area-inset-…)`. The frame, `Sheet` and `AuthLayout` do; a new full-height part does it itself (see `SAFE_EDGES` in `packages/ui/src/components/ui/sheet.tsx`).
+- `start` turns with the direction and `translate-x` does not. Never put them together without an `rtl:` twin: `-translate-x-1/2 rtl:translate-x-1/2`.
+- `scan()` of `e2e/a11y/scan.ts` checks by itself, on each screen it scans, that every open window (a fixed dialog that is not a drawer) stands in the middle and inside the page, and that every switch's knob is inside its switch; then it runs axe. Call `scanBoth(page, label)` for your screen, in a spec of `e2e/a11y/`, to get both languages.
+
+### 8. Something on Today, and where a member lands
+
+Today is the page with the key `today` of the CRM template (`templates/crm/objects/pages.json`). What a member sees there is a block with a filter on `user.id`:
+
+```json
+{
+  "op": "eq",
+  "left": { "field": "0190f200-0000-7000-8000-000000011404" },
+  "right": { "var": "user.id" }
+}
+```
+
+(the task's assignee; it stands in the `filter` of a `figure` and of a `list`). A block whose record type or filtered field the member may not read is left out by the server.
+
+A member lands (`landingPageOf`, `packages/runtime/src/nav/landing.ts`) on the home page of their roles, else on Today, else on the first page of the menu; a page that does not open for them or is locked is passed over.
+
+### 9. Pictures for the owner's page
+
+`pnpm test:pictures` runs the files `e2e/pictures/<track>.shots.ts` and writes to `.tmp/pictures/<track>/`, which is not committed. Take `pictureFolder`, `SIZES`, `picture` (desktop or phone; it fails while the window has another size) and `drawMockups` from `e2e/pictures/pictures.ts`; `e2e/pictures/tui01a.shots.ts` is the example. It is not part of `pnpm verify`.
+
+```ts
+folder = pictureFolder('TUI01A');
+await page.setViewportSize(SIZES.desktop);
+await picture(page, folder, '01-today', 'desktop');
+```
+
+### 10. For whoever reviews a form
+
+Answer by running it:
+
+1. Opened and saved untouched: what is sent, and is it exactly what the server would do itself for a record made without the form?
+2. Does an untouched save of an edit change nothing (no field written, no default over a stored value, no empty over a limit)?
+3. For a procedure that takes limits, switches or options: is a missing or empty member never read as "no limit"?
+
+### Where other parts plug in
+
+- Part 47 (a member's own order of the menu): the option `own` of `menuOf` (`packages/runtime/src/nav/menu.ts`), an order and a hidden list for the container `root`, the top level: ids of company items, keys of entries. Nothing passes it yet. It only arranges or hides what the answer holds.
+- TAS7 (the assistant): `ask` of `me.shell` says whether the button "Ask" is there, and `apps/client/src/views/ask-panel.tsx` is the panel it opens.
+
+## Take a payment for a module
+
+A module that sells something defines a **purpose** once and calls `preparePayment` inside its own change. The rest (the page at Stripe, events, looking again) is done for it (`docs/ARCHITECTURE.md`, "Tenant payments (track TWS9)").
+
+The example sells tickets. `orderOfCommand`, `insertOrder` and `markOrder` stand for the module's own code.
+
+```ts
+// packages/server/src/tickets/pay.ts
+import { type Actor, commitChange, type TenantDb } from '@erp/db';
+import { preparePayment } from '../tenant-payments/prepare.ts';
+import { definePaymentPurpose } from '../tenant-payments/purposes.ts';
+import type { PreparePaymentRefusal } from '../tenant-payments/types.ts';
+
+export const TICKET_SALE = definePaymentPurpose({
+  key: 'tickets.sale', // stored with each payment: never change it
+  paid: (tx, p) => markOrder(tx, p.referenceId, 'paid'),
+  waiting: (tx, p) => markOrder(tx, p.referenceId, 'waiting'),
+  expired: (tx, p) => markOrder(tx, p.referenceId, 'expired'),
+  refunded: (tx, p, amountMinor) => markOrder(tx, p.referenceId, 'refunded', amountMinor),
+  disputed: (tx, p) => markOrder(tx, p.referenceId, `dispute_${p.dispute}`),
+  differs: (tx, p) => markOrder(tx, p.referenceId, 'check_the_sum'), // deliver nothing
+});
+
+class NotStarted extends Error {
+  constructor(readonly code: PreparePaymentRefusal) {
+    super(code);
+  }
+}
+
+export async function buyTicket(
+  db: TenantDb,
+  actor: Actor,
+  input: { commandId: string; email: string; site: string },
+) {
+  try {
+    return await commitChange(db, {
+      actor,
+      action: 'tickets.order',
+      object: { kind: 'ticket_order', id: input.commandId },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx) => {
+        // The same command must find the same order, with the same id and the same price.
+        const order =
+          (await orderOfCommand(tx, input.commandId)) ?? (await insertOrder(tx, input.commandId));
+        const made = await preparePayment(tx, {
+          purpose: TICKET_SALE.key,
+          referenceId: order.id,
+          commandId: input.commandId,
+          currency: 'SEK',
+          lines: [{ name: 'Ticket', quantity: 1, unitMinor: order.priceMinor, kind: 'item' }],
+          email: input.email,
+          automaticTax: false,
+          successUrl: `https://${input.site}/thanks`,
+          cancelUrl: `https://${input.site}/tickets`,
+        });
+        if (!made.ok) throw new NotStarted(made.code); // takes the order back too
+        return { orderId: order.id, paymentId: made.paymentId, payUrl: made.payUrl };
+      },
+      audit: ({ orderId }) => ({ orderId }),
+      events: ({ orderId }) => [{ topic: 'tickets.ordered', payload: { orderId } }],
+    });
+  } catch (error) {
+    if (!(error instanceof NotStarted)) throw error;
+    return { refused: error.code };
+  }
+}
+```
+
+**`preparePayment`** writes the payment in your change and calls nobody. Rules:
+
+- Prices include tax. `unitMinor` and the sum are whole minor units, `currency` is in upper case and is one of `MINIMUM_MINOR` (`amounts.ts`). A line has `kind` `item` or `delivery`.
+- `commandId` is a UUID in lower case, as `newId()` makes it.
+- `referenceId` is an id (letters, digits, `.`, `_`, `:`, `-`, at most 100), never a name or an address: it is kept in audit rows.
+- `successUrl` and `cancelUrl` are https addresses of the tenant's own sites, else it throws `not_own_address`.
+- A refusal (`ok: false`) has written nothing of the payment: `account_not_ready`, `tenant_restricted`, `pay_key_missing`. Show a sentence, and take your own writes back as above.
+- The same `commandId` with the same purpose, reference, amount and currency gives the **same `payUrl`**, before anything about the tenant is asked. With other values it throws `key_reused`.
+- A process of the public sites imports `prepare.ts` and `purposes.ts`, not `index.ts`, which brings the code that talks to Stripe.
+
+**The six handlers** (`paid`, `waiting`, `expired`, `refunded`, `disputed`, `differs`):
+
+- They also run when the workspace is closed, until its deletion began to remove rows. A job that a handler queues is skipped there, unless it is on the list of jobs that settle (`account: 'settles'`, "Add a job"): write what must not be lost in the handler itself.
+- They run in the transaction that stores the fact. Keep them short and call nothing outside; queue a job (`enqueueJob`) for a mail or a call. If one throws, nothing is stored and the whole event comes again.
+- The purpose's file must be imported in the client app and the worker, or payments of it cannot be worked off.
+- `paid` can come after `expired`: money wins. Be ready to deliver, or to give back.
+- `refunded` gets the change of the total in `receivedCurrency`. It is **negative** when a bank returned a refund. It can come without a `paid` before it: a sum that `differs` was given back.
+- They run while the payment's row is locked. A change of yours that touches an order **and** its existing payment has to touch the payment first; the other order can end in a deadlock with an event.
+- `differs`: money came that is not our sum (`p.receivedMinor`, `p.receivedCurrency`). Deliver nothing.
+- `disputed`: read `p.dispute` (`open`, `won`, `lost`).
+
+**A person is erased:** call `forgetPayer(tx, { purpose: 'tickets.sale', referenceId })` (`prepare.ts`) for each order of the person, in the same change and before the change writes to the orders (it locks the payments, see above). It empties the payer's e-mail address.
+
+**Giving back and accepting.** The procedure `payments.refund` exists already. To offer either from your own procedure, give it the grant `customize`, call `assertMoneyActor(tenantContext(context))` first (no support session, a sign-in of the last 15 minutes), then `refundPayment(db, actor, { paymentId, amountMinor, commandId })` or `acceptPayment(db, actor, { paymentId, commandId })` (from `differs` to `paid`; your `paid` runs, and what came in is `p.receivedMinor`, not `p.amountMinor`). Both are in `tenant-payments/index.ts`. Both work while the feature is off. A sum in another currency cannot be accepted, only given back.
+
+**A test** uses `packages/server/test/tenant-payments/payments-rig.ts`: the stand-in for Stripe and the whole client app. Define your purpose by importing its file, and make the order row your handlers expect.
+
+```ts
+const rig = await startPaymentsRig(); // in beforeAll; then rig.use(), and rig.close() in afterAll
+const shop = await payingTenant(rig); // from ./support.ts
+const p = await rig.start(shop, { referenceId: orderId }, 'tickets.sale');
+const sessionId = await rig.open(p); // the payer opens the pay address
+for (const event of await rig.during(() => rig.connect.paySession(sessionId))) {
+  expect(await rig.send(event)).toBe(200);
+}
+expect((await storedPayment(p)).state).toBe('paid');
+```
+
+## Add a panel to a record's page
+
+A panel is a tab of the block `module_panels` on the page of a record (docs/ARCHITECTURE.md, "Panels
+of modules on a record's page"). Adding one changes no page.
+
+1. **The folder** `packages/blocks/src/panels/<module>/`: the panel's component as the default export
+   of its own file, and beside it the exported panel with every member:
+
+   ```ts
+   import type { RecordPanel } from '../../panels.ts';
+
+   export const overviewPanel: RecordPanel = {
+     on: 'unit',
+     key: 'overview',
+     feature: '<a key of FEATURES>',
+     labelKey: '<namespace>:<key>',
+     order: 10,
+     needs: { fields: ['cost_total'], types: ['unit'], actions: ['read'] }, // leave out what is not asked
+     Component: () => import('./Overview.tsx'),
+   };
+   ```
+
+   `Component` is a loader, not a component. The component gets `typeId` and `recordId`. It reads and
+   writes only through the hooks of `@erp/blocks`, takes its texts from the catalog, and has its
+   loading, empty, error and no-permission states. A panel somebody may see but that has nothing to
+   show keeps its tab and says so in its own empty state: the tab follows the right, never the
+   content. An error message of a panel holds no record value (React prints it in the person's
+   console).
+2. **Register it** with one line in `registerStandardBlocks`, `packages/blocks/src/standard.ts`:
+   `registerRecordPanel(overviewPanel);`. Never at the top level of the panel's own file: `@erp/blocks` says
+   `"sideEffects": false`, so the bundler drops such a line (`tools/bundle/test/blocks-side-effects.test.ts`).
+3. **The procedure checks for itself.** Its feature key, grant and hidden fields are checked on the
+   server as for any procedure; that the tab is not drawn protects nothing.
+4. **The label.** `labelKey` is `<namespace>:<key>`, and the namespace must be in `NAMESPACES`
+   (`packages/i18n/src/init.ts`).
+5. **On a page.** Whoever puts the block `module_panels` on a page sets `on`, `typeId` (the record's
+   own type) and `recordId`. A new place is one line in `PANEL_PLACES`
+   (`packages/blocks/src/panels.ts`), with its text `forms.option.<place>` of the namespace `builder`, which the
+   builder's list of places shows. The check `no-crm-code` refuses the words deal, contact and company in
+   `packages/*/src`, so a place needs a neutral word.
+6. **Needs.** A need on an action other than `create`, `read`, `update`, `delete`, `export` is refused
+   when registering: the browser is never told of others. Ask for a field or a type instead (a tag
+   such as `cost` is asked for by the keys of its fields). `needs.class` is for the place `unit` only.
+7. **The orders in use**, as the designs (docs/design) and the tracks' specs (`autobuild/specs`) give them; a
+   tie is ordered by key:
+
+   | Place | Order and key |
+   | --- | --- |
+   | `unit` | 10 overview, 15 `sale`, 20 costs and price, 22 `buying.purchase`, 24 `buying.value`, 25 `figures_outcome` and availability, 30 `checklists`, 32 `process`, 34 `transports`, 40 `work_orders`, 45 showroom, 47 `unit_channels`, 48 `market_listing`, 50 `work_advice`, 60 equipment, 64 `storage.set`, 66 `storage.fit`, 70 checks, 90 files, 95 timeline |
+   | `customer`, `person` | 30 `checklists`, 32 `process`, 40 `work_orders`, 42 `recurring.billing` |
+   | `sale` | 40 `handover`, 60 `market_deal` |
+   | `offer` | 40 part payment, 66 `storage.fit` |
+   | `purchase` | 30 `checklists`, 60 `market_deal` |
+   | `work_order` | 15 `booking`, 16 `job_request`, 20 `work_estimates`, 30 `checklists` and `work_parts`, 40 `storage.exchange`, 50 `work_unit_cost`, 60 `work_loans`, 70 `work_report` |
+   | `invoice` | 40 `work_billed` |
+   | `supplier_bill` | 30 `buying.bill_split`, 40 `recurring.recharge` |
+
+   A panel a design names without an order (those of part 53 and some of part 52) is not in the table:
+   whoever builds one chooses a free number and adds it here.
+
+8. **A test**: the panel is shown and absent as its needs say (`panelsFor`), and its component works,
+   in `packages/blocks/test/`. The block's own behaviour is already covered by
+   `packages/blocks/test/module-panels.test.tsx`.
+
+## Use the rules of a unit, and test without the unit record
+
+(Track TIP9; `docs/ARCHITECTURE.md`, "The pure rules of a unit".)
+
+1. **Import from `@erp/units`** (rules and types). `server` can do so already. `apps/client` and `apps/admin` add
+   `"@erp/units": "workspace:*"` to their `package.json` and run `pnpm install`; any other package does the same and
+   adds `T('units')` to its line in `.dependency-cruiser.cjs`.
+2. **Type your port** as `UnitsApi<…>` with your handles (`UnitsHandles`: `ctx`, `change`, `tx`, `db`, `schema`,
+   `type`), or a `Pick` of the members you call. A wrong handle is a compile error. Catch `UnitRefusal` by its `code`.
+3. **In a test, use `createPretendedUnits`** of `@erp/units/testing`. Options, all optional: `type` (`null`: no
+   units), `classes` (default `general`, `unmeasured`, `checked`), `currencyOf` (default `EUR`), `convert` (default: no
+   rate), `now` (default a fixed instant), `dayOf` (default the UTC day), `newId` (default a counter). Beyond
+   `UnitsApi` it has `ctx({ hidden })`, `fields`, `setAskedPrice`, `decideHold`, `events`, `onEvent`, `snapshot` and
+   `restore`.
+4. **To prove other functions behave the same**, run the shared suite with a `UnitsHarness` of yours (see
+   `packages/units/src/testing/harness.ts` for what each member must do; `pretendedHarness` is the model):
+   `for (const c of unitsSuite(harness)) it(c.name, c.run)`. Choose by `c.needs`: `unit`, `money` or `checks`.
+5. **Add a kind of cost**: one line in `UNIT_COST_KINDS` (`packages/units/src/types.ts`) and the word people read for
+   it in the catalog of the part that shows it; the list of words in `packages/units/test/surface.test.ts` follows.
+6. **Never** copy a rule into your own code; never pick the last holding by yourself (`lastOwnHolding`, `holdingFor`,
+   `holdingsOn`); never add up an absent member as zero (it is hidden, so the sum is unknown); never use the stand-in
+   outside tests.

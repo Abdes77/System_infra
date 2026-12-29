@@ -124,8 +124,9 @@ describe('near_limit', () => {
     ]);
   });
 
-  it('a limit of zero or less is no limit to be near', () => {
+  it('nothing in use is not near a limit of zero; something in use is over it', () => {
     expect(codes(facts({ latest: { seats: 0 }, limits: { seats: 0 } }))).toEqual([]);
+    expect(codes(facts({ latest: { seats: 1 }, limits: { seats: 0 } }))).toEqual(['near_limit']);
   });
 });
 

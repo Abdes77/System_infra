@@ -139,22 +139,40 @@ function indexDictionary(dictionary: Dictionary): DictionaryIndex {
 }
 
 /** The concepts the dictionary gives a header; none for a placeholder or an unknown header. */
-export function conceptsOf(header: string, dictionary: Dictionary): Set<string> {
-  if (isPlaceholder(header)) return new Set();
-  const key = withoutSpaces(normalizeName(header));
-  return new Set(indexDictionary(dictionary).concepts.get(key));
+export function conceptsOf(
+  header: string,
+  dictionary: Dictionary,
+  known: Known = newKnown(),
+): Set<string> {
+  return new Set(readName(header, indexIn(known, dictionary), known).concepts);
+}
+
+/** Whether the normalized header is one of `texts` and the dictionary gives it this concept. */
+export function saysOnly(
+  header: string,
+  texts: ReadonlySet<string>,
+  concept: string,
+  dictionary: Dictionary,
+  known: Known,
+): boolean {
+  const { text, concepts } = readName(header, indexIn(known, dictionary), known);
+  return texts.has(text) && concepts.has(concept);
 }
 
 // ---- what is looked up: the columns and the target, each normalized once
 
-interface Column {
-  profile: ColumnProfile;
+/** What a header says by itself, whatever the table and its cells. */
+interface ReadName {
   text: string; // the normalized header, empty for a column without one
   key: string; // the same without spaces
-  words: string[];
+  words: string[]; // these three only for a text of at most `MAX_HEADER`
   known: boolean[]; // by word: whether the dictionary has it, by itself or as a compound
   letters: Letters;
   concepts: ReadonlySet<string>;
+}
+
+interface Column extends ReadName {
+  profile: ColumnProfile;
 }
 
 /** One key or label of a target; `fields` are the positions of the fields that have it. */
@@ -211,18 +229,42 @@ function firstParts(word: string, known: ReadonlySet<string>): string[] {
 const isCompound = (word: string, known: ReadonlySet<string>) =>
   firstParts(word, known).some((part) => known.has(part));
 
-function readColumn(profile: ColumnProfile, dictionary: DictionaryIndex): Column {
-  const text = isPlaceholder(profile.name) ? '' : normalizeName(profile.name);
+/**
+ * What a header says, read once in a call while there is room: the tables of a file often repeat
+ * their headers, and one of 10,000 signs takes long to normalize. A long one is only ever looked up
+ * whole, never compared, so its words and letters are not read. One of over `MAX_NAME` signs is not
+ * kept: an engine may hash texts that long by their length alone, and a Map of them compares each
+ * with every other.
+ */
+function readName(header: string, dictionary: DictionaryIndex, call: Known): ReadName {
+  const isKept = header.length <= MAX_NAME;
+  const before = isKept ? call.names.get(header) : undefined;
+  if (before !== undefined) return before;
+  const text = isPlaceholder(header) ? '' : normalizeName(header);
   const key = withoutSpaces(text);
-  const concepts = dictionary.concepts.get(key) ?? NO_CONCEPTS;
-  const words = text.split(' ');
-  const known = words.map(
-    (word) =>
-      dictionary.words.has(word) ||
-      (word.length <= MAX_HEADER && isCompound(word, dictionary.words)),
-  );
-  return { profile, text, key, words, known, letters: countLetters(text), concepts };
+  const compared = text.length > MAX_HEADER ? '' : text;
+  const words = compared.split(' ');
+  const name: ReadName = {
+    text,
+    key,
+    words,
+    known: words.map((word) => dictionary.words.has(word) || isCompound(word, dictionary.words)),
+    letters: countLetters(compared),
+    concepts: dictionary.concepts.get(key) ?? NO_CONCEPTS,
+  };
+  if (isKept && text.length <= call.room) {
+    call.room -= text.length;
+    call.names.set(header, name);
+  }
+  return name;
 }
+
+const readColumns = (
+  profiles: readonly ColumnProfile[],
+  dictionary: DictionaryIndex,
+  known: Known,
+): Column[] =>
+  profiles.map((profile) => ({ profile, ...readName(profile.name, dictionary, known) }));
 
 /** What a misspelling keeps: the number of words, and the digits in their order. */
 const shapeOf = (text: string, words: readonly string[]) =>
@@ -264,8 +306,25 @@ function indexTarget(target: TargetType): TargetIndex {
   return index;
 }
 
-/** The indexes of the types one call works with: every table of a file is held against the same. */
-export type TargetIndexes = Map<TargetType, TargetIndex>;
+/**
+ * What one call has read already: its one dictionary, the indexes of its types, as every table of a
+ * file is held against the same, and its headers.
+ */
+export interface Known {
+  dictionary?: DictionaryIndex;
+  targets: Map<TargetType, TargetIndex>;
+  names: Map<string, ReadName>;
+  /** How many signs of normalized headers may still be kept. */
+  room: number;
+}
+/** 500 of the longest headers: a file of nothing but long ones is not held in memory twice. */
+const MAX_KEPT = 5_000_000;
+export const newKnown = (): Known => ({ targets: new Map(), names: new Map(), room: MAX_KEPT });
+
+function indexIn(known: Known, dictionary: Dictionary): DictionaryIndex {
+  known.dictionary ??= indexDictionary(dictionary);
+  return known.dictionary;
+}
 
 // ---- likeness
 
@@ -508,13 +567,13 @@ export function resolveHeaders(
   profiles: readonly ColumnProfile[],
   target: TargetType,
   dictionary: Dictionary,
-  known: TargetIndexes = new Map(),
+  known: Known = newKnown(),
 ): ColumnResolution[] {
-  const index = indexDictionary(dictionary);
-  const columns = profiles.map((profile) => readColumn(profile, index));
+  const index = indexIn(known, dictionary);
+  const columns = readColumns(profiles, index, known);
   return resolve(
     columns,
-    entryOf(known, target, () => indexTarget(target)),
+    entryOf(known.targets, target, () => indexTarget(target)),
   );
 }
 
@@ -551,19 +610,19 @@ export function rankTypes(
   targets: readonly TargetType[],
   dictionary: Dictionary,
 ): TypeScore[] {
-  const ranked = rankWith(profiles, targets, dictionary, new Map());
+  const ranked = rankWith(profiles, targets, dictionary, newKnown());
   return ranked.map(({ typeKey, score }) => ({ typeKey, score }));
 }
 
-/** `rankTypes` with the indexes of the types, made on first use and kept in `known`. */
+/** `rankTypes` with what the call has read already, kept in `known`. */
 export function rankWith(
   profiles: readonly ColumnProfile[],
   targets: readonly TargetType[],
   dictionary: Dictionary,
-  known: TargetIndexes,
+  known: Known,
 ): RankedType[] {
-  const index = indexDictionary(dictionary);
-  const columns = profiles.map((profile) => readColumn(profile, index));
+  const index = indexIn(known, dictionary);
+  const columns = readColumns(profiles, index, known);
   const withData = profiles.filter(({ kind }) => kind !== 'empty').length;
   // Rounded, so that the order in which equal scores were added never decides a tie.
   const mean = (sum: number) => (withData === 0 ? 0 : Math.round((sum / withData) * 1e12) / 1e12);
@@ -571,7 +630,7 @@ export function rankWith(
     .map((target) => {
       let sum = 0;
       let alike = 0;
-      const names = entryOf(known, target, () => indexTarget(target));
+      const names = entryOf(known.targets, target, () => indexTarget(target));
       for (const { match } of resolve(columns, names)) {
         sum += match.score;
         alike += NAMED.has(match.reason) ? 1 : match.score;

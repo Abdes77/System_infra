@@ -8,6 +8,7 @@ import {
   advertisingManagersList,
   advertisingManagersSetCredential,
 } from './advertising/managers.ts';
+import { assistantSwitchGet, assistantSwitchSet } from './assistant-switch.ts';
 import { auditList } from './audit.ts';
 import { type AdminContext, impl } from './base.ts';
 import { billingPoliciesList, billingPoliciesSave } from './billing-policies.ts';
@@ -36,8 +37,10 @@ import { emailOpsDomains, emailOpsPause, emailOpsPaused, emailOpsResume } from '
 import {
   experimentsCreate,
   experimentsEvents,
+  experimentsForecast,
   experimentsGet,
   experimentsList,
+  experimentsReport,
   experimentsSetShares,
   experimentsStart,
   experimentsStop,
@@ -60,6 +63,16 @@ import {
   isolationChecks,
   isolationRun,
 } from './fleet.ts';
+import {
+  intakeProfilesGet,
+  intakeProfilesList,
+  intakeProfilesOffer,
+  intakeProfilesOffers,
+  intakeProfilesPublish,
+  intakeProfilesReject,
+  intakeProfilesRename,
+  intakeProfilesRetire,
+} from './intake-profiles.ts';
 import { jobsDiscard, jobsFailures, jobsOverview, jobsRetry } from './jobs.ts';
 import {
   lifecycleArchiveLink,
@@ -81,9 +94,20 @@ import {
   overridesSetPlan,
   overridesSetStage,
 } from './overrides.ts';
+import { paymentsRefundsCancel, paymentsRefundsOpen } from './payments.ts';
 import { plansGet, plansList, plansSave, plansSetFeature, plansSetLimit } from './plans.ts';
 import { playbooksEdit, playbooksGenerate, playbooksList, playbooksPublish } from './playbooks.ts';
 import { recordStorageTenant } from './record-storage.ts';
+import {
+  recordTypeMovesCancel,
+  recordTypeMovesConfirm,
+  recordTypeMovesList,
+  recordTypeMovesPrepare,
+  recordTypeMovesRetry,
+  recordTypeMovesSettings,
+  recordTypeMovesSettingsSet,
+} from './record-type-moves.ts';
+import { reportingStatus } from './reporting.ts';
 import {
   rolloutsCancel,
   rolloutsCreate,
@@ -165,6 +189,16 @@ export const implemented: Tree = {
       publish: playbooksPublish,
       edit: playbooksEdit,
     },
+    intakeProfiles: {
+      offers: intakeProfilesOffers,
+      offer: intakeProfilesOffer,
+      publish: intakeProfilesPublish,
+      reject: intakeProfilesReject,
+      list: intakeProfilesList,
+      get: intakeProfilesGet,
+      rename: intakeProfilesRename,
+      retire: intakeProfilesRetire,
+    },
   },
   staffRoles: { list: staffRolesList, save: staffRolesSave, remove: staffRolesRemove },
   staffUsers: {
@@ -220,12 +254,22 @@ export const implemented: Tree = {
   usage: { daily: usageDaily },
   limits: { report: limitsReport },
   recordStorage: { tenant: recordStorageTenant },
+  recordTypeMoves: {
+    list: recordTypeMovesList,
+    settings: recordTypeMovesSettings,
+    settingsSet: recordTypeMovesSettingsSet,
+    prepare: recordTypeMovesPrepare,
+    confirm: recordTypeMovesConfirm,
+    cancel: recordTypeMovesCancel,
+    retry: recordTypeMovesRetry,
+  },
   totalsRollups: {
     tenant: totalsRollupsTenant,
     create: totalsRollupsCreate,
     rebuild: totalsRollupsRebuild,
     setEnabled: totalsRollupsSetEnabled,
   },
+  reporting: { status: reportingStatus },
   emailOps: {
     domains: emailOpsDomains,
     paused: emailOpsPaused,
@@ -273,6 +317,7 @@ export const implemented: Tree = {
   alerts: { list: alertsList, acknowledge: alertsAcknowledge },
   isolation: { checks: isolationChecks, run: isolationRun },
   design: { platformGet: designPlatformGet, platformSet: designPlatformSet },
+  assistantSwitch: { get: assistantSwitchGet, set: assistantSwitchSet },
   lifecycle: {
     retention: lifecycleRetention,
     setRetention: lifecycleSetRetention,
@@ -311,6 +356,8 @@ export const implemented: Tree = {
     list: experimentsList,
     get: experimentsGet,
     events: experimentsEvents,
+    report: experimentsReport,
+    forecast: experimentsForecast,
     create: experimentsCreate,
     start: experimentsStart,
     setShares: experimentsSetShares,
@@ -321,6 +368,9 @@ export const implemented: Tree = {
     list: advertisingManagersList,
     setCredential: advertisingManagersSetCredential,
     check: advertisingManagersCheck,
+  },
+  payments: {
+    refunds: { open: paymentsRefundsOpen, cancel: paymentsRefundsCancel },
   },
 };
 

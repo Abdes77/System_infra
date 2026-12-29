@@ -5,7 +5,7 @@
 // design's outcomes (THIRD_PARTY.md).
 import { commitChange, platformApi, registerPreCommitCheck, tenantWorkInUse } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { scratchQueue } from '@erp/db/testing';
+import { closeConnections, scratchQueue } from '@erp/db/testing';
 import { defineJob, dispatchOnce, enqueueJob, jobByName } from '@erp/jobs';
 import type { RecordRow } from '@erp/records';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -34,6 +34,14 @@ import {
   patchRow,
   queueDelivery,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const BIG = 'webhooktest.big';
 const states = runtimeReader();

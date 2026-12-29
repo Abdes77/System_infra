@@ -16,11 +16,22 @@ import { hiddenCharacters } from './hidden.ts';
 import { FIELD_ORDER, lengthRules } from './lengths.ts';
 import {
   type FoldedLine,
+  graphemeStarts,
+  IS_FOREIGN,
+  IS_LATIN,
+  IS_LETTER,
+  IS_LOOKALIKE,
+  IS_MARK,
+  IS_PUNCTUATION,
+  IS_SIGN,
   isSpaceAt,
+  kindsBetween,
   type Place,
   placesInside,
   placesOf,
   placesTouching,
+  remembered,
+  runsOf,
 } from './match.ts';
 import { disguiseFinder, type ReadLine, readAcross, readLine } from './readings.ts';
 import styleRules from './rules/style.json' with { type: 'json' };
@@ -78,6 +89,8 @@ interface Line {
   folded: FoldedLine;
   /** The line in all the ways it can be read. */
   read: ReadLine;
+  /** The `graphemeStarts` of the line, found when they are first asked for. */
+  graphemes: () => Int32Array;
   /** The most issues a check may give. */
   most: number;
   /** The main length rule of the field; none when the platform has no such field. */
@@ -113,8 +126,10 @@ function coreError(
   to: number,
   params: TextIssue['params'] = {},
 ): Found {
-  return { code, severity: 'error', from, to, ruleId: `core.${code}`, params };
+  return { code, severity: 'error', from, to, ruleId: coreRule(code), params };
 }
+/** Made once for each code: a line may have thousands of errors. */
+const coreRule = remembered((code) => `core.${code}`);
 
 const CORE_SYMBOLS = 'core.symbols';
 
@@ -152,8 +167,8 @@ const empty: LineCheck = ({ text }) => (isBlank(text) ? [coreError('empty', 0, t
 const fieldNotSupported: LineCheck = ({ text, length }) =>
   length === undefined ? [coreError('not_supported', 0, text.length)] : [];
 
-const controlCharacter: LineCheck = ({ field, text, most }) =>
-  hiddenCharacters(text)
+const controlCharacter: LineCheck = ({ field, text, read, graphemes, most }) =>
+  hiddenCharacters(text, read.kinds, graphemes)
     .filter(({ codePoint }) => !(field === 'primaryTexts' && codePoint === 0x0a))
     .slice(0, most)
     .map(({ from, to, codePoint }) =>
@@ -163,8 +178,8 @@ const controlCharacter: LineCheck = ({ field, text, most }) =>
     );
 
 /** A name has rules of its own; the other fields have those of the platform. */
-const style: LineCheck = ({ field, text, folded, most }, { capitalWords, styleRules }) => {
-  const input = styleInput(text, folded, field === 'businessName', capitalWords);
+const style: LineCheck = ({ field, read, graphemes, most }, { capitalWords, styleRules }) => {
+  const input = styleInput(read, field === 'businessName', capitalWords, graphemes);
   return styleRules(field).flatMap((rule) =>
     styleExcess(rule, input)
       .slice(0, most)
@@ -220,29 +235,25 @@ const claims: LineCheck = (line, context) => {
   const { categories, facts } = context;
   const isName = field === 'businessName';
   const isLifted = facts.lifted(folded);
-  const words = findWords(read, context.isAsked(field))
-    .filter((place) => !WORD_RULES[place.list]?.unlessProven || !isLifted(place, 'word'))
-    .map(({ list, from, to }): Found => {
-      const { code, severity, id: ruleId } = WORD_RULES[list] as WordsRule;
-      return { code, severity, from, to, ruleId, params: { word: text.slice(from, to) } };
-    });
-  if (isName) return words.slice(0, most);
-  const isRefused = placesInside(words.filter(({ severity }) => severity === 'error'));
-  const figures = figuresIn(read, categories.includes('credit'))
-    .filter((figure) => !isLifted(figure.whole, 'figure') && !isRefused(figure))
-    .slice(0, most)
-    .map(({ code, from, to }) => coreError(code, from, to, { word: text.slice(from, to) }));
-  return [...words.slice(0, most), ...figures];
+  const places = findWords(read, context.isAsked(field)).filter(
+    (place) => !WORD_RULES[place.list]?.unlessProven || !isLifted(place, 'word'),
+  );
+  const words = places.slice(0, most).map(({ list, from, to }): Found => {
+    const { code, severity, id: ruleId } = WORD_RULES[list] as WordsRule;
+    return { code, severity, from, to, ruleId, params: { word: text.slice(from, to) } };
+  });
+  if (isName) return words;
+  const isRefused = placesInside(
+    places.filter(({ list }) => WORD_RULES[list]?.severity === 'error'),
+  );
+  const figures = figuresIn(
+    read,
+    categories.includes('credit'),
+    (figure) => !isLifted(figure.whole, 'figure') && !isRefused(figure),
+    most,
+  ).map(({ code, from, to }) => coreError(code, from, to, { word: text.slice(from, to) }));
+  return [...words, ...figures];
 };
-
-/** Letters of another script. Han and the like are no look-alikes, and may stand beside Latin ones. */
-const FOREIGN = /(?![\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}])\p{L}/u;
-const LOOKALIKE =
-  /(?![\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}])\p{L}/u;
-const LATIN = /\p{Script=Latin}/u;
-const LETTERS = /[\p{L}\p{M}]+/gu;
-/** A letter that is none of the plain ones after all look-alikes are read as those. */
-const NOT_PLAIN = /(?![a-z])\p{L}/gu;
 
 /**
  * Words the checker cannot read, on every platform: it knows English and Spanish, so what stands in
@@ -250,28 +261,45 @@ const NOT_PLAIN = /(?![a-z])\p{L}/gu;
  * any script too, but no word of it may mix Latin letters with their look-alikes.
  */
 const unreadable: LineCheck = ({ field, text, folded, read, most }, { facts }) => {
-  if (!/[^\0-\x7f]/.test(text)) return [];
-  const unknown = new Set(
-    placesOf(read.letters.text, NOT_PLAIN).map(({ from }) => read.letters.from[from] as number),
-  );
+  const isName = field === 'businessName';
+  const { all } = read.kinds;
+  if (isName && ((all & IS_LOOKALIKE) === 0 || (all & IS_LATIN) === 0)) return [];
+  const unknown = isName ? undefined : notPlain(read.letters, text.length);
+  if (unknown === undefined && (all & IS_FOREIGN) === 0) return [];
   const isLifted = facts.lifted(folded);
-  const isUnreadable = (word: string, from: number): boolean => {
-    if (field === 'businessName') return LOOKALIKE.test(word) && LATIN.test(word);
-    if (!FOREIGN.test(word)) {
-      if (unknown.size === 0) return false;
-      let offset = from;
-      return [...word].some((char) => {
-        offset += char.length;
-        return unknown.has(offset - char.length);
-      });
+  const isUnreadable = (place: Place): boolean => {
+    const kinds = kindsBetween(read.kinds, place.from, place.to);
+    if (isName) return (kinds & IS_LOOKALIKE) !== 0 && (kinds & IS_LATIN) !== 0;
+    if ((kinds & IS_FOREIGN) === 0) {
+      return unknown?.subarray(place.from, place.to).includes(1) ?? false;
     }
-    return LATIN.test(word) || !isLifted({ from, to: from + word.length }, 'letters');
+    return (kinds & IS_LATIN) !== 0 || !isLifted(place, 'letters');
   };
-  return placesOf(text, LETTERS)
-    .filter(({ from, to }) => isUnreadable(text.slice(from, to), from))
-    .slice(0, most)
-    .map(({ from, to }) => coreError('symbols', from, to, { word: text.slice(from, to) }));
+  const found: Found[] = [];
+  for (const place of runsOf(read.kinds, IS_LETTER | IS_MARK)) {
+    if (found.length === most) break;
+    if (!isUnreadable(place)) continue;
+    const { from, to } = place;
+    found.push(coreError('symbols', from, to, { word: text.slice(from, to) }));
+  }
+  return found;
 };
+
+/**
+ * Where a line of `size` units has a letter that is none of the plain ones after all look-alikes are
+ * read as those: 1 at its first unit. Nothing when there is none.
+ */
+function notPlain({ text, from, kinds }: FoldedLine, size: number): Uint8Array | undefined {
+  let places: Uint8Array | undefined;
+  const isLetter = IS_LETTER;
+  if ((kinds.all & isLetter) === 0) return places;
+  for (let at = 0; at < text.length; at++) {
+    if (text.charCodeAt(at) < 0x80 || ((kinds.at[at] as number) & isLetter) === 0) continue;
+    places ??= new Uint8Array(size);
+    places[from[at] as number] = 1;
+  }
+  return places;
+}
 
 /** "{{product.name}}", "{keyword:roofs}": the platform would put words there nobody has checked. */
 const FILLED_IN = /[{}]+/gu;
@@ -282,13 +310,17 @@ const FRAMED =
 const NO_PATH = /[/\\?#:@=]+/gu;
 /** Four stars and more: what guests gave, and no decoration. */
 const RATING = /(?:[⭐🌟★☆✭✮✯]\uFE0F?\s?){4,}/gu;
-const planted: LineCheck = (line) => [
-  ...foundIn(line, 'symbols', FILLED_IN),
-  ...(line.field === 'paths' ? foundIn(line, 'symbols', NO_PATH) : []),
-  ...(line.field === 'businessName'
-    ? []
-    : [...foundIn(line, 'symbols', FRAMED), ...foundIn(line, 'superlative_unproven', RATING)]),
-];
+const planted: LineCheck = (line) => {
+  const hasSigns = (line.read.kinds.all & (IS_PUNCTUATION | IS_SIGN)) !== 0;
+  return [
+    ...(hasSigns ? foundIn(line, 'symbols', FILLED_IN) : []),
+    ...(hasSigns && line.field === 'paths' ? foundIn(line, 'symbols', NO_PATH) : []),
+    ...(line.field === 'businessName' ? [] : foundIn(line, 'symbols', FRAMED)),
+    ...(hasSigns && line.field !== 'businessName'
+      ? foundIn(line, 'superlative_unproven', RATING)
+      : []),
+  ];
+};
 
 /** A brand that must not be named, in a name too. No proven claim lifts it; an own brand does. */
 const otherBrand: LineCheck = ({ text, read, most }, { facts }) =>
@@ -461,12 +493,10 @@ const TEXT_CHECKS: readonly TextCheck[] = [lineCount, duplicate, splitWord, poli
 /** By UTF-16 code unit, the same on every machine. */
 const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
+const compareFound = (a: Found, b: Found): number =>
+  a.from - b.from || compareText(a.code, b.code) || compareText(a.ruleId, b.ruleId);
 const compareIssues = (a: TextIssue, b: TextIssue): number =>
-  FIELD_ORDER[a.field] - FIELD_ORDER[b.field] ||
-  a.index - b.index ||
-  a.from - b.from ||
-  compareText(a.code, b.code) ||
-  compareText(a.ruleId, b.ruleId);
+  FIELD_ORDER[a.field] - FIELD_ORDER[b.field] || a.index - b.index || compareFound(a, b);
 
 /** `en-US` is read as `en` and `ES-mx` as `es`: the first subtag, in any case. */
 function checkedLanguage(language: string): CheckedLanguage | undefined {
@@ -520,9 +550,10 @@ export function checkAdText(input: {
       const read = context.reads[field][index] as ReadLine;
       const { folded } = read;
       const most = issues.length < MOST_FOUND ? MOST_FOUND : 1;
-      const found = LINE_CHECKS.flatMap((check) =>
-        check({ field, index, text: line, folded, read, most, length }, context),
-      );
+      let starts: Int32Array | undefined;
+      const graphemes = () => (starts ??= graphemeStarts(line));
+      const given: Line = { field, index, text: line, folded, read, graphemes, most, length };
+      const found = LINE_CHECKS.flatMap((check) => check(given, context));
       const own = found.filter(({ ruleId }) => ruleId === CORE_SYMBOLS);
       // The rule of the platform says it already.
       const isNamed =
@@ -534,10 +565,13 @@ export function checkAdText(input: {
       const ofLine: TextIssue[] = [];
       for (const one of found) {
         if (one.ruleId !== CORE_SYMBOLS || !isNamed(one)) {
-          ofLine.push(Object.assign(one, { field, index }));
+          const issue = one as TextIssue;
+          issue.field = field;
+          issue.index = index;
+          ofLine.push(issue);
         }
       }
-      for (const issue of ofLine.sort(compareIssues)) issues.push(issue);
+      for (const issue of ofLine.sort(compareFound)) issues.push(issue);
     }
   }
   return merged(issues, TEXT_CHECKS.flatMap((check) => check(context)).sort(compareIssues));

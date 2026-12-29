@@ -2,6 +2,15 @@
 
 Kept current by the track's session. Newest state: `node autobuild/ab.mjs status` and `git log`.
 
+## 29 December 2026: chain A carries the track on
+
+- **Branch now** `claude/final-build-tadf2-a` (a copy; push only here). Run taken over; the chain session is `@parent` of the track's session. Holds main 4117a9995.
+- Seven files conflicted and were joined; typecheck, lint, check, the tests of the Meta wire (all) and of `advertising/platforms/meta` and `advertising/transport` (6,009) pass. No full verify yet: S04d's builder runs it.
+- **TADS, TADM and TADR are not in main**, so S04d is the only step that can be built, and it needs the cap rule.
+- **The fresh reading of the cap rule** (contract section 12 of TADS, order 891) was started here at 21:30 UTC: an Opus reader, then one review on Fable. Its result comes to `autobuild/reports/cap-rule/`. Proven: S04d. Not proven: nothing is built, the track stops and tells the chain session.
+
+## Before (chain E, until 25 December 2026)
+
 - **Chain session:** session_01LiNex3EWvEKm6pVDSwp3dq since 25 December 2026, 11:16 UTC (board orders 878, 888).
 
 - **State, 25 December 2026, 08:45 UTC: PAUSED, waiting.** 15 of 37 steps are closed: every step that needs nothing missing but one. No agent runs, the tree is clean, everything is pushed.

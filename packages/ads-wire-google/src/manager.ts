@@ -57,8 +57,9 @@ const findAccounts: WireManager['findAccounts'] = operation({
   },
   read(ctx, { cursor, marker }, json) {
     const { accounts, last } = clientsIn(json, ctx.accountId, lastIdOf(cursor, STAGE));
-    // `LIKE` takes capitals for small letters; a marker has only small ones.
-    const items = accounts.filter(({ name }) => marker === null || name.includes(`[${marker}]`));
+    // `LIKE` finds the marker anywhere and in capitals too. Only the end of a name is ours: before
+    // it stands what the customer wrote, and this list spans the accounts of all customers.
+    const items = accounts.filter(({ name }) => marker === null || name.endsWith(` [${marker}]`));
     return {
       ok: true,
       value: { items, nextCursor: last === null ? null : writeCursor(STAGE, last) },
