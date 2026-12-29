@@ -1074,7 +1074,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TUI01: chain a, since 2026-12-29T12:10Z
 - TUI02: chain a, since 2026-12-29T12:10Z
 - TUI04: chain a, since 2026-12-29T12:10Z
-- TUI05: chain f, since 2026-12-25T09:24Z
+- TUI05: chain a, since 2026-12-29T12:11Z
 - TUI08: chain d, since 2026-12-23T19:09Z
 - TUI09: chain a, since 2026-12-29T12:10Z
 - TUI10: chain a, since 2026-12-29T12:10Z

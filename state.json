@@ -25,7 +25,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-29T12:11:39.213Z",
+   "beat": "2026-12-29T12:11:44.867Z",
    "slots": 25,
    "read": 995
   },
@@ -308,10 +308,10 @@
    "branch": "claude/final-build-tady-c"
   },
   "TUI05": {
-   "chain": "f",
-   "at": "2026-12-25T09:24:57.922Z",
-   "branch": "claude/final-build-tui05-f",
-   "from": "d"
+   "chain": "a",
+   "at": "2026-12-29T12:11:44.867Z",
+   "branch": "claude/final-build-tui05-f-a",
+   "from": "f"
   },
   "TUI08": {
    "chain": "d",
