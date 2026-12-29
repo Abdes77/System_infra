@@ -47,7 +47,50 @@ async function showFiles(page: Page, host: string): Promise<void> {
   await expect(page.getByRole('button', { name: /^Download / })).toHaveCount(2);
 }
 
+/** Opens the report page; `totals` answers `records.totals` in the server's place. */
+async function showReport(
+  page: Page,
+  host: string,
+  totals?: { status: number; json: unknown },
+): Promise<void> {
+  await page.unrouteAll();
+  const id = await pageId(page, host, 'x_report');
+  if (totals) {
+    await page.route('**/api/rpc/records/totals', (route) =>
+      route.fulfill({ status: totals.status, json: { json: totals.json } }),
+    );
+  }
+  await page.goto(`http://${host}/p/${id}`);
+  await expect(page.locator('[data-slot="report-frame"]')).toHaveAttribute(
+    'data-state',
+    totals ? (totals.status === 200 ? 'empty' : 'error') : 'ready',
+  );
+}
+
 export const shots: Record<string, Shot> = {
+  report: {
+    user: 'admin@gallery.test',
+    open: async (page, host) => {
+      await showReport(page, host);
+      await expect(page.getByRole('table', { name: 'Items by status' })).toBeVisible();
+    },
+  },
+  'report-empty': {
+    user: 'admin@gallery.test',
+    open: (page, host) =>
+      showReport(page, host, { status: 200, json: { groups: [], truncated: false } }),
+  },
+  'report-error': {
+    user: 'admin@gallery.test',
+    open: async (page, host) => {
+      const data = { code: 'QUERY_TOO_SLOW', typeId: 'x' };
+      await showReport(page, host, {
+        status: 422,
+        json: { defined: true, code: 'QUERY_LIMIT', status: 422, message: 'limit', data },
+      });
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+    },
+  },
   files: { user: 'admin@gallery.test', open: showFiles },
   'files-empty': {
     user: 'member@gallery.test',

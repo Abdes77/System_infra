@@ -1379,7 +1379,10 @@
           "document": "E-mail"
         },
         "module_panels": "Record panels",
-        "datasource.table": "Table of outside data"
+        "datasource.table": "Table of outside data",
+        "report": {
+          "table": "Report table"
+        }
       },
       "limit": "A page holds at most {{nodes}} blocks, {{depth}} levels deep.",
       "visual": {
@@ -3895,6 +3898,75 @@
     }
   },
   "reports": {
+    "other": "Other",
+    "total": "Total",
+    "notAvailable": "Not available",
+    "asOf": "As of {{time}}",
+    "measure": {
+      "count": "Count",
+      "sum": "Sum of {{field}}",
+      "avg": "Average of {{field}}"
+    },
+    "period": {
+      "week": "Week of {{date}}",
+      "quarter": "Q{{quarter}} {{year}}"
+    },
+    "field": {
+      "id": "Record",
+      "ownerId": "Owner",
+      "createdAt": "Created",
+      "createdBy": "Created by",
+      "updatedAt": "Updated",
+      "updatedBy": "Updated by",
+      "version": "Version"
+    },
+    "firstRows": "First {{count}} rows",
+    "chart": {
+      "alt": "{{measure}} by {{group}}",
+      "altSeries": "{{measure}} by {{group}} and {{series}}"
+    },
+    "compare": {
+      "earlier": "Earlier value",
+      "change": "Change",
+      "changePercent": "Change (%)",
+      "up": "Up",
+      "down": "Down",
+      "same": "No change",
+      "percent": "{{value}}%"
+    },
+    "params": {
+      "period": "Period",
+      "from": "from",
+      "to": "to",
+      "record": "Record",
+      "choice": "Choice",
+      "user": "Person",
+      "text": "Text",
+      "number": "Number"
+    },
+    "screen": {
+      "loading": "Loading…",
+      "empty": "Nothing to show for this choice.",
+      "tryAgain": "Try again",
+      "caption": "{{type}} by {{group}}",
+      "captionTwo": "{{type}} by {{group}} and {{then}}",
+      "truncated": "There are more groups than fit here; only the first ones are shown.",
+      "error": {
+        "general": "The report could not be read. Try again.",
+        "unavailable": "This report is not available.",
+        "refused": "The report could not be read as it is set up. Ask an administrator.",
+        "busy": "There are too many requests at the moment. Try again shortly.",
+        "unreachable": "The service cannot be reached. Try again shortly.",
+        "moving": "The workspace is being moved. Try again in a few minutes.",
+        "offline": "The report needs a connection. Try again once you are online.",
+        "notIndexed": "There are too many records to read this report as it is set up. Ask an administrator.",
+        "notIndexedField": "There are too many records to read this report without an index on the field “{{field}}”. Switch on its index in the field's settings.",
+        "preparing": "This report is being prepared. Try again later.",
+        "preparingField": "The index on the field “{{field}}” is being prepared. Try again later.",
+        "tooSlow": "Reading this report took too long. Choose a shorter period or try again.",
+        "tooSlowField": "Reading this report took too long. An index on the field “{{field}}” may help."
+      }
+    },
     "notice": {
       "firstRows": "{{count}} lists show their first rows only",
       "firstRows_one": "{{count}} list shows its first rows only",

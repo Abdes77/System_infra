@@ -15816,6 +15816,16 @@ The corrections of the payment events after their required review (R14c), decide
 - TUI10S10: "invalid settings" are those of any block of the page, not of its root alone: the panel then asks nothing and says so; the chosen record is kept meanwhile, and forgotten when the template gets another record type (review).
 - TUI10S11: the needs, model and printed table of `report.table` are in a new file `packages/print/src/report/table-model.ts` (the screen entry reads it); `table.ts` keeps the definition, the sheet and `tableCalculatedInvalid`, so it plans with the parser and every existing import and export stays.
 - TUI10S11: `printTable` and `tableModel` throw always (not only in tests) when a table has calculated columns and the plans given are not one per column with the same keys; a page gets `tableCalcMeasures` from the screen entry to plan them.
+- TUI10S12: the optional member of a definition for needs that are loaded later is `lazyData: () => import('./query.ts')`; the module exports `data`, with the parameters of `BlockDefinition.data`. The prefetch asks nothing after the module when the session or the user changed meanwhile (`ownCache`).
+- TUI10S12: `packages/blocks/src/hooks.ts` and `RuntimeDataProvider.tsx` got two optional additions, because "Try again" and "a skeleton while names load" had no way: `TotalsState.refetch` and `usePeopleNamesState` (`PeopleLookup.useNamesState`).
+- TUI10S12: while the last read of a total failed the frame shows the error alone, also when the hooks still give the last rows: old figures are not shown as new ones.
+- TUI10S12: names that could not be read do not take the figures away: the words "Not available" stand in their place until a later read brings them.
+- TUI10S12: a foot whose count stopped at the cap reads "10,000+", and a calculated column that names that count is empty in the foot: it would be calculated from the cap.
+- TUI10S12: a table without a title gets no heading; its caption and its scroll region are then named "<types> by <group>", `reports:screen.caption`.
+- TUI10S12: when an answer holds not all groups (1,000) a line under the table says so, without a number.
+- TUI10S12: a grouping by legal entity shows its name from the money context, an unknown one "Unknown company", as the paper; an org unit shows its id on the page, as the paper does today.
+- TUI10S12: the issue that `toDataError` now keeps of a `QUERY_LIMIT` is not read as a refusal by the inbox and the meetings (`toRefusal`) and not stored with a queued change (`classify`): both go on by the error's code, as before.
+- TUI10S12: `reports:*` of the screen catalog takes over the words of the paper catalog for chart, comparison and parameters too, so that S13 to S15 add only texts of the screen; a test keeps the two catalogs equal.
 
 ## Merge of main 5067f0a71 into TUI10 (29 December 2026)
 

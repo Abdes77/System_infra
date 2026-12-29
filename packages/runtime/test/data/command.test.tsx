@@ -177,3 +177,23 @@ describe('conflict members', () => {
     });
   });
 });
+
+describe('the issue of a QUERY_LIMIT', () => {
+  const issuesOf = (code: string, data?: unknown) =>
+    toDataError(new FakeApiError(code, data)).issues;
+
+  it('is its own code at the field it names, and nothing else of it', () => {
+    const data = { code: 'FILTER_NOT_INDEXED', typeId: 'task', field: 'f1' };
+    expect(issuesOf('QUERY_LIMIT', data)).toEqual([{ path: 'f1', code: 'FILTER_NOT_INDEXED' }]);
+    expect(issuesOf('QUERY_LIMIT', { code: 'QUERY_TOO_SLOW', typeId: 'task' })).toEqual([
+      { path: '', code: 'QUERY_TOO_SLOW' },
+    ]);
+  });
+
+  it('is absent for data of another shape, and for any other code', () => {
+    for (const data of [undefined, null, 'x', {}, { code: 3, field: 'f1' }]) {
+      expect(issuesOf('QUERY_LIMIT', data)).toBeUndefined();
+    }
+    expect(issuesOf('CONFLICT', { code: 'QUERY_TOO_SLOW', field: 'f1' })).toBeUndefined();
+  });
+});

@@ -71,6 +71,9 @@ describe('toRefusal', () => {
     });
     expect(toRefusal(new FakeApiError('FORBIDDEN')).refusal).toBe('FORBIDDEN');
     expect(toRefusal(new TypeError('Failed to fetch')).refusal).toBe('UNKNOWN');
+    // Its issue says which index is missing; the texts of the inbox and the meetings know its code.
+    const limit = { code: 'FILTER_NOT_INDEXED', typeId: 't', field: 'f' };
+    expect(toRefusal(new FakeApiError('QUERY_LIMIT', limit)).refusal).toBe('QUERY_LIMIT');
   });
 
   it('keeps the current row of a conflict, and is an Error to throw', () => {

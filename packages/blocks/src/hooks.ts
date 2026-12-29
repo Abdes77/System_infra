@@ -32,7 +32,11 @@ export interface BlockDataError {
   fields?: string[];
   /** On `CONFLICT`: why it was refused, when the server says (for example `referenced`). */
   reason?: string;
-  /** On `VALIDATION`: what was refused, by input path and code (for example `outputId`, `print_stale`). */
+  /**
+   * On `VALIDATION`: what was refused, by input path and code (for example `outputId`,
+   * `print_stale`). On `QUERY_LIMIT`: one issue, its code (`FILTER_NOT_INDEXED`,
+   * `FILTER_INDEX_FILLING`, `QUERY_TOO_SLOW`) at the id of the field it names, `''` without one.
+   */
   issues?: { path: string; code: string }[];
 }
 
@@ -111,6 +115,8 @@ export interface TotalsState {
   /** Present only in a builder preview: why stored totals did not answer. */
   advice?: { reason: TotalsAdviceReason };
   error: BlockDataError | null;
+  /** Asks the server again and resolves once it has answered or failed; never rejects. */
+  refetch?(): Promise<void>;
 }
 
 /** One entity of the money context: names and the base currency, never a tax number. */
@@ -446,12 +452,19 @@ export interface PeopleState {
   status: LoadStatus;
   people: Person[];
 }
+/** The names of some members by user id, and whether they are still being asked for. */
+export interface PeopleNamesState {
+  status: LoadStatus;
+  names: Record<string, string>;
+}
 /** The tenant's people lookup; absent when the runtime's client cannot call `people.list`. */
 export interface PeopleLookup {
   /** At most 10 members a word of whose name starts with `query`; nothing for an empty query. */
   usePeople(query: string): PeopleState;
   /** The names of these user ids, by id; ids of people who are not members are left out. */
   useNames(ids: readonly string[]): Record<string, string>;
+  /** `useNames` that also says whether the names are here yet (`usePeopleNamesState`). */
+  useNamesState?(ids: readonly string[]): PeopleNamesState;
 }
 
 /** A member as a timeline names them. */
@@ -933,6 +946,15 @@ export function usePeople(query: string): PeopleState {
 export function usePeopleNames(ids: readonly string[]): Record<string, string> {
   const runtime = useBlockRuntime('usePeopleNames');
   return runtime.people ? runtime.people.useNames(ids) : NO_NAMES;
+}
+/**
+ * `usePeopleNames` with a status, for a block that says something in place of a missing name: while
+ * it is `pending` the name may still come. `success` at once when the runtime cannot tell.
+ */
+export function usePeopleNamesState(ids: readonly string[]): PeopleNamesState {
+  const people = useBlockRuntime('usePeopleNamesState').people;
+  if (people?.useNamesState) return people.useNamesState(ids);
+  return { status: 'success', names: people ? people.useNames(ids) : NO_NAMES };
 }
 /** Whether the runtime can look people up (the picker of the `user` field needs it). */
 export function hasPeople(): boolean {

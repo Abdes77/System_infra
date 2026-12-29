@@ -18,7 +18,7 @@ packages/blocks/test/<type>/   unit tests
 Register it with one line in `packages/blocks/src/standard.ts`. Staff-only blocks live in
 `packages/blocks-staff` instead. The standard set is `board`, `button`, `calendar`, `chart`,
 `chat`, `datasource.table`, `detail`, `email.document`, `figure`, `form`, `inboxConversation`, `inboxLeads`, `list`,
-`meetings`, `module_panels`, `print.button`, `print.document`, `tabs` and `text`; `packages/blocks/test/standard.test.ts` holds
+`meetings`, `module_panels`, `print.button`, `print.document`, `report.table`, `tabs` and `text`; `packages/blocks/test/standard.test.ts` holds
 every folder to this pattern (registered, labelled settings, lazy component, allowed imports,
 no literal text), so a new block passes it before anything else.
 
@@ -87,6 +87,10 @@ date-time type) holding an ISO instant with `Z` or an offset.
   `recordTypes` (the record types the user sees) is optional: callers that have them pass them
   (print does); a block that must type a value by its field (`calendar`) declares nothing
   without them.
+- `lazyData: () => import('./query.ts')` is `data` in a module of its own, for a block whose needs take
+  code that may not be in the first load (the report blocks). The module exports `data` with the same
+  four parameters; the prefetch of a page loads it, asks its needs and waits for them, and asks nothing
+  when somebody else signed in meanwhile. The component asks by the same module, so the keys are equal.
 - `ahead(settings)` is optional: the names of the first reads that are no records (the inbox, the
   meetings), offered by the data layer (HOWTO.md, "Add a block"); nothing is read for a
   name nobody offers.
@@ -169,6 +173,34 @@ record type shows its e-mail at once. Without an e-mail runtime (the builder's c
 slot shows. The view is `EmailPreview({ pageId, recordId, withoutRecord? })` of `@erp/blocks/document`,
 over `useEmailTemplates`; the HTML stands in `DocumentFrame`, the text in `<pre>`. On the screen the
 e-mail's 600 px card is made as narrow as the room.
+
+## Report blocks
+
+A report block draws the model that writes the PDF and the spreadsheet (`@erp/print/report/screen`),
+so its settings are those of `@erp/print/report/settings` and its cells are the paper's.
+`packages/blocks/src/report/` holds what they share; no definition may import it (first load).
+
+- `useReportPage()` gives language, scope, record types and time zone. `Load({ asks, got?, children })`
+  reads each ask (`totals`, `labels`, `people`, `entities`) with a component of its own and hands on
+  `ReportAnswers`. `totalsQueryOf(need, scope)` is the query of a need, for `Load` and for `lazyData`.
+- `reportContext(page, answers)` is the `PrintCtx` for the models; its `t` reads `reports:*` of the
+  screen catalog, which has the words of the paper catalog. A record or person without a name reads
+  "Not available" by `valueText`, never through `FieldValue`, which shows the id. `nameAsks(values)`
+  says which names to load, `answers.naming` that some are on their way (draw `ReportLoading`).
+- `ReportFrame({ title, state, onRetry, computedAt, children })` draws the heading, the state and "As
+  of". `totalsState(answers)` gives the state and `askAgain(answers)` the retry. While the last read
+  failed no figure shows, also when the hooks still give rows. Error texts: `errors.ts`, by code; the
+  field of a `QUERY_LIMIT` is named only while `building`.
+- `ReportTable({ caption, node, problems? })` draws a printed `table` node: caption, headings by
+  `headerColumns`, foot, a head that stays, in a scroll region named by the caption.
+- `allVisible` and `filterFields` are the second lock: a type or field the person does not see draws
+  nothing at all.
+
+`report.table` (feature `reports.pages`) is totals of one record type by one or two fields. It asks the
+groups and, with `totalRow`, the foot. The formula parser is loaded only when the settings have
+`calculated`; a column with a problem is left out, or stands with the problem under its heading while
+`building`. A foot whose count stopped at the store's cap reads "10,000+", and a column calculated from
+that count is empty there. Money is never converted: each currency stands for itself, as in the file.
 
 ## Inner print blocks
 

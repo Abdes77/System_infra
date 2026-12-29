@@ -28,3 +28,8 @@ item with the quantity 30 ("Item 30") prints more than one page, every other ite
 
 A page whose root is `email.document` is an e-mail template (`email.json`, about `x_item`): the
 page shows the subject, HTML and text of the e-mail for the record, without sending anything.
+
+## Report page
+
+`report.json` (feature `reports.pages`) has a `report.table` of the items by status with a total row and a
+calculated column. Its page variables `from` and `to` bound the due date; both start empty: all items.

@@ -29,6 +29,7 @@ import {
   type MoneyState,
   type PageScope,
   type PeopleLookup,
+  type PeopleNamesState,
   type PeopleState,
   type RecordState,
   type RecordsQuery,
@@ -731,6 +732,9 @@ function useTotalsImpl(
     ...(data?.computedAt !== undefined ? { computedAt: data.computedAt } : {}),
     ...(data?.advice ? { advice: data.advice } : {}),
     error: shown.error,
+    refetch: async () => {
+      await q.refetch();
+    },
   };
 }
 
@@ -843,7 +847,7 @@ function usePeopleImpl(query: string): PeopleState {
   return { status: mapStatus(q.status), people: q.data ?? [] };
 }
 
-function useNamesImpl(ids: readonly string[]): Record<string, string> {
+function useNamesStateImpl(ids: readonly string[]): PeopleNamesState {
   const { list, tenantId, cache } = usePeopleList();
   const client = useQueryClient();
   // The remembered names have no observer: this hook is told when a refusal took them.
@@ -892,10 +896,18 @@ function useNamesImpl(ids: readonly string[]): Record<string, string> {
   }
   // The same object while the names are the same, so that a block's effects do not run again.
   const signature = JSON.stringify(names);
-  return useMemo(() => JSON.parse(signature) as Record<string, string>, [signature]);
+  const same = useMemo(() => JSON.parse(signature) as Record<string, string>, [signature]);
+  // The names of an earlier answer (`placeholderData`) are not yet the answer for these ids.
+  const waits = missing.length > 0 && (q.isPlaceholderData || q.isPending);
+  const status = missing.length === 0 ? 'success' : waits ? 'pending' : mapStatus(q.status);
+  return { status, names: same };
 }
 
-const peopleLookup: PeopleLookup = { usePeople: usePeopleImpl, useNames: useNamesImpl };
+const peopleLookup: PeopleLookup = {
+  usePeople: usePeopleImpl,
+  useNames: (ids) => useNamesStateImpl(ids).names,
+  useNamesState: useNamesStateImpl,
+};
 
 // ---------- timeline ----------
 

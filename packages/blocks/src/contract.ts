@@ -182,6 +182,12 @@ export interface BlockDefinition<S> {
     env?: { timeZone: string },
   ): DataNeed[];
   /**
+   * `data` in a module of its own, for a block whose needs take code that a definition, which is
+   * part of the first load, may not bring: `lazyData: () => import('./query.ts')`. Read by the
+   * prefetch of a page, which loads the module and waits for its reads as for those of `data`.
+   */
+  lazyData?(): Promise<{ data: NonNullable<BlockDefinition<S>['data']> }>;
+  /**
    * The names of the reads the block begins with that are no records (`data` declares those), as the
    * runtime offers them (`packages/runtime/src/data/ahead.ts`): started when its page is about to
    * open, so that the block's hooks find the answer. An unknown name reads nothing.
@@ -278,7 +284,7 @@ export function defineBlock<S>(def: BlockDefinition<S>): BlockDefinition<S> {
       throw new BlockDefinitionError(type, `${fn} must be a function`);
     }
   }
-  for (const fn of ['data', 'ahead', 'print', 'shown'] as const) {
+  for (const fn of ['data', 'lazyData', 'ahead', 'print', 'shown'] as const) {
     if (raw[fn] !== undefined && typeof raw[fn] !== 'function') {
       throw new BlockDefinitionError(type, `${fn} must be a function when present`);
     }

@@ -34,15 +34,17 @@ export const noAnswer = (error: unknown): boolean => !REFUSALS.has(errorCodeOf(e
 /** `InboxRefusal` and `MeetingRefusal` of `@erp/blocks`. */
 export type Refusal = RuntimeDataError &
   BlockDataError & {
-    /** The first issue's code, else the reason, else the error's code. */
+    /** The code of the first issue of a `VALIDATION`, else the reason, else the error's code. */
     refusal: string;
     noAnswer: boolean;
   };
 
 export function toRefusal(error: unknown): Refusal {
   const failure = toDataError(error);
+  // The issue of a `QUERY_LIMIT` says which index is missing; its texts go by the error's code.
+  const issue = failure.code === 'QUERY_LIMIT' ? undefined : failure.issues?.[0];
   return Object.assign(failure, {
-    refusal: failure.issues?.[0]?.code ?? failure.reason ?? failure.code,
+    refusal: issue?.code ?? failure.reason ?? failure.code,
     noAnswer: noAnswer(failure),
   });
 }

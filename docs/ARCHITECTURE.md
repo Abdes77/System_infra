@@ -2846,6 +2846,7 @@ interface BlockDefinition<S> {
   data?(settings: S, scope: Scope): DataNeed[]        // each need names source: 'records'
   // also: data?(settings: S, scope: Scope, recordTypes?: readonly ResolvedRecordType[]): DataNeed[]
   // and a fourth argument env?: { timeZone: string }, given by the prefetch of a page only (TUI10S05)
+  // and lazyData?(): Promise<{ data }>: `data` in a module of its own, loaded by the prefetch (TUI10S12)
   events?: readonly string[]
   slots?: 'children' | readonly string[]
   print?(props: BlockProps<S>): PrintNode
@@ -6468,6 +6469,7 @@ Track T10A builds on `packages/print` (track T10P) and adds the server half (`pa
 - **Blocks and text.** `BlockRuntime.print` (a `PrintRuntime`) and the hook `usePrint()` of `@erp/blocks` give a block the templates, the preview and the PDF request. Paper texts are in `packages/server/src/print/locales/` (English; `ar` falls back to it); screen texts are in the `print` namespace of the catalog.
 - **Hooks by feature** (TUI10S05). `useOutputs()` (`BlockRuntime.outputs`: `useOutput`, `download`) is there with `print.templates` or `reports.export`, `useEmailTemplates()` (`BlockRuntime.emails`: `useEmailPreview` with its error, `withoutRecord` for a template without a record type) with `print.emails` alone; `usePrint()` needs `print.templates` and holds the same functions. `print.emailPreview` takes `lang` and `timeZone` as `print.preview` does; without them it is in the first language of `Accept-Language` and in UTC. `BlockRuntime.building` is true only in the builder's preview as oneself (`<AppRuntime building>`), never while "View as" shows roles: a hint for what to draw, never a right.
 - **The start of a page** (TUI10S05). `initialVars(page, { now, timeZone })` gives the variables a page starts with: the declared `initial` values, then the initial periods of its `report.params` for the day it is in the browser's zone (`@erp/print/report/periods`, which loads neither the formula parser nor zod). The page and its prefetch both call it, and the prefetch gives a block's `data` the record types and the zone, so the first figures are asked once, under one key.
+- **Report blocks on a page** (TUI10S12). They draw the models of `@erp/print/report/screen` over the answers of the block hooks: `packages/blocks/src/report/` holds the context, the frame with its states and the table (`docs/BLOCKS.md`, "Report blocks"). For them `TotalsState` has an optional `refetch`, `usePeopleNamesState` says whether names are still on their way, and the runtime keeps the code and field of a `QUERY_LIMIT` as the one issue of the `BlockDataError`.
 - **Screens.** The screens of this track (the print block screens, the progress dialog, "My files", the builder starters and the document preview) are deferred to the owner's mockups: `autobuild/UI_DEFERRED.md`, rows T10A.
 
 ### Report pages and exports (track T10B)

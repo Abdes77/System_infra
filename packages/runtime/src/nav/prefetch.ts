@@ -4,7 +4,8 @@
 // warms the cache: it never throws, and a failed read is simply read again by the block. A list
 // is read with the sort the list block reads it with (`knownSort`): a sort on a field the user's
 // record type does not have is refused by the record store, and would warm a key no block reads.
-// The needs of a block see the user's record types and the browser's time zone, as the block does.
+// The needs of a block see the user's record types and the browser's time zone, as the block does;
+// those in a module of their own (`BlockDefinition.lazyData`) are loaded first.
 // `loadPage` is the same work as a promise, for a route that keeps the previous page on screen
 // until the next one has its blocks' code and declared data (QDSN.8, TDSNS15).
 import {
@@ -17,7 +18,7 @@ import {
 } from '@erp/blocks';
 import type { FetchQueryOptions, QueryClient, QueryKey } from '@tanstack/react-query';
 import { readAhead } from '../data/ahead.ts';
-import { queryOf, refusedWithin } from '../data/cache.ts';
+import { ownCache, queryOf, refusedWithin } from '../data/cache.ts';
 import { ME_KEY } from '../data/keys.ts';
 import { browserTimeZone } from '../data/print.ts';
 import { listOptions, recordOptions, totalsOptions } from '../data/queries.ts';
@@ -96,6 +97,24 @@ function prefetchNeed(
 }
 
 /**
+ * Loads a block's needs and starts their reads; resolves once those have answered, and never
+ * rejects. Nothing is asked when somebody else signed in while the module was on its way: the
+ * request would go out in their name.
+ */
+async function prefetchLazily(
+  load: () => Promise<readonly DataNeed[]>,
+  mine: () => boolean,
+  start: (need: DataNeed) => Promise<void> | undefined,
+): Promise<void> {
+  try {
+    const needs = await load();
+    if (mine()) await Promise.all(needs.map(start));
+  } catch {
+    // The block loads the same module and says what is wrong.
+  }
+}
+
+/**
  * Starts the work of the page behind `href`: the chunk of each of its blocks and the reads they
  * declare, as promises that never reject (a read already answered in the cache is refreshed without
  * a promise to wait for). Nothing for another address, a page that does not open,
@@ -124,6 +143,8 @@ function startPage(
       vars: initialVars(page, { now, ...env }),
     };
     const view = { features: me.features, recordTypes: rt.config.recordTypes };
+    const { mine } = ownCache(client);
+    const start = (need: DataNeed) => prefetchNeed(rt, client, me.tenant.id, need, me.features);
     const draws = (node: BlockNode): boolean => {
       const def = rt.registry.get(node.type);
       return (
@@ -154,8 +175,14 @@ function startPage(
             ),
           );
         for (const need of def.data?.(settings, scope, rt.config.recordTypes, env) ?? []) {
-          const read = prefetchNeed(rt, client, me.tenant.id, need, me.features);
+          const read = start(need);
           if (read) work.push(read);
+        }
+        const { lazyData } = def;
+        if (lazyData) {
+          const load = async () =>
+            (await lazyData()).data(settings, scope, rt.config.recordTypes, env);
+          work.push(prefetchLazily(load, mine, start));
         }
       } catch {
         // Settings that do not open are shown as a placeholder by the page itself.

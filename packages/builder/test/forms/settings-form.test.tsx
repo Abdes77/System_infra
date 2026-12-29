@@ -91,6 +91,18 @@ const SAMPLES: Record<string, Settings> = {
   inboxConversation: { leadId: { var: 'page.lead' } },
   meetings: { label: { en: 'Meetings' }, bookingId: { var: 'page.booking' } },
   module_panels: { on: 'customer', typeId: TYPE, recordId: { var: 'page.item' } },
+  'report.table': {
+    typeId: TYPE,
+    groupBy: { field: STATUS },
+    measures: [
+      { key: 'n', fn: 'count' },
+      { key: 'price', fn: 'sum', field: PRICE },
+    ],
+    calculated: [{ key: 'each', label: { en: 'Each' }, formula: 'price / n', format: 'money' }],
+    totalRow: true,
+    sort: { by: 'price', dir: 'desc' },
+    limit: 100,
+  },
 };
 
 /** What a person does to one block's form, and the value the settings then hold. */
@@ -172,6 +184,10 @@ const EDITS: Record<string, (host: HTMLElement) => Promise<(s: Settings) => unkn
     await setValue(byLabel(h, 'Place'), 'sale');
     return (s) => s.on;
   },
+  'report.table': async (h) => {
+    await setValue(byLabel(h, 'Most rows'), '20');
+    return (s) => s.limit;
+  },
 };
 const EXPECTED: Record<string, unknown> = {
   list: 50,
@@ -193,6 +209,7 @@ const EXPECTED: Record<string, unknown> = {
   inboxConversation: { var: 'page.other' },
   meetings: { var: 'page.other' },
   module_panels: 'sale',
+  'report.table': 20,
 };
 
 interface Seen {

@@ -73,6 +73,10 @@ const ALLOWED_IMPORTS = new Set([
   '@erp/config',
   '@erp/i18n',
   '@erp/print/blocks/settings',
+  // The report blocks draw the models that write the PDF: pure code, loaded with the component
+  // (below: no definition brings it into the first load).
+  '@erp/print/report/screen',
+  '@erp/print/report/settings',
   '@erp/records/expr',
   '@erp/records/model',
   '@erp/ui',
@@ -152,6 +156,20 @@ describe('the standard block set', () => {
       });
     });
   }
+
+  it('no definition loads a report model or a printing half: it would be in the first load', () => {
+    for (const def of blocks) {
+      for (const file of ['definition.ts', 'settings.ts']) {
+        const text = readFileSync(join(blocksDir, def.type, file), 'utf8');
+        for (const [, spec] of text.matchAll(/from '(@erp\/print[^']*|[^']*\/report\/[^']*)'/g)) {
+          expect(spec, `${def.type}/${file}`).toMatch(/^@erp\/print\/(blocks|report)\/settings$/);
+        }
+        // What a definition may load later: its component and its needs.
+        const later = [...text.matchAll(/\bimport\('([^']+)'\)/g)].map(([, spec]) => spec);
+        expect(['./Component.tsx', './query.ts'], file).toEqual(expect.arrayContaining(later));
+      }
+    }
+  });
 
   it('every block that renders children declares a slot for them', () => {
     for (const def of blocks) {

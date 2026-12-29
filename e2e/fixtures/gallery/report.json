@@ -1,0 +1,43 @@
+{
+  "title": { "en": "Report" },
+  "feature": "reports.pages",
+  "params": [],
+  "vars": [{ "name": "from", "type": "date" }, { "name": "to", "type": "date" }],
+  "root": {
+    "id": "01a2c202-6b68-771f-bc88-646872d1c15b",
+    "type": "text",
+    "v": 1,
+    "settings": {
+      "text": { "en": "The items by status, as the PDF and the spreadsheet show them." }
+    },
+    "children": [
+      {
+        "id": "01a2c202-6b68-7720-8854-87026b7d7fbb",
+        "type": "report.table",
+        "v": 1,
+        "settings": {
+          "typeId": "$id:x_item",
+          "range": { "fieldId": "$id:x_due", "fromVar": "from", "toVar": "to" },
+          "groupBy": { "field": "$id:x_status" },
+          "measures": [
+            { "key": "items", "fn": "count", "label": { "en": "Items" } },
+            { "key": "quantity", "fn": "sum", "field": "$id:x_quantity" },
+            { "key": "price", "fn": "sum", "field": "$id:x_price" }
+          ],
+          "calculated": [
+            {
+              "key": "each",
+              "label": { "en": "Price per item" },
+              "formula": "ROUND(price / items, 2)",
+              "format": "money"
+            }
+          ],
+          "totalRow": true,
+          "sort": { "by": "price", "dir": "desc" },
+          "limit": 100,
+          "title": { "en": "Items by status" }
+        }
+      }
+    ]
+  }
+}
