@@ -842,8 +842,7 @@ export type DeletionLook =
         | typeof NOT_DUE
         | typeof OTHER_REGION
         | typeof POSTED_DOCUMENTS
-        | 'restore_open'
-        | typeof OTHER_REGION;
+        | 'restore_open';
       tenant: DeletionTenant | null;
       until: Date | null;
     };
