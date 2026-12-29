@@ -21,5 +21,5 @@ Seen today: a reviewer on Fable with 314,000 tokens in its context asked every t
 
 - **No agent waits for a full verify.** A builder starts it detached in a separate worktree of its commit (`nohup ... > log; echo EXIT`), writes the path of the log into its report and ends with "verify runs". The session itself waits, with one background command that ends when the run ends (`run_in_background`, no question in between), and puts the line `Verify: exit <n>` into the report. Only when it is red is an agent started, a fresh one, with the failing part of the log.
 - **A reviewer never runs a full verify.** It reads, runs the tests of what it doubts, and tries to break it. The full run of the step is the builder's, once.
-- **One full run per step, not two or three.** After a small repair the tests of the touched packages run again; the full run is repeated only when the repair changed product code that others use.
+- **What the gate asks for stays exactly as planned:** one full run to its end per step (COORDINATION section 7). This note changes who waits for it, not whether it runs. A run is not started a second time on the same content.
 - An agent whose context has passed 200,000 tokens hands over by a note and ends.
