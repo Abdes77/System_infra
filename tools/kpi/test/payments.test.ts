@@ -1021,7 +1021,7 @@ const value = Object.fromEntries(COUNTS.map((count) => [count, 0]));
 const shown = { handAfterTheLook: 3, lookupsForForeignEvents: 4, refundsOfClosedAccounts: 1 };
 const enough = () => ({
   ...{ seed: 7, histories: 1_000, lost: 200, givenUp: 0, foreign: 100, races: 100 },
-  ...{ waited: 50, differed: 50, accepted: 15, inStripe: 100, failedLater: 20 },
+  ...{ waited: 50, differed: 50, accepted: 15, inStripe: 100, failedLater: 20, closings: 60 },
   never: [] as string[],
   kills: Object.fromEntries(KILLS.map((kind) => [kind, 20])) as Record<string, number>,
 });
@@ -1039,7 +1039,14 @@ describe('a recording run', () => {
 
   it('throws when it did too little of anything', () => {
     const { killsOfAKind } = LEAST;
-    const kinds = ['waited', 'differed', 'accepted', 'inStripe', 'failedLater'] as const;
+    const kinds = [
+      'waited',
+      'differed',
+      'accepted',
+      'inStripe',
+      'failedLater',
+      'closings',
+    ] as const;
     for (const name of ['histories', 'lost', 'foreign', 'races', ...kinds] as const) {
       const done = { ...enough(), [name]: LEAST[name] - 1 };
       expect(() => kws20Reading({ value, shown, done }), name).toThrow('too small to record');
