@@ -14,20 +14,19 @@ import {
 import type { Action, BlockNode, JsonObject, PageBody } from '@erp/config';
 import { useTranslation } from '@erp/i18n';
 import { Button, InlineActions } from '@erp/ui';
-import type { Config } from '@puckeditor/core';
+import { type Config, createUsePuck } from '@puckeditor/core';
 import { type ReactNode, useMemo } from 'react';
-import {
-  ActionEditor,
-  emptySettings,
-  FormLookupsProvider,
-  newAction,
-  SettingsForm,
-} from '../forms/index.ts';
+import { EventScopeProvider } from '../forms/context.tsx';
+import { ActionEditor, emptySettings, FormLookupsProvider, SettingsForm } from '../forms/index.ts';
+import { addedAction } from '../page-editor/BlockPanel.tsx';
+import { eventScopeOf } from '../workflow-editor/block-types.ts';
 import { CHILDREN_PROP, SLOT_PREFIX, slotOfProp, slotProp, slotsByType } from './convert.ts';
 import { useVisualEnv } from './env.tsx';
 
 type Props = Record<string, unknown> & { id: string };
 type SlotRender = (props?: Record<string, unknown>) => ReactNode;
+
+const usePuckSelector = createUsePuck();
 
 /** One string per set of slots a type has in the page: a change of it needs a new Puck config. */
 export function slotSignature(page: PageBody, registry: BlockRegistry): string {
@@ -132,7 +131,9 @@ function SettingsField({
 
 function EventsField({ def, value, onChange }: CustomRenderProps & { def: AnyBlockDefinition }) {
   const { t } = useTranslation('builder');
-  const { lookups } = useVisualEnv();
+  const { lookups, page } = useVisualEnv();
+  const item = usePuckSelector((s) => s.selectedItem);
+  const node = (item?.props ?? {}) as Props;
   const on = (value ?? {}) as Record<string, Action>;
   const set = (event: string, action: Action | undefined) => {
     const next = { ...on };
@@ -141,7 +142,7 @@ function EventsField({ def, value, onChange }: CustomRenderProps & { def: AnyBlo
     onChange(Object.keys(next).length > 0 ? next : undefined);
   };
   return (
-    <section data-slot="block-events" className="flex flex-col gap-2">
+    <section key={node.id} data-slot="block-events" className="flex flex-col gap-2">
       <h3 className="m-0 text-base font-medium">{t('pages.events')}</h3>
       <FormLookupsProvider lookups={lookups}>
         {(def.events ?? []).map((event) => {
@@ -150,11 +151,13 @@ function EventsField({ def, value, onChange }: CustomRenderProps & { def: AnyBlo
             <div key={event} className="flex flex-col gap-2">
               {action ? (
                 <>
-                  <ActionEditor
-                    label={t('pages.event', { name: event })}
-                    value={action}
-                    onChange={(next) => set(event, next)}
-                  />
+                  <EventScopeProvider value={eventScopeOf(page, node, event)}>
+                    <ActionEditor
+                      label={t('pages.event', { name: event })}
+                      value={action}
+                      onChange={(next) => set(event, next)}
+                    />
+                  </EventScopeProvider>
                   <Button
                     type="button"
                     size="sm"
@@ -171,7 +174,7 @@ function EventsField({ def, value, onChange }: CustomRenderProps & { def: AnyBlo
                   size="sm"
                   variant="outline"
                   aria-label={`${t('pages.addAction')} (${t('pages.event', { name: event })})`}
-                  onClick={() => set(event, newAction('openPage'))}
+                  onClick={() => set(event, addedAction(lookups))}
                 >
                   {t('pages.addAction')}: {t('pages.event', { name: event })}
                 </Button>

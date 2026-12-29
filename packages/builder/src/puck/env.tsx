@@ -8,12 +8,15 @@ import {
   type BlockRuntime,
   BlockRuntimeContext,
 } from '@erp/blocks';
+import type { PageBody } from '@erp/config';
 import { createContext, type ReactNode, useContext, useMemo } from 'react';
 import type { FormLookups } from '../forms/index.ts';
 
 export interface VisualEnv {
   lookups: FormLookups;
   registry: BlockRegistry;
+  /** The page being edited: what a block's events can hand on to a workflow. */
+  page?: PageBody | undefined;
 }
 
 const Env = createContext<VisualEnv | null>(null);

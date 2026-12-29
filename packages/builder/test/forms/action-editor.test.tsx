@@ -1,4 +1,4 @@
-// The action editor: one of the six actions with its parameters.
+// The action editor: one of the actions with its parameters.
 import type { Action } from '@erp/config';
 import { useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -45,11 +45,13 @@ async function show(initial: Action) {
 const last = (seen: Action[]) => seen.at(-1) as Action;
 
 describe('the action editor', () => {
-  it('offers exactly the six actions', async () => {
+  it('offers exactly the six actions when there is no workflow to run', async () => {
     await show(newAction('openPage'));
     const select = byLabel(view.host, 'Action') as HTMLSelectElement;
-    expect([...select.options].map((o) => o.value)).toEqual([...ACTION_DOS]);
-    expect(ACTION_DOS).toHaveLength(6);
+    expect([...select.options].map((o) => o.value)).toEqual(
+      ACTION_DOS.filter((d) => d !== 'runWorkflow'),
+    );
+    expect(ACTION_DOS).toHaveLength(7);
   });
 
   it('openPage and openDrawer: a page and named parameters', async () => {

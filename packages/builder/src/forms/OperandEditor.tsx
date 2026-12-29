@@ -2,7 +2,7 @@
 // same editor serves the `operand` hint of the settings form, where the kinds are the branches of
 // the schema's union with their own labels, and the parameters of an action.
 import { useTranslation } from '@erp/i18n';
-import { Input, Switch } from '@erp/ui';
+import { cn, Input, Switch } from '@erp/ui';
 import { useId } from 'react';
 import { ErrorList, selectClass } from './parts.tsx';
 
@@ -58,7 +58,7 @@ export function LiteralInput({
       {allowed.length > 1 ? (
         <select
           aria-label={t('forms.literal.kind')}
-          className={`${selectClass} w-32 shrink-0`}
+          className={cn(selectClass, 'w-32 shrink-0')}
           value={kind}
           onChange={(e) => onChange(startValue(e.target.value as LiteralKind))}
         >

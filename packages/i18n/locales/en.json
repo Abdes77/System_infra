@@ -1186,6 +1186,7 @@
         "createRecord": "Create a record",
         "updateRecord": "Update a record",
         "setVariable": "Set a page variable",
+        "runWorkflow": "Run a workflow",
         "page": "Page",
         "params": "Page parameters",
         "paramName": "Parameter name",
@@ -5995,6 +5996,17 @@
     }
   },
   "workflowEditor": {
+    "run": {
+      "workflow": "Workflow",
+      "choose": "Choose a workflow",
+      "record": "Record",
+      "offOption": "{{name}} (off)",
+      "off": "Off: the button will say that it was not found.",
+      "otherType": "This workflow runs on a kind of record that this block does not have.",
+      "removed": "This workflow is no longer there. Choose another one.",
+      "unknown": "Unknown workflow",
+      "missing": "This workflow runs on a record, and none is chosen yet. Give the page a parameter that holds a record id, or enter a page variable or a field of the event here."
+    },
     "inputs": {
       "insert": "Insert a value",
       "insertInto": "Insert a value into the text ({{lang}})",
