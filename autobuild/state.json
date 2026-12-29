@@ -324,7 +324,7 @@
     "TUI05S29",
     "TUI05S28"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01G6U8wv8zXQrjsPgJvRKKB7",
   "runner_started_at": "2026-12-23T21:04:05Z",
   "taken_over_at": "2026-12-29T12:19:15Z",
   "last_failure": {
