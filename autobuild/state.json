@@ -2,14 +2,14 @@
   "version": 1,
   "status": "running",
   "started_at": "2026-12-24T23:49:43Z",
-  "runner": "016RdqYmK5KxQ2eMupviv89j",
-  "lean": true,
+  "runner": "01Mqro95PmBS38Td8vx5LuRr",
+  "lean": false,
   "current": {
     "id": "TIP1S14",
     "phase": "review",
     "attempt": 1,
     "base": "3fb1488b32a1bcdd1f12e69376ab85e2b591fb6a",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-25T23:06:09Z",
     "idle": 0,
     "review_try": 1,
@@ -159,6 +159,7 @@
     "TIP1S13",
     "TIP1S14"
   ],
-  "watchdog": "trig_01PLVFZt7RBRoEZWCoD2LwxL",
-  "runner_started_at": "2026-12-24T23:49:46Z"
+  "watchdog": null,
+  "runner_started_at": "2026-12-24T23:49:46Z",
+  "taken_over_at": "2026-12-29T21:24:54Z"
 }
