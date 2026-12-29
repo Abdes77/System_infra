@@ -14,6 +14,8 @@
 // region (tools/deploy/region-env.mjs) between `vercel pull` and `vercel build`, so a project never
 // runs as another region's. A job `deploy` that is not found, or that has no step for the EU's client
 // project, is an error: the rules would otherwise be silent about a form they cannot read.
+// The look at every database before the first deploy command (`checkLastLook`) has its rule here for
+// the same reason.
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { finish, repoRoot } from './lib.mjs';
@@ -35,6 +37,64 @@ function jobLines(text, job) {
   return lines.slice(at + 1, end < 0 ? undefined : end);
 }
 
+// The steps of a job, each with its lines, and the lines of one key of a step.
+const stepsOf = (job) => {
+  const steps = [];
+  for (const l of job) {
+    if (/^ {6}- /.test(l)) steps.push([]);
+    steps.at(-1)?.push(l.replace(/^ {6}- /, '        '));
+  }
+  return steps;
+};
+const blockOf = (step, key) => {
+  const at = step.findIndex((l) => l.startsWith(`        ${key}:`));
+  if (at < 0) return [];
+  const end = step.findIndex((l, i) => i > at && /^ {0,8}\S/.test(l));
+  return [
+    step[at].slice(`        ${key}:`.length),
+    ...step.slice(at + 1, end < 0 ? undefined : end),
+  ].map((l) => l.trim());
+};
+
+// Every job that puts an app up, `deploy` or one of a region's own, looks at the databases once more
+// before its first deploy command (finding C17 (c)). The step is compared whole: with another
+// condition, a flag that ignores its failure or a secret less it would not hold the release.
+const LOOK = {
+  run: ['pnpm db:versions --gate'],
+  if: ["steps.release.outputs.go == 'true'"],
+  env: [
+    'MIGRATOR_PLATFORM_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}',
+    'MIGRATOR_TENANT_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}',
+    'DATABASE_SECRET_KEYS: ${{ secrets.DATABASE_SECRET_KEYS }}',
+  ],
+};
+function checkLastLook(text) {
+  const jobs = text.split('\n').flatMap((l) => /^ {2}([\w-]+):\s*$/.exec(l)?.[1] ?? []);
+  for (const job of new Set(jobs)) {
+    const steps = stepsOf(jobLines(text, job) ?? []);
+    // `vercel` alone deploys too: whatever is no pull and no build counts.
+    const first = steps.findIndex((s) =>
+      blockOf(s, 'run').some((l) => /\bvercel(@\S+)?(?!\S)(?!\s+(pull|build)\b)/.test(l)),
+    );
+    if (first < 0) continue;
+    const looks = steps.slice(0, first).some(
+      (s) =>
+        s.every((l) => /^ {8}(name|run|if|env):|^ {10}/.test(l)) &&
+        Object.entries(LOOK).every(
+          ([key, want]) =>
+            blockOf(s, key)
+              .filter((l) => l !== '')
+              .join('\n') === want.join('\n'),
+        ),
+    );
+    if (!looks) {
+      errors.push(
+        `${live}/ci.yml: job ${job} must run "${LOOK.run[0]}" before its first deploy command, in a step of its own with "if: ${LOOK.if[0]}" and exactly the migrator's secrets in its env`,
+      );
+    }
+  }
+}
+
 // Job `deploy`, the North American client project (docs/design/part-31.md 2.20): its secret is unset
 // until the project exists, so the step may be missing, and must be skipped without the secret.
 function checkNorthAmerica(deploy) {
@@ -45,21 +105,7 @@ function checkNorthAmerica(deploy) {
   }
   const project = 'VERCEL_CLIENT_NA_PROJECT_ID';
   const secret = (name) => new RegExp(`\\$\\{\\{\\s*(secrets|env)\\.${name}\\s*\\}\\}`);
-  // The steps of the job, each with the lines of its `env:` and of its `run:`.
-  const steps = [];
-  for (const l of deploy) {
-    if (/^ {6}- /.test(l)) steps.push([]);
-    steps.at(-1)?.push(l.replace(/^ {6}- /, '        '));
-  }
-  const blockOf = (step, key) => {
-    const at = step.findIndex((l) => l.startsWith(`        ${key}:`));
-    if (at < 0) return [];
-    const end = step.findIndex((l, i) => i > at && /^ {0,8}\S/.test(l));
-    return [
-      step[at].slice(`        ${key}:`.length),
-      ...step.slice(at + 1, end < 0 ? undefined : end),
-    ].map((l) => l.trim());
-  };
+  const steps = stepsOf(deploy);
   const takes = (step, name) => blockOf(step, 'env').some((l) => secret(name).test(l));
   const lastEu = ['VERCEL_CLIENT_PROJECT_ID', 'VERCEL_ADMIN_PROJECT_ID'].map((name) =>
     steps.findLastIndex((s) => takes(s, name)),
@@ -154,7 +200,10 @@ for (const name of names) {
     continue;
   }
   const have = readFileSync(join(root, live, name));
-  if (name === 'ci.yml') checkNorthAmerica(jobLines(have.toString('utf8'), 'deploy'));
+  if (name === 'ci.yml') {
+    checkNorthAmerica(jobLines(have.toString('utf8'), 'deploy'));
+    checkLastLook(have.toString('utf8'));
+  }
   const want = readFileSync(join(repoRoot, copies, name));
   if (have.equals(want)) continue;
   const [a, b] = [have, want].map((x) => x.toString('latin1').split('\n'));
