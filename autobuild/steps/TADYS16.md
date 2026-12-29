@@ -19,6 +19,8 @@ A failing test of this track is fixed at its cause; never raise a limit, add a r
 name the tests in the report**; do not edit them. Leave no vitest or verify process running.
 Lint refuses a promise nobody awaits, in tests too (docs/HOWTO.md): await `expect(...).rejects`, `fc.assert(...)` and every call that writes.
 
+**What is there already (29 December).** Every measure and the full verify of this step ran on 25 December and passed; the readings are committed and no source changed since. The step was held up only by its own check of K6, which asked for one number where `kpi.json` holds two; the plan is corrected (docs/DECISIONS.md). **Run no measure and no full verify again.** The last report is `autobuild/handoff/TADY/TADYS16-report-attempt-3.md`: check what it says against the files, write it as `autobuild/reports/TADYS16.md` with `STATUS: DONE` if that holds, and run the proof check.
+
 ## Outcome
 
 The track is measured as a whole and the readings are written down: KAD13 (leaks: the full `pnpm verify`), KAD15, KAD16, K1, K2, K4 and K6, each with target, value and verdict. KAD15 and KAD16 are **read, not run again**: the gate of S15

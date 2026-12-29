@@ -3042,7 +3042,7 @@
           "timeout_s": 2400
         },
         {
-          "cmd": "(pnpm kpi:k6 --gate || pnpm kpi:k6 --gate || true) && node -e \"const k=require('./autobuild/kpi.json').K6;if(!k||typeof k.value!=='number'){console.error('no reading of K6');process.exit(1)}console.log('K6',k.value,k.pass?'met':'missed')\"",
+          "cmd": "(pnpm kpi:k6 --gate || pnpm kpi:k6 --gate || true) && node -e \"const k=require('./autobuild/kpi.json').K6;if(!k||!k.value||typeof k.value.navP95Ms!=='number'||typeof k.value.shellKb!=='number'){console.error('no reading of K6');process.exit(1)}console.log('K6',JSON.stringify(k.value),k.pass?'met':'missed')\"",
           "timeout_s": 2400
         },
         {
