@@ -65,13 +65,9 @@ right (green) and one with the named check missing (red). Write no real proposal
 - `pg_ctlcluster 16 main start` first. Format: `pnpm exec biome check --write <paths>`.
 - A test file that changes something process-wide (environment, a registry, module mocks) undoes it at its end, as `whole-path.test.ts` does.
   Never touch `tools/test/count-baseline.json`; name a renamed test in the report under `For the chain session:`.
-- **The whole `pnpm verify` comes last and you do not wait for it**: it takes 2,300 to 4,300 s here. First everything of "Done when". Then count the tenants of `erp_test` (`platform.tenants`), run
-  `pnpm exec tsx tools/db/prune-test-tenants.mjs --all`, `vacuum analyze` the database, count again; both counts go into the report.
-  Then write the report, with `Log: /tmp/TIMPCS03-verify.log` and, alone on a line, `Verify: runs`. Then start the run, with nothing heavy beside it, and end:
-  `setsid nohup node autobuild/steps/timpc-checks.mjs whole TIMPCS03 > /dev/null 2>&1 &`. This is your leave for one command after the report (RULES rule 13). Change no file after it.
-  The track session waits, writes `Verify: exit 0` when the log says so, and runs the gate. Never write that line yourself.
-- **After a red run** you are a fresh builder and get the failing part of the log. A failure this step caused is yours to repair. A time limit outside the
-  step: run that file alone and say so in the report. Then end as above, with a new whole run.
+- **The whole `pnpm verify` is GitHub's run** (board order 1031 of 29 December 2026): you start none. When everything of "Done when" holds, write the
+  report with, alone on a line, `Verify: github`, and end. The build gate commits and pushes; GitHub runs static, all tests in 8 shards and the browser suite on that commit; the gate of the review passes only when every job is green.
+- **After a red run** the failing part comes to a fresh agent. A failure this step caused is repaired by its cause, never by a loosened test.
 - **Reviewer:** never a whole `pnpm verify`. Changed code: the tests of "Done when", then `static`, and in the review the line
   `Verify: tests of the changed parts, typecheck, lint, check exit 0` and a list `Changed after the whole run:` with the path of every file you changed or added (the next
   step's run covers them). Changed only `docs/`: `Verify: documents only, check exit 0`. Changed nothing: neither.
@@ -83,7 +79,7 @@ right (green) and one with the named check missing (red). Write no real proposal
 - `pnpm test packages/server/test/isolation/intake-setup.test.ts packages/server/test/isolation/intake.test.ts packages/server/test/isolation/tables.test.ts` passes
 - `node autobuild/steps/timpc-checks.mjs red` exits 0: each of 53 to 58 has tests, all `failed` with the message above, none skipped, and a plain test passes
 - `pnpm kpi:k1 --gate` exits 0 with the world's new row
-- `node autobuild/steps/timpc-checks.mjs static` exits 0, run once, before the whole verify; the whole verify is started last and the report says `Verify: runs`
+- `node autobuild/steps/timpc-checks.mjs static` exits 0, run once, last; the report says `Verify: github`
 - The report lists every case with why it fails now
 
 ## Out of scope

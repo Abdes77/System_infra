@@ -18,6 +18,14 @@ for their size.
 6. **S07 and S07a** are of kind `integrate`: read `Plan changes needed:` in their reports before `next`.
 7. Steps run one after another. No agent of this track runs on Fable, retries and rescues included; `plan.json` has no such model to climb to.
 
+## The whole verify on GitHub (29 December 2026, 23:40 UTC)
+
+Board order 1031 (scope all): GitHub's run, every job green on the pushed head of the track's draft pull request, takes the place of the local whole run. Duties 1 to 3 and 5 above are replaced by this:
+
+- The build gate of a step commits and pushes; the reviewer starts beside GitHub's run of that commit; the gate of the review is run once both have ended. It reads the jobs of that commit itself (`timpc-checks.mjs verify`). No step closes without a green whole run.
+- At most one run of this track at a time, older ones and those of a push that holds only a review are cancelled. While a pull request of the lane waits for a machine ours is cancelled and started again later; after 20 minutes of waiting, or on a red that is not of the step, the whole run is made locally after the reviewer has ended (`timpc-checks.mjs whole <id>`), which the same check accepts.
+- Why now: attempt 1 of TIMPCS01 ended red after 4,395 s in 8 tests of three files of `packages/server-admin` the step does not touch (`restore/swap`, `restore/imports`, `revenue/deletion`); the three pass alone (45 of 45), and main 13d894911d is green in all shards. For the chain session: they disturb each other in one long run on one database.
+
 ## Findings
 
 | No. | Taken | What was done, or why not |

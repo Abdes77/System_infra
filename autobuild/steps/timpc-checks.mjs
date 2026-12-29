@@ -13,7 +13,9 @@
 //   report <id> <text>...        the step report holds each text
 //   whole <id>                   the whole `pnpm verify` into /tmp/<id>-verify.log, which ends in `exit <n>`
 //   verify <id>                  that log ends in `exit 0` and began after the last change of code, and the report says
-//                                `Verify: exit 0`; of a review that changed code, what the reviewer ran and changed
+//                                `Verify: exit 0`; of a review that changed code, what the reviewer ran and changed.
+//                                With `Verify: github` in the report (board order 1031) the review's gate wants every job
+//                                of ci.yml green on the commit of the build, or a local log that is green on the tree as it is
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -53,6 +55,26 @@ const run = (files, env = {}) => {
   return { status: r.status, files: j.testResults, all: j.testResults.flatMap((f) => f.assertionResults) };
 };
 const CASE = /TIMPC case (\d+):/;
+/** The jobs of .github/workflows/ci.yml that together are the whole verify and the browser suite. */
+const JOBS = [
+  'static',
+  ...[1, 2, 3, 4, 5, 6, 7, 8].map((n) => `tests (${n})`),
+  ...[1, 2, 3].map((n) => `browser (${n})`),
+  'second-factor',
+  'verify',
+  'e2e',
+];
+/** What of GitHub's run on this commit is missing or not green. */
+const githubLacks = (sha) => {
+  const r = spawnSync('gh', ['api', `repos/Abdes77/System_infra/commits/${sha}/check-runs?per_page=100&filter=latest`], { encoding: 'utf8' });
+  if (r.status !== 0) return [`GitHub did not answer: ${(r.stderr || '').slice(0, 300)}`];
+  const runs = JSON.parse(r.stdout).check_runs.filter((c) => c.app?.slug === 'github-actions');
+  return JOBS.flatMap((name) => {
+    const mine = runs.filter((c) => c.name === name);
+    if (mine.length === 0) return [`${name}: no run`];
+    return mine.filter((c) => c.conclusion !== 'success').map((c) => `${name}: ${c.conclusion ?? c.status}`);
+  });
+};
 /** What a case says while its procedure does not exist (TIMPCS03): the call that must work was answered 404. */
 const NOT_BUILT = /the owner's valid call[^\n]*\b(404|NOT_FOUND)\b/;
 const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -167,22 +189,28 @@ if (cmd === 'paths') {
   if (status !== 0) bad.push(`pnpm verify ended with ${status}: ${logOf(id)}`);
 } else if (cmd === 'verify') {
   const [id] = args;
-  const log = read(logOf(id));
+  const has = (text, line) => text.split('\n').some((l) => l.trim() === line);
+  const report = read(join(root, 'autobuild/reports', `${id}.md`));
+  const onGithub = has(report, 'Verify: github');
+  const log = onGithub ? (existsSync(logOf(id)) ? readFileSync(logOf(id), 'utf8') : '') : read(logOf(id));
   const last = log.trimEnd().split('\n').at(-1);
   const start = Date.parse(/^start (\S+)$/m.exec(log)?.[1] ?? '');
-  if (log && !/^exit \d+$/.test(last)) bad.push(`${logOf(id)} has no last line "exit <n>": the run has not ended, or was killed`);
-  else if (log && last !== 'exit 0') bad.push(`the whole verify ended with "${last}":\n${failing(log)}`);
-  if (log && Number.isNaN(start)) bad.push(`${logOf(id)} has no line "start <time>": start the run with "timpc-checks.mjs whole ${id}"`);
+  if (!onGithub) {
+    if (log && !/^exit \d+$/.test(last)) bad.push(`${logOf(id)} has no last line "exit <n>": the run has not ended, or was killed`);
+    else if (log && last !== 'exit 0') bad.push(`the whole verify ended with "${last}":\n${failing(log)}`);
+    if (log && Number.isNaN(start)) bad.push(`${logOf(id)} has no line "start <time>": start the run with "timpc-checks.mjs whole ${id}"`);
+  }
 
   const state = join(root, 'autobuild/state.json');
   const now = existsSync(state) ? JSON.parse(readFileSync(state, 'utf8')).current : null;
   // The builder's work is committed before the review, so what the working tree changes then is the reviewer's.
   const inReview = now?.id === id && now.phase === 'review';
   const files = changed().filter((f) => !f.startsWith('autobuild/'));
-  const has = (text, line) => text.split('\n').some((l) => l.trim() === line);
-  if (!inReview) {
+  if (!inReview && onGithub) {
+    console.log('the whole run is made on GitHub, on the commit of this gate; the gate of the review reads it');
+  } else if (!inReview) {
     const FULL = 'Verify: exit 0';
-    if (!has(read(join(root, 'autobuild/reports', `${id}.md`)), FULL)) bad.push(`the report of ${id} lacks the line: ${FULL}`);
+    if (!has(report, FULL)) bad.push(`the report of ${id} lacks the line: ${FULL}`);
     for (const f of files.filter((one) => PRODUCT.includes(one.split('/')[0]))) {
       const path = join(root, f);
       if (existsSync(path) && statSync(path).mtimeMs > start) bad.push(`${f} changed after the whole verify began: run it again`);
@@ -190,7 +218,19 @@ if (cmd === 'paths') {
     // Of earlier steps too, with what their reviewers changed after the run of that step.
     const at = Number(git('log', '--first-parent', '-1', '--format=%ct', '--', ...PRODUCT).trim()) * 1000;
     if (at > start) bad.push('a commit changed code after the whole verify began: run it again');
-  } else if (files.length > 0) {
+  }
+  if (inReview && onGithub) {
+    const lacks = githubLacks(now.built);
+    // Or a local whole run that began after the commit and after everything changed since.
+    const since = Math.max(
+      Number(git('log', '-1', '--format=%ct', now.built).trim()) * 1000,
+      ...files.filter((f) => existsSync(join(root, f))).map((f) => statSync(join(root, f)).mtimeMs),
+    );
+    const local = last === 'exit 0' && start > since;
+    if (lacks.length > 0 && !local) bad.push(`no green whole run of ${now.built}: ${lacks.join('; ')}; and no green local run after it`);
+    else console.log(local ? 'the local whole run is green' : `GitHub's run is green on ${now.built}`);
+  }
+  if (inReview && files.length > 0) {
     const review = read(join(root, 'autobuild/reports', `${id}.review.md`));
     const code = files.filter((f) => !f.startsWith('docs/'));
     const line = code.length > 0 ? 'Verify: tests of the changed parts, typecheck, lint, check exit 0' : 'Verify: documents only, check exit 0';
