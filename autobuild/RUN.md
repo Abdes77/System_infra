@@ -1,6 +1,6 @@
-# Track TAS5: where the run stands (26 December 2026, 22:15 UTC, chain F)
+# Track TAS5: where the run stands (29 December 2026, chain A)
 
-Chain F builds this track on `claude/final-build-tas5-f`. 26 of 29 steps are done and reviewed (S25 is the last). Main f8100f0f8 is merged and that merge is reviewed, PASS (`autobuild/reports/merge-main-f8100f0f8.md`, `.review.md`).
+Chain A builds this track on `claude/final-build-tas5-f-a` (a copy of chain F's branch). 27 of 29 steps are done and reviewed (TAS5S14r on Fable, `Verdict: ships`); main 5067f0a71 is merged. Next: TAS5S16r, TAS5S17r, then the closing of `autobuild/CHAIN.md` step 6. History:
 Main b0f3c081f is merged (e87bddf13, `autobuild/reports/merge-main-b0f3c081f.md`; its independent review is the `.review.md` beside it). Main c235e15c7 is merged too (984fc70ab7, `autobuild/reports/merge-main-c235e15c7.md`; full verify green, 93 minutes). Its independent review: PASS (`.review.md` beside it); M1 is in `autobuild/FINDINGS.md` for TAS8's code, L2 and L3 in the brief of S14r. Next: TAS5S14r.
 
 - Before `resume`: nothing is left. `test:a11y` was measured on 25 December, 23:56 UTC: 45 passed in 372.8 s of 566 (S20 compares with this entry).
@@ -16,7 +16,7 @@ Main b0f3c081f is merged (e87bddf13, `autobuild/reports/merge-main-b0f3c081f.md`
 - A report line a check looks for (`Verify: exit 0 ...`, `Mutation: red`) starts at the beginning of the line: S13r lost an attempt by a list dash. A full `pnpm verify` takes 69 to 93 minutes.
 - Models (orders 871, 874, 877): Fable only for the one independent review of S14r; everything else Opus or Sonnet as the plan says.
 - Findings outside the steps: F-TAS5-1 to F-TAS5-13 in `autobuild/FINDINGS.md`.
-- Check-in: `trig_01K5ouqBah5roK3tsKCYxYvF`, minute 6.
+- Check-in: `trig_01BiwCnf22yDAzTET8GbZL7G`, minute 17.
 
 New container: `git fetch --unshallow origin`, `pg_ctlcluster 16 main start`, `pnpm install`, `pnpm db:setup`, then `pnpm db:migrate` and `pnpm db:migrate --target test`
 (setup first), then `node autobuild/ab.mjs start` (`takeover` in a new session).

@@ -377,3 +377,5 @@ Only at the corrections named in `CHANGES.md`, "After the review". Repository at
 **A. (low) S20: both comparisons take the commit of S28 as their base.** If `main` is merged between S28 and S20 and brings another `test:e2e` entry (main's newest is one) or another number in `tools/accept/suites.json`, the check is red and no work of the builder can mend it (tried for the entry: red). If it brings a `test:a11y` entry with more tests, that entry alone would satisfy the comparison of entries.
 Correction, in both checks: `b=$(git log -1 --format=%H --invert-grep --grep='^TAS5S20: ')`, the base S14r, S18 and S28 already use. Or: merge nothing from `main` between S28 and S20.
 
+
+**TAS5S14r** was reviewed on Fable at high on 29 December 2026 (the account's Fable usage stood at 58 percent): `Verdict: ships`. Main 5067f0a71 (documents) was merged before that review; `models` and `review` are back on Opus.

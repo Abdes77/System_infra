@@ -8,8 +8,7 @@
   "models": [
     "haiku",
     "sonnet",
-    "opus",
-    "fable"
+    "opus"
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYjSegVZKqwGKqACn5K",
   "requirements": {
@@ -3651,7 +3650,7 @@
         "b=$(git log -1 --format=%H --invert-grep --grep='^TAS5S14r: '); x=$({ git diff --name-only $b -- packages/server/test/assistant; git ls-files -o --exclude-standard -- packages/server/test/assistant; } | grep -vxE 'packages/server/test/assistant/(rules|card)\\.test\\.ts'); test -z \"$x\" || { echo \"under packages/server/test/assistant only our cases in rules.test.ts and card.test.ts may change; found: $x\"; exit 1; }"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       },
       "skip_verify": true,
