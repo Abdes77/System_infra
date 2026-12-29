@@ -292,8 +292,9 @@ const contactsPlace = z
     /** The walk left folders out: the list is not every folder of the address book. */
     cut: z.literal(true).optional(),
     /**
-     * Who answered before the walk from another folder than the default one: judged at its end. After
-     * the walk: who is asked for once more at the end of the read, unless a page names them before.
+     * Who answered before the walk from another folder than the default one: looked up again at its
+     * end. After the walk: who is asked for once more at the end of the read, unless a page names
+     * them before.
      */
     held: z
       .array(ID)
@@ -301,7 +302,10 @@ const contactsPlace = z
       .max(MAX_HELD)
       .refine((held) => JSON.stringify(held).length <= MAX_HELD_CHARS)
       .optional(),
-    /** `held` was full: a person like that was named as deleted before the walk. */
+    /**
+     * Somebody was named as deleted on ground that may not hold: before the walk, since `held` was
+     * full, or by a default folder's id that a later page may take back.
+     */
     out: z.literal(true).optional(),
     /** A lookup handed on a person of a folder that is still to be read and that no mark holds. */
     ahead: z.literal(true).optional(),

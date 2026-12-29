@@ -298,7 +298,12 @@ interface Drained {
 /** Page by page, without the runner; no cursor or mark may be over the runner's limit. */
 async function drain(
   vendor: Vendor,
-  { object = 'contacts', mark = null as string | null, most = 5_000 } = {},
+  {
+    object = 'contacts',
+    mark = null as string | null,
+    most = 5_000,
+    cursor: from = null as string | null,
+  } = {},
 ): Promise<Drained> {
   const out: Drained = {
     ids: [],
@@ -312,7 +317,7 @@ async function drain(
   };
   const ctx = contextOf(vendor, out.asked);
   const since = mark === null ? null : { at: AT, mark };
-  let cursor: string | null = null;
+  let cursor = from;
   do {
     const before = out.asked.length;
     const q = { object, fields: fieldsOf(object), params: {}, size: 100, since, cursor };
@@ -2811,6 +2816,21 @@ describe('H17 folders left out of the list', () => {
     expect(now.ok && now.value.deleted).toBeUndefined();
   });
 
+  it.each([
+    ['somebody was named for want of room', true, 'cursor_expired'],
+    ['nobody was', undefined, null],
+  ])(
+    'a saved cursor whose default folder was taken back before the walk, and %s',
+    async (_what, out, code) => {
+      const box: Box = { folders: ['f'], people: new Map([['held', 'true-home']]), left: {} };
+      const place = { v: 1, s: 'top', home: null, me: true, token: 'd', folders: [], out };
+      const r = await drain(vendorOf(box), {
+        cursor: JSON.stringify({ ...place, held: ['held'] }),
+      });
+      expect([r.code, r.deleted]).toEqual([code, []]);
+    },
+  );
+
   /** Of the people the default folder names before the walk, each at `at`; `more`: later pages of it. */
   const early = (
     folders: string[],
@@ -2845,14 +2865,14 @@ describe('H17 folders left out of the list', () => {
         ]);
         expect(r.mark).not.toBeNull();
       }
-      // With every folder listed all of them outside it are deleted, as ever, and once each.
+      // With every folder listed only those outside the list are deleted, and once each.
       const fits = await drain(vendorOf(early(folders.slice(0, fit), who)));
       expect([fits.code, codes(fits), sorted(fits.deleted)]).toEqual([
         null,
         [],
-        sorted(['dead', 'last', 'first', 'bin']),
+        ['bin', 'dead', 'last'],
       ]);
-      expect(fits.ids).toEqual(['home']);
+      expect(fits.ids).toEqual(['home', 'first']);
     },
   );
 
@@ -2908,7 +2928,58 @@ describe('H17 folders left out of the list', () => {
       expect(over.code).toBe(code);
       if (over.code === null) expect(over.deleted).toEqual([]);
       const fits = await drain(vendorOf(box(named(200, 10))));
-      expect([fits.code, sorted(fits.deleted)]).toEqual([null, sorted(pages.flat())]);
+      expect(fits.code).toBeNull();
+      // Whoever found no room was named at once, and is a row when that folder is read.
+      expect(fits.deleted).toHaveLength(code === null ? 0 : 15);
+      expect(sorted([...fits.ids, ...fits.deleted])).toEqual(sorted(pages.flat()));
+    },
+  );
+
+  it.each([
+    ['the default folder', HOME],
+    ['a folder of the list', 'f1-xxxxxxx'],
+  ])(
+    'who is held and moves into %s before the walk ends is a row, never deleted',
+    async (_what, to) => {
+      const box = early(named(3, 10), [
+        ['back', 'f0-xxxxxxx'],
+        ['bin', 'deleteditems'],
+      ]);
+      const vendor = vendorOf(box);
+      const lists = vendor.import_folders as NonNullable<Vendor['import_folders']>;
+      vendor.import_folders = (input) => {
+        // The default folder has been read by now, and says it to the next read of changes only.
+        box.people.set('back', to);
+        return lists(input);
+      };
+      const r = await drain(vendor);
+      expect([r.code, r.ids, r.deleted]).toEqual([null, ['back'], ['bin']]);
+    },
+  );
+
+  it.each([
+    ['somebody named by it', 'true-home', 'cursor_expired', []],
+    ['nobody named by it', undefined, null, ['who']],
+  ])(
+    'a read of changes whose default folder is taken back, with %s: nobody alive is named',
+    async (_what, at, code, deleted) => {
+      const calm = vendorOf({ folders: [], people: new Map(), left: {} });
+      calm.import_home = () => ({ rows: [] });
+      const { mark } = await drain(calm);
+      expect(JSON.parse(mark as string)).toMatchObject({ home: null, me: true });
+      const people = new Map(at === undefined ? [] : [['who', at]]);
+      const vendor = vendorOf({ folders: ['elsewhere'], people, left: {} });
+      const pages = vendor.import_page as NonNullable<Vendor['import_page']>;
+      vendor.import_home = () => ({ rows: [] });
+      vendor.import_page = (input) => {
+        if (input.folder !== undefined) return pages(input);
+        return input.skip_token === undefined
+          ? { rows: [whole('odd', { parentFolderId: 'elsewhere' }), removed('who')], next: 's1' }
+          : { rows: [whole('late', { parentFolderId: 'true-home' })], delta: 'd' };
+      };
+      const r = await drain(vendor, { mark });
+      expect(r.code).toBe(code);
+      if (code === null) expect(r.deleted).toEqual(deleted);
     },
   );
 

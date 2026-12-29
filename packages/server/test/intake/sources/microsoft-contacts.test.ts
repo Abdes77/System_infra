@@ -923,8 +923,8 @@ describe('lookups', () => {
     const table = new Map<string, string>();
     const r = await read(t, { table });
     expect(r.code).toBeNull();
-    // Kunder is not found yet: its person is named as gone first and comes as a row later.
-    expect(sorted(r.deleted)).toEqual(sorted(['gone', 'unknown', KUNDER_PERSON_ID(1)]));
+    // Kunder is not found yet: its person waits for the end of the walk, and is never named as gone.
+    expect(sorted(r.deleted)).toEqual(['gone', 'unknown']);
     expect(rowsOfRead(r)).toMatchObject({ [DEFAULT_ID(1)]: null, [DEFAULT_ID(2)]: null });
     expect(table.get(KUNDER_PERSON_ID(1))).toBe('Kunder');
   });

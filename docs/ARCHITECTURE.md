@@ -15217,11 +15217,13 @@ then live in one that was left out, or lie in Deleted Items: nothing tells the t
 The person stays with the caller as the last read had them, also one who really was moved to Deleted Items. A proven 404
 is still `deleted`. In a whole read the default folder comes before the walk, when nobody knows whether folders will be
 left out: whoever answers from another folder then waits in the place (`held`) for the end of the walk, unless a page
-says something of them before. With the list whole, the page that ends the walk names all of them as `deleted` (one in a
-listed folder comes as a row later, when that folder is read); with folders left out, or when the default folder's id was
-taken back meanwhile (they may live in that one), it names nobody. `held` takes 1,000 people and 10,000 characters, about
+says something of them before. With the list whole, the page that ends the walk puts all of them into the queue of lookups:
+one in a listed folder, or back in the default one, is a row, and only a proven 404 or a folder outside the list is
+`deleted`. With folders left out, or when the default folder's id was taken back meanwhile (they may live in that one),
+nobody is judged. `held` takes 1,000 people and 10,000 characters, about
 65 ids of 150. Whoever finds it full is named as `deleted` at once (`out`), and if one of the two happens after that, the
-read is `cursor_expired`, not `done`.
+read is `cursor_expired`, not `done`. The same holds in a read of changes for whoever is named while a later page may
+still take the default folder's id back (`me`).
 
 **The last look.** Two kinds of people are held to the end of the read: those the walk could not judge, and those a lookup
 gave as a row of a folder that is still to be read and in no mark. When one of them is deleted before that folder is read,
@@ -15393,9 +15395,10 @@ From the `$select` (`PEOPLE_SELECT`, 37 members) and the types of `@microsoft/mi
   answers from there looks the same as one in a new folder. Whoever finds `held` full is not asked for, nor is anybody when
   `held` had to go for the cursor to fit. In a whole read whose default folder is unknown, a lookup before the walk gives a
   person as a row without knowing the folder, so nobody is held. Only a whole read shows these.
-- In a read of changes the walk comes first, so nobody is held for its end. When neither the mark nor `import_home` knows
-  the default folder, its first page names one and a later page takes that back, somebody looked up in between who lives in
-  the true one is named as `deleted`.
+- Whoever found `held` full was named as `deleted` by where they were before the walk. One who then moves back into the
+  default folder during that same whole read stays `deleted` until the next read of changes, which has them as a row.
+- Whoever is truly gone or in Deleted Items when asked for, and is restored later in the same read into a folder already
+  read, stays `deleted` until the next read of changes.
 - A group is stored under the id in its own answer.
 - No `waitMs` is given: no header of Microsoft is known that says how much of a limit is left, and `Retry-After` does
   not reach a source.

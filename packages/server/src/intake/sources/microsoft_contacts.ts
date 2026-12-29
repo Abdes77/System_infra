@@ -38,10 +38,11 @@
 // the list is whole. When folders were left out (`cut` in the place) the two look the same, and the
 // person is neither a row nor deleted. In a whole read the default folder comes before the walk, and
 // nobody knows by then whether folders will be left out: the place holds such people (`held`) until
-// the walk is over, which then names all of them as deleted, or nobody when it left folders out or
-// when the default folder's id was taken back meanwhile: they may live in that one. Only one for whom
-// `held` has no room is named at once (`out`), and either of the two after that ends the read, for
-// everything to be read anew.
+// the walk is over. With the list whole they are then looked up once more (`q`), for they may have
+// moved since, also back into the default folder, which would not say so again. Nobody is judged when
+// the walk left folders out or when the default folder's id was taken back meanwhile: they may live in
+// that one. Only one for whom `held` has no room is named at once (`out`), and either of the two after
+// that ends the read, for everything to be read anew.
 //
 // Whoever is held after the walk is asked for once more at the end of the read, unless a page said
 // something of them before: those the walk could not judge, and those a lookup handed on as a row of
@@ -288,31 +289,31 @@ function contactsPage(
   let to = release(step, [...rows.map((row) => row.id), ...gone]);
   // Without room it is as if the person had not been noted: a deletion may be missed, no more.
   if (ahead !== null) to = hold(to, ahead) ?? to;
-  let deleted = gone;
   const walked = from.s === 'top' || from.s === 'sub';
   // The walk of a read of changes ends before the default folder. Nobody says which people were in
   // a folder that is gone, so everything has to be read anew.
   if (walked && to.s === 'first' && lostFolder(since, to)) return failed('cursor_expired');
-  // The walk is over: whoever was held is in no folder of a list that is whole, or nobody can tell.
-  // One in a folder of the list is a row when that folder is read, which is later.
+  // The walk is over: with a list that is whole, whoever was held can be judged now, and is asked for
+  // again. Where they were before the walk says nothing any more: one who is back in the default
+  // folder, which was read, would be a row nowhere.
   if (walked && (to.s === 'rest' || to.s === 'end')) {
     // Whoever was named before for want of room may live in the default folder, now unknown.
     if (to.home === null && to.out === true) return failed('cursor_expired');
     if (to.held !== undefined && to.cut !== true && to.home !== null) {
-      deleted = [...gone, ...to.held];
-      to = release(to, to.held);
+      const { held, ...judged } = to;
+      to = { ...judged, q: held };
     }
   }
   if ((walked || from.s === 'first') && (to.s === 'rest' || to.s === 'end') && to.home === null) {
     notices.push(notice('default_folder_unknown'));
   }
   if (to.s !== 'end' || to.q !== undefined || to.held !== undefined) {
-    return pageOf(q, PEOPLE_FIELDS, rows, { cursor: writePlace(to).text, deleted, notices });
+    return pageOf(q, PEOPLE_FIELDS, rows, { cursor: writePlace(to).text, deleted: gone, notices });
   }
   const mark = markOf(to);
   if ('none' in mark) notices.push(notice('changes_not_kept'));
   const text = JSON.stringify(mark);
-  return pageOf(q, PEOPLE_FIELDS, rows, { cursor: null, mark: text, deleted, notices });
+  return pageOf(q, PEOPLE_FIELDS, rows, { cursor: null, mark: text, deleted: gone, notices });
 }
 
 /** The step on a list that is not at its end. */
@@ -532,7 +533,10 @@ async function defaultPage(
   if (!settled.ok) return settled;
   const people = peopleMade(settled.value.rows, null);
   if (!people.ok) return people;
+  const before = place.home;
   place = homeAfter(place, page.value.rows, since !== null);
+  // Taken back on this page: whoever was named by it may live in the default folder after all.
+  if (before !== null && place.home === null && place.out === true) return failed('cursor_expired');
   const { skip, delta } = page.value;
   const step =
     skip === undefined
@@ -713,7 +717,8 @@ async function lookUp(
       return;
     }
     deleted.push(id);
-    if (early) kept = { ...kept, out: true };
+    // Named by a list that is not walked yet, or by a default folder that a later page may take back.
+    if (early || (place.s === 'first' && place.me === true)) kept = { ...kept, out: true };
   };
   let name: unknown = null;
   let left = rest;
