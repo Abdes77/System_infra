@@ -2,14 +2,14 @@
   "version": 1,
   "status": "running",
   "started_at": "2026-12-24T23:54:46Z",
-  "runner": "016RdqYiekRyqCdXyACGjXB7",
-  "lean": true,
+  "runner": "01Mqro975rDquw39nKztGj6Z",
+  "lean": false,
   "current": {
     "id": "TPO11S12b",
     "phase": "review",
     "attempt": 1,
     "base": "3d46d438e896d83ac810efbe5f9c686a2355492c",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-25T20:45:07Z",
     "idle": 0,
     "review_try": 1,
@@ -163,6 +163,7 @@
     "TPO11S11b",
     "TPO11S13"
   ],
-  "watchdog": "trig_012a5FLAVjoJsxBMN12ko5vA",
-  "runner_started_at": "2026-12-24T23:54:49Z"
+  "watchdog": null,
+  "runner_started_at": "2026-12-24T23:54:49Z",
+  "taken_over_at": "2026-12-29T21:24:30Z"
 }
