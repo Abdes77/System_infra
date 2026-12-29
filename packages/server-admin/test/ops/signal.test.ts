@@ -12,7 +12,7 @@ import { forgetAsked, pools } from '../../../db/test/ops-role/pools.ts';
 import { makeWorld, WORLD_MS, type World } from '../../../db/test/ops-role/world.ts';
 import { alertText } from '../../src/fleet/text.ts';
 import { REACH_RULES } from '../../src/ops/alert-rules.ts';
-import { evidenceFresh, forgetLooks, lookAtDatabases } from '../../src/ops/look.ts';
+import { evidenceFresh, forgetLooks, lookAtDatabases, reachCounts } from '../../src/ops/look.ts';
 import { ADMIN_TEST_HOST, adminTestApp } from '../../src/testing.ts';
 import { stubStores } from '../lifecycle/delete-support.ts';
 import { type Looks, looksOf, MINUTE, newProcess } from './looks.ts';
@@ -23,6 +23,7 @@ vi.mock('postgres', async (original) =>
 
 const HOUR = 60;
 const SECRET = 'reach-cron-secret';
+const PLANTED = 'planted-Qr27';
 let world: World;
 let t: Looks;
 
@@ -265,10 +266,37 @@ describe('a database that sleeps', () => {
     expect(await t.open()).toEqual({});
   });
 
-  it('one that no host could look at yet opens nothing', async () => {
+  it.each(['with evidence', 'never looked at'])(
+    'woken (%s), a host without addresses that looks first opens nothing; the alert comes when nobody follows',
+    async (evidence) => {
+      await world.bInState('B');
+      for (const kind of ['staff', 'worker'] as const)
+        await writeSleepNote(kind, 'b', null, 'admin');
+      if (evidence === 'with evidence') await t.pass(true, 'worker-1', from);
+      expect(await t.uses('b')).toEqual(evidence === 'with evidence' ? ['erp_ops'] : []);
+      await sleep('staff');
+      await sleep('worker');
+      // From here on the other host alone, which knew the database asleep.
+      expect((await t.pass(false, 'cron', from + 59.5 * MINUTE)).b?.asleep).toBe(true);
+      expect(await at(60.5)).toMatchObject({ asleep: false, role: 'off', state: 'B' });
+      expect(await t.open()).toEqual({});
+      expect(await at(70)).toMatchObject({ asleep: false, role: 'off' });
+      expect(await t.open()).toMatchObject({
+        database_unreached: { params: { databaseId: 'b', reason: 'no_credential' } },
+      });
+    },
+  );
+
+  it('one that no host could look at yet opens nothing, and the log says so once', async () => {
     await sleep('staff');
     await sleep('worker');
+    vi.mocked(console.log).mockClear();
     expect((await t.pass(true, 'worker-1', from)).b).toMatchObject({ asleep: true, role: 'off' });
+    await at(2);
+    const lines = vi.mocked(console.log).mock.calls.map(([line]) => String(line));
+    expect(lines.filter((line) => line.includes('"databaseId":"b"'))).toEqual([
+      'staff.reach {"databaseId":"b","role":"off","why":"asleep","state":"unknown"}',
+    ]);
     await t.evaluate(from);
     expect(await t.open()).toEqual({});
   });
@@ -310,7 +338,7 @@ describe('the staff API', () => {
       world.host(true);
       newProcess();
       vi.stubEnv('CRON_SECRET', SECRET);
-      world.lead('OPS', 'hangs', `postgres://erp_ops:x@127.0.0.1:${port}/none`);
+      world.lead('OPS', 'hangs', `postgres://erp_ops:${PLANTED}@127.0.0.1:${port}/none`);
       await t.sql(
         `insert into platform.databases (id, region, kind, host, state)
          select 'hangs', region, 'shared', 'local', 'active' from platform.databases where id = 'b'`,
@@ -337,6 +365,7 @@ describe('the staff API', () => {
         const res = await app.get('/api/health');
         const text = await res.text();
         expect(text).not.toMatch(/hangs|main/);
+        expect(text).not.toContain(PLANTED);
         return { status: res.status, body: JSON.parse(text), quick: Date.now() - began < 2_000 };
       };
       const answers = (staffReach: object) => ({
@@ -350,8 +379,11 @@ describe('the staff API', () => {
       const during = await health();
       expect(during).toMatchObject({ status: 200, quick: true });
       const res = await running;
-      const body = (await res.json()) as Record<string, Record<string, unknown> | null>;
+      const said = await res.text();
       expect(res.status).toBe(200);
+      for (const secret of [PLANTED, 'postgres://', '127.0.0.1'])
+        expect(said).not.toContain(secret);
+      const body = JSON.parse(said) as Record<string, Record<string, unknown> | null>;
       expect(body.reach).toEqual({
         main: { role: 'ops', state: 'A' },
         b: { role: 'ops', state: 'A' },
@@ -375,7 +407,7 @@ describe('the staff API', () => {
     }
   }, 60_000);
 
-  it('the looks take no time of the ticks, and those that do not end in time are unknown', async () => {
+  it('the looks begin before the ticks and are awaited after them; one that fails fails no request', async () => {
     world.host(true);
     newProcess();
     vi.stubEnv('CRON_SECRET', SECRET);
@@ -405,4 +437,45 @@ describe('the staff API', () => {
     expect(order[0]).toBe('looks begin');
     expect(order).toEqual(expect.arrayContaining(['fleet', 'lifecycle', 'looks end']));
   });
+
+  it('with no time left after the ticks the answer does not wait: a look under way is unknown', async () => {
+    await world.bInState('A');
+    const sockets: Socket[] = [];
+    const silent = createServer((socket) => void sockets.push(socket));
+    await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve));
+    const { port } = silent.address() as { port: number };
+    try {
+      world.host(true);
+      newProcess();
+      vi.stubEnv('CRON_SECRET', SECRET);
+      world.lead('OPS', 'hangs', `postgres://erp_ops:x@127.0.0.1:${port}/none`);
+      let left = 0;
+      const app = adminTestApp({
+        session: null,
+        fleetTick: false,
+        rolloutTick: false,
+        capacityTick: false,
+        lifecycleTick: async () => {
+          await vi.waitFor(() => expect(reachCounts()).toMatchObject({ A: 2 }), 4_000);
+          left = performance.now();
+          const real = Date.now;
+          vi.spyOn(Date, 'now').mockImplementation(() => real() + 10 * MINUTE);
+          throw new Error('ends here');
+        },
+      });
+      const res = await cron(app);
+      // The look that hangs would be given up only 5 s after it began.
+      expect(performance.now() - left).toBeLessThan(1_000);
+      expect(((await res.json()) as { reach: unknown }).reach).toEqual({
+        main: { role: 'ops', state: 'A' },
+        b: { role: 'ops', state: 'A' },
+        hangs: { role: 'off', state: 'unknown' },
+      });
+    } finally {
+      vi.mocked(Date.now).mockRestore?.();
+      for (const socket of sockets) socket.destroy();
+      await new Promise((resolve) => silent.close(resolve));
+      forgetLooks();
+    }
+  }, 30_000);
 });

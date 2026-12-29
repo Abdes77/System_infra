@@ -65,6 +65,8 @@ export interface DatabaseLook {
   state: 'A' | 'B' | 'unknown';
   /** It sleeps and was not opened; the role is the one last found. */
   asleep: boolean;
+  /** When a look of this process last found it asleep, in milliseconds; absent when none did. */
+  asleepAt?: number;
   /** Whether the evidence was written. */
   noted: boolean;
   /** When the look began, in milliseconds. */
@@ -99,6 +101,8 @@ interface Entry {
   open?: { since: number };
   /** What the last answer said. */
   found?: Finding;
+  /** When a look last found it asleep. */
+  asleepAt?: number;
   /** The last log line. */
   logged?: string;
 }
@@ -173,9 +177,12 @@ export async function databaseSleeps(databaseId: string, now = Date.now()): Prom
 
 const stateOf = (reach: TenantReach): DatabaseLook['state'] => reach.state ?? 'unknown';
 
-/** The log line of a database: at the first look and whenever something of it changed. */
+/**
+ * The log line of a database: at the first look and whenever something of it changed. That it sleeps
+ * is said at the first look only.
+ */
 function logLook(entry: Entry, look: DatabaseLook, code: string | undefined): void {
-  if (look.asleep) return;
+  if (look.asleep && entry.logged !== undefined) return;
   const line = JSON.stringify({
     databaseId: look.databaseId,
     role: look.role,
@@ -232,7 +239,16 @@ async function look(databaseId: string, at: number, entry: Entry): Promise<Datab
     : reach
       ? { role: reach.role, ...(reach.why ? { why: reach.why } : {}), state: stateOf(reach) }
       : { role: 'off', why: 'no answer', state: 'unknown' };
-  const answer: DatabaseLook = { databaseId, ...found, asleep, noted, at };
+  if (asleep) entry.asleepAt = at;
+  const { asleepAt } = entry;
+  const answer: DatabaseLook = {
+    databaseId,
+    ...found,
+    asleep,
+    ...(asleepAt === undefined ? {} : { asleepAt }),
+    noted,
+    at,
+  };
   if (reach) entry.found = { ...found, at: new Date(at).toISOString() };
   logLook(entry, answer, code);
   entry.last = answer;

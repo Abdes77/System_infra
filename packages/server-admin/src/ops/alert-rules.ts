@@ -24,6 +24,7 @@ import {
 import {
   type DatabaseLook,
   databaseSleeps,
+  EVIDENCE_MS,
   endedLooks,
   evidenceFresh,
   LOOK_COUNTS_MS,
@@ -98,13 +99,19 @@ async function usesOf(ids: readonly string[]): Promise<Map<string, Uses>> {
 }
 
 /**
- * Whether the evidence still counts. A database that this process last found asleep may have woken
- * since: until the next look it counts as asleep.
+ * Whether a database that this process found asleep still counts as such. It may have woken since, and
+ * the host that reaches it may not have looked yet: so until the next look, and for as long after it
+ * was last found asleep as evidence of one that is awake counts. Else a host without an address would
+ * raise the alarm at every waking.
  */
+const sleptLately = (look: DatabaseLook, now: Date): boolean =>
+  look.asleep || (look.asleepAt !== undefined && now.getTime() - look.asleepAt < EVIDENCE_MS);
+
+/** Whether the evidence still counts. */
 async function counts(use: Use | undefined, look: DatabaseLook, now: Date): Promise<boolean> {
   if (evidenceFresh(use?.lastAt, false, now)) return true;
   if (!evidenceFresh(use?.lastAt, true, now)) return false;
-  return look.asleep || (await databaseSleeps(look.databaseId, now.getTime()));
+  return sleptLately(look, now) || (await databaseSleeps(look.databaseId, now.getTime()));
 }
 
 export const STAFF_RIGHTS_HELD_RULE: AlertRule = defineAlertRule({
@@ -172,11 +179,13 @@ export const DATABASE_UNREACHED_RULE: AlertRule = defineAlertRule({
   subjectKind: 'database',
   everySeconds: 60,
   params: { databaseId: 'databaseId', reason: REACH_REASONS },
-  // One that sleeps and has no row at all: nobody could look yet, so nobody can say.
+  // One that sleeps, or did a moment ago, and has no row at all: nobody could look yet.
   async speaksFor({ now }) {
     const looks = [...looksAt(now).values()];
     const uses = await usesOf(looks.map((look) => look.databaseId));
-    return looks.filter((l) => !l.asleep || uses.has(l.databaseId)).map((l) => l.databaseId);
+    return looks
+      .filter((l) => !sleptLately(l, now) || uses.has(l.databaseId))
+      .map((l) => l.databaseId);
   },
   async evaluate(ctx) {
     const looks = looksAt(ctx.now);
