@@ -239,6 +239,7 @@ describe('the gate', () => {
       'recordTypeMoves.retry',
       'recordTypeMoves.settings',
       'recordTypeMoves.settingsSet',
+      'reporting.status',
       'rollouts.cancel',
       'rollouts.create',
       'rollouts.get',

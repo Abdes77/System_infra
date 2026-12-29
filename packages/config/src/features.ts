@@ -522,6 +522,11 @@ export const FEATURES = [
     description:
       "Reading a customer's boards from monday.com for an import, with a pasted token and never writing; off unless granted",
   },
+  {
+    key: 'intake.documents',
+    description:
+      'Read the tables out of a document (PDF, Word, email or text) with AI, to import them; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 /** Does not compile while a key of `./feature-keys.ts` has no entry above; the error names it. */
