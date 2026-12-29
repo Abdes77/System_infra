@@ -3,11 +3,10 @@
 Branch `claude/final-build-t12h-a`, a copy of chain F's `claude/final-build-t12h` (draft pull request 221, not pushed to any more).
 
 - **Closed** (table in `autobuild/GITHUB_VERIFY.md`): T12HS01, T12HS01b, T12HS01c.
-- **Built and reviewed, not closed:** T12HS02a (c7f9adadc), T12HS02b (1b2afba0b), T12HS03 (4bdb4802d), T12HS03b (f1f109dda).
+- **Closed too** (GitHub run 52561858578 on c2f59f45f): T12HS02a, T12HS02b, T12HS03, T12HS03b. **Built and reviewed:** T12HS04a, its line is owed.
 - **Main 5067f0a71 is merged** (3f606898a): `autobuild/reports/T12HmergeMain2.md`, approved in `T12HmergeMain2.review.md`. The open briefs
   were corrected after it.
-- **Running since 29 December, 13:13 UTC:** the full `pnpm verify` on 3f606898a in a worktree of its own. Exit 0: four `local` lines in
-  `autobuild/GITHUB_VERIFY.md` with that commit and base 5067f0a71. Red: find the cause, it closes nothing. Lost with the container: run
-  it again on the head, with no other database work beside it (all vitest processes share `erp_test`).
-- **Then:** `node autobuild/ab.mjs resume`, `next`: T12HS04a.
-- **Closing:** the pull request comes from this branch and says that it replaces 221.
+- **Main is merged up to 3e7bada16.** Full runs go to GitHub by draft pull request 281 (half an hour; no run starts while the branch conflicts with main).
+  The next: after T12HS05, merge main (six conflicts at 217c2c8ae), independent reading of the merged contract, push without `[skip ci]`.
+- **Now:** `node autobuild/ab.mjs next`.
+- **Closing:** pull request 281; it says that it replaces 221.

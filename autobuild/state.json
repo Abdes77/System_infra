@@ -4,7 +4,14 @@
   "started_at": "2026-12-25T01:57:24Z",
   "runner": "016VpDmk55mo5t1eGGm4N9x1",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T12HS04b",
+    "phase": "build",
+    "attempt": 1,
+    "base": "c3ca32a1eb039e0d64596713bbe1452129ca8a13",
+    "issued": true,
+    "issued_at": "2026-12-29T19:44:02Z"
+  },
   "steps": {
     "T12HS01": {
       "status": "done",
@@ -36,7 +43,7 @@
     },
     "T12HS04b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "T12HS05": {
       "status": "todo",
