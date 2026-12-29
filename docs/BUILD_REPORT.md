@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 118 findings, 108 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
+- Security: 121 findings, 111 closed by a test, 7 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -487,6 +487,9 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-93 | low | A record whose name holds the field took the change of one that was not found | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
 | F-94 | low | A loose word with a capital beside a name was taken into the name | closed by TAS8S11r (`packages/server/test/assistant/permit.test.ts`) |
 | F-95 | low | An unasked update could change who may export a record | closed by TAS8S11r (`packages/server/test/assistant/reactions.test.ts`) |
+| F-TAS5-14 | low | A typed title could still put a web address in the subject of our mail | closed by TAS5S14r (`packages/server/test/share/mail.test.ts`) |
+| F-TAS5-15 | low | A repeated press answered with a link that was already taken back | closed by TAS5S14r (`packages/server/test/share/store.test.ts`) |
+| F-TAS5-16 | low | The card of a share showed two addresses where one mail goes out | closed by TAS5S14r (`packages/server/test/assistant/card.test.ts`) |
 
 ## Skipped live checks
 
@@ -9056,3 +9059,93 @@ negative amount for `@erp/intake`, is still read as `250,00`. In HTML, Word and 
 table have consecutive numbers, so a value could be joined across the table.
 
 Deploy: nothing.
+
+## Final build, track TIMPVH
+
+Hosts and clients that belong to a customer: a connector can give each connection a host of its own, sign it in
+with the customer's own client, carry an app key of the platform, send token requests as JSON, name a lifetime the
+vendor leaves out and close an operation to callers (`docs/ARCHITECTURE.md`, "Hosts and clients that belong to a
+customer (track TIMPVH)"; how to use it: `docs/HOWTO.md`). Nothing changes for people using the app: no connector
+of `main` uses the new members, except that the `import_*` operations of Pipedrive and, since the merge below, of
+monday.com and Notion can no longer be called by a workflow step. Inside, every OAuth connector is held to the track's rules too: a sign-in state has a second sealed
+box, a scope or an error of a token answer that repeats a secret of the exchange is dropped, and a connection whose
+box does not open is refused before a refresh asks the vendor. No migration, no procedure, no screen. No file was
+copied and no dependency added.
+
+| Step | What | State | Full `pnpm verify` of the step |
+| --- | --- | --- | --- |
+| TIMPVHS01 | Today's behaviour pinned, fixtures, the 67 attack cases as data | done | not run, tests and helpers |
+| TIMPVHS02 | Account hosts in the registry, the store and the gate call | done | exit 0, 2,786 s |
+| TIMPVHS03 | OAuth on account hosts, the second state box | done | exit 0, 2,794 s |
+| TIMPVHS04a | A client per connection | done | exit 0, 2,685 s |
+| TIMPVHS04b | Platform values for the gate | done | exit 0, 2,740 s |
+| TIMPVHS04c | The platform's value beside what a tenant types (added) | done | exit 0, 2,686 s |
+| TIMPVHS05 | Token requests as JSON, the lifetime a vendor does not name | done | exit 0, 3,110 s |
+| TIMPVHS06 | Operations for one caller, the vendor error the runner reads | done | exit 0, 3,276 s |
+| TIMPVHS07 | Hardening: mutants, more generated settings | done | exit 0, 3,324 s |
+| TIMPVHS07b | Repairs from the independent review (added) | done | exit 0, 3,269 s |
+| TIMPVHS08 | Acceptance | done | exit 0, 2,965 s |
+| TIMPVHS09 | Documents | this section | not run, documents only |
+
+**Readings (TIMPVHS08, 25 December 2026).** Every reading passed on its first run; no suite missed its time, so none
+has a second reading.
+
+| Check | Result |
+| --- | --- |
+| `check:selftest`, `frozen:reviewed`, `e2e-gate:reviewed` | pass (18.1 s, 2.1 s, 0 s) |
+| K1: tenant isolation | 0 leaks in 3,984 cases; tenant tables 133 of 133, procedures 316 of 316, jobs 69 of 69; 238.6 s of the 240 s limit |
+| K2: permissions | 100 %, 23,864 of 23,864; 83.1 s of 100 s |
+| K6 (target: within the limits and not worse) | navigation p95 70.5 ms (limit 150 ms), shell 323.38 kB gzip (limit 350 kB); the gate's own run after it 60.4 ms, 323.38 kB |
+| Connector tests | 25 files, 896 passed; the track's eight new test files hold 273 tests, all passed |
+| `pnpm verify` (run directly, not as the suite `verify`, which stops at 1,000 s) | exit 0, 2,965 s: 2,661 test files (34 skipped), 114,320 passed, 0 failed, 63 skipped |
+| Hosts outside the constants | 0 over 15,000 generated settings (H19, O10) |
+
+**After the merge of `main` (67c333883b), same day.** `pnpm verify` ended with one failed test of 138,656: a proof in
+`docs/THREAT_MODEL.md` named the case list instead of a test file, which a rule new in `main` refuses; corrected, the
+second run ended with exit 0 (5,794 s, 138,572 passed, 84 skipped). `pnpm test:e2e`: exit 0, 223 passed. K1: 0 leaks in 4,284 cases, tenant tables 140 of 140, procedures 329 of 329, jobs 74 of 74. K2: 100 %,
+24,205 of 24,205. K6: navigation p95 110.6 ms, shell 347.95 kB gzip: met, but the shell is 2.05 kB under its limit.
+The track changes no file of an app or a client package, so the growth from 323.38 kB came with the merge.
+
+Against `main` (merge base b0f3c081, `autobuild/kpi.json`): K1 has 25 more cases, which are the track's. The K2 and
+K6 readings recorded there are older than the merge base, so their differences (34 cases, which are `main`'s; 5.0 ms
+and 0.03 kB at the first run) do not show what the track did: no file of the permission matrix, of an app or of a
+client package changed here; the merge base was not measured again. K1 is 1.4 s under its limit and may miss on
+time, not on a leak, in a later run.
+
+**Independent review** of tenant isolation and sign-in (`autobuild/archive/TIMPVH/reviews/TIMPVH-fable-review.md`): commit
+2f14158076 reviewed, repairs read at the final commit 310269c799; verdict approved, no `must`. F2 (a platform value
+beside a wildcard host) and F3 (a value ending in `%` or `&`) closed; **F1 open and accepted** (`should`): a sign-in
+state without its second box is still taken for fixed hosts (`docs/THREAT_MODEL.md`, known limits).
+
+Not verified:
+
+- No real vendor was called. Salesforce's name rules and revoke address, Pipedrive's rule for company domains,
+  ServiceTitan's status codes and Jobber were not readable (`docs/HUMAN_TODO.md`, TIMPVH-1).
+
+Frozen clauses changed: none. Migrations: none.
+
+Deploy: nothing.
+
+**Merge of main (25 December 2026, 67c333883b).** Main had meanwhile changed the same lines: a refresh that is
+refused through a fault of ours pauses instead of marking, a read is sent once more when its token was refreshed
+meanwhile, and scopes are cut instead of refused. Both sides' behaviour stays; what was decided where they met is in
+`docs/DECISIONS.md` ("TIMPVH (merge)"), the runs in `autobuild/archive/TIMPVH/reports/merge-main.md`. The readings
+of the table are of the branch before the merge; on the merged code only the tests that touch connections, the type check,
+the lint and the checks ran in the merge step, no KPI, no browser suite and no full `pnpm verify`. Those followed
+("After the merge of `main`" above).
+
+**Second and third merge of main (29 December 2026, 5067f0a71 and 3e7bada16; pull request 276, which replaces 273).**
+Main had changed the refresh of a connection again; what was decided is in `docs/DECISIONS.md` ("TIMPVH (second
+merge)"). The import operations of Airtable and Jobber are closed to other callers too. Independent review:
+`autobuild/archive/TIMPVH/reviews/TIMPVH-merge2-review.md`, approved, its findings repaired but for one line of another
+track. GitHub's run found the search for platform values too slow on a hostile body (1,026 ms, limit 1,000); it begins
+at fewer places now (0.4 s in the engine's slow mode). The third merge touched no file of the connectors.
+
+Local full `pnpm verify` after the second merge: **exit 1**, 142,820 passed and one failed, the timing finding
+TIMPVH-M1 of `autobuild/FINDINGS.md`, which main has too. GitHub's `verify` and `e2e` are the gate of the merged code.
+
+Readings after the third merge: K1 0 leaks in 4,564 cases (tables 155 of 155, procedures 349 of 349, jobs 77 of 77);
+K2 100 %, 24,545 of 24,545; K6 navigation p95 95 ms, shell 344.26 kB. The suites `kpi:k1` and `kpi:k2` of
+`pnpm accept:run` were stopped at their 240 s and 100 s (known: TUI17-close-21, TWS5-TWS5S15b-1), and
+`docs/acceptance/suites.json` says so; the readings are of `pnpm kpi:k1 --gate` (310 s) and `pnpm kpi:k2 --gate`
+(105 s), run to their end.

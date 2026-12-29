@@ -348,6 +348,7 @@ describe('the grounds of the rows of notifications, portal users and schedule', 
       'inbox.conversations.replyOptions',
       'money.numbering.list',
       'screens.check',
+      'screens.sharedList',
       'webhooks.deliveries',
     ]) {
       expect(groundsOf(path, {}), path).toBe('overflow');
@@ -456,6 +457,8 @@ describe('the rows whose second call does more than the first', () => {
   it('leave out what holds a secret, a key or an address that works by itself', () => {
     // F-55: `me.get` notes the first opening of a workspace and tells how the user signed in.
     expect(ruleOf('me.get')?.class).toBe('never');
+    // Notes in the same way that the person opened a colleague's link (docs/DECISIONS.md).
+    expect(ruleOf('screens.sharedGet')?.class).toBe('never');
     // F-57: the audit log repeats what the rows of keys and of signing in keep back.
     expect(ruleOf('audit.list')?.class).toBe('never');
     const never = ['webhooks.create', 'webhooks.list', 'webhooks.rotateSecret', 'webhooks.update'];

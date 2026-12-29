@@ -70,6 +70,55 @@ describe('the kinds', () => {
     }
   });
 
+  it.each([
+    ['screens.share.rights_changed', /rights or the set-up.*was not sent.*Share it again/],
+    ['screens.share.not_sent', /Some or all of the mails/],
+  ])('defines %s for the inbox only, leading to own shares, with its four texts', (key, body) => {
+    const kind = getKind(key);
+    expect(kind).toMatchObject({
+      key,
+      feature: 'assistant.share',
+      defaults: { inbox: true, email: 'off', push: false },
+      titleKey: `${key}.title`,
+      bodyKey: `${key}.body`,
+    });
+    expect(kind?.link?.({ id: '', kind: '', typeId: null, recordId: null, subject: {} })).toBe(
+      '/settings/shared',
+    );
+    expect(kind?.authorText).toBeFalsy();
+    for (const suffix of ['title', 'title.noRecord', 'body', 'label']) {
+      // No address, title or reason: the texts take no value.
+      expect(notificationText(`${key}.${suffix}`), suffix).not.toMatch(/[{}@]/);
+    }
+    expect(notificationText(`${key}.body`)).toMatch(body);
+  });
+
+  it('claims of no share more than is known about its mails', () => {
+    const text = (key: string) => notificationText(`screens.share.${key}`);
+    // `not_sent` also counts a mail that may be out (`unconfirmed`), so no text says of every
+    // missing mail that it was not sent, and the body asks to look before sharing again.
+    for (const part of ['title', 'title.noRecord']) {
+      expect(text(`not_sent.${part}`), part).toBe('Not every mail of your share is confirmed');
+    }
+    expect(text('not_sent.body')).toMatch(
+      /did not go out, or we do not know whether they did\. Look at each address before you share it again\./,
+    );
+    expect(text('not_sent.label')).toBe('Shares whose mails did not all go out for certain');
+    // A copy can be stopped between two addresses: no text says that nobody got it.
+    for (const part of ['title', 'title.noRecord']) {
+      expect(text(`rights_changed.${part}`), part).toBe(
+        'Your shared copy was not sent to everyone',
+      );
+    }
+    // It also comes when only the set-up was published anew.
+    expect(text('rights_changed.label')).toBe(
+      'Shared copies not sent because my rights or the set-up of the workspace changed',
+    );
+    expect(text('rights_changed.body')).toMatch(/a mail that had not gone out yet was not sent/);
+    expect(text('rights_changed.body')).toMatch(/with those who do not have it/);
+    expect(text('rights_changed.body')).not.toMatch(/the copy was not sent|nobody/i);
+  });
+
   it('gives every defined kind its title, title without a record, body and label', () => {
     for (const kind of notificationKinds()) {
       expect(hasNotificationText(kind.titleKey), kind.titleKey).toBe(true);
