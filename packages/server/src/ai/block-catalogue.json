@@ -2247,6 +2247,301 @@
     }
   },
   {
+    "type": "report.export",
+    "feature": "reports.export",
+    "version": 1,
+    "title": "Report export",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "formats": {
+          "minItems": 1,
+          "maxItems": 2,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "pdf",
+              "xlsx"
+            ]
+          },
+          "title": "Formats",
+          "x-label": "records:report.export.settings.formats"
+        },
+        "paper": {
+          "title": "Paper",
+          "x-label": "records:report.export.settings.paper",
+          "type": "string",
+          "enum": [
+            "A4",
+            "Letter"
+          ]
+        },
+        "orientation": {
+          "title": "Orientation",
+          "x-label": "records:report.export.settings.orientation",
+          "type": "string",
+          "enum": [
+            "portrait",
+            "landscape"
+          ]
+        }
+      },
+      "required": [
+        "formats"
+      ]
+    }
+  },
+  {
+    "type": "report.params",
+    "feature": "reports.pages",
+    "version": 1,
+    "title": "Report filters",
+    "settings": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "items": {
+          "minItems": 1,
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "period",
+                    "title": "Kind",
+                    "x-label": "records:report.params.settings.items.kind"
+                  },
+                  "fromVar": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+                    "title": "From variable",
+                    "x-label": "records:report.params.settings.items.fromVar",
+                    "x-widget": "variable"
+                  },
+                  "toVar": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+                    "title": "To variable",
+                    "x-label": "records:report.params.settings.items.toVar",
+                    "x-widget": "variable"
+                  },
+                  "label": {
+                    "title": "Label",
+                    "x-label": "records:report.params.settings.items.label",
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  },
+                  "initial": {
+                    "type": "string",
+                    "enum": [
+                      "thisMonth",
+                      "lastMonth",
+                      "thisQuarter",
+                      "lastQuarter",
+                      "thisYear",
+                      "lastYear",
+                      "last12Months",
+                      "none"
+                    ],
+                    "title": "Initial period",
+                    "x-label": "records:report.params.settings.items.initial"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "fromVar",
+                  "toVar",
+                  "initial"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "record",
+                    "title": "Kind",
+                    "x-label": "records:report.params.settings.items.kind"
+                  },
+                  "var": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+                    "title": "Variable",
+                    "x-label": "records:report.params.settings.items.var",
+                    "x-widget": "variable"
+                  },
+                  "typeId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                    "title": "Record type",
+                    "x-label": "records:report.params.settings.items.typeId",
+                    "x-widget": "recordType"
+                  },
+                  "label": {
+                    "title": "Label",
+                    "x-label": "records:report.params.settings.items.label",
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "kind",
+                  "var",
+                  "typeId"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "choice",
+                    "title": "Kind",
+                    "x-label": "records:report.params.settings.items.kind"
+                  },
+                  "var": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+                    "title": "Variable",
+                    "x-label": "records:report.params.settings.items.var",
+                    "x-widget": "variable"
+                  },
+                  "typeId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+                    "title": "Record type",
+                    "x-label": "records:report.params.settings.items.typeId",
+                    "x-widget": "recordType"
+                  },
+                  "fieldId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "title": "Field",
+                    "x-label": "records:report.params.settings.items.fieldId",
+                    "x-widget": "field"
+                  },
+                  "label": {
+                    "title": "Label",
+                    "x-label": "records:report.params.settings.items.label",
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "kind",
+                  "var",
+                  "typeId",
+                  "fieldId"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "user",
+                    "title": "Kind",
+                    "x-label": "records:report.params.settings.items.kind"
+                  },
+                  "var": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+                    "title": "Variable",
+                    "x-label": "records:report.params.settings.items.var",
+                    "x-widget": "variable"
+                  },
+                  "label": {
+                    "title": "Label",
+                    "x-label": "records:report.params.settings.items.label",
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "kind",
+                  "var"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "text",
+                      "number"
+                    ],
+                    "title": "Kind",
+                    "x-label": "records:report.params.settings.items.kind"
+                  },
+                  "var": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+                    "title": "Variable",
+                    "x-label": "records:report.params.settings.items.var",
+                    "x-widget": "variable"
+                  },
+                  "label": {
+                    "title": "Label",
+                    "x-label": "records:report.params.settings.items.label",
+                    "type": "object",
+                    "propertyNames": {
+                      "type": "string",
+                      "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"
+                    },
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "required": [
+                  "kind",
+                  "var"
+                ]
+              }
+            ]
+          },
+          "title": "Parameters",
+          "x-label": "records:report.params.settings.items"
+        }
+      },
+      "required": [
+        "items"
+      ]
+    }
+  },
+  {
     "type": "report.table",
     "feature": "reports.pages",
     "version": 1,

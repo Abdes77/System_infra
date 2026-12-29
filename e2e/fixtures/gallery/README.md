@@ -33,3 +33,5 @@ page shows the subject, HTML and text of the e-mail for the record, without send
 
 `report.json` (feature `reports.pages`) has a `report.table` of the items by status with a total row and a
 calculated column. Its page variables `from` and `to` bound the due date; both start empty: all items.
+A `report.params` above it sets the period and the status (`status`, empty: every status), and a
+`report.export` under it (feature `reports.export`) makes the PDF and the spreadsheet of what is shown.

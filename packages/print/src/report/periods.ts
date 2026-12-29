@@ -152,15 +152,16 @@ const isPeriod = (value: unknown): value is ReportPeriod =>
 /** `NAME_PATTERN` of `@erp/config`, whose entry brings zod; the entry's test holds them equal. */
 export const VARIABLE_NAME = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
 
-const isUnset = (vars: Vars, name: string): boolean => {
-  const value = Object.hasOwn(vars, name) ? vars[name] : undefined;
-  return value === null || value === undefined;
-};
+/** Whether the page declares the variable and it is empty; a name `vars` does not hold is not declared. */
+const isEmpty = (vars: Vars, name: string): boolean =>
+  Object.hasOwn(vars, name) && (vars[name] ?? null) === null;
 
 /**
  * The page variables with the initial period of every period item of every `report.params` of
  * the page set, for an item whose two variables are **both** null (spec default: the initial
- * period applies only then). The settings are read as stored; anything that is not a period item
+ * period applies only then). `vars` holds every variable the page declares, empty ones as null: an
+ * item that names one it does not hold is passed over, since no block may set it and an export that
+ * sent it would be refused. The settings are read as stored; anything that is not a period item
  * with two variable names and a known period is passed over. `vars` itself is not changed.
  *
  * `sent` are the names of the variables a request gave (an export): an item one of whose two
@@ -184,7 +185,7 @@ export function withInitialPeriods(
         if (typeof fromVar !== 'string' || typeof toVar !== 'string') continue;
         if (!VARIABLE_NAME.test(fromVar) || !VARIABLE_NAME.test(toVar)) continue;
         if (sent.includes(fromVar) || sent.includes(toVar)) continue;
-        if (!isUnset(out, fromVar) || !isUnset(out, toVar)) continue;
+        if (!isEmpty(out, fromVar) || !isEmpty(out, toVar)) continue;
         const period = periodOf(initial, today);
         if (!period) continue;
         out[fromVar] = period.from;

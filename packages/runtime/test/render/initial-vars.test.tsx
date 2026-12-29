@@ -151,6 +151,16 @@ describe('initialVars', () => {
       to: null,
     });
   });
+
+  it('holds the declared variables alone, whatever the bar names', () => {
+    const [from, , status] = VARS;
+    const bar = { root: node('stack', {}, { children: [params()] }) };
+    const vars = (declared: unknown[]) =>
+      initialVars({ ...bar, vars: declared as typeof VARS }, at);
+    expect(vars([])).toEqual({});
+    expect(vars([status])).toEqual({ status: 'open' });
+    expect(vars([from, status])).toEqual({ from: null, status: 'open' });
+  });
 });
 
 describe('a report page on the last day of a month', () => {

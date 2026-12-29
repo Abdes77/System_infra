@@ -45,6 +45,9 @@ const SHOWS: Record<string, 'layout' | 'content'> = {
   module_panels: 'content',
   'print.button': 'content',
   'print.document': 'content',
+  // Its buttons; the fields of its items.
+  'report.export': 'content',
+  'report.params': 'content',
   // Its figures, or that there are none.
   'report.table': 'content',
   tabs: 'layout',

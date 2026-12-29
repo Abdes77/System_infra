@@ -2,7 +2,11 @@
   "title": { "en": "Report" },
   "feature": "reports.pages",
   "params": [],
-  "vars": [{ "name": "from", "type": "date" }, { "name": "to", "type": "date" }],
+  "vars": [
+    { "name": "from", "type": "date" },
+    { "name": "to", "type": "date" },
+    { "name": "status", "type": "text" }
+  ],
   "root": {
     "id": "01a2c202-6b68-771f-bc88-646872d1c15b",
     "type": "text",
@@ -12,12 +16,49 @@
     },
     "children": [
       {
+        "id": "01a2c36f-f85c-753d-9551-8a1ae9742447",
+        "type": "report.params",
+        "v": 1,
+        "settings": {
+          "items": [
+            {
+              "kind": "period",
+              "fromVar": "from",
+              "toVar": "to",
+              "initial": "none",
+              "label": { "en": "Due" }
+            },
+            {
+              "kind": "choice",
+              "var": "status",
+              "typeId": "$id:x_item",
+              "fieldId": "$id:x_status",
+              "label": { "en": "Status" }
+            }
+          ]
+        }
+      },
+      {
         "id": "01a2c202-6b68-7720-8854-87026b7d7fbb",
         "type": "report.table",
         "v": 1,
         "settings": {
           "typeId": "$id:x_item",
           "range": { "fieldId": "$id:x_due", "fromVar": "from", "toVar": "to" },
+          "filter": {
+            "v": 1,
+            "root": {
+              "op": "or",
+              "args": [
+                { "op": "empty", "arg": { "var": "vars.status" } },
+                {
+                  "op": "eq",
+                  "left": { "field": "$id:x_status" },
+                  "right": { "var": "vars.status" }
+                }
+              ]
+            }
+          },
           "groupBy": { "field": "$id:x_status" },
           "measures": [
             { "key": "items", "fn": "count", "label": { "en": "Items" } },
@@ -37,6 +78,12 @@
           "limit": 100,
           "title": { "en": "Items by status" }
         }
+      },
+      {
+        "id": "01a2c36f-f85c-753e-9198-c461193c63a5",
+        "type": "report.export",
+        "v": 1,
+        "settings": { "formats": ["pdf", "xlsx"], "paper": "A4" }
       }
     ]
   }

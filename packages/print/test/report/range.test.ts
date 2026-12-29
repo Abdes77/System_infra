@@ -341,11 +341,18 @@ describe('withInitialPeriods', () => {
     expect(vars.from).toBeNull();
   });
 
-  it('counts a missing variable as null', () => {
-    expect(withInitialPeriods(page(params([period('thisYear')])), {}, '2026-05-15')).toEqual({
-      from: '2026-01-01',
-      to: '2026-12-31',
-    });
+  it('passes over a period one of whose variables the page does not declare', () => {
+    const root = page(params([period('thisYear'), period('lastYear', 'a', 'b')]));
+    const lastYear = { a: '2025-01-01', b: '2025-12-31' };
+    expect(withInitialPeriods(root, {}, '2026-05-15')).toEqual({});
+    const ones: Record<string, null>[] = [{ from: null }, { to: null }];
+    for (const one of ones) {
+      const vars = { ...one, a: null, b: null };
+      expect(withInitialPeriods(root, vars, '2026-05-15')).toEqual({ ...one, ...lastYear });
+    }
+    // Not declared either when another object up the chain has the name.
+    const inherited = Object.create({ from: null, to: null });
+    expect(Object.keys(withInitialPeriods(root, inherited, '2026-05-15'))).toEqual([]);
   });
 
   it('keeps the variables when either is set', () => {

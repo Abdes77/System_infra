@@ -15837,6 +15837,9 @@ The corrections of the payment events after their required review (R14c), decide
 - TUI10S13: a text or number typed less than 400 ms ago is set when the field is left, so an export sends what stands in the field.
 - TUI10S13: a finished file that is not given is told in the words of "My files" (`print:files.*`), since `reports:error.*` has none for a download.
 - TUI10S13a: replaces TUI10S13 (blocked on 29 December 2026): the builder form widget `union` moves from TUI10S16 into the step that needs it, so that the assertion of `settings-form.test.tsx` (no JSON fallback) stays as it is. Two files of `packages/builder/src/forms` leave its protect list for this; no check changed but that all of `packages/builder/test/forms` runs.
+- TUI10S13a: a change of kind in the widget `union` keeps a member both kinds have only where both edit it with the same widget; a number under a text field would stand there unseen and be refused on saving.
+- TUI10S13a: a stored kind the block does not know stays chosen as "<kind> (not found)" with its error, as an unknown record type or field does; its other members stay in the settings until a kind is chosen.
+- TUI10S13a: the texts of the periods stand under `builder:forms.option.*` as those of every select of the settings form do, because the widget shows "Initial period" for the first time; `none` reads "None" there, since the key serves every block.
 
 ## Merge of main 5067f0a71 into TUI10 (29 December 2026)
 

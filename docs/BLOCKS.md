@@ -18,7 +18,8 @@ packages/blocks/test/<type>/   unit tests
 Register it with one line in `packages/blocks/src/standard.ts`. Staff-only blocks live in
 `packages/blocks-staff` instead. The standard set is `board`, `button`, `calendar`, `chart`,
 `chat`, `datasource.table`, `detail`, `email.document`, `figure`, `form`, `inboxConversation`, `inboxLeads`, `list`,
-`meetings`, `module_panels`, `print.button`, `print.document`, `report.table`, `tabs` and `text`; `packages/blocks/test/standard.test.ts` holds
+`meetings`, `module_panels`, `print.button`, `print.document`, `report.export`, `report.params`,
+`report.table`, `tabs` and `text`; `packages/blocks/test/standard.test.ts` holds
 every folder to this pattern (registered, labelled settings, lazy component, allowed imports,
 no literal text), so a new block passes it before anything else.
 
@@ -64,7 +65,10 @@ alone is not enough: `recordType`, `field`, `expression`, `operand` (a value or 
 variable, as the record id of `form` and `detail`), `markdown`, `dataSource` (on a text the source
 itself, on an object the values of its parameters, on a list its columns; the form reads the source
 from the setting `dataSourceId`), and on the items of a list `recordPanel` (a panel of the place that
-the setting `on` names). A list of numbers (`z.literal([10, 25, 50])`) is a select. Label the inner properties of
+the setting `on` names). A list of numbers (`z.literal([10, 25, 50])`) is a select. A union of
+objects that share one member with a `z.literal` or a `z.enum` of texts (`z.discriminatedUnion`, as the
+items of `report.params`) is a select of those kinds and the fields of the chosen one; a kind's name is
+the text `builder:forms.union.<kind>`. Label the inner properties of
 an object or a union too (the operand's `value` and `var`): the form shows every one. Add the texts to
 `packages/i18n/locales/en.json` and run `pnpm i18n:test-language`. Record types and fields
 are named by id, never by key. Filters are expressions of `@erp/records/expr`, checked with
@@ -202,6 +206,23 @@ groups and, with `totalRow`, the foot. The formula parser is loaded only when th
 `calculated`; a column with a problem is left out, or stands with the problem under its heading while
 `building`. A foot whose count stopped at the store's cap reads "10,000+", and a column calculated from
 that count is empty there. Money is never converted: each currency stands for itself, as in the file.
+
+`report.params` (feature `reports.pages`) is the bar of one to eight items, each over one page variable
+(a period: two). It sets nothing when it opens: the page starts with its variables and the initial
+periods (`withInitialPeriods`), and "Reset" puts those back, also in a bar that is drawn again later
+(`start.ts`). An item is left out when the page does not declare its variable, or the person does not see
+its type or field. A period sets both variables in one go; `report/period.ts` says which choice two dates
+are today. A date that is half typed or a start after the end sets nothing, and the error names the period
+that still applies. A text and a number are set 400 ms after the last key, or when the field is left. On
+the phone the fields fold behind "Filters" with the number that is set.
+
+An empty variable is null, and a filter compares with null: `eq` then finds the records without a value.
+For "nothing chosen: all" write `or` of `empty` over the variable and `eq`, as `e2e/fixtures/gallery/report.json`.
+
+`report.export` (feature `reports.export`) sends every variable of the page as it is, empty ones too
+(`useReports`), and follows the file with `useOutputs`; it needs no `print.templates`. A ready file is
+downloaded once by itself. Texts of refusals and failures: `reports:error.*` by code (`texts.ts`), an unknown
+one reads as `renderer_failed`. A job belongs to the person who pressed: it is dropped when another signs in.
 
 ## Inner print blocks
 

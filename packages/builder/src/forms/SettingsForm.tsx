@@ -40,12 +40,16 @@ import {
   defaultValueOf,
   itemsOf,
   labelTail,
+  memberOf,
   operandBranches,
   type Path,
   propertiesOf,
   type Schema,
   typeOf,
+  type Union,
+  unionOf,
   widgetOf,
+  withKind,
 } from './schema.ts';
 
 /**
@@ -179,8 +183,6 @@ function Node(props: NodeProps) {
     path,
     ['expression', 'operand', 'action', 'dataSource'].includes(String(schema['x-widget'])),
   );
-  const typeScope = useTypeScope();
-  const placeScope = usePlaceScope();
   const fieldTypes = useFieldTypes();
   const widget = widgetOf(schema);
   const errorId = `${id}-errors`;
@@ -374,36 +376,18 @@ function Node(props: NodeProps) {
         />
       );
       break;
-    case 'object': {
+    case 'object':
       composite = true;
-      const own = asObject(value);
-      const scope = typeof own.typeId === 'string' ? own.typeId : typeScope;
       control = (
         <Group label={props.bare ? undefined : label} errors={errors}>
-          <TypeScopeProvider value={scope}>
-            {propertiesOf(schema).map((p) => (
-              <Node
-                key={p.name}
-                schema={p.schema}
-                name={p.name}
-                path={[...path, p.name]}
-                value={own[p.name]}
-                required={p.required}
-                onChange={(v) => {
-                  const next = { ...own };
-                  if (v === undefined) delete next[p.name];
-                  else next[p.name] = v;
-                  onChange(next);
-                }}
-              />
-            ))}
-          </TypeScopeProvider>
+          <Members of={propertiesOf(schema)} path={path} value={value} onChange={onChange} />
         </Group>
       );
-      const place = typeof own.on === 'string' ? own.on : placeScope;
-      control = <PlaceScopeProvider value={place}>{control}</PlaceScopeProvider>;
       break;
-    }
+    case 'union':
+      composite = true;
+      control = <UnionNode {...props} label={label} errors={errors} />;
+      break;
     case 'list': {
       composite = true;
       const items = itemsOf(schema) as Schema;
@@ -414,6 +398,7 @@ function Node(props: NodeProps) {
           items={Array.isArray(value) ? value : []}
           onChange={onChange}
           makeItem={() => defaultValueOf(items)}
+          wrap={widgetOf(items) === 'union'}
           {...(typeof schema.minItems === 'number' ? { min: schema.minItems } : {})}
           {...(typeof schema.maxItems === 'number' ? { max: schema.maxItems } : {})}
           renderItem={(item, i, onItem) => (
@@ -444,6 +429,99 @@ function Node(props: NodeProps) {
     <Row label={label} htmlFor={id} errors={own ? [] : errors} errorId={errorId}>
       {control}
     </Row>
+  );
+}
+
+/** The editors of an object's properties; the type and the place it names hold for those inside. */
+function Members({
+  of,
+  path,
+  value,
+  onChange,
+}: Pick<NodeProps, 'path' | 'value' | 'onChange'> & { of: ReturnType<typeof propertiesOf> }) {
+  const typeScope = useTypeScope();
+  const placeScope = usePlaceScope();
+  const own = asObject(value);
+  return (
+    <PlaceScopeProvider value={typeof own.on === 'string' ? own.on : placeScope}>
+      <TypeScopeProvider value={typeof own.typeId === 'string' ? own.typeId : typeScope}>
+        {of.map((p) => (
+          <Node
+            key={p.name}
+            schema={p.schema}
+            name={p.name}
+            path={[...path, p.name]}
+            value={own[p.name]}
+            required={p.required}
+            onChange={(v) => {
+              const next = { ...own };
+              if (v === undefined) delete next[p.name];
+              else next[p.name] = v;
+              onChange(next);
+            }}
+          />
+        ))}
+      </TypeScopeProvider>
+    </PlaceScopeProvider>
+  );
+}
+
+/** A union of objects one member tells apart: a select of the kinds, then the chosen one's fields. */
+function UnionNode({
+  schema,
+  path,
+  value,
+  onChange,
+  required,
+  bare,
+  label,
+  errors,
+}: NodeProps & { label: string; errors: readonly string[] }) {
+  const { t } = useTranslation('builder');
+  const labelOf = useLabelOf();
+  const id = useId();
+  const union = unionOf(schema) as Union;
+  const { by, kinds } = union;
+  const kindErrors = useErrors([...path, by]);
+  const own = asObject(value);
+  const kind = typeof own[by] === 'string' ? own[by] : '';
+  const chosen = kinds.find((k) => k.kind === kind);
+  const kindLabel = labelOf(memberOf((chosen ?? kinds[0])?.schema ?? {}, by) ?? {}, by);
+  return (
+    <Group label={bare ? undefined : label} errors={errors}>
+      <Row label={kindLabel} htmlFor={id} errors={kindErrors} errorId={`${id}-errors`}>
+        <select
+          id={id}
+          aria-invalid={kindErrors.length > 0 || undefined}
+          aria-describedby={kindErrors.length > 0 ? `${id}-errors` : undefined}
+          className={selectClass}
+          value={kind}
+          onChange={(e) =>
+            onChange(e.target.value === '' ? undefined : withKind(union, own, e.target.value))
+          }
+        >
+          {kind === '' || !required ? (
+            <option value="">{t(required ? 'forms.choose' : 'forms.none')}</option>
+          ) : null}
+          {kind !== '' && !chosen ? (
+            <option value={kind}>{t('forms.unknownOption', { id: kind })}</option>
+          ) : null}
+          {kinds.map((k) => (
+            <option key={k.kind} value={k.kind}>
+              {t(`forms.union.${k.kind}`, { defaultValue: k.kind })}
+            </option>
+          ))}
+        </select>
+      </Row>
+      {chosen ? (
+        <Members
+          of={propertiesOf(chosen.schema).filter((p) => p.name !== by)}
+          path={path}
+          value={own}
+          onChange={onChange}
+        />
+      ) : null}
+    </Group>
   );
 }
 

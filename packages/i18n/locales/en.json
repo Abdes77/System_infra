@@ -1242,7 +1242,25 @@
         "purchase": "Purchase",
         "work_order": "Work order",
         "rental": "Rental",
-        "storage_set": "Storage set"
+        "storage_set": "Storage set",
+        "thisMonth": "This month",
+        "lastMonth": "Last month",
+        "thisQuarter": "This quarter",
+        "lastQuarter": "Last quarter",
+        "thisYear": "This year",
+        "lastYear": "Last year",
+        "last12Months": "Last 12 months",
+        "none": "None"
+      },
+      "union": {
+        "period": "Period",
+        "record": "Record",
+        "choice": "Choice",
+        "user": "Person",
+        "text": "Text",
+        "number": "Number",
+        "logo": "Logo",
+        "field": "Image of the record"
       },
       "dataSource": {
         "none": "There are no data sources yet.",
@@ -1381,7 +1399,9 @@
         "module_panels": "Record panels",
         "datasource.table": "Table of outside data",
         "report": {
-          "table": "Report table"
+          "params": "Report filters",
+          "table": "Report table",
+          "export": "Report export"
         }
       },
       "limit": "A page holds at most {{nodes}} blocks, {{depth}} levels deep.",
@@ -3942,7 +3962,27 @@
       "choice": "Choice",
       "user": "Person",
       "text": "Text",
-      "number": "Number"
+      "number": "Number",
+      "filters": "Filters",
+      "filtersSet": "Filters ({{number}})",
+      "reset": "Reset",
+      "fromDate": "From",
+      "toDate": "To",
+      "periods": {
+        "thisMonth": "This month",
+        "lastMonth": "Last month",
+        "thisQuarter": "This quarter",
+        "lastQuarter": "Last quarter",
+        "thisYear": "This year",
+        "lastYear": "Last year",
+        "last12Months": "Last 12 months",
+        "none": "All time",
+        "own": "Own dates"
+      },
+      "since": "from {{date}}",
+      "until": "until {{date}}",
+      "wrongOrder": "The start is after the end. Still shown: {{period}}",
+      "wrongDate": "This date is not complete. Still shown: {{period}}"
     },
     "screen": {
       "loading": "Loading…",
@@ -4014,6 +4054,7 @@
       "pdf": "Export PDF",
       "xlsx": "Export spreadsheet",
       "queued": "The export is waiting to start.",
+      "running": "The export is being made.",
       "done": "The export is ready.",
       "failed": "The export failed."
     }

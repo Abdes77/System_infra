@@ -120,6 +120,19 @@ export const shots: Record<string, Shot> = {
       await block.scrollIntoViewIfNeeded();
     },
   },
+  // The settings of the report's filters in the page editor: an item is a kind and its fields.
+  'builder-union': {
+    user: 'admin@gallery.test',
+    open: async (page, host) => {
+      await page.goto(`http://${host}/builder`);
+      await page.locator('[data-page-key="x_report"]').click();
+      await page.locator('[data-slot="block-select"]', { hasText: 'Report filters' }).click();
+      const form = page.locator('[data-slot="settings-form"][data-block="report.params"]');
+      await expect(form.getByLabel('Kind').first()).toBeVisible();
+      await expect(form.locator('[data-slot="unsupported-schema"]')).toHaveCount(0);
+      await form.getByLabel('Kind').first().scrollIntoViewIfNeeded();
+    },
+  },
   files: { user: 'admin@gallery.test', open: showFiles },
   'files-empty': {
     user: 'member@gallery.test',

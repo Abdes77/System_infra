@@ -131,6 +131,7 @@ const EMPTY = newId();
 const DROPPED = newId();
 const NO_BLOCK = newId();
 const NAMED = newId();
+const UNDECLARED = newId();
 
 const count = { key: 'n', fn: 'count' };
 const exporting = () => block('report.export', { formats: ['pdf', 'xlsx'] });
@@ -292,6 +293,26 @@ function pages(): ConfigObject[] {
         { name: 'person', type: 'id' },
       ],
     ),
+    // Its bar names variables the page does not declare: one of a period, and both of another.
+    reportPage(UNDECLARED, 'x_paf_undeclared', 'Names too many', [
+      block('report.params', {
+        items: [
+          { kind: 'period', fromVar: 'from', toVar: 'until', initial: 'thisYear' },
+          { kind: 'period', fromVar: 'since', toVar: 'until', initial: 'lastYear' },
+        ],
+      }),
+      block('report.table', {
+        ...byStage,
+        title: { en: 'Half' },
+        range: { fieldId: F.range, fromVar: 'from', toVar: 'until' },
+      }),
+      block('report.table', {
+        ...byStage,
+        title: { en: 'Neither' },
+        range: { fieldId: F.range, fromVar: 'since', toVar: 'until' },
+      }),
+      exporting(),
+    ]),
   ];
 }
 
@@ -583,6 +604,33 @@ describe('the page and the file of one person', () => {
         expect(told).not.toContain(F[place]);
       }
     }
+  });
+});
+
+describe('a bar that names variables the page does not declare', () => {
+  it('goes through, and the file has the rows of the page', async () => {
+    await become(ROLES.none);
+    const seen = await pageOf(UNDECLARED);
+    // The page starts with no name it does not declare, so it sends none either.
+    expect(seen.vars).toEqual({ from: null, to: null });
+    const file = await workbookOf(UNDECLARED, seen.vars);
+    expect(file.sheets.map(tableOf)).toEqual(seen.sheets.map(tableOf));
+    // No period applies to either table: the deal of 2020 counts in both.
+    for (const name of ['Half', 'Neither']) {
+      const sheet = file.sheets.find((s) => s.name === name);
+      expect(sheet && tableOf(sheet).rows.slice(1), name).toEqual([
+        ['Lead', '2'],
+        ['Won', '1'],
+      ]);
+    }
+    // A name that is sent all the same is refused, as before.
+    const res = await app.as(ws.mover.session, ws.host).call('reports.export', {
+      pageId: UNDECLARED,
+      format: 'xlsx',
+      vars: { ...seen.vars, until: null },
+    });
+    expect(res.status).toBe(422);
+    expect(JSON.stringify(res.data)).toContain('vars.until');
   });
 });
 

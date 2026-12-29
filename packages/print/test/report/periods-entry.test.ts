@@ -35,7 +35,10 @@ describe('@erp/print/report/periods', () => {
       const items = [{ kind: 'period', fromVar: 'from', toVar: 'to', initial }];
       const root = { id: 'n', type: 'report.params', v: 1, settings: { items } };
       const period = periods.periodOf(initial, '2026-05-15');
-      expect(periods.withInitialPeriods(root, {}, '2026-05-15'), initial).toEqual(period ?? {});
+      // Every name the page declares is there, empty ones as null.
+      const vars = { from: null, to: null };
+      const started = periods.withInitialPeriods(root, vars, '2026-05-15');
+      expect(started, initial).toEqual(period ?? vars);
       expect(period === null, initial).toBe(initial === 'none');
     }
   });
