@@ -63,6 +63,7 @@ const READS = [
   'experiment_policy',
   'experiment_off',
   'tenant_runtime',
+  'billing_stage',
 ] as const;
 const unread = (how: 'fails' | 'hangs') => (): Promise<never> =>
   how === 'hangs'

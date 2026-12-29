@@ -244,6 +244,9 @@ async function carryOut(
   return next.do;
 }
 
+/** What a look goes by. `offCode`: why testing is off when no switch of staff says so; the note keeps it. */
+type Looking = Pick<Policy, 'mode' | 'limits' | 'off'> & { offCode?: string | null };
+
 /** What became of one look at a test. `isLost`: somebody else moved it since it was read. */
 export interface Looked {
   did: NextMove['do'];
@@ -266,13 +269,16 @@ export async function lookAtTest(
   kind: TestKind,
   test: TestRow,
   watched: Watched,
-  { mode, limits, off }: Pick<Policy, 'mode' | 'limits' | 'off'>,
+  { mode, limits, off, offCode }: Looking,
   now: Date,
 ): Promise<Looked> {
   try {
     // Before anything that may fail, so that the time without testing is known to one look.
     const changed = switchNoteOf(watched.events, off);
-    if (changed !== null) await home.note(test, changed, {}, now);
+    if (changed !== null) {
+      const why: MoveEvent['detail'] = changed === 'off' && offCode ? { code: offCode } : {};
+      await home.note(test, changed, why, now);
+    }
     // A return that is wanted hangs on no figure, so none may hold it up.
     const verdict = test.returnWanted === null ? await home.verdict(test, now) : null;
     const next = nextMove(

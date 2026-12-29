@@ -1,8 +1,9 @@
 // The step `watch` of the hourly job (../tenant-tick.ts; design part 43, 5.6 and 7.6): the next move of
 // each open test of the tenant that the engine watches, and then the confirmation that somebody watches
 // it. Without one the guard gives every unit the old version, so a job that does not run, or a platform
-// that cannot be read, brings it back within 3 hours. A run that is cut goes on at the next with the
-// oldest confirmation.
+// that cannot be read, brings it back within 3 hours. Neither is a test confirmed, nor a winner applied,
+// while the tenant's account is not open (../tenant-watch.ts). A run that is cut goes on at the next with
+// the oldest confirmation.
 import type { VersionKey } from '@erp/experiments';
 import { DeadlineError } from '../../deadline.ts';
 import { testKind } from '../kinds.ts';
@@ -108,7 +109,8 @@ export function watchStep({ forMs = RUN_MS }: { forMs?: number } = {}): TenantTi
           else {
             const look = await lookAtTenantTest({ db, actor, commit, policy }, id, now);
             silentTests.delete(id);
-            // Another process moved it: the next run looks at what it is now, and confirms that.
+            // Another process moved it: the next run looks at what it is now, and confirms that. Without a
+            // list it was not decided, or the account is not open: nobody confirms it.
             if (!look.isLost && look.limitsRev !== null) {
               lookedAt.push({ id, limitsRev: look.limitsRev });
             }

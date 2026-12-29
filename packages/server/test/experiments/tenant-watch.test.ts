@@ -61,6 +61,8 @@ import {
   indexOf,
   plantPlanned,
   plantTest,
+  plantUnits,
+  unitCounts,
   waitsFor,
   writtenFor,
 } from './planted-tests.ts';
@@ -1014,6 +1016,164 @@ describe('the platform is out of reach', () => {
       expect(await told(blocked)).toEqual(isLater ? ['b engine.undo_blocked 1'] : []);
     }
     expect(await names(worse)).toEqual(['applied', 'worse']);
+  });
+});
+
+describe('the account is not open', () => {
+  /** `since`: for how many days the tenant has not paid; null: it has. */
+  const unpaid = (since: number | null) =>
+    withConn('migrator', 'platform', (c) =>
+      c.query(
+        `insert into platform.tenant_billing (tenant_id, past_due_since)
+         values ($1::uuid, now() - $2::int * interval '1 day')
+         on conflict (tenant_id) do update set past_due_since = excluded.past_due_since`,
+        [t.tenantId, since],
+      ),
+    );
+  const stageNow = async () => (await platformApi().billing_stage(t.tenantId)).stage;
+  const notes = async (one: Case) =>
+    (await eventsOf(one)).map(({ event, detail }) => [event, (detail as { code?: string }).code]);
+
+  it.each([
+    ['restricted', 20],
+    ['shut', 40],
+  ] as const)(
+    '%s: no winner is applied, no version dropped, no test ended or confirmed, until it is paid again',
+    async (stage, days) => {
+      const [wins, drops, ends] = [
+        await running(await stand(t)),
+        await running(await stand(t)),
+        await running(await stand(t)),
+      ];
+      const every = [wins, drops, ends];
+      verdicts.set(wins.id, WINS);
+      verdicts.set(drops.id, WORSE);
+      verdicts.set(ends.id, { ...QUIET, state: 'undecided' });
+      await unpaid(days);
+      expect(await stageNow()).toBe(stage);
+      const before = await all();
+      const rows = await Promise.all(every.map((one) => one.row()));
+      for (const hours of [0, 1, 2]) {
+        const now = new Date(Date.now() + hours * HOUR);
+        expect(await tick({ now })).toEqual({ errors: [], again: false });
+      }
+      // Neither moved nor confirmed: after 3 hours the guard gives everybody the old version.
+      expect(await Promise.all(every.map((one) => one.row()))).toEqual(rows);
+      expect(await wins.inUse()).toBe('old');
+      expect(await written(before)).toEqual(both('off', 'off', 'off'));
+      for (const one of every) expect(await notes(one)).toEqual([['off', 'account_not_open']]);
+
+      await unpaid(null);
+      expect(await stageNow()).toBe('ok');
+      const now = new Date(Date.now() + 3 * HOUR);
+      expect((await tick({ now })).errors).toEqual([]);
+      expect(await wins.row()).toMatchObject({ state: 'watching', winner: 'b' });
+      expect(await wins.inUse()).toBe('new');
+      expect((await drops.row()).versions.map((v) => v.dropCode)).toEqual([null, 'worse:0', null]);
+      expect(await ends.row()).toMatchObject({ state: 'ended', outcome: 'undecided' });
+      expect(await names(wins)).toEqual(['off', 'on', 'applied']);
+    },
+  );
+
+  it('the days of a watched winner stand still, it is not confirmed, and they go on where they stood', async () => {
+    const kind = await stand(t);
+    const start = Date.now();
+    const one = await watched(kind);
+    const on = (days: number) => tick({ now: new Date(start + days * DAY + MINUTE) });
+    await on(1);
+    const { watchedUntil } = await one.row();
+    expect(watchedUntil).toBe(confirmedAt(new Date(start + DAY + MINUTE)));
+    await unpaid(40);
+    // Worse figures move nothing meanwhile, and neither do the 14 days.
+    verdicts.set(one.id, WORSE);
+    for (const day of [2, 3, 20]) expect((await on(day)).errors).toEqual([]);
+    expect(await one.row()).toMatchObject({ state: 'watching', watchedUntil });
+    verdicts.set(one.id, QUIET);
+    await unpaid(null);
+    // Off from day 2 to day 21: the end comes 19 days later.
+    for (const day of [21, 32.9]) await on(day);
+    expect(await one.row()).toMatchObject({
+      ...{ state: 'watching' },
+      watchedUntil: confirmedAt(new Date(start + 32.9 * DAY + MINUTE)),
+    });
+    await on(33);
+    expect(await one.row()).toMatchObject({ state: 'ended', outcome: 'applied' });
+    expect(await names(one)).toEqual(['applied', 'off', 'on', 'finished']);
+  });
+
+  it('a winner that waits for staff is not declined for the days it was not', async () => {
+    const one = await waiting(await stand(t), 29 * DAY);
+    await unpaid(20);
+    await tick();
+    await tick({ now: new Date(Date.now() + 5 * DAY) });
+    await unpaid(null);
+    await tick({ now: new Date(Date.now() + 5 * DAY + HOUR) });
+    expect(await one.row()).toMatchObject({ state: 'waits', winner: 'b' });
+    await tick({ now: new Date(Date.now() + 6 * DAY + 2 * HOUR) });
+    expect(await one.row()).toMatchObject({ state: 'ended', outcome: 'declined' });
+  });
+
+  it('a wanted return is made all the same, by the job and by whoever ticks the test', async () => {
+    const [byJob, byWatch, byKind] = [
+      await watched(await stand(t)),
+      await watched(await stand(t)),
+      await watched(await stand(t)),
+    ];
+    await unpaid(40);
+    for (const one of [byJob, byWatch, byKind]) await wantBack(one);
+    expect(await watchTenantTest(dbOf(), SYSTEM, byWatch.id, new Date())).toBe('return');
+    expect(await tickTenantTest(dbOf(), SYSTEM, byKind.id, new Date())).toMatchObject({
+      outcome: 'returned',
+    });
+    expect((await tick()).errors).toEqual([]);
+    for (const one of [byJob, byWatch, byKind]) {
+      expect(await one.row()).toMatchObject({ state: 'ended', outcome: 'returned' });
+      expect(await one.inUse()).toBe('old');
+    }
+  });
+
+  it('`tickTenantTest` and `watchTenantTest` put nothing into use either', async () => {
+    const one = await running(await stand(t));
+    verdicts.set(one.id, WINS);
+    await unpaid(20);
+    expect(await watchTenantTest(dbOf(), SYSTEM, one.id, new Date())).toBe('stay');
+    const report = await tickTenantTest(dbOf(), SYSTEM, one.id, new Date());
+    expect(report).toMatchObject({ state: 'running' });
+    expect(await one.inUse()).toBe('old');
+    await unpaid(null);
+    expect(await watchTenantTest(dbOf(), SYSTEM, one.id, new Date())).toBe('apply');
+  });
+
+  it('a switch of staff is noted as theirs, and a closed or unknown tenant is not open', async () => {
+    const kind = await stand(t);
+    const one = await running(kind);
+    await turn(`kind:${kind.key}`, true);
+    await unpaid(40);
+    await tick();
+    expect(await notes(one)).toEqual([['off', undefined]]);
+    await turn(`kind:${kind.key}`, false);
+    const isOff = { off: true, isAccountOpen: false, offCode: 'account_not_open' };
+    expect(await tenantPolicyNow(kind.key, t.tenantId)).toMatchObject(isOff);
+    expect(await tenantPolicyNow(kind.key, newId())).toMatchObject(isOff);
+    await unpaid(null);
+    const isOn = { off: false, isAccountOpen: true, offCode: null };
+    expect(await tenantPolicyNow(kind.key, t.tenantId)).toMatchObject(isOn);
+    const status = (to: string) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query('update platform.tenants set status = $2 where id = $1::uuid', [t.tenantId, to]),
+      );
+    await status('closed');
+    expect(await tenantPolicyNow(kind.key, t.tenantId)).toMatchObject(isOff);
+    await status('active');
+  });
+
+  it('who saw what is still deleted 30 days after a test ended', async () => {
+    const ended = await plantTest(t, { ...endedAt(daysAgo(31)), kind: (await stand(t)).key });
+    await plantUnits(t, ended, 3);
+    expect(await unitCounts(t)).toEqual({ [ended]: 3 });
+    await unpaid(40);
+    await tenantTick(context().ctx);
+    expect(await unitCounts(t)).toEqual({});
   });
 });
 

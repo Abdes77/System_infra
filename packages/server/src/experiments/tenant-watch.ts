@@ -6,9 +6,15 @@
 // Mode, list, switches and the counted refusals are rows of the platform. When it cannot be read nothing
 // is decided; a wanted return needs nothing of it. What staff have to hear that no index row says is
 // counted there under two reserved codes (`tell`), after the commit of the tenant.
+//
+// The hourly job runs in every billing stage (`jobs/accounts.ts`). While the account is not open (stage
+// `restricted` or `shut`, or a tenant that is not active) tests count as switched off here: no winner is
+// applied, no test ends and its days stand still; a wanted return goes first all the same. Nobody
+// confirms a test then, so after 3 hours the guard gives the old version: no winner stays unwatched.
 import { type Actor, commitChange, ForbiddenError, platformApi, type TenantDb } from '@erp/db';
 import { type Move, refusalsToJudge } from '@erp/experiment-rules';
 import type { VersionKey } from '@erp/experiments';
+import { accountOpen } from '@erp/jobs';
 import { withinDeadline } from '../deadline.ts';
 import type { ApplyRecord } from './apply-fns.ts';
 import type { By } from './by.ts';
@@ -66,8 +72,14 @@ type Told = 'engine.worse' | 'engine.undo_blocked';
 /** Whose test it is and which version won. */
 type Winner = Pick<TestRow, 'id' | 'kind'> & { winner: VersionKey | null };
 
-/** Mode, limits and switches of a kind for one tenant. */
-export type TenantPolicy = Pick<Policy, 'mode' | 'limits' | 'off'>;
+/** The code of an `off` note that no switch of staff caused. */
+const NOT_OPEN = 'account_not_open';
+
+/** Mode, limits and switches of a kind for one tenant; `off` too while its account is not open. */
+export interface TenantPolicy extends Pick<Policy, 'mode' | 'limits' | 'off'> {
+  isAccountOpen: boolean;
+  offCode: string | null;
+}
 
 /** Whose tests are looked at, and how: a job hands over `commitIn` and policies it read once. */
 export interface TenantWatch {
@@ -96,14 +108,29 @@ export const commitIn =
     });
   };
 
+/** Whether the tenant may write, as the runner of the jobs asks it; a tenant nobody knows may not. */
+async function isAccountOpenNow(tenantId: string): Promise<boolean> {
+  const api = platformApi();
+  const runtime = await api.tenant_runtime(tenantId);
+  if (runtime === null) return false;
+  const { stage } = await api.billing_stage(tenantId);
+  return accountOpen({ status: runtime.status, stage });
+}
+
 /** Read now, or an error when the platform does not answer. */
 export async function tenantPolicyNow(kind: string, tenantId: string): Promise<TenantPolicy> {
   const opts = { fresh: true, withinMs: ANSWER_MS };
-  const [{ mode, limits, off }, own] = await Promise.all([
+  const [{ mode, limits, off }, own, isAccountOpen] = await Promise.all([
     policyOf(kind, opts),
     tenantOff(kind, tenantId, opts),
+    withinDeadline(isAccountOpenNow(tenantId), ANSWER_MS),
   ]);
-  return { mode, limits, off: off || own.off };
+  const isSwitchedOff = off || own.off;
+  return {
+    ...{ mode, limits, isAccountOpen },
+    off: isSwitchedOff || !isAccountOpen,
+    offCode: isSwitchedOff || isAccountOpen ? null : NOT_OPEN,
+  };
 }
 
 /** Counts one event for the alerts of staff, which read rows of the platform only; it is no refusal. */
@@ -263,7 +290,10 @@ function movesOf({ db, actor, commit }: Changes): WatchMoves {
   };
 }
 
-/** The look at a test as it is stored now; `limitsRev`: the list it was decided by, null without one. */
+/**
+ * The look at a test as it is stored now; `limitsRev`: the list it was decided by. Null: nobody may confirm
+ * the test, because it was decided without a list or the account is not open.
+ */
 export async function lookAtTenantTest(
   watch: TenantWatch,
   testId: string,
@@ -298,7 +328,7 @@ export async function lookAtTenantTest(
   for (let told = toldOf(watched.touches, 'engine.worse'); told < worse; told += 1) {
     await tell(db.tenantId, test, 'engine.worse');
   }
-  return { ...looked, limitsRev: policy.limits.rev };
+  return { ...looked, limitsRev: policy.isAccountOpen ? policy.limits.rev : null };
 }
 
 /**
