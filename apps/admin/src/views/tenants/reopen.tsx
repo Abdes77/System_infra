@@ -20,7 +20,16 @@ type Opened = Pick<TenantDetail, 'id' | 'name' | 'closedAt'> & {
   overdue: boolean;
 };
 
-export function ReopenTenant({ tenant, onSaved }: { tenant: TenantDetail; onSaved: () => void }) {
+export function ReopenTenant({
+  tenant,
+  canSetTrialEnd,
+  onSaved,
+}: {
+  tenant: TenantDetail;
+  /** `billing.override`: without it a trial that needs a new end cannot be opened, and it says so. */
+  canSetTrialEnd: boolean;
+  onSaved: () => void;
+}) {
   const { t } = useTranslation('admin');
   const when = useMoment();
   /** The workspace as it was when the dialog opened; the number draws each opening anew. */
@@ -48,7 +57,11 @@ export function ReopenTenant({ tenant, onSaved }: { tenant: TenantDetail; onSave
               when: when(tenant.closedAt),
             })}
           </p>
-          {reopen.deletionStarted ? null : (
+          {reopen.deletionStarted ? null : reopen.needsUntil && !canSetTrialEnd ? (
+            <p className="m-0 text-sm" data-slot="reopen-no-right">
+              {t('reopen.needsRight')}
+            </p>
+          ) : (
             <Button type="button" className="max-md:min-h-11" onClick={ask}>
               {t('reopen.open')}
             </Button>

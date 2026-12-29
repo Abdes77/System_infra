@@ -13,7 +13,7 @@ import { createAutoDeletions } from '../../src/lifecycle/auto.ts';
 import { createDeleteRunner, type DeletePhase } from '../../src/lifecycle/delete.ts';
 import { createOperation } from '../../src/lifecycle/operations.ts';
 import { runLifecycleTick, runOperationInline } from '../../src/lifecycle/tick.ts';
-import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+import { adminTestApp, type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 import {
   operationRow,
   setAutoDelete,
@@ -408,6 +408,46 @@ describe('tenants.reopen opens only what the person saw', () => {
     expect((await reopen(t.tenantId, {}, support)).status).toBe(403);
     expect((await rowOf(t.tenantId)).status).toBe('closed');
     expect(await staffAuditRows(support.staffId, `tenant:${t.tenantId}`)).toEqual([]);
+  });
+
+  it('a role without `billing.override` opens a workspace, but sets no end of a trial', async () => {
+    const key = unique('reopener');
+    await sql(
+      `insert into staff.roles (key, permissions) values ($1, '{tenants.read,tenants.write}')`,
+      [key],
+    );
+    try {
+      const writer = adminTestApp({
+        session: { staffId: owner.staffId, roleKey: key, secondFactor: true },
+      });
+      const ask = async (tenantId: string, over: Record<string, unknown>) => {
+        const expectedClosedAt = (await rowOf(tenantId)).closed_at?.toISOString() ?? null;
+        return writer.call('tenants.reopen', {
+          tenantId,
+          reason: REASON,
+          expectedClosedAt,
+          ...over,
+        });
+      };
+      const trial = await endedTrial();
+      const before = await rowOf(trial.tenantId);
+      const log = await staffAuditRows(owner.staffId, `tenant:${trial.tenantId}`);
+      expect((await ask(trial.tenantId, { until: future(14) })).status).toBe(403);
+      expect(await rowOf(trial.tenantId)).toEqual(before);
+      expect(await staffAuditRows(owner.staffId, `tenant:${trial.tenantId}`)).toEqual(log);
+      // Nor does leaving the end out open it.
+      expect((await ask(trial.tenantId, {})).status).toBe(422);
+      expect(await rowOf(trial.tenantId)).toEqual(before);
+
+      const other = await workspace();
+      await close(other.tenantId);
+      expect((await ask(other.tenantId, { until: future(14) })).status).toBe(403);
+      expect((await rowOf(other.tenantId)).status).toBe('closed');
+      expect((await ask(other.tenantId, {})).status).toBe(200);
+      expect((await rowOf(other.tenantId)).status).toBe('active');
+    } finally {
+      await sql('delete from staff.roles where key = $1', [key]);
+    }
   });
 
   it('refuses while a restore runs, and opens once it is over', async () => {

@@ -97,6 +97,7 @@ export function TenantPage({ tenantId, tab }: { tenantId: string; tab?: Tab | un
           <OverviewTab
             tenant={data}
             canClose={permissions.includes('tenants.write')}
+            canSetTrialEnd={permissions.includes('billing.override')}
             canSeeRefunds={permissions.includes('payments.refunds')}
           />
         </TabsContent>

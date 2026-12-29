@@ -125,10 +125,13 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 export function OverviewTab({
   tenant,
   canClose,
+  canSetTrialEnd = false,
   canSeeRefunds = false,
 }: {
   tenant: TenantDetail;
   canClose: boolean;
+  /** `billing.override`: may set a trial's end, which opening a closed trial again needs. */
+  canSetTrialEnd?: boolean;
   canSeeRefunds?: boolean;
 }) {
   const { t, i18n } = useTranslation('admin');
@@ -257,7 +260,11 @@ export function OverviewTab({
       ) : null}
       {canClose ? (
         <>
-          <ReopenTenant tenant={tenant} onSaved={() => setSaid(t('reopen.said'))} />
+          <ReopenTenant
+            tenant={tenant}
+            canSetTrialEnd={canSetTrialEnd}
+            onSaved={() => setSaid(t('reopen.said'))}
+          />
           {/* Drawn also while empty, so that a screen reader says what appears in it. */}
           <p
             role="status"

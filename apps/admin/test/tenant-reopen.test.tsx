@@ -86,16 +86,24 @@ afterEach(async () => {
 });
 
 let redraw: (next: TenantDetail) => void = () => {};
-function Overview({ first, canClose }: { first: TenantDetail; canClose: boolean }): ReactNode {
+function Overview({
+  first,
+  canClose,
+  canSetTrialEnd,
+}: {
+  first: TenantDetail;
+  canClose: boolean;
+  canSetTrialEnd: boolean;
+}): ReactNode {
   const [tenant, setTenant] = useState(first);
   redraw = setTenant;
-  return <OverviewTab tenant={tenant} canClose={canClose} />;
+  return <OverviewTab tenant={tenant} canClose={canClose} canSetTrialEnd={canSetTrialEnd} />;
 }
-async function draw(tenant = stored, canClose = true) {
+async function draw(tenant = stored, canClose = true, canSetTrialEnd = true) {
   page = await mount(
     <>
       <h1 tabIndex={-1}>Acme</h1>
-      <Overview first={tenant} canClose={canClose} />
+      <Overview first={tenant} canClose={canClose} canSetTrialEnd={canSetTrialEnd} />
     </>,
   );
   return page.host;
@@ -161,6 +169,20 @@ describe('a closed tenant', () => {
     await page?.unmount();
     host = await draw(closed(), false);
     expect(buttonsIn(host, tx('reopen.open'))).toHaveLength(0);
+  });
+
+  it('whose trial needs a new end says so to a role that may not set one; any other opens for it', async () => {
+    let host = await draw(stored, true, false);
+    expect(host.textContent).toContain(tx('reopen.needsRight'));
+    expect(buttonsIn(host, tx('reopen.open'))).toHaveLength(0);
+    await page?.unmount();
+    host = await draw(
+      closed({ reopen: { needsUntil: false, deletionStarted: false } }),
+      true,
+      false,
+    );
+    expect(host.textContent).not.toContain(tx('reopen.needsRight'));
+    expect(buttonsIn(host, tx('reopen.open'))).toHaveLength(1);
   });
 
   it('is not opened for somebody else who signed in meanwhile', async () => {

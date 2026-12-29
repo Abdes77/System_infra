@@ -34,7 +34,18 @@ import {
 } from '../billing/index.ts';
 import { planName } from '../billing/plan-names.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { impl } from './base.ts';
+
+registerShellEntries({
+  key: 'billing',
+  place: 'user',
+  labelKey: 'billing:links.billing',
+  opens: { route: '/billing' },
+  feature: 'core',
+  right: 'billingUser',
+  order: 20,
+});
 
 /**
  * The guard of the billing user's procedures: the caller is the tenant's billing user and the

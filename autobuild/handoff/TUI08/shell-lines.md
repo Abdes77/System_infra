@@ -2,7 +2,7 @@
 
 Source: apps/client/src/views/plan-pages/entries.ts (PLAN_ENTRIES). Feature module settings is sold apart in S16b's brief: soldApart { aboutKey }.
 
-Line for the shell: key billing, place user, label billing:links.billing, route /billing, feature core, right billingUser, order 10 (register the entry only; the route stays in router.tsx)
+Line for the shell: key billing, place user, label billing:links.billing, route /billing, feature core, right billingUser, order 20 (10 is the builder's; registered in packages/server/src/procedures/billing.ts) (register the entry only; the route stays in router.tsx)
 Line for the shell: key usage, place settings, label billing:links.usage, route /settings/usage, feature core, right manageMembers, order 20
 Line for the shell: key modules, place settings, label billing:links.modules, route /settings/modules, feature settings.module, right customize, order 30
 

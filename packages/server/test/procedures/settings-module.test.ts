@@ -175,9 +175,10 @@ describe('settings.module.list', () => {
       settings: 15,
       editable: 13,
     });
+    // `modules.locked` is the staff's.
     expect(res.data.modules.find((m) => m.module === 'shell')).toEqual({
       module: 'shell',
-      settings: 3,
+      settings: 4,
       editable: 3,
     });
   });

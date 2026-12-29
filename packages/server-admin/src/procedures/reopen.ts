@@ -5,7 +5,8 @@
 // A trial without a card needs its new end in the same act (`until`). Its old one lies in the past or
 // soon will: `billing_state` would go on saying `closed`, so the request path would refuse every call,
 // while the sweep, which acts on a change of state, would never close the tenant again. For every other
-// tenant `until` is refused: what it owes or pays decides, as before the closing.
+// tenant `until` is refused: what it owes or pays decides, as before the closing. Setting that end asks
+// for `billing.override` beside `tenants.write`, as `trials.extend` does.
 //
 // `expectedClosedAt` is the closing the person saw. Under the lock of the tenant row the call answers
 // `CONFLICT` `stale` when it is open, or was opened and closed again since; `deletion_started` once a
@@ -105,6 +106,10 @@ async function sendWaitingEvents(tenantId: string): Promise<void> {
 }
 
 export const tenantsReopen = impl.tenants.reopen.handler(async ({ input, context, errors }) => {
+  // A trial's end is a decision about money, as in `trials.extend`, whatever else the call says.
+  if (input.until !== undefined && !context.permissions.includes('billing.override')) {
+    throw errors.FORBIDDEN();
+  }
   const issues: Issue[] = [];
   if (!UUID.test(input.tenantId)) issues.push({ path: 'tenantId', code: 'invalid_id' });
   const until = input.until === undefined ? null : futureTime(input.until, new Date());

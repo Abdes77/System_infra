@@ -361,7 +361,8 @@ const tenants = {
   /**
    * Opens a closed workspace again, with a reason (1 to 500 characters). `expectedClosedAt`: the
    * `closedAt` of `tenants.get` the person saw. `until` (ISO, in the future): the new end of a trial
-   * without a card, `required` when `reopen.needsUntil` says so and `not_allowed` otherwise.
+   * without a card, `required` when `reopen.needsUntil` says so and `not_allowed` otherwise; a call
+   * with it needs `billing.override` as well (`FORBIDDEN`), as `trials.extend` does.
    * `CONFLICT`: `stale` (open, or closed anew since), `deletion_started`, `restore_open`. A deletion
    * that has removed nothing yet, waiting or under way, ends with it (`cancelled` `not_closed`).
    */
