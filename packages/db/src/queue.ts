@@ -11,7 +11,8 @@
 //   dispatchConfigured(env?)        true when `DISPATCH_TENANT_DATABASE_URL` is set (read through
 //                                   `commandEnv`: an environment with no database URL at all is the
 //                                   local `dev` target, which has it), or, in a regional deployment
-//                                   (`APP_REGION`), any `DISPATCH_TENANT_DATABASE_URL_<ID>`.
+//                                   (`APP_REGION`), any `DISPATCH_TENANT_DATABASE_URL_<ID>` or a
+//                                   key ring for the registry's (`DATABASE_SECRET_KEYS`).
 //   holdsDispatchLogin(env?)        true when any dispatch URL is set, also one for a database of its
 //                                   own alone (TS6BS14c, the readiness note `dispatch-login-left`).
 //   assertDispatchConfigured(env?)  throws `DbEnvError` naming the variable when it is not; never in
@@ -29,7 +30,11 @@
 //                                   than active or draining, and without those it does not name at
 //                                   all (retired, or never registered; TS6CS08), `main` excepted;
 //                                   then the registry's own, by id, that
-//                                   have a `dispatch` credential that opens. `maxAgeMs`: from a list
+//                                   have a `dispatch` credential that opens. For every `role` but
+//                                   `admin` (default: the process role) only those of the
+//                                   deployment's region, as `localDispatchIds`; the credential of
+//                                   another one is never read, and with an unfit `APP_REGION` there
+//                                   is none. `maxAgeMs`: from a list
 //                                   asked for at most so long ago (default: up to 60 s, the
 //                                   cache's). A credential that is
 //                                   missing or does not open leaves out its database only (one log
@@ -41,9 +46,6 @@
 //                                   needs no dispatch URL: the registry names its databases.
 //   servesMainUnlisted(env?, role?) whether `main` is served before, or without, an answer of the
 //                                   registry: the environment names it and it is of this region.
-//   servesTenantsOf(databaseId, env?, role?)
-//                                   whether the deployment's region serves the tenants of a database.
-//
 //   queueMayRunOn(entry)            whether the registry lets a queue run on the database of a row of
 //                                   its list: no restored copy, and active or draining.
 //
@@ -755,15 +757,16 @@ const SCHEMA_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
 
 /**
  * True when the dispatch URL is set (an environment without any database URL is `dev`), or, in a
- * regional deployment, any `DISPATCH_TENANT_DATABASE_URL_<ID>`: it has no main tenant database.
+ * regional deployment, any `DISPATCH_TENANT_DATABASE_URL_<ID>` or a key ring
+ * (`DATABASE_SECRET_KEYS`): it has no main tenant database, and its queues are those the registry
+ * holds a sealed `dispatch` credential of.
  */
 export function dispatchConfigured(env: Env = process.env): boolean {
   const vars = commandEnv(undefined, env);
   if (vars[DISPATCH_URL]) return true;
-  return (
-    isRegionalDeployment(vars) &&
-    Object.keys(loadDbEnv('dispatch', vars).tenantUrls)[0] !== undefined
-  );
+  if (!isRegionalDeployment(vars)) return false;
+  if (vars.DATABASE_SECRET_KEYS?.trim()) return true;
+  return Object.keys(loadDbEnv('dispatch', vars).tenantUrls)[0] !== undefined;
 }
 
 /**
@@ -826,19 +829,6 @@ export function servesMainUnlisted(
   return dispatchDatabaseIds(env).includes('main');
 }
 
-/**
- * Whether this deployment's region serves the tenants of `databaseId`; as `admin` always. For a
- * walk over the tenants of one database (`database_tenants` knows no region). What a list that
- * cannot be read means is `servedIds`'s rule.
- */
-export async function servesTenantsOf(
-  databaseId: string,
-  env: Env = process.env,
-  role: DbRole = currentDbRole(),
-): Promise<boolean> {
-  return role === 'admin' || (await servedIds([databaseId], 'client', env)).length > 0;
-}
-
 /** The ids of the environment this process has logged as missing from the registry's list. */
 const unlisted = new Set<string>();
 
@@ -872,8 +862,12 @@ async function credentialOpens(databaseId: string, env: Env): Promise<boolean> {
  * registry's list leaves `retired` rows out, so a database of the environment that is not listed
  * may be a retired one, a restored copy among them: it is left out, with one log line per process
  * and id. No tenant is lost by it: `platform.tenants.database_id` references
- * `platform.databases`. Only `main` is served without a row, by the control plane's deployment. A
- * credential of another region is never read (docs/design/part-31.md 2.19).
+ * `platform.databases`. Only `main` is served without a row, by the control plane's deployment.
+ *
+ * As the client the list is the region's (track TS7B): a lane, a claim or a heartbeat of one
+ * region's worker reaches no database of another, whatever its environment names, and no
+ * credential of another region is read (docs/design/part-31.md 2.19). It rejects when the registry
+ * cannot be read, and the caller then opens only what it knows to be its own.
  */
 export async function queueDatabases(
   options: { env?: Env; maxAgeMs?: number; role?: DbRole } = {},
@@ -883,7 +877,7 @@ export async function queueDatabases(
   // Staff code is not split by region; every other role serves its deployment's.
   if (role !== 'admin' && servesNone(env)) return [];
   const own = dispatchDatabaseIds(env);
-  if (own.length === 0 && !isRegionalDeployment(env)) return [];
+  if (!dispatchConfigured(env)) return [];
   const mayServe = (entry: DatabaseEntry): boolean =>
     queueMayRunOn(entry) && (role === 'admin' || servingRegion(entry.region) === appRegion(env));
   const listed = await listDatabases({
@@ -1210,13 +1204,22 @@ const SCHEDULE_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,199}$/;
 const MIN_SCHEDULE_SECONDS = 60;
 /** The URL of `erp_dispatch` for a database, with an error naming the variable for an id nobody knows. */
 async function dispatchUrl(databaseId: string, env: Env): Promise<string> {
+  const missing = () => {
+    // `main` is missing in a regional deployment only; its variable has no `_<ID>`.
+    const name = databaseId === 'main' ? '' : `_${databaseId.toUpperCase()}`;
+    return new DbEnvError(`${DISPATCH_URL}${name} is not set`);
+  };
+  // Without a key no credential of the registry opens, so the platform is not asked for one.
+  if (isRegionalDeployment(env) && !env.DATABASE_SECRET_KEYS?.trim()) {
+    const url = environmentUrl(databaseId, 'dispatch', env);
+    if (url === undefined) throw missing();
+    return url;
+  }
   try {
     return await databaseUrl(databaseId, 'dispatch', env);
   } catch (error) {
     if (!(error instanceof UnknownDatabaseError)) throw error;
-    // `main` is missing in a regional deployment only; its variable has no `_<ID>`.
-    const name = databaseId === 'main' ? '' : `_${databaseId.toUpperCase()}`;
-    throw new DbEnvError(`${DISPATCH_URL}${name} is not set`);
+    throw missing();
   }
 }
 

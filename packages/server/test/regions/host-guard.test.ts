@@ -7,7 +7,7 @@
 import type { ConfigObject } from '@erp/config';
 import type { TenantRef } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { grantTenantFeature, withConn } from '@erp/db/testing';
+import { closeConnections, grantTenantFeature, withConn } from '@erp/db/testing';
 import { Hono } from 'hono';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -25,6 +25,15 @@ import { ROLE_IDS } from '../procedures/support.ts';
 import { APP_HOST, unique } from '../request-path/support.ts';
 import { removeSupportStaff } from '../support/staff-member.ts';
 import { handoffTicket, handoffUsed, workspaceHostname } from '../workspace/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** What requests asked while `on`: the names of platform functions, `<tenant>` for a tenant read. */
 const probe = vi.hoisted(() => ({ on: false, log: [] as string[] }));

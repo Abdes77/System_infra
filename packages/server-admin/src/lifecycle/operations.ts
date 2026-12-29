@@ -57,7 +57,8 @@ export type LifecycleErrorCode =
   | 'not_cancellable'
   | 'not_closed'
   | 'not_found'
-  | 'posted_unreadable';
+  | 'posted_unreadable'
+  | 'refunds_unreadable';
 
 /** A refusal or a stop of the lifecycle functions; `code` is what the tick reports. */
 export class LifecycleError extends Error {
@@ -71,6 +72,23 @@ export class LifecycleError extends Error {
 
 /** Kinds whose `running` operation staff may cancel (design 4.6: an export; a deletion is not). */
 export const CANCELLABLE_WHILE_RUNNING: ReadonlySet<OperationKind> = new Set(['export']);
+
+/**
+ * The code of a deletion, an export or a restore of a tenant another region than the control
+ * plane's serves (`CONFLICT` in the procedures, the end of an operation in the runners). The staff
+ * server has the object store of the EU only and nothing takes the workspace's address off its
+ * region's hosting project: a deletion would leave its files and its address behind, an archive would
+ * lack its files, both without a word (security review of track TS7B, F3 and F4). It goes with
+ * finding TS7B-F4 of autobuild/FINDINGS.md.
+ */
+export const OTHER_REGION = 'other_region';
+export const servedElsewhere = (region: string): boolean =>
+  servingRegion(region) !== CONTROL_PLANE_REGION;
+/** `not servedElsewhere` of tenant `t`, in a query: no automatic deletion is made for the others. */
+export const servedByStaffSql = (t: string): string =>
+  `${t}.region in (${servedDatabaseRegions(CONTROL_PLANE_REGION)
+    .map((region) => `'${region}'`)
+    .join(', ')})`;
 
 /** The connection of the platform rows; default `authDb('admin')` (tests may pass their own). */
 export interface OperationsDbOption {
@@ -273,26 +291,6 @@ export const DELETION_RUNNING_SQL = `select 1 as one from platform.tenant_operat
 export async function deletionRunning(tenantId: string): Promise<boolean> {
   return (await authDb('admin').query(DELETION_RUNNING_SQL, [tenantId])).length > 0;
 }
-
-/**
- * The code of a deletion or an export of a tenant another region than the control plane's serves:
- * `tenants.delete` and `tenants.export` answer it (`CONFLICT`), and both runners end `failed` with
- * it before anything is read or written. The staff server has the object store of the EU only and
- * nothing takes the workspace's address off its region's hosting project: the deletion would leave
- * its files and its address behind, the archive would lack its files, both without a word (security
- * review of track TS7B, F3 and F4). It goes with finding TS7B-F4 of autobuild/FINDINGS.md.
- */
-export const OTHER_REGION = 'other_region';
-export const servedElsewhere = (region: string): boolean =>
-  servingRegion(region) !== CONTROL_PLANE_REGION;
-/**
- * `servedElsewhere` turned round, in SQL: whether `region` (an SQL expression) is one the control
- * plane's deployment serves. The ids are those of the code's own table, never input.
- */
-export const servedHereSql = (region: string): string =>
-  `${region} in (${servedDatabaseRegions(CONTROL_PLANE_REGION)
-    .map((id) => `'${id}'`)
-    .join(', ')})`;
 
 // ---- the switch of the automatic deletion, and the database's clock ----
 

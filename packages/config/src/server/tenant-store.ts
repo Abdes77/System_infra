@@ -12,6 +12,7 @@ import {
   type TenantWriteTx,
   ValidationError,
 } from '@erp/db';
+import { keepParsed } from '../format/document.ts';
 import { patchedObject } from '../format/stack.ts';
 import {
   applyOps,
@@ -135,6 +136,7 @@ async function layerOf(pin: Pin): Promise<ConfigLayer | null> {
   const found = await platformApi().template_version(pin.templateId, pin.version);
   if (!found) return null;
   const layer = { templateId: found.templateId, version: found.version, doc: found.doc };
+  keepParsed(layer.doc);
   layerCache.set(key, layer);
   return layer;
 }

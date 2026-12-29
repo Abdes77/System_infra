@@ -378,23 +378,23 @@ function timeOf(value: unknown): Date {
 interface TenantRow {
   id: string;
   subdomain: string;
+  region: string;
   createdAt: Date;
   databaseId: string;
-  region: string;
 }
 
 async function tenantOf(tenantId: string): Promise<TenantRow | null> {
   const [row] = await platform().query(
-    'select id, subdomain, created_at, database_id, region from platform.tenants where id = $1::uuid',
+    'select id, subdomain, region, created_at, database_id from platform.tenants where id = $1::uuid',
     [tenantId],
   );
   if (!row) return null;
   return {
     id: String(row.id),
     subdomain: String(row.subdomain),
+    region: String(row.region),
     createdAt: asDate(row.created_at) as Date,
     databaseId: String(row.database_id).toLowerCase(),
-    region: String(row.region),
   };
 }
 

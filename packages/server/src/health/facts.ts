@@ -170,12 +170,17 @@ async function queueFacts(
   };
 }
 
-/** Whether this project holds the login of the queue; the variable is looked at, never used. */
+/**
+ * Whether this project holds the login of the queue; the variable is looked at, never used. A key
+ * ring is no login: every regional client project has it, for the databases' own credentials, and
+ * `dispatchConfigured` counts it there although no sealed `dispatch` credential may be stored.
+ */
 function dispatchLogin(env: NodeJS.ProcessEnv): { drains: boolean; held: boolean } {
+  const held = holdsDispatchLogin(env);
   try {
-    return { drains: dispatchConfigured(env), held: holdsDispatchLogin(env) };
+    return { drains: dispatchConfigured(env) && (held || !isRegionalDeployment(env)), held };
   } catch {
-    return { drains: false, held: holdsDispatchLogin(env) };
+    return { drains: false, held };
   }
 }
 

@@ -12,8 +12,8 @@
 // inbox. Conversations arrive as the product receives them (staged, then the ingest) on channel
 // rows of the kind under test; the times and holds of a thread are then set on its row.
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, withConn } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type InboxBindings, publishedSchema, readBinding } from '../../src/inbox/binding.ts';
 import type { ChannelKind } from '../../src/inbox/channels/contract.ts';
 import { ingestStaged } from '../../src/inbox/ingest.ts';
@@ -35,6 +35,13 @@ import {
   unique,
 } from '../inbox/support.ts';
 import { answer, crmWorkspace, type Workspace } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const HOUR = 3_600_000;
 const NOTHING: ReplyOptions = {

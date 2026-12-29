@@ -41,6 +41,8 @@
   "EXECUTE on platform_api.payment_account_find",
   "EXECUTE on platform_api.payment_account_put",
   "EXECUTE on platform_api.payment_account_set",
+  "EXECUTE on platform_api.tenant_settles",
+  "EXECUTE on platform_api.settling_tenants",
   "EXECUTE on platform_api.databases_list",
   "EXECUTE on platform_api.database_endpoint",
   "EXECUTE on platform_api.database_region",
@@ -268,5 +270,7 @@
   "SELECT, INSERT, UPDATE on tenant.rt_invoice",
   "SELECT, INSERT, UPDATE on tenant.rt_invoice_line",
   "SELECT, INSERT, UPDATE on tenant.rt_invoice_tax",
-  "SELECT, INSERT on tenant.document_renders"
+  "SELECT, INSERT on tenant.document_renders",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.shared_screens",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.shared_screen_opens"
 ]

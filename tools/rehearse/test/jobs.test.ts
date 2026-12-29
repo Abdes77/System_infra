@@ -1,9 +1,28 @@
 // The job counts of the upgrade rehearsal (T02AS19) without the rehearsal: the build a worker
 // writes into its heartbeat, and how `lost` and `twice` are made from the counts the database
 // returns.
-import { describe, expect, it } from 'vitest';
+
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '../../../packages/db/src/testing.ts';
 import { jobCountsSql, jobsOf, TOPICS } from '../upgrade.mjs';
 import { buildOf } from '../worker.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+  vi.resetModules();
+});
 
 describe('the rehearsal worker', () => {
   it('takes its build from BUILD_ID, trimmed, and null when empty', () => {

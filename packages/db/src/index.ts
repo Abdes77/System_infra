@@ -147,6 +147,7 @@ export {
   purgeOrder,
   purgeTenantBatch,
   TenantNotClosedError,
+  tenantIsOpen,
   tenantRowsLeft,
 } from './purge.ts';
 // TS7BS12: the one exception to the region guard; only provisioning enters it.
@@ -155,6 +156,7 @@ export {
   type LocalDatabaseIdsOptions,
   localDatabaseIds,
   type SweepLocalTenantsOptions,
+  servesDatabase,
   sweepLocalTenants,
 } from './region-sweep.ts';
 export {

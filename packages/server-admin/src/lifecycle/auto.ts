@@ -71,7 +71,7 @@ import {
   POSTED_DOCUMENTS,
   readDatabaseNow,
   SWITCHED_OFF,
-  servedHereSql,
+  servedByStaffSql,
 } from './operations.ts';
 import { type OpsStore, opsStore } from './ops-store.ts';
 import { postedAsks } from './posted-asks.ts';
@@ -121,8 +121,9 @@ export const blockedSql = (now: string): string => `exists (
               and coalesce(o.finished_at, o.created_at) > ${now}::timestamptz - make_interval(secs => ${FAILED_PAUSE_MS / 1000}))
           or ${heldSql('o', 't')}))`;
 
+/** Never a tenant of another region (`servedByStaffSql`, finding TS7B-F4). */
 export const dueSql = (now: string): string => `t.status = 'closed' and t.closed_at is not null
-  and ${servedHereSql('t.region')}
+  and ${servedByStaffSql('t')}
   and ${DELETE_AT_SQL} - make_interval(secs => ${NOTICE_LEAD_MS / 1000}) <= ${now}::timestamptz
   and ${autoDeleteOnSql('t.id')}`;
 
@@ -176,7 +177,7 @@ async function leftInOtherRegions(
        from platform.tenants t
        left join platform.tenant_retention r on r.tenant_id = t.id
       where t.status = 'closed' and t.closed_at is not null
-        and not ${servedHereSql('t.region')}
+        and not ${servedByStaffSql('t')}
         and ${DELETE_AT_SQL} <= $1::timestamptz
         and ${autoDeleteOnSql('t.id')} and not ${blockedSql('$1')}
         and ($2::uuid[] is null or t.id = any($2::uuid[]))`,

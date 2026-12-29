@@ -4,6 +4,16 @@
 // client that is made (`made`: login, database, and whether it is a tenant pool) and every read of
 // the list, which it can also make fail; so "0 connections" means that no client was even made.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const driver = vi.hoisted(() => ({
   /** The clients of tenant databases made (`madeByTenantDb` of recording.ts). */
@@ -519,14 +529,35 @@ describe('where the region is read', () => {
   });
 
   it('a first list that cannot be read refuses even a named database; the next call reads again', async () => {
-    deploy('eu');
+    await regions.sql(
+      'platform',
+      `insert into platform.databases (id, region, kind, host, state)
+       values ('named', 'eu', 'shared', 'local', 'active')`,
+    );
+    deploy('eu', { CLIENT_TENANT_DATABASE_URL_NAMED: euUrl() });
     driver.listFails = lost;
-    const error = await failure(read('eu'));
-    expect(error.code).toBe('ECONNREFUSED');
-    expect(`${error.message}${error.stack}`).not.toMatch(/postgres:\/\/|erp_client_local/);
+    for (const refused of [openTenantPool('named', 'client'), read('na')]) {
+      const error = await failure(refused);
+      expect(error.code).toBe('ECONNREFUSED');
+      expect(`${error.message}${error.stack}`).not.toMatch(/postgres:\/\/|erp_client_local/);
+    }
     expect(driver.made).toEqual([]);
     driver.listFails = null;
+    await openTenantPool('named', 'client');
+    expect(driver.made).toEqual([{ login: 'erp_client', database: regions.euDatabase }]);
+  });
+
+  it('`main` is the control plane’s own: there it needs no list, in a regional deployment it does', async () => {
+    driver.listFails = lost;
+    deploy('eu');
     expect(await read('eu')).toBe(regions.euDatabase);
+    // Not remembered: another deployment that reads the list later is judged by the row.
+    driver.made.length = 0;
+    deploy('na', { CLIENT_TENANT_DATABASE_URL: euUrl() });
+    expect((await failure(read('eu'))).code).toBe('ECONNREFUSED');
+    driver.listFails = null;
+    await wrongRegion(read('eu'), 'main', 'eu');
+    expect(driver.made).toEqual([]);
   });
 
   it('a list kept from before that does not name an id is read once more', async () => {

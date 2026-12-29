@@ -204,8 +204,8 @@ export function turns(most: number, limitMs: number): () => Turn {
 export type ServedDatabase = Pick<QueueDatabase, 'id' | 'kind'>;
 
 /**
- * The databases a test names (`databaseIds`): one of the environment as it is, whatever its region,
- * without asking the platform; another one when the registry lets a queue of `role` run on it.
+ * The databases a test names (`databaseIds`), whatever their region: one of the environment as it
+ * is, without asking the platform; another one when the registry lets a queue of `role` run on it.
  * Throws `TypeError` for an id neither knows; `caller` stands in its message.
  */
 export async function namedDatabases(
@@ -231,8 +231,9 @@ export type ServingKind = Extract<WorkerKind, 'worker' | 'staff'>;
 /**
  * The platform's job cursor that holds the last `ServesNote` of a worker of `kind`. Each region's
  * deployment keeps its own (`regionCursor`): their workers serve different databases, and one note
- * would overwrite the other. Not to be asked for while `APP_REGION` is unfit. `region`: the cursor
- * of that region's deployment, for the staff process, which has none (default: this process's own).
+ * would overwrite the other (finding TS6C-L2-4). Not to be asked for while `APP_REGION` is unfit.
+ * `region`: the cursor of that region's deployment, for the staff process, which has none (default:
+ * this process's own).
  */
 export const servesCursor = (kind: ServingKind, region?: string): string =>
   regionCursor(`jobs.serves:${kind}`, region === undefined ? process.env : { APP_REGION: region });

@@ -2,7 +2,7 @@
 // reaches the project of a region, `attachWorkspaceHost` puts a new workspace's own address on it,
 // and custom domains follow the region of the deployment. The mock first; then the provider's API
 // with a stubbed `fetch`.
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   SCRATCH_TIMEOUT_MS,
@@ -25,6 +25,15 @@ import {
 } from '../../src/custom-domains.ts';
 import { attachWorkspaceHost } from '../../src/regions/workspace-host.ts';
 import { unique } from '../request-path/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const TOKEN = 'token-of-the-hosting-test';
 const host = (label = 'ws') => `${unique(label)}.example.test`;

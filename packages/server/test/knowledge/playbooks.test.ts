@@ -4,7 +4,8 @@
 // text) and `playbookFor`: overrides applied, an invalid row skipped, null without a segment or a
 // published playbook, never a draft, and one tenant's overrides never in another's snapshot.
 import { ValidationError } from '@erp/db';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { playbookFor } from '../../src/knowledge/index.ts';
 import { readOverrides, resetOverride, setOverride } from '../../src/knowledge/playbooks.ts';
 import {
@@ -14,6 +15,13 @@ import {
   storePlaybook,
 } from './playbook-support.ts';
 import { asMigrator, inChange, type KnowledgeTenant, knowledgeTenant } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const OBJECTIONS = [
   { objection: 'You are far away.', response: 'The crew is in your county twice a week.' },

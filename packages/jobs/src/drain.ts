@@ -1,7 +1,7 @@
 // The stand-in for the missing worker host, "drain mode" (docs/design/part-02.md sections 2.7 and
 // 4, "Processes"): the every-minute cron route runs one bounded pass of the worker's job when no
 // worker has shown a heartbeat for 30 seconds. The databases are those a worker serves
-// (`queueDatabases()`, TS6CS08). A worker says on the platform which databases it serves
+// (`queueDatabases()`, TS6CS08): of the deployment's region, as `admin` of every one. A worker says on the platform which databases it serves
 // (`ServesNote`, lane.ts): while that is fresh the pass leaves them alone without a connection, so
 // it costs their hosts nothing. Per other tenant database the pass opens a queue, beats
 // as kind `drain`, runs one supervise pass (pg-boss returns expired jobs only there), dispatches
@@ -250,11 +250,11 @@ export function forgetLastLists(): void {
 }
 
 /**
- * The databases a worker serves. When the platform does not answer within `waitMs`, or refuses, one
- * `drain.error` line and the last list this process read, while that is younger than
- * `LAST_LIST_MAX_AGE_MS`: a database may have been emptied and retired since. Else `main` alone where
- * that is this deployment's own: whether another database of the environment may be served only the
- * registry knows.
+ * The databases a worker of this deployment serves. When the platform does not answer within
+ * `waitMs`, or refuses, one `drain.error` line and what is known to be its own: the last list this
+ * process read, while that is younger than `LAST_LIST_MAX_AGE_MS` (a database may have been emptied
+ * and retired since), or `main` alone, in a regional deployment none. Whose another database of the
+ * environment is, and whether it may be served, only the registry knows.
  */
 async function databasesToServe(
   { kind, role, now }: DrainOptions,

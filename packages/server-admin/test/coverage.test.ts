@@ -124,6 +124,7 @@ describe('support is held to its permissions', () => {
       'experiments.manage',
       'intake.profiles',
       'jobs.manage',
+      'payments.refunds',
       'plans.write',
       'recordTypeMoves.manage',
       'staff.manage',

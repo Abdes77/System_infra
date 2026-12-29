@@ -514,6 +514,8 @@ const operation = (
   labelKey: L(`operations.${key}.label`),
   input,
   output: [],
+  // The imports are the import's alone; `current_account` tests the connection.
+  ...(key.startsWith('import_') && { sources: ['import'] as const }),
   build(_conn, values) {
     only(
       values,

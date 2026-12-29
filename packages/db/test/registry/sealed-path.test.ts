@@ -38,12 +38,21 @@ import { purgeOrder, purgeTenantBatch } from '../../src/purge.ts';
 import { resetRegistryCaches, tenantDatabaseIds } from '../../src/registry.ts';
 import { loadSecretKeys, type RingKey } from '../../src/seal.ts';
 import { endTenantPools, purgeTenantData, tenantDbFor, tenantPool } from '../../src/tenant-db.ts';
+import { closeConnections } from '../../src/testing.ts';
 import { passwordsOf } from '../../src/url-scrub.ts';
 import { commitChange } from '../../src/write-path.ts';
 import { insertSql } from '../contract/support.ts';
 import { madeTooLate } from '../dated/parts-support.ts';
 import { createMultiTenant, type MultiTenant, multiEnv } from '../multi.ts';
 import { tenantRows } from '../tenant-rows.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Sql = ReturnType<typeof postgres>;
 type SealedRole = 'client' | 'admin' | 'migrator';

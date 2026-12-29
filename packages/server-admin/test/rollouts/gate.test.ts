@@ -9,6 +9,7 @@ import type { SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Queue } from '@erp/db/queue';
 import {
+  closeConnections,
   createTestTenant,
   purgeTenant,
   type ScratchQueue,
@@ -28,6 +29,12 @@ import {
   gateOf,
 } from '../../src/fleet/rollouts/index.ts';
 
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 const SUFFIX = newId().replaceAll('-', '').slice(-10);
 const staff = { userId: null, staffId: newId(), requestId: 't11e-gate-test' };
 // Applied late on day 1; the wave ended an hour later; the gate looks on day 2.

@@ -6,7 +6,7 @@
 // refused connection is real: a URL on a port nothing listens on. Each tenant lies in a database of
 // its region (`twoRegions`), played from the EU's deployment.
 import { createServer } from 'node:net';
-import { dbUrlEnv } from '@erp/db/testing';
+import { closeConnections, dbUrlEnv } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   SCRATCH_TIMEOUT_MS,
@@ -16,6 +16,15 @@ import {
 import { portalDomain } from '../../src/portal/domain.ts';
 import { portalApp, seedPortalUser, seedTenant, testApp } from '../../src/testing.ts';
 import { unique } from '../request-path/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The tenant database `createTestTenant` places a tenant of these fixtures in. */
 const place = vi.hoisted(() => ({ database: 'main' }));

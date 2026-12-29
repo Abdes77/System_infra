@@ -1,8 +1,10 @@
 // A run that fails after the organization exists is completed by the next run.
+
 import { getPublished } from '@erp/config/server';
 import { getTenantDb } from '@erp/db';
+import { closeConnections } from '@erp/db/testing';
 import { getUserRoleIds } from '@erp/permissions/server';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { provision } from '../../src/provision.ts';
 import {
   ensureCrmTemplate,
@@ -12,6 +14,13 @@ import {
   signupOf,
   startSignup,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const failures = vi.hoisted(() => ({ commitVersion: 0 }));
 

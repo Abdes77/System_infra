@@ -3,13 +3,20 @@
 // behind it (`gatherReadinessFacts`): deadlines that fail closed, the figures of the queue without
 // its login (TS6BS14c), the real local database, an unsafe role, and the settings production lacks.
 import type { ReadinessFigures } from '@erp/db/queue-figures';
-import { unsafeDbEnv } from '@erp/db/testing';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections, unsafeDbEnv } from '@erp/db/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { gatherReadinessFacts, type ReadinessDeps } from '../../src/health/facts.ts';
 import type { ReadinessFacts } from '../../src/health/readiness.ts';
 import { readinessRouteWith } from '../../src/routes/health.ts';
 import { readinessRoute } from '../../src/routes/index.ts';
 import { testApp } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const SECRET = 'ready-route-test-secret';
 const AUTH_SECRET_VALUE = 'ready-route-auth-secret-value';
@@ -499,6 +506,16 @@ describe('who runs the jobs, named by readiness (TS6BS14c)', () => {
     for (const by of [{ main: seen(null) }, { main: seen(86_401) }, {}]) {
       expect(await answer(env, by)).toEqual(missing);
     }
+  });
+
+  it('the key ring of a regional project is no login: without a worker its job queue is missing', async () => {
+    const env = {
+      ...withoutLogin(production),
+      APP_REGION: 'na',
+      DATABASE_SECRET_KEYS: `k1:${Buffer.alloc(32, 7).toString('base64')}`,
+    };
+    expect(await answer(env, { na1: seen(null) })).toEqual(missing);
+    expect(await answer(env, { na1: seen(10) })).toEqual(ready);
   });
 
   it('what is not known is neither missing nor a note', async () => {

@@ -53,11 +53,9 @@ import { jobEvent } from '@erp/jobs';
 import {
   createRecordStore,
   type FieldDef,
-  FieldNotReadyError,
   type ListQuery,
   type Money,
   NotFoundError,
-  QueryLimitError,
   type RecordRow,
   type RecordStore,
   type RecordTypeDef,
@@ -69,6 +67,7 @@ import { cancelImport, prepareImport, writeImport } from '../imports/start.ts';
 import { limitsMode, over } from '../limits/mode.ts';
 import { checkQuota } from '../limits/quota.ts';
 import { type StoreDeps, type TenantContext, tenantContext } from '../middleware/context.ts';
+import { stillPreparing, trackingAsOf } from '../reporting-as-of.ts';
 import { impl } from './base.ts';
 import {
   type Column,
@@ -238,25 +237,6 @@ function cellOf(column: Column, row: RecordRow, names: FileNames, codes: EntityC
 
 // ---------- export ----------
 
-/**
- * `db` (a reporting handle) as a handle that reads exactly as `db` does and remembers the
- * earliest `tx.asOf` of the transactions it ran (a rerun included), before `fn` sees them.
- */
-function trackingAsOf(db: TenantDb): { db: TenantDb; earliest: () => Date | null } {
-  let earliest: Date | null = null;
-  const tracked: TenantDb = {
-    ...db,
-    read: (fn) =>
-      db.read((tx) => {
-        if (tx.asOf && (earliest === null || tx.asOf.getTime() < earliest.getTime())) {
-          earliest = new Date(tx.asOf.getTime());
-        }
-        return fn(tx);
-      }),
-  };
-  return { db: tracked, earliest: () => earliest };
-}
-
 /** What one export read: the file, its rows and the type. */
 interface ExportRead {
   csv: string;
@@ -313,14 +293,6 @@ async function readExport(
   }
   return { csv: `${lines.join('\r\n')}\r\n`, rows: count, truncated, type };
 }
-
-/**
- * A refusal because something of the query is still being prepared: a stored computed field or the
- * index of a field. The copy may say so for a while after the database itself is ready.
- */
-const stillPreparing = (e: unknown): boolean =>
-  e instanceof FieldNotReadyError ||
-  (e instanceof QueryLimitError && e.code === 'FILTER_INDEX_FILLING');
 
 export const csvProcedures = {
   exportCsv: impl.records.exportCsv.handler(({ input, context, errors }) =>
