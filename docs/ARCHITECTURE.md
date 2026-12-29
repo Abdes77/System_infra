@@ -92,12 +92,12 @@ api-contract  -> records (/expr, /model), permissions, config
 blocks        -> ui, i18n, records (/expr, /model), config, db (/id only), print
 runtime       -> blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), print
 builder       -> runtime, blocks, ui, i18n, config, api-contract, records (/expr, /model), db (/id only), workflow, print
-server        -> db, records, permissions, config, api-contract, workflow, print
+server        -> db, records, permissions, config, api-contract, workflow, print, automations (track TSI1)
               + tax (T15T), einvoice (T15X), ads-text (TADW)
               + experiments (track TAB1; also `server-admin`, `apps/client` and `apps/admin`)
               + intake (TIMPL1; the format of learned import profiles)
 api-contract-admin -> api-contract, config
-server-admin  -> server, db, records, permissions, config, api-contract, api-contract-admin
+server-admin  -> server, db, records, permissions, config, api-contract, api-contract-admin, automations (track TSI1)
 settings-registry -> money, workflow (only /canonical)   (track TSET; server, server-admin and the apps import it)
 site          -> blocks (/blocks/text/markdown only), config (/design), i18n (/text), workflow (/canonical)
                  (track TWS7; `server` may import it, no browser app may)
@@ -190,8 +190,8 @@ Further rules, each enforced by a check in `pnpm verify`:
   purchasing it may import `@erp/script-sdk` types through the loop, and
   `packages/ads-signals/test/imports.test.ts` keeps `src` free of it; TADP lets `server` import it.
 - `packages/finder` imports no workspace package and only `tldts` and `libphonenumber-js` (`packages/finder/test/purity.test.ts`); no package may import it yet, only `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs` (track TLFK).
-- `packages/automations` imports nothing and has no dependency; no package may import it yet; TSI1 lets
-  `server` import it.
+- `packages/automations` imports nothing and has no dependency; `server` and `server-admin` import it (track
+  TSI1; section "Versions of automations on the server (track TSI1)").
 - `packages/experiment-rules` imports `@erp/ads-signals` only (`compareRates`, in `src/rates.ts`); no app and
   no package imports it yet, and its `test/imports.test.ts` keeps `src` to its own files and that one (track TAB7).
 - `packages/ads-wire-tiktok` imports no workspace package; its runtime packages are `@noble/hashes`, `csv-parse`,
@@ -14774,3 +14774,92 @@ stored as tenant data.
 **The evaluation** lives in `packages/server/test/ai-eval/`: 60 cases in `cases/intake-extract/`, the files
 `intake-extract-*.ts`, and `tools/kpi/intake-extract.mjs` for the readings KIMP33, KIMP33I and KIMP35. On the stand-in it
 proves our own code and says nothing of a model. How to run it: `docs/HOWTO.md`, "Run the AI evaluation".
+
+## Versions of automations on the server (track TSI1)
+
+Where versions are kept, how a run picks one, what it records and how staff see and change them. The rules are `@erp/automations` (track TSI0, above); how to
+connect an automation is `docs/HOWTO.md`, "Make an automation improvable". One automation is connected, `knowledge.extract`. Nothing runs differently: the version
+in use is the one in the code until staff or a deployment brings another. No trial exists yet.
+
+**Tables** (migrations 4400 to 4402).
+
+| Table | Holds | Who writes |
+| --- | --- | --- |
+| `platform.automations` | per key the version in use, the one before, the base, `rev` | admin role: the fleet tick and staff's calls; no delete |
+| `platform.automation_versions` | numbered contents, unique by format and hash | admin role inserts; may update state, marks and times, never the content; no delete |
+| `platform.automation_events` | what happened; never names a tenant | admin role, insert only |
+| `platform.automation_switches` | `freeze` and `base` for all, one automation or one tenant | admin role; a deleted tenant's rows go |
+| `platform.automation_totals` | counts per tenant, version, trial, stage and day | the function below; sweeps and deletion remove |
+| `tenant.automation_units` | one row per case unit and version: runs, failures, touches, figures | the run and the results job, in the tenant; retention deletes |
+
+The client role has no privilege on the platform tables. It reaches them through three definer functions: `platform_api.automation_state(key, tenant)` (heads of
+the version in use and before, without content, the switches, the hashes of returned and set-aside versions, the database clock), `platform_api.automation_content(key,
+number)` and `platform_api.automation_totals_put(...)`, which sets a whole row, ignores an older `seq` and takes only counts and names, so no tenant text reaches the
+platform. `tenant.automation_units` is `keep` in a restore and is part of a customer's export.
+
+**One run** (`packages/server/src/automations/with-version.ts`, `note.ts`, `memory.ts`).
+1. `withVersion` reads the state (and contents it lacks), within 1 second together, and `choose` picks. Number 0 is the process's own base.
+2. The automation runs; `mayAct` judges each act with the limits of the code. No staff value is handed in yet (TSI2), so a limit that takes one passes.
+3. `noteRun` adds the run to the unit's row inside the automation's own change, in a savepoint made in the database, at most 2 seconds.
+4. After the run, what `noteRun` could not have stored (a refusal, a `VersionFailure`) is written by a change of its own (`automations.unit.failed`), then the day's totals
+   are computed from the rows and set on the platform. The run waits at most 4 seconds for this. Nothing is recorded for number 0.
+
+When the process is killed:
+
+| Where | What is left |
+| --- | --- |
+| while picking or asking the model | nothing; the job is tried again |
+| inside the automation's change | the act and the row are both undone |
+| after that commit, before the run's end | act and row stand; a touch or failure found after `noteRun` is lost; totals are not yet set |
+| before the totals are set | totals are old; set by the next run that records a unit of the same day, or by the results job |
+| after the platform answered | nothing is wrong: setting again changes nothing |
+
+The results job does this repair only for tenants with `automations.trials`. A touch is also lost when all three tries to write it fail.
+
+**When the state cannot be read**: the last state read for this automation and tenant, at most 5 minutes old, only its version in use; else the own base. Nothing is
+recorded, one log line. A fresh state whose content cannot be read falls to the version before, else the base. A returned or refused version does not run.
+
+**A deployment moves the pointer.** The part `automations` of the fleet tick (`packages/server-admin/src/automations/register.ts`) makes each build's base a version.
+The first one comes into use at once. Later the pointer follows a base only when every tick has seen it for 5 minutes, only away from a version that came from code,
+and never to a returned or set-aside text. A version staff wrote stays; with a higher `format` it is carried over by `upgrade`, else the base comes into use.
+While two builds are alive, a process whose text is not the version in use from code runs its own base.
+
+**Switches.** Any of four rows that says `freeze` or `base` holds (all, automation, tenant, tenant and automation). `base`: the next run uses the process's own base,
+and nothing is recorded. `freeze` stops trials only, of which there are none, and not the pointer from following the code. Staff change a row by compare on `rev`;
+a change of all or of one automation takes no lock on the automation, one of a tenant locks the tenant's row.
+
+**The job `automations.results`** (bulk; feature `automations.trials`, off unless granted; dropped for a shut account). It asks the automation's `results` for the
+figures whose hours are over (200 units per automation, 10 seconds to answer, a ratio cut at 10), then sets the totals of days with a unit written in the last 15 days.
+It is queued daily by schedule, and hourly by the fleet tick (`queue-results.ts`, 200 tenants a minute) for tenants with a due unit of a trial, so none today.
+So figures are computed only for tenants with that feature. Grades get values in TSI3.
+
+**Retention.** Units 180 days (`lifecycle.sweep`), totals 180 days (the tick's sweep), versions and events are kept. A deleted tenant loses its units, totals and switches.
+
+**Staff** (`automations.*`, `packages/server-admin/src/procedures/automations.ts`). With `automations.read`: `list`, `tenantSwitches`, `get`, `versions`,
+`differences`, `events`. With `automations.manage`: `write` (stores, does not use), `putBack` (a version used before, with a reason), `switch`. Only the role `owner`
+holds the two. Each change writes its event and a staff audit row; the content of a version is not in the audit row. Admin pages: `/automations` (list, switches,
+events) and `/automations/<key>/<number>` (parts, differences, versions, write, put back).
+
+**Off, and what comes.** `automations.trials` and `automations.replay` start off; nothing reads `automations.replay` yet. TSI2 adds the checks before a version acts
+(static, invented and past cases), the staff's limit values and the monthly amount for AI; TSI3 the growing share, the watching, the automatic return and replacing;
+TSI4 the improver.
+
+**For TSI2: facts of track TAB3 (part 43), which is not in this tree; look them up there.** The mode of an automation is read as `(await policyOf(kind)).mode`, not
+`modeOf(kind)`. Setting the mode of the family `family:automation` clears the modes its kinds had, so one automation's own setting wins only when it is set after the
+last "all". An automation with a complete list of limits and no saved mode answers `ai_applies`.
+
+**For TSI3: going back by itself.** The rule of design 5.4 stays: 3 tenants, or 5 % of those that used the automation in 24 hours if that is more (2 while fewer than 10
+use it), with the tick's own switch for the same version send the version back. It is not turned into a warning, because going back is the safe direction. Its
+cost (TSI0): with 10 to about 80 active tenants a good version goes back too often unless one tenant's own switch fires less than about once a year (20 tenants:
+1.5 % in 14 days at twice a year). "3 to 12 minutes" of design 5.4 is wrong for few tenants: 30.5 minutes with 2 tenants at a mean of 1. KSI 2 stays missed in 105 of
+484 cells. The automatic return and the tick's own switch are not built. TSI3 records each return with its cause and the tenants that counted, measures from that how
+often one tenant's own switch fires, shows it and tunes nothing from it. Also open for TSI3: `kept_facts` can credit a version with another's facts (runs on number 0
+leave no row; an earlier version that reads the page again after being put back), and `checkContent` accepts an empty tool description.
+
+**Picking.** A content is judged once per process, when it arrives; the kernel knows the very object `checkContent` made for that definition. A pick's p95 was 8 to 12
+ms before (target 10) and 4.4 to 4.6 ms after, on the builder's machine; 6.76 ms at acceptance. Writing `platform_api.automation_state` in `plpgsql` would save about
+another millisecond and is not done.
+
+**How it is proven** (readings of TSI1S13; all met). KSI 3, 500 of 500 units right after killed processes; KSI 5, a pick p95 6.76 ms (at most 10); KSI 9, 200 of 200
+recorded requests equal; KSI 11, 0 of 1,007 runs with an old version after a change; 100 of 100 runs finish with an unreadable state; the last build's base is in use
+after 5 minutes without swinging; browser tests 23.3 s (at most 60). `tools/kpi/automations-server.mjs --gate` measures KSI 3, 5 and 11. KSI 2 (TSI0) stays missed.
