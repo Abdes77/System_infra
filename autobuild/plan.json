@@ -1161,7 +1161,7 @@
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "One check after a named model and one rule in an existing check, with fixtures that must fail: a written spec in one place, so sonnet at medium; opus at high reviews that it cannot be walked around.",
+      "why": "One check after a named model, one rule in an existing check with fixtures that must fail, and one small migration whose rights the brief names: a written spec in one place, so sonnet at medium; opus at high reviews that it cannot be walked around.",
       "depends_on": [
         "T12HS04c"
       ],
@@ -1177,6 +1177,16 @@
           "timeout_s": 300
         },
         "pnpm check:migrations",
+        "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\" | grep -vP \"^[AM]\\tpackages/db/migrations/tenant/4535_staff_rights_narrowed\\.sql$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
+        "test -f packages/db/migrations/tenant/4535_staff_rights_narrowed.sql && test -f packages/db/test/ops-role/narrowed.test.ts",
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm db:migrate && pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/db/test/ops-role",
+          "timeout_s": 900
+        },
         {
           "cmd": "pnpm test tools/checks/test",
           "timeout_s": 600
@@ -1241,7 +1251,6 @@
         "contracts",
         "docs/contracts",
         "tools/contract-frozen.json",
-        "packages/db/migrations",
         "tools/seed",
         "tools/accept/suites.json",
         "packages/blocks/test/contract",
@@ -1687,7 +1696,7 @@
           "cmd": "pnpm test:e2e e2e/admin/export-delete.spec.ts e2e/admin/tenants.spec.ts",
           "timeout_s": 900
         },
-        "test -z \"$(grep -rnE 'runOperationInline' packages/server-admin/src/procedures)\" && test -z \"$(grep -nE 'await provision\\(' packages/server-admin/src/procedures/tenants.ts)\" && test -z \"$(grep -rn 'lifecycle\\.operation' packages/server-admin/src/staff-tasks)\"",
+        "test -z \"$(grep -rnE 'runOperationInline|countPosted' packages/server-admin/src/procedures)\" && test -z \"$(grep -nE 'await provision\\(' packages/server-admin/src/procedures/tenants.ts)\" && test -z \"$(grep -rn 'lifecycle\\.operation' packages/server-admin/src/staff-tasks)\"",
         "grep -q '^- T12HS09' docs/DECISIONS.md",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -1906,6 +1915,7 @@
           "timeout_s": 1200
         },
         "node tools/checks/e2e-gate.mjs --reviewed",
+        "grep -q '^NOT FROM BLOCKS: ' autobuild/reports/T12HS11.md",
         "grep -q '^- T12HS11' docs/DECISIONS.md",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -1995,7 +2005,7 @@
         "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
         "test -f packages/server-admin/test/reach/no-tenant-db.test.ts && test -f packages/db/test/tenant/refused.test.ts",
         {
-          "cmd": "pnpm test packages/server-admin/test/reach packages/server-admin/test/coverage.test.ts packages/server-admin/test/staff-tasks packages/server-admin/test/cron packages/db/test/tenant packages/db/test/write-path/exports.test.ts tools/accept/test",
+          "cmd": "pnpm test packages/server-admin/test/reach packages/server-admin/test/coverage.test.ts packages/server-admin/test/staff-tasks packages/server-admin/test/cron packages/server-admin/test/experiments/figures-permissions.test.ts packages/db/test/tenant packages/db/test/write-path/exports.test.ts tools/accept/test",
           "timeout_s": 1200
         },
         {
@@ -2306,7 +2316,7 @@
           "timeout_s": 240
         },
         {
-          "cmd": "pnpm test tools/db tools/seed tools/standby tools/backup tools/credits tools/staff tools/tenant-restore",
+          "cmd": "pnpm test tools/db tools/seed tools/standby tools/backup tools/credits tools/staff tools/tenant-restore tools/signin",
           "timeout_s": 1200
         },
         "grep -q '^- T12HS15' docs/DECISIONS.md",
@@ -2602,7 +2612,7 @@
         "bash -c 'got=$( { git diff --name-status HEAD -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }'",
         "test -f packages/db/test/ops-role/revoke.test.ts",
         {
-          "cmd": "pnpm test packages/db/test/ops-role packages/db/test/write-path/exports.test.ts packages/server-admin/test/ops tools/standby/test tools/db",
+          "cmd": "pnpm test packages/db/test/ops-role packages/db/test/write-path/exports.test.ts packages/db/test/migrate/online.test.ts packages/server-admin/test/ops tools/standby/test tools/db",
           "timeout_s": 1500
         },
         {
