@@ -17,6 +17,8 @@ import { inboxWidgetRoute } from './inbox-widget.ts';
 import { manifestRoute } from './manifest.ts';
 import { oauthCallbackRoute } from './oauth-callback.ts';
 import { openapiRoute } from './openapi.ts';
+import { paymentsHookRoute } from './payments-hook.ts';
+import { paymentsPayRoute } from './payments-pay.ts';
 import { scheduleHooksRoute } from './schedule-hooks.ts';
 import { scimRoute } from './scim.ts';
 import { signinOptionsRoute } from './signin.ts';
@@ -26,7 +28,10 @@ import type { RouteModule } from './types.ts';
 export type { RouteModule } from './types.ts';
 /** `GET /api/health/ready` with the real facts. */
 export const readinessRoute: RouteModule = readinessRouteWith(() =>
-  gatherReadinessFacts({ signInWithoutAddress: () => signInWithoutAddress(authDb('client')) }),
+  gatherReadinessFacts({
+    signInWithoutAddress: () => signInWithoutAddress(authDb('client')),
+    signInCodesByMail: true,
+  }),
 );
 export const routes: readonly RouteModule[] = [
   healthRoute,
@@ -44,6 +49,8 @@ export const routes: readonly RouteModule[] = [
   ssoRoute,
   scimRoute,
   oauthCallbackRoute,
+  paymentsHookRoute,
+  paymentsPayRoute,
   scheduleHooksRoute(),
   openapiRoute,
 ];

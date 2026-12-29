@@ -13,7 +13,7 @@ import type { BlockRegistry } from '@erp/blocks';
 import type { LocalizedText, ResolvedConfig } from '@erp/config';
 import { text, useTranslation } from '@erp/i18n';
 import { AppRuntime, type RuntimeApi } from '@erp/runtime';
-import { Label, Switch, type ThemeColors, themeVariables } from '@erp/ui';
+import { InlineActions, Label, Switch, type ThemeColors, themeVariables } from '@erp/ui';
 import { type CSSProperties, useEffect, useId, useMemo, useState } from 'react';
 import { RolePicker } from '../forms/RolePicker.tsx';
 import { describeError } from '../store.ts';
@@ -195,14 +195,16 @@ export function Preview({
           data-preview-roles={viewingKey}
           style={themeStyle}
         >
-          <AppRuntime
-            key={`${rev}:${viewingKey ? `roles:${viewingKey}` : isLive ? 'live' : 'read-only'}`}
-            config={config}
-            registry={registry}
-            api={client}
-            location={href}
-            navigate={setHref}
-          />
+          <InlineActions>
+            <AppRuntime
+              key={`${rev}:${viewingKey ? `roles:${viewingKey}` : isLive ? 'live' : 'read-only'}`}
+              config={config}
+              registry={registry}
+              api={client}
+              location={href}
+              navigate={setHref}
+            />
+          </InlineActions>
         </div>
       ) : (
         <p className="text-sm text-muted-foreground">{t('previewLoading')}</p>

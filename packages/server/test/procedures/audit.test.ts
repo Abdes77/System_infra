@@ -7,16 +7,18 @@
 // cannot read gives `{}`. `uuid7Floor` (the id window of the shared reader) equals
 // `tenant_fn.uuid7_floor` of migration 1120. From T12GS06b on: no reader gets the name of an
 // uploaded file, a reader without `customize` no value of a module setting and no stored filter of
-// an offline working set, and nobody a count of records of a type they cannot read, or can read
-// only in part.
+// an offline working set and nothing of a payment (TWS9S18), and nobody a count of records of a type
+// they cannot read, or can read only in part.
 import { createHash, randomBytes } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { ConfigObject } from '@erp/config';
 import { applyDraftOps, getDraft } from '@erp/config/server';
 import { type Actor, commitChange, uuid7Floor } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { publishedSchema } from '../../src/binding/by-keys.ts';
 import { bindInbox, type InboxBindings, readBinding } from '../../src/inbox/binding.ts';
 import { inboxRecords } from '../../src/inbox/records.ts';
@@ -51,7 +53,16 @@ import {
   type Workspace,
 } from './support.ts';
 
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
+
 const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
+/** The code of tenant payments (TWS9), whose audit rows only `customize` reads. */
+const PAYMENTS_SRC = new URL('../../src/tenant-payments/', import.meta.url).pathname;
 const BOOKING_START = bookingField(2);
 const CONVERSATION = objectOf('record_type', 'inbox_conversation').id;
 const MESSAGE = objectOf('record_type', 'inbox_message').id;
@@ -588,6 +599,32 @@ describe('audit.list: record values outside the plain record writes', () => {
     expect(none).toEqual({ typeId: DEAL, fields: [] });
   });
 
+  it('the row of a stored document file: {} without the document, never its size and hash', async () => {
+    const rowOf = (documentId: string) => ({
+      table: 'tenant.audit_log_v2' as const,
+      action: 'finance.document.render',
+      kind: 'document_render',
+      detail: {
+        typeId: DEAL,
+        documentId,
+        kind: 'pdf',
+        fileId: newId(),
+        bytes: 4,
+        sha256: sha256('file'),
+      },
+    });
+    const details = [rowOf(won), rowOf(lead)];
+    const [wonRow, leadRow] = await seedRows(details);
+    const shown = details.map(({ detail: { bytes, sha256: hash, ...rest } }) => rest);
+    const seen = await walk({ objectKind: 'document_render' }, 100, ws.members.admin);
+    expect(seen.find((i) => i.id === wonRow)?.detail).toEqual(shown[0]);
+    expect(seen.find((i) => i.id === leadRow)?.detail).toEqual(shown[1]);
+    await asRole(NARROW, async (detailOf) => {
+      expect(await detailOf('finance.document.render', wonRow)).toEqual(shown[0]);
+      expect(await detailOf('finance.document.render', leadRow)).toEqual({});
+    });
+  });
+
   it('gives {} for a record outside the read rule and a booking of an unreadable type', async () => {
     await setUserRoles(ws.db, seedActor, ws.mover.userId, [NARROW]);
     try {
@@ -864,6 +901,50 @@ describe('audit.list: offline working sets only `customize` reads', () => {
       expect(lines.join('\n'), format).toContain(DEAL);
       expect(lines.join('\n'), format).not.toContain(MARK);
       expect(lines.join('\n'), format).not.toContain(AMOUNT);
+    }
+  });
+});
+
+describe('audit.list: payments only `customize` reads', () => {
+  it('gives {} for the rows of payments and of the payment account, in the list and both files', async () => {
+    const PAID_FOR = newId();
+    const rows = [
+      {
+        action: 'payments.refund',
+        kind: 'payment',
+        detail: { refundId: newId(), referenceId: PAID_FOR, amountMinor: 7654321, currency: 'EUR' },
+      },
+      { action: 'payments.revive', kind: 'payments', detail: { count: 7654321, stuck: 0 } },
+      { action: 'payments.account_connect', kind: 'payment_account', detail: { state: 'limited' } },
+    ];
+    // These are all the kinds the payments code writes rows of: a later one is added here too.
+    const written = readdirSync(PAYMENTS_SRC, { recursive: true, encoding: 'utf8' })
+      .filter((f) => f.endsWith('.ts'))
+      .flatMap((f) => [
+        ...readFileSync(join(PAYMENTS_SRC, f), 'utf8').matchAll(
+          /\bobject(?::| =) \{ kind: '(\w+)'/g,
+        ),
+      ])
+      .map((found) => found[1]);
+    expect(written.length).toBeGreaterThanOrEqual(15);
+    expect([...new Set(written)].sort()).toEqual(rows.map((r) => r.kind).sort());
+    const ids = await seedRows(rows.map((r) => ({ table: 'tenant.audit_log_v2' as const, ...r })));
+    const details = async (member: Member) => {
+      const seen = await Promise.all(
+        rows.map(({ kind }) => walk({ objectKind: kind }, 100, member)),
+      );
+      return ids.map((id) => seen.flat().find((i) => i.id === id)?.detail);
+    };
+    expect(await details(ws.members.admin)).toEqual(rows.map((r) => r.detail));
+    // The auditor holds `manageMembers` and no `customize`.
+    expect(await details(auditor)).toEqual([{}, {}, {}]);
+    for (const format of ['csv', 'jsonl'] as const) {
+      expect(await exported(format, ws.members.admin), format).toContain(PAID_FOR);
+      const lines = (await exported(format, auditor))
+        .split('\n')
+        .filter((l) => l.includes('payments.'));
+      expect(lines, format).toHaveLength(ids.length);
+      expect(lines.join('\n'), format).not.toMatch(new RegExp(`${PAID_FOR}|7654321|limited`));
     }
   });
 });
@@ -1221,6 +1302,36 @@ describe('audit.list: counts of records', () => {
       await asRole(NARROW, async (narrow) => {
         expect(await narrow(action, conversationId), action).toEqual(exchange);
       });
+    }
+  });
+
+  it('the records an import of another system wrote, for who reads all of every type', async () => {
+    const [projectId, runId] = [newId(), newId()];
+    // As `settleRun` of `intake/settle.ts` and `jobs/intake-sweep.ts` write them.
+    const seeds = [
+      ['intake.run.settle', 'intake_run', runId, { projectId, runId }, { written: 9, refused: 2 }],
+      ['intake.run.clear_ledger', 'intake_run', runId, {}, { writes: 9 }],
+      [
+        'intake.project.delete',
+        'intake_project',
+        projectId,
+        { runs: 3, projects: 1 },
+        { links: 9 },
+      ],
+    ] as const;
+    await seedRows(
+      seeds.map(([action, kind, object, rest, counted]) => ({
+        table: 'tenant.audit_log_v2' as const,
+        action,
+        kind,
+        object,
+        detail: { ...rest, ...counted },
+      })),
+    );
+    for (const [action, , , rest, counted] of seeds) {
+      const detailOf = async (member: Member) => (await walk({ action }, 10, member))[0]?.detail;
+      expect(await detailOf(ws.members.admin), action).toEqual({ ...rest, ...counted });
+      expect(await detailOf(auditor), action).toEqual(rest);
     }
   });
 

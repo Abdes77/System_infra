@@ -21,18 +21,22 @@ export function dying<T extends SqlRunner>(tx: T): T {
 export const dbFaults: {
   /** `apply` of every change dies before its second write statement. */
   killing: boolean;
+  /** Is asked before every change, and may throw what the database would. */
+  commit: ((action: string) => void) | null;
   /** Answers instead of the platform when an index row is written. */
   indexPut: PlatformApi['experiment_index_put'] | null;
-} = { killing: false, indexPut: null };
+} = { killing: false, commit: null, indexPut: null };
 
 export function faultyDb(real: typeof import('@erp/db')): typeof import('@erp/db') {
   return {
     ...real,
-    commitChange: <T>(db: TenantDb, change: Change<T>) =>
-      real.commitChange(
+    commitChange: async <T>(db: TenantDb, change: Change<T>) => {
+      dbFaults.commit?.(change.action);
+      return real.commitChange(
         db,
         dbFaults.killing ? { ...change, apply: (tx) => change.apply(dying(tx)) } : change,
-      ),
+      );
+    },
     platformApi: (...args) => {
       const api = real.platformApi(...args);
       return dbFaults.indexPut ? { ...api, experiment_index_put: dbFaults.indexPut } : api;

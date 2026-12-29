@@ -4,7 +4,8 @@
 // of one endpoint saved side by side both land.
 import { registerPreCommitCheck } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { deliverJobHooks } from '../../src/jobs/webhooks-deliver.ts';
 import { runtimeReader } from '../../src/middleware/tenant-state.ts';
 import { WEBHOOK_PAUSE_AFTER, WEBHOOK_RESUME_SLICE } from '../../src/webhooks/deliver.ts';
@@ -28,6 +29,13 @@ import {
   queueDelivery,
   runDirectly,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const states = runtimeReader();
 let b: DeliverBench;

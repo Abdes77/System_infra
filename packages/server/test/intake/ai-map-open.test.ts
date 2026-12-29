@@ -1,5 +1,7 @@
 // What a stored project does not hold (TIMPAS04, Q40.64): `openOf` reads off a plan what is open,
 // the same as the rules say of their own plan, and `readToAsk` checks the list that comes back.
+
+import { closeConnections } from '@erp/db/testing';
 import {
   type ColumnProfile,
   detectColumns,
@@ -15,7 +17,7 @@ import {
   type TargetField,
   type TargetType,
 } from '@erp/intake';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ENGLISH } from '../../../intake/test/fixtures/tables/english.ts';
 import { MIXED } from '../../../intake/test/fixtures/tables/mixed.ts';
 import { SWEDISH } from '../../../intake/test/fixtures/tables/swedish.ts';
@@ -23,6 +25,13 @@ import { TARGETS } from '../../../intake/test/fixtures/targets.ts';
 import type { FixtureTable } from '../../../intake/test/fixtures/types.ts';
 import { datesDone, MAX_DATES_DONE, openOf, readToAsk } from '../../src/intake/ai-map-open.ts';
 import type { MapTable, ToAsk } from '../../src/intake/ai-map-request.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.mock('@erp/intake', async (load) => {
   const actual = await load<typeof import('@erp/intake')>();

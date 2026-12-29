@@ -2,7 +2,8 @@
 // The process's cache is replaced by one with a clock of this file.
 import { DATA_SOURCE_CACHE_DEFAULT } from '@erp/config';
 import { newId } from '@erp/db/id';
-import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { readConnection, removeConnection, updateConnection } from '../../src/connectors/index.ts';
 import { type LoadedRows, rowsCache, setSourceRows } from '../../src/datasources/index.ts';
 import { type OutsideServer, startServer } from './support.ts';
@@ -15,6 +16,13 @@ import {
   sourceObject,
   sourceWorkspace,
 } from './workspace.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const S = { default: newId(), long: newId(), twin: newId(), params: newId(), never: newId() };
 const objects = [

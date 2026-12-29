@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { literal, psql } from '../tools/db/lib.mjs';
-import { api, apiSignIn, call, runCron, signIn, tenantHost, unique } from './helpers';
+import { api, apiSignIn, call, expectLanded, runCron, signIn, tenantHost, unique } from './helpers';
 import { emailedCode, messagesTo } from './ui';
 
 const GALLERY = tenantHost('gallery');
@@ -139,7 +139,7 @@ test('staff start a support session; the browser lands with the banner, edits an
 
     // The browser follows the link and lands in the workspace, with the banner.
     await page.goto(url);
-    await expect(page).toHaveURL(`http://${GALLERY}/`);
+    await expectLanded(page, GALLERY);
     await expect(banner(page)).toBeVisible();
     await expect(banner(page)).toContainText('Support session');
     const inBrowser = await call(page, GALLERY, 'me.get');

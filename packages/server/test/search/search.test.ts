@@ -7,9 +7,9 @@ import type { ConfigObject } from '@erp/config';
 import { commitVersion } from '@erp/config/server';
 import { getTenantDb, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { backfillTenant } from '../../../../tools/search/backfill.ts';
 import { loadSteps } from '../../../db/src/online.ts';
 import { seedTenant, testApp } from '../../src/testing.ts';
@@ -26,6 +26,13 @@ import {
   type Workspace,
 } from '../procedures/support.ts';
 import { seedPlan, unique } from '../request-path/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 interface Row {
   id: string;

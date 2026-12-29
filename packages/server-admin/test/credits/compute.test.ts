@@ -5,9 +5,15 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createTestTenant, newTenantId, withConn } from '@erp/db/testing';
+import {
+  closeConnections,
+  createTestTenant,
+  newTenantId,
+  restoreProcessEnv,
+  withConn,
+} from '@erp/db/testing';
 import type { StripeClient } from '@erp/server';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   type CreditsDeps,
   CreditsError,
@@ -41,6 +47,17 @@ import {
   startOf,
   tenantWithCustomer,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 let mock: StripeMock;
 let stripe: StripeClient;

@@ -1,6 +1,9 @@
 // Money between our minor units and Google's millionths (Q41.609). Whole-number arithmetic with
 // `BigInt`; no amount passes through a float step. Rounding is half up on amounts that are not
-// negative.
+// negative; a cost or budget that is read is rounded up, and one that is sent is never raised.
+
+import currencyDigits from './vendor/currency-digits.json' with { type: 'json' };
+import type { WireContext } from './wire.ts';
 
 const SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 /** A text of millionths: longer ones could never give a safe amount. */
@@ -14,6 +17,52 @@ function checkDigits(digits: number): number {
   }
   return digits;
 }
+
+// ---------- the currency ----------
+
+export type Currency = Pick<WireContext, 'currency' | 'currencyDigits'>;
+
+/**
+ * The digits after the point of a currency, or null for one that nobody knows: a guess could make an
+ * amount 100 times another. The table is that of `packages/money`, which follows CLDR and not the
+ * digits printed in ISO 4217 (HUF has none, for example); a test compares the two.
+ */
+export const digitsOf = (currency: string): number | null =>
+  // A text only: a list of one code would be read as that code here, and as no code further on.
+  typeof currency === 'string' && Object.hasOwn(currencyDigits, currency)
+    ? currencyDigits[currency as keyof typeof currencyDigits]
+    : null;
+
+/** The digits of the account's currency; throws unless the context has the right ones. */
+export function digitsFor(ctx: Currency): number {
+  if (digitsOf(ctx.currency) !== ctx.currencyDigits) {
+    throw new TypeError('currencyDigits are not the digits of a known currency');
+  }
+  return ctx.currencyDigits;
+}
+
+/**
+ * The currencies whose smallest billed amount is larger than our minor unit, in millionths: "Minimum
+ * unit" of https://developers.google.com/google-ads/api/data/codes-formats, read on 2026-12-24.
+ * Google refuses a budget, bid or limit that is no multiple of it.
+ */
+const BILLED_MICROS: ReadonlyMap<string, bigint> = new Map([
+  ['JOD', 10_000n],
+  ['RSD', 1_000_000n],
+  ['TND', 10_000n],
+]);
+
+/**
+ * A limit as Google can bill it: rounded down, so that it is never higher than what was meant. Null
+ * when nothing is left, because 0 is no limit to Google.
+ */
+export function limitMicros(ctx: Currency, minor: number): string | null {
+  const micros = BigInt(toMicros(minor, digitsFor(ctx)));
+  const billed = micros - (micros % (BILLED_MICROS.get(ctx.currency) ?? 1n));
+  return billed === 0n ? null : billed.toString();
+}
+
+// ---------- the arithmetic ----------
 
 function checkMinor(minor: number): bigint {
   if (!Number.isSafeInteger(minor) || minor < 0) {
@@ -37,15 +86,26 @@ export function toMicros(minor: number, digits: number): string {
   return (checkMinor(minor) * 10n ** BigInt(6 - checkDigits(digits))).toString();
 }
 
-export function toMinor(micros: string | number, digits: number): number {
+function inMinor(
+  micros: string | number,
+  digits: number,
+  divide: (value: bigint, divisor: bigint) => bigint,
+): number {
   const fits =
     typeof micros === 'number'
       ? Number.isSafeInteger(micros) && micros >= 0
       : typeof micros === 'string' && MICROS.test(micros);
   if (!fits) throw new TypeError('micros is not a whole number of 0 or more');
   const divisor = 10n ** BigInt(6 - checkDigits(digits));
-  return safeNumber(halfUp(BigInt(micros), divisor), 'micros');
+  return safeNumber(divide(BigInt(micros), divisor), 'micros');
 }
+
+export const toMinor = (micros: string | number, digits: number): number =>
+  inMinor(micros, digits, halfUp);
+
+/** For what an account has cost or may cost: too little would let it spend more. */
+export const toMinorUp = (micros: string | number, digits: number): number =>
+  inMinor(micros, digits, (value, divisor) => (value + divisor - 1n) / divisor);
 
 /** The amount in whole units, such as 12.34, read from its decimal text. */
 export function toUnits(minor: number, digits: number): number {
