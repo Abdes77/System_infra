@@ -40,7 +40,8 @@ All 22 are resolved.
 - **Dead jobs.** The consumer ends neither the event nor what the job's `failed` closes when the tenant has moved.
 - **Effects outside the database.** `removeRecording` and `connectAccount` ask `assertTenantWritable` first: the sound and the
   account at the payment provider cannot be taken back when the change is refused.
-- **The assistant** has a rule row for `hosting.notice` (`assistant/rules/hosting.ts`).
+- **The assistant** has a rule row for `hosting.notice` (`assistant/rules/hosting.ts`), its title in both
+  catalogs, and the reason for its empty answer in `grounds.test.ts`.
 - **Speed of the copy**: the look for rows above the snapshot is one statement for all tables, and the pace reads no count of
   active backends when there is no limit on them. No check does less.
 
@@ -92,9 +93,9 @@ main changes both without a time a round could see.
 | `packages/server/test/{hosting,voice,tenant-payments}` | first run: 187 tests red in 6 files, 923 passed. Causes under "Tests corrected"; repaired, the second run is left |
 | `packages/db/test/{generated,registry,hosting,contract,lifecycle}`, snapshot, `tools/db`, `tools/checks/test`, `packages/i18n` | 75 files passed, 1 red; 2,820 tests passed, 1 red: "keeps both windows" of `tools/db/test/move.test.ts` ran 5,548 ms of its 5,000. Its set-up now stands before the case; the second run is left |
 | `packages/server-admin/test/{lifecycle,export-delete,tenant-access}`, `hosting-refusal` | 25 files passed, 1 red; 560 tests passed, 1 red: a new case of `line.test.ts` held the database's clock still after the wait. Corrected; the second run is left |
-| `packages/server-admin/test/{experiments,restore,logs}` | running |
-| `packages/server/test/{sso,scim,auth,network,request-path}` | left |
-| `packages/server/test/{isolation,billing-stage,assistant,limits,procedures,feed}` | left |
+| `packages/server-admin/test/{experiments,restore,logs}` | exit 0; 51 files, 783 tests passed |
+| `packages/server/test/{sso,scim,auth,network,request-path}` | exit 0; 89 files, 1,334 tests passed |
+| `packages/server/test/{isolation,billing-stage,assistant,limits,procedures,feed}` | 233 files passed, 5 red; 7,856 tests passed, 20 red. One cause, `hosting.notice`: the assistant had no title for it, its line was too long, and `grounds.test.ts` had no reason for its empty answer. Repaired; the second run is left |
 | `pnpm kpi:k1 --gate` | left |
 
 ## Briefs that no longer match
