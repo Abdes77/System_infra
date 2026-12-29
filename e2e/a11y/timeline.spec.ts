@@ -3,8 +3,8 @@
 // on one item; its field change and a related item stand between the comments and its creation. One
 // walk that also scans each surface it passes (axe, and where windows stand): the empty state with
 // the mention list open over it and the delete question at desktop width in English and at 390 px
-// in the right-to-left test language, the timeline itself in all four. The two work side by side where
-// neither waits for the other, each in a context of their own. Refusals, paging, a failed feed and
+// in the right-to-left test language, the open menu of a comment once, the timeline itself in all
+// four. The two work side by side where neither waits for the other, each in a context of their own. Refusals, paging, a failed feed and
 // the focus have their component tests (packages/blocks/test/timeline). That a member without the
 // right to read is told nothing is proven on the server ("T07C attack 4" of
 // packages/server/test/isolation/comments.test.ts).
@@ -199,10 +199,7 @@ test('timeline: two people comment, mention, answer, edit and delete', async ({ 
 
     /** The member answers and edits the answer; the administrator's comment has no menu for them. */
     const answer = slot(member, 'replies').locator('[data-slot="timeline-entry"]');
-    const chooseOfAnswer = async (nth: number) => {
-      await answer.locator('[data-slot="timeline-menu"]').click();
-      await member.locator('[role="menuitem"]').nth(nth).click();
-    };
+    const menuItems = member.locator('[role="menuitem"]');
     const answerAndEdit = async () => {
       await goTo(member, address(item.id));
       await expect(entries(member)).toHaveCount(4);
@@ -215,7 +212,8 @@ test('timeline: two people comment, mention, answer, edit and delete', async ({ 
       await member.keyboard.press('Control+Enter');
       const body = answer.locator('[data-slot="timeline-body"]');
       await expect(body).toHaveText('I will.');
-      await chooseOfAnswer(0);
+      await answer.locator('[data-slot="timeline-menu"]').click();
+      await menuItems.first().click();
       await expect(editor).toHaveValue('I will.');
       await member.keyboard.insertText(' Now.');
       await member.keyboard.press('Control+Enter');
@@ -250,7 +248,14 @@ test('timeline: two people comment, mention, answer, edit and delete', async ({ 
 
     /** The member deletes the answer, once the administrator has `seen` it. */
     const deleteAnswer = async (seen: Promise<void>) => {
-      await chooseOfAnswer(1);
+      await answer.locator('[data-slot="timeline-menu"]').click();
+      await expect(menuItems).toHaveCount(2);
+      await scanNow(member, 'timeline, menu of a comment (en, desktop)');
+      const lowest = await menuItems.evaluateAll((all) =>
+        Math.min(...all.map((i) => i.getBoundingClientRect().height)),
+      );
+      expect(lowest, 'px of the lowest menu item').toBeGreaterThanOrEqual(36);
+      await menuItems.nth(1).click();
       const dialog = member.locator('[data-slot="timeline-delete-dialog"]');
       await expect(dialog).toContainText('I will. Now.');
       await scanNow(member, 'timeline, delete question (en, desktop)', true);

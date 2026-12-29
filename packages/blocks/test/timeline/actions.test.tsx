@@ -200,6 +200,48 @@ describe('what is offered', () => {
   );
 });
 
+describe('the open menu', () => {
+  /** A press with a pointer on what lies over the page. */
+  async function pressOutside() {
+    const shield = q('[data-slot="timeline-menu-shield"]');
+    if (!shield) throw new Error('nothing lies over the page');
+    // Radix listens for a press outside from the next turn on.
+    await act(() => new Promise((done) => setTimeout(done, 0)));
+    await act(async () => {
+      shield.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
+      shield.click();
+    });
+    await tick();
+  }
+
+  // Seen in a browser (TUI09S11): axe `aria-hidden-focus`, serious, and items 32 px high.
+  it('hides nothing of the page that can take the focus; its items are as high as a finger needs', async () => {
+    await show(runtime());
+    act(() => menuButton('mine')?.focus());
+    await key('Enter');
+    expect(items()).toHaveLength(2);
+    for (const item of items()) expect(item.classList.contains('min-h-9')).toBe(true);
+    for (const b of all('button')) expect(b.closest('[aria-hidden="true"]')).toBeNull();
+  });
+
+  it.each([false, true])(
+    'closes on a press outside, which does nothing else, and gives the focus back (drawer: %s)',
+    async (inside) => {
+      const drawer = vi.fn<(open: boolean) => void>();
+      await show(runtime(), inside ? { drawer } : {});
+      act(() => menuButton('mine')?.focus());
+      await key('Enter');
+      expect(items()).toHaveLength(2);
+      await pressOutside();
+      expect(items()).toEqual([]);
+      expect(q('[data-slot="timeline-menu-shield"]')).toBeNull();
+      expect(focused()).toBe(menuButton('mine'));
+      expect(drawer).not.toHaveBeenCalled();
+      expect(editor()).toBeNull();
+    },
+  );
+});
+
 describe('reply', () => {
   it('opens under the comment, posts with its parentId, and goes back to "Reply"', async () => {
     const rt = runtime();

@@ -8,6 +8,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuPortal,
   DropdownMenuTrigger,
 } from '@erp/ui';
 import { useRef, useState } from 'react';
@@ -130,6 +131,7 @@ export function CommentActions({
   const { t } = useTranslation('records');
   // A dialog or an editor takes the focus from the menu: it is not given back to its button.
   const chosen = useRef(false);
+  const button = useRef<HTMLButtonElement>(null);
   if (comment.pending) return null;
   const reply = tools.canReply && comment.parentId === null;
   if (!reply && !comment.mine) return null;
@@ -151,9 +153,13 @@ export function CommentActions({
         </Button>
       ) : null}
       {comment.mine ? (
-        <DropdownMenu>
+        // Not modal, as the menus of the shell: a modal one hides the page from screen readers while
+        // its buttons still take the focus (axe `aria-hidden-focus`). A layer over the page takes the
+        // press outside instead, so that it presses nothing underneath, nor closes a drawer.
+        <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <Button
+              ref={button}
               type="button"
               variant="ghost"
               size="icon"
@@ -164,17 +170,29 @@ export function CommentActions({
               <span aria-hidden="true">{'\u22EF'}</span>
             </Button>
           </DropdownMenuTrigger>
+          <DropdownMenuPortal>
+            <div
+              data-slot="timeline-menu-shield"
+              aria-hidden="true"
+              className="pointer-events-auto fixed inset-0 z-50 touch-none"
+            />
+          </DropdownMenuPortal>
           <DropdownMenuContent
             align="start"
             onCloseAutoFocus={(e) => {
-              if (chosen.current) e.preventDefault();
+              e.preventDefault();
+              if (!chosen.current) button.current?.focus();
               chosen.current = false;
             }}
           >
-            <DropdownMenuItem onSelect={choose(tools.onEdit)}>
+            <DropdownMenuItem className="min-h-9" onSelect={choose(tools.onEdit)}>
               {t('timeline.actions.edit')}
             </DropdownMenuItem>
-            <DropdownMenuItem variant="destructive" onSelect={choose(tools.onDelete)}>
+            <DropdownMenuItem
+              variant="destructive"
+              className="min-h-9"
+              onSelect={choose(tools.onDelete)}
+            >
               {t('timeline.actions.delete')}
             </DropdownMenuItem>
           </DropdownMenuContent>
