@@ -2097,7 +2097,7 @@
           "timeout_s": 1200
         },
         {
-          "cmd": "K4_STEP=T15US15 pnpm accept:run --only kpi:k4 --strict && node autobuild/steps/t15u-checks.mjs k4 1540_invoicing_us_tax 1541_invoicing_tax_waits 1542_tax_provider_accounts",
+          "cmd": "K4_STEP=T15US15 pnpm accept:run --only kpi:k4 --strict && node autobuild/steps/t15u-checks.mjs k4 1540_invoicing_us_tax 1541_invoicing_tax_waits 1542_tax_provider_accounts 1543_tax_provider_accounts_empty 1544_invoicing_tax_waits_expected",
           "timeout_s": 1200
         },
         {
