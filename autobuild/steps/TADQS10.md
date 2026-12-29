@@ -26,8 +26,8 @@ One command measures KAD47 against a fake of Google's hosts and says so honestly
 ## Interfaces and what is settled
 
 - One simulated day for 5,000 tenants with a profile, their last reads spread over the last 7.5 days, in a database of its own that is gone at the end, also after an error. Time is injected, never waited for.
-- Counted apart: reads at Google (at most 1,000), token renewals (at most as many), runs started by the two schedules (at most 10,000), and runs that go on with `again` or were queued by a request or a retry: at most
-  two per read (the day has no listing), listed beside the 10,000 and never hidden in it. Also the most reads in one minute, against Google's 300 (recorded; a target of at most 300).
+- Counted apart: reads at Google (at most 1,000), token renewals (at most as many), runs started by the two schedules (at most 15,000: the reading job once a day, the clean job every 12 hours), and runs that go on with `again` or were queued by a request or a retry: at most
+  two per read (the day has no listing), listed beside the 15,000 and never hidden in it. Also the most reads in one minute, against Google's 300 (recorded; a target of at most 300).
 - 100 runs killed with `SIGKILL` at moments spread over the run (after the request, before the write, in the write) and 100 pairs at once: 0 rows wrong, judged against the answer the fake gave.
 - 0 facts, candidates or `gbp:` values older than 28 days after the clean job of day 29, over every entry of `PROFILE_COPIES` and `PLANNER_TABLES`; closed tenants included. A planner table that does not exist is said to be missing.
 - Switches: 0 requests from 60 seconds after `overrides.setFeature` turned the key off (the planner's source null as well), 0 before the first sign-in; without the two variables no renewal, and no read once the token has ended;

@@ -22,6 +22,7 @@ Somebody who has never seen this track can switch it on and off, find a fault, a
 - `docs/RUNBOOK.md`: "Switch the Business Profile off" (one tenant, all tenants, what is still stored and for how long, at once with `remove`), what each state and `error_code` means and what to do, and where copies may remain: the
   planner's tables (`ads_briefs` and `ads_planner_state`: emptied after 28 days and at closing, or not covered yet when TADA is not merged) and **database backups**, which are outside the 28 days: how long they are kept, from the
   runbook's own section on backups, and that TADQ-1 has no answer to it yet.
+  Say too that the clean job runs every 12 hours after the 28th day, so that in the database a copy can stand until day 28.5, until day 29.5 when its runs fail for a whole day, inside Google's 30; a closed tenant's until the age the review of TADQS06 gives; readers are given nothing from the 28th day on.
 - `docs/THREAT_MODEL.md`: a section with the attacks of TADQS11 and TADQS12, what stops each, what is accepted: a person who may edit the profile at Google can change what plans say; the scope allows writing and only our code does not.
 - `docs/BUILD_REPORT.md`: "Final build, track TADQ": steps, readings, not solved, not verified (the spec's list, `Not confirmed:` of the reports), the `Deploy:` line of the spec.
 - Plain words, no praise. A place outside the United States: say that it is read, and that the bindings decide what a plan may target.

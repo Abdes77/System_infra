@@ -38,9 +38,10 @@ The planner gets what the profile says and fills only what is empty with it. Not
 - The model sees facts only through TADA's Q41.1416 (markers, `neutral`); nothing of a profile is put into the system prompt or a page's address.
 - **Copies: both planner tables**, two entries of `PROFILE_COPIES` (their lines leave `COPY_EXCEPTIONS`, which `copies.test.ts` asks for as soon as `brief-source.ts` exists): `tenant.ads_briefs` (`brief`, `work`) and `tenant.ads_planner_state` (`last`, `claims`). Each empties every value whose source is `business_profile`, every
   fact whose id begins with `gbp:`, and the words that stand beside such an id, 28 days after the **profile** was read. In a brief that time is `profileReadAt`. **`last` and `claims` have none: the port
-  writes it beside them** (in the jsonb, no migration) wherever TADA writes a `gbp:` id there. A `gbp:` value without a time is emptied at once; a test shows that a fresh one survives the daily job, since `last` is what the planner compares with, and an emptied one would look like
+  writes it beside them** (in the jsonb, no migration) wherever TADA writes a `gbp:` id there. A `gbp:` value without a time is emptied at once; a test shows that a fresh one survives the clean job, since `last` is what the planner compares with, and an emptied one would look like
   a change every day (point 5). Other sources' values and the row's shape stay: TADA's own
   readers still read it. The database finds the rows, so that a table without such an id is not written. A run that is open goes on, or ends as TADA says for an emptied `work`.
+- An entry of `PROFILE_COPIES` has a third member `holds`: the rows its `forget` would change, as a query (`$1` the tenant, `$2` the time or null). `day-29.test.ts` is red for a new entry until a text is planted in its table, and on day 27 it allows texts only in the tables of the list.
 - The export is kept 7 days: the two tables join `DERIVED_TABLES` too, unless TADA left them out already.
 
 **No TADA in `main`** (`packages/server/src/advertising/planner/brief.ts` missing): build `source.ts` with its test; `planner.test.ts` prints `planner: waits for TADA` and passes. The report has the line

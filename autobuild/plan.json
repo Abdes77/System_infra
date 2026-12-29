@@ -30,7 +30,7 @@
     {
       "id": "KAD47",
       "name": "The Business Profile",
-      "target": "5,000 tenants, one day: at most 1,000 reads and as many renewals, at most 10,000 scheduled jobs; 100 kills and 100 pairs: 0 rows wrong; 0 values older than 28 days; key off: 0 requests after 60 seconds, 0 before the first sign-in",
+      "target": "5,000 tenants, one day: at most 1,000 reads and as many renewals, at most 15,000 scheduled jobs; 100 kills and 100 pairs: 0 rows wrong; 0 values older than 28 days; key off: 0 requests after 60 seconds, 0 before the first sign-in",
       "how": "node tools/kpi/ads-business-profile.mjs --gate",
       "step": "TADQS10"
     },

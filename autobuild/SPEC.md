@@ -120,7 +120,7 @@ jsonb` (≤ 64 KiB), `more boolean`, `listed_at`, `facts jsonb` (≤ 32 KiB), `r
 is kept: no review, no post, no question, no person's name, no coordinates. Time 00:00 comes as an empty object.
 
 **Q41.2304 Nothing older than 28 days, anywhere.** Google allows storing for at most 30 calendar days.
-1. Job `advertising.business-profile.clean`, daily, feature `core`, so that no switched-off key can stop it: one
+1. Job `advertising.business-profile.clean`, every 12 hours (a day in which no run comes must not reach day 30), feature `core`, so that no switched-off key can stop it: one
    statement by key per tenant. `facts` go 28 days after `read_at`, `candidates` 28 days after `listed_at`;
    `choose` becomes `listing`. No reader is given older ones, whatever the job did.
 2. **Copies in the planner.** In `tenant.ads_briefs` the same job empties in `brief` and `work` every value
@@ -217,7 +217,7 @@ in a browser bundle. A slow or silent Google holds one job slice and no request 
 
 | KPI | Target | How it is measured |
 | --- | --- | --- |
-| KAD47 the Business Profile | 5,000 tenants, one simulated day: at most 1,000 reads at Google, at most as many token renewals (counted apart), at most 10,000 jobs. 100 runs killed with `SIGKILL` and 100 pairs at once: 0 rows wrong. 0 facts, candidates or `gbp:` values older than 28 days, closed tenants included. Key off: 0 requests after 60 seconds, 0 before the first sign-in | `node tools/kpi/ads-business-profile.mjs --gate`, against a fake of the three hosts; a sample of 50 tenants in `pnpm test` |
+| KAD47 the Business Profile | 5,000 tenants, one simulated day: at most 1,000 reads at Google, at most as many token renewals (counted apart), at most 15,000 jobs (one reading and two clean runs per tenant). 100 runs killed with `SIGKILL` and 100 pairs at once: 0 rows wrong. 0 facts, candidates or `gbp:` values older than 28 days, closed tenants included. Key off: 0 requests after 60 seconds, 0 before the first sign-in | `node tools/kpi/ads-business-profile.mjs --gate`, against a fake of the three hosts; a sample of 50 tenants in `pnpm test` |
 | K1, K2 | pass | `pnpm kpi:k1 --gate`; `pnpm kpi:k2 --gate` |
 | K4, K6 | not worse than at the start | `pnpm kpi:k4 --gate`; `pnpm kpi:k6 --gate` |
 
