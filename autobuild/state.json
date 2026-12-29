@@ -2,8 +2,8 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T02:43:47Z",
-  "runner": "016RdqYhmdPWSRKFuCvswgYw",
-  "lean": true,
+  "runner": "016VpDmn21J8iQZvfzpg1hfh",
+  "lean": false,
   "current": null,
   "steps": {
     "T15NS01": {
@@ -94,8 +94,8 @@
     "T15NS10",
     "T15NS11"
   ],
-  "watchdog": "trig_01LxK1cTg2Kd6BFX6LAekxj6",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T02:43:52Z",
-  "taken_over_at": "2026-12-25T16:12:33Z",
+  "taken_over_at": "2026-12-29T12:17:35Z",
   "reason": "waits for T15U and T15I"
 }
