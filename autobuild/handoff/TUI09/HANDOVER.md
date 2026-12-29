@@ -2,6 +2,8 @@
 
 **SINCE 29 DECEMBER 2026: chain A, on `claude/final-build-tui09-e-a` (order 995). The pause and every "chain E" and "31 December" below are over. Now: main 5067f0a71 is merged first, then S10 is closed with one full verify that covers both.**
 
+**29 Dec, 13:00 UTC: main is merged (58f82b9d2) and its review done. `S10-review.patch` now holds both reviews, to apply on that merge; "To close S10" goes on at its point 4, one full verify is owed.**
+
 **WHO BUILDS IT.** Since 25 December 2026, 06:42 UTC (board orders 808, 817): chain E, on the copy `claude/final-build-tui09-e`, started from b2ef249f4. Chain D's branch `claude/final-build-tui09` is left as it was; nothing is pushed there. Reports go to chain E's chain session, `session_01LiNex3EWvEKm6pVDSwp3dq` (board line 888; not the one in `autobuild/CHAIN_E.md`), which opens the pull request and merges.
 
 **THE WAKE RULE.** At the first wake after a stop of more than two hours, before any work: `git fetch origin`; `node autobuild/coord.mjs board`. The track is claimed by another chain, or this branch holds commits that are not this session's: change nothing, push nothing, send the chain session two lines. Else go on from here. Parked on 25 December, 15:05 UTC, by the chain session (board line 916) until the reset on 31 December 21:00 UTC. The check-in `trig_01Ju5vx2nm4BAMSSpjaw8LFx` does not run hourly while parked; it fires once, on 31 December at 21:20 UTC. After that set it back to `43 * * * *`.
