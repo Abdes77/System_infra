@@ -77,7 +77,7 @@
         "backup": "Enter one of the backup codes you saved when you set up your authenticator. Each code works once.",
         "backupOnly": "The set-up of your authenticator was not finished, so its codes do not work yet. Sign in with one of the backup codes you saved.",
         "intro": "This workspace asks for a second step at sign-in. You need an authenticator app on your phone, such as Google Authenticator or Microsoft Authenticator.",
-        "password": "Enter the password of your account. Forgotten it? Ask your workspace's administrator.",
+        "password": "Enter the password of your account.",
         "scan": "Scan this code with your authenticator app, then enter the code the app shows.",
         "oldEntry": "Does the app still have an entry from an earlier try? Delete that entry.",
         "codes": "If you lose your phone, a backup code lets you sign in. Each code works once. They are shown only now: keep them in a safe place.",
@@ -128,7 +128,8 @@
       },
       "back": "Go back",
       "notNow": "Not now",
-      "unavailableOwn": "Authenticator apps are not available here. Your sign-in stays as it is."
+      "unavailableOwn": "Authenticator apps are not available here. Your sign-in stays as it is.",
+      "forgottenPassword": "Forgotten password?"
     },
     "continueAs": {
       "text": "Somebody is already signed in here. Is it you? Then go on to {{workspace}}.",
@@ -151,6 +152,31 @@
       "google": "Sign in with Google",
       "microsoft": "Sign in with Microsoft",
       "sso": "Sign in through your company"
+    },
+    "usePassword": "Use a password",
+    "useCode": "Send code instead",
+    "forgotten": "Forgotten or no password yet?",
+    "passwordRefused": "That address and password were not accepted.",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "reset": {
+      "title": "Set your password",
+      "intro": "Enter your email address. We send a code to it, and with the code you choose a password.",
+      "codeSent": "If {{email}} has an account, we sent a code to it.",
+      "newPassword": "New password",
+      "rules": "12 to 128 characters. Not your email address or the part before the @.",
+      "signsOut": "Setting a password signs you out on every device.",
+      "submit": "Set password",
+      "tooShort": "The password needs at least 12 characters.",
+      "tooLong": "The password can have at most 128 characters.",
+      "isAddress": "The password cannot be your email address or the part before the @.",
+      "done": "Your password is set. Sign in with it.",
+      "doneElsewhere": "Your password is set. Now sign in to {{workspace}} again.",
+      "toSignIn": "Go to sign in",
+      "back": "Back to sign in",
+      "onPlatform": "Here you do not sign in with a password. A password for your account is set on {{domain}}.",
+      "onPlatformLink": "Set your password on {{domain}}",
+      "notAccepted": "Passwords are not used here."
     }
   },
   "shell": {

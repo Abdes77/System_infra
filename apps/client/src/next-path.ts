@@ -8,6 +8,9 @@ import { isAppHost } from './host';
 /** The page that asks for the authenticator, or sets it up. */
 export const SECOND_FACTOR_PATH = '/login/second-factor';
 
+/** The page that sets a password with an emailed code. */
+export const PASSWORD_PATH = '/login/password';
+
 /** As the server's `LOCAL_PATH_MAX_LENGTH` (packages/server/src/auth/signin-hooks.ts). */
 const NEXT_MAX_LENGTH = 512;
 

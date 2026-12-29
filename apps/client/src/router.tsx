@@ -1,6 +1,6 @@
-// Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/login/second-factor`, `/accept-invitation`
+// Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/login/password`, `/login/second-factor`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
-// `/builder`, `/settings/members`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/device`, `/module/<key>`, the pages of `screens/` (found by file: `/settings`, `/settings/connections`, `/settings/currencies`, `/settings/design`, `/settings/imports`, `/settings/legal-entities`, `/settings/scheduling`, `/settings/staff-access`, `/settings/voice`) and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
+// `/builder`, `/settings/members`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/device`, `/module/<key>`, the pages of `screens/` (found by file: `/settings`, `/settings/connections`, `/settings/currencies`, `/settings/design`, `/settings/imports`, `/settings/legal-entities`, `/settings/scheduling`, `/settings/staff-access`, `/settings/voice`) and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/login/password`, `/signup`, `/signup/done` and `/`, the tenant picker.
 import { PageView, useRuntime } from '@erp/runtime';
 import { type FetchQueryOptions, type QueryKey, useQuery } from '@tanstack/react-query';
 import {
@@ -25,6 +25,7 @@ import { currentDeviceBoot } from './device';
 import { lockedModuleOf } from './gate';
 import { isAppHost } from './host';
 import {
+  PASSWORD_PATH,
   SECOND_FACTOR_PATH,
   secondFactorTo,
   signinSearch,
@@ -160,6 +161,20 @@ const secondFactorRoute = createRoute({
   validateSearch: (search: Record<string, unknown>) => signinSearch(search, true),
   loader: () => SecondFactorPage.load(),
   component: SecondFactorPage,
+});
+
+// On both kinds of address; the page finds out itself whether a password can be set here.
+const PasswordPage = pageChunk(
+  () => import('./views/login-password'),
+  (m) => m.PasswordPage,
+);
+
+const passwordRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: PASSWORD_PATH,
+  validateSearch: (search: Record<string, unknown>) => signinSearch(search),
+  loader: () => PasswordPage.load(),
+  component: PasswordPage,
 });
 
 const authRoute = createRoute({
@@ -386,6 +401,7 @@ export const router = createRouter({
   routeTree: rootRoute.addChildren([
     loginRoute,
     secondFactorRoute,
+    passwordRoute,
     acceptInvitationRoute,
     signupRoute,
     signupDoneRoute,

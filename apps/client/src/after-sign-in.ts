@@ -10,6 +10,7 @@ import { api, errorCode, queryClient } from './api';
 import { redeemUrl } from './host';
 import {
   LONG_NEXT_KEY,
+  PASSWORD_PATH,
   PLATFORM_METHODS,
   type PlatformMethod,
   SECOND_FACTOR_PATH,
@@ -43,6 +44,10 @@ export type Opened = 'leaving' | 'dropped' | WorkspaceRefusal;
 
 declare module '@tanstack/react-router' {
   interface HistoryState {
+    /** The address to fill in on `/login` or `/login/password`; never in the address bar. */
+    signinEmail?: string;
+    /** On `/login`: a password was set just now. */
+    signinPasswordSet?: boolean;
     /** On the picker: the workspace that did not open after a sign-in, and for whom (their id). */
     signinRefused?: WorkspaceRefusal & { user: string };
   }
@@ -65,6 +70,17 @@ export const secondFactorHref = (search: SigninSearch): string =>
 /** The address of the sign-in page that leads on as `search` says. */
 export const loginHref = (search: SigninSearch): string =>
   signinHref('/login', signinSearch({ ...search }));
+
+/** The address of the page that sets a password, with the same way on. */
+export const passwordHref = (search: SigninSearch): string =>
+  signinHref(PASSWORD_PATH, signinSearch({ ...search }));
+
+/**
+ * The link from a workspace that takes no passwords to the platform's page that sets one. It names
+ * the workspace, without which `next` would mean a page of the platform.
+ */
+export const platformPasswordLink = (platformUrl: string, next: string | undefined): string =>
+  `${platformUrl}${signinHref(PASSWORD_PATH, { workspace: window.location.hostname, next })}`;
 
 /** The methods typed on the workspace's own page. */
 const TYPED: readonly string[] = ['email-code', 'password'];

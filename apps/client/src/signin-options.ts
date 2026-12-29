@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 /** The methods whose view the form has; the others have no button until their step is built. */
-export type SigninView = 'email-code';
+export type SigninView = 'email-code' | 'password';
 
 /** The answer of the server (`SigninOptions` of packages/server/src/routes/signin.ts). */
 export interface SigninOptions {
@@ -73,13 +73,14 @@ const CHOICE_KEY = 'erp.signin';
 
 /** The choice kept on the device; unticked when there is none or the storage cannot be read. */
 export function keptChoice(): SigninChoice {
-  let remember = false;
+  let kept: { remember?: unknown; method?: unknown } | null = null;
   try {
-    remember = JSON.parse(localStorage.getItem(CHOICE_KEY) ?? 'null')?.remember === true;
+    kept = JSON.parse(localStorage.getItem(CHOICE_KEY) ?? 'null');
   } catch {
     // Nothing readable is nothing kept.
   }
-  return { remember, method: 'email-code' };
+  const method = kept?.method === 'password' ? 'password' : 'email-code';
+  return { remember: kept?.remember === true, method };
 }
 
 export function keepChoice(choice: SigninChoice): void {

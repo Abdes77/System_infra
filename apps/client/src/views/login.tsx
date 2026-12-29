@@ -7,7 +7,7 @@ import { AuthBrand, AuthLayout, Button } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter, useSearch } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
-import { goOnAfterSignIn, secondFactorHref } from '../after-sign-in';
+import { goOnAfterSignIn, passwordHref, secondFactorHref } from '../after-sign-in';
 import { brandingQuery, signOut } from '../api';
 import { isAppHost } from '../host';
 import { type SigninSearch, takeLongNext, toChallenge, withKept } from '../next-path';
@@ -42,6 +42,16 @@ export function LoginPage() {
       live = false;
     };
   }, [asks, workspace, round]);
+
+  /** What the page that set a password left for this one. */
+  const [arrived] = useState(() => router.state.location.state);
+  function toPassword(email: string): void {
+    const { signinNext } = router.state.location.state;
+    router.history.push(passwordHref(search), {
+      signinEmail: email,
+      ...(signinNext ? { signinNext } : {}),
+    });
+  }
 
   /** With the page that was asked for without a session. */
   const wanted = () => withKept(search, router.state.location.state);
@@ -85,10 +95,18 @@ export function LoginPage() {
         />
       ) : null}
       {shows === 'form' ? (
-        <div ref={form}>
+        <div ref={form} className="flex flex-col gap-5">
+          {arrived.signinPasswordSet ? (
+            <p role="status" className="text-sm">
+              {t('reset.done')}
+            </p>
+          ) : null}
           <SignInForm
             key={round}
             options={options}
+            startWith={arrived.signinPasswordSet ? 'password' : undefined}
+            initialEmail={arrived.signinEmail}
+            onForgotten={toPassword}
             onSession={goOn}
             onChallenge={() => toChallenge(router.history, secondFactorHref(wanted()))}
             onOutdated={read}

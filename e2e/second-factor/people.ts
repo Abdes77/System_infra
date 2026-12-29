@@ -146,6 +146,19 @@ export async function enrolThroughApi(page: Page, host: string, email: string): 
   return { secret, codes: backupCodes };
 }
 
+/** The code of the newest email to `email` after the first `before`, for a password. */
+export async function emailedPasswordCode(email: string, before: number): Promise<string> {
+  let code = '';
+  await expect
+    .poll(() => {
+      const mail = messagesTo(email).slice(before).at(-1);
+      code = /\b\d{6}\b/.exec(`${mail?.subject} ${mail?.text}`)?.[0] ?? '';
+      return code;
+    })
+    .not.toBe('');
+  return code;
+}
+
 /** Sets a password on the platform address with the emailed code. */
 export async function setPassword(page: Page, email: string, password: string): Promise<void> {
   const before = messagesTo(email).length;
@@ -153,14 +166,7 @@ export async function setPassword(page: Page, email: string, password: string): 
     email,
   });
   expect(asked.status).toBe(200);
-  let otp = '';
-  await expect
-    .poll(() => {
-      const mail = messagesTo(email).slice(before).at(-1);
-      otp = /\b\d{6}\b/.exec(`${mail?.subject} ${mail?.text}`)?.[0] ?? '';
-      return otp;
-    })
-    .not.toBe('');
+  const otp = await emailedPasswordCode(email, before);
   const set = await browserFetch(page, APP, '/api/auth/email-otp/reset-password', {
     email,
     otp,

@@ -5,11 +5,12 @@
 import { expect, type Page, test } from '@playwright/test';
 import { scanBoth } from '../a11y/scan';
 import { totpCode } from '../admin/helpers';
-import { signInOnPage } from '../ui';
+import { messagesTo, signInOnPage } from '../ui';
 import {
   ACME,
   APP,
   ageSignIns,
+  emailedPasswordCode,
   enrolThroughApi,
   enter,
   GLOBEX,
@@ -64,6 +65,69 @@ for (const mode of ['light', 'dark'] as const) {
       await expect(page.getByText('Vanyre', { exact: true })).toBeVisible();
       await scanBoth(page, `sign-in on the platform, ${mode}`);
       await expectNoSideways(page);
+    });
+
+    test(`the password: the form, the page that sets one and where it leads (${mode})`, async ({
+      page,
+    }) => {
+      if (mode === 'dark') await darken(page);
+      const email = newMember('acme');
+      const scan = async (name: string) => {
+        await page.mouse.move(0, 0);
+        await scanBoth(page, `${name}, ${mode}`);
+        await expectNoSideways(page);
+      };
+      await page.goto(`http://${ACME}/login`);
+      await page.getByLabel('Email').fill(email);
+      await page.getByRole('button', { name: 'Use a password' }).click();
+      await page.getByLabel('Password', { exact: true }).fill('not the right password');
+      await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+      await expect(page.getByRole('alert')).toBeVisible();
+      await scan('sign-in with a password, refused');
+
+      await page.getByRole('button', { name: 'Forgotten or no password yet?' }).click();
+      await expect(page.getByRole('heading', { name: 'Set your password' })).toBeVisible();
+      await scan('set a password, address');
+      const before = messagesTo(email).length;
+      await page.getByRole('button', { name: 'Send code' }).click();
+      await page.getByLabel('Code').fill('000000');
+      await page.getByLabel('New password', { exact: true }).fill('short');
+      await page.getByRole('button', { name: 'Set password' }).click();
+      await expect(page.getByRole('alert')).toBeVisible();
+      await scan('set a password, too short');
+      await page.getByLabel('New password', { exact: true }).fill('a long enough password');
+      await page.getByRole('button', { name: 'Set password' }).click();
+      await expect(page.getByRole('alert')).toContainText('code was not accepted');
+      await scan('set a password, code refused');
+      await page.getByLabel('Code').fill(await emailedPasswordCode(email, before));
+      await page.getByRole('button', { name: 'Set password' }).click();
+      await expect(page.getByRole('status')).toBeVisible();
+      await scan('the password is set');
+
+      // globex takes no passwords: its page leads to the platform's.
+      await page.goto(`http://${GLOBEX}/login/password`);
+      await page.getByRole('link', { name: /^Set your password on/ }).waitFor();
+      await scan('set a password, on the platform instead');
+      // Set on the platform for a workspace: the page says so and leads back to it.
+      const other = newMember('globex');
+      await page.getByRole('link', { name: /^Set your password on/ }).click();
+      const sent = messagesTo(other).length;
+      await page.getByLabel('Email').fill(other);
+      await page.getByRole('button', { name: 'Send code' }).click();
+      await page.getByLabel('Code').fill(await emailedPasswordCode(other, sent));
+      await page.getByLabel('New password', { exact: true }).fill('a long enough password');
+      await page.getByRole('button', { name: 'Set password' }).click();
+      await expect(page.getByRole('button', { name: 'Go to sign in' })).toBeVisible();
+      await scan('the password is set for a workspace');
+      // No address of this suite is without passwords both here and on the platform.
+      await page.route('**/api/signin/options', (route) =>
+        route.fulfill({
+          json: { methods: ['email-code'], workspace: null, platformDomain: 'app.localhost' },
+        }),
+      );
+      await page.goto(`http://${APP}/login/password`);
+      await expect(page.getByText('Passwords are not used here.')).toBeVisible();
+      await scan('set a password, not accepted');
     });
 
     test(`an invitation (${mode})`, async ({ page }) => {

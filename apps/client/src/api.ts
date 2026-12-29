@@ -425,7 +425,7 @@ async function post(
 const SIGN_IN_LIMIT_MS = 20_000;
 
 /** The answer of a sign-in call, or null without one. */
-const ask = (path: string, body: unknown, headers?: Record<string, string>) =>
+export const ask = (path: string, body: unknown, headers?: Record<string, string>) =>
   post(path, body, AbortSignal.timeout(SIGN_IN_LIMIT_MS), headers).catch(() => null);
 
 /**
@@ -445,7 +445,7 @@ export async function sendCode(email: string): Promise<boolean> {
 export type SigninRefusal = 'refused' | 'network' | 'method' | 'sso' | 'again' | 'wait' | 'lost';
 
 /** What an answer that is no sign-in means, read from its status and `code`, never from its text. */
-async function signinRefusal(res: Response): Promise<SigninRefusal> {
+export async function signinRefusal(res: Response): Promise<SigninRefusal> {
   if (res.status >= 500) return 'lost';
   if (res.status === 429) return 'wait';
   if (res.status === 404) return 'method';
@@ -482,7 +482,13 @@ export async function signInWithCode(
   remember = false,
 ): Promise<'session' | 'challenge' | SigninRefusal> {
   const headers = remember ? { 'x-erp-remember': '1' } : undefined;
-  const res = await ask('/api/auth/sign-in/email-otp', { email, otp }, headers);
+  return signedIn(await ask('/api/auth/sign-in/email-otp', { email, otp }, headers));
+}
+
+/** What the answer of a sign-in route means, as `signInWithCode` says it. */
+export async function signedIn(
+  res: Response | null,
+): Promise<'session' | 'challenge' | SigninRefusal> {
   if (!res) return 'lost';
   if (!res.ok) return signinRefusal(res);
   try {

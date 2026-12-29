@@ -7,7 +7,7 @@ import { AuthLayout } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
-import { goOnAfterSignIn } from '../../after-sign-in';
+import { goOnAfterSignIn, passwordHref } from '../../after-sign-in';
 import { brandingQuery } from '../../api';
 import { secondFactorTo, toChallenge } from '../../next-path';
 import { useSigninOptions } from '../../signin-options';
@@ -85,6 +85,9 @@ export function AcceptInvitationPage({ invitationId }: { invitationId: string })
             onSession={() => run('failed')}
             onChallenge={() => toChallenge(router.history, secondFactorTo(here))}
             onOutdated={read}
+            onForgotten={(email) =>
+              router.history.push(passwordHref({ next: here }), { signinEmail: email })
+            }
           />
         </>
       ) : null}

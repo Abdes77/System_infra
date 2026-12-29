@@ -15,7 +15,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useBlocker, useRouter, useSearch } from '@tanstack/react-router';
 import { type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { goOnAfterSignIn, loginHref } from '../after-sign-in';
+import { goOnAfterSignIn, loginHref, passwordHref } from '../after-sign-in';
 import { brandingQuery } from '../api';
 import { isAppHost } from '../host';
 import type { SigninSearch } from '../next-path';
@@ -538,6 +538,9 @@ export function SecondFactorPage() {
             </div>
             {message}
             {submitButton(t('secondFactor.continue'))}
+            {link(t('secondFactor.forgottenPassword'), () =>
+              router.history.push(passwordHref(search), { signinEmail: account.current?.email }),
+            )}
             {link(t('secondFactor.startAgain'), signInAgain)}
           </>
         );
