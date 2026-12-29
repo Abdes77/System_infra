@@ -132,7 +132,8 @@ export interface FieldBody {
   onDelete?: 'clear' | 'block' | 'cascade';
   /**
    * `text`: the store numbers new records; `FieldDef.autoNumber`. `pattern`, `dateFieldId` and
-   * `perFieldId` are the number patterns of docs/design/part-07.md 2.27.
+   * `perFieldId` are the number patterns of docs/design/part-07.md 2.27; `at: 'post'` numbers a
+   * document when it is posted (docs/design/part-15.md D8).
    */
   autoNumber?: {
     prefix?: string;
@@ -140,6 +141,7 @@ export interface FieldBody {
     pattern?: string;
     dateFieldId?: string;
     perFieldId?: string;
+    at?: 'create' | 'post';
   };
   /** The value is computed by a formula; `FieldDef.computed` (docs/design/part-07.md 2.20, 2.21). */
   computed?: { formula: string; stored?: boolean };

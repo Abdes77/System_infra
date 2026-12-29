@@ -48,6 +48,7 @@ import {
 import { oauthDialect } from './dialects.ts';
 import {
   cleanTokenAnswer,
+  clientSecretValues,
   oauthClient,
   readTokenAnswer,
   tokenRequest,
@@ -349,7 +350,7 @@ export async function finishOAuthFlow(input: FinishInput): Promise<FinishOutcome
   try {
     const res = await egress().request({ ...request, secrets }, policy);
     const read = readTokenAnswer(res, new Date(), def.oauth.scopes, oauthDialect(def.key), {
-      sent: [code, client.secret],
+      sent: [code, ...clientSecretValues(def, client)],
       platform: Object.values(platformValues(def).values),
       defaultLifetimeSeconds: def.oauth.defaultLifetimeSeconds,
     });

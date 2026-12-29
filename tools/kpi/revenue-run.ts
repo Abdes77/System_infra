@@ -196,6 +196,18 @@ async function play(seed: number, isCut: boolean): Promise<Played> {
   const mock = await startStripeMock({ port: 0 });
   try {
     await plant(mock.url, history.stripe);
+    // Stripe knows the subscription of every invoice, also before the company has a row of it and
+    // after the company was deleted. Its metadata names nobody, so no event makes that row.
+    for (const { subscription: id } of history.companies) {
+      mock.state.subscriptions.set(id, {
+        id,
+        object: 'subscription',
+        status: 'active',
+        customer: id.replace('sub_', 'cus_'),
+        metadata: {},
+        items: { object: 'list', data: [] },
+      });
+    }
     const stripe = createStripeClient({ mockUrl: mock.url });
     stripe.on('request', ({ method, path }: { method: string; path: string }) => {
       if (method !== 'GET') played.problems.push(`a write to Stripe: ${method} ${path}`);

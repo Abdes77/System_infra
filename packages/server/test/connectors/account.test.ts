@@ -2590,9 +2590,10 @@ describe("the platform's values for the gate", () => {
         tokens: { accessToken: 'at-04b-long', refreshToken: 'rt-04b-long', scopes: ['held'] },
       });
     }
-    expect(readRefresh({ access_token: 'at-04b-long', expires_in: 0 })).toEqual({
-      ok: false,
-      code: 'oauth_bad_answer',
+    // Without a default of the connector it is the platform's hour, never the loss of the token.
+    expect(readRefresh({ access_token: 'at-04b-long', expires_in: 0 })).toMatchObject({
+      ok: true,
+      tokens: { accessToken: 'at-04b-long', scopes: ['held'] },
     });
   });
 });

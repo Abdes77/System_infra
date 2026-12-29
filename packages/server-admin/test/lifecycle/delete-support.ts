@@ -6,13 +6,14 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { AUDIT_LOG_SOURCE } from '@erp/db';
+import { AUDIT_LOG_SOURCE, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { createLocalObjectStore, type LocalObjectStore } from '@erp/server/adapters';
 import { findOrCreateUser } from '@erp/server/auth';
 import { seedTenant } from '@erp/server/testing';
 import { expect, vi } from 'vitest';
+import { closedInvoice, draftInvoice, newEntity } from '../../../db/test/documents/support.ts';
 import type { LifecycleRunner, OperationState } from '../../src/lifecycle/operations.ts';
 import { opsStore } from '../../src/lifecycle/ops-store.ts';
 import { runOperationInline } from '../../src/lifecycle/tick.ts';
@@ -181,6 +182,23 @@ export async function inTenant<T>(
   });
 }
 
+/**
+ * An invoice of the tenant in `state`, brought there by the steps the guards of the database allow; a
+ * posted and a reversed one has a line and a tax row. Answers the ids of what was made.
+ */
+export async function plantInvoice(
+  tenantId: string,
+  state: 'draft' | 'posted' | 'reversed',
+): Promise<{ entity: string; invoice: string; line?: string; tax?: string }> {
+  return inTenant(tenantId, async (query) => {
+    const c = { query } as SqlRunner;
+    const entity = await newEntity(c, tenantId);
+    return state === 'draft'
+      ? { entity, invoice: await draftInvoice(c, tenantId, entity) }
+      : { entity, ...(await closedInvoice(c, tenantId, entity, state)) };
+  });
+}
+
 export interface PlantedAudit {
   table: 'audit_log' | 'audit_log_v2';
   id: string;
@@ -288,12 +306,13 @@ export async function operationRow(id: string) {
       error_code: string | null;
       requested_by: string | null;
       not_before: Date;
+      notice_sent_at: Date | null;
       result: Record<string, unknown> | null;
       progress: Record<string, unknown>;
       cursor: Record<string, unknown>;
     }>(
-      `select state, error_code, requested_by::text as requested_by, not_before, result, progress,
-              cursor
+      `select state, error_code, requested_by::text as requested_by, not_before, notice_sent_at,
+              result, progress, cursor
          from platform.tenant_operations where id = $1::uuid`,
       [id],
     ),
@@ -310,6 +329,8 @@ export interface RunToEndOptions {
   /** Called between two inline runs. */
   between?: (state: OperationState | null) => Promise<void> | void;
   maxRuns?: number;
+  /** The clock of each run instead of the one `step` moves. */
+  clock?: () => number;
   /** The start of the tick's time line; default the time now. */
   base?: Date;
   /** The database's time; default the database's own. */
@@ -335,10 +356,12 @@ export async function runToEnd(
     const step = options.step ?? 0;
     state = await runOperationInline(id, options.budgetMs ?? 60_000, {
       now: new Date(base + runs * 61_000),
-      clock: () => {
-        t += step;
-        return t;
-      },
+      clock:
+        options.clock ??
+        (() => {
+          t += step;
+          return t;
+        }),
       seams: {
         runners: { delete: options.runner },
         ...(options.databaseNow ? { databaseNow: options.databaseNow } : {}),

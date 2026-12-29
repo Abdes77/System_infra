@@ -48,7 +48,8 @@ export type LifecycleErrorCode =
   | 'lease_lost'
   | 'not_cancellable'
   | 'not_closed'
-  | 'not_found';
+  | 'not_found'
+  | 'posted_unreadable';
 
 /** A refusal or a stop of the lifecycle functions; `code` is what the tick reports. */
 export class LifecycleError extends Error {
@@ -280,6 +281,11 @@ export const NOT_CLOSED = 'not_closed';
 export const SWITCHED_OFF = 'switched_off';
 /** The code of a deletion that found its day not reached. */
 export const NOT_DUE = 'not_due';
+/**
+ * The cancel code of an automatic deletion of a tenant with a posted (or reversed) financial document.
+ * Unlike the codes above it is a hold: no new one is made until the tenant is closed again.
+ */
+export const POSTED_DOCUMENTS = 'posted_documents';
 
 /** Days a closed tenant is kept when it has no retention row (owner B4). */
 export const DEFAULT_CLOSED_KEEP_DAYS = 30;

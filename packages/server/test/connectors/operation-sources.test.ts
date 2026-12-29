@@ -211,11 +211,18 @@ describe('the built-in connectors', () => {
     expect(pipedrive?.operations.find((op) => op.key === 'current_user')?.sources).toBeUndefined();
   });
 
-  it.each(['monday', 'notion'])('P03: the connection test of %s stays open too', (key) => {
+  it.each([
+    ['monday', 'current_user', 6],
+    ['notion', 'current_user', 6],
+    ['airtable', 'current_user', 4],
+    ['airtable_signin', 'current_user', 4],
+    ['jobber', 'current_account', 4],
+  ])('P03: the connection test of %s stays open too', (key, tested, imports) => {
     const def = BUILT_IN.find((one) => one.key === key);
-    expect(importOperations.filter((one) => one.def.key === key).length).toBeGreaterThanOrEqual(6);
-    expect(def?.test?.operation).toBe('current_user');
-    expect(def?.operations.find((op) => op.key === 'current_user')?.sources).toBeUndefined();
+    const own = importOperations.filter((one) => one.def.key === key);
+    expect(own.length).toBeGreaterThanOrEqual(imports);
+    expect(def?.test?.operation).toBe(tested);
+    expect(def?.operations.find((op) => op.key === tested)?.sources).toBeUndefined();
   });
 });
 

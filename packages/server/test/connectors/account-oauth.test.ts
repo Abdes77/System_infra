@@ -1306,6 +1306,35 @@ describe('the refresh and the revoke', () => {
     }
   }, 60_000);
 
+  it('O06: changed in the database only while the vendor is away: no wait is written for the row', async () => {
+    const away = async (account: Pick<Account, 'def' | 'settings'>, change?: object) => {
+      vendor.mode.error = null;
+      const id = await signedIn(account);
+      await expire(id);
+      vendor.mode.error = { status: 503, error: 'temporarily_unavailable' };
+      const hold = vendor.hold();
+      const refreshing = refresh(id);
+      try {
+        await hold.reached;
+        if (change !== undefined) await ws.changeRow(id, change);
+      } finally {
+        hold.release();
+      }
+      return { result: await refreshing, row: await ws.oauthRow(id) };
+    };
+    for (const [what, before, after] of MOVES) {
+      for (const [how, change] of rowChanges(after)) {
+        const { result, row } = await away(before, change);
+        expect(result, `${what}, ${how}`).toEqual(SECRETS_UNAVAILABLE);
+        expect(row, `${what}, ${how}`).toMatchObject({ ...NO_LEASE, ...UNTOUCHED });
+      }
+    }
+    // Positive control: the row as it was counts the failure.
+    const { result, row } = await away(region('eu'));
+    expect(result).toEqual({ ok: false, code: 'http_503', transient: true });
+    expect(row).toMatchObject({ ...NO_LEASE, refresh_refused_code: 'http_503' });
+  }, 60_000);
+
   it('O06: changed in the database only while the vendor refuses our client: nothing is paused, and staff hear nothing', async () => {
     const refused = async (account: Pick<Account, 'def' | 'settings'>, change?: object) => {
       vendor.mode.error = null;
@@ -1588,9 +1617,10 @@ describe('the refresh and the revoke', () => {
     } as unknown as JobContext;
     // Every due connection was tried, so nothing is left for another run.
     await expect(refreshOAuthConnections(ctx)).resolves.toBeUndefined();
+    // The connectors take turns, so the one without a broken row comes first.
     expect(got()).toEqual([
-      [`${REGIONS.eu.oauth}/token`, 'clientSecret refreshToken'],
       [`${COMPANY_OAUTH}/token`, 'clientSecret refreshToken'],
+      [`${REGIONS.eu.oauth}/token`, 'clientSecret refreshToken'],
     ]);
     for (const id of good) expect((await own.oauthRow(id))?.refreshed_at).not.toBeNull();
     for (const id of broken) {
@@ -2409,7 +2439,26 @@ describe('a client of the connection', () => {
       const id = await makeOwn(own, secretsOf(newClient()));
       tokenReply = () => ({ status: 400, body: { error: 'temporarily_unavailable' } });
       expect(await refresh(id)).toMatchObject({ code: 'oauth_refresh_unavailable' });
-      expect(await ws.oauthRow(id)).toMatchObject({ ...NO_LEASE, ...UNTOUCHED });
+      const passing = { ...NO_LEASE, refresh_failed_at: null, refresh_failed_code: null };
+      expect(await ws.oauthRow(id)).toMatchObject({
+        ...passing,
+        refresh_retry_at: null,
+        refresh_refused_code: 'oauth_temporarily_unavailable',
+      });
+      // Nor do staff hear of a vendor that has been away for long: its account is the customer's.
+      await staffForgets(own.def);
+      await ws.asMigrator(
+        `update tenant.integration_oauth
+            set refresh_away_since = now() - interval '7 hours',
+                refresh_refused_since = now() - interval '7 hours'
+          where tenant_id = $1::uuid and connection_id = $2::uuid`,
+        [ws.tenantId, id],
+      );
+      expect(await refresh(id)).toMatchObject({ code: 'oauth_refresh_unavailable' });
+      expect(await ws.oauthRow(id)).toMatchObject(passing);
+      expect(await staffSees(own.def)).toEqual([]);
+      expect(await noticesOf(id)).toEqual([]);
+      expect(spoken).not.toHaveBeenCalled();
 
       // Positive control: the same answer to the platform's client, on account hosts too, is ours.
       vendor.stubClient(K13_ENV.clientIdEnv, K13_ENV.clientSecretEnv);

@@ -287,6 +287,14 @@ for permission and nobody interrupts.
   it blocks gets `owner_answer` in the catalog. Everything else of the part is built; the track
   starts with the order that answers it. The progress report lists these tracks, so the owner
   sees what waits for an answer without being asked.
+- **One conversation asks (the owner's rule of 26 December 2026, order 988).** "stop asking me if it
+  should merge or push or whatever from any sessions because I won't do it and things will stay
+  blocked so do what makes sence and if it is required you ask me something first make it happen in a
+  given session that is for that purpose, because I won't read all sessions". No session asks him
+  anything technical, nor leaves a question at the end of its turn. What only he can answer (what he
+  wants, money, law, his accounts) is written on the board, `order "QUESTION FOR THE OWNER: ..."`,
+  with choices and a suggestion in plain words, and the work goes on with the safe default. The one
+  conversation for his questions reads the board, asks him, and records the answer as an order.
 - **What still never happens without the owner's word** is what `autobuild/CHAIN.md` lists under
   "What never happens": a paid resource, a change at a hosted service, a dropped table. These
   are not asked for either: they go to `docs/HUMAN_TODO.md`.
