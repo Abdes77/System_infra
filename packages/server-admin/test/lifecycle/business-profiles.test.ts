@@ -9,7 +9,9 @@ import {
   BATCH,
   businessProfiles,
   businessProfilesCursor,
+  CLOSING_BATCH,
   type ClosedTenants,
+  type ClosingTenants,
   createBusinessProfiles,
 } from '../../src/lifecycle/business-profiles.ts';
 import { LIFECYCLE_HOURLY } from '../../src/lifecycle/index.ts';
@@ -38,13 +40,23 @@ function walk(tenantIds?: readonly string[], left: () => number = () => 60_000) 
   prefixes.push(cursorPrefix);
   return { now: NOW, left, cursorPrefix, ...(tenantIds ? { tenantIds } : {}) };
 }
-const placeOf = async (ctx: LifecyclePartContext) =>
+const cursorOf = async (ctx: LifecyclePartContext) =>
   withConn('migrator', 'platform', async (c) => {
     const [found] = await c.query('select cursor from platform.job_cursors where name = $1', [
       businessProfilesCursor(ctx.cursorPrefix),
     ]);
-    return JSON.parse(String(found?.cursor)).after;
+    return JSON.parse(String(found?.cursor));
   });
+const placeOf = async (ctx: LifecyclePartContext) => (await cursorOf(ctx)).after;
+/** For the tests of the walk in order of id: nobody was closed lately. */
+const nobody: ClosingTenants = async () => [];
+const setClosedAt = (tenantId: string, at: string) =>
+  withConn('migrator', 'platform', (c) =>
+    c.query('update platform.tenants set closed_at = $2::timestamptz where id = $1::uuid', [
+      tenantId,
+      at,
+    ]),
+  );
 
 beforeAll(async () => {
   real = (
@@ -107,7 +119,7 @@ describe('the hourly part businessProfiles', () => {
       const from = after === null ? 0 : ids.indexOf(after) + 1;
       return ids.slice(from, from + limit);
     };
-    const part = createBusinessProfiles({ closed });
+    const part = createBusinessProfiles({ closed, closing: nobody });
     const ctx = walk();
     const left = async () =>
       (await Promise.all(tenants.map(profileOf))).map((found) => found !== null);
@@ -135,9 +147,10 @@ describe('the hourly part businessProfiles', () => {
     forget.mockImplementation((tenantId, by) =>
       tenantId === first ? Promise.reject(new Error('its database is away')) : real(tenantId, by),
     );
+    const part = createBusinessProfiles({ closing: nobody });
     const times = [5_000, 1_000, 999];
     const ctx = walk(ids, () => times.shift() ?? 0);
-    expect(await businessProfiles(ctx)).toEqual({
+    expect(await part(ctx)).toEqual({
       ran: true,
       units: 1,
       detail: { looked: 2, forgotten: 1, gone: 0, failed: 1, stopped: 'budget' },
@@ -145,16 +158,119 @@ describe('the hourly part businessProfiles', () => {
     expect(await placeOf(ctx)).toBe(second);
     expect(await profileOf(third)).not.toBeNull();
     // No time at all: the place stays.
-    expect(await businessProfiles(ctx)).toMatchObject({ units: 0, detail: { looked: 0 } });
+    expect(await part(ctx)).toMatchObject({ units: 0, detail: { looked: 0 } });
     expect(await placeOf(ctx)).toBe(second);
 
     const later = { ...ctx, left: () => 60_000 };
-    expect(await businessProfiles(later)).toMatchObject({ units: 1, detail: { looked: 1 } });
+    expect(await part(later)).toMatchObject({ units: 1, detail: { looked: 1 } });
     expect(await profileOf(third)).toBeNull();
     expect(await placeOf(ctx)).toBeNull();
     // The next round comes to the one that failed.
     forget.mockImplementation(real);
-    expect(await businessProfiles(later)).toMatchObject({ units: 1, detail: { looked: 3 } });
+    expect(await part(later)).toMatchObject({ units: 1, detail: { looked: 3 } });
     expect(await profileOf(first)).toBeNull();
   }, 60_000);
+
+  it('goes in the order of closing first, on from its place when several closed at one moment', async () => {
+    const tenants = [
+      await tenantWithProfile('closed'),
+      await tenantWithProfile('closed'),
+      await tenantWithProfile('closed'),
+    ];
+    const [early, ...late] = [...tenants].sort().reverse() as [string, string, string];
+    const [second, third] = late.sort() as [string, string];
+    // The one with the highest id was closed first, the others in one transaction.
+    await setClosedAt(early, '2027-02-28T10:00:00.000001Z');
+    await setClosedAt(second, '2027-02-28T10:00:00.000002Z');
+    await setClosedAt(third, '2027-02-28T10:00:00.000002Z');
+    const times = [5_000, 1_000, 999];
+    const ctx = walk(tenants, () => times.shift() ?? 0);
+    expect(await businessProfiles(ctx)).toMatchObject({
+      units: 2,
+      detail: { looked: 2, stopped: 'budget' },
+    });
+    expect(forget.mock.calls.map(([id]) => id)).toEqual([early, second]);
+    expect(await cursorOf(ctx)).toEqual({
+      after: null,
+      closing: { at: '2027-02-28T10:00:00.000002Z', id: second },
+    });
+
+    forget.mockClear();
+    const later = { ...ctx, left: () => 60_000 };
+    expect(await businessProfiles(later)).toMatchObject({ units: 1, detail: { looked: 3 } });
+    // The walk in order of id comes behind it and leaves out the one that was just looked at.
+    expect(forget.mock.calls.map(([id]) => id)).toEqual([third, second, early]);
+    expect((await cursorOf(ctx)).closing.at).toBe('2027-02-28T09:00:00.000Z');
+  }, 60_000);
+
+  it('looks at a tenant every hour for a day after its closing, so a deletion that failed is made up for', async () => {
+    const a = await tenantWithProfile('closed');
+    await setClosedAt(a, NOW.toISOString());
+    // The walk in order of id is somewhere else.
+    const part = createBusinessProfiles({ closed: async () => [] });
+    const ctx = walk([a]);
+    const hour = (n: number) => part({ ...ctx, now: new Date(NOW.getTime() + n * 3_600_000) });
+    forget.mockRejectedValueOnce(new Error('its database is away'));
+    expect(await hour(0)).toMatchObject({ units: 0, detail: { looked: 1, failed: 1 } });
+    expect(await hour(1)).toMatchObject({ units: 1, detail: { looked: 1, failed: 0 } });
+    expect(await profileOf(a)).toBeNull();
+    // What a run writes late is found too.
+    await putProfile(a);
+    expect(await hour(24)).toMatchObject({ units: 1 });
+    expect(await hour(25)).toMatchObject({ units: 0, detail: { looked: 1 } });
+    expect(await hour(26)).toMatchObject({ units: 0, detail: { looked: 0 } });
+  }, 60_000);
+
+  // Google allows 30 days. The daily job of an open tenant leaves a row until day 29.
+  it.each([
+    ['one tenant is closed, after 5,000 others', 1, 2],
+    ['5,000 tenants are closed at one moment', 5_000, 11],
+  ])(
+    'no row reaches day 30 when %s and one hourly run is missed',
+    async (_, closing, hours) => {
+      const at = (hour: number) => new Date(NOW.getTime() + hour * 3_600_000);
+      const sorted = (count: number) => Array.from({ length: count }, () => newId()).sort();
+      const others = sorted(5_000);
+      const now = sorted(closing);
+      const all = [
+        ...others.map((id) => ({ id, at: at(-24 * 20).toISOString() })),
+        ...now.map((id) => ({ id, at: at(1 / 60).toISOString() })),
+      ];
+      let hour = -30;
+      const known = () => all.filter((one) => Date.parse(one.at) <= at(hour).getTime());
+      const part = createBusinessProfiles({
+        closed: async (after, limit) =>
+          known()
+            .map((one) => one.id)
+            .sort()
+            .filter((id) => after === null || id > after)
+            .slice(0, limit),
+        closing: async (after, limit) => {
+          expect(limit).toBe(CLOSING_BATCH);
+          const from = known().filter(
+            (one) =>
+              after === null ||
+              Date.parse(one.at) > Date.parse(after.at) ||
+              (Date.parse(one.at) === Date.parse(after.at) && one.id > after.id),
+          );
+          return from.slice(0, limit);
+        },
+      });
+      const looked = new Map<string, number>();
+      forget.mockImplementation(async (id) => {
+        if (hour > 0 && !looked.has(id)) looked.set(id, hour);
+        return false;
+      });
+      const ctx = walk();
+      // Closed a minute after the run of hour 0; the run of hour 1 is missed.
+      for (hour = -30; hour <= 40; hour += 1) {
+        if (hour === 1) continue;
+        await part({ ...ctx, now: at(hour) });
+      }
+      const last = Math.max(...now.map((id) => looked.get(id) ?? Number.POSITIVE_INFINITY));
+      // Under a day after the closing: day 29 and these hours.
+      expect(last).toBe(hours);
+    },
+    60_000,
+  );
 });

@@ -42,9 +42,9 @@ and the hourly part `businessProfiles` all go through it and know no table thems
 6. `node autobuild/steps/tadq-checks.mjs scope TADQS06`: exit 0, `tadq-checks scope: ok`.
 7. `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: each `verify: ok`. The full run, `node autobuild/steps/tadq-checks.mjs full TADQS06`:
 
-Verify: exit 0 in 2992 s (2502 test files, 106720 tests)
+Verify: exit 0 in 2829 s (2502 test files, 106724 tests)
 
-   Of these tests 106657 passed and 63 were skipped, as many as in the full run of TADQS05.
+   Of these tests 106661 passed and 63 were skipped, as many as in the full run of TADQS05. This run is of the code after the repair of the review.
 
 Rule 14: no search, the step is platform-specific (tenant data, the job runner, the lifecycle tick); reused `commitChange`, `defineJob`, `defineSchedule`, `updateCursor`, `readCursor`, `fake-google.ts`, `leak-support.ts`, `scratchQueue`, `runJobsUntilIdle`; nothing was copied from outside.
 

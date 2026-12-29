@@ -4,17 +4,7 @@
   "started_at": "2026-12-25T01:43:44Z",
   "runner": "01Mqro987is2h5Jmp7RnschL",
   "lean": true,
-  "current": {
-    "id": "TADQS06",
-    "phase": "review",
-    "attempt": 1,
-    "base": "8a5b1351a50d26ed56c9e187aa409568c6429840",
-    "issued": false,
-    "issued_at": "2026-12-25T13:03:32Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "ba94880719f2bf90da8fea501de9292f956b7193"
-  },
+  "current": null,
   "steps": {
     "TADQS01": {
       "status": "done",
@@ -65,8 +55,12 @@
       "review": "applied"
     },
     "TADQS06": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T22:29:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADQS07": {
       "status": "todo",
@@ -123,7 +117,7 @@
     "TADQS14",
     "TADQS15"
   ],
-  "watchdog": null,
-  "reason": "account parks until 31 December 21:10 UTC",
-  "taken_over_at": "2026-12-29T21:35:21Z"
+  "watchdog": "trig_01WpEomipYqGZyMfvgaQYa39",
+  "taken_over_at": "2026-12-29T21:35:21Z",
+  "reason": "TADQS06's review is being closed"
 }
