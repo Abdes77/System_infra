@@ -8,7 +8,8 @@
     ".": "./src/index.ts",
     "./chart": "./src/chart/index.ts",
     "./parts": "./src/parts/index.ts",
-    "./progress": "./src/progress/index.ts"
+    "./progress": "./src/progress/index.ts",
+    "./workspace": "./src/workspace/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
@@ -17,7 +18,8 @@
     "@erp/blocks": "workspace:*",
     "@erp/i18n": "workspace:*",
     "@erp/ui": "workspace:*",
-    "react": "catalog:"
+    "react": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@types/react": "catalog:",

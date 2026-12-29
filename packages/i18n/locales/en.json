@@ -1230,7 +1230,9 @@
         "purchase": "Purchase",
         "work_order": "Work order",
         "rental": "Rental",
-        "storage_set": "Storage set"
+        "storage_set": "Storage set",
+        "info": "Information",
+        "warning": "Warning"
       },
       "dataSource": {
         "none": "There are no data sources yet.",
@@ -1347,7 +1349,8 @@
         "inboxConversation": "Inbox: conversation",
         "meetings": "Meetings",
         "module_panels": "Record panels",
-        "datasource.table": "Table of outside data"
+        "datasource.table": "Table of outside data",
+        "staffws.note": "Team note"
       },
       "limit": "A page holds at most {{nodes}} blocks, {{depth}} levels deep.",
       "visual": {
@@ -7445,6 +7448,19 @@
       "formatOption": {
         "json": "JSON",
         "csv": "CSV"
+      }
+    }
+  },
+  "staffws": {
+    "note": {
+      "empty": "This note has no text yet.",
+      "tone": {
+        "info": "Information",
+        "warning": "Warning"
+      },
+      "settings": {
+        "markdown": "Text",
+        "tone": "Tone"
       }
     }
   }
