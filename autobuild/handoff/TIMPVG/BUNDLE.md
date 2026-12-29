@@ -11,6 +11,9 @@
 | TIMPVM (238) | a0a4b3c6606d2bfcc4fe0478d3df0325c311ef22 |
 | main, second merge | 8a8fd3a7b (a34641293); one conflict, DECISIONS: main's, then the tracks' |
 | main, third merge | b0f3c081f (T20C); five conflicts, FABLE_OWED, FINDINGS, BUILD_REPORT, DECISIONS, KPI_LOG: main's, then the tracks'; no code file |
+| main of 29 December: 4117a99956, 29de9b5eee, ddccbcf63d, 13d894911d | 24 conflicts at the first, one or none at each later one. The cleaning of secrets in `connectors/call.ts` had been rebuilt by both sides: `JOIN2.md` says what holds each promise now, `JOIN2.review.md` is the independent review |
+
+What stands below up to "The merges of 29 December" is the state of 25 December.
 
 ## THE TRAP: a fault git does not show
 
@@ -50,5 +53,14 @@ The full verify, the browser suite, the touched tests and K1 were NOT run again 
 
 ## Owed
 
-- TIMPVM's S13 repair had its independent second look (25 December, 05:49 UTC, told by the chain session: the repair is right). One missing test and three low cases are listed in the text of pull request 238 and are built at its turn.
+- TIMPVM's S13 repair had its independent second look on 25 December; its missing test and three low cases are built (32578846e4) and independently reviewed: ok with repairs (5dbd907abb).
 - The two rules until TIMPVH differed (it is in main; what is left is 12.TIMPVG-8 and 12.TIMPVM-6 of `docs/HUMAN_TODO.md`): the Google keys are granted to no workspace at all, the Outlook key to no customer (a test workspace with made-up contacts is allowed).
+
+## The merges of 29 December
+
+- How the lists were joined: main's, then the tracks'. The two locale files were merged key by key against the base, not by text: `connectors.importNotices` holds 21 texts of main and 40 of the tracks, once, none lost.
+- `packages/config/src/feature-keys.ts` has the three keys, in the order of `features.ts` (112 of 112).
+- `tools/test/count-baseline.json`: the total is the sum of its files.
+- TIMPVM, the points of the second look and the review of them. The review found a HIGH fault that the code before had too: in a whole read, somebody who was moved away and back into the default folder, already read, was named as deleted and came as a row nowhere. Whoever is held is now looked up again at the end of the walk. A random trial against a vendor that never contradicts itself (about 14,400 whole and partial reads for each version): 23 such reads before, 0 after; it ran before the review's second, smaller repair was finished. Five expectations of older tests are stricter now: people living in a listed folder are never named as deleted (before: named, and corrected by a later row).
+
+@@CHECKS2@@
