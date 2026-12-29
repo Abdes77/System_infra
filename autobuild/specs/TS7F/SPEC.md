@@ -2,7 +2,7 @@
 
 Part 31 of `docs/plan/BUILD_ORDER.md` (groups that wait for a trigger), work group S7, North
 American part, of `docs/plan/ROADMAP.md`. The design is `docs/design/part-31.md`, sections 2.31,
-2.32, 4.6, 5.6. Step ids `TS7FS01` to `TS7FS06`. No migration, no online step. Branch
+2.32, 4.6, 5.6. Step ids `TS7FS01` to `TS7FS08`. No migration, no online step. Branch
 `claude/final-build-ts7f`.
 
 Words as in the design; a *move* is part 30's (TS6D) copy of one tenant to another database.
@@ -109,9 +109,21 @@ none. The track closes TS7B-F4 as a whole; the text of the finding holds the det
 - **Q31.87** The archive of the audit log older than 13 months (`archiveRuns`) and the retained copies go to the ops store
   of the tenant's region.
 - **Q31.88** The address of a closed or deleted workspace leaves its region's hosting project
-  (`hostingFor(region).remove`), and a new workspace of the same name in `eu` takes the name off the other regions'
-  projects first.
+  (`hostingFor(region).remove`) **before** the platform rows go; a workspace that is opened again gets it back; a new
+  workspace of the same name in `eu` takes the name off the other regions' projects first.
 - **Q31.89** The two low points of the sixth security review of TS7B
   (`autobuild/archive/TS7B/reports/TS7B-security-review-6.md`, F1 and F2): a closed workspace of another region ends
   settling its payments, and `jobs:rebuild --staff` has a time limit for a database of another region that stays silent.
-- At the end the refusals `other_region` go, and `TS7B-F4` leaves `OPENING_WAITS_FOR` in `tools/regions/set.mjs`.
+- At the end the refusals `other_region` go, but not where a region's store settings are missing: there deletion,
+  export and restore stay refused. The automatic deletion takes these tenants again (`servedByStaffSql` in
+  `packages/server-admin/src/lifecycle/auto.ts` is a filter, not a refusal). `TS7B-F4` leaves `OPENING_WAITS_FOR` in
+  `tools/regions/set.mjs`.
+
+Two steps more, before TS7FS04 (its review reads them too):
+
+| Step | Title | Kind | Produces | Build | Review | Covers |
+| --- | --- | --- | --- | --- | --- | --- |
+| TS7FS07 | Restore, archive, automatic deletion per region | build | The restore runners, `archiveRuns`, `auto.ts` by region, the refusals taken away; `packages/server/test/regions/restore.test.ts`: a North American tenant restored, its archive only in its own store, KRG9 with the automatic deletion | opus, high | opus, high | Q31.86, Q31.87 |
+| TS7FS08 | Addresses, payments and the rebuild | build | `hostingFor` at closing, deletion, reopening and a name used again; the end of settling; the time limit of `jobs:rebuild --staff`; `packages/server/test/regions/addresses.test.ts` and a case for each of the two low points | opus, high | opus, high | Q31.88, Q31.89 |
+
+Order: TS7FS01, then TS7FS02, TS7FS03, TS7FS07 and TS7FS08, then TS7FS04, TS7FS05, TS7FS06.
