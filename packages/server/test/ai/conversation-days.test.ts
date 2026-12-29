@@ -25,7 +25,8 @@ describe('conversationDaysOf', () => {
     expect(conversationDaysOf({ seats: 5 })).toBe(90);
   });
 
-  it('counts a whole number from 1 to 3,650', () => {
+  it('counts a whole number from 0 to 3,650', () => {
+    expect(of(0)).toBe(0);
     expect(of(1)).toBe(1);
     expect(of(30)).toBe(30);
     expect(of(365)).toBe(365);
@@ -38,9 +39,8 @@ describe('conversationDaysOf', () => {
     expect(of(Number.MAX_SAFE_INTEGER)).toBe(3650);
   });
 
-  it('gives 90 for zero, negatives, fractions and non-numbers', () => {
+  it('gives 90 for negatives, fractions and non-numbers', () => {
     for (const v of [
-      0,
       -1,
       -90,
       1.5,

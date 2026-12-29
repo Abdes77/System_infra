@@ -388,9 +388,11 @@ describe('the source of the record store', () => {
     // The scan finds the writers there are: it would be worth nothing if it found none.
     expect(names).toEqual([
       'store/computed.ts:updateComputed',
+      'store/documents.ts:updateRow',
+      'store/documents.ts:updateRows',
       'store/links.ts:writeRow',
       'store/numbering.ts:numberChange',
-      'store/write.ts:create',
+      'store/write.ts:insertRows',
       'store/write.ts:locked',
       'testing.ts:insertRawRecord',
     ]);

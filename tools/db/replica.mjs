@@ -1,7 +1,7 @@
 // pnpm db:replica start|stop|status
 // pnpm test:replica [vitest options]   (node tools/db/replica.mjs test)
-// A real hot standby of the local PostgreSQL cluster for the one suite that proves the reporting
-// copy against it (docs/design/part-32.md 2.15, autobuild/SPEC.md Q32.8, KR1).
+// A real hot standby of the local PostgreSQL cluster for the suite that proves the reporting copy
+// against it (docs/design/part-32.md 2.15, autobuild/SPEC.md Q32.8, KR1).
 // - `start` makes it with `pg_basebackup -R -X stream` as the `postgres` system user over the
 //   local socket, into `.tmp/replica` (owned by `postgres`, mode 0700), gives it a minimal
 //   `postgresql.conf` of its own (port 5434; the cluster's configuration lives in /etc, not in the
@@ -9,9 +9,23 @@
 //   `pg_is_in_recovery()` is true. Already running: nothing to do.
 // - `stop` stops it (`pg_ctl stop -m fast`) and removes the folder; nothing is left running.
 // - `status` prints `replica: running on port 5434 (in recovery)` or `replica: not running`.
-// - `test` (pnpm test:replica) starts it, runs packages/db/test/reporting.replica.test.ts with
-//   ERP_REPLICA_TESTS=1 and the standby's URL as the reporting copy, and stops it in every case
-//   (pass, failure, error, SIGINT/SIGTERM/SIGHUP). Its exit code is vitest's.
+// - `test` (pnpm test:replica) starts it, runs the files of TEST_FILES with ERP_REPLICA_TESTS=1 and
+//   the standby's URL as the reporting copy, one vitest run after the other (each with the options
+//   given), and stops it in every case (pass, failure, error, SIGINT/SIGTERM/SIGHUP). Its exit code
+//   is that of the first vitest run that failed.
+//   While it runs, the test database has `synchronous_commit=on`, as a hosted database has it. The
+//   local server has it off (throwaway.mjs): a commit then returns before its record is in the log,
+//   and a standby that lacks the row is taken for caught up. At the end, in every case, the database
+//   gets back what it had itself before (normally nothing); an error there is reported and gives a
+//   non-zero exit code. Two things can leave the setting on: a hard kill (SIGKILL), and a signal
+//   (Ctrl-C) that ends `psql` while it makes the setting or takes it back, such as a second one. The
+//   file BEFORE_FILE then stays and says what was there before: the next run of this checkout reads
+//   it and takes the setting back.
+//   By hand: `alter database erp_test reset synchronous_commit`.
+//   The run also holds the lock of the test databases (rebuild-grown.mjs) from before the setting to
+//   its end: a grown database is made anew first, and not in between, which would lose the setting.
+//   It refuses (exit 1), before it changes anything, when PGHOST, PGHOSTADDR, PGPORT or PGSERVICE
+//   may lead `psql` to another server than the local one.
 // Exit codes: 0 done; 1 an error or a bad command line; 3 the operating system or the permission
 // system refused `runuser`, `pg_basebackup` or the standby's `pg_ctl start` itself
 // (`replica: refused: <reason>`).
@@ -22,17 +36,30 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
 import { answers, asPostgres, hasCommand, literal, psql, root } from './lib.mjs';
+import { rebuildGrown, useTestDatabases } from './rebuild-grown.mjs';
+import { whyNotThrowaway } from './throwaway.mjs';
 
 export const PORT = 5434;
 export const DIR = join(root, '.tmp', 'replica');
-export const TEST_FILE = 'packages/db/test/reporting.replica.test.ts';
+/** While a run has changed the test database: what the database had before (`commitsOn`). */
+export const BEFORE_FILE = join(root, '.tmp', 'replica-synchronous-commit.json');
+/**
+ * The files of `pnpm test:replica`, in the order they run. The last case of reporting.replica
+ * promotes the standby, so that file is always the last one.
+ */
+export const TEST_FILES = [
+  'packages/server/test/reports/export.replica.test.ts',
+  'packages/records/test/rollup/store.replica.test.ts',
+  'packages/db/test/reporting.replica.test.ts',
+];
 export const RUNNING = `replica: running on port ${PORT} (in recovery)`;
 export const NOT_RUNNING = 'replica: not running';
 export const EXIT_REFUSED = 3;
@@ -66,16 +93,21 @@ function pgBin(name) {
 
 // ---------- child processes ----------
 
-/** The child process running now, so a signal can be passed on to it. */
+/** The child process running now, so a signal can be passed on to it; `group`: it leads its own. */
 let current = null;
 /** The first signal received (SIGINT, SIGTERM, SIGHUP), or null. */
 let interrupted = null;
 
 /**
  * Runs `cmd` and resolves (never rejects) with `{ code, signal, stdout, stderr, error }`. Output is
- * captured unless `inherit`; `cwd` is `/` by default, which `postgres` may always read.
+ * captured unless `inherit`; `cwd` is `/` by default, which `postgres` may always read. `group`
+ * gives it a process group of its own, so that `passOn` reaches what it started as well.
  */
-function run(cmd, args, { inherit = false, cwd = '/', env = process.env } = {}) {
+export function run(
+  cmd,
+  args,
+  { inherit = false, cwd = '/', env = process.env, group = false } = {},
+) {
   return new Promise((resolve) => {
     let stdout = '';
     let stderr = '';
@@ -83,8 +115,9 @@ function run(cmd, args, { inherit = false, cwd = '/', env = process.env } = {}) 
       cwd,
       env,
       stdio: inherit ? 'inherit' : ['ignore', 'pipe', 'pipe'],
+      detached: group,
     });
-    current = child;
+    current = { child, group };
     child.stdout?.on('data', (d) => {
       stdout += d;
     });
@@ -92,7 +125,7 @@ function run(cmd, args, { inherit = false, cwd = '/', env = process.env } = {}) 
       stderr += d;
     });
     const done = (result) => {
-      if (current === child) current = null;
+      if (current?.child === child) current = null;
       resolve({ stdout, stderr, error: null, ...result });
     };
     child.on('error', (error) => done({ code: null, signal: null, error }));
@@ -100,10 +133,25 @@ function run(cmd, args, { inherit = false, cwd = '/', env = process.env } = {}) 
   });
 }
 
+/** Sends `signal` to the child process running now, with `group` to its whole process group. */
+export function passOn(signal) {
+  if (!current) return;
+  const { child, group } = current;
+  if (!group || child.pid === undefined) {
+    child.kill(signal);
+    return;
+  }
+  try {
+    process.kill(-child.pid, signal);
+  } catch (error) {
+    if (error.code !== 'ESRCH') throw error; // ESRCH: it has ended
+  }
+}
+
 /** Runs a PostgreSQL program as the local superuser (`runuser -u postgres` as root). */
-function runPg(name, args) {
+function runPg(name, args, options) {
   const [cmd, cmdArgs] = asPostgres(pgBin(name), args);
-  return run(cmd, cmdArgs);
+  return run(cmd, cmdArgs, options);
 }
 
 const DENIED = /permission denied|operation not permitted|not permitted/i;
@@ -259,20 +307,26 @@ export async function start() {
     console.log(`replica: base backup of the local cluster into ${DIR}`);
     check(
       'pg_basebackup',
-      await runPg('pg_basebackup', [
-        '-D',
-        DIR,
-        '-R',
-        '-X',
-        'stream',
-        '-c',
-        'fast',
-        '--no-sync',
-        '-h',
-        facts.socket,
-        '-p',
-        String(facts.port),
-      ]),
+      await runPg(
+        'pg_basebackup',
+        [
+          '-D',
+          DIR,
+          '-R',
+          '-X',
+          'stream',
+          '-c',
+          'fast',
+          '--no-sync',
+          '-h',
+          facts.socket,
+          '-p',
+          String(facts.port),
+        ],
+        // It forks a process that streams the log. A signal to the first alone leaves that one
+        // behind with our pipes open, and the run would wait for it without end.
+        { group: true },
+      ),
     );
     stopIfInterrupted();
     const conf = join(DIR, 'postgresql.conf');
@@ -371,47 +425,163 @@ export function standbyUrl(envFile = join(root, '.env.test')) {
   return url.toString();
 }
 
+/** The database the suite writes to: every URL of `.env.test` names this one. */
+export function testDatabase(envFile) {
+  return decodeURIComponent(new URL(standbyUrl(envFile)).pathname.slice(1));
+}
+
+// ---------- synchronous_commit of the test database ----------
+
+/** Throws when `env` may lead `psql` to another server than the one of this machine, port 5432. */
+export function assertLocalServer(env = process.env) {
+  // The databases of the server do not matter here: only the test database is changed.
+  const why = whyNotThrowaway({ env, databases: [] });
+  if (why !== null) throw new Error(`the test database is not touched: ${why}`);
+}
+
+/** The `synchronous_commit` set for the database itself (`alter database ... set`), or null. */
+export function ownCommitSetting(database) {
+  const value = psql(
+    `select split_part(c, '=', 2)
+       from pg_db_role_setting s join pg_database d on d.oid = s.setdatabase, unnest(s.setconfig) c
+      where s.setrole = 0 and d.datname = ${literal(database)} and c like 'synchronous_commit=%'`,
+  );
+  return value || null;
+}
+
+/** What a run that was killed wrote to `file` for `database`: `{ before }`, or null. */
+function leftBehind(database, file) {
+  try {
+    const left = JSON.parse(readFileSync(file, 'utf8'));
+    return left.database === database ? left : null;
+  } catch {
+    return null; // no file
+  }
+}
+
+/**
+ * Sets `synchronous_commit=on` for `database`; sessions opened from now on have it. Returns the
+ * function that takes it back to what the database had itself before, and throws when it cannot.
+ */
+export function commitsOn(database, file = BEFORE_FILE) {
+  assertLocalServer();
+  const now = ownCommitSetting(database);
+  // An `on` beside the file of a killed run is that run's, not the database's own.
+  const left = now === 'on' ? leftBehind(database, file) : null;
+  const before = left ? left.before : now;
+  mkdirSync(dirname(file), { recursive: true });
+  // First the file, whole or not at all, then the setting: a kill in between loses nothing.
+  writeFileSync(`${file}.new`, JSON.stringify({ database, before }));
+  renameSync(`${file}.new`, file);
+  const alter = `alter database "${database.replaceAll('"', '""')}"`;
+  psql(`${alter} set synchronous_commit = 'on'`);
+  return () => {
+    psql(
+      before === null
+        ? `${alter} reset synchronous_commit`
+        : `${alter} set synchronous_commit = ${literal(before)}`,
+    );
+    rmSync(file, { force: true });
+  };
+}
+
+/**
+ * Makes sure the server and its databases are there and holds the lock of the test databases, as
+ * every test run does. Resolves to the function that gives the lock back.
+ */
+async function claimTestDatabases() {
+  const ensure = async () => {
+    const r = await run(process.execPath, ['tools/db/ensure.mjs'], { inherit: true, cwd: root });
+    if (r.error || r.code !== 0) throw new Error('node tools/db/ensure.mjs failed');
+  };
+  await ensure();
+  const { failure, end } = await useTestDatabases((lock) => rebuildGrown('test', lock));
+  if (failure !== undefined) {
+    console.warn(`replica: test databases not rebuilt: ${failure?.message ?? failure}`);
+    try {
+      await ensure();
+    } catch (error) {
+      await end();
+      throw error;
+    }
+  }
+  return end;
+}
+
 const SIGNAL_CODES = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 };
 
-/** pnpm test:replica: start, the suite, stop in every case. Resolves to the exit code. */
+/**
+ * Runs `runFile(file)` (resolves to its exit code) for each of `files`, one after the other, the
+ * later ones after a failure too. Resolves to the first exit code that is not 0, else 0.
+ */
+export async function runInOrder(files, runFile) {
+  let code = 0;
+  for (const file of files) {
+    stopIfInterrupted();
+    const result = await runFile(file);
+    if (code === 0) code = result;
+  }
+  return code;
+}
+
+/**
+ * Runs every one of `ends`, one after the other, the later ones after an error too. Each error is
+ * reported and makes the exit code 1 when `code` is 0. Resolves to the exit code.
+ */
+export async function finish(code, ends) {
+  let result = code;
+  for (const end of ends) {
+    try {
+      await end();
+    } catch (error) {
+      console.error(`replica: ${error.message}`);
+      if (result === 0) result = 1;
+    }
+  }
+  return result;
+}
+
+/**
+ * pnpm test:replica: the setting and the standby, the suite, both taken back in every case.
+ * Resolves to the exit code.
+ */
 export async function testReplica(vitestArgs) {
   let code = 1;
+  const ends = [() => stop()];
   try {
-    await start();
+    assertLocalServer();
+    ends.push(await claimTestDatabases());
     stopIfInterrupted();
+    // Taken back first, before the lock is given back.
+    ends.unshift(commitsOn(testDatabase()));
+    stopIfInterrupted();
+    await start();
     const vitest = join(root, 'node_modules', '.bin', 'vitest');
-    const r = await run(vitest, ['run', TEST_FILE, ...vitestArgs], {
-      inherit: true,
-      cwd: root,
-      env: {
-        ...process.env,
-        ERP_REPLICA_TESTS: '1',
-        REPORTING_TENANT_DATABASE_URL: standbyUrl(),
-      },
+    const env = {
+      ...process.env,
+      ERP_REPLICA_TESTS: '1',
+      REPORTING_TENANT_DATABASE_URL: standbyUrl(),
+    };
+    code = await runInOrder(TEST_FILES, async (file) => {
+      const r = await run(vitest, ['run', file, ...vitestArgs], { inherit: true, cwd: root, env });
+      if (r.error) throw new Error(`vitest: ${r.error.message}`);
+      return r.code ?? SIGNAL_CODES[r.signal] ?? 1;
     });
-    if (r.error) throw new Error(`vitest: ${r.error.message}`);
-    code = r.code ?? SIGNAL_CODES[r.signal] ?? 1;
   } catch (error) {
     code = error instanceof RefusedError ? EXIT_REFUSED : 1;
     console.error(`replica: ${error instanceof RefusedError ? 'refused: ' : ''}${error.message}`);
-  } finally {
-    try {
-      await stop();
-    } catch (error) {
-      console.error(`replica: ${error.message}`);
-      if (code === 0) code = 1;
-    }
   }
+  code = await finish(code, ends);
   if (interrupted && code === 0) code = SIGNAL_CODES[interrupted];
   return code;
 }
 
-/** The signals that end a run: passed on to the running child, the standby stopped after. */
+/** The signals that end a run: passed on to the running child; the run then takes back what it made. */
 function onSignals() {
   for (const signal of Object.keys(SIGNAL_CODES)) {
     process.on(signal, () => {
       interrupted ??= signal;
-      current?.kill(signal);
+      passOn(signal);
     });
   }
 }

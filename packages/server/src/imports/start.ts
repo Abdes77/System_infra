@@ -100,17 +100,19 @@ export async function prepareImport(
  * Writes the row of `tenant.imports` and its rows in chunks of `IMPORT_CHUNK_ROWS`, each row with
  * the command id its write will claim, so the job writes it exactly once. The caller queues
  * `RECORDS_IMPORT_JOB` with the import's id in the same commit. `createdBy` is the person whose
- * rights the job writes with.
+ * rights the job writes with; `staffId` the staff member of the support session that started it,
+ * when one did, which the job writes beside the person as that session's requests do.
  */
 export async function writeImport(
   tx: TenantWriteTx,
   p: PreparedImport,
-  by: { importId: string; createdBy: string; scheduleId?: string },
+  by: { importId: string; createdBy: string; staffId?: string | null; scheduleId?: string },
 ): Promise<void> {
   await tx.query(
     `insert into tenant.imports (tenant_id, id, type_id, mode, header, rows, created_by,
-                                 match_field_id, schedule_id)
-     values ($1::uuid, $2::uuid, $3::uuid, $4, $5::jsonb, $6, $7::uuid, $8::uuid, $9::uuid)`,
+                                 match_field_id, schedule_id, started_by_staff)
+     values ($1::uuid, $2::uuid, $3::uuid, $4, $5::jsonb, $6, $7::uuid, $8::uuid, $9::uuid,
+             $10::uuid)`,
     [
       tx.tenantId,
       by.importId,
@@ -121,6 +123,7 @@ export async function writeImport(
       by.createdBy,
       p.matchFieldId,
       by.scheduleId ?? null,
+      by.staffId ?? null,
     ],
   );
   const lines = p.body.map((cells) => ({ commandId: newId(), cells }));

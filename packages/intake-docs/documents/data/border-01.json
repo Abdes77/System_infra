@@ -1,0 +1,88 @@
+{
+  "id": "border-01",
+  "group": "clean",
+  "language": "en",
+  "format": "pdf",
+  "producer": "chromium",
+  "features": ["a table over the pages 25 and 26 with a repeated header"],
+  "style": {
+    "look": "ruled",
+    "size": "10pt"
+  },
+  "content": [
+    {
+      "sheets": 24,
+      "text": "Sheet {n} of the workshop binder is kept free for notes."
+    },
+    {
+      "heading": "Paint prices"
+    },
+    {
+      "table": {
+        "name": "Paint prices",
+        "columns": [
+          {
+            "name": "Code",
+            "width": "15%"
+          },
+          {
+            "name": "Paint",
+            "width": "45%"
+          },
+          {
+            "name": "Tin",
+            "width": "20%"
+          },
+          {
+            "name": "Price",
+            "width": "20%",
+            "align": "end"
+          }
+        ],
+        "rows": [
+          ["P704", "Wall paint, white", "1 litre", "15.94"],
+          ["P706", "Wall paint, white", "2.5 litres", "35.07"],
+          ["P710", "Wall paint, white", "5 litres", "62.17"],
+          ["P714", "Wall paint, white", "10 litres", "113.17"],
+          ["P715", "Wall paint, grey", "1 litre", "11.07"],
+          ["P719", "Wall paint, grey", "2.5 litres", "24.35"],
+          ["P723", "Wall paint, grey", "5 litres", "43.17"],
+          ["P727", "Wall paint, grey", "10 litres", "78.60"],
+          ["P731", "Ceiling paint, matt", "1 litre", "17.57"],
+          ["P733", "Ceiling paint, matt", "2.5 litres", "38.65"],
+          ["P734", "Ceiling paint, matt", "5 litres", "68.52"],
+          ["P735", "Ceiling paint, matt", "10 litres", "124.75"],
+          ["P739", "Wood stain, oak", "1 litre", "13.40"],
+          ["P741", "Wood stain, oak", "2.5 litres", "29.48"],
+          ["P742", "Wood stain, oak", "5 litres", "52.26"],
+          ["P743", "Wood stain, oak", "10 litres", "95.14"],
+          ["P745", "Wood stain, walnut", "1 litre", "14.49"],
+          ["P749", "Wood stain, walnut", "2.5 litres", "31.88"],
+          ["P750", "Wood stain, walnut", "5 litres", "56.51"],
+          ["P751", "Wood stain, walnut", "10 litres", "102.88"],
+          ["P755", "Metal primer, red", "1 litre", "18.59"],
+          ["P757", "Metal primer, red", "2.5 litres", "40.90"],
+          ["P761", "Metal primer, red", "5 litres", "72.50"],
+          ["P763", "Metal primer, red", "10 litres", "131.99"],
+          ["P767", "Floor varnish, satin", "1 litre", "14.21"],
+          ["P769", "Floor varnish, satin", "2.5 litres", "31.26"],
+          ["P771", "Floor varnish, satin", "5 litres", "55.42"],
+          ["P773", "Floor varnish, satin", "10 litres", "100.89"],
+          ["P775", "Garden fence oil", "1 litre", "12.64"],
+          ["P777", "Garden fence oil", "2.5 litres", "27.81"],
+          ["P779", "Garden fence oil", "5 litres", "49.30"],
+          ["P781", "Garden fence oil", "10 litres", "89.74"],
+          ["P783", "Window frame gloss", "1 litre", "15.26"],
+          ["P785", "Window frame gloss", "2.5 litres", "33.57"],
+          ["P787", "Window frame gloss", "5 litres", "59.51"],
+          ["P791", "Window frame gloss", "10 litres", "108.35"],
+          ["P793", "Radiator enamel", "1 litre", "12.35"],
+          ["P794", "Radiator enamel", "2.5 litres", "27.17"],
+          ["P795", "Radiator enamel", "5 litres", "48.16"],
+          ["P796", "Radiator enamel", "10 litres", "87.69"]
+        ],
+        "pages": [25, 26]
+      }
+    }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "page": "https://developers.google.com/my-business/reference/businessinformation/rest/v1/locations/get",
+  "read": "2026-12-25",
+  "confirmed": true,
+  "note": null,
+  "request": {
+    "method": "GET",
+    "host": "mybusinessbusinessinformation.googleapis.com",
+    "path": "/v1/locations/2002",
+    "query": {
+      "readMask": "name,title,storefrontAddress,metadata"
+    },
+    "headers": {
+      "x-goog-api-format-version": "2"
+    }
+  }
+}

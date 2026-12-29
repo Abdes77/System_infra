@@ -1,0 +1,24 @@
+{
+  "page": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.localPosts/get",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "answer": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "name": "accounts/1001/locations/2002/localPosts/3003",
+      "state": "LIVE",
+      "summary": "Fresh bread from Monday.",
+      "createTime": "2026-12-24T10:00:00Z",
+      "searchUrl": "https://local.google.com/place?id=1"
+    }
+  },
+  "value": {
+    "state": "published",
+    "externalId": "accounts/1001/locations/2002/localPosts/3003",
+    "url": "https://local.google.com/place?id=1"
+  }
+}

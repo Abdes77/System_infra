@@ -12,6 +12,8 @@ import {
   type Queue,
   type QueueName,
 } from '@erp/db/queue';
+import { missingMailSettings } from '../adapters/email.ts';
+import { scanMode } from '../adapters/scan.ts';
 import { scrubError } from '../adapters/scrub.ts';
 import { refusalApplies } from '../domain.ts';
 import type { ReadinessFacts } from './readiness.ts';
@@ -27,6 +29,17 @@ export interface ReadinessDeps {
   ping?: () => Promise<void>;
   /** Opens the queue of one tenant database (default `openQueue`, as `erp_dispatch`). */
   openQueue?: (options: { databaseId: string }) => Promise<ReadinessQueue>;
+  /**
+   * Whether sign-in requests without a client address are counted now. Given by the client app
+   * (../routes/index.ts); without it the fact is null. The portal has no member sign-in, and its
+   * bundle holds none of its code (check `deploy-build`).
+   */
+  signInWithoutAddress?: () => Promise<boolean | null>;
+  /**
+   * Whether this process signs people in by an emailed code. Given by the client app, whose sign-in
+   * always offers it (`SIGNIN_METHODS` only adds others); without it the fact is null.
+   */
+  signInCodesByMail?: boolean;
   /** The environment the settings and the queue's configuration are read from. */
   env?: NodeJS.ProcessEnv;
   /** The clock of the one-hour window of dead jobs. */
@@ -41,6 +54,8 @@ export const READINESS_DEADLINE_MS = 5_000;
 export const REQUIRED_SETTINGS = ['AUTH_SECRET', 'TENANT_SECRETS_KEYS', 'CRON_SECRET'] as const;
 /** The name of a missing queue configuration among the missing settings. */
 export const JOB_QUEUE_MISSING = 'job queue';
+/** The setting of the file scanner, missing on a production that stores files without GuardDuty. */
+export const FILES_SCAN_SETTING = 'FILES_SCAN';
 
 /**
  * The client work queues whose waiting jobs count as lag (not `staff`, not `dead`). Not
@@ -197,8 +212,34 @@ function missingConfiguration(env: NodeJS.ProcessEnv): string[] {
     queueConfigured = false;
   }
   if (!queueConfigured) names.push(JOB_QUEUE_MISSING);
+  // A production with a bucket takes customers' files: it is not ready until a real scanner is
+  // named. Unset, a mistyped value and the stand-in all count as missing (`scanMode`). Without a
+  // bucket production stores no file at all, so there is nothing a scanner could be asked.
+  if ((env.FILES_S3_BUCKET ?? '').trim() !== '' && scanMode(env) !== 'guardduty') {
+    names.push(FILES_SCAN_SETTING);
+  }
   if (names.length > 0) console.error('health: configuration_missing', names);
   return names;
+}
+
+/** The names of the mail settings production lacks for its sign-in codes; [] outside production. */
+function mailFact(deps: ReadinessDeps, env: NodeJS.ProcessEnv): string[] | null {
+  if (deps.signInCodesByMail !== true) return null;
+  const names = refusalApplies(env) ? missingMailSettings(env) : [];
+  if (names.length > 0) console.error('health: mail_missing', names);
+  return names;
+}
+
+/** Whether sign-in requests share the count of those without an address; null when unreadable. */
+async function addressFact(deps: ReadinessDeps, deadlineMs: number): Promise<boolean | null> {
+  const read = deps.signInWithoutAddress;
+  if (read === undefined) return null;
+  try {
+    return await withinDeadline(Promise.resolve().then(read), deadlineMs);
+  } catch (error) {
+    console.error('health: sign_in_count_unreadable', scrubError(error));
+    return null;
+  }
 }
 
 /** The facts of the readiness verdict. Never rejects. */
@@ -211,10 +252,10 @@ export async function gatherReadinessFacts(deps: ReadinessDeps = {}): Promise<Re
     deps.ping ?? (() => pingDb('client')),
     deadlineMs,
   );
-  const queue =
+  const [queue, withoutAddress] =
     database === 'ok'
-      ? await queueFacts(deps, env, now, deadlineMs)
-      : { queueLagSeconds: null, deadJobs: null };
+      ? await Promise.all([queueFacts(deps, env, now, deadlineMs), addressFact(deps, deadlineMs)])
+      : [{ queueLagSeconds: null, deadJobs: null }, null];
   return {
     database,
     // Unknown on purpose: the client role cannot read `schema_migrations`, and readiness adds
@@ -222,5 +263,7 @@ export async function gatherReadinessFacts(deps: ReadinessDeps = {}): Promise<Re
     migrationsPending: null,
     ...queue,
     missingConfiguration: missingConfiguration(env),
+    signInWithoutAddress: withoutAddress,
+    missingMailSettings: mailFact(deps, env),
   };
 }

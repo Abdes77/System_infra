@@ -101,7 +101,13 @@ import { inboxRecords } from '../records.ts';
 import { markConnectionRevoked, revokesConnection } from '../signals.ts';
 import { applyHeldStatuses, recordParts, type SentPart } from './deliveries.ts';
 import { type SendFailureInfo, SendRetryError, safeCode } from './failures.ts';
-import { prepareSend, type SendChannel, type SendPlan, type SendTargetInfo } from './prepare.ts';
+import {
+  prepareSend,
+  type SendChannel,
+  type SendPlan,
+  type SendTargetInfo,
+  type SentTarget,
+} from './prepare.ts';
 import { partWindow } from './window.ts';
 
 export { INBOX_SEND_JOB };
@@ -161,9 +167,12 @@ export interface SendOptions {
   schemaOf?: (tenantId: string) => Promise<SchemaView>;
 }
 
+/** The code of a sending that was cut off between parts: some went out, the rest did not. */
+export const SEND_CUT_OFF = 'inbox_send_cut_off';
+
 /** The run was cut off between parts: nothing more is sent; the claim runs out. */
 class RunCutOff extends Error {
-  readonly code = 'inbox_send_cut_off';
+  readonly code = SEND_CUT_OFF;
   constructor() {
     super('inbox.send: run cut off');
     this.name = 'RunCutOff';
@@ -246,7 +255,8 @@ export async function runSend(ctx: JobContext, options: SendOptions = {}): Promi
   const gate = await checkGates(ctx.db, messageId, plan);
   if (gate.kind === 'fail') return markSendFailed(ctx, messageId, row, gate.code, []);
   if (gate.kind === 'hold') {
-    await releaseClaim(ctx.db, ctx.actor, messageId, null);
+    // This run's continuation is the message's job: the sweep leaves the row alone until then.
+    await releaseClaim(ctx.db, ctx.actor, messageId, null, gate.afterSeconds);
     return { again: { afterSeconds: gate.afterSeconds } };
   }
 
@@ -587,6 +597,7 @@ async function releaseClaim(
   actor: Actor,
   messageId: string,
   code: string | null,
+  waitSeconds = 0,
 ): Promise<void> {
   await commitChange(db, {
     actor,
@@ -597,9 +608,10 @@ async function releaseClaim(
     apply: async (tx) => {
       await tx.query(
         `update tenant.inbox_messages
-            set state = 'queued', error_code = coalesce($3, error_code), updated_at = now()
+            set state = 'queued', error_code = coalesce($3, error_code),
+                updated_at = now() + make_interval(secs => $4)
           where tenant_id = $1::uuid and message_id = $2::uuid and state = 'sending'`,
-        [tx.tenantId, messageId, code],
+        [tx.tenantId, messageId, code, waitSeconds],
       );
     },
     audit: () => ({ code }),
@@ -703,7 +715,7 @@ export function createEmailSendThrottle() {
 }
 
 /** The parts of the message that went out before (stored provider ids), by position. */
-async function storedParts(db: TenantDb, messageId: string): Promise<Map<number, SentPart>> {
+export async function storedParts(db: TenantDb, messageId: string): Promise<Map<number, SentPart>> {
   const rows = await db.read((tx) =>
     tx.query<{ part: number; external_id: string; sent_at: Date | null }>(
       `select part, external_id, sent_at from tenant.inbox_message_parts
@@ -795,10 +807,10 @@ async function storePart(
  * a record type that is being moved is handed on, on any attempt: the job runs again without using
  * one, sends no stored part twice and writes both records then.
  */
-async function touchRecords(
-  ctx: JobContext,
+export async function touchRecords(
+  ctx: Pick<JobContext, 'db' | 'lastAttempt'>,
   records: { store: RecordStore; bindings: InboxBindings },
-  plan: Extract<SendPlan, { kind: 'send' }>,
+  plan: SentTarget,
   at: string,
 ): Promise<void> {
   const { store, bindings } = records;
@@ -887,14 +899,16 @@ function cut(text: string, max: number): string {
 /**
  * Step 8, sent: in the run's one `ctx.commit`, the parts, the row `sent` with the first part's
  * provider id, the thread's and the lead's times, and what the parts kept while the run sent
- * (`applyHeldStatuses`). A row that is no longer this run's `sending` is left as it is.
+ * (`applyHeldStatuses`). A row that is no longer this run's `sending` is left as it is. `from` is
+ * `queued` when no run holds the message (`unsent.ts`: every part went out in a run that died).
  */
-async function markSent(
-  ctx: JobContext,
+export async function markSent(
+  ctx: Pick<JobContext, 'actor' | 'commit'>,
   messageId: string,
-  plan: Extract<SendPlan, { kind: 'send' }>,
+  plan: SentTarget,
   sent: readonly SentPart[],
   at: string,
+  from: 'sending' | 'queued' = 'sending',
 ): Promise<void> {
   const first = sent[0];
   if (!first) throw new Error('inbox.send: a sent message has at least one part');
@@ -911,9 +925,9 @@ async function markSent(
           `update tenant.inbox_messages
               set state = 'sent', external_id = $3, sent_at = $4::timestamptz, error_code = null,
                   updated_at = now()
-            where tenant_id = $1::uuid and message_id = $2::uuid and state = 'sending'
+            where tenant_id = $1::uuid and message_id = $2::uuid and state = $5
             returning message_id`,
-          [tx.tenantId, messageId, first.externalId, first.sentAt],
+          [tx.tenantId, messageId, first.externalId, first.sentAt, from],
         );
         if (updated.length === 0) throw new NotClaimed();
         await touchThread(tx, plan, at);
@@ -933,11 +947,7 @@ async function markSent(
 }
 
 /** The thread's `last_outbound_at` and `last_message_at`; the lead's `last_message_at`. */
-async function touchThread(
-  tx: TenantWriteTx,
-  plan: Extract<SendPlan, { kind: 'send' }>,
-  at: string,
-): Promise<void> {
+async function touchThread(tx: TenantWriteTx, plan: SentTarget, at: string): Promise<void> {
   await tx.query(
     `update tenant.inbox_threads
         set last_outbound_at = greatest(last_outbound_at, $3::timestamptz),

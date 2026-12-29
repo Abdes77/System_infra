@@ -108,7 +108,7 @@ interface Place {
   a: string;
   b: string;
   tables: Table[];
-  /** What `tenant_fn.rule_of_restore` (migrations 3811 to 3814) says of each table for A. */
+  /** What `tenant_fn.rule_of_restore` (migrations 3811 to 3815) says of each table for A. */
   rules: Record<string, string>;
 }
 
@@ -585,7 +585,7 @@ describe('the tenant restore, attacked from tenant A', () => {
         ...plan.invitations,
       ];
       expect(named.filter((id) => bIds.has(id))).toEqual([]);
-      const applied = await applyTenantAccess(authDb('admin'), m.a, at, plan);
+      const applied = await applyTenantAccess(authDb('admin'), m.a, plan);
       // Control: A's own changes were made.
       expect(applied.membersRemoved).toEqual([people.newA]);
       expect(applied.rolesChanged).toEqual([people.dual]);
@@ -611,11 +611,12 @@ describe('the tenant restore, attacked from tenant A', () => {
         })),
         invitations: ofB.invitations,
         notRestored: [],
+        gone: [],
         keptLive: [],
         sessionUsers: ofB.members.map((x) => x.userId),
         ownerAfter: true,
       };
-      const again = await applyTenantAccess(authDb('admin'), m.a, new Date(0), forged);
+      const again = await applyTenantAccess(authDb('admin'), m.a, forged);
       expect(again.membersRemoved).toEqual([]);
       expect(again.rolesChanged).toEqual([]);
       expect(again.invitationsRemoved).toEqual([]);

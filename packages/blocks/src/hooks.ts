@@ -17,6 +17,8 @@ import type {
   ViewRecordsQuery,
   ViewTotalsQuery,
 } from './contract.ts';
+import type { InboxAccess } from './inbox.ts';
+import type { MeetingsAccess } from './meetings.ts';
 
 export type LoadStatus = 'pending' | 'success' | 'error';
 
@@ -138,7 +140,8 @@ export interface MoneyContext {
 export interface MoneyRates {
   base: string;
   day: string;
-  rates: Record<string, { rate: string; stale: boolean }>;
+  /** By currency code; `day` is the day the rate is from, which may lie before the table's. */
+  rates: Record<string, { rate: string; stale: boolean; day?: string }>;
 }
 export interface MoneyState {
   status: 'loading' | 'ready' | 'error';
@@ -213,6 +216,8 @@ export interface CsvExportResult {
   rows: number;
   /** True when more rows exist than one file holds. */
   truncated: boolean;
+  /** Up to when the data reaches; present when a delayed copy answered. */
+  asOf?: string;
 }
 export interface CsvImportRequest {
   typeId: string;
@@ -230,6 +235,34 @@ export interface CsvImportResult {
   updated: number;
   failed: number;
   errors: { row: number; field: string | null; message: string }[];
+  /** The columns the import did not take, each with a short code; absent when it took all. */
+  notices?: { field: string; code: string }[];
+}
+/** An import that runs on the server, as last read. */
+export interface CsvImportJob {
+  importId: string;
+  typeId: string;
+  status: 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
+  rows: number;
+  done: number;
+  created: number;
+  updated: number;
+  failed: number;
+  errors: { row: number; field: string | null; message: string }[];
+  /** The last read failed; reading goes on. */
+  unreachable?: boolean;
+}
+/** The imports the user started in this browser, at most one per record type. */
+export interface CsvImportJobs {
+  /** Rejects with a `BlockDataError`. */
+  start(input: { typeId: string; mode: 'create' | 'upsert'; csv: string }): Promise<CsvImportJob>;
+  cancel(typeId: string): Promise<void>;
+  /** Forgets a finished import. */
+  dismiss(typeId: string): void;
+  /** The same object until something changed (a snapshot for `useSyncExternalStore`). */
+  current(typeId: string): CsvImportJob | null;
+  /** Calls `listener` after every change; returns the function that stops it. */
+  subscribe(listener: () => void): () => void;
 }
 /** CSV in and out of a record type, with the user's own permissions (feature `records.csv`). */
 export interface CsvTransfer {
@@ -237,6 +270,8 @@ export interface CsvTransfer {
   exportCsv(query: CsvExportQuery): Promise<CsvExportResult>;
   /** Rejects with a `BlockDataError`; `FORBIDDEN` when the user may not write the type. */
   importCsv(request: CsvImportRequest): Promise<CsvImportResult>;
+  /** Imports that go on after the dialog is closed; absent when the runtime offers none. */
+  jobs?: CsvImportJobs;
 }
 
 /** One message of a chat: what the user wrote or what the assistant answered. */
@@ -669,6 +704,8 @@ export interface BlockRuntime {
    * cannot call `money.context`.
    */
   useMoney?(opts?: { rates?: boolean }): MoneyState;
+  /** Whether the tenant has the feature `money.currencies`; absent: no. */
+  hasMoneyRates?: boolean;
   /** Members by name (mentions, the `user` field, pickers). */
   people?: PeopleLookup;
   /** Comments and activity of a record; absent without the feature `records.comments`. */
@@ -688,6 +725,10 @@ export interface BlockRuntime {
     /** The computed values of the records `ids`; refetched while one is `stale`. */
     useComputed(typeId: string, ids: readonly string[]): ComputedState;
   };
+  /** The inbox (`useInbox`); absent without the feature `inbox.core` or its client. */
+  inbox?: InboxAccess;
+  /** The meetings (`useMeetings`); absent without the feature `schedule.core` or its client. */
+  meetings?: MeetingsAccess;
 }
 
 export const BlockRuntimeContext = createContext<BlockRuntime | null>(null);
@@ -775,6 +816,13 @@ const NO_MONEY: MoneyState = Object.freeze({
 export function useMoney(opts?: { rates?: boolean }): MoneyState {
   const runtime = useBlockRuntime('useMoney');
   return runtime.useMoney ? runtime.useMoney(opts) : NO_MONEY;
+}
+/**
+ * Whether the workspace has exchange rates (the feature `money.currencies`). It asks nothing of
+ * the server, so a block can decide with it before it calls `useMoney`, which always does.
+ */
+export function hasMoneyRates(): boolean {
+  return useBlockRuntime('hasMoneyRates').hasMoneyRates === true;
 }
 /** Print templates and files; `null` when the runtime offers no printing. */
 export function usePrint(): BlockRuntime['print'] | null {

@@ -15,15 +15,18 @@ import {
   type AccessPolicy,
   countLiveByType,
   ensureRecordIndexFields,
+  fieldsWithValues,
   fillRecordIndex,
   type ListQuery,
   planList,
   type RecordStore,
   type RecordTypeDef,
   recalcComputed,
+  recordTables,
   type SchemaView,
   type Sort,
   suggestIndex,
+  untouchedSince,
 } from '../../src/index.ts';
 import { columnsOf } from '../../src/move/columns.ts';
 import { tableOf } from '../../src/store/get.ts';
@@ -1335,6 +1338,68 @@ describe('the jobs of the shared tables', () => {
     await emptyShared(db, moved);
     expect((await count()).by).toEqual({ moved: 3, stays: 4, back: 4 });
   }, 120_000);
+
+  it('which fields still have values is asked of the own table, columns and extra alike', async () => {
+    const db = await newTenant();
+    const type = jsonType('asked', [
+      ['name', 'text'],
+      ['note', 'longText'],
+      ['price', 'money'],
+      ['tags', 'multiChoice', { options: [{ id: 'a', label: { en: 'A' } }] }],
+      ['aside', 'text'],
+      ['gone', 'text'],
+      ['later', 'text'],
+      ['never', 'text'],
+    ]);
+    const store = storeOf(db, [type]);
+    const set = async (byKey: Record<string, unknown>) =>
+      store.create(type.id, { values: vals(type, byKey) });
+    const cleared = await set({ later: 'only before the move' });
+    await set({ note: 'long', price: { amount: 5, currency: 'EUR' }, tags: ['a'], aside: 'x' });
+    const deleted = await set({ gone: 'of a deleted record' });
+    await moveType(db, type, { empty: false, leaveOut: [fid(type, 'aside')] });
+    await store.update(type.id, cleared.id, {
+      expectedVersion: 1,
+      values: vals(type, { later: null }),
+    });
+    await store.remove(type.id, deleted.id, { expectedVersion: 1 });
+    // The type as the configuration has it now: none of the asked fields is in it any more.
+    const bare = { ...type, fields: type.fields.slice(0, 1) };
+    const asked = type.fields.slice(1).map((f) => f.id);
+    const held = ['note', 'price', 'tags', 'aside', 'gone'].map((key) => fid(type, key)).sort();
+    expect(await db.read((tx) => fieldsWithValues(tx, bare, asked))).toEqual(held);
+    expect(await db.read((tx) => fieldsWithValues(tx, bare, [fid(type, 'never')]))).toEqual([]);
+  }, 60_000);
+
+  it('whether a record is untouched is asked of the own table, never of the row left behind', async () => {
+    const db = await newTenant();
+    const [moved, stays] = ['moved', 'stays'].map((key) => jsonType(key, [['name', 'text']])) as [
+      RecordTypeDef,
+      RecordTypeDef,
+    ];
+    const store = storeOf(db, [moved, stays]);
+    const make = async (type: RecordTypeDef) =>
+      (await store.create(type.id, { values: vals(type, { name: 'as made' }) })).id;
+    const [same, raised, other] = [await make(moved), await make(moved), await make(stays)];
+    const table = await moveType(db, moved, { empty: false });
+    const late = await make(moved);
+    // As a restore raises a version: no row in the history.
+    await asMigrator(db, (c) =>
+      c.query(`update tenant."${table}" set version = 7 where id = $1::uuid`, [raised]),
+    );
+    const write = (typeId: string, recordId: string) => ({ typeId, recordId, version: 1 });
+    const asked = [
+      ...[same, raised, late].map((id) => write(moved.id, id)),
+      write(stays.id, other),
+    ];
+    expect(await db.read((tx) => untouchedSince(tx, asked))).toEqual([1, 7, 1, 1]);
+    const [shared, own] = await db.read(async () => recordTables());
+    expect(shared).toEqual({ table: 'tenant.records_v2', without: [moved.id] });
+    expect(own).toEqual({ table: `tenant."${table}"`, without: [] });
+    await store.remove(moved.id, same, { expectedVersion: 1 });
+    expect(await rawRows(db, moved, SHARED)).toHaveLength(2);
+    expect(await db.read((tx) => untouchedSince(tx, [write(moved.id, same)]))).toEqual([null]);
+  }, 60_000);
 
   it('a type that has not moved plans and runs as before', async () => {
     const [none, some] = [await newTenant(), await newTenant()];

@@ -8,7 +8,9 @@ import { BUILDER_FOCUSES } from '@erp/config';
 import { z } from 'zod';
 import { advertisingManagers } from './advertising/managers.ts';
 import { finder } from './finder.ts';
+import { intakeProfiles } from './intake-profiles.ts';
 import { adminProcedure } from './meta.ts';
+import { recordTypeMovesContract } from './record-type-moves.ts';
 import { STAFF_PERMISSIONS } from './roles.ts';
 
 const tenantId = z.object({ tenantId: z.string() });
@@ -243,6 +245,7 @@ const staff = {
   me: adminProcedure('tenants.read').output(staffMeSchema),
   settingPresets,
   playbooks,
+  intakeProfiles,
 };
 
 /** One approved kind of outside system, read from the code registry (no tenant data). */
@@ -316,7 +319,19 @@ const tenants = {
     .input(tenantId)
     .output(z.object({ operationId: z.string() })),
   delete: adminProcedure('tenants.write')
-    .input(z.object({ tenantId: z.string(), confirmSubdomain: z.string() }))
+    .input(
+      z.object({
+        tenantId: z.string(),
+        confirmSubdomain: z.string(),
+        /**
+         * The number of posted financial documents staff read before they delete the tenant. Without it, or
+         * with another number than there are, a tenant that has any answers `CONFLICT`
+         * `posted_documents` with the number in `fields`; one whose database gives no answer
+         * `posted_unreadable`, whatever stands here.
+         */
+        confirmPostedDocuments: z.number().int().min(0).optional(),
+      }),
+    )
     // T11FS05: the deletion is an operation; `deleted` is true when it finished in the request.
     .output(z.object({ deleted: z.boolean(), operationId: z.string() })),
 };
@@ -411,6 +426,8 @@ export const mergeUnitSchema = z.object({
   status: z.enum(['tenant', 'both', 'gone']),
   /** Whose value it takes: the tenant's (the default), the template's, or none (`drop`). */
   take: z.enum(['tenant', 'template', 'drop']),
+  /** Staff chose otherwise, and the choice was set back to the tenant's (`/rules/<id>` answers it). */
+  setBack: z.literal(true).optional(),
   /** Its value in the current template version, the target and the tenant's body, where it has one. */
   base: z.unknown().optional(),
   template: z.unknown().optional(),
@@ -499,7 +516,9 @@ const upgrades = {
 /**
  * The tenant `builder` procedures, for one chosen tenant with a staff actor: the inputs of the
  * tenant contract plus `tenantId` (the `expectedRev` and `baseVersion` of a write are the ones the
- * staff member's editor saw, as for a tenant's user). The answers are those of the tenant API.
+ * staff member's editor saw, as for a tenant's user). The answers are those of the tenant API, and
+ * so is the refusal `feature_off` of `draftApply` and `rollback`: the feature keys of the tenant are
+ * asked of staff too, and the issue's `message` is the key to switch on (`overrides.setFeature`).
  */
 const tenantConfig = {
   draftGet: adminProcedure('config.edit').input(tenantId).output(opaque),
@@ -670,9 +689,21 @@ const overrides = {
 };
 
 const support = {
-  /** Opens a tenant's workspace as one of its users; the reason goes to the audit log. */
+  /**
+   * Opens a tenant's workspace as one of its users; the reason goes to the audit log. `staffId` is
+   * the staff member who typed it: when the session is another's by now (two people, one browser),
+   * the answer is `CONFLICT` `other_staff` and nothing is written. Optional in the shape only, so
+   * that the contract stays additive: without it the answer is `VALIDATION` (`staffId`, `required`).
+   */
   start: adminProcedure('support.signin')
-    .input(z.object({ tenantId: z.string(), userId: z.string(), reason: z.string() }))
+    .input(
+      z.object({
+        tenantId: z.string(),
+        userId: z.string(),
+        reason: z.string(),
+        staffId: z.string().optional(),
+      }),
+    )
     .output(z.object({ url: z.string() })),
 };
 
@@ -735,11 +766,23 @@ export const usageDaySchema = z.object({
 });
 export type UsageDay = z.infer<typeof usageDaySchema>;
 
+/** What was reported to Stripe of a tenant's use of one metric in one UTC month. */
+export const usageMeterSchema = z.object({
+  metric: z.string(),
+  /** The first day of the month, `YYYY-MM-DD`. */
+  month: z.string(),
+  reported: z.number(),
+});
+export type UsageMeter = z.infer<typeof usageMeterSchema>;
+
 const usage = {
-  /** One entry per day with usage between `from` and `to` (YYYY-MM-DD, both included), oldest first. */
+  /**
+   * One entry per day with usage between `from` and `to` (YYYY-MM-DD, both included), oldest first;
+   * `meter`: what was reported to Stripe for each month the range touches, oldest first.
+   */
   daily: adminProcedure('usage.read')
     .input(z.object({ tenantId: z.string(), from: z.string(), to: z.string() }))
-    .output(z.object({ days: z.array(usageDaySchema) })),
+    .output(z.object({ days: z.array(usageDaySchema), meter: z.array(usageMeterSchema) })),
 };
 
 export const limitsRowSchema = z.object({
@@ -807,8 +850,9 @@ const emailOps = {
   pause: adminProcedure('tenants.write')
     .input(z.object({ tenantId: z.string(), reason: z.string() }))
     .output(z.object({ ok: z.literal(true) })),
+  /** `staffId`: who typed the reason; another one's session answers `CONFLICT` `other_staff`. */
   resume: adminProcedure('tenants.write')
-    .input(z.object({ tenantId: z.string(), reason: z.string() }))
+    .input(z.object({ tenantId: z.string(), reason: z.string(), staffId: z.string().optional() }))
     .output(z.object({ ok: z.literal(true) })),
 };
 
@@ -1043,13 +1087,17 @@ const credits = {
   setSchedule: adminProcedure('credits.manage')
     .input(z.object({ bands: z.array(creditBandSchema) }))
     .output(z.object({ bands: z.array(creditBandSchema) })),
-  /** Types the availability of a month that is over (0 to 100; note at most 500 characters). */
+  /**
+   * Types the availability of a month that is over (0 to 100; note at most 500 characters).
+   * `staffId`: who typed it; another one's session answers `CONFLICT` `other_staff`.
+   */
   setUptime: adminProcedure('credits.manage')
     .input(
       z.object({
         month: z.string(),
         availabilityPct: z.number(),
         note: z.string().nullable().optional(),
+        staffId: z.string().optional(),
       }),
     )
     .output(creditMonthSchema),
@@ -1158,6 +1206,34 @@ const totalsRollups = {
     .output(z.object({ ok: z.literal(true) })),
 };
 
+// The reporting copies (docs/design/part-32.md 2.13 and 4, "Staff"; track TS9C): what this staff
+// process sees of the copy of each tenant database. Database ids, numbers, times and a fixed word
+// only: no URL, no host, no error text, nothing of a tenant.
+export const reportingStatusSchema = z.object({
+  /** One entry per tenant database of the platform, `main` first, then by id. */
+  databases: z.array(
+    z.object({
+      id: z.string(),
+      /** Whether this process has a reporting copy set for the database. */
+      configured: z.boolean(),
+      /** Whether reads of reports and exports may use the copy now. */
+      usable: z.boolean(),
+      /** Seconds the copy is behind the database itself; null when not known. */
+      lagSeconds: z.number().nullable(),
+      /** ISO time up to which the copy's data reaches; null when `lagSeconds` is null. */
+      asOf: z.string().nullable(),
+      /** Why the copy is not used; null when it is. */
+      reason: z.enum(['not_configured', 'lag', 'error']).nullable(),
+    }),
+  ),
+});
+export type ReportingStatus = z.infer<typeof reportingStatusSchema>;
+
+const reporting = {
+  /** Whether each tenant database has a reporting copy, how far it is behind and why it is not used. */
+  status: adminProcedure('jobs.read').output(reportingStatusSchema),
+};
+
 // The restore of one tenant to a past moment (docs/design/part-38.md 4.1; track TRST1): a dry run
 // (`preview`) whose report staff read, then the real run of exactly that dry run (`start`). Both
 // only write the run row and queue the staff job `staff.tenant_restore.run`; the tenant's feature
@@ -1239,6 +1315,14 @@ const tenantRestore = {
         restoreRemovedAccess: z.boolean().optional(),
         /** Required when the dry run found sign-in access that changes. */
         confirmAccessChanges: z.boolean().optional(),
+        /**
+         * Records and comments deleted since the restore point that stay deleted: ids of the dry
+         * run's `deleted.ids` and `deleted.comments.ids`, or `all`. Those a person asked to have deleted belong here.
+         * What was deleted because of one of them stays deleted with it.
+         */
+        keepDeleted: z.union([z.literal('all'), z.array(z.string()).max(10_000)]).optional(),
+        /** Required when anything of `deleted` comes back (a file always does): the others may. */
+        confirmDeleted: z.boolean().optional(),
       }),
     )
     .output(restoreRunId),
@@ -1605,6 +1689,42 @@ const design = {
     .output(platformDesignSchema),
 };
 
+export const assistantSwitchModeSchema = z.enum(['on', 'ask_always', 'read_only', 'off']);
+export type AssistantSwitchMode = z.infer<typeof assistantSwitchModeSchema>;
+
+/**
+ * The assistant's stop for everyone (docs/design/part-46.md section 3) and its last change, all
+ * three null until staff made one. `on`: as each user chose; `ask_always`: every save is asked;
+ * `read_only`: it changes nothing; `off`: it does nothing.
+ */
+export const assistantSwitchSchema = z.object({
+  mode: assistantSwitchModeSchema,
+  reason: z.string().nullable(),
+  /** The staff id. */
+  setBy: z.string().nullable(),
+  /** ISO time. */
+  setAt: z.string().nullable(),
+});
+export type AssistantSwitch = z.infer<typeof assistantSwitchSchema>;
+
+const assistantSwitch = {
+  get: adminProcedure('jobs.manage').output(assistantSwitchSchema),
+  /**
+   * For every workspace, within 10 s. One staff audit row per call, with the mode and the reason.
+   * `expected` is the mode the person saw: when another one is stored by now, nothing is changed
+   * and the answer is `CONFLICT` `stale`. Without it the mode is set whatever is stored.
+   */
+  set: adminProcedure('jobs.manage')
+    .input(
+      z.object({
+        mode: assistantSwitchModeSchema,
+        reason: z.string().trim().min(3).max(500),
+        expected: assistantSwitchModeSchema.optional(),
+      }),
+    )
+    .output(assistantSwitchSchema),
+};
+
 // Operations on one tenant, its retention settings, its deletion certificate and its retained
 // files, and the archive runs of the tenant databases (track T11F, docs/design/part-11.md 2.12,
 // 2.17 and 4.6). Lists page by an opaque `cursor` (the `nextCursor` of the page before; a malformed
@@ -1683,7 +1803,10 @@ export type DeletionCertificate = z.infer<typeof deletionCertificateSchema>;
 /** A retained file of a tenant (`platform.retained_archives`), not its content. */
 export const retainedArchiveSchema = z.object({
   id: z.string(),
-  /** What the file holds: `audit`. */
+  /**
+   * What the file holds: `audit`, or the posted financial documents of a deleted tenant,
+   * `documents` (JSON lines) and `documentfiles` (their stored files, a tar bundle; `rows` counts them).
+   */
   kind: z.string(),
   /** Written by the monthly archive or by the tenant's deletion. */
   source: z.enum(['archive', 'deletion']),
@@ -2131,11 +2254,69 @@ export const experimentSwitchSchema = z.object({
   setBy: z.string(),
   at: z.string(),
 });
+const experimentVersionSchema = z.enum(['a', 'b', 'c', 'd']);
+/**
+ * What the figures of a test say now; of an ended test, what they said at its end. By version: `leads`
+ * over `a` as the winner goal measures (of an amount an average in minor units, so not a whole number),
+ * and `units`, those with a result for that goal. By goal: `missing`, the units whose result never came.
+ */
+export const experimentReportSchema = z.object({
+  state: experimentStateSchema,
+  outcome: experimentOutcomeSchema.nullable(),
+  verdict: z.enum(['too_early', 'winner', 'no_better', 'no_difference', 'undecided', 'broken']),
+  winner: experimentVersionSchema.nullable(),
+  /** Versions shown worse: by the winner goal (`goal` 0) or by the guard goal `goal` - 1. */
+  drop: z.array(z.object({ key: experimentVersionSchema, goal: z.number().int() })),
+  leads: z.record(
+    z.string(),
+    z.object({
+      units: z.number(),
+      lead: z.number(),
+      low: z.number(),
+      high: z.number(),
+      enough: z.boolean(),
+      uncutLead: z.number().nullable(),
+    }),
+  ),
+  /** The two leads of an amount say different things: staff decide. */
+  leadsDiffer: z.boolean(),
+  /** For an amount: the UTC day up to which every unit has its result. */
+  settledUntil: z.string().nullable(),
+  days: z.number(),
+  units: z.record(z.string(), z.number()),
+  missing: z.record(z.string(), z.number()),
+  waitingFor: z.enum(['units', 'days', 'results', 'staff']).nullable(),
+});
+/**
+ * A total of one goal, stage and version, summed over its sources. `goal` is the key of a goal,
+ * `<key>:uncut` for the second total of an amount, or `<key>:missing`. With a `currency` the `sum` is
+ * an amount in whole minor units.
+ */
+export const experimentFigureSchema = z.object({
+  goal: z.string(),
+  stage: z.number().int(),
+  version: experimentVersionSchema,
+  n: z.number(),
+  sum: z.number(),
+  squares: z.number(),
+  hits: z.number(),
+  currency: z.string().nullable(),
+});
+/** The days until a lead of 20 and of 50 percent of the baseline is proven; null: it cannot be said. */
+export const experimentForecastSchema = z.object({
+  daysFor20: z.number().nullable(),
+  daysFor50: z.number().nullable(),
+  codes: z.array(z.enum(['little_history'])),
+  at: z.string(),
+});
 export type ExperimentRow = z.infer<typeof experimentRowSchema>;
 export type ExperimentIndexRow = z.infer<typeof experimentIndexRowSchema>;
 export type ExperimentDetail = z.infer<typeof experimentSchema>;
 export type ExperimentEvent = z.infer<typeof experimentEventSchema>;
 export type ExperimentSwitch = z.infer<typeof experimentSwitchSchema>;
+export type ExperimentReport = z.infer<typeof experimentReportSchema>;
+export type ExperimentFigure = z.infer<typeof experimentFigureSchema>;
+export type ExperimentForecast = z.infer<typeof experimentForecastSchema>;
 
 const experimentPage = {
   cursor: z.string().optional(),
@@ -2174,6 +2355,29 @@ const experiments = {
   events: adminProcedure('experiments.read')
     .input(experimentRef.extend(experimentPage))
     .output(z.object({ rows: z.array(experimentEventSchema), nextCursor: z.string().nullable() })),
+  /**
+   * What the figures of a test say, with its totals. `currency`: of the leads, when the winner goal is an
+   * amount. `sources`: how many the totals come from.
+   */
+  report: adminProcedure('experiments.read')
+    .input(experimentRef)
+    .output(
+      z.object({
+        report: experimentReportSchema,
+        currency: z.string().nullable(),
+        figures: z.array(experimentFigureSchema),
+        sources: z.number().int(),
+      }),
+    ),
+  /** How long a test needs: `stored` at its start, and of a draft `now` what a start would store. */
+  forecast: adminProcedure('experiments.read')
+    .input(experimentRef)
+    .output(
+      z.object({
+        stored: experimentForecastSchema.nullable(),
+        now: experimentForecastSchema.nullable(),
+      }),
+    ),
   /**
    * A draft. The first version is the one in use now; without `goals` it gets those of its kind. A
    * `key` that exists answers the test it already names.
@@ -2226,7 +2430,9 @@ export const adminContract = {
   usage,
   limits,
   recordStorage,
+  recordTypeMoves: recordTypeMovesContract,
   totalsRollups,
+  reporting,
   emailOps,
   connectorTypes,
   jobs,
@@ -2239,6 +2445,7 @@ export const adminContract = {
   alerts,
   isolation,
   design,
+  assistantSwitch,
   lifecycle,
   rollouts,
   changeSets,

@@ -18,7 +18,8 @@ const sorted = (xs: readonly string[]) => [...xs].sort();
  * gate and `staffRoles.list` give `owner` every name by definition (docs/HOWTO.md "Add a staff
  * permission", step 1), so no migration writes them into its informative row (`tenants.restore`
  * of track TRST1, `design.manage` of track TDSNS, `totals.manage` of track TS9B, the three of the
- * tests with real visitors of track TAB1, `advertising.money` of track TADH, docs/DECISIONS.md).
+ * tests with real visitors of track TAB1, `advertising.money` of track TADH, `intake.profiles` of
+ * TIMPL1, `recordTypeMoves.read` and `recordTypeMoves.manage` of track TS10S, docs/DECISIONS.md).
  */
 const OWNER_BY_DEFINITION: readonly string[] = [
   'tenants.restore',
@@ -28,6 +29,9 @@ const OWNER_BY_DEFINITION: readonly string[] = [
   'experiments.manage',
   'experiments.limits',
   'advertising.money',
+  'intake.profiles',
+  'recordTypeMoves.read',
+  'recordTypeMoves.manage',
 ];
 /** The names the migrations write into the row `owner`. */
 const OWNER_ROW = STAFF_PERMISSIONS.filter((p) => !OWNER_BY_DEFINITION.includes(p));
@@ -156,6 +160,16 @@ const MIGRATION_1205 = readFileSync(
   'utf8',
 );
 const FLEET_NAMES = ['fleet.read', 'alerts.manage'];
+// Migration platform/3310 (track TS10S): `recordTypeMoves.read` for `support` only.
+const MIGRATION_3310 = readFileSync(
+  new URL(
+    '../../migrations/platform/3310_record_type_moves_staff_permissions.sql',
+    import.meta.url,
+  ),
+  'utf8',
+);
+const MOVES_READ = 'recordTypeMoves.read';
+const MOVES_MANAGE = 'recordTypeMoves.manage';
 // Migration platform/4302 (track TAB1): `experiments.read` for `support`.
 const MIGRATION_4302 = readFileSync(
   new URL('../../migrations/platform/4302_experiments_staff_permissions.sql', import.meta.url),
@@ -255,6 +269,7 @@ describe('staff.roles after the merge of main (migration 1201)', () => {
         // The files after 1200, in name order.
         await c.query(MIGRATION_1201);
         await c.query(MIGRATION_1205);
+        await c.query(MIGRATION_3310);
         await c.query(GRANT_3901);
         await c.query(GRANT_4101);
         await c.query(MIGRATION_4302);
@@ -266,12 +281,12 @@ describe('staff.roles after the merge of main (migration 1201)', () => {
       }
     });
     // What 1200 wrote lacks exactly the four names of 1201, the two of 1205, the two of 3901 (`support`:
-    // one) and, for `support`, the one of 4302, so this case reaches every update of these four files.
+    // one) and, for `support`, the one of 3310 and of 4302, so this case reaches every update of these files.
     // 4101 gives `support` the name 3901 gave it before, so it changes nothing here.
     expect(twelve).toHaveLength(
       OWNER_ROW.length - MAIN_NAMES.length - FLEET_NAMES.length - ADVERTISING_NAMES.length,
     );
-    expect(six).toHaveLength(STAFF_ROLES.support.length - 2 - FLEET_NAMES.length - 2);
+    expect(six).toHaveLength(STAFF_ROLES.support.length - 2 - FLEET_NAMES.length - 3);
     const role = (key: string) => result.find((r) => r.key === key);
     const owner = role('owner')?.permissions as string[];
     const support = role('support')?.permissions as string[];
@@ -281,7 +296,7 @@ describe('staff.roles after the merge of main (migration 1201)', () => {
     expect(sorted(support)).toEqual(sorted(STAFF_ROLES.support));
     expect(new Set(support).size).toBe(support.length);
     expect(role('owner')?.version).toBe(4);
-    expect(role('support')?.version).toBe(5);
+    expect(role('support')?.version).toBe(6);
   });
 
   // A database of `main` before the track: its seed wrote every name of that time into `owner`
@@ -640,5 +655,96 @@ describe('staff.roles and the advertising names (migration 4101)', () => {
       { key: 'owner', read: true, money: false },
       { key: 'support', read: true, money: false },
     ]);
+  });
+});
+
+// Migration platform/3310 (TS10SS01): `recordTypeMoves.read` reaches the row `support` of a database
+// that exists already, only added, once. `owner` holds both names by definition and is not written.
+describe('staff.roles and recordTypeMoves.read (migration 3310)', () => {
+  type Row = { key: string; name: string; permissions: string[]; version: number; at: string };
+  const custom = `ts10s-custom-${Math.random().toString(36).slice(2, 10)}`;
+  const BEFORE = STAFF_ROLES.support.filter((p) => p !== MOVES_READ);
+
+  /**
+   * The rows `owner`, `support` and one custom role before, after one run and after two runs of
+   * 3310, in a transaction that is rolled back. `support` starts with `permissions`, the display
+   * name `name` and version 7; every row was last changed a day ago.
+   */
+  const run = (permissions: readonly string[], name = 'Support') =>
+    withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      try {
+        await c.query(`set local lock_timeout = '5s'`);
+        // In the order every case of this file takes the rows: `owner`, then `support`.
+        await c.query(
+          `update staff.roles set version = 4, updated_at = now() - interval '1 day'
+            where key = 'owner'`,
+        );
+        await c.query(
+          `update staff.roles set permissions = $1::text[], name = $2, version = 7,
+                  updated_at = now() - interval '1 day'
+            where key = 'support'`,
+          [permissions, name],
+        );
+        await c.query(
+          `insert into staff.roles (key, name, permissions, version, updated_at)
+           values ($1, $1, '{tenants.read}', 2, now() - interval '1 day')`,
+          [custom],
+        );
+        const read = async () => {
+          const rows = await c.query<Row>(
+            `select key, name, permissions, version, updated_at::text as at from staff.roles
+              where key = any($1::text[])`,
+            [['owner', 'support', custom]],
+          );
+          return (key: string) => rows.find((r) => r.key === key);
+        };
+        const before = await read();
+        await c.query(MIGRATION_3310);
+        const once = await read();
+        await c.query(MIGRATION_3310);
+        return { before, once, twice: await read() };
+      } finally {
+        await c.query('rollback');
+      }
+    });
+
+  it('migration 3310 gives support the read name once, and a second run changes nothing', async () => {
+    const { before, once, twice } = await run(BEFORE);
+    expect(before('support')?.permissions).not.toContain(MOVES_READ);
+    expect(sorted(once('support')?.permissions ?? [])).toEqual(sorted(STAFF_ROLES.support));
+    expect(once('support')?.version).toBe(8);
+    expect(once('support')?.at).not.toBe(before('support')?.at);
+    expect(twice('support')).toEqual(once('support'));
+  });
+
+  it('migration 3310 keeps an edit of support', async () => {
+    // Edited by staff: `audit.read` taken away, `templates.write` given, another display name.
+    const edited = [...BEFORE.filter((p) => p !== 'audit.read'), 'templates.write'];
+    const { once } = await run(edited, 'Help desk');
+    expect(sorted(once('support')?.permissions ?? [])).toEqual(sorted([...edited, MOVES_READ]));
+    expect(once('support')?.name).toBe('Help desk');
+    expect(once('support')?.version).toBe(8);
+    // A row staff gave the name already is untouched, its version and time included.
+    const held = await run([MOVES_READ, 'usage.read'], 'Help desk');
+    expect(held.before('support')?.permissions).toEqual([MOVES_READ, 'usage.read']);
+    expect(held.once('support')).toEqual(held.before('support'));
+  });
+
+  it('migration 3310 leaves owner and a custom role unchanged', async () => {
+    const { before, once, twice } = await run(BEFORE);
+    // The file did write in this run.
+    expect(once('support')?.permissions).toContain(MOVES_READ);
+    for (const key of ['owner', custom]) {
+      expect(before(key), key).toBeDefined();
+      expect(once(key), key).toEqual(before(key));
+      expect(twice(key), key).toEqual(before(key));
+    }
+  });
+
+  it('the test database gives support read and not manage', async () => {
+    const [support] = await sql(`select permissions from staff.roles where key = 'support'`);
+    expect(support?.permissions).toContain(MOVES_READ);
+    expect(support?.permissions).not.toContain(MOVES_MANAGE);
   });
 });

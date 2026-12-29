@@ -18,7 +18,8 @@ const mark = (entries: Fingerprint): Fingerprint => {
 /** The tables of schema `tenant` that the catalog names now. */
 export async function catalogTables(c: SqlRunner): Promise<string[]> {
   const rows = await c.query<{ name: string }>(
-    `select tablename::text as name from pg_tables where schemaname = 'tenant'`,
+    `select c.relname::text as name from pg_class c
+      where c.relnamespace = 'tenant'::regnamespace and c.relkind in ('r', 'p')`,
   );
   return rows.map((r) => String(r.name));
 }
@@ -32,10 +33,6 @@ const STAFF_ONLY =
  * entry to `readFingerprint` (world.ts), or a line here.
  */
 export const NOT_COMPARED: Readonly<Record<string, string>> = {
-  'platform.usage_daily': 'every request to the host of the tenant counts there, refused or not',
-  'platform.billing_notices': 'the reminder pass writes it for every tenant that is due at once',
-  'platform.funnel_events': 'the first opening of a workspace is noted there by its own requests',
-  'platform.trial_uses': 'counts trials per hash of an address; the tenant is set once, at signup',
   'platform.deletion_certificates': STAFF_ONLY,
   'platform.retained_archives': STAFF_ONLY,
   'platform.rollout_targets': STAFF_ONLY,

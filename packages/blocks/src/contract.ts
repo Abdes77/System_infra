@@ -168,12 +168,23 @@ export interface BlockDefinition<S> {
    * field needs them); a block that needs them declares nothing without them.
    */
   data?(settings: S, scope: Scope, recordTypes?: readonly ResolvedRecordType[]): DataNeed[];
+  /**
+   * The names of the reads the block begins with that are no records (`data` declares those), as the
+   * runtime offers them (`packages/runtime/src/data/ahead.ts`): started when its page is about to
+   * open, so that the block's hooks find the answer. An unknown name reads nothing.
+   */
+  ahead?(settings: S): readonly string[];
   /** The events a node may bind to an `Action` (`on`); unique names. */
   events?: readonly string[];
   /** Child blocks: one list (`'children'`) or named slots. */
   slots?: 'children' | readonly string[];
   /** The block in a printed page (PDF); a block without it is left out of print. */
   print?(props: BlockProps<S>, ctx: PrintContext): PrintNode;
+  /** False: this person has nothing to see here. The block is absent and its chunk is not loaded. */
+  shown?(
+    settings: S,
+    view: { features: readonly string[]; recordTypes: readonly ResolvedRecordType[] },
+  ): boolean;
   /** Lazy: the chunk is loaded only when the block is rendered. */
   component: () => Promise<{ default: ComponentType<BlockProps<S>> }>;
 }
@@ -254,7 +265,7 @@ export function defineBlock<S>(def: BlockDefinition<S>): BlockDefinition<S> {
       throw new BlockDefinitionError(type, `${fn} must be a function`);
     }
   }
-  for (const fn of ['data', 'print'] as const) {
+  for (const fn of ['data', 'ahead', 'print', 'shown'] as const) {
     if (raw[fn] !== undefined && typeof raw[fn] !== 'function') {
       throw new BlockDefinitionError(type, `${fn} must be a function when present`);
     }

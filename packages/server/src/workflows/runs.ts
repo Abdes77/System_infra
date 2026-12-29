@@ -60,6 +60,11 @@ export interface StartRunInput {
   trigger: StartTrigger;
   /** The person who caused the trigger, if any. */
   startedBy: string | null;
+  /**
+   * The staff member of the support session in which that person caused it, if it was one
+   * (repair F4): kept on the run, and part of the actor of what the run writes as the person.
+   */
+  startedByStaff?: string | null;
   /** 1 for a run a trigger started; a run started by a run's write is one deeper. */
   depth: number;
 }
@@ -93,6 +98,8 @@ export interface RunRow {
   recordVersion: number | null;
   event: 'created' | 'updated' | 'deleted' | null;
   startedBy: string | null;
+  /** The staff member of the support session that started the run; null without one. */
+  startedByStaff: string | null;
   principalKind: 'user' | 'role';
   principalUserId: string | null;
   principalRoleId: string | null;
@@ -111,9 +118,9 @@ export interface RunRow {
 /** The columns of `tenant.workflow_runs` in `RunRow` order, for a `select`. */
 export const RUN_COLUMNS =
   'id, workflow_id, def_hash, config_version, trigger_kind, trigger_key, type_id, record_id, ' +
-  'record_version, event, started_by, principal_kind, principal_user_id, principal_role_id, ' +
-  'depth, status, error_code, error_step_id, vars, input, steps_done, started_at, updated_at, ' +
-  'finished_at';
+  'record_version, event, started_by, started_by_staff, principal_kind, principal_user_id, ' +
+  'principal_role_id, depth, status, error_code, error_step_id, vars, input, steps_done, ' +
+  'started_at, updated_at, finished_at';
 
 /** A `RunRow` from a row selected with `RUN_COLUMNS`. */
 export function runRowOf(r: Record<string, unknown>): RunRow {
@@ -130,6 +137,7 @@ export function runRowOf(r: Record<string, unknown>): RunRow {
     recordVersion: num(r.record_version),
     event: (r.event as RunRow['event']) ?? null,
     startedBy: (r.started_by as string | null) ?? null,
+    startedByStaff: (r.started_by_staff as string | null) ?? null,
     principalKind: r.principal_kind as RunRow['principalKind'],
     principalUserId: (r.principal_user_id as string | null) ?? null,
     principalRoleId: (r.principal_role_id as string | null) ?? null,
@@ -190,6 +198,12 @@ export function stepRunRowOf(r: Record<string, unknown>): StepRunRow {
   };
 }
 
+/**
+ * The entry of a run's `vars` that says it was paused more than 24 hours for the account
+ * (`jobs/workflows-step.ts`): it sends nothing by itself any more. No `saveAs` can take the name
+ * (`VAR_NAME_PATTERN`), and no formula can read it.
+ */
+export const ACCOUNT_WAITED_VAR = '@account_waited';
 /** The statuses of a run that is over: nothing moves it any more (but `retryRun` of `failed`). */
 export const RUN_ENDED: readonly RunRow['status'][] = ['done', 'failed', 'cancelled'];
 /** The statuses of a step run that is not over. */
@@ -255,6 +269,14 @@ async function publishedWorkflow(
   return { body, version: published.version };
 }
 
+/**
+ * The staff member beside the person who started the run: none without a person, whatever the
+ * caller hands over (a staff id beside nobody would name a support session that acted as nobody).
+ * Exported for its test.
+ */
+export const staffOf = (s: Pick<StartRunInput, 'startedBy' | 'startedByStaff'>): string | null =>
+  s.startedBy === null ? null : (s.startedByStaff ?? null);
+
 /** Adds one to a skipped counter: in `tx`, or in a change of its own. */
 async function countSkip(
   db: TenantDb,
@@ -269,7 +291,11 @@ async function countSkip(
     return;
   }
   await commitChange(db, {
-    actor: { userId: s.startedBy, staffId: null, requestId: `wf:skip:${s.workflowId}` },
+    actor: {
+      userId: s.startedBy,
+      staffId: staffOf(s),
+      requestId: `wf:skip:${s.workflowId}`,
+    },
     action: 'workflow.run.skip',
     object: { kind: 'workflow', id: s.workflowId },
     authorize: noCheck,
@@ -283,9 +309,9 @@ async function countSkip(
 const INSERT_RUN = `insert into tenant.workflow_runs
   (tenant_id, id, workflow_id, def_hash, config_version, trigger_kind, trigger_key, type_id,
    record_id, record_version, event, started_by, principal_kind, principal_user_id,
-   principal_role_id, depth, status, input)
+   principal_role_id, depth, status, input, started_by_staff)
   values ($1::uuid, $2::uuid, $3::uuid, $4, $5::int, $6, $7, $8::uuid, $9::uuid, $10::int, $11,
-          $12::uuid, $13, $14::uuid, $15::uuid, $16::smallint, 'running', $17::jsonb)
+          $12::uuid, $13, $14::uuid, $15::uuid, $16::smallint, 'running', $17::jsonb, $18::uuid)
   on conflict (tenant_id, workflow_id, trigger_key) do nothing
   returning id`;
 const INSERT_DEFINITION = `insert into tenant.workflow_definitions (tenant_id, workflow_id, hash, body)
@@ -352,6 +378,7 @@ async function writeRun(
     body.runAs.kind === 'role' ? body.runAs.roleId : null,
     s.depth,
     input,
+    staffOf(s),
   ]);
   if (inserted.length === 0) return null;
   // T08ES13: the definition stays locked until the run commits (`workflows.cleanup` skips it); a
@@ -430,7 +457,7 @@ export async function startRun(
   const requestId = `wf:start:${s.workflowId}`;
   try {
     const runId = await commitChange<string>(db, {
-      actor: { userId: s.startedBy, staffId: null, requestId },
+      actor: { userId: s.startedBy, staffId: staffOf(s), requestId },
       action: 'workflow.run.start',
       object: { kind: 'workflow', id: s.workflowId },
       authorize: noCheck,
@@ -562,9 +589,9 @@ export async function retryRun(db: TenantDb, actor: Actor, runId: string): Promi
       await tx.query(
         `update tenant.workflow_runs
             set status = 'running', error_code = null, error_step_id = null, finished_at = null,
-                updated_at = now()
+                vars = vars - $3::text, updated_at = now()
           where tenant_id = $1::uuid and id = $2::uuid`,
-        [tx.tenantId, run.id],
+        [tx.tenantId, run.id, ACCOUNT_WAITED_VAR],
       );
       const stepRunId = await queueStepRun(tx, run.id, stepId);
       return { runId: run.id, workflowId: run.workflowId, stepRunId };

@@ -771,7 +771,11 @@ describe('4. money and days', () => {
   });
 
   it('gives back the spending of a report to the last digit, in every currency', () => {
-    for (const currencyDigits of [0, 2, 3]) {
+    for (const [currency, currencyDigits] of [
+      ['JPY', 0],
+      ['USD', 2],
+      ['KWD', 3],
+    ] as const) {
       const amounts = AMOUNTS.filter((minor) => minor < 10 ** 12);
       const text = (minor: number) => {
         const padded = String(minor).padStart(currencyDigits + 1, '0');
@@ -779,7 +783,8 @@ describe('4. money and days', () => {
         return currencyDigits === 0 ? padded : `${padded.slice(0, at)}.${padded.slice(at)}`;
       };
       const rows = amounts.map((minor) => REPORT_ROW.replace('12.50', text(minor))).join('');
-      const answer = report(zipped(REPORT_HEAD + rows), REPORT, { ...CTX, currencyDigits });
+      const ctx = { ...CTX, currency, currencyDigits };
+      const answer = report(zipped(REPORT_HEAD + rows), REPORT, ctx);
       const spendMinor = Number(amounts.reduce((sum, minor) => sum + BigInt(minor), 0n));
       expect(answer).toMatchObject({ ok: true, value: [{ spendMinor }] });
     }
@@ -957,10 +962,33 @@ describe('6. personal data and tokens', () => {
     }
   });
 
-  it('stand in no thrown message and no cause, whatever text of an input holds them', () => {
-    const values = ['jo.example@example.com', '+12025550142'];
-    let refused = 0;
-    for (const name of NAMES) {
+  /**
+   * How many inputs with a person's data in them each operation refuses at least. One case for each:
+   * together they throw more than 5,000 errors, and the stack of each is written out.
+   */
+  const REFUSED: Record<string, number> = {
+    ...{ listAccounts: 20, getAccount: 20, listObjects: 100, getObject: 100, findByMarker: 50 },
+    // It sends nothing of its input or of the context, so it has nothing to refuse.
+    findTargets: 0,
+    ...{ submitReport: 100, pollReport: 20, downloadReport: 100, createCampaign: 200 },
+    ...{ createAdGroup: 100, createAd: 100, createKeywords: 100, addNegativeKeywords: 50 },
+    ...{ setStatus: 100, setBudget: 50, setEndDay: 100, setBid: 50, uploadImage: 20 },
+    ...{ listConversions: 20, createConversion: 50, sendResults: 100, createAccount: 100 },
+    ...{ findAccounts: 20, setTargets: 200, readTargets: 100, setIntent: 50, placesFileUrl: 20 },
+    ...{ placesFile: 20, createPhone: 50, attachPhone: 50 },
+  };
+
+  it('are looked for in what every operation throws, more than 1,000 times', () => {
+    expect(Object.keys(REFUSED).sort()).toEqual([...NAMES].sort());
+    const least = Object.values(REFUSED).reduce((sum, count) => sum + count, 0);
+    expect(least).toBeGreaterThan(1000);
+  });
+
+  it.each(Object.entries(REFUSED))(
+    'stand in no thrown message and no cause of %s, whatever text of an input holds them',
+    (name, least) => {
+      const values = ['jo.example@example.com', '+12025550142'];
+      let refused = 0;
       for (const { ctx, input } of goodOf(name)) {
         for (const value of values) {
           const attempts = [
@@ -977,9 +1005,9 @@ describe('6. personal data and tokens', () => {
           }
         }
       }
-    }
-    expect(refused).toBeGreaterThan(1000);
-  });
+      expect(refused).toBeGreaterThanOrEqual(least);
+    },
+  );
 
   it('stand in no address and no body of sendResults, and in no note', () => {
     const request = build('sendResults', { conversionId: 'Won', results: [person] });
