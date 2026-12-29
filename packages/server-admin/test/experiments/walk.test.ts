@@ -491,6 +491,8 @@ describe('the time of the tick', () => {
     // Only the transaction of the note itself goes without that wait.
     const setting = `select current_setting('synchronous_commit') as value`;
     await withConn('migrator', 'platform', async (c) => {
+      // The servers of the tests never wait for the disk; this connection does, like a hosted one.
+      await c.query('set synchronous_commit = on');
       await c.query('begin');
       await c.query(`with ${UNFLUSHED} select * from unflushed`);
       expect(await c.query(setting)).toEqual([{ value: 'off' }]);
