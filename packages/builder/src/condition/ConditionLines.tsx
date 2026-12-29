@@ -196,8 +196,7 @@ const select = cn(selectClass, 'w-auto max-w-full');
 const add = buttonVariants({ variant: 'outline' });
 /**
  * At phone width a line's controls stand under each other, each stretched over the column (hence
- * `w-auto`). The client's build reads no class from this package (apps/client/tailwind.ts), so
- * every class of this folder is one that `@erp/ui`, the blocks, the runtime or the app also use.
+ * `w-auto`).
  */
 const CLASSES = {
   ruleGroup: 'flex min-w-0 flex-col gap-2 rounded-lg border bg-card p-3',

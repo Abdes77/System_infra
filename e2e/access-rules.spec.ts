@@ -182,7 +182,8 @@ test('the field editor: a unit field with its default, and a tag', async ({ page
   const pageId = (k: string) => config.pages.find((p: { key: string }) => p.key === k).id;
   await member.goto(`http://${NORDIC}/p/${pageId('x_company_list')}`);
   const list = member.getByRole('main').locator('[data-slot="list-block"]');
-  await list.getByRole('button', { name: 'New record' }).click();
+  // The button of the list stands in the page's title row.
+  await member.getByRole('main').getByRole('button', { name: 'New record' }).click();
   const name = unique('Company');
   await member.locator(`[data-field="${fieldId('name')}"] input`).fill(name);
   await member.getByRole('button', { name: 'Save' }).click();

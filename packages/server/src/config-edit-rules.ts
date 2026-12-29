@@ -623,8 +623,8 @@ const GOVERNING_FEATURES = [ROLE_APPS_FEATURE, ...ACCESS_FEATURES];
  * The ids whose last body `featureIssue` needs from the versions of the tenant: of those the
  * operations write, the ones that have a body neither in the draft, nor in the published version,
  * nor live in the layers below; none when `builder.role_apps`, `access.rules` and `access.tags` are
- * all on. And, with a key of `ACCESS_FEATURES` off, those the published version has removed and the draft has no
- * body of. The published version is read only when an id is left to ask about.
+ * all on. And, with a key of `ACCESS_FEATURES` off, those the published version has removed and the
+ * draft has no body of. The published version is read only when an id is left to ask about.
  */
 export function historyIds(
   target: DraftOpsTarget,
