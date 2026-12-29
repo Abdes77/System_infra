@@ -1021,7 +1021,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Who builds what
 
-- T12H: chain f, since 2026-12-24T23:14Z
+- T12H: chain a, since 2026-12-29T12:11Z
 - T15I: chain f, since 2026-12-25T14:09Z
 - T15N: chain f, since 2026-12-25T16:09Z
 - T15U: chain f, since 2026-12-25T19:02Z
