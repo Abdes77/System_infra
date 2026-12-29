@@ -71,6 +71,7 @@ export {
 export { JOB_MESSAGE_WITHHELD, registerServerJobs, withholdJobMessage } from './jobs/index.ts';
 export { TOTALS_SYNC_JOB } from './jobs/totals-sync.ts';
 export { keepStricterAfterRestore, knowledgeInForce } from './knowledge/restore.ts';
+export { busySeconds } from './middleware/busy.ts';
 export type {
   AppEnv,
   HostInfo,
@@ -85,6 +86,8 @@ export {
   SERVICE_RETRY_AFTER_SECONDS,
   serviceUnavailable,
   serviceUnavailableError,
+  tenantBusyError,
+  tenantBusyResponse,
 } from './middleware/errors.ts';
 export {
   hostingRefusal,
@@ -127,6 +130,7 @@ export {
   type ProvisionRefusal,
   provision,
 } from './provision.ts';
+export { reusedFieldIssues } from './reused-fields.ts';
 export {
   CRON_BUDGET_MS,
   type CronDrain,

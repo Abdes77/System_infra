@@ -23,7 +23,7 @@
 // T20CS01): a portal that is off answers 404 on bootstrap and sign-in too, and a request the gate
 // refused records no usage and is charged to nobody. A request refused after it (402, 429) is
 // counted in usage.
-import { isDbUnavailable, TenantBusyError } from '@erp/db';
+import { isDbUnavailable } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Router } from '@orpc/server';
 import { type Context, Hono } from 'hono';
@@ -31,6 +31,7 @@ import { bindRateStore, type RateStore, setRateHeaders } from '../limits/rate.ts
 import { overOfTenantWork } from '../limits/tenant-work.ts';
 import { allowanceIn } from '../middleware/allowance.ts';
 import { buildCheck } from '../middleware/build-check.ts';
+import { busySeconds } from '../middleware/busy.ts';
 import {
   bodyLimitStage,
   originStage,
@@ -166,9 +167,8 @@ export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
     // settings read of the gate, the session read of a procedure or of the sign-out): an answer,
     // not a failure, as in the member API. The sign-in start and verify never throw it
     // (`signin.ts`).
-    if (error instanceof TenantBusyError) {
-      return withRate(c, tenantBusyResponse(error.retryAfterSeconds, requestId));
-    }
+    const busy = busySeconds(error);
+    if (busy !== null) return withRate(c, tenantBusyResponse(busy, requestId));
     // The tenant's database refuses the request (a move or restore, design part 30, 2.4), also
     // outside a handler: an answer to retry, not a failure, as in the member API. A wrong route
     // stays the internal error and writes its one log line of database ids.

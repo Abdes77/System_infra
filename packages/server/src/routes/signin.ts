@@ -71,7 +71,7 @@ async function ssoOptions(
   host: HostInfo,
   methods: readonly string[],
 ): Promise<SigninOptions['sso']> {
-  // The policy accepts `sso` exactly while the tenant holds the key and has an active connection.
+  // The policy accepts `sso` exactly while the connections serve (`effectivePolicy`).
   if (!methods.includes(SSO_METHOD)) return [];
   const tenant = await ownTenant(host);
   if (!tenant) return [];

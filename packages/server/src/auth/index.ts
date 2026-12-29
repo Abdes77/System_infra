@@ -2,7 +2,8 @@
 // createAuth builds it; authRouter is the only way an outside request reaches it; getSession reads
 // the session of a request; provisionOrganization is the only creator of organizations.
 
-import type { RequestActor } from './changes.ts';
+import { newId } from '@erp/db/id';
+import { type RequestActor, recordChange } from './changes.ts';
 import {
   changeActor,
   createClientAuth,
@@ -13,9 +14,9 @@ import {
   workspaceOf,
 } from './instance.ts';
 import { type BeforeLibrary, routerOver } from './router.ts';
-import { type SeatsAsked, withSeats } from './seats.ts';
+import { type ClosedInvitation, type SeatsAsked, withSeats } from './seats.ts';
 import { deployedMethods } from './signin-methods.ts';
-import { survivesMethodCut } from './signin-policy.ts';
+import { acceptedByRow, savedPolicyRow, survivesMethodCut } from './signin-policy.ts';
 import {
   readSessionSignin,
   type SessionRowLike,
@@ -53,6 +54,7 @@ export {
   organizationHost,
   sessionProof,
   supportSessionEnd,
+  verifiedEmail,
 } from './handoff.ts';
 export {
   CODE_SECONDS,
@@ -111,17 +113,22 @@ export { LOCAL_PATH_MAX_LENGTH, localPath } from './signin-hooks.ts';
 export { deployedMethods, dormant } from './signin-methods.ts';
 export {
   acceptableFirstFactors,
+  acceptedByRow,
+  DEFAULT_POLICY,
   effectivePolicy,
   FEATURE_SIGNIN_METHODS,
   FEATURE_SIGNIN_POLICY,
+  forgetSigninPolicy,
   mustUseSso,
   type PolicyFacts,
   type PolicyOf,
   type PolicyUser,
   policyOf,
+  reliesOnSso,
   type SigninPolicy,
   type SigninPolicyRow,
   satisfies,
+  savedPolicyRow,
   ssoActive,
   survivesMethodCut,
   tenantFeaturesOf,
@@ -155,6 +162,7 @@ export type {
   AuthWorkspace,
   ClientAuth,
 } from './types.ts';
+export { hasUnmetRule } from './unmet-rules.ts';
 
 let shared: ClientAuth | undefined;
 const sharedAuth = (): ClientAuth => {
@@ -240,14 +248,18 @@ export async function getSession(request: Request, auth?: ClientAuth): Promise<A
  * switched off for the deployment (`SIGNIN_METHODS`), or the tenant lost `signin.methods`. The
  * session is not deleted: switched on again, it works again within its own limits. `features` are
  * the tenant's features as the request path already read them (`tenant_runtime`), null on the
- * platform address, so an ordinary request sends no statement more. An instance made with its own
- * `tenantFeatures` (tests) is asked through it, so the cut is the one its session hook applies. A
- * support session is outside the policy and never switched off.
+ * platform address, so an ordinary request sends no statement more. `held` are those of its plan and
+ * overrides alone: what a billing state takes away ends no session, as the session hook, which reads
+ * these, would let the person in again. A session the keys refuse still counts where the tenant's
+ * saved policy accepts it, for that holds without the keys (J-3; `savedPolicyRow`, at most 30 seconds
+ * old). An instance made with its own `tenantFeatures` (tests) is asked through it, so the cut is the
+ * one its session hook applies. A support session is outside the policy and never switched off.
  */
 export async function signinSwitchedOff(
   session: Pick<AuthSession, 'methods' | 'supportStaffId' | 'tenantId'>,
   features: readonly string[] | null,
   auth?: ClientAuth,
+  held: readonly string[] = [],
 ): Promise<boolean> {
   if (session.supportStaffId) return false;
   const deps = depsOf(auth ?? sharedAuth());
@@ -255,8 +267,10 @@ export async function signinSwitchedOff(
   if (session.tenantId === null) return !survivesMethodCut(session.methods, null, deployed);
   const tenantFeatures = deps.tenantFeatures
     ? await deps.tenantFeatures(session.tenantId)
-    : (features ?? []);
-  return !survivesMethodCut(session.methods, tenantFeatures, deployed);
+    : [...(features ?? []), ...held];
+  if (survivesMethodCut(session.methods, tenantFeatures, deployed)) return false;
+  const row = await savedPolicyRow(session.tenantId);
+  return row === null || !acceptedByRow(session.methods, row, deployed);
 }
 
 /**
@@ -309,7 +323,8 @@ export async function findOrCreateUser(email: string, auth?: ClientAuth): Promis
  * Adds a user to a tenant's organization as a member (audited as `member.add`): by `actor` when it
  * is given, else by the person themselves. Refused by the library's error
  * `ORGANIZATION_MEMBERSHIP_LIMIT_REACHED` over the member limit, and without a free seat when
- * `seats` asks for one.
+ * `seats` asks for one. An open invitation to the address `seats` names is closed in the transaction
+ * of the membership, for the person would hold two seats.
  */
 export async function addOrganizationMember(
   tenantId: string,
@@ -321,5 +336,11 @@ export async function addOrganizationMember(
   const instance = instanceOf(auth ?? sharedAuth());
   const add = () =>
     instance.api.addMember({ body: { userId, organizationId: tenantId, role: 'member' } });
-  await withSeats(seats, () => (actor ? changeActor.run(actor, add) : add()));
+  const closed: ClosedInvitation[] = [];
+  await withSeats(seats, closed, () => (actor ? changeActor.run(actor, add) : add()));
+  // Closed with the membership (./seats.ts); recorded as the library's changes are, afterwards.
+  const by = actor ?? { userId, staffId: null, requestId: newId() };
+  for (const { id, email } of closed) {
+    await recordChange(tenantId, by, 'invitation.cancel', id, { email, reason: 'joined' });
+  }
 }

@@ -15,8 +15,8 @@ Words used below:
   that tenant only: a row of a tenant table, never a person of the platform (`auth.user`),
   never a member.
 - **Portal host**: the address of a tenant's portal: `<subdomain>.<PORTAL_DOMAIN>` (for example
-  `acme.portal.vanyreapp.com`), or a custom name (T20E, for example `portal.acme.com`).
-- **Workspace host**: the address of the tenant's own app for members (`acme.vanyreapp.com`).
+  `acme.portal.vanyre.app`), or a custom name (T20E, for example `portal.acme.com`).
+- **Workspace host**: the address of the tenant's own app for members (`acme.vanyre.app`).
 - **Portal role**: a role of the tenant's configuration marked `audience: 'portal'`. Only portal
   users and public links hold portal roles; members never do.
 - **Linked record**: the one record a portal user stands for (for example the customer company
@@ -78,7 +78,7 @@ address". Choice: a new single-page app `apps/portal` and a new Hono app `create
 hosting project, serving only portal hosts. Reasons: a member procedure cannot be reached on a
 portal host because it is not mounted there; the member app's code (builder, settings, billing)
 is not shipped to outsiders; cookies are host-only, so the member cookie and the portal cookie
-are never sent to the other app's host. Rejected: a path such as `acme.vanyreapp.com/portal`
+are never sent to the other app's host. Rejected: a path such as `acme.vanyre.app/portal`
 (one origin: a portal page and the member app would share cookies and storage); the same
 hosting project with rewrites by host (custom portal domains cannot be matched by a pattern).
 
@@ -534,6 +534,7 @@ it).
 | `portalUsers.disable`, `.enable` | T20A | same | `{ id }` | the row; disable deletes sessions and codes |
 | `portalUsers.remove` | T20A | same | `{ id }` | `{ removed: true }`; deletes the row (sessions and codes go with it) |
 | `portalUsers.resendInvitation` | T20A | same | `{ id }` | `{ sent: true }`; only `invited`; at most 5 in 24 hours per user (counted in the audit rows of the tenant: action `portal.user.resend`) |
+| `portalUsers.resetSignIn` | C-3 | same | `{ id }` | `{ reset: true }`; the open codes go, the sessions stay; the hour's codes may be issued once more; at most 3 in 60 minutes per user (event `portal.user.signin_reset`) |
 | `portalUsers.sessionsEnd` | T20A | same | `{ id }` | `{ ended: number }` |
 | `portalLinks.create` | T20D | `portal.links`, member, change | `{ typeId, recordId, roleId, pageId?, paramName?, expiresAt, note? }` | `{ link: PortalLinkRow, url }` (the token only here). Rules 2.20; `VALIDATION` codes `unknown_record`, `not_portal_role`, `role_cannot_read`, `exceeds_own_rights`, `unknown_page`, `page_has_no_record_param`, `expiry_out_of_range`; `FORBIDDEN` without `export` |
 | `portalLinks.list` | T20D | `portal.links`, member, read | `{ typeId?, recordId?, includeEnded?, cursor? }` | `{ links: PortalLinkRow[], nextCursor }`: all links for `manageMembers`, else the caller's own |
@@ -569,7 +570,7 @@ is refused with `{ path: 'roleIds', code: 'portal_role' }`.
 
 No job, no outbox handler, no schedule. Events (no handler; they let the change feed of T06A see
 the writes): `portal.settings.changed`, `portal.user.invited`, `portal.user.updated`,
-`portal.user.disabled`, `portal.user.enabled`, `portal.user.removed`, `portal.signin.code_issued`,
+`portal.user.disabled`, `portal.user.enabled`, `portal.user.removed`, `portal.user.signin_reset`, `portal.signin.code_issued`,
 `portal.signin.verified`, `portal.session.ended`, `portal.link.created`, `portal.link.revoked`,
 `portal.domain.removed`. Expired codes and sessions are deleted on the next sign-in of the same
 portal user (2.5); expired links stay listed as `expired`.
@@ -771,9 +772,9 @@ Lines (section "Portals"):
 
 1. Create the hosting project `portal` from `apps/portal` (region Frankfurt), with the client
    project's database settings, `RESEND_API_KEY`, `EMAIL_FROM`, `APP_DOMAIN`, `TENANT_DOMAIN`,
-   `PORTAL_DOMAIN=portal.vanyreapp.com`, `SENTRY_DSN`. Confirm: `https://<any>.portal.vanyreapp.com/api/health` answers 200.
-2. Add the wildcard domain `*.portal.vanyreapp.com` to that project (DNS of `vanyreapp.com`
-   must allow it). Confirm: `https://acme.portal.vanyreapp.com` shows the sign-in page once
+   `PORTAL_DOMAIN=portal.vanyre.app`, `SENTRY_DSN`. Confirm: `https://<any>.portal.vanyre.app/api/health` answers 200.
+2. Add the wildcard domain `*.portal.vanyre.app` to that project (DNS of `vanyre.app`
+   must allow it). Confirm: `https://acme.portal.vanyre.app` shows the sign-in page once
    tenant one's portal is on.
 3. Set `PORTAL_DOMAIN` on the client project too (invitation links).
 4. T20E: set `HOSTING_PORTAL_PROJECT_ID` (the portal project's id) on the client project.

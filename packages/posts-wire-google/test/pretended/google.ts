@@ -55,6 +55,15 @@ export interface SmallGoogleOptions {
 export type SmallGoogle = Pick<PretendedNetwork, 'handle' | 'fault' | 'standing'>;
 
 type Json = Readonly<Record<string, unknown>>;
+
+/** What the engine reads `text` as, or null; `URL.canParse` goes wrong in Node 22 (`url-can-parse`). */
+function readUrl(text: string): URL | null {
+  try {
+    return new URL(text);
+  } catch {
+    return null;
+  }
+}
 interface Post {
   languageCode: string | undefined;
   text: string;
@@ -297,7 +306,7 @@ export function createSmallGoogle(options: SmallGoogleOptions): SmallGoogle {
   };
 
   function readAsked(r: WireRequest): Asked {
-    const url = URL.canParse(r.url) ? new URL(r.url) : null;
+    const url = readUrl(r.url);
     need(url?.protocol === 'https:' && url.hash === '' && r.bodyOf === undefined);
     const call = CALLS.find(
       ([, method, host, path]) =>

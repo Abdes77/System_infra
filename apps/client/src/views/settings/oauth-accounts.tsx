@@ -73,6 +73,8 @@ const REFUSED_CODES: ReadonlySet<string> = new Set([
   'oauth_unauthorized_client',
   'oauth_unsupported_grant_type',
   'oauth_vendor_error',
+  // The vendor refused every renewal for a day, with a code that says nothing we know.
+  'oauth_refresh_refused',
 ]);
 
 /** The codes of the outgoing-call gate (`EgressErrorCode`): all one text. */
@@ -218,7 +220,8 @@ function Account({
   }
   if (status.connected && status.connectedAt !== null) {
     const day = format(status.connectedAt, i18n.language, { dateStyle: 'medium' });
-    // A refused renewal of the code flow is not tried again until a new sign-in.
+    // The access still runs, but its renewal was refused: a new sign-in is the sure way. Only the
+    // mark after a day of unclear refusals (`oauth_refresh_refused`) may still go by itself.
     const refused = code && failed && ahead;
     const until =
       failed && ahead && status.expiresAt !== null ? (
@@ -231,6 +234,11 @@ function Account({
           })}
         </p>
       ) : null;
+    // The vendor does not answer (never beside a refusal): nothing a person could do about it.
+    if (status.unreachableSince) {
+      const since = format(status.unreachableSince, i18n.language, { dateStyle: 'medium' });
+      return <p>{t('oauth.account.unreachable', { vendor, day: since })}</p>;
+    }
     if (refused) {
       return (
         <>

@@ -81,7 +81,7 @@ export function parseArgs(argv: string[]): StorageCommand {
 }
 
 /** The tenants a command is about: the one named, or every active tenant in id order. */
-async function tenantsOf(env: Env, tenantId: string | null): Promise<string[]> {
+export async function tenantsOf(env: Env, tenantId: string | null): Promise<string[]> {
   if (tenantId) return [tenantId];
   const api = platformApi('migrator', env);
   const all: string[] = [];

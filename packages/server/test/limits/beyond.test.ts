@@ -138,8 +138,12 @@ const sql = (text: string, params: unknown[]) =>
   withConn('migrator', 'platform', (c) => c.query(text, params));
 
 /** Puts the workspace in the case's state; the limits replace those of its override. */
-async function arrange(c: Case, more: Limits = {}): Promise<void> {
-  const limits: Limits = { 'limits.enforce': 1, [KEY]: ALLOWANCE, ...more };
+async function arrange(c: Case, more: Record<string, number | undefined> = {}): Promise<void> {
+  const limits: Record<string, number | undefined> = {
+    'limits.enforce': 1,
+    [KEY]: ALLOWANCE,
+    ...more,
+  };
   if (c.overage !== undefined) limits['ai.overage'] = c.overage;
   await sql('update platform.tenant_overrides set limits = $2::jsonb where tenant_id = $1::uuid', [
     ws.tenantId,
@@ -490,8 +494,18 @@ describe('the read of the subscription', () => {
     },
   );
 
-  it('never without an allowance: nothing is beyond it', async () => {
+  it('an allowance of 0 allows none: refused with overage too, because the meter would bill nothing', async () => {
     await arrange(PAYING, { [KEY]: 0 });
+    used(1);
+    const { ctx } = await context();
+    expect(await quotaRefusal(ctx, KEY)).toMatchObject({ limit: 0 });
+    expect(await ctx.billedBeyond()).toBe(false);
+    expect(readsOf()).toEqual([]);
+    expect(await listed()).toBe(false);
+  });
+
+  it('never without an allowance: nothing is beyond it', async () => {
+    await arrange(PAYING, { [KEY]: undefined });
     used(ALLOWANCE);
     const { ctx } = await context();
     expect(await quotaRefusal(ctx, KEY)).toBeNull();

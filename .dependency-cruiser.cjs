@@ -118,7 +118,7 @@ const allowed = {
   'packages/ads-wire-linkedin': [],
   // Reads customer files, Node only (part 40, TIMPR): imports no folder; TIMPS lets server
   // import it.
-  'packages/intake-files': [],
+  'packages/intake-files': [T('intake')],
   'packages/tax': [],
   'packages/country-packs': [T('money'), T('tax')],
   'packages/ledger': [],
@@ -158,6 +158,9 @@ const allowed = {
     // The knowledge categories only (TKNWS09): the file imports nothing, so no parser reaches
     // the contract or the browser bundle.
     T('knowledge', { subs: ['categories'] }),
+    // Types only (`import type`, TIMPS1): no parser, phone library or dictionary of the package
+    // reaches the contract or the browser bundle.
+    T('intake'),
   ],
   'packages/blocks': [
     T('formula', browserFormula),
@@ -227,6 +230,8 @@ const allowed = {
     T('ledger'),
     T('ads-wire-linkedin'),
     T('ads-text'),
+    // Import of files (part 40, TIMPS1): reading customer files; understanding tables is below.
+    T('intake-files'),
     T('experiments'),
     T('experiment-rules'),
     T('ads-signals'),

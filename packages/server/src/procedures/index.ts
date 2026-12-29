@@ -4,6 +4,7 @@ import { ai } from './ai.ts';
 import { aiBuilder } from './ai-builder.ts';
 import { apiKeys } from './api-keys.ts';
 import { approvals } from './approvals.ts';
+import { assistant } from './assistant.ts';
 import { assistantFiles } from './assistant-files.ts';
 import { audit } from './audit.ts';
 import { billing } from './billing.ts';
@@ -24,6 +25,7 @@ import { finance } from './finance.ts';
 import { formulas } from './formulas.ts';
 import { importSchedules } from './import-schedules.ts';
 import { inbox } from './inbox.ts';
+import { intake } from './intake/index.ts';
 import { knowledge } from './knowledge.ts';
 import { limits } from './limits.ts';
 import { me } from './me.ts';
@@ -39,6 +41,7 @@ import { portalSettings } from './portal-settings.ts';
 import { portalUsers } from './portal-users.ts';
 import { print } from './print.ts';
 import { publicApi } from './public-api.ts';
+import { publishing } from './publishing.ts';
 import { push } from './push.ts';
 import { records } from './records.ts';
 import { uniqueProcedures } from './records-unique.ts';
@@ -67,11 +70,12 @@ export const procedures = {
   apiKeys,
   screens,
   approvals,
+  assistant,
   audit,
   me,
   billing,
   branding,
-  builder,
+  builder: { ...builder, ...publishing },
   changes,
   comments,
   config,
@@ -94,6 +98,7 @@ export const procedures = {
   limits,
   schedule,
   knowledge,
+  intake,
   records: { ...records, ...csvProcedures, ...searchProcedures, ...uniqueProcedures },
   members,
   money,

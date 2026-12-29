@@ -26,6 +26,14 @@ import { parseConfigDoc } from './format/document.ts';
 import { byCodeUnit, IssueList, isPatchEntry, isPlain } from './format/issues.ts';
 import { referencedIds } from './format/refs.ts';
 import { changeIssues, patchedObject, stackIssues } from './format/stack.ts';
+import {
+  draftWithKeptTags,
+  lostTags,
+  TAGS_UNIT,
+  tagsTenantRulesName,
+  tagsUnit,
+  withTags,
+} from './kept-tags.ts';
 import { type MergeChoices, rebasePatch } from './merge.ts';
 import { liveBelow, rebaseDraft, same } from './ops.ts';
 
@@ -95,10 +103,10 @@ type Below = Map<string, { object: LiveObject; layer: string }>;
 const refuseChoices = (): ConfigFormatError =>
   new ConfigFormatError([{ path: 'choices', code: 'invalid_shape' }]);
 
-/** What the upgrade does to one patch entry of the tenant's published document (§10.2, 3.4). */
+/** What the upgrade does to one entry of the tenant's published document (§10.2, §10.8, 3.4). */
 type Rewrite =
   /** Row 4: rebased onto the new version; `entry` null when the patch became null. */
-  | { as: 'merged'; units: MergeUnit[]; entry: PatchEntry | null }
+  | { as: 'merged'; units: MergeUnit[]; entry: PatchEntry | ConfigObject | null }
   /** Row 6: the object is gone below; the entry holds the body the patch made. */
   | { as: 'orphan'; entry: LiveObject };
 
@@ -131,6 +139,69 @@ function rewritePatch(
   };
 }
 
+/** The choices of one object without the one on the kept tags of §10.8, when its patch has none. */
+function withoutTagsChoice(
+  entry: PatchEntry,
+  choices: MergeChoices | undefined,
+): MergeChoices | undefined {
+  if (entry.kind !== 'field' || !isPlain(choices) || !Object.hasOwn(choices, TAGS_UNIT)) {
+    return choices;
+  }
+  const { set, unset } = entry.patch;
+  if (Object.hasOwn(set ?? {}, TAGS_UNIT) || unset?.includes(TAGS_UNIT)) return choices;
+  const { [TAGS_UNIT]: _tags, ...rest } = choices;
+  return rest;
+}
+
+/**
+ * configuration.md §10.8: adds to `rewrites` the fields that would lose a tag a rule of the tenant
+ * hides or locks by. Without a choice the tag stays, as the tenant's own value of the unit `/tags`;
+ * the choice `template` gives it up. A field whose patch says its tags itself is left to §10.2.
+ */
+function keepTags(
+  rewrites: Map<string, Rewrite>,
+  published: ConfigDoc,
+  was: Below,
+  now: Below,
+  choices: UpgradeChoices | undefined,
+): void {
+  const entries = byId(published);
+  const upgraded = rewrittenDoc(published, rewrites);
+  const named = tagsTenantRulesName(published, upgraded, now);
+  for (const [id, kept] of lostTags(entries, byId(upgraded), was, now, named)) {
+    const known = rewrites.get(id);
+    if (known !== undefined && known.as !== 'merged') continue;
+    if (known?.units.some((u) => u.unit === TAGS_UNIT)) continue;
+    const choice = choices && Object.hasOwn(choices, id) ? choices[id]?.[TAGS_UNIT] : undefined;
+    if (choice !== undefined && choice !== 'template') throw refuseChoices();
+    const entry = known?.entry ?? null;
+    const rev = entry?.rev ?? (entries.get(id)?.rev ?? 0) + 1;
+    rewrites.set(id, {
+      as: 'merged',
+      units: [...(known?.units ?? []), tagsUnit(kept, choice === 'template')].sort((a, b) =>
+        byCodeUnit(a.unit, b.unit),
+      ),
+      entry: choice === 'template' ? entry : withTags(entry, kept.below, kept.tags, rev),
+    });
+  }
+}
+
+/** The tenant's published document with its entries rewritten; new entries come last. */
+function rewrittenDoc(published: ConfigDoc, rewrites: ReadonlyMap<string, Rewrite>): ConfigDoc {
+  const objects: ConfigObject[] = [];
+  const own = new Set<string>();
+  for (const entry of published.objects) {
+    own.add(entry.id);
+    const rewrite = rewrites.get(entry.id);
+    const out = rewrite ? rewrite.entry : entry;
+    if (out) objects.push(out as ConfigObject);
+  }
+  for (const [id, rewrite] of rewrites) {
+    if (!own.has(id) && rewrite.entry) objects.push(rewrite.entry as ConfigObject);
+  }
+  return { schemaVersion: CONFIG_SCHEMA_VERSION, objects };
+}
+
 /**
  * §10.5 with new pins (design part 4, 3.4 "A draft"): the draft after the upgrade, as the store
  * holds it. `rebased` is `rebaseDraft(oldBase, newBase, draft)`; each patch entry the draft
@@ -139,7 +210,8 @@ function rewritePatch(
  * at `to`, `rev` stays the draft's, a patch that becomes null leaves no entry. When `to` no
  * longer has the object (or has another kind there), the entry becomes the whole body it made at
  * `from`, an orphan (§3.3). A patch entry that did not apply at `from` (`stale_patch`) is kept as
- * it is. The object store calls it when it moves an open draft onto new pins, so the plan and
+ * it is. `upgraded` is the tenant's document after the upgrade: tags it keeps for a rule of the
+ * tenant (§10.8) stay in the draft too, unless the draft says the tags itself. The object store calls it when it moves an open draft onto new pins, so the plan and
  * the store agree.
  */
 export function rebaseDraftPatches(
@@ -148,6 +220,7 @@ export function rebaseDraftPatches(
   rebased: ConfigDoc,
   from: readonly ConfigLayer[],
   to: readonly ConfigLayer[],
+  upgraded: ConfigDoc,
 ): ConfigDoc {
   const before = byId(oldBase);
   const out = byId(rebased);
@@ -179,10 +252,11 @@ export function rebaseDraftPatches(
       out.set(id, entry as unknown as ConfigObject);
     }
   }
-  return {
+  const moved: ConfigDoc = {
     schemaVersion: CONFIG_SCHEMA_VERSION,
     objects: [...out.values()].sort((a, b) => byCodeUnit(a.id, b.id)),
   };
+  return draftWithKeptTags(oldBase, upgraded, moved, t);
 }
 
 /**
@@ -220,18 +294,18 @@ export function planUpgrade(
   for (const entry of published.objects as (ConfigObject | PatchEntry)[]) {
     if (!isPatchEntry(entry)) continue;
     const mine = choices && Object.hasOwn(choices, entry.id) ? choices[entry.id] : undefined;
-    const rewrite = rewritePatch(entry, was, now, mine);
+    const rewrite = rewritePatch(entry, was, now, withoutTagsChoice(entry, mine));
     if (rewrite) rewrites.set(entry.id, rewrite);
   }
-  for (const id of Object.keys(choices ?? {})) {
-    if (rewrites.get(id)?.as !== 'merged') throw refuseChoices();
+  keepTags(rewrites, published, was, now, choices);
+  // Nothing of the choices is ignored: each names a unit its item lists.
+  for (const [id, mine] of Object.entries(choices ?? {})) {
+    const rewrite = rewrites.get(id);
+    if (rewrite?.as !== 'merged' || !isPlain(mine)) throw refuseChoices();
+    const listed = new Set(rewrite.units.map((u) => u.unit));
+    if (Object.keys(mine).some((unit) => !listed.has(unit))) throw refuseChoices();
   }
-  const rewritten: ConfigObject[] = [];
-  for (const entry of published.objects) {
-    const rewrite = rewrites.get(entry.id);
-    const out = rewrite ? rewrite.entry : entry;
-    if (out) rewritten.push(out as ConfigObject);
-  }
+  const rewritten = rewrittenDoc(published, rewrites).objects;
   const ownEntries = byId({ schemaVersion: CONFIG_SCHEMA_VERSION, objects: rewritten });
 
   // §3.4: a template document holds only own objects, so every entry is live.
@@ -326,6 +400,7 @@ export function planUpgrade(
           rebaseDraft(current.doc, doc, current.draft),
           current.layers,
           layers,
+          doc,
         ),
       )
     : null;

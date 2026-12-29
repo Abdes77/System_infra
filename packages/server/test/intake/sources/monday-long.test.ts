@@ -1,7 +1,8 @@
 // The source `monday` where no case of the kit looks: rows that move under a read, and boards too long
 // for one cursor. The rule for rows that move is held against 2,000 made-up histories over the pure
 // functions of monday-long.ts and a small list; the rest runs through the real runner against the
-// made-up monday.com of fakes/monday.ts.
+// made-up monday.com of fakes/monday.ts, asked in this process (`near`): a case asks for more than
+// a hundred pages, each with its call record. A case reads one long board once.
 import type { Json, JsonObject } from '@erp/config';
 import * as fc from 'fast-check';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -33,7 +34,7 @@ let s: StartedSource;
 let world: MondayWorld;
 beforeAll(prepareKit, 60_000);
 beforeEach(async () => {
-  s = await startSource(monday, mondayFake);
+  s = await startSource(monday, mondayFake, { near: true });
   world = s.world as MondayWorld;
   world.clock.follow(() => s.clock.now());
 });
@@ -460,12 +461,13 @@ describe('rows that move', () => {
 describe('long boards', () => {
   const FOUR = { d: 300, b: 300, a: 300, c: 300 };
 
-  it.each([1, 2])('go on after an hour once page %i of the third group is read', async (page) => {
+  // The whole board once, then each group: 2 rows and 30 pages of up to 10.
+  const CALLS = 1 + 4 * 31;
+
+  it('are read by groups, one after the other', async () => {
     const board = boardOf(FOUR);
     const once = await drive(board.id, 10);
-    const calls = asked().length;
-    // The whole board once, then each group: 2 rows and 30 pages of up to 10.
-    expect(calls).toBe(1 + 4 * 31);
+    expect(asked()).toHaveLength(CALLS);
     expect(asked().map(groupOf)).toEqual([
       '',
       ...['a', 'b', 'c', 'd'].flatMap((one) => Array<string>(31).fill(one)),
@@ -473,14 +475,16 @@ describe('long boards', () => {
     expect(once.raw[0]?.ids).toEqual([]);
     expect(idsOf(once)).toEqual(all(board).sort());
     expect(once.notices).toEqual([]);
+    expect(starts()).toEqual({ '': 1, a: 1, b: 1, c: 1, d: 1 });
+  });
 
+  it.each([1, 2])('go on after an hour once page %i of the third group is read', async (page) => {
+    const board = boardOf(FOUR);
     const d = await drive(board.id, 10, {
       ...(() => {
         let done = false;
         const hour = () => {
-          const third = asked()
-            .slice(calls)
-            .filter((one) => groupOf(one) === 'c');
+          const third = asked().filter((one) => groupOf(one) === 'c');
           if (done || third.length !== page) return;
           done = true;
           s.clock.advance(61 * MINUTE);
@@ -492,9 +496,9 @@ describe('long boards', () => {
     expect(idsOf(d)).toEqual(all(board).sort());
     expect(d.notices).toEqual([]);
     // Only the pages of the third group that were read before come again.
-    expect(asked().length - calls).toBe(calls + page);
-    expect(asked().length - calls).toBeLessThan(2 * calls);
-    expect(starts()).toEqual({ '': 2, a: 2, b: 2, c: 3, d: 2 });
+    expect(asked()).toHaveLength(CALLS + page);
+    expect(asked().length).toBeLessThan(2 * CALLS);
+    expect(starts()).toEqual({ '': 1, a: 1, b: 1, c: 2, d: 1 });
   });
 
   it('ask the vendor for nothing while the cursor is known to be dead', async () => {
@@ -763,31 +767,36 @@ describe('begins anew', () => {
     expect(once.rows.size).toBe(560);
     expect(once.notices).toEqual([notice('rows_not_compared', id, 520)]);
     expect(starts()).toEqual({ '': 2 });
+  });
 
-    const from = asked().length;
+  it.each(DEATHS)('such a board only once: dead again it is refused, by %s', async (_name, die) => {
+    world.switches.countsEveryLevel = false;
+    const { id } = levelBoard(40, 13);
     const d = await drive(id, 5, {
       afterPage: () => {
-        const calls = asked().length - from;
+        const calls = asked().length;
         if (calls >= 103 && calls % 20 === 3) die();
       },
     });
     expect([endOf(d), d.askedAfterEnd]).toEqual(['too_large', 0]);
     expect(d.notices).toEqual([notice('board_too_long', id, expect.any(Number) as never)]);
-    expect(starts()).toEqual({ '': 4 });
+    expect(starts()).toEqual({ '': 2 });
+  });
+
+  const HALVED = { a: 60, c: 60, b: 80 };
+  const halved = (more: () => void): DriveOptions => ({
+    afterPage: ({ pages }) => {
+      // 100 to 50, 25, 12, 6 and 3 rows a page.
+      const on = ['page' as const];
+      if (pages === 1) world.fail({ code: 'REQUEST_MAX_COMPLEXITY_EXCEEDED', on, times: 6 });
+      more();
+    },
   });
 
   it.each(DEATHS)(
     'a board whose size is halved after page 1, by groups, by %s',
     async (_name, die) => {
-      const board = boardOf({ a: 60, c: 60, b: 80 });
-      const halved = (more: () => void): DriveOptions => ({
-        afterPage: ({ pages }) => {
-          // 100 to 50, 25, 12, 6 and 3 rows a page.
-          const on = ['page' as const];
-          if (pages === 1) world.fail({ code: 'REQUEST_MAX_COMPLEXITY_EXCEEDED', on, times: 6 });
-          more();
-        },
-      });
+      const board = boardOf(HALVED);
       let done = false;
       const d = await drive(
         board.id,
@@ -802,19 +811,23 @@ describe('begins anew', () => {
       expect(idsOf(d)).toEqual(all(board).sort());
       expect(d.notices).toEqual([]);
       expect(starts()).toEqual({ '': 2, a: 1, b: 1, c: 1 });
+    },
+  );
 
-      // Dead again and again: a group begins anew once, and the board is refused.
-      const from = asked().length;
+  it.each(DEATHS)(
+    'a group of it once: dead again and again the board is refused, by %s',
+    async (_name, die) => {
+      const board = boardOf(HALVED);
       const again = await drive(
         board.id,
         100,
         halved(() => {
-          const calls = asked().length - from;
+          const calls = asked().length;
           if (calls >= 20 && calls % 10 === 0) die();
         }),
       );
       expect([endOf(again), again.askedAfterEnd]).toEqual(['too_large', 0]);
-      expect(starts()).toEqual({ '': 4, a: 3, b: 1, c: 1 });
+      expect(starts()).toEqual({ '': 2, a: 2 });
       expect(again.notices.map(({ code }) => code)).toEqual(['board_too_long']);
     },
   );

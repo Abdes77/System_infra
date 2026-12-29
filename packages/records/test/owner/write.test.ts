@@ -236,6 +236,32 @@ describe.each(STORAGES)('what setRecordOwner writes on %s storage', (storage) =>
   const textOf = (error: Error) =>
     JSON.stringify([error.message, error.stack, ...Object.values(error)]);
 
+  it('beforeWrite runs first, with and without a commandId: what it throws leaves the record and the command id as they were', async () => {
+    const record = await mine();
+    const before = await kept(record.id);
+    const stop = new Error('stop');
+    let refuse = true;
+    const asked: string[] = [];
+    const guarded: RecordStoreDeps = {
+      ...depsOf(),
+      beforeWrite: async (tx) => {
+        asked.push(tx.tenantId);
+        if (refuse) throw stop;
+      },
+    };
+    const commandId = newId();
+    await expect(give(guarded, record)).rejects.toBe(stop);
+    await expect(give(guarded, record, { commandId })).rejects.toBe(stop);
+    expect(asked).toEqual([tenant.tenantId, tenant.tenantId]);
+    expect(await kept(record.id)).toEqual(before);
+
+    // Once it lets the write go, the same command id is free.
+    refuse = false;
+    const given = await give(guarded, record, { commandId });
+    expect(given).toMatchObject({ ownerId: ANN, version: record.version + 1 });
+    expect(asked).toHaveLength(3);
+  });
+
   // ---------- the version ----------
 
   it('refuses every version but the stored one with a conflict that names no fields', async () => {

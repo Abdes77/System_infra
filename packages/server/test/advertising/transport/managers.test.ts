@@ -864,6 +864,36 @@ describe('a refusal and a failure that will pass', () => {
     expect(p.lines).toEqual([`ads.manager_failed google: ${code}`]);
   });
 
+  it('an error that repeats a credential or the app secret is logged as a code of ours', async () => {
+    const credential = 'planted_credential_of_letters';
+    const secret = 'planted_secret_of_small_letters';
+    let error = credential;
+    const gate = {
+      check: () => ({ ok: true }),
+      request: async () => ({
+        status: 400,
+        headers: {},
+        body: Buffer.from(JSON.stringify({ error })),
+      }),
+    } as unknown as Egress;
+    const p = newProcess({ gate });
+    await setCredential('google', credential);
+    const name = 'OAUTH_GOOGLE_ADS_SECRET';
+    const before = process.env[name];
+    vi.stubEnv(name, secret);
+    try {
+      for (const said of [credential, secret]) {
+        error = said;
+        p.clock.ms += 20 * MINUTE;
+        expect(await p.access('google')).toEqual(refused('paced', MINUTE));
+      }
+    } finally {
+      vi.stubEnv(name, before);
+    }
+    const line = 'ads.manager_failed google: oauth_vendor_error';
+    expect(p.lines).toEqual([line, line]);
+  });
+
   it.each(['timeout', 'connect_failed', 'dns_failed'] as EgressErrorCode[])(
     '%s of the gate keeps a ready credential ready',
     async (code) => {
