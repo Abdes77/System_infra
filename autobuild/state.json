@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-29T22:42:23Z",
+  "runner": "01Mqro97LF9DHkkWMMnYEmSh",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TIP8S01",
+    "TIP8S03",
+    "TIP8S04",
+    "TIP8S02",
+    "TIP8S05",
+    "TIP8S06",
+    "TIP8S08",
+    "TIP8S09",
+    "TIP8S09c",
+    "TIP8S07",
+    "TIP8S09b",
+    "TIP8S10",
+    "TIP8S11",
+    "TIP8S12",
+    "TIP8S13",
+    "TIP8S14",
+    "TIP8S15",
+    "TIP8S15b",
+    "TIP8S18",
+    "TIP8S17",
+    "TIP8S19"
+  ],
+  "watchdog": null
+}
