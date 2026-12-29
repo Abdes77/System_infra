@@ -62,12 +62,17 @@ export function TenantPage({ tenantId }: { tenantId: string }) {
           ))}
         </TabsList>
         <TabsContent value="overview">
-          <OverviewTab tenant={data} canClose={permissions.includes('tenants.write')} />
+          <OverviewTab
+            tenant={data}
+            canClose={permissions.includes('tenants.write')}
+            canSeeRefunds={permissions.includes('payments.refunds')}
+          />
         </TabsContent>
         <TabsContent value="members">
           <MembersTab
             tenant={data}
             canSignInAs={permissions.includes('support.signin') && data.status === 'active'}
+            staffId={me.data?.staffId ?? null}
           />
         </TabsContent>
         <TabsContent value="configuration">

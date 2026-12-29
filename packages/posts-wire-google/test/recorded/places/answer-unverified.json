@@ -1,0 +1,42 @@
+{
+  "page": "https://developers.google.com/my-business/reference/businessinformation/rest/v1/accounts.locations/list",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "Made up: a place without address and without Voice of Merchant, last page of the account.",
+  "answer": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "locations": [
+        {
+          "name": "locations/2003",
+          "title": "Example Stall",
+          "metadata": {}
+        }
+      ]
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "network": "google_business",
+        "externalId": "locations/2003",
+        "parentExternalId": "accounts/1001",
+        "name": "Example Stall",
+        "detail": null,
+        "blocked": "not_verified",
+        "facts": {
+          "paying": null,
+          "textMax": null,
+          "perDay": null,
+          "postedToday": null,
+          "videoSecondsTo": null,
+          "options": {}
+        }
+      }
+    ],
+    "next": "{\"open\":[\"accounts/1002\"],\"places\":null,\"accounts\":null}"
+  }
+}

@@ -4,6 +4,7 @@
 // status of a message moves forward only, in its own tenant, with one audit row and one outbox
 // event per change; a bounce or complaint suppresses the address for the tenant's next message.
 import { platformApi } from '@erp/db';
+import { withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { signFakeEvent } from '../../src/adapters/email-provider.ts';
 import { sendEmail } from '../../src/adapters/index.ts';
@@ -188,6 +189,35 @@ describe('a proven call that names nothing known', () => {
     const res = await postFakeEmailEvent('bounced', `${m.providerId}\u0000`);
     expect(res.status).toBe(204);
     expect(await snapshot(a.tenantId)).toEqual(before);
+  });
+});
+
+describe('a proven call about a message of a tenant that is not active', () => {
+  it('every status: 204, nothing changed, and taken again once it is active', async () => {
+    const c = await tenant('evc');
+    const setStatus = (status: 'active' | 'closed') =>
+      withConn('migrator', 'platform', (conn) =>
+        conn.query('update platform.tenants set status = $2 where id = $1::uuid', [
+          c.tenantId,
+          status,
+        ]),
+      );
+    try {
+      const m = await sent(c.tenantId);
+      const before = await snapshot(c.tenantId);
+      await setStatus('closed');
+      for (const status of ['delayed', 'delivered', 'bounced', 'complained'] as const) {
+        const res = await postFakeEmailEvent(status, m.providerId);
+        expect(res.status, status).toBe(204);
+        expect(await res.text()).toBe('');
+        expect(await snapshot(c.tenantId), status).toEqual(before);
+      }
+      await setStatus('active');
+      expect((await postFakeEmailEvent('bounced', m.providerId)).status).toBe(204);
+      expect(await statusOf(c.tenantId, m.messageId)).toBe('bounced');
+    } finally {
+      await dropTenant(c.tenantId);
+    }
   });
 });
 

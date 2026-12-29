@@ -5,6 +5,7 @@ import type { TenantRuntime } from '@erp/db';
 import { subscriptionSeats } from './store.ts';
 import type { BillingDeps } from './types.ts';
 
+export { type BeyondInput, billedBeyondOf } from './beyond.ts';
 export {
   type AppliedChange,
   applyPlanChange,
@@ -50,6 +51,23 @@ export {
 } from './grace.ts';
 export { onPaid } from './hooks.ts';
 export {
+  METER_AFTER_CURSOR,
+  METER_CALL_MS,
+  METER_CURSOR,
+  METER_EVENT,
+  METER_EVERY_MS,
+  METER_LOOK_EVERY_MS,
+  METER_MIN_BUDGET_MS,
+  METER_REPORT_JOB,
+  METER_SLICE_MS,
+  type MeterReportMemory,
+  type MeterReportOptions,
+  type MeterReportResult,
+  meterReportJob,
+  meterReportMemory,
+  runMeterReport,
+} from './meter-job.ts';
+export {
   billingPlugin,
   PLAN_KEY,
   PLAN_LIST_TTL_MS,
@@ -85,12 +103,22 @@ export {
   type ChangePreviewInput,
   cancelSubscription,
   createStripeClient,
+  ensureMeteredItem,
+  findMeter,
+  type MeterEventInput,
+  type MeteredItemInput,
+  type MeteredItemOutcome,
+  type MeterSumInput,
   type Money,
+  meteredPrice,
+  meterSum,
   type ProrationBehavior,
   previewChange,
+  reportMeterEvent,
   STRIPE_MOCK_URL,
   STRIPE_MOCK_WEBHOOK_SECRET,
   type SubscriptionChange,
+  seatItem,
   stripeClient,
   stripeWebhookSecret,
   updateSubscription,

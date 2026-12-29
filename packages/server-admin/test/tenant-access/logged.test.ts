@@ -38,7 +38,7 @@ import {
   scratchQueue,
   withConn,
 } from '@erp/db/testing';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { staffAuditScope } from '../../src/audit.ts';
 import { ensureStaffUser } from '../../src/auth/index.ts';
 import { createRollout } from '../../src/fleet/rollouts/index.ts';
@@ -69,10 +69,11 @@ import { stubStores } from '../lifecycle/delete-support.ts';
 const HOOK_MS = 60_000;
 const SRC = new URL('../../src/', import.meta.url).pathname;
 /** The tenant openers of `@erp/db`. */
-const DIRECT = /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch)\b/;
+const DIRECT =
+  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|closeTenantToChanges|closeTenantUnless)\b/;
 /** Those, and the functions of other packages the staff packages import that open one themselves. */
 const OPENER =
-  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|loadConfigInput|openQueue)\b/;
+  /\b(getTenantDb|snapshotTenantDb|purgeTenantData|purgeTenantBatch|tenantRowsLeft|closeTenantToChanges|closeTenantUnless|loadConfigInput|openQueue)\b/;
 
 // ---------- the source guard ----------
 
@@ -130,6 +131,68 @@ const ENTRIES: readonly Entry[] = [
   },
   {
     file: 'lifecycle/delete.ts',
+    expression: 'if ((await tenantRowsLeft(tenantId, p.tables)).length > 0) {',
+    kind: 'exempt',
+    reason: `the look for late rows after the batches, names of tables only: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/delete.ts',
+    expression: 'const left = await tenantRowsLeft(tenantId);',
+    kind: 'exempt',
+    reason: `the proof that no row is left, names of tables only: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/delete.ts',
+    expression: 'return closeTenantToChanges(tenantId);',
+    kind: 'exempt',
+    reason: `the mark that ends the tenant's writes, no row read: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/delete.ts',
+    expression: 'await closeTenantUnless(tenantId, async (tx, wasOpen) => {',
+    kind: 'exempt',
+    reason: `the same mark, unless there are posted documents that are not kept, open refunds, or a kept table changed, counts and a yes or no only: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/delete.ts',
+    expression: "keep.standing = await getTenantDb(tenantId, 'admin').read((tx) =>",
+    kind: 'exempt',
+    reason: `how many rows the kept tables have and a sum over them: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/open-refunds.ts',
+    expression: "return await getTenantDb(tenantId, 'admin').read(openRefunds);",
+    kind: 'exempt',
+    reason: `the count of the refunds a deletion waits for: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/documents.ts',
+    expression:
+      "const n: unknown = await getTenantDb(tenantId, 'admin').read(countPostedDocuments);",
+    kind: 'exempt',
+    reason: `how many posted documents there are, a number only, which staff confirm: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/documents.ts',
+    expression: "return getTenantDb(tenantId, 'admin').read(async (tx) => {",
+    kind: 'exempt',
+    reason: `the posted documents kept before the purge: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/documents.ts',
+    expression: "const db = getTenantDb(tenantId, 'admin');",
+    kind: 'exempt',
+    reason: `the companies and the names of the fields, kept with them: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/delete.ts',
+    expression:
+      "const posted: unknown = await getTenantDb(tenantId, 'admin').read(anyPostedDocuments);",
+    kind: 'exempt',
+    reason: `whether there are posted documents, which stop the automatic deletion and its notice (lifecycle tick, no staff request): ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/delete.ts',
     expression: "const [row] = await getTenantDb(tenantId, 'admin').read((tx) =>",
     kind: 'exempt',
     reason: `the count of the files a deletion removes: ${DELETION}`,
@@ -183,6 +246,13 @@ const ENTRIES: readonly Entry[] = [
     kind: 'exempt',
     reason:
       'the default opener of planTenantUpgrade, applyUpgrade and rollbackUpgrade, for tools/seed and the rollout tick (no staff request); upgrades.* and rollouts.rollback pass staffTenantDb',
+  },
+  {
+    file: 'fleet/signin-rules.ts',
+    expression: "getTenantDb(tenantId, 'admin'),",
+    kind: 'exempt',
+    reason:
+      'the alert rule signin_rule_unmet of the fleet tick (background, no staff request): reads the sign-in policy and whether a connection is active; only a count over all workspaces leaves it',
   },
   {
     file: 'fleet/rollouts/plan.ts',
@@ -250,6 +320,18 @@ const ENTRIES: readonly Entry[] = [
     expression: "const live = getTenantDb(ctx.run.tenantId, 'admin');",
     kind: 'exempt',
     reason: `excludedUsers of the access phase: ${PHASE}`,
+  },
+  {
+    file: 'restore/deleted.ts',
+    expression: "const liveOf = (ctx: PhaseContext) => getTenantDb(ctx.run.tenantId, 'admin');",
+    kind: 'exempt',
+    reason: `countDeleted and countTaken, called by countingPhase only (ids and versions): ${PHASE}`,
+  },
+  {
+    file: 'restore/deleted.ts',
+    expression: 'const db = getTenantDb(run.tenantId);',
+    kind: 'own-change',
+    reason: `dropDeletedIndex of the finishing phase, its one change logs itself with the staff id of the run: ${PHASE}`,
   },
   {
     file: 'restore/count.ts',
@@ -683,6 +765,16 @@ interface LogRow extends Row {
 }
 
 /** The tenant's `staff_access.*` rows, oldest first, through `AUDIT_LOG_SOURCE`. */
+const setStatusOfA = (status: string) =>
+  withConn('migrator', 'platform', (conn) =>
+    conn.query('update platform.tenants set status = $2 where id = $1::uuid', [a.tenantId, status]),
+  );
+/** Tenant `a`, closed until the test ends: `payments.refunds.*` are for a closed tenant only. */
+async function closedForNow(): Promise<string> {
+  await setStatusOfA('closed');
+  onTestFinished(async () => void (await setStatusOfA('active')));
+  return a.tenantId;
+}
 const accessRows = (tenantId: string): Promise<LogRow[]> =>
   getTenantDb(tenantId, 'admin').read((tx) =>
     tx.query<LogRow>(
@@ -969,6 +1061,19 @@ const CASES: Case[] = [
     access: 'totals_write',
     role: 'admin',
     input: () => ({ tenantId: a.tenantId, rollupId: newId() }),
+  },
+  {
+    procedure: 'payments.refunds.open',
+    access: 'payments_read',
+    role: 'admin',
+    input: async () => ({ tenantId: await closedForNow() }),
+  },
+  // Refused (the tenant has no such refund), after the row.
+  {
+    procedure: 'payments.refunds.cancel',
+    access: 'payments_write',
+    role: 'admin',
+    input: async () => ({ tenantId: await closedForNow(), refundId: newId(), reason: 'why' }),
   },
   {
     procedure: 'totalsRollups.setEnabled',
@@ -1281,6 +1386,45 @@ describe('while the deletion of the tenant runs', () => {
       }
     } finally {
       setStaffTenantAccessForTests({ opened: (entry) => void opened.push(entry) });
+      await withConn('migrator', 'platform', (conn) =>
+        conn.query('delete from platform.tenant_operations where id = $1::uuid', [id]),
+      );
+    }
+    expect(opened.slice(from)).toEqual([]);
+  });
+
+  it('says why when a deletion that failed past its line closed the database, and only then', async () => {
+    const id = newId();
+    const setState = (state: string | null) =>
+      withConn('migrator', 'tenant', (conn) =>
+        conn.query('select hosting.set_state($1::uuid, $2, null)', [a.tenantId, state]),
+      );
+    const from = opened.length;
+    const ask = () => staff.call('audit.list', { tenantId: a.tenantId }, owner.cookie);
+    await setState('read_only');
+    try {
+      // A move of the tenant's database is no deletion.
+      expect((await ask()).data).not.toMatchObject({ code: 'CONFLICT' });
+      await withConn('migrator', 'platform', (conn) =>
+        conn.query(
+          `insert into platform.tenant_operations (id, tenant_id, kind, state, cursor)
+           values ($1::uuid, $2::uuid, 'delete', 'failed', '{"phase": "purge"}')`,
+          [id, a.tenantId],
+        ),
+      );
+      const res = await ask();
+      expect(res.status, JSON.stringify(res.data)).toBe(409);
+      expect(res.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'deletion_begun' } });
+      // Any other failure of the row stays what it is.
+      await setState('active');
+      setStaffTenantAccessForTests({
+        write: () => Promise.reject(new Error('no row')),
+        opened: (entry) => void opened.push(entry),
+      });
+      expect((await ask()).data).not.toMatchObject({ code: 'CONFLICT' });
+    } finally {
+      setStaffTenantAccessForTests({ opened: (entry) => void opened.push(entry) });
+      await setState('active');
       await withConn('migrator', 'platform', (conn) =>
         conn.query('delete from platform.tenant_operations where id = $1::uuid', [id]),
       );

@@ -1,0 +1,288 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-23T21:15:29Z",
+  "runner": "01Mqro99HeRzV6vraUPcnS3H",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TUI17S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T02:28:52Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI17S02a": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-24T02:38:38Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI17S02b": {
+      "status": "done",
+      "attempts": 4,
+      "done_at": "2026-12-24T04:48:00Z",
+      "model": "fable",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI17S03a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T06:36:29Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI17S03b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T06:47:44Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI17S04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T06:57:25Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI17S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T07:07:35Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI17S06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T07:18:55Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI17S07": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-24T07:41:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI17S08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T08:00:18Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI17S09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T08:15:47Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI17S10": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-24T08:48:15Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI17S11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T09:04:17Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI17S12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T09:15:56Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI17S13": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T09:25:07Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI17S14": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T09:32:45Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI17S15a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T09:41:18Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI17S15b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T09:49:21Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI17S16": {
+      "status": "done",
+      "attempts": 1,
+      "rescued": true,
+      "done_at": "2026-12-24T13:30:55Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI17S17a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T14:07:54Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI17S17b": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T14:30:43Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI17S18": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T14:39:22Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TUI17S19": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T16:49:50Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI17S20": {
+      "status": "blocked",
+      "attempts": 2,
+      "merge_settled_protected": [
+        "e2e/README.md",
+        "tools/seed/index.mjs"
+      ],
+      "rescued": true,
+      "partial_work": "autobuild/failed/TUI17S20.patch",
+      "reason": "its builder reported BLOCKED again after a rescue. # TUI17S20: acceptance, every KPI, the floors, the full verify",
+      "blocked_at": "2026-12-24T23:55:05Z"
+    },
+    "TUI17S21": {
+      "status": "skipped",
+      "attempts": 0,
+      "reason": "depends on TUI17S20, which was not built"
+    },
+    "TUI17S16a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-24T13:14:22Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TUI17S19b": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-24T20:45:44Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TUI17S20a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T00:22:12Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    },
+    "TUI17S21a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T00:37:17Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TUI17S01",
+    "TUI17S02a",
+    "TUI17S02b",
+    "TUI17S03a",
+    "TUI17S03b",
+    "TUI17S04",
+    "TUI17S05",
+    "TUI17S06",
+    "TUI17S07",
+    "TUI17S08",
+    "TUI17S09",
+    "TUI17S10",
+    "TUI17S11",
+    "TUI17S12",
+    "TUI17S13",
+    "TUI17S14",
+    "TUI17S15a",
+    "TUI17S15b",
+    "TUI17S16a",
+    "TUI17S16",
+    "TUI17S17a",
+    "TUI17S17b",
+    "TUI17S18",
+    "TUI17S19",
+    "TUI17S19b",
+    "TUI17S20",
+    "TUI17S21",
+    "TUI17S20a",
+    "TUI17S21a"
+  ],
+  "watchdog": "trig_01RkinAwSuApVnLDa3TqX1TD",
+  "runner_started_at": "2026-12-23T21:15:31Z",
+  "last_failure": {
+    "id": "TUI17S20",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TUI17S20.md) says:\n# TUI17S20: acceptance, every KPI, the floors, the full verify\n\nAll KPI values that were measured meet their targets except KE2E in this step's own run. Three things keep the step from DONE:\n\n1. `kpi:k1` and `kpi:k2` run over their time limits in the acceptance runner, so the command of item 2 exits 1.\n2. The full `pnpm verify` exits 1 on one test that is not one of the two named under \"Known before you start\".\n3. KE2E read 44.3 s against 40 s in this step's own run (met in the two readings of S19).\n\nNothing was built or repaired.\n\n## Open (for the track session)\n\n- **`kpi:k1` over its 240 s limit** (`tools/accept/suites.json`, frozen here but for `minPassed`). The accept run stopped it at 240 s twice (240 s, 240.1 s, the second alone on the machine). `pnpm kpi:k1 --gate` with no time cut: 324 s, 0 leaks. `docs/KPI_LOG.md` shows the same before this track was joined (T12ES18: stopped twice at 240 s, 325 s with no cut). This track adds 97 lines to `packages/server/test/isolation/inbox.test.ts`.\n- **`kpi:k2` over its 100 s limit.** Stopped twice (100.1 s, 100.1 s). `pnpm kpi:k2 --gate` with no time cut: 117 s, 100 %.\n- **`packages/records/test/rollup/store-answer.test.ts`, \"json stor",
+    "log": null,
+    "at": "2026-12-24T23:55:05Z"
+  },
+  "finished_at": "2026-12-25T00:37:26Z"
+}

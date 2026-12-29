@@ -995,7 +995,7 @@ it('dodge: fixture — state stays at 10,000 entries, the oldest dropped first, 
 
 // ---------- 7. no log and one gate ----------
 
-const ADAPTER_FILES = ['vendor-http.ts', 'vies.ts', 'einvoice.ts'].map((f) =>
+const ADAPTER_FILES = ['vendor-http.ts', 'vies.ts', 'einvoice.ts', 'speech.ts'].map((f) =>
   join(root, 'packages', 'server', 'src', 'adapters', f),
 );
 
@@ -1055,16 +1055,23 @@ it('dodge: one gate — the global fetch is called only in vies.ts and einvoice.
     readFileSync(file, 'utf8')
       .split('\n')
       .filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line) && GLOBAL_FETCH.test(line));
-  const [vendorHttp, viesFile, einvoiceFile] = ADAPTER_FILES as [string, string, string];
+  const [vendorHttp, viesFile, einvoiceFile, speechFile] = ADAPTER_FILES as [
+    string,
+    string,
+    string,
+    string,
+  ];
   expect(calls(vendorHttp)).toEqual([]);
   expect(calls(viesFile)).toHaveLength(1);
   expect(calls(einvoiceFile)).toHaveLength(1);
+  expect(calls(speechFile)).toHaveLength(1);
   const allow = JSON.parse(
     readFileSync(join(root, 'tools', 'checks', 'egress-allow.json'), 'utf8'),
   ) as { file: string }[];
   const files = allow.map((entry) => entry.file);
   expect(files).toContain('packages/server/src/adapters/vies.ts');
   expect(files).toContain('packages/server/src/adapters/einvoice.ts');
+  expect(files).toContain('packages/server/src/adapters/speech.ts');
   expect(files.filter((f) => f.includes('vendor-http'))).toEqual([]);
   const out = execFileSync(process.execPath, [join(root, 'tools', 'checks', 'egress-only.mjs')], {
     cwd: root,
@@ -1110,6 +1117,7 @@ it('dodge: one gate — outside the two adapters no source file of any package, 
   const importers = named.filter((f) => IMPORT.test(readFileSync(join(root, f), 'utf8')));
   expect(importers.sort()).toEqual([
     'packages/server/src/adapters/einvoice.ts',
+    'packages/server/src/adapters/speech.ts',
     'packages/server/src/adapters/vies.ts',
   ]);
 });

@@ -8,11 +8,13 @@ const expected = {
   apps: ['client', 'admin', 'portal', 'worker'],
   packages: [
     'ads-signals',
+    'finder',
     'automations',
     'experiment-rules',
     'experiments',
     'ui',
     'i18n',
+    'intake-docs',
     'db',
     'jobs',
     'records',
@@ -34,6 +36,7 @@ const expected = {
     'formula',
     'money',
     'stock',
+    'units',
     'intake-files',
     'tax',
     'country-packs',
@@ -52,9 +55,11 @@ const expected = {
     'ads-wire-meta',
     'ads-wire-tiktok',
     'inbox-widget-client',
+    'posts',
     'site',
     'ads-wire-microsoft',
     'ads-wire-google',
+    'posts-wire-google',
   ],
 };
 

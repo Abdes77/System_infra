@@ -1,6 +1,7 @@
 // The landing address of an ad. Google keeps it in two parts: the address, and the suffix with the
 // parameters, which also holds the marker.
 import { checkMarker } from '../ids.ts';
+import { isUrl } from '../url.ts';
 
 /** How the name of a tracking parameter begins. */
 const TRACKING = 'utm_';
@@ -26,7 +27,7 @@ export function splitAddress(url: string, marker: string): { finalUrl: string; s
   if (typeof url !== 'string' || !/^https:\/\/[^\s/?#]/i.test(url) || /[\s\p{Cc}]/u.test(url)) {
     throw new TypeError('finalUrl is not an https address');
   }
-  if (!URL.canParse(url)) throw new TypeError('finalUrl is not an https address');
+  if (!isUrl(url)) throw new TypeError('finalUrl is not an https address');
   const { address, query, fragment } = cut(url);
   const parameters = query === null ? [] : query.split('&');
   const suffix = parameters.filter((one) => one.startsWith(TRACKING)).join('&');

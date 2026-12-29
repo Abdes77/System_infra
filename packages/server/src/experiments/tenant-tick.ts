@@ -29,6 +29,10 @@ export interface TenantTickStep {
  * them; they begin nothing after 10 seconds, so that `recheck` (5) and `watch` (3) have their share of the
  * 20. What takes a version out, and the watch that confirms what was checked, come before the index rows,
  * which take 8 seconds and fail while the platform is away.
+ *
+ * The job runs in every billing stage (it `records`, `jobs/accounts.ts`): its steps delete by date, write
+ * index rows again, measure what happened and take versions back. The one that applies a result, `watch`,
+ * asks the account itself (`tenantPolicyNow`) and applies and confirms nothing while it is not open.
  */
 export const TENANT_TICK_STEPS: readonly TenantTickStep[] = [
   returnsStep(),

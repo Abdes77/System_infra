@@ -1,6 +1,7 @@
 // @erp/api-contract-admin: the staff contract (docs/ARCHITECTURE.md section 13) and the staff
 // roles. Staff only: never imported by the client app.
 export { type ContractJson, contractToJson, procedurePaths } from '@erp/api-contract';
+export { advertisingChanges, advertisingChangesErrors } from './advertising/changes.ts';
 export {
   ADVERTISING_MANAGER_PLATFORMS,
   type AdvertisingManager,
@@ -10,17 +11,28 @@ export {
   advertisingManagerPlatformSchema,
   advertisingManagerSchema,
 } from './advertising/managers.ts';
+export { advertisingPlans } from './advertising/plans.ts';
+export * as advertisingForms from './advertising/schemas.ts';
+export {
+  advertisingLimits,
+  advertisingLimitsErrors,
+  advertisingTenant,
+} from './advertising/tenant.ts';
 export { permissionProblems } from './check.ts';
 export {
   type AdminContract,
   type AlertEntry,
   type ArchiveRun,
+  type AssistantSwitch,
+  type AssistantSwitchMode,
   type AuditEntry,
   adminContract,
   alertSchema,
   alertSeveritySchema,
   archiveRunSchema,
   archiveRunStateSchema,
+  assistantSwitchModeSchema,
+  assistantSwitchSchema,
   auditEntrySchema,
   type BillingPolicy,
   type BillingPolicySaveInput,
@@ -85,8 +97,10 @@ export {
   jobsOverviewSchema,
   type MergeUnit,
   mergeUnitSchema,
+  type OpenRefund,
   type OperationEntry,
   type Overrides,
+  openRefundSchema,
   operationKindSchema,
   operationSchema,
   operationStateSchema,
@@ -99,6 +113,7 @@ export {
   planStatusSchema,
   platformDesignSchema,
   type RecordStorageTenant,
+  type ReportingStatus,
   type RestoreRunDetail,
   type RetainedArchive,
   type Retention,
@@ -107,6 +122,7 @@ export {
   type RolloutRollbackResult,
   type RolloutTargetEntry,
   recordStorageTenantSchema,
+  reportingStatusSchema,
   restoreRunSchema,
   restoreRunSummarySchema,
   retainedArchiveSchema,
@@ -155,11 +171,13 @@ export {
   type UpgradeChoicesInput,
   type UpgradePlanResult,
   type UsageDay,
+  type UsageMeter,
   upgradeApplyResultSchema,
   upgradeCandidateSchema,
   upgradeChoicesSchema,
   upgradePlanResultSchema,
   usageDaySchema,
+  usageMeterSchema,
 } from './contract.ts';
 export {
   type FinderCatalogueRelease,
@@ -172,6 +190,17 @@ export {
 } from './finder.ts';
 export { STAFF_ONLY_MARKER } from './marker';
 export { ADMIN_ERRORS, type AdminMeta, adminProcedure } from './meta.ts';
+export {
+  type RecordTypeMoveItem,
+  type RecordTypeMoveSettings,
+  type RecordTypeMoveSettingsInput,
+  type RecordTypeMoveStateValue,
+  recordTypeMoveItemSchema,
+  recordTypeMoveSettingsInputSchema,
+  recordTypeMoveSettingsSchema,
+  recordTypeMoveStateSchema,
+  recordTypeMovesContract,
+} from './record-type-moves.ts';
 export {
   isStaffPermission,
   ROLE_VOCABULARY,

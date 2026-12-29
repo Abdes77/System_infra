@@ -33,6 +33,7 @@ import {
 } from '../../src/testing.ts';
 import { ROOFING_PLAYBOOK } from '../fixtures/playbooks/documents.ts';
 import { fakeIsolationSeam } from '../fleet/isolation-seam.ts';
+import { REFUSED_SETTINGS } from '../record-type-moves/inputs.ts';
 import { COMPANY, COMPANY_FIELDS, crmWorkspace, unique, type Workspace } from './support.ts';
 
 const owned = vi.hoisted(() => ({
@@ -207,7 +208,19 @@ describe('no record data in a staff answer', () => {
       'audit.list': { tenantId },
       'connectorTypes.list': undefined,
       'recordStorage.tenant': { tenantId },
+      // The moves of large record types: no tenant and no type of these ids, so nothing is asked
+      // for; the settings are refused, so the shared row other files assert is never written here.
+      'recordTypeMoves.list': { tenantId },
+      'recordTypeMoves.settings': undefined,
+      'recordTypeMoves.settingsSet': REFUSED_SETTINGS,
+      'recordTypeMoves.prepare': { tenantId: newId(), typeId: newId() },
+      'recordTypeMoves.confirm': { tenantId, typeId: newId() },
+      'recordTypeMoves.cancel': { tenantId, typeId: newId() },
+      'recordTypeMoves.retry': { tenantId, typeId: newId() },
       // Writes refused without a write: no record type of that id, no rollup of those ids.
+      // Refused: the tenant is not closed.
+      'payments.refunds.open': { tenantId },
+      'payments.refunds.cancel': { tenantId, refundId: newId(), reason: 'x' },
       'totalsRollups.tenant': { tenantId },
       'totalsRollups.create': {
         tenantId,
@@ -218,12 +231,18 @@ describe('no record data in a staff answer', () => {
       },
       'totalsRollups.rebuild': { tenantId, rollupId: newId() },
       'totalsRollups.setEnabled': { tenantId, rollupId: newId(), enabled: false },
+      'reporting.status': undefined,
       'usage.daily': { tenantId, from: '2020-01-01', to: '2030-01-01' },
       'emailOps.domains': {},
       'emailOps.paused': {},
       'emailOps.pause': { tenantId, reason: `sentinel test` },
       'emailOps.resume': { tenantId, reason: `sentinel test` },
-      'support.start': { tenantId, userId: member.members[0]?.userId, reason: 'sentinel test' },
+      'support.start': {
+        tenantId,
+        userId: member.members[0]?.userId,
+        reason: 'sentinel test',
+        staffId: owner.staffId,
+      },
       'signin.authenticatorRemove': { tenantId, userId: member.members[0]?.userId },
       'jobs.overview': undefined,
       'jobs.failures': { tenantId },
@@ -303,6 +322,10 @@ describe('no record data in a staff answer', () => {
       // other files assert is never written here.
       'design.platformGet': undefined,
       'design.platformSet': { pack: 'no-such-pack' },
+      // The switch of the assistant is read; the change is refused (a reason too short), for the
+      // same reason.
+      'assistantSwitch.get': undefined,
+      'assistantSwitch.set': { mode: 'on', reason: 'no' },
       // Our manager credentials: refused inputs (an unknown platform), so the platform rows other
       // files hold a lock for are never written here.
       'advertisingManagers.list': undefined,
@@ -335,6 +358,20 @@ describe('no record data in a staff answer', () => {
       'staff.playbooks.generate': { segment: 'sentinel-test', name: 'Sentinel test' },
       'staff.playbooks.edit': { segment: 'sentinel-test', document: PRICED_PLAYBOOK },
       'staff.playbooks.publish': { segment: 'sentinel-test', version: 1 },
+      // Learned import profiles hold headers and keys, no record; the lists are read, and every
+      // other call names an id that does not exist, so nothing is written here.
+      'staff.intakeProfiles.offers': {},
+      'staff.intakeProfiles.offer': { offerId: newId() },
+      'staff.intakeProfiles.publish': {
+        offerId: newId(),
+        name: 'No such system',
+        confirmHeaders: [],
+      },
+      'staff.intakeProfiles.reject': { offerId: newId(), reason: 'duplicate' },
+      'staff.intakeProfiles.list': {},
+      'staff.intakeProfiles.get': { profileId: newId() },
+      'staff.intakeProfiles.rename': { profileId: newId(), name: 'No such system' },
+      'staff.intakeProfiles.retire': { profileId: newId() },
       // Rollouts and change sets hold ids, names, versions, counts and codes: the lists are read,
       // every write is refused (an unpublished version, no rollout or change set of that id, an op
       // `draftOpSchema` refuses), so nothing is created here.
@@ -507,6 +544,15 @@ describe('no record data in a staff answer', () => {
     ]) {
       expect(refusal(name), name).toMatchObject({ status: 404, code: 'NOT_FOUND' });
     }
+    expect(succeeded).toEqual(
+      expect.arrayContaining(['staff.intakeProfiles.offers', 'staff.intakeProfiles.list']),
+    );
+    for (const name of ['offer', 'publish', 'reject', 'get', 'rename', 'retire']) {
+      expect(refusal(`staff.intakeProfiles.${name}`), name).toMatchObject({
+        status: 404,
+        code: 'NOT_FOUND',
+      });
+    }
     expect(refusal('changeSets.create')).toMatchObject({ status: 400 });
     expect(succeeded).toEqual(expect.arrayContaining(['rollouts.list', 'changeSets.list']));
     // Of the tests the tenant's list succeeded; every write was refused.
@@ -542,6 +588,7 @@ describe('no record data in a staff answer', () => {
       status: 422,
       data: issue('pack', 'unknown_pack'),
     });
+    expect(refusal('assistantSwitch.set')).toMatchObject({ status: 400 });
     for (const name of ['finder.catalogue.activate', 'finder.changes.undo']) {
       expect(refusal(name), name).toMatchObject({ status: 404, code: 'NOT_FOUND' });
     }
@@ -556,6 +603,19 @@ describe('no record data in a staff answer', () => {
         'finder.removals.list',
       ]),
     );
+
+    // No move was asked for and the settings stay: only the two reads succeeded.
+    expect(succeeded).toEqual(
+      expect.arrayContaining(['recordTypeMoves.list', 'recordTypeMoves.settings']),
+    );
+    expect(refusal('recordTypeMoves.settingsSet')).toMatchObject({ status: 400 });
+    expect(refusal('recordTypeMoves.prepare')).toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    for (const name of ['confirm', 'cancel', 'retry']) {
+      expect(refusal(`recordTypeMoves.${name}`), name).toMatchObject({
+        status: 422,
+        data: issue('state', 'invalid_state'),
+      });
+    }
 
     // No playbook was written: each write was refused for the reason pinned by its input.
     expect(succeeded).toContain('staff.playbooks.list');

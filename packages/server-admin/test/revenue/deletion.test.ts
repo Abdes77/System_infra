@@ -36,6 +36,7 @@ import {
   storeRevenueSlice,
 } from '../../src/revenue/index.ts';
 import { signInStaff, staffApp } from '../../src/testing.ts';
+import { giveBillingUser, setAutoDelete, useFakeInbox } from '../lifecycle/delete-support.ts';
 import { holdOldRows } from './old-rows.ts';
 import { revenueRig } from './rig.ts';
 
@@ -44,6 +45,9 @@ vi.mock('@erp/server', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@erp/server')>()),
   reportError: reported,
 }));
+
+// Without a way to send the notice no automatic deletion is made.
+useFakeInbox();
 
 const DAY = 86_400_000;
 const T0 = Date.now() + 400 * DAY;
@@ -137,16 +141,24 @@ const tick = (tenantId: string, now: number, more: { budgetMs?: number; still?: 
     ...(more.still ? { clock: () => 0 } : {}),
     seams: {
       cursorPrefix: `rev-${newId()}`,
+      // The database's time is the tick's: a part on another clock makes nothing.
+      databaseNow: async () => new Date(now),
       tenantIds: [tenantId],
       hourly: { autoDeletions },
       perTick: [],
     },
   });
 
-/** The automatic deletion made at `T0`, not yet due. */
+/** The automatic deletion made and told at `T0`, not yet due: its key is on, and it has a payer. */
 async function automatic(tenantId: string): Promise<string> {
+  await setAutoDelete(tenantId);
+  await giveBillingUser(tenantId);
   const made = await tick(tenantId, T0);
-  expect(made.hourly.autoDeletions?.detail).toMatchObject({ created: 1, noBillingUser: 1 });
+  expect(made.hourly.autoDeletions?.detail).toMatchObject({
+    created: 1,
+    noticesSent: 1,
+    noBillingUser: 0,
+  });
   const [op] = await sql<{ id: string; requested_by: string | null; reason: string }>(
     'select id::text as id, requested_by, reason from platform.tenant_operations where tenant_id = $1::uuid',
     [tenantId],

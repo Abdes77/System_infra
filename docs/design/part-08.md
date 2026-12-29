@@ -506,6 +506,7 @@ Default grants: the code never updates a row; the cleanup job deletes rows that 
 | `record_version` | `int` | the event's version (record triggers) |
 | `event` | `text` | check in `('created','updated','deleted')` |
 | `started_by` | `uuid` | the person who caused the trigger, if any |
+| `started_by_staff` | `uuid` | the staff member of the support session in which that person caused it, if it was one (migration 0826, chain F repair F4): part of the actor of what a run with `principal_kind = 'user'` writes |
 | `principal_kind` | `text not null` | check in `('user','role')` |
 | `principal_user_id`, `principal_role_id` | `uuid` | one of them set, by `principal_kind` (check) |
 | `depth` | `smallint not null default 1` | check between 1 and 5 |

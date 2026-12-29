@@ -240,6 +240,8 @@ describe('templates: states, variables and rendering', () => {
     // A template without parameters takes none.
     expect(checkTemplateParams('Thanks!', undefined)).toMatchObject({ ok: true });
     expect(checkTemplateParams('Thanks!', [])).toMatchObject({ ok: true });
+    // What the form sends for a template without place holders.
+    expect(checkTemplateParams('Thanks!', {})).toMatchObject({ ok: true });
   });
 
   it('refuses parameters that do not fit: a count, a kind, a name or an empty value', () => {

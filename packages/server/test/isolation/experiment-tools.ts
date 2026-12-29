@@ -2,7 +2,7 @@
 // the refusal of a call with every word it says, a search for a mark in every table outside its tenant,
 // one statement as a database role, and what the console got.
 import { type DbTarget, setDbRole } from '@erp/db';
-import { withConn } from '@erp/db/testing';
+import { SCRATCH_QUEUE_PREFIX, withConn } from '@erp/db/testing';
 import { expect, vi } from 'vitest';
 import { asTableOwner, type Tenant, tenantTables } from './world.ts';
 
@@ -10,6 +10,11 @@ import { asTableOwner, type Tenant, tenantTables } from './world.ts';
 export const DENIED = '42501';
 /** The code of a table that is not there. */
 const GONE = '42P01';
+/**
+ * The schemas other test files make and drop in the shared database at any moment: scratch queues
+ * and the schemas of the migration tests (`packages/db/test/migrate/support.ts`).
+ */
+const SCRATCH = new RegExp(`^(${SCRATCH_QUEUE_PREFIX}[0-9]+_|meta_t_|t_)[0-9a-f]{8}[.]`);
 
 /** Everything an error says: its own fields too (`detail`, `hint`, `where` of the database). */
 export function wordsOf(error: unknown): string {
@@ -101,8 +106,9 @@ export async function placesOf(
             if (row?.n) found.push(name);
           } catch (error) {
             const { code } = error as { code?: string };
-            // A schema another test file made for itself is gone by now, and with it what it held.
-            if (code === GONE) continue;
+            // Of another test file, dropped with its schema since the list was read. The queue of the
+            // calling file, a scratch queue too, stands until the end of the file and is read.
+            if (code === GONE && SCRATCH.test(name)) continue;
             if (code !== DENIED) throw error;
             refused.push(name);
           }

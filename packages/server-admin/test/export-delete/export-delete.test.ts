@@ -8,7 +8,7 @@ import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { type DbTarget, getTenantDb, platformApi, type RevenueRowInput } from '@erp/db';
+import { type DbTarget, platformApi, type RevenueRowInput } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setRecordStorage } from '@erp/db/storage';
 import { pollUntil, withConn } from '@erp/db/testing';
@@ -18,9 +18,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type StripeMock, startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
 import { withManagerRows } from '../../../db/test/ads-managers-lock.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
-import { createExportRunner } from '../../src/lifecycle/export.ts';
+import {
+  createExportRunner,
+  PLATFORM_COLUMNS_LEFT_OUT,
+  PLATFORM_TABLES,
+} from '../../src/lifecycle/export.ts';
+import { TENANT_COLUMNS } from '../../src/lifecycle/export-columns.ts';
 import { createOperation } from '../../src/lifecycle/operations.ts';
-import { opsStore } from '../../src/lifecycle/ops-store.ts';
 import { runOperationInline } from '../../src/lifecycle/tick.ts';
 import { deleteTenant } from '../../src/procedures/delete.ts';
 import {
@@ -29,6 +33,7 @@ import {
   signInStaff,
   staffApp,
 } from '../../src/testing.ts';
+import { exportFile, lines, tableEntries, tableLines, untar } from './archive.ts';
 
 // Undone after the last case, so the file can share its worker with other files
 // (UNDOABLE_REASONS of vitest.config.ts).
@@ -40,6 +45,8 @@ const unique = (prefix: string): string =>
   `${prefix}${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`;
 const app = staffApp();
 const TARGET: DbTarget = 'tenant';
+/** The staff member who wrote the note of the overrides; no archive names either. */
+const STAFF_NOTE_BY = newId();
 
 interface Tenant {
   tenantId: string;
@@ -61,10 +68,17 @@ const DERIVED = ['record_index', 'record_index_v2', 'record_index_fields', 'reco
 const UNUSED = { legacy: 'records_v2', split: 'records' } as const;
 /** The stage of a tenant restore (part 38): the archive leaves it out too. */
 const STAGE = ['restore_stage'];
+/**
+ * TIMPS1: what an import staged, of kind `transient`: read again from the customer's own files or
+ * the connected source, so the archive leaves it out (docs/design/part-40-core.md section 3).
+ */
+const STAGING = ['intake_objects', 'intake_rows', 'intake_keys', 'intake_source_info'];
 /** The ids noted while a type moves to its own table (part 33, `transient`): left out too. */
 const MOVE_NOTES = ['record_type_move_dirty'];
 /** Stored totals and the record versions they counted (TS9B), derived from the records: left out. */
 const TOTALS = ['totals_rollup_rows', 'totals_rollup_members'];
+/** Kept voice recordings are the speaker's alone (TAS3S05, voice-recordings.test.ts). */
+const SPEAKERS_OWN = ['voice_recordings'];
 
 /** Waits until a call waits for the connection `pid`. */
 const somebodyWaitsFor = (pid: unknown) =>
@@ -213,7 +227,11 @@ async function makeTenant(
        values ($1, '2026-01-02', 'api_calls', 4200000000)`,
       [tenantId],
     );
-    await c.query('insert into platform.tenant_overrides (tenant_id) values ($1)', [tenantId]);
+    await c.query(
+      `insert into platform.tenant_overrides (tenant_id, override_reason, override_by, override_at)
+       values ($1, 'a note of staff', $2::uuid, now())`,
+      [tenantId, STAFF_NOTE_BY],
+    );
     // Tenant mail's platform rows (T09CS01): a sending domain, a noted send and a pause.
     await c.query(
       `insert into platform.email_domains (domain, tenant_id, status, provider)
@@ -288,70 +306,6 @@ async function storeFiles(
   }
   return { live, deleted };
 }
-
-/**
- * The file of an export operation run to its end through the tick's inline run with `runner`
- * (default: the tick's own), read from the ops store.
- */
-async function exportFile(
-  operationId: string,
-  runner?: ReturnType<typeof createExportRunner>,
-): Promise<Buffer> {
-  let state: string | null = null;
-  for (let i = 0; i < 20 && state !== 'done'; i++) {
-    state = await runOperationInline(
-      operationId,
-      20_000,
-      runner ? { seams: { runners: { export: runner } } } : {},
-    );
-    expect(state, 'the export ends done').not.toMatch(/failed|cancelled/);
-  }
-  expect(state).toBe('done');
-  const [row] = await withConn('migrator', 'platform', (c) =>
-    c.query<{ key: string }>(
-      `select result->>'key' as key from platform.tenant_operations where id = $1::uuid`,
-      [operationId],
-    ),
-  );
-  const bytes = await opsStore()?.read(row?.key as string);
-  expect(bytes, 'the file of the export').toBeTruthy();
-  return Buffer.from(bytes as Uint8Array);
-}
-
-/** The entries of a gzip-compressed tar archive: name to bytes. */
-function untar(archive: Buffer): Map<string, Buffer> {
-  const tar = gunzipSync(archive);
-  const entries = new Map<string, Buffer>();
-  let at = 0;
-  while (at + 512 <= tar.length) {
-    const header = tar.subarray(at, at + 512);
-    if (header.every((b) => b === 0)) break;
-    const text = (from: number, to: number) =>
-      header.subarray(from, to).toString('utf8').replace(/\0.*$/s, '');
-    const name = text(0, 100);
-    const size = Number.parseInt(text(124, 136), 8);
-    let sum = 0;
-    for (let i = 0; i < 512; i++) sum += i >= 148 && i < 156 ? 32 : (header[i] as number);
-    expect(sum, `checksum of ${name}`).toBe(Number.parseInt(text(148, 154), 8));
-    entries.set(name, Buffer.from(tar.subarray(at + 512, at + 512 + size)));
-    at += 512 + Math.ceil(size / 512) * 512;
-  }
-  return entries;
-}
-
-const lines = (entry: Buffer | undefined): Record<string, unknown>[] =>
-  (entry?.toString('utf8') ?? '')
-    .split('\n')
-    .filter((l) => l !== '')
-    .map((l) => JSON.parse(l) as Record<string, unknown>);
-
-/** The entries of a tenant table (`tenant/<table>/<00001>.jsonl`, …), in order. */
-const tableEntries = (entries: Map<string, Buffer>, table: string): string[] =>
-  [...entries.keys()].filter((k) => k.startsWith(`tenant/${table}/`)).sort();
-
-/** The lines of every entry of a tenant table, in order. */
-const tableLines = (entries: Map<string, Buffer>, table: string): Record<string, unknown>[] =>
-  tableEntries(entries, table).flatMap((name) => lines(entries.get(name)));
 
 describe('tenant export and deletion', () => {
   let owner: StaffTestSession;
@@ -489,7 +443,15 @@ describe('tenant export and deletion', () => {
     expect(manifest.format).toBe(2);
     expect(manifest.snapshot).toBe('live');
     expect(manifest.tenantId).toBe(tenantId);
-    const left = [...DERIVED, ...STAGE, ...MOVE_NOTES, ...TOTALS, UNUSED[layout]];
+    const left = [
+      ...DERIVED,
+      ...STAGE,
+      ...STAGING,
+      ...MOVE_NOTES,
+      ...TOTALS,
+      ...SPEAKERS_OWN,
+      UNUSED[layout],
+    ];
     for (const t of left) expect(all[t], t).toBeGreaterThan(0);
     const counts = Object.fromEntries(Object.entries(all).filter(([t]) => !left.includes(t)));
     for (const t of left) {
@@ -554,6 +516,26 @@ describe('tenant export and deletion', () => {
       value: '4200000000',
     });
 
+    // Every platform row has the columns named for it and no other; what staff wrote is nowhere.
+    for (const { table, columns } of PLATFORM_TABLES) {
+      for (const row of lines(entries.get(`platform/${table}.jsonl`))) {
+        expect(Object.keys(row).sort(), table).toEqual([...columns].sort());
+      }
+    }
+    // The same for every table of the tenant: each has a row here (`export-columns.ts`).
+    for (const [table, columns] of Object.entries(TENANT_COLUMNS)) {
+      if (table === UNUSED.legacy) continue;
+      const rows = tableLines(entries, table);
+      expect(rows.length, table).toBeGreaterThan(0);
+      for (const row of rows) {
+        expect(Object.keys(row).sort(), table).toEqual(columns.split(' ').sort());
+      }
+    }
+    for (const [name, data] of entries) {
+      expect(data.includes('a note of staff'), name).toBe(false);
+      expect(data.includes(STAFF_NOTE_BY), name).toBe(false);
+    }
+
     // A's subscription and customer are in, B's are not, and no id of B appears anywhere.
     expect(lines(entries.get('auth/subscriptions.jsonl'))).toHaveLength(1);
     expect(lines(entries.get('auth/subscriptions.jsonl'))[0]).toMatchObject({
@@ -571,22 +553,39 @@ describe('tenant export and deletion', () => {
     for (const id of theirs.filter((x) => !a.ids.includes(x))) expect(text, id).not.toContain(id);
   });
 
+  it('names every platform column it archives: a new column is left out until somebody decides', async () => {
+    for (const { table, columns } of PLATFORM_TABLES) {
+      const inDatabase = await withConn('admin', 'platform', (c) =>
+        c.query<{ name: string }>(
+          `select attname::text as name from pg_attribute
+            where attrelid = $1::regclass and attnum > 0 and not attisdropped`,
+          [`platform.${table}`],
+        ),
+      );
+      const left = PLATFORM_COLUMNS_LEFT_OUT.filter((c) => c.table === table).map((c) => c.column);
+      // Red after a migration added a column: name it in one of the two lists of export.ts.
+      expect(inDatabase.map((r) => r.name).sort(), table).toEqual([...columns, ...left].sort());
+    }
+  });
+
+  /** The ids of the tenant's rows in one of the two record tables, in order. */
+  const idsOf = (table: 'records' | 'records_v2', tenantId: string) =>
+    withConn('migrator', TARGET, async (conn) => {
+      await conn.query('begin');
+      try {
+        await conn.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+        const rows = await conn.query<{ id: string }>(
+          `select id::text from tenant.${table} where tenant_id = $1::uuid order by id`,
+          [tenantId],
+        );
+        return rows.map((r) => r.id);
+      } finally {
+        await conn.query('rollback');
+      }
+    });
+
   it('archives the record table of the tenant’s layout only: records_v2 for a split tenant', async () => {
     const c = await makeTenant('xc', [`${unique('c')}@example.test`], 'split');
-    const idsOf = (table: 'records' | 'records_v2', tenantId: string) =>
-      withConn('migrator', TARGET, async (conn) => {
-        await conn.query('begin');
-        try {
-          await conn.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
-          const rows = await conn.query<{ id: string }>(
-            `select id::text from tenant.${table} where tenant_id = $1::uuid order by id`,
-            [tenantId],
-          );
-          return rows.map((r) => r.id);
-        } finally {
-          await conn.query('rollback');
-        }
-      });
     const { entries, manifest } = await archiveOf(c.tenantId, c.subdomain, 'split');
     const live = await idsOf('records_v2', c.tenantId);
     const stale = await idsOf('records', c.tenantId);
@@ -596,8 +595,10 @@ describe('tenant export and deletion', () => {
     expect(tableLines(entries, 'records_v2').map((r) => r.id)).toEqual(live);
     const text = [...entries.values()].map((e) => e.toString('latin1')).join('\n');
     for (const id of stale) expect(text, id).not.toContain(id);
+  });
 
-    // And the other way round: a legacy tenant's archive holds no row of records_v2.
+  // The other way round is a case of its own: each makes a whole export, about 2 of its 5 seconds.
+  it('archives the record table of the tenant’s layout only: no row of records_v2 for a legacy tenant', async () => {
     const { entries: of } = await downloaded(b.tenantId, b.subdomain);
     expect(tableEntries(of, 'records_v2')).toEqual([]);
     expect(tableLines(of, 'records').map((r) => r.id)).toEqual(await idsOf('records', b.tenantId));
@@ -692,6 +693,25 @@ describe('tenant export and deletion', () => {
     expect(existsSync(join(objectsDir, 't', a.tenantId))).toBe(true);
     const res = await del(owner, a.tenantId, a.subdomain);
     expect(res.status, JSON.stringify(res.data)).toBe(200);
+    // The planted rows hold a refund that is `asked`: the deletion waits until it is settled.
+    const { operationId } = res.data as { operationId: string };
+    expect(await runOperationInline(operationId, 20_000)).toBe('queued');
+    await withConn('migrator', TARGET, async (c) => {
+      await c.query('begin');
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [a.tenantId]);
+      const settled = await c.query(
+        `update tenant.payment_refunds set state = 'failed', updated_at = now()
+          where tenant_id = $1::uuid and state = 'asked' returning id`,
+        [a.tenantId],
+      );
+      await c.query('commit');
+      expect(settled.length).toBeGreaterThan(0);
+    });
+    await withConn('migrator', 'platform', (c) =>
+      c.query('update platform.tenant_operations set not_before = now() where id = $1::uuid', [
+        operationId,
+      ]),
+    );
     deletionOfA = await deletion(res.data);
 
     // A's objects are gone; B's, in the same folder, are untouched.
@@ -1147,6 +1167,114 @@ describe('tenant export and deletion', () => {
     ).toBe(0);
     expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
     expect(await others()).toEqual(before);
+  });
+
+  it('deletes the payment accounts of the tenant (TWS9S02), a replaced one too, and keeps those of B', async () => {
+    const subdomain = unique('xa');
+    const { tenantId } = await seedTenant({
+      subdomain,
+      plan: 'standard',
+      users: [`${unique('a')}@example.test`],
+    });
+    const account = (owner: string, label: string) => `${label}_${owner.replaceAll('-', '')}`;
+    const plant = (owner: string, label: string, state: string) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.payment_accounts
+             (tenant_id, provider, account_id, state, checked_at)
+           values ($1::uuid, 'stripe', $2, $3, now())`,
+          [owner, account(owner, label), state],
+        ),
+      );
+    const ownerOf = async (owner: string, label: string) =>
+      (await platformApi().payment_account_find(account(owner, label)))?.tenantId ?? null;
+    await plant(tenantId, 'old', 'closed');
+    await plant(tenantId, 'new', 'ready');
+    await plant(b.tenantId, 'old', 'closed');
+    await plant(b.tenantId, 'new', 'ready');
+    for (const label of ['old', 'new']) expect(await ownerOf(tenantId, label)).toBe(tenantId);
+    const accountsOfB = () =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `select x::text as r from platform.payment_accounts x where x.tenant_id = $1::uuid
+           order by 1`,
+          [b.tenantId],
+        ),
+      );
+    const before = await accountsOfB();
+    expect(before).toHaveLength(2);
+    await deleteTenant(tenantId);
+    expect(
+      await platformCount('platform.payment_accounts where tenant_id = $1::uuid', tenantId),
+    ).toBe(0);
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    // The ids are free, so the events route ignores a late event of either account.
+    for (const label of ['old', 'new']) {
+      expect(await ownerOf(tenantId, label)).toBeNull();
+      expect(await ownerOf(b.tenantId, label)).toBe(b.tenantId);
+    }
+    expect(await accountsOfB()).toEqual(before);
+  });
+
+  it('leaves no payment account that was stored while the tenant was deleted (TWS9, closing merge)', async () => {
+    const seed = () =>
+      seedTenant({
+        subdomain: unique('xp'),
+        plan: 'standard',
+        users: [`${unique('p')}@example.test`],
+      });
+    const accountsOf = (tenantId: string) =>
+      platformCount('platform.payment_accounts where tenant_id = $1::uuid', tenantId);
+    /** Waits until a call waits for the connection `pid`. */
+    const somebodyWaitsFor = (pid: unknown) =>
+      expect
+        .poll(
+          () =>
+            withConn('migrator', 'platform', async (c) => {
+              const [row] = await c.query<{ n: number }>(
+                `select count(*)::int as n from pg_stat_activity
+                  where $1::int = any(pg_blocking_pids(pid))`,
+                [pid],
+              );
+              return row?.n ?? 0;
+            }),
+          { timeout: 20_000, interval: 20 },
+        )
+        .toBeGreaterThan(0);
+
+    // An account that is being stored when the deletion begins: the deletion waits, then sees it.
+    const { tenantId } = await seed();
+    await withConn('client', 'platform', async (c) => {
+      const [own] = await c.query('select pg_backend_pid() as pid');
+      await c.query('begin');
+      await c.query(`select platform_api.payment_account_put($1::uuid, 'stripe', $2)`, [
+        tenantId,
+        `under_way_${tenantId.replaceAll('-', '')}`,
+      ]);
+      const deleting = deleteTenant(tenantId);
+      deleting.catch(() => {});
+      await somebodyWaitsFor(own?.pid);
+      await c.query('commit');
+      await deleting;
+    });
+    expect(await accountsOf(tenantId)).toBe(0);
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+
+    // One that comes while the deletion is not committed waits, and is refused.
+    const { tenantId: next } = await seed();
+    let put: Promise<unknown> = Promise.resolve();
+    await deleteTenant(next, async (tx) => {
+      const [own] = await tx.query('select pg_backend_pid() as pid');
+      put = platformApi('client').payment_account_put(
+        next,
+        'stripe',
+        `late_${next.replaceAll('-', '')}`,
+      );
+      put.catch(() => {});
+      await somebodyWaitsFor(own?.pid);
+    });
+    await expect(put).rejects.toMatchObject({ code: 'TENANT_NOT_FOUND' });
+    expect(await accountsOf(next)).toBe(0);
   });
 
   // What a company paid (TAB2S02a, `platform.revenue_entries`): the rows stay without its id.

@@ -18,6 +18,10 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'staff.me',
   'staff.settingPresets.list',
   'staff.playbooks.list',
+  'staff.intakeProfiles.offers',
+  'staff.intakeProfiles.offer',
+  'staff.intakeProfiles.list',
+  'staff.intakeProfiles.get',
   'staffRoles.list',
   'staffUsers.list',
   'tenants.list',
@@ -36,7 +40,10 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'usage.daily',
   'limits.report',
   'recordStorage.tenant',
+  'recordTypeMoves.list',
+  'recordTypeMoves.settings',
   'totalsRollups.tenant',
+  'reporting.status',
   'emailOps.domains',
   'emailOps.paused',
   'connectorTypes.list',
@@ -56,6 +63,7 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'alerts.list',
   'isolation.checks',
   'design.platformGet',
+  'assistantSwitch.get',
   'lifecycle.retention',
   'lifecycle.operations',
   'lifecycle.certificate',
@@ -80,6 +88,7 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'finder.changes.list',
   'finder.removals.list',
   'advertisingManagers.list',
+  'payments.refunds.open',
 ]);
 
 /** True when the procedure (dotted path, `tenants.create`) changes something and is audited. */
@@ -184,6 +193,8 @@ export const REDACTED = '[redacted]';
  */
 export const REDACTED_INPUT: Readonly<Record<string, readonly string[]>> = {
   'staff.settingPresets.set': ['value'],
+  // Headers of a workspace's file: a withdrawn one must not stand here for ever (design part 40, L7).
+  'staff.intakeProfiles.publish': ['confirmHeaders'],
   // What a person asks the model is never kept (design part 13, T13E).
   'templates.aiPropose': ['description'],
   // The content of a version is kept with the test alone, and so are the words of a tenant's test:

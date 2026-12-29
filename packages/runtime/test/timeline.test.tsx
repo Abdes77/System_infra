@@ -319,6 +319,29 @@ describe('useTimeline', () => {
     expect((await done).error).toMatchObject({ code: 'NOT_FOUND' });
   });
 
+  it('does not bring a refused timeline back with a refused edit', async () => {
+    const { api, edit, list } = withComments();
+    mounted = await mountRuntime(api, <Probe />);
+    await flush();
+    const answer = deferred<{ entry: CommentEntry }>();
+    edit.mockImplementationOnce(() => answer.promise);
+    let done!: ReturnType<typeof outcome<TimelineEntry>>;
+    await act(async () => {
+      done = outcome(tl().edit('c1', 'Changed'));
+    });
+    list.mockRejectedValue(new FakeApiError('FORBIDDEN'));
+    await act(async () => {
+      await mounted?.client.refetchQueries({ queryKey: ['timeline'] });
+    });
+    await flush();
+    expect(ids()).toEqual([]);
+    list.mockRejectedValue(new FakeApiError('INTERNAL_SERVER_ERROR'));
+    await act(async () => answer.reject(new FakeApiError('FORBIDDEN')));
+    await flush();
+    await done;
+    expect(ids()).toEqual([]);
+  });
+
   it('shows an edit at once and takes a refused one back', async () => {
     const stored = entries(3);
     const { api, edit } = withComments(stored);

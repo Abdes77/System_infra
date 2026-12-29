@@ -15,7 +15,9 @@
 // (TINB2S03, for the Graph API's error codes and Meta's media downloads).
 // An OAuth connector (TOAUS06) needs `connectors.core` and `connectors.oauth` besides its own
 // feature (`oauthFlowUsable`, the rule of its sign-in and refresh too); its token is refreshed
-// before the call when it runs out within 60 seconds (`oauth/refresh.ts`). Of the
+// before the call when it runs out within 60 seconds (`oauth/refresh.ts`). A read that the vendor
+// answers 401 while another caller refreshes the token is sent once more with the new one
+// (`changedToken`); a write never is. Of the
 // platform's OAuth names only the access token is handed to the gate; the refresh token is cleaned
 // from the answer and the record like the values a connector names.
 // A caller that reads rows (part 9, 2.45) asks for the body (`ConnectorCallInput.body`); what its
@@ -31,12 +33,14 @@ import {
   type EgressPolicy,
   type EgressRequest,
   type EgressResponse,
-  redactSecrets,
+  secretRedactor,
   validatePolicy,
 } from '@erp/egress';
 import { egress } from '../adapters/egress.ts';
 import { isOwnHost } from '../domain.ts';
-import { refreshConnection } from './oauth/refresh.ts';
+import { clientSecretValues } from './oauth/flow.ts';
+import { refreshConnection, refreshSettled } from './oauth/refresh.ts';
+import { readOAuthStatus } from './oauth/store.ts';
 import {
   type ConnectorDef,
   ConnectorInputError,
@@ -49,8 +53,9 @@ import {
   oauthUsable,
   policyFor,
 } from './registry.ts';
+import { retryAfterOf } from './retry-after.ts';
 import { openSecrets, SecretsUnavailableError } from './secret-box.ts';
-import { boxOwner, type ConnectionRow, readConnection } from './store.ts';
+import { boxOwner, type ConnectionRow, connectionPin, readConnection } from './store.ts';
 
 /** Who caused a call; `connector_calls_source_check` holds these and later tracks' values. */
 export type ConnectorCallSource =
@@ -120,6 +125,8 @@ export type ConnectorCallResult =
       transient: boolean;
       /** An answer of status 400 or more whose operation has `readError`: its small detail. */
       detail?: JsonObject;
+      /** The `Retry-After` of a 429 or 5xx answer in whole seconds, at most a day; not there when none. */
+      retryAfterSeconds?: number;
     };
 
 const IDEMPOTENCY_HEADER = 'idempotency-key';
@@ -181,11 +188,13 @@ function cleanOf(
     (v): v is string => typeof v === 'string' && v !== '',
   );
   if (named.length === 0) return (text) => text;
-  const forms: Record<string, string> = {};
-  named.flatMap(cleanFormsOf).forEach((form, i) => {
-    forms[`f${i}`] = form;
-  });
-  return (text) => redactSecrets(text, forms);
+  // The search is built once, when the first text comes, for every text of the call: building it
+  // reads every form of every value, cleaning a short text next to nothing.
+  let search: Clean | undefined;
+  return (text) => {
+    search ??= secretRedactor(named.flatMap(cleanFormsOf));
+    return search(text);
+  };
 }
 
 /** Every string of a JSON value cleaned; its numbers as they are, or what `number` makes of them. */
@@ -203,10 +212,9 @@ function cleanJson(value: Json, clean: Clean, number: (n: number) => Json = (n) 
 }
 
 /**
- * What `body.read` made of an answer, cleaned with `cleanJson`. All its texts are searched at once,
- * joined by a mark no answer can foresee: a cleaning builds its search anew for every text, which
- * for the cells of thousands of rows would hold the one thread for minutes. A number that holds a
- * value (a secret of digits, echoed in escapes and converted) becomes null.
+ * What `read` of an operation or of `body` made of an answer, cleaned with `cleanJson`. All its texts
+ * are searched at once, joined by a mark no answer can foresee. A number that holds a value (a secret
+ * of digits, echoed in escapes and converted) becomes null.
  */
 function cleanData(data: Json, clean: Clean): Json {
   const texts: string[] = [];
@@ -451,6 +459,15 @@ async function prepare(
   return { connection, def, op };
 }
 
+interface Opened {
+  secrets: Record<string, string>;
+  clean: Clean;
+  /** `clean` that also cleans the `more` values. */
+  cleanWith: (more: readonly string[]) => Clean;
+  /** The platform's OAuth values the gate is not handed (our client's secret too): only cleaned. */
+  kept: readonly string[];
+}
+
 /**
  * Step 2: the opened and derived secrets, or the refusal (no call record). The box opens only for
  * the host this call goes to and the way of sending the settings name (`boxOwner`): a row whose
@@ -461,14 +478,7 @@ function secretsOf(
   connection: ConnectionRow,
   def: ConnectorDef,
   fromCaller: readonly string[],
-):
-  | {
-      secrets: Record<string, string>;
-      clean: Clean;
-      /** `clean` that also cleans the `more` values. */
-      cleanWith: (more: readonly string[]) => Clean;
-    }
-  | { refusal: string } {
+): Opened | { refusal: string } {
   let values: Record<string, string> = {};
   try {
     if (connection.secretBox !== null) {
@@ -486,10 +496,11 @@ function secretsOf(
     if (error instanceof ConnectorInputError) return { refusal: 'invalid_input' };
     throw error;
   }
-  // The platform's OAuth values other than the access token (the refresh token) stay here: they
-  // are never handed to the gate or to the connector's code, only cleaned from what comes back.
+  // The platform's OAuth values other than the access token (the refresh token, and the secret of
+  // our client, which is in no box) stay here: they are never handed to the gate or to the
+  // connector's code, only cleaned from what comes back.
   const own: Record<string, string> = {};
-  const kept: string[] = [];
+  const kept: string[] = clientSecretValues(def);
   for (const [name, value] of Object.entries(values)) {
     if (OAUTH_KEPT_NAMES.includes(name)) kept.push(value);
     else own[name] = value;
@@ -500,11 +511,54 @@ function secretsOf(
     for (const name of OAUTH_KEPT_NAMES) delete secrets[name];
     const cleanWith = (more: readonly string[]) =>
       cleanOf(def, own, [...kept, ...fromCaller, ...more]);
-    return { secrets, clean: cleanWith([]), cleanWith };
+    return { secrets, clean: cleanWith([]), cleanWith, kept };
   } catch (error) {
     if (error instanceof ConnectorInputError) return { refusal: 'invalid_input' };
     throw error;
   }
+}
+
+/** The methods whose request may be sent a second time: they change nothing (RFC 9110, 9.2.1). */
+const REPEATABLE: readonly EgressMethod[] = ['GET', 'HEAD'];
+
+/**
+ * After a 401: the secrets to send the same request with once more, or null when it is not sent
+ * again. A refresh by another caller can end the token this call was sent with (Airtable does so
+ * at once); the connection is sound then, and its new token is in the box or on its way there.
+ *
+ * Only for a read. A 401 should mean that nothing was carried out, but it is the vendor's word: a
+ * proxy or a system behind it can answer it after the write. A write done twice shows nowhere,
+ * one that failed is seen and can be done again by whoever asked for it.
+ *
+ * Everything is asked again as before the first call (the connection is there, active and on for
+ * the tenant, its box opens for its host), and the connection must be the very one the request was
+ * built for (`connectionPin`; a token write does not change it), still under the same sign-in: a
+ * person may have signed it in to another account meanwhile, whose rows are not what this request
+ * asked for. A token that did not change is the vendor's refusal and stays one. The vendor's token
+ * address is not called here.
+ */
+async function changedToken(
+  db: TenantDb,
+  c: ConnectorCallInput,
+  sent: Prepared,
+  opened: Opened,
+): Promise<Opened | null> {
+  if (!(await refreshSettled(db, sent.connection.id))) return null;
+  const now = await prepare(db, c);
+  if ('refusal' in now || connectionPin(now.connection) !== connectionPin(sent.connection)) {
+    return null;
+  }
+  // A sign-in writes its time and the row's `updated_at` at once, so one the call's own row already
+  // held is not later than that row.
+  const signedIn = (await readOAuthStatus(db, sent.connection.id))?.connectedAt ?? null;
+  if (signedIn === null || signedIn > sent.connection.updatedAt) return null;
+  // The values of before stay known to the cleaning: the vendor may still name the old token.
+  const old = opened.secrets[OAUTH_GATE_NAME];
+  const known = [...(c.clean ?? []), ...opened.kept, ...(old === undefined ? [] : [old])];
+  const next = secretsOf(now.connection, now.def, known);
+  if ('refusal' in next) return null;
+  const token = next.secrets[OAUTH_GATE_NAME];
+  return token === undefined || token === old ? null : next;
 }
 
 /** Calls an operation of a tenant's connection through the gate and records the call. */
@@ -545,11 +599,11 @@ export async function callConnector(
   const { connection, def, op } = prepared;
 
   // 2. The secrets, only for the gate; and the cleaning of the values the connector names.
-  const opened = secretsOf(connection, def, c.clean ?? []);
-  if ('refusal' in opened) return refused(opened.refusal, started);
-  const { secrets, clean, cleanWith } = opened;
+  const first = secretsOf(connection, def, c.clean ?? []);
+  if ('refusal' in first) return refused(first.refusal, started);
+  let opened = first;
   const record = (row: CallRow) =>
-    writeCallRecord(db, actor, connection, c, { ...row, call: cleanCall(row.call, clean) });
+    writeCallRecord(db, actor, connection, c, { ...row, call: cleanCall(row.call, opened.clean) });
 
   // 3. The request, with the caller's idempotency key and no tenant's own.
   const view = { host: connection.host, settings: connection.settings };
@@ -610,7 +664,18 @@ export async function callConnector(
   const gateStarted = Date.now();
   let received: EgressResponse;
   try {
-    received = await egress().request({ ...req, secrets }, policy);
+    received = await egress().request({ ...req, secrets: opened.secrets }, policy);
+    // 4b. Once more, never a second time, when the token changed under a read. One call to the
+    //     caller and in the record: the last answer (or failure), the time of both.
+    if (received.status === 401 && def.oauth !== undefined && REPEATABLE.includes(req.method)) {
+      const next = await changedToken(db, c, prepared, opened);
+      if (next !== null) {
+        opened = next;
+        const { ms } = received;
+        const again = await egress().request({ ...req, secrets: opened.secrets }, policy);
+        received = { ...again, ms: ms + again.ms };
+      }
+    }
   } catch (error) {
     if (!(error instanceof EgressError)) throw error;
     const ms = Date.now() - gateStarted;
@@ -627,6 +692,10 @@ export async function callConnector(
   }
 
   // 5. The answer, cleaned of the values the connector names, recorded before it is read.
+  // `cleanRead` is for what a parser made of the answer: it turns `\u0041` into the letter, so a secret
+  // echoed in escapes shows only there, and the secrets the request carried are cleaned too.
+  const { secrets, clean, cleanWith } = opened;
+  const cleanRead = cleanWith(sentSecrets(req, secrets));
   const res = cleanResponse(received, clean);
   const failed = res.status >= 400;
   const code = failed ? `http_${res.status}` : null;
@@ -639,14 +708,17 @@ export async function callConnector(
     responseBytes: received.body.byteLength,
   });
   if (code !== null) {
-    const detail = errorDetail(op, res, cleanWith(sentSecrets(req, secrets)));
+    const detail = errorDetail(op, res, cleanRead);
+    const transient = isTransientStatus(res.status);
+    const retryAfterSeconds = transient ? retryAfterOf(res.headers['retry-after']) : undefined;
     return {
       ok: false,
       code,
       status: res.status,
       ms: res.ms,
-      transient: isTransientStatus(res.status),
+      transient,
       ...(detail === undefined ? {} : { detail }),
+      ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds }),
     };
   }
   let answer: Record<string, Json>;
@@ -659,7 +731,7 @@ export async function callConnector(
     return { ok: false, code: 'invalid_answer', ms: res.ms, transient: false };
   }
   // What the operation read is cleaned again: a value it decoded (a JSON escape) is cleaned too.
-  const output = cleanJson(answer, clean) as Record<string, Json>;
+  const output = cleanData(answer, cleanRead) as Record<string, Json>;
   const done = { ok: true as const, status: res.status, output, ms: res.ms };
   if (c.body === undefined) {
     if (op.raw !== true) return done;
@@ -669,13 +741,12 @@ export async function callConnector(
     return { ...done, body: res.body, contentType };
   }
 
-  // 7. The body the caller asked for. A parser turns `\u0041` into the letter, so a secret echoed in
-  //    escapes shows only in what `read` made: there the secrets the request carried are cleaned too.
+  // 7. The body the caller asked for, and what `read` made of it, cleaned again.
   const contentType = res.headers['content-type'] ?? '';
   const { read } = c.body;
   if (read === undefined) return { ...done, contentType, body: res.body };
   try {
-    const data = cleanData(read(res.body, contentType), cleanWith(sentSecrets(req, secrets)));
+    const data = cleanData(read(res.body, contentType), cleanRead);
     return { ...done, contentType, data };
   } catch {
     // Whatever the answer made of the reader (a `RangeError` of deep nesting too).
