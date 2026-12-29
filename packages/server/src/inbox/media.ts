@@ -14,7 +14,9 @@
 //      `media_download`. A declared size over `MAX_ATTACHMENT_BYTES` (25 MiB) is refused before
 //      anything is downloaded; the download stops at the same limit (`response_too_large`). The
 //      bytes go to `storeSystemAttachment`, the one writer of system files, which judges them by
-//      their content and queues their scan. A stored item becomes `{ type: 'storage', fileId }`
+//      their content and queues their scan, unless the workspace has no room for them under its
+//      storage limit (`inboundRoom`, TINB4S08g: the bytes that came count, not a declared size).
+//      A stored item becomes `{ type: 'storage', fileId }`
 //      and the run ends with one `ctx.commit` that writes the same event again with that item
 //      stored: the run's "done" mark and the reference to the file commit together, so a retry
 //      never downloads or stores an item that was stored and checkpointed.
@@ -27,7 +29,10 @@
 //      A stored file the record cannot claim (one the scan found `infected` before the update, or
 //      a file swept before the ingest) is a note too; the message's other files are attached.
 // A transient download failure (a timeout, a 5xx or 429 answer) fails the run, so the runner tries
-// the event again; on the last attempt it is a note.
+// the event again; on the last attempt it is a note, and so is a file for which the limits could not be
+// read then. A file there was no room for is not tried again, as any other that failed: its mark is
+// written with the run's end while others are still to fetch, else with the record's update, and only a
+// run cut off before that asks anew.
 import type { Json, OutboxEvent, TenantDb } from '@erp/db';
 import { ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -47,6 +52,7 @@ import {
 import { checkDeclaredSize, mediaTypeOf } from './meta/media.ts';
 import { inboxRecords } from './records.ts';
 import { tenantFeatures } from './send/job.ts';
+import { inboundRoom } from './storage.ts';
 import { inboxText } from './text.ts';
 
 export const INBOX_MEDIA_FETCH_JOB = 'inbox.media.fetch';
@@ -54,7 +60,10 @@ export const INBOX_MEDIA_FETCH_JOB = 'inbox.media.fetch';
 export const INBOX_MEDIA_ATTACHED = 'inbox.media.attached';
 /** The most attachments of one message the job stores. */
 export const MEDIA_MAX_ITEMS = 10;
-/** Why an item was not stored; each is a catalog note in the message's body. */
+/**
+ * Why an item was not stored; each is a catalog note in the message's body, the same for all: a
+ * visitor reads that body, and the AI answers from it. `store`: no object store, or no room in it.
+ */
 export const MEDIA_FAILURES = ['too_large', 'type', 'download', 'store', 'unbound'] as const;
 export type MediaFailure = (typeof MEDIA_FAILURES)[number];
 
@@ -157,14 +166,43 @@ export async function fetchMedia(ctx: JobContext): Promise<JobResult> {
   }
 
   // 2. The first item still to fetch: downloaded, stored, and checkpointed with the run's end.
+  const toFetch = (item: MediaItem) => item.failed === undefined && item.source.type !== 'storage';
+  /** The run's end: the same event again with the items as they are now. */
+  const checkpoint = (action: string, detail: Json) => {
+    const next: MediaFetchPayload = { messageId, commandId, items };
+    return ctx.commit({
+      actor: ctx.actor,
+      action,
+      object: { kind: 'inbox_message', id: messageId },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async () => null,
+      audit: () => detail,
+      events: () => [jobEvent(INBOX_MEDIA_FETCH_JOB, next as unknown as Json)],
+    });
+  };
+  const hasRoom = inboundRoom(ctx.db);
   let transport: ConnectorTransport | null | undefined;
   for (const item of items) {
-    if (item.failed !== undefined || item.source.type === 'storage') continue;
+    if (!toFetch(item)) continue;
     if (transport === undefined) transport = await transportOf(ctx, row.channelId);
     const got = transport ? await download(ctx, transport, messageId, item) : failed('download');
     if ('failed' in got) {
       item.failed = got.failed;
       continue;
+    }
+    const room = await hasRoom(got.bytes.byteLength).catch((error: unknown) => {
+      // The limits cannot be read: the next attempt asks again. After the last one nobody would
+      // tell the members of the file, so there it counts as one there is no room for.
+      if (!ctx.lastAttempt) throw error;
+      return false;
+    });
+    if (!room) {
+      item.failed = 'store';
+      // A run for each, as for a stored one: a full workspace never downloads all in one run's time.
+      if (!items.some(toFetch)) continue;
+      await checkpoint('inbox.media.no_room', { index: item.index });
+      return;
     }
     const stored = await storeSystemAttachment(ctx.db, ctx.actor, {
       bytes: got.bytes,
@@ -177,17 +215,7 @@ export async function fetchMedia(ctx: JobContext): Promise<JobResult> {
     }
     const fileId = stored.fileId;
     item.source = { type: 'storage', fileId };
-    const next: MediaFetchPayload = { messageId, commandId, items };
-    await ctx.commit({
-      actor: ctx.actor,
-      action: 'inbox.media.store',
-      object: { kind: 'inbox_message', id: messageId },
-      authorize: async () => {},
-      validate: async () => {},
-      apply: async () => null,
-      audit: () => ({ index: item.index, fileId }),
-      events: () => [jobEvent(INBOX_MEDIA_FETCH_JOB, next as unknown as Json)],
-    });
+    await checkpoint('inbox.media.store', { index: item.index, fileId });
     return;
   }
 

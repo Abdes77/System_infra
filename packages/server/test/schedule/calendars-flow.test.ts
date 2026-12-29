@@ -939,7 +939,9 @@ describe('a handover with a live booking', () => {
         say('Please leave the house now and call 911 from outside.'),
       ]);
       expect(prompts.join()).toContain('URGENT-WORDS');
-      expect(await toldMember(v.conversationId)).toBe(BODY);
+      expect(await toldMember(v.conversationId)).toBe(
+        notificationText('inbox.handoff.body.other_sender'),
+      );
     });
 
     it('no tools while a message of the conversation is half taken in, and it is not on show', async () => {

@@ -62,6 +62,8 @@
 // AI's bookings for website visitors (`visitorLimit`): both read rows of their own tenant alone.
 // TINB4S08i adds what the sweep looks for (`leftConversations`, `openMeetings`, `unsentMessages`): whether a
 // meeting was told of is read of the tenant's own holds, messages, turns and notices alone.
+// TINB4S08g adds the storage limit for files from outside (`inbox/storage.ts`): a visitor's upload and
+// an attachment are asked by the limits and the files of their own tenant alone.
 //
 // TUI17S01 adds the cases of `inbox.conversations.replyOptions`, titled `TUI17 attack <n>: …`, at
 // the end of this file.
@@ -104,6 +106,8 @@ import type { InboundAttachment, NormalizedInbound } from '../../src/inbox/chann
 import { openChannelSecrets, sealChannelSecrets } from '../../src/inbox/channels/secrets.ts';
 import { signTestWebhook, type TestWebhookBody } from '../../src/inbox/channels/test/webhook.ts';
 import { setMailTransportForTests } from '../../src/inbox/email/mailbox.ts';
+import type { ParsedAttachment } from '../../src/inbox/email/mime/parse.ts';
+import { keepAttachments } from '../../src/inbox/email/normalize.ts';
 import { releaseLead } from '../../src/inbox/handoff/locks.ts';
 import { INBOX_MESSAGE_STORED, ingestStaged } from '../../src/inbox/ingest.ts';
 import {
@@ -2292,6 +2296,87 @@ describe('the new channel kinds across tenants (TINB2: design part 36, 6 "TINB2 
     );
     expect(files).toEqual([]);
     expect(changed(beforeB, await fingerprint(b)), 'what of tenant B changed').toEqual([]);
+  }, 60_000);
+
+  it("TINB4S08g: the storage limit and the files of A are never read for a file from outside of B, nor B's for A", async () => {
+    const { a, b } = w;
+    const size = 64;
+    /** The workspace's own limits of its files; null takes them away. */
+    const limit = (tenantId: string, bytes: number | null) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.tenant_overrides (tenant_id, limits) values ($1::uuid, $2::jsonb)
+           on conflict (tenant_id) do update
+             set limits = (platform.tenant_overrides.limits - 'storage.bytes' - 'limits.enforce')
+                          || $2::jsonb`,
+          [
+            tenantId,
+            JSON.stringify(bytes === null ? {} : { 'storage.bytes': bytes, 'limits.enforce': 1 }),
+          ],
+        ),
+      );
+    /** The bytes of its files, unsent uploads among them. */
+    const bytesOf = async (tenantId: string) => {
+      const [row] = await rowsIn(
+        tenantId,
+        `select coalesce(sum(size), 0)::int as n from tenant.file_objects
+          where tenant_id = $1::uuid and deleted_at is null and status <> 'failed'`,
+      );
+      return Number(row?.n);
+    };
+    const start = async (key: string, site: string) => {
+      const upload = { name: 'k1.png', size, type: 'image/png', sha256: 'a'.repeat(64) };
+      const token = await widgetSession(key, site);
+      return postMessages(app, APP_HOST, token, { uploadStart: upload }, { origin: site });
+    };
+    /** One picture of an email, stored as the poll stores it; how many were refused. */
+    const attach = async (db: TenantDb) => {
+      const bytes = new Uint8Array(size);
+      bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d]);
+      bytes.set([0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6], 12);
+      const parsed: ParsedAttachment = {
+        fileName: 'k1.png',
+        mimeType: 'image/png',
+        disposition: 'attachment',
+        related: false,
+        contentId: null,
+        bytes,
+      };
+      const actor = { userId: null, staffId: null, requestId: `k1-room-${run}` };
+      return (await keepAttachments(db, actor, [parsed])).notStored;
+    };
+    const tenants = [
+      { own: a, key: meta.aKey, site: meta.aSite, other: b },
+      { own: b, key: meta.bKey, site: meta.bSite, other: a },
+    ];
+    try {
+      for (const { own, key, site, other } of tenants) {
+        // The other one allows no file at all, and holds more bytes than this one has room for.
+        await limit(other.ids.tenantId, null);
+        for (let i = 0; i < 2; i += 1) expect(await attach(other.db)).toBe(0);
+        await limit(other.ids.tenantId, 0);
+        await limit(own.ids.tenantId, (await bytesOf(own.ids.tenantId)) + 2 * size);
+        const before = await fingerprint(other);
+        const res = await start(key, site);
+        expect(res.status, await res.text()).toBe(200);
+        expect(await attach(own.db)).toBe(0);
+        expect(changed(before, await fingerprint(other)), 'what of the other changed').toEqual([]);
+
+        // The other way round: full itself, while the other one has no limit.
+        await limit(other.ids.tenantId, null);
+        await limit(own.ids.tenantId, 0);
+        const refused = await start(key, site);
+        expect(refused.status).toBe(401);
+        const text = await refused.text();
+        for (const { sentinel, ids } of [a, b]) {
+          expect(text).not.toContain(sentinel);
+          expect(text).not.toContain(ids.tenantId);
+        }
+        expect(await attach(own.db)).toBe(1);
+      }
+    } finally {
+      for (const { own } of tenants) await limit(own.ids.tenantId, null);
+    }
   }, 60_000);
 
   it('TINB2 attack 16: no procedure answer, audit row, outbox event or log line of the new channel kinds holds a token, page token or widget signing secret', async () => {

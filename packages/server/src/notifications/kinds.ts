@@ -194,6 +194,12 @@ const meetingText = (key: string, subject: unknown): string | undefined => {
     : undefined;
 };
 
+/** The text's variant for an emergency in what a stranger wrote (`tellStranger`), or undefined. */
+const strangerText = (key: string, subject: unknown): string | undefined =>
+  (subject as { cause?: unknown } | null)?.cause === 'other_sender'
+    ? `${key}.other_sender`
+    : undefined;
+
 /**
  * The AI handed a conversation over to the team (docs/design/part-36.md D14; QINB.47, TINB3S07):
  * raised in the change that hands over (`inbox/ai/reply/commit.ts` `handOver`: the handoff tool, a
@@ -208,7 +214,7 @@ const meetingText = (key: string, subject: unknown): string | undefined => {
  * a state they do not know of (TINB4S08e; `subject.meeting`, with the booking's id).
  * Raised too, once an hour and conversation, for an emergency in a mail somebody else than the customer
  * wrote into the conversation (TINB4S08f; `subject.emergencySeq` with `subject.cause` `other_sender`):
- * no handover follows that one.
+ * no handover follows that one, and its text says so (TINB4S08g).
  */
 export const INBOX_HANDOFF = defineNotificationKind({
   key: 'inbox.handoff',
@@ -216,8 +222,10 @@ export const INBOX_HANDOFF = defineNotificationKind({
   defaults: { inbox: true, email: 'instant', push: true },
   titleKey: 'inbox.handoff.title',
   bodyKey: 'inbox.handoff.body',
-  titleKeyOf: (subject) => meetingText('inbox.handoff.title', subject),
-  bodyKeyOf: (subject) => meetingText('inbox.handoff.body', subject),
+  titleKeyOf: (subject) =>
+    strangerText('inbox.handoff.title', subject) ?? meetingText('inbox.handoff.title', subject),
+  bodyKeyOf: (subject) =>
+    strangerText('inbox.handoff.body', subject) ?? meetingText('inbox.handoff.body', subject),
   bodyDetail: (subject, tenantId, store) => meetingForMember(subject, tenantId, store),
 });
 

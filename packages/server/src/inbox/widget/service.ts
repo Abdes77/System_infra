@@ -42,18 +42,21 @@
 // `completeUpload` (size, hash and first bytes, then `scanning` with `files.scan` queued in one
 // change, or `failed` with the bytes removed) only for a file of the session's `pending_files`, and
 // stages the message with the file as a `storage` attachment, which `inbox.media.fetch` attaches.
-// An upload start counts as a message for the per-session limit.
+// An upload start counts as a message for the per-session limit, and is refused like anything else
+// when the workspace has no room for the file under its storage limit (`visitorRoom`, TINB4S08g).
 import { randomBytes } from 'node:crypto';
 import { type Actor, commitChange, getTenantDb, platformApi, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { type ObjectStore, objectStore } from '../../adapters/object-store.ts';
 import { checkUploadStart, completeUpload } from '../../files/complete.ts';
 import { UPLOAD_LINK_SECONDS } from '../../procedures/files.ts';
+import { defaultUsageWriter, UsageCounters, writeUsage } from '../../usage.ts';
 import type { InboundAttachment, NormalizedInbound } from '../channels/contract.ts';
 import { type ChannelRow, readChannel } from '../channels/store.ts';
 import { InboxBindingError, inboxRecords } from '../records.ts';
 import { checkSignature, DUMMY_SIGNING_SECRET, openInboxBox } from '../refusal.ts';
 import { stageInbound } from '../stage.ts';
+import { visitorLimits, visitorRoom, type WorkspaceRow } from '../storage.ts';
 import {
   isWidgetKey,
   readWidgetSettings,
@@ -162,6 +165,8 @@ interface FoundChannel {
   db: TenantDb;
   channel: ChannelRow;
   settings: WidgetChannelSettings;
+  /** The tenant's runtime row, for the limits of an upload. */
+  runtime: WorkspaceRow;
 }
 
 type SessionRow = {
@@ -226,7 +231,7 @@ export function createWidgetService(options: WidgetServiceOptions = {}): WidgetS
     const db = getTenantDb(tenantId);
     const channel = await readChannel(db, channelId);
     if (channel?.kind !== 'widget' || channel.status !== 'active') return null;
-    return { tenantId, db, channel, settings: readWidgetSettings(channel.settings) };
+    return { tenantId, db, channel, settings: readWidgetSettings(channel.settings), runtime };
   }
 
   /** The channel's signing secret, opening exactly one box (the dummy one when none is known). */
@@ -569,13 +574,17 @@ export function createWidgetService(options: WidgetServiceOptions = {}): WidgetS
     const sha256 = upload.sha256.toLowerCase();
     const sessionId = auth.session.id;
     const fileId = newId();
+    const limits = await visitorLimits(auth.tenantId, auth.runtime);
+    const usage = new UsageCounters();
     try {
       await commitChange(auth.db, {
         actor: actorOf('inbox.widget.upload'),
         action: 'inbox.widget.upload.start',
         object: { kind: 'file', id: fileId },
         authorize: async () => {},
-        validate: async () => {},
+        validate: async (tx) => {
+          if (!(await visitorRoom(tx, limits, upload.size, usage))) throw new Unchanged();
+        },
         apply: async (tx) => {
           // The live session holds at most `WIDGET_MAX_PENDING_FILES` started uploads.
           const held = await tx.query(
@@ -610,6 +619,8 @@ export function createWidgetService(options: WidgetServiceOptions = {}): WidgetS
       if (error instanceof Unchanged) return REFUSED;
       throw error;
     }
+    // What the limits only observed; a failed write is logged and refuses nothing.
+    await writeUsage(defaultUsageWriter, auth.tenantId, usage);
     const signed = await store.signUpload({
       tenantId: auth.tenantId,
       fileId,
