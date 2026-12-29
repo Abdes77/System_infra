@@ -41,3 +41,12 @@ Reviewed as the tree is at 2a3b07aa6: `packages/automations/src/content.ts`, `ch
 | scratch worktree: five planted faults, then the repair of finding 1 with all tests of `packages/automations/test` | each plant fails; repair: 956 passed |
 
 Not run: `pnpm verify`, the two KSI gates, K1, K2, browser suites. The worktree is removed. Frozen contract files changed: none. No copied file.
+
+## Second look, 117376d33
+
+Verdict: **finding 1 is closed; nothing was opened; the tests are honest.** Checked only `packages/automations/src/content.ts`, its tests, and the optional `failureCodes` of `define.ts` and `contract.ts`.
+- `fixedRules` asks for `parts` as an own list and judges a fixed definition by `ownCopy`: the own data only, objects without a prototype, lists as real lists. `def.parts` and `def.toolNames` are no longer read for such a definition, so neither a trap nor an inherited member is a rule. It also closes a way I had not named: a list in a part that answers `includes` itself.
+- Tried again: my two ways (a rule answered by a trap, a rule inherited) and three more (tools, a member of a part, how a list is asked) are judged true and remembered by the kernel of 2a3b07aa6, and refused by this one. The other cases of the first kernel script answer as before.
+- The two new cases of `judged.test.ts` fail with the old `content.ts` put back (worktree, removed) and pass now. No test was loosened: `shape.test.ts` only allows the new optional member.
+- `failureCodes`: optional, a list of different codes of small letters and `_`, at most 40 long, frozen with the rest; `checkContent` does not read it, so no verdict depends on it. Five bad forms are refused by `define.test.ts`.
+- Commands: `pnpm exec vitest run packages/automations/test` (959 passed); `flock /tmp/tsi1-tests.lock pnpm exec vitest run packages/server/test/automations/{judged,unreadable}.test.ts` (38 passed); the kernel attack script on both kernels. Finding 2 (concurrent first asks) is not part of this commit and stands as a SHOULD.

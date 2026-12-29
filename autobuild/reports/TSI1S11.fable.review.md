@@ -58,3 +58,16 @@ The repair of TSI1S11 closes the attack and the forms with dashes, dots and spac
   export-delete.test.ts, automation-tables.test.ts, client-functions.test.ts, with-version.test.ts: 114 passed in 4 files
 - `psql` on `erp_test` (grants, policies, three attack scripts, all rolled back); `git show --remerge-diff` of both merges; `git diff 3e7bada16 HEAD`
 - Not run: `pnpm verify`, K1, K2, the browser suites, the static checks. The guard trials of the two earlier reports were not repeated.
+
+## Second look, 117376d33
+
+Verdict: **approve**. Findings 1 and 3 are closed and nothing new is opened; finding 2 is in `autobuild/FINDINGS.md` (TSI1-S11-F2), as agreed.
+- **Finding 1** (`with-version.ts:43-44`, `:208`; `define.ts`): the code of a `VersionFailure` is one the run's own automation names in
+  `failureCodes` (exact match), asked in the constructor and again before the record is written. Digits, one word, an id without dashes and a
+  hash are `error` now (case read and run). Left on purpose and said so: `safeCode` for the log line of a driver's error.
+- **Finding 3** (`queue-results.ts:79-97`, `:136-153`): one query per 200 due tenants with `billing_state` beside it (stable, no lock, no write,
+  one row per tenant: 200 in, 200 out, 18 ms here), then main's `accountOpen`. No endless loop: `after` moves with every tenant passed, and
+  the loop ends on 200 sent, on the time, or on a short page. No tenant is lost: one left out is found by the next pass once it is open.
+  At 5,000 due tenants: one query a minute when open, at most 25 in a pass when all are shut. No tenant data in a log line.
+- Small, not a finding: a tenant that lost `automations.trials` is still queued hourly and dropped (the repair report says so).
+- Run under the flock: `tsi1-checks.mjs tests` on queue-results, isolation automations, with-version and define: 78 passed in 4 files.
