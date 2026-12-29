@@ -4,16 +4,7 @@
   "started_at": "2026-12-24T03:32:33Z",
   "runner": "016VpDmkeaQk1P8XREQY5huu",
   "lean": true,
-  "current": {
-    "id": "TUI16S08a",
-    "phase": "review",
-    "attempt": 2,
-    "base": "570f9bf75ade91996f4b509ca060cd54700284ee",
-    "issued": false,
-    "issued_at": "2026-12-29T14:26:08Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI16S01": {
       "status": "todo",
@@ -118,8 +109,12 @@
       "review": "none"
     },
     "TUI16S08a": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-29T14:40:56Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -143,13 +138,5 @@
   ],
   "watchdog": "trig_015ZnS8eT24gbJUpDppZM9t8",
   "runner_started_at": "2026-12-24T03:32:36Z",
-  "taken_over_at": "2026-12-29T12:38:25Z",
-  "last_failure": {
-    "id": "TUI16S08a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"node autobuild/steps/tui16-checks.mjs titles packages/blocks/test/money/chart-units.test.tsx 'two decimals' 'no decimals' 'three decimals' 'a converted total' 'a count stays as it is'\" exited with code 1 (twice in a row). Last output:\ntui16-checks titles: packages/blocks/test/money/chart-units.test.tsx has no test or step titled: two decimals | no decimals | three decimals",
-    "log": "autobuild/logs/TUI16S08a.build.1.log",
-    "at": "2026-12-29T14:26:08Z"
-  }
+  "taken_over_at": "2026-12-29T12:38:25Z"
 }
