@@ -3,7 +3,12 @@
 // nothing a caller could see. The package is imported inside the tests only, so that the second
 // test sees the first import of this file.
 import { readFileSync } from 'node:fs';
-import { expect, it, vi } from 'vitest';
+import { afterAll, expect, it, vi } from 'vitest';
+
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.restoreAllMocks();
+});
 
 const FUNCTIONS = [
   'applyPlan',
@@ -12,9 +17,12 @@ const FUNCTIONS = [
   'loadDictionary',
   'loadOrder',
   'matchHeaders',
+  'matchProfile',
   'normalizeHeader',
+  'planFromProfile',
   'planIssues',
   'planSchema',
+  'profileSchema',
   'proposePlan',
   'rankTypes',
   'signatureHash',
@@ -35,6 +43,9 @@ const TYPES = [
   'PlanIssue',
   'PlanIssueCode',
   'PlanObject',
+  'Profile',
+  'ProfileMatch',
+  'ProfileTable',
   'ProposeHints',
   'RowIssue',
   'SourceBundle',
@@ -88,7 +99,9 @@ it('surface: the values are exactly those of the design', async () => {
   expect(Object.keys(surface).sort()).toEqual(FUNCTIONS);
   for (const name of FUNCTIONS) {
     const value = surface[name as keyof typeof surface];
-    expect(typeof value).toBe(name === 'planSchema' ? 'object' : 'function');
+    expect(typeof value).toBe(
+      name === 'planSchema' || name === 'profileSchema' ? 'object' : 'function',
+    );
   }
 });
 

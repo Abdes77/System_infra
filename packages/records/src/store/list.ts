@@ -35,7 +35,15 @@ import {
   readinessOf,
   withReadiness,
 } from './computed.ts';
-import { decodeCursor, encodeCursor, invalidCursor, queryFingerprint } from './cursor.ts';
+import {
+  type Atom,
+  afterSql,
+  decodeCursor,
+  encodeCursor,
+  exactTime,
+  invalidCursor,
+  queryFingerprint,
+} from './cursor.ts';
 import {
   type ReadAccess,
   readAccess,
@@ -45,6 +53,7 @@ import {
   tableOf,
   toRow,
   typeOf,
+  utcText,
 } from './get.ts';
 import { guardLevel, listNeedsGuard, liveCountOf, runGuarded } from './guard.ts';
 import {
@@ -70,18 +79,17 @@ import {
   walkStatement,
 } from './index-plan.ts';
 
-/** One column of the order: a sort key is one, a money key two (currency, then amount). */
-interface Atom {
-  sql: string;
-  cast: string;
-  dir: 'asc' | 'desc';
-}
 interface SortKey extends Sort {
   atoms: Atom[];
   /** The atom values of a cursor's `k` entry; `undefined` when it is no stored value. */
   cursorValues(k: unknown): unknown[] | undefined;
   /** The `k` entry of a row: the stored value, null for no value. */
   keyOf(row: RecordRow): unknown;
+  /**
+   * SQL of the `k` entry, read with the row in place of `keyOf`: for a time, whose stored form is
+   * shorter than the value the order compares.
+   */
+  keySql?: string;
 }
 
 const CAST: Record<FieldClass, string> = {
@@ -185,30 +193,21 @@ function sortKey(field: string, dir: 'asc' | 'desc', f: FieldSql, params: unknow
         },
         keyOf,
       };
+    case 'dateTime':
+      // The column holds microseconds (a write stores the time of its transaction) and is compared
+      // whole, so that its index serves; the cursor carries it whole too.
+      return {
+        ...plain(f.sql),
+        cursorValues: (k) => (k === null ? [null] : exactTime(k) ? [k] : undefined),
+        keySql: utcText(f.sql, 'US'),
+      };
     default:
       return plain(f.sql);
   }
 }
 
-/** The rows strictly after a cursor position in the order of the atoms, then `id` ascending. */
-function afterSql(atoms: Atom[], values: unknown[], id: string, params: unknown[]): string {
-  params.push(id);
-  let tail = `r.id > $${params.length}::uuid`;
-  for (let i = atoms.length - 1; i >= 0; i--) {
-    const { sql, cast, dir } = atoms[i] as Atom;
-    const value = values[i];
-    if (value === null || value === undefined) {
-      // No value sorts last in both directions: only rows without a value can follow.
-      tail = `(${sql} is null and ${tail})`;
-      continue;
-    }
-    params.push(value);
-    const p = `$${params.length}::${cast}`;
-    const beyond = dir === 'asc' ? '>' : '<';
-    tail = `(${sql} is null or ${sql} ${beyond} ${p} or (${sql} = ${p} and ${tail}))`;
-  }
-  return tail;
-}
+/** The column of a page's rows that holds the `k` entry of sort key `i` (`SortKey.keySql`). */
+const keyColumn = (i: number): string => `sort_key_${i}`;
 
 /** §6.2: the scope of the filter; a query may give only `today`, `page` and `vars`. */
 export function scopeOf(ctx: StoreContext, q: { scope?: QueryScope }): Scope {
@@ -238,6 +237,8 @@ interface ListParts {
   atoms: Atom[];
   fingerprint: string;
   cursor: WalkCursor | null;
+  /** The condition of `where` that keeps the rows after the cursor; null without a cursor. */
+  after: string | null;
 }
 
 function listParts(
@@ -281,6 +282,7 @@ function listParts(
   const fingerprint = queryFingerprint(type.id, filter, keys, listAction(q.action));
 
   let cursor: WalkCursor | null = null;
+  let after: string | null = null;
   if (q.cursor !== undefined) {
     const at = decodeCursor(q.cursor, fingerprint, keys.length);
     const values: unknown[] = [];
@@ -289,11 +291,12 @@ function listParts(
       if (v === undefined) throw invalidCursor();
       values.push(...v);
     }
-    where.push(afterSql(atoms, values, at.id, params));
+    after = afterSql(atoms, values, at.id, params);
+    where.push(after);
     cursor = { value: values[0] ?? null, id: at.id };
   }
   where.push(...readCondition);
-  return { params, where, filter, keys, atoms, fingerprint, cursor };
+  return { params, where, filter, keys, atoms, fingerprint, cursor, after };
 }
 
 /** records.md §6.2 to §6.5. */
@@ -335,20 +338,27 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
     const parts = listParts(ctx, q, type, await accessIn(ctx, tx, type, access));
     const { params, where, atoms } = parts;
     const table = tableOf(type);
-    const columns = rowColumns(access.visible);
+    const columns = [
+      rowColumns(access.visible),
+      ...parts.keys.flatMap((k, i) => (k.keySql ? [`${k.keySql} as ${keyColumn(i)}`] : [])),
+    ].join(', ');
     const order = [...atoms.map((a) => `${a.sql} ${a.dir} nulls last`), 'r.id asc'].join(', ');
     params.push(limit + 1);
     const limitRef = `$${params.length}`;
     // The page is chosen by ids first and its rows are built after: the sort then carries only
     // the id and its keys, and the row columns (times as text, typed columns as JSON) are
     // computed for the rows of the page, not for every row that passes the filter (K3,
-    // docs/KPI_LOG.md). The outer order is the same order over the same rows.
-    const text =
-      `select ${columns} from ${table} r ` +
-      `where r.type_id = $1::uuid and r.id in (` +
-      `select r.id from ${table} r where ${where.join(' and ')} ` +
-      `order by ${order} limit ${limitRef}) ` +
-      `order by ${order}`;
+    // docs/KPI_LOG.md). The ids are an array and each is looked up by its id (`offset 0` keeps
+    // the lookup apart; the primary key serves it, as the only index of a record table that also
+    // holds deleted rows, `test/list-one-read.test.ts`): the inner query runs once whatever the planner expects. As `r.id in (...)` it
+    // was joined, and where the planner expects one row on both sides (a workspace that is not in
+    // the statistics yet) it ran again for every row of the tenant.
+    const pageOver = (conditions: readonly string[], from = `${table} r`, by = order) =>
+      `unnest(array(select r.id from ${from} where ${conditions.join(' and ')} ` +
+      `order by ${by} limit ${limitRef})) with ordinality as p(id, plan_pos) ` +
+      `cross join lateral (select ${columns} from ${table} r ` +
+      `where r.type_id = $1::uuid and r.id = p.id offset 0) x`;
+    const text = `select x.* from ${pageOver(where)} order by p.plan_pos`;
     const plain = () => tx.query<RawPageRow>(text, params);
     // The scan, guarded on a large type. `planned` is true when the plan was the scan from the
     // start (only then may it be refused); false for a scan after a lookup or a walk fell back.
@@ -374,11 +384,22 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
     const base: AttemptBase = {
       tenantId: ctx.db.tenantId,
       params,
-      rows: (extra) =>
-        `select ${columns}, row_number() over (order by ${order}) as plan_pos ` +
-        `from ${table} r where r.type_id = $1::uuid and r.id in (` +
-        `select r.id from ${table} r where ${[...where, ...extra].join(' and ')} ` +
-        `order by ${order} limit ${limitRef})`,
+      // Each candidate is looked up by its id, as above: joined freely, a planner that expects
+      // one candidate compares every record with all of them. In the order of the ids alone the
+      // candidates go in sorted and only those after the cursor (whose condition names only `r.id`
+      // then), so the lookups start and stop with the page.
+      rows: (candidates, extra) => {
+        const byId = atoms.length === 0;
+        const some = byId && parts.after !== null;
+        const ids = some
+          ? `select r.id from (${candidates}) as r(id) where ${parts.after}`
+          : candidates;
+        const from =
+          `unnest(array(${ids}${byId ? ' order by 1' : ''})) with ordinality as c(id, n) ` +
+          `cross join lateral (select r.* from ${table} r where r.id = c.id offset 0) r`;
+        const page = pageOver([...where, ...extra], from, byId ? 'c.n' : order);
+        return `select x.*, p.plan_pos from ${page}`;
+      },
       matches: (extra) =>
         `exists (select 1 from ${table} r where ${[...extra, ...where].join(' and ')} offset 0)`,
     };
@@ -409,9 +430,13 @@ export async function list(ctx: StoreContext, q: ListQuery): Promise<ListResult>
   const raw = answer.raw;
 
   const last = rows.at(-1);
+  const lastRaw = raw[rows.length - 1];
   const nextCursor =
     raw.length > limit && last
-      ? encodeCursor(fingerprint, { k: keys.map((k) => k.keyOf(last)), id: last.id })
+      ? encodeCursor(fingerprint, {
+          k: keys.map((k, i) => (k.keySql ? (lastRaw?.[keyColumn(i)] ?? null) : k.keyOf(last))),
+          id: last.id,
+        })
       : null;
   return answer.notice ? { rows, nextCursor, notice: answer.notice } : { rows, nextCursor };
 }

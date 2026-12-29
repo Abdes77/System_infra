@@ -9,10 +9,10 @@
 // (no config or pre-chat call; uploads are TINB2S18's; no typing indicator).
 import { type Json, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
 import { MockLanguageModelV4 } from 'ai/test';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { modelHooks } from '../../../src/adapters/model.ts';
 import { replyHooks } from '../../../src/inbox/ai/reply/claim.ts';
 import { INBOX_REPLY_JOB, runReply } from '../../../src/inbox/ai/reply/job.ts';
@@ -40,6 +40,14 @@ import {
   rows,
   unique,
 } from '../support.ts';
+import { address } from './http-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const SITE = 'https://shop.widget.test';
 const OTHER_SITE = 'https://blog.widget.test';
@@ -118,10 +126,6 @@ afterAll(async () => {
   }
 });
 
-/** A fresh client address, so the per-address limit of one case never reaches another's. */
-const address = () =>
-  `198.51.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
-
 async function start(
   ch: WidgetChannel,
   extra: Record<string, unknown> = {},
@@ -192,7 +196,8 @@ describe('sessions', () => {
     const row = await sessionRow(a, claims?.sid as string);
     expect(row?.origin).toBe(SITE);
     expect(row?.ip_hash).toHaveLength(32);
-    expect(row?.ip_hash).not.toContain('203');
+    // The whole address: three digits stand in a hash by chance.
+    expect(row?.ip_hash).not.toContain('203.0.113.7');
     expect(row?.profile).toEqual({ name: 'Ann Lee', email: 'ann@example.com' });
     expect(row?.visitor_id).toMatch(/^v_[A-Za-z0-9_-]{22}$/);
     // Channel B has no greeting of its own: the catalog's.

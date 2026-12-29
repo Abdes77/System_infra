@@ -14,6 +14,7 @@ import {
   type TenantWriteTx,
   ValidationError,
   type ValidationIssue,
+  WAREHOUSE_UNSET,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
@@ -167,7 +168,8 @@ async function unitById(tx: SqlRunner, id: string): Promise<OrgUnit | null> {
  * Whether the unit is a warehouse that was set up (`tenant.inventory_warehouses`), which keeps its
  * kind: its stock would drop out of every list of warehouses. The first save of the settings holds
  * the unit `for share` until its row is committed, so the unit is locked `for update` first and the
- * row is looked for in a statement of its own, which sees what that save committed.
+ * row is looked for in a statement of its own, which sees what that save committed. The empty row a
+ * tenant restore leaves (`WAREHOUSE_UNSET`) is a warehouse that is not set up.
  */
 async function isSetUpWarehouse(tx: SqlRunner, id: string): Promise<boolean> {
   const unit = [tx.tenantId, id];
@@ -177,7 +179,8 @@ async function isSetUpWarehouse(tx: SqlRunner, id: string): Promise<boolean> {
   );
   const rows = await tx.query(
     `select 1 from tenant.inventory_warehouses
-      where tenant_id = $1::uuid and org_unit_id = $2::uuid`,
+      where tenant_id = $1::uuid and org_unit_id = $2::uuid
+        and legal_entity_id <> '${WAREHOUSE_UNSET}'::uuid`,
     unit,
   );
   return rows.length > 0;

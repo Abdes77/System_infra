@@ -5,10 +5,11 @@
 // functions, so every statement is seen; signin-reset-timing.test.ts runs on the real ones.
 import { createServer, request as httpRequest, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { closeConnections } from '@erp/db/testing';
 import { getRequestListener, serve } from '@hono/node-server';
 import { createElement } from 'react';
 import { render, toPlainText } from 'react-email';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../src/app.ts';
 import { afterAnswerDone } from '../../src/auth/after-answer.ts';
 import { authRouter, createAuth } from '../../src/auth/index.ts';
@@ -21,6 +22,15 @@ import {
 } from '../../src/emails/index.ts';
 import { PasswordCodeEmail, passwordCodeSubject } from '../../src/emails/password-code.tsx';
 import { post } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Row = Record<string, unknown>;
 
@@ -50,6 +60,8 @@ vi.mock('@erp/db', async (original) => {
       }
       case 'auth_verification_by_identifier':
         return rows(fake.verifications.filter((v) => v.identifier === values[0]));
+      case 'auth_verification_get':
+        return rows(fake.verifications.filter((v) => v.id === values[0]));
       case 'auth_verification_delete': {
         const ids = values[0] as unknown[];
         const gone = fake.verifications.filter((v) => ids.includes(v.id));
@@ -164,6 +176,43 @@ describe('a password code asked for a known and for an unknown address', () => {
     expect(logged).toHaveBeenCalledTimes(1);
     expect(logged.mock.calls[0]?.[0]).toMatch(/^\[auth\] password code: tenant not looked up: /);
     expect(logged.mock.calls[0]?.[0]).not.toContain(KNOWN);
+  });
+});
+
+describe('a wrong password code given for a known and for an unknown address', () => {
+  const RESET = '/email-otp/reset-password';
+
+  it('is refused in the same way over every try, and once the code has expired', async () => {
+    const { auth, codes } = instance();
+    const router = authRouter(auth);
+    const answer = async (email: string) => {
+      const res = await router.fetch(
+        post(host, RESET, { email, otp: '000000', password: 'a long enough new password' }),
+      );
+      return JSON.stringify([res.status, await res.text(), [...res.headers].sort()]);
+    };
+    const stored = () => fake.verifications.filter((v) => String(v.identifier).endsWith(KNOWN));
+    for (const email of [KNOWN, UNKNOWN]) await router.fetch(post(host, PATH, { email }));
+    await afterAnswerDone();
+    expect(stored()).toHaveLength(1);
+    expect(codes[0]?.code).not.toBe('000000');
+
+    // Three tries, the fourth that spends the code, and one after it.
+    const known: string[] = [];
+    const unknown: string[] = [];
+    for (let i = 0; i < 5; i += 1) {
+      known.push(await answer(KNOWN));
+      unknown.push(await answer(UNKNOWN));
+    }
+    expect(stored()).toEqual([]);
+    expect(known).toEqual(unknown);
+    expect(new Set(unknown).size).toBe(1);
+    expect(unknown[0]).toMatch(/^\[400,.*INVALID_OTP/);
+
+    await router.fetch(post(host, PATH, { email: KNOWN }));
+    await afterAnswerDone();
+    for (const row of stored()) row.expires_at = new Date(Date.now() - 1000).toISOString();
+    expect(await answer(KNOWN)).toBe(unknown[0]);
   });
 });
 

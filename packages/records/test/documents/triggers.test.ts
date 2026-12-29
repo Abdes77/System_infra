@@ -13,7 +13,7 @@ import {
   type TypedTableDef,
   typedTable,
 } from '../../src/model/index.ts';
-import { invoiceSchema } from './support.ts';
+import { invoiceSchema, withServicePlace } from './support.ts';
 
 /** The ten columns every record table starts with, and the values of fields without a column. */
 const COMMON = [
@@ -116,7 +116,11 @@ for (const db of tenantDatabases()) {
             if (column.value === null) continue;
             const value = /^'([^']*)'::text$/.exec(column.value)?.[1] ?? column.value;
             defaults[at] = value;
-            const field = invoiceSchema()
+            // The registry names the default where a person can empty a column that is never empty.
+            const { system, operational, default: named } = table.columns[column.name] ?? {};
+            const never = column.required && !system && !operational;
+            expect(named, at).toBe(never ? value : undefined);
+            const field = withServicePlace(invoiceSchema())
               .types.find((t) => t.table === table.table)
               ?.fields.find((f) => f.column === column.name);
             expect(
@@ -128,6 +132,7 @@ for (const db of tenantDatabases()) {
         expect(defaults).toEqual({
           'rt_invoice.kind': 'invoice',
           'rt_invoice.status': 'draft',
+          'rt_invoice_line.service_place': 'supplier',
           'rt_invoice_line.supply': 'services',
         });
       }));

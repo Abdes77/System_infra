@@ -1,0 +1,94 @@
+{
+  "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "One exclusion fails, so the whole request fails: never an ad group without its limits. That the failure stands in `error.details` of the REST answer is on no page as JSON, and the HTTP status of this code is a guess (research, section 7).",
+  "context": {},
+  "input": {
+    "campaignId": "113~779~D",
+    "name": "Home owners [mnopqrstuvwx]",
+    "marker": "mnopqrstuvwx",
+    "status": "paused",
+    "campaignKind": "demand_gen",
+    "goal": "leads",
+    "dailyMinor": null,
+    "startDay": "2027-01-05",
+    "endDay": "2027-02-05",
+    "bid": {
+      "strategy": "max_clicks",
+      "targetMinor": null,
+      "maxClickMinor": null
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "9040011",
+          "label": "Lyon,Auvergne-Rhone-Alpes,France"
+        }
+      ],
+      "excludedPlaces": [],
+      "languages": ["de"],
+      "ageMin": 25,
+      "ageMax": 54,
+      "gender": "female",
+      "targets": []
+    },
+    "categories": [],
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "status": 400,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00129"
+  },
+  "body": {
+    "error": {
+      "code": 400,
+      "message": "Request contains an invalid argument.",
+      "status": "INVALID_ARGUMENT",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "contextError": "OPERATION_NOT_PERMITTED_FOR_CONTEXT"
+              },
+              "message": "The operation is not allowed for the given context.",
+              "location": {
+                "fieldPathElements": [
+                  {
+                    "fieldName": "mutate_operations",
+                    "index": 1
+                  },
+                  {
+                    "fieldName": "ad_group_criterion_operation"
+                  },
+                  {
+                    "fieldName": "create"
+                  },
+                  {
+                    "fieldName": "age_range"
+                  }
+                ]
+              }
+            }
+          ],
+          "requestId": "exampleRequestId00129"
+        }
+      ]
+    }
+  },
+  "answer": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "contextError.OPERATION_NOT_PERMITTED_FOR_CONTEXT",
+      "message": "The operation is not allowed for the given context.",
+      "retryAfterMs": null,
+      "field": "mutate_operations[1].ad_group_criterion_operation.create.age_range",
+      "outcome": "not_applied"
+    }
+  }
+}

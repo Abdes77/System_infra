@@ -91,9 +91,15 @@ export function widgetApp(options: WidgetServiceOptions = {}): TestApp {
   });
 }
 
-/** A fresh client address, so the per-address limit of one case never reaches another's. */
-export const address = (): string =>
-  `198.51.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}`;
+let nextAddress = Math.floor(Math.random() * 62_500);
+/**
+ * A fresh client address, so the per-address limit of one case never reaches another's. Counted from a
+ * random place, not drawn: two draws were alike now and then, and "another address" was refused (429).
+ */
+export const address = (): string => {
+  nextAddress = (nextAddress + 1) % 62_500;
+  return `198.51.${Math.floor(nextAddress / 250)}.${nextAddress % 250}`;
+};
 
 export interface CallOptions {
   origin?: string | null;

@@ -1,0 +1,88 @@
+{
+  "id": "scan-10",
+  "group": "scan",
+  "language": "sv",
+  "format": "pdf",
+  "features": [
+    "price list with section headings that are the category",
+    "low contrast, as from a printer short of ink"
+  ],
+  "style": {
+    "look": "plain",
+    "size": "10.5pt"
+  },
+  "picture": {
+    "pages": [
+      {
+        "turn": -1.9
+      }
+    ],
+    "ground": {
+      "colour": [222, 222, 220],
+      "grain": 0
+    },
+    "ink": 128,
+    "paper": 228,
+    "noise": 4,
+    "grey": true,
+    "blur": 0.4,
+    "quality": 64
+  },
+  "tables": [
+    {
+      "name": "Salong Saxen",
+      "columns": {
+        "cat": "Kategori",
+        "job": "Behandling",
+        "time": "Tid",
+        "price": "Pris"
+      },
+      "chosen": ["Kategori", "Behandling"],
+      "rule": "Rubriken är kategorin. Raden under en behandling är tiden den tar; där ingen står är cellen tom. Telefonnumret och halva priset i sista stycket är inga värden."
+    }
+  ],
+  "content": [
+    {
+      "title": "Salong Saxen"
+    },
+    {
+      "text": "Priser från 1 oktober. Drop-in i mån av tid."
+    },
+    {
+      "heading": "{cat>|Klippning}"
+    },
+    {
+      "priced": [
+        ["{+job|Kort hår}", "{price|420 kr}", "{time|30 minuter}"],
+        ["{+job|Långt hår}", "{price|560 kr}", "{time|45 minuter}"],
+        ["{+job|Barn under tolv år}", "{price|290 kr}", "{time|25 minuter}"],
+        ["{+job|Lugg}", "{price|100 kr}"]
+      ]
+    },
+    {
+      "heading": "{cat>|Färg}"
+    },
+    {
+      "priced": [
+        ["{+job|Utväxt}", "{price|890 kr}", "{time|90 minuter}"],
+        ["{+job|Slingor, halvt huvud}", "{price|1 250 kr}", "{time|2 timmar}"],
+        ["{+job|Slingor, helt huvud}", "{price|1 690 kr}", "{time|3 timmar}"],
+        ["{+job|Toning}", "{price|från 540 kr}", "{time|40 minuter}"]
+      ]
+    },
+    {
+      "heading": "{cat>|Skägg och bryn}"
+    },
+    {
+      "priced": [
+        ["{+job|Skäggtrimning}", "{price|250 kr}", "{time|20 minuter}"],
+        ["{+job|Rakning med kniv}", "{price|380 kr}", "{time|35 minuter}"],
+        ["{+job|Plockning av bryn}", "{price|180 kr}"],
+        ["{+job|Färgning av bryn och fransar}", "{price|320 kr}", "{time|30 minuter}"]
+      ]
+    },
+    {
+      "text": "Boka på 08-465 004 60. Uteblir du utan att höra av dig kostar det halva priset."
+    }
+  ]
+}

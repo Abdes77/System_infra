@@ -11,6 +11,7 @@ import {
   type TenantWriteTx,
   type TestTenant,
   ValidationError,
+  WAREHOUSE_UNSET,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
@@ -488,6 +489,36 @@ describe('saveWarehouse', () => {
     await saveWarehouse(ctx, { ...input, expectedVersion: 1 });
     expect(await refusalOf(saveWarehouse(ctx, { ...input, expectedVersion: 1 }))).toEqual(CONFLICT);
     expect(await trace(t)).toEqual({ rows: 1, audit: 2, events: 2 });
+  });
+
+  it('takes the empty row a tenant restore leaves as not set up, and counts its version on', async () => {
+    const { t, db, ctx, unit, main } = await fresh();
+    await inTenant(
+      'admin',
+      t.target,
+      t.tenantId,
+      async (c) => {
+        await c.query(
+          `insert into tenant.inventory_warehouses (tenant_id, org_unit_id, legal_entity_id, version)
+         values ($1::uuid, $2::uuid, $3::uuid, 7)`,
+          [t.tenantId, unit.id, WAREHOUSE_UNSET],
+        );
+      },
+      true,
+    );
+    const empty = { legalEntityId: null, allowNegative: false, address: '', version: 7 };
+    expect(await listWarehouses(db)).toEqual([expect.objectContaining(empty)]);
+    expect(await warehouseSettings(db, [unit.id])).toEqual(new Map());
+    const input = { orgUnitId: unit.id, legalEntityId: main, allowNegative: false };
+    for (const old of [{}, { expectedVersion: 1 }]) {
+      expect(await refusalOf(saveWarehouse(ctx, { ...input, ...old }))).toEqual(CONFLICT);
+    }
+    const saved = await saveWarehouse(ctx, { ...input, expectedVersion: 7 });
+    expect(saved).toMatchObject({ legalEntityId: main, version: 8 });
+    expect(await lastAudit(t)).toMatchObject({
+      detail: { changes: { legalEntityId: [null, main] } },
+    });
+    expect((await warehouseSettings(db, [unit.id])).get(unit.id)?.legalEntityId).toBe(main);
   });
 });
 

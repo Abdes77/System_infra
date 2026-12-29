@@ -7,10 +7,15 @@ const folders = [
   'apps/admin',
   'apps/portal',
   'apps/worker',
+  'packages/ads',
   'packages/ads-signals',
+  'packages/ads-text',
+  'packages/experiments',
   'packages/ads-wire-linkedin',
   'packages/ads-wire-meta',
   'packages/ads-wire-tiktok',
+  'packages/ads-wire-microsoft',
+  'packages/ads-wire-google',
   'packages/ai-evals',
   'packages/api-contract',
   'packages/api-contract-admin',
@@ -23,9 +28,11 @@ const folders = [
   'packages/db',
   'packages/egress',
   'packages/einvoice',
+  'packages/finder',
   'packages/experiment-rules',
   'packages/formula',
   'packages/i18n',
+  'packages/intake-docs',
   'packages/intake-files',
   'packages/inbox-widget-client',
   'packages/intake',
@@ -34,6 +41,8 @@ const folders = [
   'packages/ledger',
   'packages/money',
   'packages/permissions',
+  'packages/posts-wire-google',
+  'packages/posts',
   'packages/print',
   'packages/purchasing',
   'packages/records',
@@ -49,6 +58,7 @@ const folders = [
   'packages/stock',
   'packages/tax',
   'packages/ui',
+  'packages/units',
   'packages/workflow',
 ];
 
@@ -65,27 +75,37 @@ const p = (n) => `packages/${n}`;
 const exprModel = ['expr', 'model'];
 const idOnly = ['id'];
 // Browser code reaches the formula package only through entries without the parser (design 2.12).
-const browserFormula = { subs: ['index', 'eval', 'print'] };
+const browserFormula = { subs: ['index', 'eval', 'print', 'dates'] };
 // target folder -> { subs: only these subpaths, fromSub: only files under this subpath may import }
 const any = {};
 const T = (name, opts = any) => [p(name), opts];
 const allowed = {
+  // Pure advertising arithmetic (TADKS01, design part 41 14.4): money and canonical JSON only.
+  'packages/ads': [T('money'), T('workflow', { subs: ['canonical'] })],
   'packages/ads-signals': [],
   'packages/experiment-rules': [T('ads-signals')],
+  'packages/experiments': [],
   'packages/ads-wire-meta': [],
   // The website chat in a visitor's browser (TWEM): no dependency at all.
   'packages/inbox-widget-client': [],
+  // Pure Google wire (TADGS02): imports no workspace package.
+  'packages/ads-wire-google': [],
   // Pure evaluation package (TEVLS01): only the pure HTML escaping of the print package.
   'packages/ai-evals': [T('print', { subs: ['html'] })],
+  'packages/ads-text': [],
   'packages/automations': [],
   'packages/ads-wire-tiktok': [],
+  'packages/ads-wire-microsoft': [],
   'packages/db': [],
   'packages/egress': [],
   'packages/einvoice': [],
+  'packages/finder': [],
   // The currency check of the price norms (TKNW2S03), in `src/playbooks/` only.
   'packages/knowledge': [T('money')],
   'packages/formula': [],
   'packages/i18n': [],
+  // Server-only reading of documents (TIMPU1): only the table types of intake (Q40.430).
+  'packages/intake-docs': [T('intake')],
   'packages/money': [],
   'packages/purchasing': [],
   'packages/script-sdk': [],
@@ -93,10 +113,12 @@ const allowed = {
   'packages/script-sandbox': [],
   // Pure stock valuation (T16V): imports nothing; T16C lets server and blocks import it.
   'packages/stock': [],
+  // Pure rules and types of a unit (TIP9S01): imports nothing; server reads it.
+  'packages/units': [],
   'packages/ads-wire-linkedin': [],
   // Reads customer files, Node only (part 40, TIMPR): imports no folder; TIMPS lets server
   // import it.
-  'packages/intake-files': [],
+  'packages/intake-files': [T('intake')],
   'packages/tax': [],
   'packages/country-packs': [T('money'), T('tax')],
   'packages/ledger': [],
@@ -109,6 +131,10 @@ const allowed = {
   // workspace imports: it is allowed below records, and below config, which records may not reach.
   'packages/records': [T('db'), T('formula'), T('money'), T('workflow')],
   'packages/regions': [T('db', { subs: idOnly })],
+  // Requests to Google Business Profile for a post (TPO12): pure, only the contract of posts.
+  'packages/posts-wire-google': [T('posts')],
+  // Posts on channels (TPO9): pure types, rules and wires' contract; imports no folder.
+  'packages/posts': [],
   'packages/permissions': [T('records', { subs: exprModel }), T('db', { fromSub: 'server' })],
   'packages/config': [
     T('records', { subs: ['expr', 'model', 'formula'] }),
@@ -122,6 +148,8 @@ const allowed = {
     T('records', { subs: exprModel }),
     T('config'),
     T('formula', { subs: ['parse', 'check', 'eval'] }),
+    // The digits of a currency (`currencyDigits`): one table for every place that shows money.
+    T('money'),
   ],
   'packages/api-contract': [
     T('records', { subs: exprModel }),
@@ -130,6 +158,9 @@ const allowed = {
     // The knowledge categories only (TKNWS09): the file imports nothing, so no parser reaches
     // the contract or the browser bundle.
     T('knowledge', { subs: ['categories'] }),
+    // Types only (`import type`, TIMPS1): no parser, phone library or dictionary of the package
+    // reaches the contract or the browser bundle.
+    T('intake'),
   ],
   'packages/blocks': [
     T('formula', browserFormula),
@@ -198,7 +229,18 @@ const allowed = {
     T('scheduling'),
     T('knowledge'),
     T('ledger'),
+    T('ads-wire-linkedin'),
+    T('ads-text'),
+    // Import of files (part 40, TIMPS1): reading customer files; understanding tables is below.
+    T('intake-files'),
+    T('experiments'),
+    T('experiment-rules'),
+    T('ads-signals'),
     T('site'),
+    T('intake'),
+    T('units'),
+    // Types only (`import type`): the package loads pdf.js and a canvas.
+    T('intake-docs'),
     T('stock'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
@@ -215,6 +257,7 @@ const allowed = {
     T('script-sandbox'),
     T('settings-registry'),
     T('regions'),
+    T('experiments'),
     T('knowledge'),
   ],
   'packages/blocks-staff': [T('blocks')],
@@ -249,6 +292,7 @@ const serverOnly = [
   'packages/script-sandbox',
   'packages/ai-evals',
   'packages/regions',
+  'packages/intake-docs',
   'packages/site',
   'packages/intake-files',
 ];
@@ -281,10 +325,19 @@ for (const f of folders) {
   if (f === 'packages/script-sdk') continue;
   // @erp/stock imports nothing at all (Q16.1), not even the script SDK's types.
   if (f === 'packages/stock') continue;
+  // @erp/intake-docs reads documents and imports no workspace package (Q40.400) but the table
+  // types of @erp/intake (Q40.430).
+  if (f === 'packages/intake-docs') continue;
+  // @erp/units imports nothing at all either (TIP9S01).
+  if (f === 'packages/units') continue;
   // @erp/intake-files imports no workspace package either (part 40, 14.2).
   if (f === 'packages/intake-files') continue;
   // @erp/intake imports @erp/money and nothing else of the workspace (Q40.1).
   if (f === 'packages/intake') continue;
+  // @erp/posts-wire-google imports @erp/posts and nothing else of the workspace (TPO12).
+  if (f === 'packages/posts-wire-google') continue;
+  // @erp/posts imports no workspace package (TPO9).
+  if (f === 'packages/posts') continue;
   allowed[f] = [...(allowed[f] ?? []), T('script-sdk')];
 }
 
@@ -462,6 +515,24 @@ forbidden.push({
   to: { dependencyTypes: ['core'] },
 });
 
+// The wire for Google Business Profile is as pure as the posts package (TPO12): no Node built-in.
+forbidden.push({
+  name: 'posts-wire-google-core',
+  comment: 'packages/posts-wire-google/src is pure (TPO12): no Node built-in',
+  severity: 'error',
+  from: { path: '^packages/posts-wire-google/src/' },
+  to: { dependencyTypes: ['core'] },
+});
+
+// The posts package runs in the browser too (design part 58, 7.1): no Node built-in.
+forbidden.push({
+  name: 'posts-core',
+  comment: 'packages/posts/src is browser code (design part 58, 7.1): no Node built-in',
+  severity: 'error',
+  from: { path: '^packages/posts/src/' },
+  to: { dependencyTypes: ['core'] },
+});
+
 // The portal function never loads the member path (design part 20, 4.2): nothing of
 // `packages/server/src/portal/` imports `auth/` (the sign-in library), `billing/` (it re-exports
 // the Stripe plugin) or `procedures/`; what it shares with the member API lives in `middleware/`.
@@ -483,6 +554,19 @@ forbidden.push({
   severity: 'error',
   from: { path: '^apps/portal/' },
   to: { path: `^(${[...staff, 'packages/builder'].map(inFolder).join('|')})` },
+});
+
+// Which version a unit gets is asked through the guard (design part 43, 7.3): only `arm.ts` draws
+// and notes a unit, so nobody goes round its limits. Tests and the measurements may too.
+forbidden.push({
+  name: 'experiment-units-only-guard',
+  comment:
+    'packages/server/src/experiments/units.ts may be imported only by arm.ts beside it, by tests and by tools/kpi',
+  severity: 'error',
+  from: {
+    pathNot: '^(packages/server/src/experiments/arm\\.ts$|(packages|apps)/[^/]+/test/|tools/kpi/)',
+  },
+  to: { path: '^packages/server/src/experiments/units\\.ts$' },
 });
 
 const ruleSet = {

@@ -13,6 +13,8 @@ export interface EgressPolicy {
   timeoutMs?: number;
   /** Default 1 048 576. */
   maxResponseBytes?: number;
+  /** Default 262 144, at most 6 291 456. */
+  maxRequestBytes?: number;
 }
 
 export interface EgressRequest {
@@ -21,7 +23,7 @@ export interface EgressRequest {
   url: string;
   /** Values may hold {{secret:<name>}}. */
   headers?: Readonly<Record<string, string>>;
-  /** At most 262 144 bytes. */
+  /** At most 262 144 bytes, or the policy's `maxRequestBytes`. */
   body?: string | Uint8Array;
   /** Injected inside the gate only. */
   secrets?: Readonly<Record<string, string>>;

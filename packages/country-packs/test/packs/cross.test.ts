@@ -333,9 +333,13 @@ describe('determineTax over the pack', () => {
       find,
     });
 
-  /** True for the two known gaps: an OSS sale the layer has no rate for (design P4, part 15). */
+  /**
+   * True for the two known gaps: an OSS sale the layer has no rate for (design P4, part 15). A
+   * service here is a general one, taxed in Sweden (part 15, D11 rule 4), so it is no OSS sale.
+   */
   const knownGap = (c: Case): boolean =>
     c.seller === OSS &&
+    c.supply === 'goods' &&
     c.buyer.vatNumber === null &&
     RATE_CLASS_OF[c.chosen] !== undefined &&
     (c.buyer.country === 'XI' ||
@@ -394,6 +398,44 @@ describe('determineTax over the pack', () => {
     }
     expect([...reasons].sort()).toEqual([...TAX_REASONS].sort());
     expect(gaps).toBeGreaterThan(0);
+  });
+
+  it('a consumer abroad: consulting has the Swedish VAT, an electronic service that of the buyer', () => {
+    for (const [country, rate] of [
+      ['DE', '19'],
+      ['FI', '25.5'],
+    ] as const) {
+      const input = {
+        seller: OSS,
+        buyer: consumer(country),
+        supply: 'services' as const,
+        chosen: chosenOf('S25'),
+        find,
+      };
+      expect(determineTax(input)).toEqual({ ok: true, code: chosenOf('S25'), reason: 'domestic' });
+      expect(determineTax({ ...input, servicePlace: 'customer' })).toMatchObject({
+        ok: true,
+        code: { code: `OSS_${country}_STD`, rate },
+        reason: 'oss',
+        warnings: ['rate_class_from_other_country'],
+      });
+    }
+  });
+
+  it('food sent to Finland gets the 10 % of the same class, not the 13.5 % of food: marked', () => {
+    // Sweden taxes food at 6 % since 1 April 2026, Finland at 13.5 % since 1 January 2026.
+    const res = determineTax({
+      seller: OSS,
+      buyer: consumer('FI'),
+      supply: 'goods',
+      chosen: chosenOf('S6'),
+      find,
+    });
+    expect(res).toMatchObject({
+      code: { code: 'OSS_FI_RED2', rate: '10' },
+      warnings: ['rate_class_from_other_country'],
+    });
+    expect(find('FI', { rateClass: 'reduced' })?.rate).toBe('13.5');
   });
 
   it('gap: an OSS sale in a rate class the buyer state lacks answers no_code_for_country', () => {

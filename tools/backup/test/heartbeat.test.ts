@@ -21,16 +21,16 @@ let db = '';
 const cleanups: (() => unknown)[] = [];
 const NOW = () => new Date('2026-12-07T02:00:00.000Z');
 
-beforeAll(() => {
+beforeAll(async () => {
   assertPgDumpMatchesServer();
-  dbs.dropLeftovers();
-  db = dbs.create('source');
+  await dbs.dropLeftovers();
+  db = await dbs.create('source');
 }, 60_000);
 afterEach(async () => {
   for (const c of cleanups.splice(0).reverse()) await c();
 });
-afterAll(() => {
-  dbs.dropLeftovers();
+afterAll(async () => {
+  await dbs.dropLeftovers();
 }, 60_000);
 
 function folder(): string {

@@ -1,0 +1,457 @@
+[
+  {
+    "id": "style.google.exclamation",
+    "kind": "style",
+    "platforms": ["google"],
+    "check": "exclamation",
+    "max": 1,
+    "severity": "error",
+    "source": {
+      "page": "https://support.google.com/adspolicy/answer/14847994",
+      "read": "2026-12-22",
+      "confirmed": false
+    }
+  },
+  {
+    "id": "style.microsoft.exclamation",
+    "kind": "style",
+    "platforms": ["microsoft"],
+    "check": "exclamation",
+    "max": 1,
+    "severity": "error",
+    "source": {
+      "page": "https://help.ads.microsoft.com/#apex/ads/en/ext60209",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "style.tiktok.exclamation",
+    "kind": "style",
+    "platforms": ["tiktok"],
+    "check": "exclamation",
+    "max": 1,
+    "severity": "error",
+    "source": {
+      "page": "https://ads.tiktok.com/resources/help/article/tiktok-ads-policy-ad-format-and-functionality",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "style.linkedin.exclamation",
+    "kind": "style",
+    "platforms": ["linkedin"],
+    "check": "exclamation",
+    "max": 1,
+    "severity": "error",
+    "source": {
+      "page": "https://www.linkedin.com/legal/ads-policy",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "style.amazon.exclamation",
+    "kind": "style",
+    "platforms": ["amazon"],
+    "check": "exclamation",
+    "max": 1,
+    "severity": "error",
+    "source": {
+      "page": "https://advertising.amazon.com/library/guides/sponsored-brands-display-ads-moderation",
+      "read": "2026-12-22",
+      "confirmed": false
+    }
+  },
+  {
+    "id": "style.google.capitals",
+    "kind": "style",
+    "platforms": ["google"],
+    "check": "capitals",
+    "max": 3,
+    "severity": "error",
+    "source": {
+      "page": "https://support.google.com/adspolicy/answer/14848295",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "style.microsoft.capitals",
+    "kind": "style",
+    "platforms": ["microsoft"],
+    "check": "capitals",
+    "max": 3,
+    "severity": "error",
+    "source": {
+      "page": "https://help.ads.microsoft.com/#apex/ads/en/ext60209",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "style.tiktok.capitals",
+    "kind": "style",
+    "platforms": ["tiktok"],
+    "check": "capitals",
+    "max": 3,
+    "severity": "error",
+    "source": {
+      "page": "https://ads.tiktok.com/resources/help/article/tiktok-ads-policy-ad-format-and-functionality",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "style.linkedin.capitals",
+    "kind": "style",
+    "platforms": ["linkedin"],
+    "check": "capitals",
+    "max": 3,
+    "severity": "error",
+    "source": {
+      "page": "https://www.linkedin.com/legal/ads-policy",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "style.amazon.capitals",
+    "kind": "style",
+    "platforms": ["amazon"],
+    "check": "capitals",
+    "max": 3,
+    "severity": "error",
+    "source": {
+      "page": "https://advertising.amazon.com/library/guides/sponsored-brands-display-ads-moderation",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "style.google.repeated_punctuation",
+    "kind": "style",
+    "platforms": ["google"],
+    "check": "repeated_punctuation",
+    "max": 1,
+    "severity": "error",
+    "source": {
+      "page": "https://support.google.com/adspolicy/answer/14847994",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "style.microsoft.repeated_punctuation",
+    "kind": "style",
+    "platforms": ["microsoft"],
+    "check": "repeated_punctuation",
+    "max": 1,
+    "severity": "error",
+    "source": {
+      "page": "https://help.ads.microsoft.com/#apex/ads/en/ext60209",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "style.tiktok.repeated_punctuation",
+    "kind": "style",
+    "platforms": ["tiktok"],
+    "check": "repeated_punctuation",
+    "max": 1,
+    "severity": "error",
+    "source": {
+      "page": "https://ads.tiktok.com/resources/help/article/tiktok-ads-policy-ad-format-and-functionality",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "style.linkedin.repeated_punctuation",
+    "kind": "style",
+    "platforms": ["linkedin"],
+    "check": "repeated_punctuation",
+    "max": 1,
+    "severity": "error",
+    "source": {
+      "page": "https://www.linkedin.com/legal/ads-policy",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "style.amazon.repeated_punctuation",
+    "kind": "style",
+    "platforms": ["amazon"],
+    "check": "repeated_punctuation",
+    "max": 1,
+    "severity": "error",
+    "source": {
+      "page": "https://advertising.amazon.com/library/guides/sponsored-brands-display-ads-moderation",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "style.google.symbols",
+    "kind": "style",
+    "platforms": ["google"],
+    "check": "symbols",
+    "max": 0,
+    "severity": "error",
+    "source": {
+      "page": "https://support.google.com/adspolicy/answer/14847994",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "style.microsoft.symbols",
+    "kind": "style",
+    "platforms": ["microsoft"],
+    "check": "symbols",
+    "max": 0,
+    "severity": "error",
+    "source": {
+      "page": "https://help.ads.microsoft.com/#apex/ads/en/ext60209",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "style.tiktok.symbols",
+    "kind": "style",
+    "platforms": ["tiktok"],
+    "check": "symbols",
+    "max": 0,
+    "severity": "error",
+    "source": {
+      "page": "https://ads.tiktok.com/resources/help/article/tiktok-ads-policy-ad-format-and-functionality",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "style.linkedin.symbols",
+    "kind": "style",
+    "platforms": ["linkedin"],
+    "check": "symbols",
+    "max": 0,
+    "severity": "error",
+    "source": {
+      "page": "https://www.linkedin.com/help/lms/answer/a424737",
+      "read": "2026-12-22",
+      "confirmed": false
+    }
+  },
+  {
+    "id": "style.amazon.symbols",
+    "kind": "style",
+    "platforms": ["amazon"],
+    "check": "symbols",
+    "max": 0,
+    "severity": "error",
+    "source": {
+      "page": "https://advertising.amazon.com/library/guides/sponsored-brands-display-ads-moderation",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "style.google.emoji",
+    "kind": "style",
+    "platforms": ["google"],
+    "check": "emoji",
+    "max": 0,
+    "severity": "error",
+    "source": {
+      "page": "https://support.google.com/adspolicy/answer/14847994",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "style.microsoft.emoji",
+    "kind": "style",
+    "platforms": ["microsoft"],
+    "check": "emoji",
+    "max": 0,
+    "severity": "error",
+    "source": {
+      "page": "https://help.ads.microsoft.com/#apex/ads/en/ext60209",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "style.tiktok.emoji",
+    "kind": "style",
+    "platforms": ["tiktok"],
+    "check": "emoji",
+    "max": 0,
+    "severity": "error",
+    "source": {
+      "page": "https://business-api.tiktok.com/gateway/api/doc/client/node/get/?doc_id=1739953377508354",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "style.linkedin.emoji",
+    "kind": "style",
+    "platforms": ["linkedin"],
+    "check": "emoji",
+    "max": 4,
+    "severity": "error",
+    "source": {
+      "page": "https://www.linkedin.com/help/lms/answer/a424737",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "style.amazon.emoji",
+    "kind": "style",
+    "platforms": ["amazon"],
+    "check": "emoji",
+    "max": 0,
+    "severity": "error",
+    "source": {
+      "page": "https://advertising.amazon.com/library/guides/sponsored-brands-display-ads-moderation",
+      "read": "2026-12-22",
+      "confirmed": false
+    }
+  },
+  {
+    "id": "style.google.phone_in_text",
+    "kind": "style",
+    "platforms": ["google"],
+    "check": "phone_in_text",
+    "max": 0,
+    "severity": "error",
+    "source": {
+      "page": "https://support.google.com/adspolicy/answer/14848200",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "style.microsoft.phone_in_text",
+    "kind": "style",
+    "platforms": ["microsoft"],
+    "check": "phone_in_text",
+    "max": 0,
+    "severity": "error",
+    "source": {
+      "page": "https://learn.microsoft.com/en-us/advertising/guides/editorial-failure-reason-codes",
+      "read": "2026-12-22",
+      "confirmed": true
+    }
+  },
+  {
+    "id": "style.other.phone_in_text",
+    "kind": "style",
+    "platforms": ["meta", "tiktok", "linkedin", "amazon"],
+    "check": "phone_in_text",
+    "max": 0,
+    "severity": "error",
+    "source": {
+      "page": "https://support.google.com/adspolicy/answer/14848200",
+      "read": "2026-12-22",
+      "confirmed": false
+    }
+  },
+  {
+    "id": "style.all.url_in_text",
+    "kind": "style",
+    "platforms": "all",
+    "check": "url_in_text",
+    "max": 0,
+    "severity": "error",
+    "source": {
+      "page": "https://support.google.com/adspolicy/answer/14847686",
+      "read": "2026-12-22",
+      "confirmed": false
+    }
+  },
+  {
+    "id": "style.all.duplicate",
+    "kind": "style",
+    "platforms": "all",
+    "check": "duplicate",
+    "max": 1,
+    "severity": "error",
+    "source": {
+      "page": "https://support.google.com/adspolicy/answer/14848296",
+      "read": "2026-12-22",
+      "confirmed": false
+    }
+  },
+  {
+    "id": "style.name.repeated_punctuation",
+    "kind": "style",
+    "platforms": "all",
+    "check": "repeated_punctuation",
+    "max": 1,
+    "severity": "error",
+    "source": {
+      "page": "https://www.facebook.com/help/519912414718764",
+      "read": "2026-12-22",
+      "confirmed": false
+    }
+  },
+  {
+    "id": "style.name.symbols",
+    "kind": "style",
+    "platforms": "all",
+    "check": "symbols",
+    "max": 0,
+    "severity": "error",
+    "source": {
+      "page": "https://www.facebook.com/help/519912414718764",
+      "read": "2026-12-22",
+      "confirmed": false
+    }
+  },
+  {
+    "id": "style.name.emoji",
+    "kind": "style",
+    "platforms": "all",
+    "check": "emoji",
+    "max": 0,
+    "severity": "error",
+    "source": {
+      "page": "https://www.facebook.com/help/519912414718764",
+      "read": "2026-12-22",
+      "confirmed": false
+    }
+  },
+  {
+    "id": "style.name.phone_in_text",
+    "kind": "style",
+    "platforms": "all",
+    "check": "phone_in_text",
+    "max": 0,
+    "severity": "error",
+    "source": {
+      "page": "https://support.google.com/adspolicy/answer/14848200",
+      "read": "2026-12-22",
+      "confirmed": false
+    }
+  },
+  {
+    "id": "style.name.url_in_text",
+    "kind": "style",
+    "platforms": "all",
+    "check": "url_in_text",
+    "max": 0,
+    "severity": "error",
+    "source": {
+      "page": "https://support.google.com/adspolicy/answer/14847993",
+      "read": "2026-12-22",
+      "confirmed": false
+    }
+  }
+]

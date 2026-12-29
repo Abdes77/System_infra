@@ -1,0 +1,90 @@
+{
+  "id": "ads.text.garage-door-springs",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en",
+    "categories": [],
+    "goal": "calls",
+    "business": {
+      "name": "Kettleman Garage Door Co",
+      "what": "broken springs, openers, new doors, off track. $79 service call, 1 hr windows, 7 days",
+      "where": "Spokane WA + 30 miles",
+      "tone": null
+    },
+    "offer": null,
+    "audience": "homeowners",
+    "keywords": [
+      "garage door repair",
+      "garage door spring replacement",
+      "garage door opener install",
+      "garage door wont close",
+      "#1 garage door repair spokane"
+    ],
+    "facts": {
+      "proven": ["7 days a week", "$79 service call"],
+      "brands": ["Kettleman", "Liftwell openers"],
+      "otherBrands": []
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Garage door repair",
+              "Spring replacement",
+              "Garage door won't close?",
+              "Broken spring? Call us",
+              "$79 service call",
+              "Spokane garage door repair",
+              "Door stuck in its track?",
+              "Kettleman Garage Door Co"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "$79 service call for garage door repair in the Spokane area.",
+              "Broken springs, stuck doors and noisy openers. Call and tell us what the door does.",
+              "We look at the door, explain the problem and talk through the repair with you."
+            ],
+            "primaryTexts": [],
+            "paths": ["garage-door", "repair"],
+            "businessName": ""
+          },
+          {
+            "headlines": [
+              "Garage door opener install",
+              "New garage doors",
+              "Liftwell openers",
+              "Call 7 days a week",
+              "Replace an old opener",
+              "Openers and new doors",
+              "Talk to a door technician",
+              "Serving the Spokane area"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Call us 7 days a week about a new garage door or opener.",
+              "Kettleman installs Liftwell openers and new garage doors in and around Spokane.",
+              "Is the opener humming but the door stays put? Call and we set up a visit."
+            ],
+            "primaryTexts": [],
+            "paths": ["openers", "new-doors"],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: garage door repair. Hardly anything is written, much of it in figures."
+}

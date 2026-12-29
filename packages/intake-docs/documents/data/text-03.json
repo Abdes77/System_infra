@@ -1,0 +1,72 @@
+{
+  "id": "text-03",
+  "group": "text",
+  "language": "en",
+  "format": "pdf",
+  "producer": "chromium",
+  "features": [
+    "two columns of prose with a heading over both",
+    "telephone numbers in the middle of sentences"
+  ],
+  "style": {
+    "look": "plain",
+    "size": "10pt",
+    "pageHead": "Harbour Lane Traders, spring newsletter"
+  },
+  "tables": [
+    {
+      "name": "Who is who on Harbour Lane",
+      "columns": {
+        "firm": "Business",
+        "owner": "Owner",
+        "trade": "Trade",
+        "phone": "Phone",
+        "email": "E-mail"
+      },
+      "chosen": ["Phone"],
+      "rule": "One row for each business the text presents. The trade is the words that say what the place is, without the article. The town clerk at the end is no business."
+    }
+  ],
+  "content": [
+    {
+      "title": "Who is who on Harbour Lane"
+    },
+    {
+      "text": "Nine businesses, nine doors. We asked every owner for a few lines about the trade behind the window, so that you know whom to ask when the boiler drips, the zip breaks or the cake is needed by Saturday."
+    },
+    {
+      "columns": [
+        {
+          "text": "{+firm|Marlow Sails} is a {trade|sail loft} at the far end of the quay. {owner|Edith Marlow} took it over from her uncle and still sews on his machine. Call {phone|020 7946 0311} before noon, when the machine is quiet, or write to {email|edith@marlowsails.example}."
+        },
+        {
+          "text": "Next door you smell {+firm|Crumb & Co} before you see it. The {trade|bakery} opens at six, and {owner|Tomasz Wrona} takes orders for cakes on {phone|020 7946 0312} until the Thursday before."
+        },
+        {
+          "text": "{owner#3|Priya Nair} keeps the {trade#3|bicycle workshop} in the old fire station, called {+firm|Spoke House}. She lends you a bicycle while yours is on the stand. The number is {phone|020 7946 0313}, but a message to {email|workshop@spokehouse.example} is answered sooner."
+        },
+        {
+          "text": "If you need a key cut, a lock changed or a drawer opened, go to {+firm|Bolt and Barrel}, the {trade|locksmith} at number 14. {owner|Derek Osei} has no e-mail and wants none; ring {phone|020 7946 0314}, day or night."
+        },
+        {
+          "text": "{+firm|The Paper Drawer} sells pens, ink and very good envelopes. It is the only {trade|stationer} left in town. {owner|Hanne Lindqvist} can be written to, on paper of course, or at {email|hanne@paperdrawer.example}."
+        },
+        {
+          "text": "The {trade#6|florist} on the corner is {+firm|Stem}. {owner|Joel Abara} drives to the market at four in the morning, so please do not ring {phone|020 7946 0316} after eight in the evening. Orders for weddings go to {email|joel@stemflowers.example}."
+        },
+        {
+          "text": "{+firm|Quayside Alterations} takes up trousers and lets out jackets. {owner|Mrs Fenwick}, a {trade|dressmaker} for forty years, is in on Mondays, Wednesdays and Fridays and answers {phone|020 7946 0317} herself."
+        },
+        {
+          "text": "Boilers, taps and the drain nobody talks about: {+firm|Pike Plumbing}. The {trade|plumber} is {owner|Alan Pike}, his daughter keeps the diary, and both can be reached on {phone|020 7946 0318} or at {email|jobs@pikeplumbing.example}."
+        },
+        {
+          "text": "Our newest door is {+firm|Second Chapter}, a {trade|second-hand bookshop} with two armchairs and a cat. {owner|Ruth Castellan} buys whole shelves. Send her a photograph at {email|ruth@secondchapter.example} and she will name a price the same day."
+        },
+        {
+          "text": "A last word from the town clerk: from 1 April the lane is closed to cars between 10 and 16, and the 38 bus stops at the church instead."
+        }
+      ]
+    }
+  ]
+}

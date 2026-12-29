@@ -2,9 +2,21 @@
 // `tenant.records` as the migrator, outside any app-role transaction. Runs against the test
 // database (`erp_test`, migrated by the global setup); the heap there is small, but the scan
 // and the page count are the same statements K3 runs on `erp_perf`.
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { connect } from '../../../packages/db/src/migrate.ts';
+import { closeConnections, restoreProcessEnv } from '../../../packages/db/src/testing.ts';
 import { seqScanPages, warmRecords } from '../model.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 describe('K3 warm-up', () => {
   const url = process.env.MIGRATOR_TENANT_DATABASE_URL;

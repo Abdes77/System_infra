@@ -24,6 +24,27 @@ function portalUserRow(tenantId: string): JsonObject & { id: string } {
   return { tenant_id: tenantId, id, email: `person-${id}@example.test`, name: 'Portal user' };
 }
 
+/** A new payment of `tenantId`, `started`, 10.00 EUR (TWS9, migration 4531). */
+function paymentRow(tenantId: string): JsonObject & { id: string } {
+  return {
+    tenant_id: tenantId,
+    id: newId(),
+    purpose: 'test',
+    reference_id: newId(),
+    command_id: newId(),
+    amount_minor: 1000,
+    currency: 'EUR',
+    lines: [{ name: 'A thing', quantity: 1, unitMinor: 1000 }],
+    automatic_tax: false,
+    success_url: 'https://shop.example.test/thanks',
+    cancel_url: 'https://shop.example.test/cart',
+    account_id: 'acct_test',
+    pay_token_hash: createHash('sha256').update(newId()).digest('hex'),
+    pay_until: '2030-01-07T22:00:00Z',
+    state: 'started',
+  };
+}
+
 /** A new, already expired AI conversation of `tenantId` (an unclosed one of a random user). */
 function aiConversationRow(tenantId: string): JsonObject & { id: string } {
   return {
@@ -34,6 +55,26 @@ function aiConversationRow(tenantId: string): JsonObject & { id: string } {
     expires_at: '2020-01-01T00:00:00Z',
   };
 }
+
+/**
+ * A row of a table with a generated column in its primary key. PostgreSQL refuses an insert that
+ * names such a column, yet the tests find the row again by its whole key: the generated values are
+ * no column to insert (no own enumerable key) but are in the row's JSON, by which it is found.
+ */
+function withGenerated(row: JsonObject, generated: JsonObject): JsonObject {
+  return Object.defineProperty({ ...row }, 'toJSON', {
+    enumerable: false,
+    value: () => ({ ...row, ...generated }),
+  });
+}
+
+/**
+ * Four dimension values of a stored total, and their `tenant.totals_key`: the SHA-256 of
+ * PostgreSQL's text of them. All have a value, because a JSON `null` in a `jsonb` column does not
+ * survive the JSON of a row (`jsonb_populate_record` reads it as SQL null).
+ */
+const TOTALS_KEYS: JsonObject = { k1: 'open', k2: 1, k3: true, k4: 'a' };
+const TOTALS_KH = `\\x${createHash('sha256').update('["open", 1, true, "a"]').digest('hex')}`;
 
 /** A draft invoice of `tenantId`; its legal entity is an id, checked only when it is posted. */
 function draftInvoiceRow(tenantId: string): JsonObject & { id: string } {
@@ -314,6 +355,118 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   import_chunks: (tenantId) => ({
     row: { tenant_id: tenantId, import_id: newId(), seq: 0, first_row: 0, lines: [] },
   }),
+  // The intake core (TIMPS1, migrations 4000 to 4003). Free text carries the tenant's id, so a
+  // leaked row names its tenant. The restore's tests fill every `restore` table from these
+  // factories and expect the live rows to equal the snapshot afterwards; the replay hook
+  // `intake.stop` (TIMPS1S10b) stops active runs, clears `preview_run_id` and `plan_to_ask` and
+  // sets a `staged` source back to `uploaded`. So the rows here are ones it leaves alone: a
+  // project without a preview and with nothing left to ask, a run that is `done`, a source that
+  // is `uploaded`. Do not change these to an active run or a staged source.
+  intake_projects: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      name: `Move of ${tenantId}`,
+      owner_user_id: newId(),
+      source_kind: 'files',
+      plan_to_ask: [],
+      preview_run_id: null,
+    },
+  }),
+  intake_runs: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      project_id: newId(),
+      kind: 'collect',
+      state: 'done',
+      counts: { objects: { [`contacts ${tenantId}`]: { rows: 1 } } },
+    },
+  }),
+  intake_sources: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      project_id: newId(),
+      file_id: newId(),
+      name: `contacts ${tenantId}.csv`,
+      size: 3,
+      state: 'uploaded',
+    },
+  }),
+  intake_objects: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      project_id: newId(),
+      object_no: 1,
+      object_key: `contacts ${tenantId}`,
+      name: `contacts ${tenantId}`,
+      columns: ['Name'],
+      signature: createHash('sha256').update('name').digest('hex'),
+      rows: 1,
+      profiles: [],
+      state: 'ready',
+    },
+  }),
+  intake_source_info: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      project_id: newId(),
+      kind: 'users',
+      object: '',
+      seq: 0,
+      items: [{ name: `Person of ${tenantId}` }],
+      run_id: newId(),
+    },
+  }),
+  intake_rows: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      project_id: newId(),
+      object_no: 1,
+      row_no: 1,
+      cells: [`Person of ${tenantId}`, null],
+    },
+  }),
+  intake_keys: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      project_id: newId(),
+      object_no: 1,
+      column_no: 0,
+      key_hash: createHash('sha256').update(tenantId).digest('hex'),
+      row_no: 1,
+    },
+  }),
+  intake_links: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      project_id: newId(),
+      source_object: `contacts ${tenantId}`,
+      source_key: 'i:1',
+      type_id: newId(),
+      record_id: newId(),
+      record_version: 1,
+      run_id: newId(),
+    },
+  }),
+  intake_writes: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      command_id: newId(),
+      run_id: newId(),
+      seq: 1,
+      object_no: 1,
+      row_no: 1,
+      type_id: newId(),
+      record_id: newId(),
+      source_object: `contacts ${tenantId}`,
+      source_key: 'i:1',
+      state: 'written',
+      action: 'create',
+      written_version: 1,
+    },
+  }),
   import_schedules: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -591,6 +744,26 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       },
     };
   },
+  // T13B (migration 1330): a proposal to create a record, in a conversation of its own.
+  ai_proposals: (tenantId) => {
+    const conversation = aiConversationRow(tenantId);
+    return {
+      parents: [{ table: 'ai_conversations', row: conversation }],
+      row: {
+        tenant_id: tenantId,
+        id: newId(),
+        conversation_id: conversation.id,
+        message_seq: 2,
+        user_id: String(conversation.user_id),
+        kind: 'create',
+        type_id: newId(),
+        record_id: newId(),
+        values: { [newId()]: 'Proposed name' },
+        command_id: newId(),
+        expires_at: '2020-01-01T01:00:00Z',
+      },
+    };
+  },
   design_settings: (tenantId) => ({ row: { tenant_id: tenantId, pack: 'compact-dark-topbar' } }),
   // Sign-in by company (T12E, tenant migration 1210): the connection, link and replay rows and
   // the directory feed. No foreign keys, so no parents.
@@ -800,6 +973,90 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       signing_box: { v: 1 },
     },
   }),
+  // Tenant payments (TWS9, migrations 4531 to 4533). A refund is stored by the owner only here:
+  // the app's role is refused one of a payment without money, and a new payment has none.
+  payments: (tenantId) => ({ row: paymentRow(tenantId) }),
+  payment_events: (tenantId) => {
+    const payment = paymentRow(tenantId);
+    return {
+      parents: [{ table: 'payments', row: payment }],
+      row: {
+        tenant_id: tenantId,
+        event_id: `evt_${newId()}`,
+        payment_id: payment.id,
+        type: 'checkout.session.completed',
+        outcome: 'changed',
+        at: '2030-01-07T09:00:00Z',
+      },
+    };
+  },
+  payment_refunds: (tenantId) => {
+    const payment = paymentRow(tenantId);
+    return {
+      parents: [{ table: 'payments', row: payment }],
+      row: {
+        tenant_id: tenantId,
+        id: newId(),
+        payment_id: payment.id,
+        command_id: newId(),
+        amount_minor: 100,
+        state: 'asked',
+      },
+    };
+  },
+  // Tests with real visitors or cases (TAB1, migration 4301): a started test, one unit, one event.
+  experiments: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      kind: 'test.kind',
+      subject: newId(),
+      name: 'Test',
+      delivery: 'drawn',
+      watched_by: 'engine',
+      state: 'running',
+      versions: [
+        { key: 'a', ref: 'now', content: { text: 'A' }, droppedAt: null, dropCode: null },
+        { key: 'b', ref: 'new', content: { text: 'B' }, droppedAt: null, dropCode: null },
+      ],
+      stages: [{ no: 1, from: '2026-01-01T10:00:00.000Z', shares: { a: 5000, b: 5000 } }],
+      goals: [{ key: 'booked_14d', measure: 'share', role: 'winner', afterHours: 336 }],
+      min_days: 14,
+      max_days: 60,
+      origin: 'staff',
+      started_at: '2026-01-01T10:00:00Z',
+      intake_until: '2026-03-02T10:00:00Z',
+    },
+  }),
+  experiment_units: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      test_id: newId(),
+      unit: `case:${newId()}`,
+      version: 'a',
+      stage: 1,
+      share: 5000,
+      seen_at: '2026-01-01T10:00:00Z',
+    },
+  }),
+  experiment_events: (tenantId) => ({
+    row: { tenant_id: tenantId, id: newId(), test_id: newId(), event: 'started', origin: 'staff' },
+  }),
+  // The figures of a test (TAB2, migration 4311).
+  experiment_totals: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      test_id: newId(),
+      goal: 'booked_14d',
+      stage: 1,
+      version: 'a',
+      source: 'units',
+      n: 10,
+      sum: 4,
+      squares: 4,
+      hits: 4,
+    },
+  }),
   schedule_calendars: (tenantId) => ({
     row: { tenant_id: tenantId, connection_id: newId(), provider: 'google_calendar' },
   }),
@@ -834,6 +1091,24 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       content: 'We repair gas boilers of every brand.',
     },
   }),
+  // The business profile and its pictures (TWS5, migrations 4541 and 4542).
+  knowledge_profile: (tenantId) => ({ row: { tenant_id: tenantId } }),
+  knowledge_images: (tenantId) => {
+    const id = newId();
+    return {
+      row: {
+        tenant_id: tenantId,
+        id,
+        source: 'website',
+        page_url: 'https://example.test/',
+        object_key: `knowledge/${id}`,
+        sha256: createHash('sha256').update(id).digest('hex'),
+        width: 400,
+        height: 120,
+        role: 'logo',
+      },
+    };
+  },
   knowledge_crawl_pages: (tenantId) => {
     const url = `https://example.test/${newId()}`;
     return {
@@ -919,6 +1194,32 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       id: newId(),
     },
   }),
+  // TAS5 (migration 4640): a screen shared as a link, and one person's opening of a share on a day.
+  shared_screens: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      owner_id: newId(),
+      kind: 'link',
+      screen: {
+        format: 1,
+        title: '',
+        root: { id: newId(), type: 'text', v: 1, settings: { text: {} } },
+      },
+      lang: 'en',
+      state: 'ready',
+      command_id: newId(),
+      expires_at: '2030-01-01T00:00:00Z',
+    },
+  }),
+  shared_screen_opens: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      share_id: newId(),
+      user_id: newId(),
+      opened_on: '2026-12-23',
+    },
+  }),
   script_invocations: (tenantId) => ({
     row: {
       tenant_id: tenantId,
@@ -991,6 +1292,54 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       min_quantity: '5',
     },
   }),
+  // Stored totals (track TS9B, migration 3200).
+  totals_rollups: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      type_id: newId(),
+      grain: 'none',
+      def_hash: newId(),
+      source: 'plan',
+      cursor_txid: 1,
+    },
+  }),
+  totals_rollup_rows: (tenantId) => ({
+    row: withGenerated(
+      {
+        tenant_id: tenantId,
+        rollup_id: newId(),
+        bucket: '2026-12-22T00:00:00.000Z',
+        ...TOTALS_KEYS,
+        n: 1,
+      },
+      { kh: TOTALS_KH },
+    ),
+  }),
+  totals_rollup_members: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      rollup_id: newId(),
+      record_id: newId(),
+      version: 1,
+      bucket: '2026-12-22T00:00:00.000Z',
+      ...TOTALS_KEYS,
+    },
+  }),
+  // A kept voice recording (track TAS3, migration 4620).
+  voice_recordings: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      user_id: newId(),
+      file_id: newId(),
+      seconds: 12,
+      language: 'en',
+    },
+  }),
+  // A user's assistant settings (TAS8, migration 4600): the key alone, every other column has a
+  // default.
+  assistant_settings: (tenantId) => ({ row: { tenant_id: tenantId, user_id: newId() } }),
   // One staged page of a restore run (part 38, migration 3810). Neither app role holds any
   // privilege on it: the client's cases answer 42501, the migrator's reach the rows.
   restore_stage: (tenantId) => ({

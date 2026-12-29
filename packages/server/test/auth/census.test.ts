@@ -3,9 +3,11 @@
 // (model, operation, key) the server suites and the sign-in, members, seats and support browser
 // specs made while `AUTH_CENSUS_FILE` was set. Every key must be one of `AUTH_KEYS`, every model of
 // `AUTH_KEYS` must be used, and a query on no key fails closed: `AUTH_KEY_REQUIRED`, no SQL sent.
+
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AuthDb } from '@erp/db';
+import { closeConnections } from '@erp/db/testing';
 import type { BetterAuthOptions } from 'better-auth';
 import { organization, twoFactor } from 'better-auth/plugins';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -19,6 +21,14 @@ import {
 } from '../../src/auth/keys.ts';
 import { codeBox, cookieOf, get, post, sql, unique } from './support.ts';
 import { SoftwareAuthenticator } from './webauthn-fake.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const here = new URL('.', import.meta.url).pathname;
 const census = JSON.parse(readFileSync(join(here, 'census.json'), 'utf8')) as AuthCall[];

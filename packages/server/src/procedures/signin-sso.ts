@@ -5,9 +5,13 @@
 // needs a sign-in no older than 15 minutes (`SIGNIN_REQUIRED`, `reason: 'fresh'`). The rules, the
 // store and the DNS check are `../sso/domains.ts`.
 //
-// `signin.ssoList`, `signin.ssoSave` and `signin.ssoRemove` (2.16, 4.3; step T12ES06a) have the
-// feature `signin.sso` in their meta; the two writes need the same fresh sign-in, and a support
-// session saves no connection (`FORBIDDEN`), though it may remove one. The rules and the store are `../sso/connections.ts`; the default roles go through the role check of
+// Without the keys, what is saved stays (J-3): a tenant that still has a connection or a domain may
+// read, check and remove it; adding a domain and saving a connection are locked.
+//
+// `signin.ssoList`, `signin.ssoSave` and `signin.ssoRemove` (2.16, 4.3; step T12ES06a): the save has
+// the feature `signin.sso` in its meta, the other two `core` and the rule above; the two writes need
+// the same fresh sign-in, and a support session saves no connection (`FORBIDDEN`), though it may
+// remove one. The rules and the store are `../sso/connections.ts`; the default roles go through the role check of
 // `members.setRoles`.
 //
 // `signin.scimTokens`, `signin.scimTokenCreate` and `signin.scimTokenRevoke` (2.21, 4.3; step
@@ -31,7 +35,7 @@
 // as `members.remove` refuses it.
 import { ValidationError, type ValidationIssue } from '@erp/db';
 import { assertFreshSignIn, SIGNIN_FRESH_SECONDS } from '../auth/index.ts';
-import { coverageOf } from '../delegation.ts';
+import { coverageOf, type Delegation } from '../delegation.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import {
   heldRoles,
@@ -69,8 +73,15 @@ import {
   recordOf,
   removeDomain,
   SsoDomainRefused,
+  verifiedDomains,
 } from '../sso/domains.ts';
-import { DOMAIN_FEATURES, FeatureOff, requireAnyFeature } from '../sso/features.ts';
+import {
+  DOMAIN_FEATURES,
+  FEATURE_SSO,
+  FeatureOff,
+  holdsAnyFeature,
+  requireAnyFeature,
+} from '../sso/features.ts';
 import { impl } from './base.ts';
 import { checkRoles, knownRoles } from './members.ts';
 
@@ -81,6 +92,19 @@ type Context = Parameters<typeof tenantContext>[0];
 /** The tenant's context after the feature gate and the step-up, in this order. */
 function gated(context: Context): TenantContext {
   requireAnyFeature(tenantContext(context), DOMAIN_FEATURES);
+  return freshContext(context);
+}
+
+/** Answers `NOT_FOUND` unless the tenant holds one of `keys` or still has a connection or a domain. */
+async function assertKept(t: TenantContext, keys: readonly string[]): Promise<void> {
+  if (holdsAnyFeature(t.features, keys)) return;
+  const [connections, domains] = await Promise.all([listSsoConnections(t.db), listDomains(t.db)]);
+  if (connections.length === 0 && domains.length === 0) requireAnyFeature(t, keys);
+}
+
+/** As `gated`, also open to a tenant without the keys that still has something to look at. */
+async function gatedOrKept(context: Context, keys = DOMAIN_FEATURES): Promise<TenantContext> {
+  await assertKept(tenantContext(context), keys);
   return freshContext(context);
 }
 
@@ -124,7 +148,12 @@ async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
  * one where the roles of a directory group may not be given to a member, by the check of
  * `members.setRoles`.
  */
-function checkRoleTargets(t: TenantContext, entries: readonly MapEntry[], errors: unknown): void {
+function checkRoleTargets(
+  t: TenantContext,
+  delegation: Delegation,
+  entries: readonly MapEntry[],
+  errors: unknown,
+): void {
   const byGroup = new Map<string, string[]>();
   const unknown: ValidationIssue[] = [];
   entries.forEach(({ groupId, targetKind, targetId }, i) => {
@@ -135,16 +164,29 @@ function checkRoleTargets(t: TenantContext, entries: readonly MapEntry[], errors
     }
   });
   if (unknown.length > 0) throw new ValidationError(unknown);
-  for (const roleIds of byGroup.values()) checkRoles(t, roleIds, errors);
+  for (const roleIds of byGroup.values()) checkRoles(t, delegation, roleIds, errors);
 }
 
-/** Whether the configuration still defines the role; a map may name one that is gone, which gives nothing. */
-const isRole = (t: TenantContext, id: string): boolean => knownRoles(t, [id]).issues.length === 0;
+/**
+ * Whether the configuration still defines the role for members; a map may name one that is gone, or
+ * whose id is a portal role by now, which gives nothing (`recomputeMembers`).
+ */
+const givesRole = (t: TenantContext, delegation: Delegation, id: string): boolean =>
+  knownRoles(t, [id]).issues.length === 0 && !delegation.portalRoles.has(id);
 
-/** Throws `exceeds_own_rights` for each role given or taken that the member `t` is of does not cover. */
+/**
+ * The delegation rule as published, with `assertCovers`, which throws `exceeds_own_rights` for each
+ * role given or taken that the member `t` is of does not cover.
+ */
 async function coverage(t: TenantContext) {
-  const uncovered = await coverageOf(t.db, t.user.id);
-  return ({ given = [], taken = [] }: { given?: readonly string[]; taken?: readonly string[] }) => {
+  const { delegation, uncovered } = await coverageOf(t.db, t.user.id);
+  const assertCovers = ({
+    given = [],
+    taken = [],
+  }: {
+    given?: readonly string[];
+    taken?: readonly string[];
+  }) => {
     // Asked one by one: a role moved from one group to another is given and taken.
     const issues = [
       ...uncovered({ before: [], after: given }),
@@ -153,6 +195,7 @@ async function coverage(t: TenantContext) {
     const byPath = new Map(issues.map((issue) => [issue.path, issue]));
     if (byPath.size > 0) throw new ValidationError([...byPath.values()]);
   };
+  return { delegation, assertCovers };
 }
 
 export const signinCompany = {
@@ -166,7 +209,7 @@ export const signinCompany = {
 
   domainCheck: impl.signin.domainCheck.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
-      const t = gated(context);
+      const t = await gatedOrKept(context);
       const domain = normaliseDomain(input.domain);
       const row = await findDomain(t.db, domain);
       if (!row) throw (errors as Raise).NOT_FOUND?.();
@@ -181,7 +224,7 @@ export const signinCompany = {
 
   domainRemove: impl.signin.domainRemove.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
-      const t = gated(context);
+      const t = await gatedOrKept(context);
       const domain = normaliseDomain(input.domain);
       if (!(await findDomain(t.db, domain))) throw (errors as Raise).NOT_FOUND?.();
       if (!(await removeDomain(t.db, t.actor, domain))) throw (errors as Raise).NOT_FOUND?.();
@@ -189,15 +232,19 @@ export const signinCompany = {
     }),
   ),
 
-  ssoList: impl.signin.ssoList.handler(async ({ context }) => {
+  ssoList: impl.signin.ssoList.handler(async ({ context, errors }) => {
     const t = tenantContext(context);
+    const editable = t.features.includes(FEATURE_SSO);
     const [connections, domains, hosts] = await Promise.all([
       listSsoConnections(t.db),
       listDomains(t.db),
       activeHosts(t.tenant.id),
     ]);
+    if (!editable && connections.length === 0 && domains.length === 0) throw errors.NOT_FOUND();
+    const verified = domains.filter((d) => d.verifiedAt !== null).map((d) => d.domain);
     return {
-      connections: connections.map((c) => connectionView(c, hosts)),
+      editable,
+      connections: connections.map((c) => connectionView(c, hosts, verified)),
       domains: domains.map((d) => ({
         domain: d.domain,
         record: recordOf(d.domain, d.token),
@@ -214,19 +261,23 @@ export const signinCompany = {
       // A support session ends after an hour; an identity provider its staff member names does not.
       if (tenantContext(context).actor.staffId) throw errors.FORBIDDEN();
       const t = freshContext(context);
-      const assertCovers = await coverage(t);
+      const { delegation, assertCovers } = await coverage(t);
       const saved = await saveSsoConnection(t.db, t.actor, input, (ids) => {
-        const given = checkRoles(t, ids, errors);
+        const given = checkRoles(t, delegation, ids, errors);
         assertCovers({ given });
         return given;
       });
-      return connectionView(saved, await activeHosts(t.tenant.id));
+      const [hosts, verified] = await Promise.all([
+        activeHosts(t.tenant.id),
+        verifiedDomains(t.db),
+      ]);
+      return connectionView(saved, hosts, verified);
     }),
   ),
 
   ssoRemove: impl.signin.ssoRemove.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
-      const t = freshContext(context);
+      const t = await gatedOrKept(context, [FEATURE_SSO]);
       await removeSsoConnection(t.db, t.actor, input.id);
       return { id: input.id };
     }),
@@ -253,8 +304,9 @@ export const signinCompany = {
       const map = await readDirectoryMap(t.db);
       const given = map.filter((e) => e.targetKind === 'role').map((e) => e.targetId);
       // What the token's holder can give (the map) and take (whatever anybody holds).
-      (await coverage(t))({
-        given: [...new Set(given)].filter((id) => isRole(t, id)),
+      const { delegation, assertCovers } = await coverage(t);
+      assertCovers({
+        given: [...new Set(given)].filter((id) => givesRole(t, delegation, id)),
         taken: await heldRoles(t.db),
       });
       return createScimToken(t.db, t.actor, input.name);
@@ -280,12 +332,13 @@ export const signinCompany = {
   directoryMapSet: impl.signin.directoryMapSet.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
       const t = freshContext(context);
+      const { delegation, assertCovers } = await coverage(t);
       const entries = await saveDirectoryMap(
         t.db,
         t.actor,
         input.entries,
-        (wanted) => checkRoleTargets(t, wanted, errors),
-        await coverage(t),
+        (wanted) => checkRoleTargets(t, delegation, wanted, errors),
+        assertCovers,
       );
       await recomputeMembers(t.db, t.actor, 'all', { auth: t.auth });
       return { entries };

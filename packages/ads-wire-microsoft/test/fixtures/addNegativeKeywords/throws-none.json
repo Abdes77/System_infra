@@ -1,0 +1,12 @@
+{
+  "operation": "addNegativeKeywords",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/addnegativekeywordstoentities?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "input": {
+    "campaignId": "9000000301",
+    "texts": []
+  },
+  "code": "missing_field",
+  "field": "texts"
+}

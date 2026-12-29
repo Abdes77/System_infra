@@ -1,7 +1,7 @@
 // The org unit store (design part 12, 2.5 and 5.4): every refusal writes nothing, a tenant sees
 // only its own units, each save is one audited change, and the closure table stays exactly the
 // closure of `parent_id` through random creates and moves and through concurrent moves.
-import { getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
+import { getTenantDb, type TenantDb, type TestTenant, WAREHOUSE_UNSET } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -310,7 +310,7 @@ describe('org units and their closure', () => {
 
   describe('the kind of a warehouse', () => {
     /** The settings row of `unitId` in the tenant `t`, as `inventory.warehouses.set` leaves it. */
-    const setUp = (t: TestTenant, unitId: string) =>
+    const setUp = (t: TestTenant, unitId: string, legalEntityId = newId()) =>
       inTenant(
         'admin',
         t.target,
@@ -319,7 +319,7 @@ describe('org units and their closure', () => {
           c.query(
             `insert into tenant.inventory_warehouses (tenant_id, org_unit_id, legal_entity_id)
              values ($1::uuid, $2::uuid, $3::uuid)`,
-            [t.tenantId, unitId, newId()],
+            [t.tenantId, unitId, legalEntityId],
           ),
         true,
       );
@@ -366,6 +366,13 @@ describe('org units and their closure', () => {
       expect(branch).toEqual({ ...unit, kind: 'branch', version: 2 });
       const back = await update(dbA, branch, { kind: 'warehouse' });
       expect(back).toMatchObject({ kind: 'warehouse', version: 3 });
+    });
+
+    it('changes freely when a tenant restore took its settings away and left the empty row', async () => {
+      const unit = await create(dbA, { kind: 'warehouse' });
+      await setUp(a, unit.id, WAREHOUSE_UNSET);
+      const branch = await update(dbA, unit, { kind: 'branch' });
+      expect(branch).toEqual({ ...unit, kind: 'branch', version: 2 });
     });
 
     it('binds only a warehouse: a unit of another kind with a row from before still changes', async () => {

@@ -13,12 +13,15 @@
 // that do not name it themselves).
 // The rows of legal entities and manual rates repeat what `money.entities.list` and
 // `money.rates.list` answer only with the grant `customize` (tax numbers, addresses, notes):
-// without it a reader sees the members every member reads elsewhere (`MONEY_SHOWN`). The values of
+// without it a reader sees the members every member reads elsewhere (`MONEY_SHOWN`). The rows of tax
+// registrations and VAT number checks repeat what `finance.tax.registrations.list` and
+// `finance.vat.history` answer only with that grant: without it their detail is `{}`. The values of
 // module settings are read with that grant alone (`settings.module.*`), so they are cut as well, and
 // so is the content of an offline working set: its stored filter may name a field hidden from the
-// reader since, which `offline.policy` keeps from them. Tax registrations and the history of VAT
-// number checks are read with that grant alone too (`finance.tax.registrations.list`,
-// `finance.vat.history`): without it the detail of their rows is `{}`.
+// reader since, which `offline.policy` keeps from them.
+// The rows of the payments of the workspace's customers and of its payment account say what
+// `payments.*` answers with the grant `customize` alone (sums, refunds, what was paid for): without
+// it their detail is `{}`.
 // The row of a raised number counter says how many records were numbered: its values are for a reader
 // who sees that counter in `money.numbering.list` (the grant, the field, a scope of its present
 // pattern, the record it is kept for).
@@ -69,31 +72,36 @@ const RELEASE_ACTION = 'inbox.conversation.release';
 /**
  * By object kind, the members that count records of every type: the stages of the records' split
  * storage (`records-split.ts` of @erp/db), a restore of the workspace (`restore/` of the staff
- * app), whose totals are per table and per event topic, and an exchange with the assistant
- * (`ai/conversations.ts`), whose tools found records of any type for the member who asked.
+ * app), whose totals are per table and per event topic and whose versions tell per table how often
+ * a record was saved, an exchange with the assistant
+ * (`ai/conversations.ts`), whose tools found records of any type for the member who asked, the
+ * upkeep of stored totals (`jobs/totals-sync.ts`, `jobs/totals-check.ts`), whose types the row does
+ * not name; its other members count stored totals. A load of another system's data
+ * (`intake/settle.ts`, `jobs/intake-sweep.ts`) names no type either: its ledger holds a row, and its
+ * project a link, for each record written; its other members count runs and rows of files.
  */
 const COUNTS_OF_ALL: ReadonlyMap<string, readonly string[]> = new Map([
   ['tenant_storage', ['rows', 'removed', 'index_rows']],
-  ['tenant_restore_run', ['tables', 'outbox', 'totals']],
+  ['tenant_restore_run', ['tables', 'outbox', 'totals', 'versions']],
   ['ai_conversation', ['groundsCount']],
+  ['totals', ['applied', 'built', 'deleted']],
+  ['intake_run', ['written', 'refused', 'writes']],
+  ['intake_project', ['links']],
 ]);
 /**
  * The object kinds whose `before` and `after` only a reader with the grant `customize` sees: module
  * settings (`settings-module/store.ts`) and offline working sets (`offline/settings.ts`).
  */
 const CUSTOMIZE_KINDS: ReadonlySet<string> = new Set(['module_setting', 'offline_working_set']);
-/**
- * The object kinds whose detail only a reader with the grant `customize` sees at all: tax
- * registrations (`finance/registrations.ts`) and VAT number checks (`finance/vat.ts`).
- */
-const CUSTOMIZE_DETAILS: ReadonlySet<string> = new Set(['tax_registration', 'vat_check']);
+/** The object kinds of tenant payments (`tenant-payments/`): `{}` without the grant `customize`. */
+const PAYMENT_KINDS: ReadonlySet<string> = new Set(['payment', 'payments', 'payment_account']);
 /** The object kind of the rows of uploads (`procedures/files.ts`, `jobs/file-jobs.ts`). */
 const FILE_KIND = 'file';
 /** The object kind of the rows of stored document files (`finance/renders.ts`). */
 const DOCUMENT_FILE_KIND = 'document_render';
 
 /**
- * By object kind of the money settings: the members of `changes` a reader without the grant
+ * By object kind of the money and tax settings: the members of `changes` a reader without the grant
  * `customize` sees. They are what every member reads anyway (`money.context`, `money.rates.table`);
  * any other member of such a row, a later one too, is cut for that reader.
  */
@@ -112,9 +120,12 @@ const MONEY_SHOWN: ReadonlyMap<string, ReadonlySet<string>> = new Map([
     ]),
   ],
   ['exchange_rate', new Set(['rate'])],
+  // Listed only with the grant (`finance.tax.registrations.list`, `finance.vat.history`).
+  ['tax_registration', new Set()],
+  ['vat_check', new Set()],
 ]);
 
-/** The detail of a money settings row, its `changes` cut to `shown`. */
+/** The detail of a money or tax settings row, its `changes` cut to `shown`. */
 function shownChanges(detail: Json, shown: ReadonlySet<string>): Json {
   const changes = (detail as { changes?: unknown } | null)?.changes;
   if (typeof changes !== 'object' || changes === null || Array.isArray(changes)) return {};
@@ -235,10 +246,10 @@ async function aboutOf(
  * the stored schedule binding names their fields. When the binding is gone or names another type
  * now, those values are not shown. Rows that count records are cut to what the member may read
  * (`aboutOf`). The row of a stored document file is `{}` for a reader who cannot read the document.
- * The name of a file is never shown, nor the size and the hash of a document's file. A reader without `customize` sees the rows of
- * money settings cut to `MONEY_SHOWN`, those of `CUSTOMIZE_KINDS` without their values and those of
- * `CUSTOMIZE_DETAILS` as `{}`. The row of a raised counter is `{}` for a reader who does not see
- * that counter.
+ * The name of a file is never shown, nor the size and the hash of a document's file. A reader
+ * without `customize` sees the rows of money and tax settings cut to `MONEY_SHOWN` and those of
+ * `CUSTOMIZE_KINDS` without their values. The row
+ * of a raised counter is `{}` for a reader who does not see that counter.
  */
 export async function auditDetails(t: DetailReader, rows: readonly DetailRow[]): Promise<Json[]> {
   const about = await aboutOf(t, rows);
@@ -262,7 +273,7 @@ export async function auditDetails(t: DetailReader, rows: readonly DetailRow[]):
     if (kind === COUNTER_AUDIT_KIND) return counters.has(rows[i]?.object_id ?? '') ? detail : {};
     if (kind === FILE_KIND) return without(detail, ['name']);
     if (t.grants.customize) return detail;
-    if (CUSTOMIZE_DETAILS.has(kind)) return {};
+    if (PAYMENT_KINDS.has(kind)) return {};
     if (CUSTOMIZE_KINDS.has(kind)) return without(detail, ['before', 'after']);
     const shown = MONEY_SHOWN.get(kind);
     return shown ? shownChanges(detail, shown) : detail;

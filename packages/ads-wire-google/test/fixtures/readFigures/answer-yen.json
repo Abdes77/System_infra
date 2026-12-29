@@ -1,0 +1,61 @@
+{
+  "page": "https://developers.google.com/google-ads/api/data/codes-formats",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "A currency without decimals: a million millionths are one yen, half a yen is rounded up.",
+  "context": {
+    "currency": "JPY",
+    "currencyDigits": 0,
+    "timeZone": "Asia/Tokyo"
+  },
+  "input": {
+    "level": "account",
+    "from": "2026-12-01",
+    "to": "2026-12-21",
+    "cursor": null
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00211"
+  },
+  "body": {
+    "results": [
+      {
+        "customer": {
+          "resourceName": "customers/1234567890",
+          "id": "1234567890"
+        },
+        "metrics": {
+          "costMicros": "1234500000",
+          "impressions": "1500",
+          "clicks": "42",
+          "conversions": 2,
+          "conversionsValue": 60000
+        },
+        "segments": {
+          "date": "2026-12-01"
+        }
+      }
+    ],
+    "fieldMask": "customer.id,segments.date,metrics.costMicros,metrics.impressions,metrics.clicks,metrics.conversions,metrics.conversionsValue"
+  },
+  "answer": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "day": "2026-12-01",
+          "level": "account",
+          "id": "1234567890",
+          "spendMinor": 1235,
+          "impressions": 1500,
+          "clicks": 42,
+          "leads": 2,
+          "valueMinor": 60000
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

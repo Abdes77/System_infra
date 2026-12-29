@@ -1,0 +1,103 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/best-practices/partial-failures",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The second of three failed: its entry is empty and the error names it by its place, counted from 0. The page describes the shape in words, the definition gives the names; no page shows the JSON.",
+  "context": {},
+  "input": {
+    "campaignId": "111~777~S",
+    "adGroupId": "222",
+    "keywords": [
+      {
+        "text": "roof repair",
+        "match": "exact"
+      },
+      {
+        "text": "roof repair!",
+        "match": "phrase"
+      },
+      {
+        "text": "new roof",
+        "match": "broad"
+      }
+    ]
+  },
+  "status": 200,
+  "headers": {
+    "content-type": "application/json; charset=UTF-8",
+    "request-id": "exampleRequestId00167"
+  },
+  "body": {
+    "partialFailureError": {
+      "code": 3,
+      "message": "Request contains an invalid argument.",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.ads.googleads.v26.errors.GoogleAdsFailure",
+          "errors": [
+            {
+              "errorCode": {
+                "criterionError": "KEYWORD_HAS_INVALID_CHARS"
+              },
+              "message": "Keyword text has invalid characters or symbols.",
+              "location": {
+                "fieldPathElements": [
+                  {
+                    "fieldName": "operations",
+                    "index": 1
+                  },
+                  {
+                    "fieldName": "create"
+                  },
+                  {
+                    "fieldName": "keyword"
+                  },
+                  {
+                    "fieldName": "text"
+                  }
+                ]
+              }
+            }
+          ],
+          "requestId": "exampleRequestId00167"
+        }
+      ]
+    },
+    "results": [
+      {
+        "resourceName": "customers/1234567890/adGroupCriteria/222~555"
+      },
+      {},
+      {
+        "resourceName": "customers/1234567890/adGroupCriteria/222~557"
+      }
+    ]
+  },
+  "answer": {
+    "ok": true,
+    "value": [
+      {
+        "text": "roof repair",
+        "id": "222~555",
+        "error": null
+      },
+      {
+        "text": "roof repair!",
+        "id": null,
+        "error": {
+          "class": "invalid",
+          "code": "criterionError.KEYWORD_HAS_INVALID_CHARS",
+          "message": "Keyword text has invalid characters or symbols.",
+          "retryAfterMs": null,
+          "field": "operations[1].create.keyword.text",
+          "outcome": "not_applied"
+        }
+      },
+      {
+        "text": "new roof",
+        "id": "222~557",
+        "error": null
+      }
+    ]
+  }
+}

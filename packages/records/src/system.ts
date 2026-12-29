@@ -11,6 +11,7 @@ export {
   type SystemCtx,
   takePostingNumber,
   writeSystemColumns,
+  writeSystemRows,
 } from './store/documents.ts';
 export { forCaller } from './store/system-fields.ts';
 export { systemPolicy } from './system.mts';

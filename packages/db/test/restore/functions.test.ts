@@ -635,11 +635,13 @@ describe('tenant_fn.restore_swap', () => {
       const mineBefore = await fingerprint(db.target, a);
       const theirsBefore = await fingerprint(db.target, b);
       // The swap deletes in the order given; a table whose rows another deletes by `on delete
-      // cascade` (T13D's `ai_messages`, 1320) is named before its parent, so its own count is
-      // not zero (the real restore never names either: both are `keep`).
+      // cascade` (T13D's `ai_messages`, 1320; T13B's `ai_proposals`, 1330) is named before its
+      // parent `ai_conversations`, so its own count is not zero (the real restore never names any
+      // of the three: all are `keep`).
+      const cascaded = ['ai_messages', 'ai_proposals'];
       const restorable = Object.keys(mineBefore)
         .filter((t) => !NEVER.includes(t) && t !== 'record_counters')
-        .sort((x, y) => Number(y === 'ai_messages') - Number(x === 'ai_messages'));
+        .sort((x, y) => Number(cascaded.includes(y)) - Number(cascaded.includes(x)));
       expect(restorable, db.id).toEqual(expect.arrayContaining(['records', 'files', 'user_roles']));
       const pages = await inTenant('migrator', db.target, a, async (c) => {
         const out: Record<string, { columns: string[]; rows: string }> = {};

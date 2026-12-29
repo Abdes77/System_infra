@@ -5,7 +5,8 @@
 // answer of that age, and the adapter counts its calls.
 import { type CountryPack, createRegistry, packFor, taxCodesOn } from '@erp/country-packs';
 import { FIXTURE_PACKS } from '@erp/country-packs/testing';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import type { ViesAdapter, ViesAnswer, ViesQuery } from '../../src/adapters/vies.ts';
 import { createRegistration } from '../../src/finance/registrations.ts';
 import { setSettings, taxCodesAt } from '../../src/finance/tax.ts';
@@ -31,6 +32,13 @@ import {
   sql,
 } from '../finance/support.ts';
 import { useXa } from '../packs/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const DAY = '2026-06-15';
 const SELLER = 'SE556677889901';

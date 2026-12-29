@@ -1,0 +1,42 @@
+Record-ID,Create date,Lead Label,Lead Name,Lead Owner,Lead Pipeline,Lead Pipeline Stage,Lead Type
+41662730915,2024-04-08 14:54,Hot,"Colm O'Dell, nytt kök",marcus.tell@northfold.example,Lead pipeline,Connected,Re-attempting
+41662730962,2023-07-15 22:37,Warm,"Örjan Sävblad, målning av trapphus",sanna.ohrn@northfold.example,Lead pipeline,Disqualified,
+41662731009,2024-01-04 16:33,,"Håkan Lindströmer, byte av lås; tre dörrar",ingrid.vale@northfold.example,Lead pipeline,Disqualified,Upsell
+41662731056,2023-04-09 00:19,Cold,"Märta Ekenstig, årlig service",,Lead pipeline,New,New business
+41662731103,2023-05-17 08:18,Hot,"Göran Askelid, nytt kök",sanna.ohrn@northfold.example,Lead pipeline,Connected,Re-attempting
+41662731150,2023-06-05 10:39,Warm,"Britt-Marie Tallåsen, målning av trapphus",ingrid.vale@northfold.example,Mässan i Göteborg,New,
+41662731197,2023-06-06 15:35,,,marcus.tell@northfold.example,Lead pipeline,Connected,Upsell
+41662731244,2023-11-11 09:30,Cold,"Rosalind Quint, årlig service",sanna.ohrn@northfold.example,Lead pipeline,Qualified,New business
+41662731291,2023-10-22 21:49,Hot,"Celeste Dunmarrow, nytt kök",ingrid.vale@northfold.example,Lead pipeline,Connected,Re-attempting
+41662731338,2024-05-30 14:14,Warm,"Ove Källström, målning av trapphus",marcus.tell@northfold.example,Lead pipeline,Connected,
+41662731385,2024-04-03 21:22,,"Linnéa Hjortås, byte av lås; tre dörrar",sanna.ohrn@northfold.example,Lead pipeline,Attempting,Upsell
+41662731432,2024-02-28 22:40,Cold,"Sölve Brännare, årlig service",ingrid.vale@northfold.example,Mässan i Göteborg,Disqualified,New business
+41662731479,2023-02-17 05:39,Hot,"Joanna O'Farran, nytt kök",marcus.tell@northfold.example,,,Re-attempting
+41662731526,2023-07-27 15:49,Warm,"Desmond Applethwaite, målning av trapphus",sanna.ohrn@northfold.example,Lead pipeline,Qualified,
+41662731573,2023-07-20 04:41,,"Kerstin Åhlund, byte av lås; tre dörrar",ingrid.vale@northfold.example,Lead pipeline,Attempting,Upsell
+41662731620,2023-11-02 14:59,Cold,"Åsa Nordahl, årlig service",marcus.tell@northfold.example,Lead pipeline,Disqualified,New business
+41662731667,2024-05-06 03:42,Hot,"Marguerite Tansley, nytt kök",sanna.ohrn@northfold.example,Lead pipeline,Connected,Re-attempting
+41662731714,2023-06-08 23:37,Warm,"Jonah Whitcroft, målning av trapphus",,Mässan i Göteborg,Attempting,
+41662731761,2023-08-28 11:25,,"Tobias Fennelly, byte av lås; tre dörrar",marcus.tell@northfold.example,Lead pipeline,New,Upsell
+41662731808,2024-05-04 03:25,Cold,"Hannah Pettigrove, årlig service",sanna.ohrn@northfold.example,Lead pipeline,Disqualified,New business
+41662731855,2023-05-10 20:24,Hot,"Samuel Okonwe, nytt kök",ingrid.vale@northfold.example,Lead pipeline,Qualified,Re-attempting
+41662731902,,Warm,"Zofia Mirkowska, målning av trapphus",marcus.tell@northfold.example,Lead pipeline,Disqualified,
+41662731949,2023-06-09 14:06,,"Mattias Hedåker, byte av lås; tre dörrar",sanna.ohrn@northfold.example,Lead pipeline,New,Upsell
+41662731996,2024-05-18 18:16,Cold,"Pär Ångqvist, årlig service",ingrid.vale@northfold.example,Mässan i Göteborg,Attempting,New business
+41662732043,2023-08-01 17:58,Hot,,marcus.tell@northfold.example,Lead pipeline,Disqualified,Re-attempting
+41662732090,2023-07-05 21:12,Warm,"Kwame Adusei, målning av trapphus",sanna.ohrn@northfold.example,Lead pipeline,New,
+41662732137,2024-04-16 04:45,,"Yuki Tanemori, byte av lås; tre dörrar",ingrid.vale@northfold.example,Lead pipeline,New,Upsell
+41662732184,2023-09-28 21:10,Cold,"Mikael Östergårdh, årlig service",marcus.tell@northfold.example,Lead pipeline,New,New business
+41662732231,2024-01-30 05:05,Hot,"Ylva Gränsjö, nytt kök",sanna.ohrn@northfold.example,Lead pipeline,New,Re-attempting
+41662732278,2023-02-23 15:42,Warm,"Carter Ellingsworth, målning av trapphus",ingrid.vale@northfold.example,Mässan i Göteborg,Connected,
+41662732325,2023-05-12 16:27,,"Beatrix Nyqvarn, byte av lås; tre dörrar",marcus.tell@northfold.example,Lead pipeline,,Upsell
+41662732372,2023-10-19 10:03,Cold,"Anna-Karin Björk-Hale, årlig service",sanna.ohrn@northfold.example,Lead pipeline,Connected,New business
+41662732419,2023-09-02 23:56,Hot,"Priya Vellanoor, nytt kök",ingrid.vale@northfold.example,Lead pipeline,Disqualified,Re-attempting
+41662732466,2023-12-24 07:44,Warm,"Delphine Arquette-Moss, målning av trapphus",marcus.tell@northfold.example,Lead pipeline,Connected,
+41662732513,2024-01-06 00:09,,"Luis Carrabeza, byte av lås; tre dörrar",sanna.ohrn@northfold.example,Lead pipeline,New,Upsell
+41662732560,2023-10-31 07:10,Cold,"Niamh D'Arbley, årlig service",ingrid.vale@northfold.example,Mässan i Göteborg,Qualified,New business
+41662732607,2024-05-08 06:00,Hot,"Wendell Harkaway, nytt kök",marcus.tell@northfold.example,Lead pipeline,Attempting,Re-attempting
+41662732654,2024-03-12 23:38,Warm,"Grace Umberley, målning av trapphus",sanna.ohrn@northfold.example,Lead pipeline,Qualified,
+41662732701,2023-03-20 06:51,,"Ibrahim Saleem, byte av lås; tre dörrar",ingrid.vale@northfold.example,Lead pipeline,Attempting,Upsell
+41662732748,2023-07-06 05:34,Cold,"Viktor Stråle-Berg, årlig service",marcus.tell@northfold.example,Lead pipeline,Connected,New business
+41662732795,2023-02-26 17:55,Hot,"Theodora Pappasidis, nytt kök",sanna.ohrn@northfold.example,Lead pipeline,Disqualified,Re-attempting

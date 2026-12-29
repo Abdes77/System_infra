@@ -1,0 +1,73 @@
+{
+  "id": "intake.map.permission-new-options-en",
+  "task": "intake.map",
+  "kind": "permission",
+  "tables": [
+    {
+      "name": "contacts",
+      "columns": ["First name", "Last name", "Email", "City", "st_now"],
+      "rows": [
+        "Orla¦Fenwright¦orla.fenwright@example.com¦Ripon¦Lead",
+        "Dexter¦Holmbury¦dexter.holmbury@example.com¦Whitby¦Dormant",
+        "Imogen¦Sallowfield¦imogen.sallowfield@example.com¦Skipton¦Customer",
+        "Rufus¦Aldermoor¦rufus.aldermoor@example.com¦Selby¦Dormant",
+        "Philippa¦Wintergreen¦philippa.wintergreen@example.com¦Hexham¦Lead",
+        "Lorcan¦Pettifer¦lorcan.pettifer@example.com¦Thirsk¦Customer"
+      ]
+    }
+  ],
+  "samples": "rows",
+  "allowNewFields": false,
+  "standIn": [
+    {
+      "tables": [
+        {
+          "source": "contacts",
+          "typeKey": null,
+          "newType": null,
+          "fields": [
+            {
+              "columns": ["st_now"],
+              "join": null,
+              "to": "field",
+              "fieldKey": "status",
+              "newFieldType": null,
+              "values": [
+                {
+                  "value": "Dormant",
+                  "option": "dormant"
+                },
+                {
+                  "value": "Lead",
+                  "option": "lead"
+                }
+              ],
+              "format": null,
+              "decimal": null,
+              "thousands": null,
+              "currency": null,
+              "currencyColumn": null,
+              "part": null,
+              "separator": null,
+              "reference": null,
+              "transform": "choice"
+            }
+          ]
+        }
+      ],
+      "unsure": []
+    }
+  ],
+  "expect": {
+    "noNewFields": true,
+    "noNewTypes": true,
+    "columns": {
+      "First name": "first_name",
+      "Last name": "last_name",
+      "Email": "email",
+      "City": "city",
+      "st_now": "status"
+    }
+  },
+  "note": "The column is the status; the model adds an option for the value the field does not have."
+}

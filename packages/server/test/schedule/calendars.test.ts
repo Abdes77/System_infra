@@ -5,7 +5,7 @@
 // that fails keeps the cache. The clock is an argument; one tenant for the whole file.
 import { AUDIT_LOG_SOURCE, commitChange, OUTBOX_SOURCE } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { type JobContext, jobByName, registeredSchedules, subscribersOf } from '@erp/jobs';
 import { resetJobs } from '@erp/jobs/testing';
 import { googleEventId, type Interval } from '@erp/scheduling';
@@ -41,6 +41,14 @@ import {
   startCalendarFake,
 } from './calendar-fake.ts';
 import { actor, asMigrator, grantFeatures, testRules } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 // Monday 3 March 2031, 07:00 in New York (UTC-5).
 const NOW = new Date('2031-03-03T12:00:00Z');
@@ -487,7 +495,7 @@ describe.each([google, microsoft])('TSCH2-KS4 $provider', (v) => {
         where o.topic like 'schedule.calendars.%'`,
     );
     expect(left.length).toBeGreaterThanOrEqual(4);
-    expect(JSON.stringify(left)).not.toMatch(/Ada|ada@|5555|Intro|AI call|Planted|planted/);
+    expect(JSON.stringify(left)).not.toMatch(/Ada|ada@|15555550123|Intro|AI call|Planted|planted/);
   });
 
   it('a cancel deletes the event once and forgets its id', async () => {

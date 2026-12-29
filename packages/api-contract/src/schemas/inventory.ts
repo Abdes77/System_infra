@@ -3,7 +3,10 @@
 // and live, the length of the address) stay in the server (`packages/server/src/inventory`).
 import { z } from 'zod';
 
-/** An org unit of kind `warehouse`; `legalEntityId` and `version` are null until it is set up. */
+/**
+ * An org unit of kind `warehouse`; `legalEntityId` is null until it is set up, and so is `version`,
+ * except after a restore of the workspace that took the settings away.
+ */
 export const warehouseSchema = z.object({
   orgUnitId: z.string(),
   code: z.string().nullable(),
@@ -23,7 +26,7 @@ export const warehouseSetInputSchema = z.strictObject({
   allowNegative: z.boolean(),
   /** At most 1,000 characters, else `VALIDATION` `too_long`; absent keeps the stored address. */
   address: z.string().optional(),
-  /** The `version` the caller read; absent for a warehouse that is not set up yet. */
+  /** The `version` the caller read; absent when it was null. */
   expectedVersion: z.number().int().optional(),
 });
 

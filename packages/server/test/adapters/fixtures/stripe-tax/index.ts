@@ -109,6 +109,9 @@ export const REVERSAL_KEY = 'api.stripe.com/v1/tax/transactions/create_reversal'
 export const transactionLinesKey = (id: string) =>
   `api.stripe.com/v1/tax/transactions/${id}/line_items`;
 
+/** The key that answers the read of transaction `id` itself (its currency, for a partial reversal). */
+export const transactionKey = (id: string) => `api.stripe.com/v1/tax/transactions/${id}`;
+
 /** The recorded answers of the calculations the transaction cases make again: one per repeat. */
 const RECALCULATED: ReadonlyMap<string, readonly FakeEgressResponse[]> = new Map([
   [key(WEST, 'US', '94105', DAY, ['ca-line-1']), [ok(CA_ONE_LINE_AGAIN)]],
@@ -172,6 +175,7 @@ const RECORDS: ReadonlyMap<string, RecordedCalls> = new Map([
 ]);
 
 const PARTIAL_LINES = {
+  [transactionKey(REVERSE_PARTIAL_ORIGINAL.id)]: ok(REVERSE_PARTIAL_ORIGINAL),
   [transactionLinesKey(REVERSE_PARTIAL_ORIGINAL.id)]: ok(REVERSE_PARTIAL_LINES),
 };
 const REVERSALS: ReadonlyMap<string, RecordedCalls> = new Map([

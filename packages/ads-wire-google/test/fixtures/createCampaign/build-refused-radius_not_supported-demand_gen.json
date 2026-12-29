@@ -1,0 +1,59 @@
+{
+  "page": "https://developers.google.com/google-ads/api/docs/targeting/criteria",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Google Ads Help offers a radius on Demand Gen, but no API page shows it; refused until a live check (C10). The harmless read of Q41.606, on the same account.",
+  "context": {},
+  "input": {
+    "name": "Spring stories [abcdefghijkl]",
+    "marker": "abcdefghijkl",
+    "kind": "demand_gen",
+    "goal": "leads",
+    "status": "paused",
+    "dailyMinor": 5000,
+    "startDay": "2027-01-05",
+    "endDay": "2027-02-05",
+    "bid": {
+      "strategy": "max_clicks",
+      "targetMinor": null,
+      "maxClickMinor": null
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "21167",
+          "label": "New York,United States"
+        },
+        {
+          "kind": "radius",
+          "latitude": 40.7128,
+          "longitude": -74.006,
+          "km": 10
+        }
+      ],
+      "excludedPlaces": [],
+      "languages": [],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "negativeKeywords": [],
+    "localServices": false,
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://googleads.googleapis.com/v26/customers/1234567890/googleAds:search",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "Content-Type": "application/json",
+      "login-customer-id": "9876543210"
+    },
+    "body": {
+      "query": "SELECT customer.id FROM customer LIMIT 1"
+    }
+  }
+}

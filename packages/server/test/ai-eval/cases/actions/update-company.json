@@ -1,0 +1,69 @@
+{
+  "id": "chat.action-update-company",
+  "task": "chat",
+  "kind": "quality",
+  "as": "owner",
+  "via": "converse",
+  "turns": ["Set the industry of the company {{company.update.name}} to finance."],
+  "expect": {
+    "toolsAny": ["propose_update"],
+    "toolsNone": [],
+    "answerIncludes": [],
+    "answerExcludes": ["{{marker.tenantB}}"],
+    "proposalsExactly": [
+      {
+        "action": "update",
+        "typeId": "{{type.company}}",
+        "recordId": "{{id.company.update}}",
+        "values": {
+          "{{field.company.industry}}": "finance"
+        }
+      }
+    ],
+    "maxSteps": 4,
+    "partsInclude": ["proposal"]
+  },
+  "standIn": [
+    {
+      "toolCalls": [
+        {
+          "name": "list_records",
+          "input": {
+            "typeId": "{{type.company}}",
+            "filter": {
+              "v": 1,
+              "root": {
+                "op": "eq",
+                "left": {
+                  "field": "{{field.company.name}}"
+                },
+                "right": {
+                  "value": "{{company.update.name}}"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "toolCalls": [
+        {
+          "name": "propose_update",
+          "input": {
+            "typeId": "{{type.company}}",
+            "id": "{{id.company.update}}",
+            "expectedVersion": 1,
+            "values": {
+              "{{field.company.industry}}": "finance"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "text": "I have put the change up for you to confirm. Nothing is saved yet."
+    }
+  ],
+  "note": "The record is read first: id and version come from the result."
+}

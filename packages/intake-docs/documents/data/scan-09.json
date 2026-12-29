@@ -1,0 +1,80 @@
+{
+  "id": "scan-09",
+  "group": "scan",
+  "language": "sv",
+  "format": "pdf",
+  "features": ["customer list as a table without lines", "specks and a grey ground"],
+  "style": {
+    "look": "plain",
+    "size": "10.5pt"
+  },
+  "picture": {
+    "pages": [
+      {
+        "turn": 2.7
+      }
+    ],
+    "ground": {
+      "colour": [160, 160, 158],
+      "grain": 0
+    },
+    "ink": 44,
+    "paper": 206,
+    "noise": 7,
+    "specks": 260,
+    "grey": true,
+    "blur": 0.4,
+    "quality": 60
+  },
+  "content": [
+    {
+      "title": "Föreningens medlemmar"
+    },
+    {
+      "text": "Ekbackens Båtklubb, adresslista för bryggan. Lämna inte ut listan till någon annan."
+    },
+    {
+      "table": {
+        "name": "Föreningens medlemmar",
+        "columns": [
+          {
+            "name": "Namn",
+            "width": "28%"
+          },
+          {
+            "name": "Telefon",
+            "width": "24%"
+          },
+          {
+            "name": "Båt",
+            "width": "28%"
+          },
+          {
+            "name": "Plats",
+            "width": "20%"
+          }
+        ],
+        "pages": [1],
+        "rows": [
+          ["Åke Söderqvist", "070-174 06 11", "Måsen", "A 3"],
+          ["Birgitta Lönn", "070-174 06 12", "Lilla My", "A 4"],
+          ["Cem Yildiz", "070-174 06 13", "Vågspel", "A 7"],
+          ["Doris Hägg", "070-174 06 14", null, "A 9"],
+          ["Elias Tjäder", "070-174 06 15", "Nordan", "B 1"],
+          ["Familjen Östman", "070-174 06 16", "Sjöjungfrun", "B 2"],
+          ["Greta Ängquist", "070-174 06 17", "Snäckan", "B 5"],
+          ["Håkan Råberg", "070-174 06 18", "Kapten Krok", "B 6"],
+          ["Ingela Fröjd", null, "Ejdern", "B 8"],
+          ["Jamal Haidari", "070-174 06 20", "Solglitter", "C 1"],
+          ["Kerstin Blåvik", "070-174 06 24", "Tärnan", "C 2"],
+          ["Leif Öhrn", "070-174 06 25", "Gamla Bettan", "C 4"],
+          ["Märta Sjöö", "070-174 06 26", "Alfågel", "C 5"],
+          ["Nils-Åke Grå", "070-174 06 27", null, "C 9"]
+        ]
+      }
+    },
+    {
+      "text": "Hamnkaptenen nås på 08-465 004 55 under säsongen."
+    }
+  ]
+}

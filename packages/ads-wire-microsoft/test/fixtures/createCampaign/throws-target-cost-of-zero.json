@@ -1,0 +1,37 @@
+{
+  "operation": "createCampaign",
+  "page": "https://learn.microsoft.com/en-us/advertising/guides/operation-error-codes?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Code 4709: zero or less is not valid.",
+  "input": {
+    "name": "Spring [AB12CD34EF56]",
+    "marker": "AB12CD34EF56",
+    "kind": "search",
+    "goal": "leads",
+    "status": "paused",
+    "dailyMinor": 1250,
+    "startDay": "2027-01-04",
+    "endDay": "2027-01-31",
+    "bid": {
+      "strategy": "target_cost",
+      "targetMinor": 0,
+      "maxClickMinor": null
+    },
+    "targeting": {
+      "places": [],
+      "excludedPlaces": [],
+      "languages": ["en-US"],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "negativeKeywords": [],
+    "localServices": false,
+    "requestId": "0123456789abcdef0123456789abcdef"
+  },
+  "code": "bad_amount",
+  "field": "bid.targetMinor"
+}

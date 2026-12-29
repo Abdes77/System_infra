@@ -57,5 +57,6 @@ export function registerLimitsMeasureJob(): void {
     name: LIMITS_MEASURE_SCHEDULE,
     job,
     everySeconds: LIMITS_MEASURE_EVERY_SECONDS,
+    mayWait: true,
   });
 }

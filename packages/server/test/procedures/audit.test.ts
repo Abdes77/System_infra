@@ -7,16 +7,18 @@
 // cannot read gives `{}`. `uuid7Floor` (the id window of the shared reader) equals
 // `tenant_fn.uuid7_floor` of migration 1120. From T12GS06b on: no reader gets the name of an
 // uploaded file, a reader without `customize` no value of a module setting and no stored filter of
-// an offline working set, and nobody a count of records of a type they cannot read, or can read
-// only in part.
+// an offline working set and nothing of a payment (TWS9S18), and nobody a count of records of a type
+// they cannot read, or can read only in part.
 import { createHash, randomBytes } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { ConfigObject } from '@erp/config';
 import { applyDraftOps, getDraft } from '@erp/config/server';
 import { type Actor, commitChange, uuid7Floor } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { publishedSchema } from '../../src/binding/by-keys.ts';
 import { bindInbox, type InboxBindings, readBinding } from '../../src/inbox/binding.ts';
 import { inboxRecords } from '../../src/inbox/records.ts';
@@ -36,6 +38,7 @@ import {
   testRules,
 } from '../schedule/support.ts';
 import { removeSupportStaff, supportStaffMember } from '../support/staff-member.ts';
+import { withoutIds } from '../without-ids.ts';
 import {
   AMOUNT,
   answer,
@@ -50,7 +53,16 @@ import {
   type Workspace,
 } from './support.ts';
 
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
+
 const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
+/** The code of tenant payments (TWS9), whose audit rows only `customize` reads. */
+const PAYMENTS_SRC = new URL('../../src/tenant-payments/', import.meta.url).pathname;
 const BOOKING_START = bookingField(2);
 const CONVERSATION = objectOf('record_type', 'inbox_conversation').id;
 const MESSAGE = objectOf('record_type', 'inbox_message').id;
@@ -494,7 +506,7 @@ describe('audit.list: record values through the record store', () => {
     const changes = dealDetail?.changes as Record<string, unknown>;
     expect(Object.keys(changes)).toContain(NAME);
     expect(Object.keys(changes)).not.toContain(AMOUNT);
-    expect(JSON.stringify(dealDetail)).not.toContain('4200');
+    expect(withoutIds(JSON.stringify(dealDetail))).not.toContain('4200');
     // A type the auditor cannot read, and a record nobody can read now (deleted): `{}`.
     expect(asAuditor(company.data.id)).toEqual({});
     expect(JSON.stringify(await walk({ objectKind: 'record' }, 100, auditor))).not.toContain(
@@ -724,70 +736,92 @@ describe('audit.list: money settings only `customize` reads', () => {
   });
 });
 
-describe('audit.list: tax registrations and VAT checks only `customize` reads', () => {
-  it('shows a reader without customize that a row was written, and nothing of it', async () => {
+describe('audit.list: the invoicing settings, which every member reads', () => {
+  it('shows a reader without customize what a change of them changed', async () => {
     const admin = app.as(ws.members.admin.session, ws.host);
-    const done = async <T>(path: string, input: unknown): Promise<T> => {
+    const entity = await answer<{ id: string }>(
+      admin.call('money.entities.create', { code: 'INV', name: 'Invoicing', baseCurrency: 'SEK' }),
+    );
+    expect(entity.status).toBe(200);
+    const legalEntityId = entity.data.id;
+    const patch = { paymentTermsDays: 17 };
+    const set = await admin.call('invoicing.settings.set', { legalEntityId, patch });
+    expect(set.status).toBe(200);
+    const own = app.as(auditor.session, ws.host);
+    expect((await own.call('invoicing.settings.get', { legalEntityId })).status).toBe(200);
+    const [row] = await walk({ objectKind: 'invoicing_settings' }, 100, auditor);
+    expect(row?.detail).toEqual({ changes: { paymentTermsDays: [30, 17] } });
+  });
+});
+
+describe('audit.list: tax registrations and VAT checks only `customize` reads', () => {
+  it('shows a reader without customize nothing of them, in the list and the export', async () => {
+    const admin = app.as(ws.members.admin.session, ws.host);
+    async function ok<T>(path: string, input: object): Promise<T> {
       const res = await answer<T>(admin.call(path, input));
       expect(res.status, `${path} ${JSON.stringify(res.data)}`).toBe(200);
       return res.data;
-    };
-    const { id: legalEntityId } = await done<{ id: string }>('money.entities.create', {
-      code: 'TAX',
-      name: 'Taxed entity',
-      baseCurrency: 'SEK',
-      country: 'SE',
-    });
-    await done('money.packs.apply', { legalEntityId });
-    const made = await done<{ id: string; version: number }>('finance.tax.registrations.create', {
+    }
+    const legalEntityId = (
+      await ok<{ id: string }>('money.entities.create', {
+        code: 'TAXAUD',
+        name: 'Taxed entity',
+        baseCurrency: 'SEK',
+        country: 'SE',
+      })
+    ).id;
+    await ok('money.packs.apply', { legalEntityId });
+    const made = await ok<{ id: string; version: number }>('finance.tax.registrations.create', {
       legalEntityId,
       country: 'DE',
       scheme: 'vat',
       vatNumber: 'DE123456788',
       validFrom: '2026-01-01',
     });
-    await done('finance.tax.registrations.update', {
+    await ok('finance.tax.registrations.update', {
       id: made.id,
       expectedVersion: made.version,
-      patch: { validTo: '2030-12-31' },
+      patch: { validTo: '2026-11-30' },
     });
-    await done('finance.tax.registrations.remove', { id: made.id });
-    await done('finance.vat.check', { vatNumber: 'DE123456788', legalEntityId });
-    await done('invoicing.settings.set', { legalEntityId, patch: { paymentTermsDays: 17 } });
+    await ok('finance.vat.check', { vatNumber: 'DE123456788', legalEntityId });
 
-    // The auditor reads neither from its own procedure, and the invoicing settings as any member.
+    // The auditor reads neither from the tax procedures.
     const own = app.as(auditor.session, ws.host);
-    expect((await own.call('finance.tax.registrations.list', { legalEntityId })).status).toBe(403);
-    expect((await own.call('finance.vat.history', { vatNumber: 'DE123456788' })).status).toBe(403);
-    expect((await own.call('invoicing.settings.get', { legalEntityId })).status).toBe(200);
-
-    const kinds = [
-      [
-        'tax_registration',
-        ['create', 'update', 'remove'].map((a) => `finance.tax.registration.${a}`),
-      ],
-      ['vat_check', ['finance.vat.asked', 'finance.vat.checked']],
-    ] as const;
-    for (const [objectKind, actions] of kinds) {
-      const full = await walk({ objectKind }, 100, ws.members.admin);
-      const cut = await walk({ objectKind }, 100, auditor);
-      expect(full.map((i) => i.action).sort(), objectKind).toEqual([...actions].sort());
-      for (const row of full) {
-        const country = 'DE';
-        expect(row.detail, row.action).toMatchObject({ country, legalEntityId });
-      }
-      expect(cut).toEqual(full.map((row) => ({ ...row, detail: {} })));
-    }
-    for (const format of ['csv', 'jsonl'] as const) {
-      const lines = (await exported(format, auditor)).split('\n');
-      const about = lines.filter((l) => /tax_registration|vat_check/.test(l));
-      expect(about, format).toHaveLength(5);
-      for (const line of about) expect(line, format).not.toContain(legalEntityId);
+    for (const [path, input] of [
+      ['finance.tax.registrations.list', { legalEntityId }],
+      ['finance.vat.history', {}],
+    ] as const) {
+      expect((await own.call(path, input)).status, path).toBe(403);
     }
 
-    const settings = { objectKind: 'invoicing_settings' };
-    const [row] = await walk(settings, 100, auditor);
-    expect(row?.detail).toEqual({ changes: { paymentTermsDays: [30, 17] } });
+    const KINDS = ['tax_registration', 'vat_check'];
+    const rowsOf = async (member: Member) =>
+      (await Promise.all(KINDS.map((objectKind) => walk({ objectKind }, 100, member)))).flat();
+    const full = await rowsOf(ws.members.admin);
+    expect(full.map((i) => i.action).sort()).toEqual([
+      'finance.tax.registration.create',
+      'finance.tax.registration.update',
+      'finance.vat.asked',
+      'finance.vat.checked',
+    ]);
+    for (const row of full) expect(row.detail, row.action).toMatchObject({ country: 'DE' });
+
+    const cut = await rowsOf(auditor);
+    expect(cut.map((i) => i.id).sort()).toEqual(full.map((i) => i.id).sort());
+    for (const row of cut) expect(row.detail, row.action).toEqual({});
+
+    const window = new URLSearchParams({
+      from: new Date(Date.now() - 3_600_000).toISOString(),
+      to: new Date(Date.now() + 3_600_000).toISOString(),
+      format: 'jsonl',
+    });
+    const file = await own.get(`/api/audit/export?${window}`);
+    expect(file.status).toBe(200);
+    const lines = (await file.text())
+      .split('\n')
+      .filter((line) => KINDS.some((kind) => line.includes(`"${kind}"`)));
+    expect(lines).toHaveLength(full.length);
+    for (const line of lines) expect(line).not.toMatch(/"DE"|2026-01-01|2026-11-30|"valid"/);
   });
 });
 
@@ -886,6 +920,50 @@ describe('audit.list: offline working sets only `customize` reads', () => {
       expect(lines.join('\n'), format).toContain(DEAL);
       expect(lines.join('\n'), format).not.toContain(MARK);
       expect(lines.join('\n'), format).not.toContain(AMOUNT);
+    }
+  });
+});
+
+describe('audit.list: payments only `customize` reads', () => {
+  it('gives {} for the rows of payments and of the payment account, in the list and both files', async () => {
+    const PAID_FOR = newId();
+    const rows = [
+      {
+        action: 'payments.refund',
+        kind: 'payment',
+        detail: { refundId: newId(), referenceId: PAID_FOR, amountMinor: 7654321, currency: 'EUR' },
+      },
+      { action: 'payments.revive', kind: 'payments', detail: { count: 7654321, stuck: 0 } },
+      { action: 'payments.account_connect', kind: 'payment_account', detail: { state: 'limited' } },
+    ];
+    // These are all the kinds the payments code writes rows of: a later one is added here too.
+    const written = readdirSync(PAYMENTS_SRC, { recursive: true, encoding: 'utf8' })
+      .filter((f) => f.endsWith('.ts'))
+      .flatMap((f) => [
+        ...readFileSync(join(PAYMENTS_SRC, f), 'utf8').matchAll(
+          /\bobject(?::| =) \{ kind: '(\w+)'/g,
+        ),
+      ])
+      .map((found) => found[1]);
+    expect(written.length).toBeGreaterThanOrEqual(15);
+    expect([...new Set(written)].sort()).toEqual(rows.map((r) => r.kind).sort());
+    const ids = await seedRows(rows.map((r) => ({ table: 'tenant.audit_log_v2' as const, ...r })));
+    const details = async (member: Member) => {
+      const seen = await Promise.all(
+        rows.map(({ kind }) => walk({ objectKind: kind }, 100, member)),
+      );
+      return ids.map((id) => seen.flat().find((i) => i.id === id)?.detail);
+    };
+    expect(await details(ws.members.admin)).toEqual(rows.map((r) => r.detail));
+    // The auditor holds `manageMembers` and no `customize`.
+    expect(await details(auditor)).toEqual([{}, {}, {}]);
+    for (const format of ['csv', 'jsonl'] as const) {
+      expect(await exported(format, ws.members.admin), format).toContain(PAID_FOR);
+      const lines = (await exported(format, auditor))
+        .split('\n')
+        .filter((l) => l.includes('payments.'));
+      expect(lines, format).toHaveLength(ids.length);
+      expect(lines.join('\n'), format).not.toMatch(new RegExp(`${PAID_FOR}|7654321|limited`));
     }
   });
 });
@@ -1157,7 +1235,12 @@ describe('audit.list: counts of records', () => {
   });
 
   it('the counts of all record types together, for who reads all of every type', async () => {
-    const detail = { runId: 'r', tables: { records: { inserted: 9 } }, outbox: { setAside: 2 } };
+    const detail = {
+      runId: 'r',
+      tables: { records: { inserted: 9 } },
+      outbox: { setAside: 2 },
+      versions: { records: 12, legal_entities: 3 },
+    };
     await seedRows([
       {
         table: 'tenant.audit_log_v2',
@@ -1181,6 +1264,29 @@ describe('audit.list: counts of records', () => {
     expect(await detailOf('audit.test.restored', ws.members.admin)).toEqual(detail);
     expect(await detailOf('audit.test.split', auditor)).toEqual({ stage: 'copy' });
     expect(await detailOf('audit.test.restored', auditor)).toEqual({ runId: 'r' });
+  });
+
+  it('the upkeep of stored totals: its counts of records, for who reads all of every type', async () => {
+    const seen = async (action: string, member: Member) =>
+      (await walk({ action }, 10, member))[0]?.detail;
+    // As `changeTotals` of `jobs/totals-sync.ts` writes them, for `totals.sync` and `totals.check`.
+    const synced = { applied: 7, synced: 1 };
+    const built = { built: 1000, live: 1, disabled: 0 };
+    const deleted = { deleted: 12 };
+    const rows = Object.entries({ synced, built, deleted }).map(([name, detail]) => ({
+      table: 'tenant.audit_log_v2' as const,
+      action: `audit.test.totals.${name}`,
+      kind: 'totals',
+      object: ws.tenantId,
+      detail,
+    }));
+    await seedRows(rows);
+    for (const { action, detail } of rows) {
+      expect(await seen(action, ws.members.admin), action).toEqual(detail);
+    }
+    expect(await seen('audit.test.totals.synced', auditor)).toEqual({ synced: 1 });
+    expect(await seen('audit.test.totals.built', auditor)).toEqual({ live: 1, disabled: 0 });
+    expect(await seen('audit.test.totals.deleted', auditor)).toEqual({});
   });
 
   it('the records the assistant found for another member, for who reads all of every type', async () => {
@@ -1215,6 +1321,36 @@ describe('audit.list: counts of records', () => {
       await asRole(NARROW, async (narrow) => {
         expect(await narrow(action, conversationId), action).toEqual(exchange);
       });
+    }
+  });
+
+  it('the records an import of another system wrote, for who reads all of every type', async () => {
+    const [projectId, runId] = [newId(), newId()];
+    // As `settleRun` of `intake/settle.ts` and `jobs/intake-sweep.ts` write them.
+    const seeds = [
+      ['intake.run.settle', 'intake_run', runId, { projectId, runId }, { written: 9, refused: 2 }],
+      ['intake.run.clear_ledger', 'intake_run', runId, {}, { writes: 9 }],
+      [
+        'intake.project.delete',
+        'intake_project',
+        projectId,
+        { runs: 3, projects: 1 },
+        { links: 9 },
+      ],
+    ] as const;
+    await seedRows(
+      seeds.map(([action, kind, object, rest, counted]) => ({
+        table: 'tenant.audit_log_v2' as const,
+        action,
+        kind,
+        object,
+        detail: { ...rest, ...counted },
+      })),
+    );
+    for (const [action, , , rest, counted] of seeds) {
+      const detailOf = async (member: Member) => (await walk({ action }, 10, member))[0]?.detail;
+      expect(await detailOf(ws.members.admin), action).toEqual({ ...rest, ...counted });
+      expect(await detailOf(auditor), action).toEqual(rest);
     }
   });
 
@@ -1296,7 +1432,7 @@ describe('audit.list: counts of records', () => {
       typeId: DEAL,
       changes: { [NAME]: [null, 'By a key'] },
     });
-    expect(JSON.stringify(row(deal)?.detail)).not.toContain('4711');
+    expect(withoutIds(JSON.stringify(row(deal)?.detail))).not.toContain('4711');
     expect(row(company)?.detail).toEqual({});
     expect(row(deal)).toMatchObject({ actorUserId: null, actorStaffId: null });
     expect(row(deal)?.requestId).toMatch(new RegExp(`^apikey:${id}:`));

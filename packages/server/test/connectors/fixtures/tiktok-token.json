@@ -1,0 +1,55 @@
+{
+  "success": {
+    "title": "Obtain a long-term access token",
+    "page": "https://business-api.tiktok.com/portal/docs?id=1739965703387137",
+    "read": "2026-12-22",
+    "note": "The page's example answer, as printed.",
+    "status": 200,
+    "body": {
+      "message": "OK",
+      "code": 0,
+      "data": {
+        "access_token": "xxxxxxxxxxxxx",
+        "scope": [4],
+        "advertiser_ids": ["123456789", "123456781"]
+      },
+      "request_id": "2020042715295501023125104093250"
+    }
+  },
+  "wrongCode": {
+    "title": "Return codes",
+    "page": "https://business-api.tiktok.com/portal/docs?id=1737172488964097",
+    "read": "2026-12-22",
+    "note": "Code and message of the row 40101 (an invalid auth code, or app id and secret that do not match). The page prints no whole answer: the envelope and the request id are those of the error example of https://business-api.tiktok.com/portal/docs?id=1749734684478466 (HTTP Status Codes, read the same day).",
+    "status": 200,
+    "body": {
+      "code": 40101,
+      "message": "Invalid auth_code. Not able to get long-term access_token with an old auth_code. Please retry with the old auth_code.",
+      "request_id": "2022110918305001025108614416C7CC00"
+    }
+  },
+  "usedCode": {
+    "title": "Return codes",
+    "page": "https://business-api.tiktok.com/portal/docs?id=1737172488964097",
+    "read": "2026-12-22",
+    "note": "Code and message of the row 40110 (a code that was cancelled, used or is too old); the envelope as for wrongCode.",
+    "status": 200,
+    "body": {
+      "code": 40110,
+      "message": "The auth_code is canceled. Please re-authorize and try again with a new auth_code.",
+      "request_id": "2022110918305001025108614416C7CC00"
+    }
+  },
+  "missingPermission": {
+    "title": "Return codes",
+    "page": "https://business-api.tiktok.com/portal/docs?id=1737172488964097",
+    "read": "2026-12-22",
+    "note": "Code and message of the row 40001 (no permission for the operation; the page's example is of a catalog); the envelope as for wrongCode.",
+    "status": 200,
+    "body": {
+      "code": 40001,
+      "message": "You don't have permission to operate this catalog:{catalog_id}.",
+      "request_id": "2022110918305001025108614416C7CC00"
+    }
+  }
+}

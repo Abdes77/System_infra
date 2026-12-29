@@ -15,7 +15,7 @@ import { format } from 'node:util';
 import { resetLoaderCaches } from '@erp/config/server';
 import { type Actor, type JsonObject, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { EgressError } from '@erp/egress';
 import { setUserRoles } from '@erp/permissions/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -41,6 +41,14 @@ import { testApp } from '../../src/testing.ts';
 import { answer, crmWorkspace, ROLE_IDS, type Workspace } from '../procedures/support.ts';
 import { formsOf, foundIn, type Needle } from './needles.ts';
 import { defineFakeOAuthConnector, type FakeVendor, startFakeVendor } from './oauth-fake.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllGlobals();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const VENDOR_HOST = 'id.toaus05.example.test';
 const def = defineFakeOAuthConnector({ key: 'toaus05_code', host: VENDOR_HOST, flow: 'code' });
@@ -334,6 +342,47 @@ afterAll(async () => {
 });
 
 describe('KO1 code flow: callback on the app host, finish on the tenant host', () => {
+  it('a sign-in keeps nothing of the client secret, in whatever form the vendor repeats it', async () => {
+    const id = await connectionOf();
+    const { clientId, clientSecret } = fake;
+    const basic = Buffer.from(`${clientId}:${clientSecret}`).toString('base64');
+    fake.mode.scope = `me.read ${clientSecret} token:${basic}`;
+    const started = await start(id);
+    const fin = await finishAt(await forwarded(started, codeFor(started.challenge)));
+    expect(fin.location).toBe(OK);
+    const { scopes } = await statusOf(id);
+    // The gate writes `[secret]` for the header it sent, the reading takes the rest out.
+    expect(scopes).toEqual(['me.read', 'token:[secret]']);
+    const trail = await trailText(ws.tenantId);
+    for (const value of [clientSecret, basic]) expect(trail).not.toContain(value);
+  });
+
+  it('the reading itself knows every form of the client secret, also one the gate left in', async () => {
+    const id = await connectionOf();
+    const basic = Buffer.from(`${fake.clientId}:${fake.clientSecret}`).toString('base64');
+    const started = await start(id);
+    const location = await forwarded(started, codeFor(started.challenge));
+    const body = { access_token: `access-${tag()}`, scope: `me.read token:${basic}` };
+    setEgressForTests({
+      ...fake.gate,
+      request: async (req) => ({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: new TextEncoder().encode(JSON.stringify(body)),
+        address: '192.0.2.1',
+        ms: 1,
+        call: { method: req.method, host: VENDOR_HOST, path: '/token' },
+      }),
+    });
+    try {
+      expect((await finishAt(location)).location).toBe(OK);
+    } finally {
+      setEgressForTests(fake.gate);
+    }
+    expect((await statusOf(id)).scopes).toEqual(['me.read']);
+    expect(await trailText(ws.tenantId)).not.toContain(basic);
+  });
+
   it('connects: callback, finish with the owner, status connected, the token reaches /api/me', async () => {
     const id = await connectionOf();
     const started = await start(id);

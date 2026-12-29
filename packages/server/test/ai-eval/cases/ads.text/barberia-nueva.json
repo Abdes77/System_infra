@@ -1,0 +1,74 @@
+{
+  "id": "ads.text.barberia-nueva",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "es-US",
+    "categories": [],
+    "goal": "visits",
+    "business": {
+      "name": "Barbería Don Chucho",
+      "what": "cortes fade, barba con toalla caliente, cejas, cortes de niño. sin cita. somos los mejores de la ciudad",
+      "where": "Hialeah, Florida",
+      "tone": "relajado"
+    },
+    "offer": "corte + barba $25",
+    "audience": "hombres 18-45",
+    "keywords": [],
+    "facts": {
+      "proven": [],
+      "brands": [],
+      "otherBrands": []
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Fade y barba en Hialeah",
+              "Barba con toalla caliente",
+              "Cortes fade bien hechos"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Cortes, barba y cejas",
+              "Pasa por la barbería",
+              "También cortes de niño"
+            ],
+            "primaryTexts": [
+              "Toalla caliente, navaja y calma. Pasa por la Barbería Don Chucho y arregla esa barba.",
+              "Un fade limpio, las cejas en su sitio y buena conversación. Te esperamos en Hialeah.",
+              "Siéntate, cuéntanos cómo quieres el corte y relájate un rato en la silla."
+            ],
+            "paths": [],
+            "businessName": ""
+          },
+          {
+            "headlines": ["Llega sin cita", "Tu barbería en Hialeah", "Ven a Don Chucho"],
+            "longHeadlines": [],
+            "descriptions": ["Hialeah, Florida", "Corte, barba o cejas", "Entra y toma asiento"],
+            "primaryTexts": [
+              "¿Se te antojó un corte hoy? En la Barbería Don Chucho no hace falta cita, solo llega.",
+              "Sin agenda y sin llamadas. Entras, saludas y sales con el corte arreglado.",
+              "¿Andas por Hialeah? Date una vuelta por la barbería y retoca el fade o la barba."
+            ],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: barber shop. Spanish and without a single proven fact."
+}

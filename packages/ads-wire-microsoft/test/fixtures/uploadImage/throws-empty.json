@@ -1,0 +1,15 @@
+{
+  "operation": "uploadImage",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/image?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "input": {
+    "name": "van",
+    "mime": "image/jpeg",
+    "bytes": { "$base64": "" },
+    "url": null,
+    "uploadUrl": null
+  },
+  "code": "missing_field",
+  "field": "bytes"
+}

@@ -192,6 +192,31 @@ describe('a staff user without an authenticator', () => {
     expect(await everyProcedureRefused(late.cookie)).toEqual([]);
   });
 
+  it('a wrong code is refused in the same way for a staff address and for an unknown one', async () => {
+    const user = await createStaffUser('owner');
+    const unknown = `nobody.${Date.now()}@staff.test`;
+    const app = staffApp();
+    const answer = async (email: string) => {
+      const res = await app.fetch(
+        staffAuthRequest('POST /sign-in/email-otp', { email, otp: 'wrong0' }),
+      );
+      return `${res.status} ${await res.text()}`;
+    };
+    for (const email of [user.email, unknown]) {
+      const send = staffAuthRequest('POST /email-otp/send-verification-otp', {
+        email,
+        type: 'sign-in',
+      });
+      expect((await app.fetch(send)).status).toBe(200);
+    }
+    // Three tries, the fourth that spends the code, and one after it.
+    for (let i = 0; i < 5; i += 1) {
+      const known = await answer(user.email);
+      expect(known, `try ${i + 1}`).toBe(await answer(unknown));
+      expect(known).toMatch(/^400 .*INVALID_OTP/);
+    }
+  });
+
   it('cannot sign up: an unknown address gets no session', async () => {
     const email = `nobody.${Date.now()}@staff.test`;
     const app = staffApp();

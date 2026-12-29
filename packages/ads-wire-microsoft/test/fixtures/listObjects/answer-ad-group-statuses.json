@@ -1,0 +1,169 @@
+{
+  "operation": "listObjects",
+  "page": "https://learn.microsoft.com/en-us/advertising/campaign-management-service/adgroupstatus?view=bingads-13",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "\"Frozen\" is invented: a word the page does not have.",
+  "input": {
+    "cursor": null,
+    "kind": "ad_group",
+    "parentId": "9000000301"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "trackingid": "00000000-0000-4000-8000-000000000001"
+    },
+    "json": {
+      "AdGroups": [
+        {
+          "Id": "9000000401",
+          "Name": "Active",
+          "Status": "Active",
+          "Network": "OwnedAndOperatedOnly",
+          "StartDate": {
+            "Day": 4,
+            "Month": 1,
+            "Year": 2027
+          },
+          "EndDate": {
+            "Day": 31,
+            "Month": 1,
+            "Year": 2027
+          }
+        },
+        {
+          "Id": "9000000402",
+          "Name": "Paused",
+          "Status": "Paused",
+          "Network": "OwnedAndOperatedOnly",
+          "StartDate": {
+            "Day": 4,
+            "Month": 1,
+            "Year": 2027
+          },
+          "EndDate": null
+        },
+        {
+          "Id": "9000000403",
+          "Name": "Deleted",
+          "Status": "Deleted",
+          "Network": "OwnedAndOperatedOnly",
+          "StartDate": {
+            "Day": 4,
+            "Month": 1,
+            "Year": 2027
+          },
+          "EndDate": null
+        },
+        {
+          "Id": "9000000404",
+          "Name": "Expired",
+          "Status": "Expired",
+          "Network": "OwnedAndOperatedOnly",
+          "StartDate": {
+            "Day": 4,
+            "Month": 1,
+            "Year": 2027
+          },
+          "EndDate": {
+            "Day": 1,
+            "Month": 12,
+            "Year": 2026
+          }
+        },
+        {
+          "Id": "9000000405",
+          "Name": "Frozen",
+          "Status": "Frozen",
+          "Network": "OwnedAndOperatedOnly",
+          "StartDate": {
+            "Day": 4,
+            "Month": 1,
+            "Year": 2027
+          },
+          "EndDate": null
+        }
+      ]
+    }
+  },
+  "result": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "ad_group",
+          "id": "9000000401",
+          "parentId": "9000000301",
+          "name": "Active",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": "2027-01-31",
+          "finalUrl": null
+        },
+        {
+          "kind": "ad_group",
+          "id": "9000000402",
+          "parentId": "9000000301",
+          "name": "Paused",
+          "status": "paused",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "ad_group",
+          "id": "9000000403",
+          "parentId": "9000000301",
+          "name": "Deleted",
+          "status": "removed",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        },
+        {
+          "kind": "ad_group",
+          "id": "9000000404",
+          "parentId": "9000000301",
+          "name": "Expired",
+          "status": "paused",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": "2026-12-01",
+          "finalUrl": null
+        },
+        {
+          "kind": "ad_group",
+          "id": "9000000405",
+          "parentId": "9000000301",
+          "name": "Frozen",
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": null,
+          "sharedBudgetId": null,
+          "endDay": null,
+          "finalUrl": null
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

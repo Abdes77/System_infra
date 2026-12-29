@@ -3,7 +3,8 @@
 // one directory that come at once. Each case was written to show a suspected defect; those that
 // showed one name the repair.
 import { newId } from '@erp/db/id';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { isMember } from '../../src/auth/index.ts';
 import { patchGroup as patchGroupOf } from '../../src/scim/groups.ts';
 import { provisioningHooks } from '../../src/scim/provision.ts';
@@ -28,6 +29,13 @@ import {
   userGroup,
   userGroupEntry,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const { sales } = ROLE_IDS;
 const NOTHING = { roles: [], units: [], groups: [] };

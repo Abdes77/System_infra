@@ -431,8 +431,13 @@ let turn: Promise<void> = Promise.resolve();
  * at once without a grant; never rejects.
  */
 export function startOfflineApp(me: Owner, rawDeviceKey: string | null | undefined): Promise<void> {
-  theConnection();
+  const first = connection === null;
+  const link = theConnection();
   if (rawDeviceKey === null) noteNoAnswer();
+  // The server has just answered (`device.open`, or the `me` of a page without a copy), before
+  // anybody listened. A browser that says offline all the same is wrong, and its word would hold
+  // every read of the page back until the first probe.
+  else if (first) link.reportAnswer(0);
   followMe();
   const profile = profileOf(me);
   if (started !== null && started !== profile) leave();

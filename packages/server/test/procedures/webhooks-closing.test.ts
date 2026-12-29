@@ -31,8 +31,9 @@
 import type { ConfigObject } from '@erp/config';
 import { applyDraftOps, getDraft, publish } from '@erp/config/server';
 import { registerPreCommitCheck, TenantMovingError, writeEvent } from '@erp/db';
+import { closeConnections } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { webhooksCleanupRun } from '../../src/jobs/webhooks-cleanup.ts';
 import { type TestSession, testApp } from '../../src/testing.ts';
 import { redeliver } from '../../src/webhooks/store.ts';
@@ -53,8 +54,16 @@ import {
   patchRow,
   queueDelivery,
 } from '../webhooks/support.ts';
+import { withoutIds } from '../without-ids.ts';
 import { DEAL, NAME, STAGE } from './support.ts';
 import { auditOf, newEndpoint, ownerRows, refusals } from './webhooks-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const HOUR = 3_600_000;
 const id = (n: number) => `0190f300-0000-7000-8000-0000009e41${String(n).padStart(2, '0')}`;
@@ -213,8 +222,8 @@ describe('the call of an endpoint whose role has tag rules', () => {
     // Nothing of the hidden values in any byte of the calls to the two hiding endpoints.
     for (const r of b.receiver.received) {
       if (!/(role|type)-tag$/.test(r.path)) continue;
-      expect(r.body).not.toContain('4321');
-      expect(r.body).not.toContain('8642');
+      expect(withoutIds(r.body)).not.toContain('4321');
+      expect(withoutIds(r.body)).not.toContain('8642');
       expect(r.body).not.toContain(MARGIN);
       expect(r.body).not.toContain(DOUBLE);
     }

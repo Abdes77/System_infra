@@ -12,9 +12,10 @@ import type { ConfigObject, ObjectBody } from '@erp/config';
 import { applyDraftOps, getDraft, listVersions, publish } from '@erp/config/server';
 import { platformApi, type UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { recordTablesOf } from '@erp/records/testing';
+import { APICallError } from 'ai';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VC_CONFIG } from '../../../../tools/build/functions.mjs';
 import {
@@ -44,6 +45,19 @@ import {
 } from '../procedures/support.ts';
 import { removeSupportStaff } from '../support/staff-member.ts';
 import { grant } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterAll(removeSupportStaff);
 
@@ -78,6 +92,12 @@ vi.mock('../../src/adapters/model.ts', async (importOriginal) => {
 const { askModel } = await import('../../src/adapters/model.ts');
 const turns = vi.mocked(askModel);
 const inputs = () => spy.inputs as AskModelInput[];
+
+/**
+ * The name of every connection this file opens (`PGAPPNAME`, which the driver reads when it makes a
+ * pool), so `idleInConversation` does not count those of a file that runs beside it.
+ */
+const APP_NAME = `test-conversations-${newId()}`;
 
 /** A role of the tenant's own that may only create companies (never read them). */
 const CREATE_ONLY_ROLE = newId();
@@ -278,13 +298,18 @@ const setConversation = (id: string, set: string) =>
     ws.tenantId,
     id,
   ]);
-/** Backends of the app's role idle inside a transaction that touched the conversation tables. */
+/**
+ * Backends of the app's role, opened by this file, idle inside a transaction that touched the
+ * conversation tables.
+ */
 const idleInConversation = () =>
   withConn('client', 'tenant', async (c) => {
     const [row] = await c.query<{ n: number }>(
       `select count(*)::int as n from pg_stat_activity
-        where usename = current_user and state like 'idle in transaction%'
+        where usename = current_user and application_name = $1
+          and state like 'idle in transaction%'
           and query ~ 'tenant\\.ai_(conversations|messages)'`,
+      [APP_NAME],
     );
     return row?.n ?? -1;
   });
@@ -294,6 +319,8 @@ const lastResults = (): ModelToolResult[] =>
 
 beforeAll(async () => {
   delete process.env.ANTHROPIC_API_KEY;
+  // Before the first connection.
+  vi.stubEnv('PGAPPNAME', APP_NAME);
   ws = await crmWorkspace('standard', [
     createOnlyRole,
     roleObject(FIELD_ROLE, 'x_t13d_field', fieldBody(false)),
@@ -337,7 +364,10 @@ beforeEach(() => {
   spy.beforeRead = null;
   usage.length = 0;
 });
-afterAll(() => setMockFixtures([]));
+afterAll(() => {
+  setMockFixtures([]);
+  vi.unstubAllEnvs();
+});
 
 describe('ai.converse stores a conversation', () => {
   it('starts a conversation with the question as its title, the digest and the retention', async () => {
@@ -519,11 +549,36 @@ describe('ai.converse stores a conversation', () => {
   });
 
   it('keeps no transaction open while the model runs', async () => {
-    // The probe sees a transaction left open on these tables (a positive control first).
+    // Positive controls first: the probe sees every transaction this file leaves open on these
+    // tables, on the app's own pool and on a connection of the test, and only those.
+    let open = 0;
+    let counted = () => {};
+    const all = new Promise<void>((resolve) => {
+      counted = resolve;
+    });
+    const hold = (table: string) =>
+      ws.db.read(async (tx) => {
+        await tx.query(`select 1 from tenant.${table} limit 0`);
+        open += 1;
+        if (open < 3) return all;
+        try {
+          expect(await idleInConversation()).toBe(3);
+        } finally {
+          counted();
+        }
+      });
+    await Promise.all([hold('ai_conversations'), hold('ai_messages'), hold('ai_messages')]);
+    expect(await idleInConversation()).toBe(0);
     await withConn('client', 'tenant', async (held) => {
       await held.query('begin');
       await held.query('select 1 from tenant.ai_conversations limit 0');
-      expect(await idleInConversation()).toBeGreaterThan(0);
+      expect(await idleInConversation()).toBe(1);
+      await held.query('rollback');
+      // As another file's connection: not counted.
+      await held.query(`set application_name = 'another test file'`);
+      await held.query('begin');
+      await held.query('select 1 from tenant.ai_conversations limit 0');
+      expect(await idleInConversation()).toBe(0);
       await held.query('rollback');
     });
     const seen: number[] = [];
@@ -608,6 +663,10 @@ describe('ai.converse stores a conversation', () => {
       expect(stored).toMatchObject({ stopped: 'step_limit', parts: [] });
       expect([...(stored?.grounds?.[DEAL] ?? [])].sort()).toEqual([...dealIds].sort());
       expect(Number((await conversationRow(first.conversationId))?.tokens)).toBeGreaterThan(0);
+      // The turn the end cut off told no tokens: it is counted as such, never as a number of them.
+      expect(usage.filter((u) => u.metric === 'ai_turns_unmetered').map((u) => u.value)).toEqual([
+        1,
+      ]);
 
       turns.mockClear();
       expect(await ok(ws.members.admin, input)).toEqual(first);
@@ -615,6 +674,45 @@ describe('ai.converse stores a conversation', () => {
     } finally {
       clock.mockRestore();
     }
+  });
+
+  it('stores a question that got too large for the model as step_limit; any other refusal stores nothing', async () => {
+    const refusal = (statusCode: number, message: string) =>
+      new APICallError({ message, url: 'x', requestBodyValues: {}, statusCode });
+    const metric = (name: string) =>
+      usage.filter((u) => u.metric === name).reduce((n, u) => n + u.value, 0);
+    const failSecond = (error: Error) => {
+      turns.mockClear();
+      spy.inputs.length = 0;
+      usage.length = 0;
+      setMockFixtures([
+        {
+          match: 'large question',
+          steps: [{ toolCalls: [{ name: 'list_records', input: { typeId: DEAL } }] }],
+        },
+      ]);
+      spy.probe = async () => {
+        if (inputs().length >= 2) throw error;
+      };
+    };
+    const input = { conversationId: null, messageId: newId(), text: 'A large question' };
+    failSecond(refusal(413, 'Request too large'));
+    const first = await ok(ws.members.admin, input);
+    expect(first.message).toMatchObject({ seq: 2, stopped: 'step_limit', parts: [] });
+    expect(metric('ai_requests')).toBe(1);
+    expect(metric('ai_tokens')).toBeGreaterThan(0);
+    const row = await conversationRow(first.conversationId);
+    expect(Number(row?.tokens)).toBe(metric('ai_tokens'));
+    expect(await ok(ws.members.admin, input)).toEqual(first);
+
+    const before = await countRows();
+    failSecond(refusal(401, 'invalid x-api-key'));
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await converse(ws.members.admin, { conversationId: null, text: 'large question' });
+    log.mockRestore();
+    expect(res.status).toBe(500);
+    expect(await countRows()).toEqual(before);
+    expect(metric('ai_tokens')).toBeGreaterThan(0);
   });
 
   it('counts the reads before the model in the time of the question', async () => {

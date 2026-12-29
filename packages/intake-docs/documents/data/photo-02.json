@@ -1,0 +1,103 @@
+{
+  "id": "photo-02",
+  "group": "photo",
+  "language": "sv",
+  "format": "image",
+  "features": ["two business cards", "a WebP"],
+  "style": {
+    "look": "plain",
+    "size": "9pt",
+    "paper": "85mm 55mm",
+    "margin": "0"
+  },
+  "picture": {
+    "as": "webp",
+    "width": 1300,
+    "height": 1000,
+    "ground": {
+      "colour": [150, 108, 70],
+      "grain": 0.12
+    },
+    "shade": 0.6,
+    "pages": [
+      {
+        "at": [0.36, 0.29],
+        "width": 0.55,
+        "turn": -5,
+        "lean": 0.02
+      },
+      {
+        "at": [0.62, 0.72],
+        "width": 0.56,
+        "turn": 4,
+        "lean": 0.02
+      }
+    ],
+    "light": {
+      "from": [0, 0],
+      "to": [1, 1],
+      "dark": 0.3
+    },
+    "ink": 16,
+    "paper": 244,
+    "noise": 4,
+    "blur": 0.4,
+    "quality": 70
+  },
+  "tables": [
+    {
+      "name": "Visitkort",
+      "columns": {
+        "firm": "Företag",
+        "name": "Namn",
+        "role": "Titel",
+        "phone": "Telefon",
+        "mail": "E-post"
+      },
+      "chosen": ["Visitkort", "Företag", "Namn", "Titel", "Telefon", "E-post"],
+      "rule": "Varje kort ger en rad. Korten säger inga kolumnnamn, så enkla svenska ord är valda."
+    }
+  ],
+  "content": [
+    {
+      "card": [
+        {
+          "title": "{+firm|Björks Rörmokeri}"
+        },
+        {
+          "heading": "{name|Yngve Björk}"
+        },
+        {
+          "text": "{role|Rörmokare}"
+        },
+        {
+          "text": "{phone|070-174 06 51}"
+        },
+        {
+          "text": "{mail|yngve@bjorksror.example}"
+        }
+      ],
+      "look": "band"
+    },
+    {
+      "card": [
+        {
+          "text": "{+firm|Ateljé Åsna & Får}"
+        },
+        {
+          "title": "{name|Märit Öberg}"
+        },
+        {
+          "text": "{role|Keramiker}"
+        },
+        {
+          "text": "{phone|070-174 06 52}"
+        },
+        {
+          "text": "{mail|marit@asnafar.example}"
+        }
+      ],
+      "look": "centred"
+    }
+  ]
+}

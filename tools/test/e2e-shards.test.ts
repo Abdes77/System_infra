@@ -16,13 +16,32 @@ const tool = 'tools/e2e/shard.mjs';
 const workflow = readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8');
 const count = Number(/shard\.mjs \$\{\{ matrix\.shard \}\}\/(\d+)$/m.exec(workflow)?.[1]);
 
-/** `<file>:<line>:<column> › <title>` of every test that the command would run. */
+/**
+ * `<file>:<line>:<column> › <title>` of every test that the command would run.
+ *
+ * Each listing compiles into a cache of its own. The runner's default is one folder for every
+ * process of the user, and a process that stores a compiled file first deletes that file's entries
+ * (`clearOldCacheEntries` in playwright/lib/common/index.js), the source map another listing is
+ * about to read among them; that one then names the lines of the compiled file.
+ */
 async function listed(command: string, args: string[]): Promise<string[]> {
-  const { stdout } = await promisify(execFile)(command, [...args, '--list'], {
-    cwd: root,
-    // Without it the configuration rebuilds the database of the suite as it loads.
-    env: { ...process.env, E2E_RESET_DONE: '1' },
-  });
+  const cache = mkdtempSync(join(tmpdir(), 'e2e-list-'));
+  let stdout: string;
+  try {
+    ({ stdout } = await promisify(execFile)(command, [...args, '--list'], {
+      cwd: root,
+      env: {
+        ...process.env,
+        // Without it the configuration rebuilds the database of the suite as it loads.
+        E2E_RESET_DONE: '1',
+        PLAYWRIGHT_TRANSFORM_CACHE_DIR: cache,
+      },
+    }));
+    // The runner still takes its folder from this variable: a renamed one would share again.
+    expect(readdirSync(cache)).not.toEqual([]);
+  } finally {
+    rmSync(cache, { recursive: true });
+  }
   const tests = [...stdout.matchAll(/^ +\[\w+\] › (.+)$/gm)].map((m) => m[1] as string);
   // The runner's own number: no line was missed above.
   expect(stdout).toMatch(new RegExp(`^Total: ${tests.length} tests in \\d+ files$`, 'm'));
@@ -54,7 +73,9 @@ describe('the parts of the browser suite on GitHub', () => {
     // Read from the folder, not from the runner: a configuration that leaves a file out is seen.
     const files = readdirSync(join(root, 'e2e'), { recursive: true, encoding: 'utf8' })
       .filter(
-        (file) => /\.(?:spec|test)\.[cm]?[jt]sx?$/.test(file) && !/^(?:pwa|perf)\//.test(file),
+        (file) =>
+          /\.(?:spec|test)\.[cm]?[jt]sx?$/.test(file) &&
+          !/^(?:pwa|perf|second-factor)\//.test(file),
       )
       .map((file) => `e2e/${file}`)
       .sort();
@@ -66,6 +87,20 @@ describe('the parts of the browser suite on GitHub', () => {
     const sizes = parts.map((part) => filesOf(part).length);
     expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThanOrEqual(1);
   });
+});
+
+describe('the suite of the second-factor page', () => {
+  it('is every spec file of its folder, by the command that GitHub runs', async () => {
+    const files = readdirSync(join(root, 'e2e/second-factor'), {
+      recursive: true,
+      encoding: 'utf8',
+    })
+      .filter((file) => /\.(?:spec|test)\.[cm]?[jt]sx?$/.test(file))
+      .map((file) => `e2e/${file}`)
+      .sort();
+    expect(files.length).toBeGreaterThan(1);
+    expect(filesOf(await listed('pnpm', ['test:second-factor'])).sort()).toEqual(files);
+  }, 120_000);
 });
 
 describe('partOf', () => {

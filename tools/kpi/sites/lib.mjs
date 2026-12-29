@@ -42,8 +42,8 @@ export async function running(work) {
   for (const signal of SIGNALS) process.on(signal, onSignal);
   try {
     return await work((one) => {
-      // Started while the signal was already being handled.
-      if (ending) close(one);
+      // Started while the signal was already being handled; `close` logs its own error.
+      if (ending) void close(one);
       else open.push(one);
     });
   } finally {

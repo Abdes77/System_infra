@@ -11,6 +11,7 @@ import {
   type DetermineCase,
   findIn,
   TAX_CODES,
+  warningsOf,
 } from './determine-cases.ts';
 
 type Call = [country: string, by: CaseFindBy];
@@ -32,6 +33,7 @@ function inputOf(c: DetermineCase, find: (country: string, by: CaseFindBy) => Ca
     seller: c.seller,
     buyer: c.buyer,
     supply: c.supply,
+    ...(c.servicePlace === undefined ? {} : { servicePlace: c.servicePlace }),
     chosen: codeById(TAX_CODES, c.chosen),
     find,
   };
@@ -109,7 +111,8 @@ describe('determineTax', () => {
     } else if (c.expected.ok) {
       const code = codeById(TAX_CODES, c.expected.code);
       const result = determineTax(input);
-      expect(result).toEqual({ ok: true, code, reason: c.expected.reason });
+      const { reason } = c.expected;
+      expect(result).toEqual({ ok: true, code, reason, ...warningsOf(c, reason) });
       expect(result.ok && result.code).toBe(code);
     } else {
       expect(determineTax(input)).toEqual({ ok: false, issue: c.expected.issue });
@@ -195,7 +198,12 @@ describe('determineTax', () => {
         chosen,
         find: always,
       });
-      expect(result).toEqual({ ok: true, code: given, reason: r.reason });
+      expect(result).toEqual({
+        ok: true,
+        code: given,
+        reason: r.reason,
+        ...warningsOf(r, r.reason),
+      });
       expect(result.ok && result.code).toBe(given);
     }
   });
@@ -218,7 +226,12 @@ describe('determineTax', () => {
     });
     const before = JSON.stringify(input);
     const result = determineTax(input);
-    expect(result).toEqual({ ok: true, code: codeById(TAX_CODES, 'FR-S10'), reason: 'oss' });
+    expect(result).toEqual({
+      ok: true,
+      code: codeById(TAX_CODES, 'FR-S10'),
+      reason: 'oss',
+      warnings: ['rate_class_from_other_country'],
+    });
     expect(JSON.stringify(input)).toBe(before);
     expect(Object.isFrozen(input.buyer)).toBe(true);
     expect(input.chosen).toBe(chosen);

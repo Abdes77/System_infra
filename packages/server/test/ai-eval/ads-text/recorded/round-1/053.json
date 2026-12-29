@@ -1,0 +1,30 @@
+{
+  "texts": [
+    {
+      "headlines": [
+        "Rooftop Solar",
+        "Home Batteries",
+        "No door-to-door sales",
+        "Solar in Fort Collins",
+        "Solar Panel Repair",
+        "Is Solar Right for a Roof?",
+        "Straight Answers on Solar",
+        "EV Charger Circuits"
+      ],
+      "longHeadlines": [
+        "We service systems installed by others along the Front Range",
+        "Our own electricians do the work, from the panels to the battery",
+        "Send us the electric bills and we will talk plainly about solar"
+      ],
+      "descriptions": [
+        "Our own electricians do the work. Ask us a question.",
+        "We look at the bills and the roof before you decide anything.",
+        "Solar is not right for every roof. If it is not, we will say so.",
+        "Panels without an installer? We service systems installed by others."
+      ],
+      "primaryTexts": [],
+      "paths": ["solar", "batteries"],
+      "businessName": ""
+    }
+  ]
+}

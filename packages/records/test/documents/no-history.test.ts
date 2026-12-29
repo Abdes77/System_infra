@@ -7,9 +7,16 @@
 import type { Change, TenantDb, TenantWriteTx, TestTenant } from '@erp/db';
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, purgeTenant } from '@erp/db/testing';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections, createTestTenant, purgeTenant } from '@erp/db/testing';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TypedTableDef } from '../../src/model/typed-tables.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.mock('../../src/model/typed-tables/sample.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../src/model/typed-tables/sample.ts')>();
@@ -60,6 +67,7 @@ import {
   writeComputed,
 } from '../../src/index.ts';
 import { schemaIssues, TYPED_TABLES, typedTable } from '../../src/model/index.ts';
+import { afterSaveMany } from '../../src/store/after-write.ts';
 import { systemPolicy } from '../../src/system.ts';
 import { sampleSchema, testIndexTable, testRecordTable } from '../../src/testing.ts';
 import {
@@ -148,7 +156,7 @@ describe('writes and reads of the store', () => {
       expect(nextCursor).toBeUndefined();
       // The readers of one version find what the history holds, nothing here.
       const actor = await versionActorOf(db, type.id, id, 1);
-      expect(actor).toEqual(storage === 'json' ? { userId: ME } : null);
+      expect(actor).toEqual(storage === 'json' ? { userId: ME, staffId: null } : null);
       expect(await commandIdOf(db, type.id, id, 1)).toBeNull();
 
       await store.remove(type.id, id, { expectedVersion: 1 });
@@ -200,6 +208,42 @@ describe('writes and reads of the store', () => {
     expect(await errorOf(() => reader.history(type.id, open, { cursor: 'x' }))).toMatchObject({
       issues: [{ path: 'cursor', code: 'invalid_cursor' }],
     });
+  });
+
+  it('no history: the steps after a write of several rows leave none; a json type gets a row each', async () => {
+    const schema = ruleSchema();
+    const kept = { json: ['create', 'update'], table: [] };
+    for (const storage of STORAGES) {
+      const type = typeIn(schema, storage);
+      const values = byId(type, { text: 'One' });
+      const ids: string[] = [];
+      for (let i = 0; i < 2; i += 1) {
+        ids.push((await storeOf(schema).create(type.id, { values })).id);
+      }
+      await commitChange(db, {
+        actor: { userId: null, staffId: null, requestId: 'test.no-history' },
+        action: 'test.several',
+        object: { kind: 'test', id: newId() },
+        authorize: async () => {},
+        validate: async () => {},
+        apply: (tx) =>
+          afterSaveMany(
+            tx,
+            type,
+            ids.map((id) => ({
+              id,
+              raw: { vals: values },
+              changes: {},
+              version: { typeId: type.id, recordId: id, version: 2, action: 'update', changes: {} },
+            })),
+          ),
+        audit: () => ({}),
+        events: () => [{ topic: 'test.several', payload: {} }],
+      });
+      for (const id of ids) {
+        expect((await versionsOf(id)).map((v) => v.action)).toEqual(kept[storage]);
+      }
+    }
   });
 
   it('no history: an invoice, whose table says nothing, keeps its history', async () => {

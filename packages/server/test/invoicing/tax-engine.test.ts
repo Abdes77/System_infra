@@ -4,7 +4,7 @@ import { type CountryPack, packFor, taxCodesOn } from '@erp/country-packs';
 import { fixtureRegistry } from '@erp/country-packs/testing';
 import { ValidationError } from '@erp/db';
 import { calculateDocument, type SaleTaxInput } from '@erp/tax';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import {
   defineTaxEngine,
   needsVatCheck,
@@ -17,6 +17,12 @@ import {
   taxEngineFor,
   useTaxEnginesForTests,
 } from '../../src/invoicing/tax-engine.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+  vi.resetModules();
+});
 
 function packOf(answer: ReturnType<typeof packFor>): CountryPack {
   if (!answer.ok) throw new Error(`no pack: ${answer.reason}`);

@@ -84,6 +84,8 @@ const summaries: RolloutTickSummary[] = [];
 
 const app = staffApp({
   fleetTick: false,
+  // T11F: the real lifecycle tick would claim operations of other test files.
+  lifecycleTick: false,
   rolloutTick: async (budgetMs) => {
     const summary = await runRolloutTick({
       budgetMs,

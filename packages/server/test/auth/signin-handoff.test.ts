@@ -11,7 +11,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { SigninProof } from '@erp/db';
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   authRouter,
@@ -26,6 +26,13 @@ import { safeNext } from '../../src/routes/handoff.ts';
 import { type SeededTenant, seedTenant, testApp } from '../../src/testing.ts';
 import { removeSupportStaff, supportStaffMember } from '../support/staff-member.ts';
 import { codeBox, cookieOf, post, sql, unique } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 afterAll(removeSupportStaff);
 
@@ -643,15 +650,18 @@ describe('GET /api/handoff/redeem', () => {
 
   it('the session hook’s refusal (a policy that excludes the carried method when the hook reads it) is a 4xx', async () => {
     const t = await workspace();
-    await policyRow(t.tenantId, { methods: ['passkey'] });
     vi.stubEnv('SIGNIN_METHODS', 'passkey');
-    // The route reads the policy first (no key: the emailed code passes); by the time the session
-    // hook reads it, the workspace has both keys and its row accepts only passkeys.
+    // The route reads the policy first (no row: the emailed code passes); by the time the session
+    // hook reads it, the workspace has a row that accepts only passkeys.
     let reads = 0;
     const racing = createAuth({
       ...deps,
       builtMethods: ['passkey'],
-      tenantFeatures: async () => (++reads === 1 ? [] : ['signin.methods', 'signin.policy']),
+      tenantFeatures: async () => {
+        reads += 1;
+        if (reads === 2) await policyRow(t.tenantId, { methods: ['passkey'] });
+        return ['signin.methods', 'signin.policy'];
+      },
     });
     const racingApp = testApp({ auth: racing });
     const userId = Object.values(t.users)[0] as string;

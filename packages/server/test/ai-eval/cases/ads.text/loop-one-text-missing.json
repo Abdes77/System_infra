@@ -1,0 +1,78 @@
+{
+  "id": "ads.text.loop-one-text-missing",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": false,
+  "input": {
+    "platform": "microsoft",
+    "textKind": "search",
+    "language": "en-US",
+    "categories": [],
+    "goal": "leads",
+    "business": {
+      "name": "Oakrill Bookkeeping",
+      "what": "Monthly bookkeeping and payroll for small shops.",
+      "where": "Dayton, Ohio",
+      "tone": null
+    },
+    "offer": "Monthly bookkeeping",
+    "audience": "Owners of small shops",
+    "keywords": ["bookkeeper dayton", "payroll service"],
+    "facts": {
+      "proven": ["Serving Dayton since 2009"],
+      "brands": ["Oakrill"],
+      "otherBrands": ["Ledgerly Pros"]
+    },
+    "earlier": [],
+    "variants": 2
+  },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Bookkeeping in Dayton",
+              "Payroll for small shops",
+              "Your books in good order"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Monthly bookkeeping and payroll for shops. Serving Dayton since 2009.",
+              "Send us your receipts and we sort them. Ask us how it works."
+            ],
+            "primaryTexts": [],
+            "paths": ["bookkeeping"],
+            "businessName": ""
+          }
+        ]
+      }
+    },
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Payroll without the paper",
+              "A bookkeeper in Dayton",
+              "Month end made simple"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Hours in, payslips out, and the filing goes with it.",
+              "Talk to a bookkeeper who knows small shops."
+            ],
+            "primaryTexts": [],
+            "paths": ["payroll"],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Two texts are asked and one comes. The missing one counts as failed and is asked alone."
+}

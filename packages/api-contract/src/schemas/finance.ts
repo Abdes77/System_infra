@@ -1,6 +1,5 @@
 // The Zod forms of `finance.*` (docs/design/part-15.md R1 and 4.5): the tax codes of the country
-// pack, the tax settings and tax registrations of a legal entity, VAT number checks, and the period
-// locks (4.4), whose days, areas and reasons are plain strings. Codes,
+// pack, the tax settings and tax registrations of a legal entity, and VAT number checks. Codes,
 // countries, schemes, statuses and days are bounded strings here: this package may not import the
 // tax package nor `@erp/country-packs`, so their lists and rules stay in the server
 // (`packages/server/src/finance/`), which refuses with `VALIDATION`. No input has a member for a
@@ -151,7 +150,14 @@ export const vatHistoryInputSchema = z.strictObject({ vatNumber: vatNumberInput 
 /** Newest first. */
 export const vatHistorySchema = z.object({ checks: z.array(vatCheckSchema) });
 
-// ---------- period locks ----------
+export type TaxCodesList = z.infer<typeof taxCodesListSchema>;
+export type TaxSettingsJson = z.infer<typeof taxSettingsSchema>;
+export type TaxRegistrationJson = z.infer<typeof taxRegistrationSchema>;
+export type VatCheckJson = z.infer<typeof vatCheckSchema>;
+
+// ---------- period locks (4.4) ----------
+// Days, areas and reasons are plain strings; `packages/server/src/finance/periods.ts` refuses a
+// wrong one with `VALIDATION`.
 
 /** One lock: the days of the company up to and including `lockedThrough` are closed for `area`. */
 export const periodLockSchema = z.object({
@@ -188,8 +194,4 @@ export const periodReopenInputSchema = z.strictObject({
   expectedVersion: z.number().int(),
 });
 
-export type TaxCodesList = z.infer<typeof taxCodesListSchema>;
-export type TaxSettingsJson = z.infer<typeof taxSettingsSchema>;
-export type TaxRegistrationJson = z.infer<typeof taxRegistrationSchema>;
-export type VatCheckJson = z.infer<typeof vatCheckSchema>;
 export type PeriodLockJson = z.infer<typeof periodLockSchema>;

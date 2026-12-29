@@ -3,8 +3,9 @@
 // in the audit (never a VAT number), and changes made at the same time.
 import { OUTBOX_SOURCE } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import type { SaleTaxInput } from '@erp/tax';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { inTenant } from '../../../db/test/contract/support.ts';
 import {
   createRegistration,
@@ -36,6 +37,13 @@ import {
   taxEvents,
   useXaWith,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const DAY = '2026-12-23';
 const SE_NUMBER = 'SE556036079301';
@@ -335,7 +343,12 @@ describe('updateRegistration and removeRegistration', () => {
       }),
       audit('update', { ...identity, vatNumberChanged: true }),
       audit('update', { ...identity, validTo: [null, '2027-06-30'] }),
-      audit('remove', { ...identity, validFrom: '2026-02-01', validTo: '2027-06-30' }),
+      audit('remove', {
+        ...identity,
+        validFrom: '2026-02-01',
+        validTo: '2027-06-30',
+        version: 4,
+      }),
     ]);
     const event = { kind: 'registration', id: row.id };
     expect(await taxEvents(f, row.id)).toEqual([event, event, event, event, event]);
@@ -453,6 +466,23 @@ describe('updateRegistration and removeRegistration', () => {
     await removeRegistration(f.ctx, { id: row.id });
     expect(await refusalOf(() => removeRegistration(f.ctx, { id: row.id }))).toBe('NOT_FOUND');
     expect(await createRegistration(f.ctx, vat(id))).toMatchObject({ version: 1 });
+  });
+
+  it('an update renews updatedAt and keeps createdAt', async () => {
+    const f = await fresh();
+    const row = await createRegistration(f.ctx, vat(await sweden(f)));
+    const old = '2026-01-02T03:04:05.000Z';
+    await sql(
+      f.t,
+      `update tenant.tax_registrations set created_at = $2::timestamptz, updated_at = $2::timestamptz
+        where id = $1::uuid`,
+      [row.id, old],
+      true,
+    );
+    const patch = { validTo: '2027-01-01' };
+    const after = await updateRegistration(f.ctx, { id: row.id, expectedVersion: 1, patch });
+    expect(after.createdAt).toBe(old);
+    expect(after.updatedAt > old).toBe(true);
   });
 });
 

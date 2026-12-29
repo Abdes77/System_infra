@@ -49,13 +49,14 @@ const versions: VersionEntry[] = [
   },
 ];
 
-async function open(grants: Grants) {
+async function open(grants: Grants, more: readonly string[] = []) {
   const source = Object.assign(memorySource(grants), {
     versions: vi.fn(async () => structuredClone(versions)),
     rollback: vi.fn(async () => undefined),
   });
   view = mount();
-  const api = { me: { get: vi.fn(async () => ({ features: ['core', 'builder'] })) }, builder: {} };
+  const features = ['core', 'builder', ...more];
+  const api = { me: { get: vi.fn(async () => ({ features })) }, builder: {} };
   await view.render(
     <Builder api={api as unknown as BuilderApi} registry={registry} source={source} />,
   );
@@ -111,6 +112,17 @@ describe('sections by grant', () => {
     await settle();
     expect(b.host.querySelectorAll('[data-slot="version-row"]')).toHaveLength(2);
     expect(b.host.querySelector('[aria-label="Roll back to version 1"]')).toBeNull();
+  });
+
+  it('shows the data sources with config.edit.workflows and the feature datasources.core', async () => {
+    const feature = ['datasources.core'];
+    const b = await open(only('config.edit.workflows'), feature);
+    expect(b.tabNames()).toEqual(['Data sources', 'Versions']);
+    expect(b.current()).toBe('Data sources');
+    expect(b.host.querySelector('[data-slot="data-source-editor"]')).not.toBeNull();
+    view?.unmount();
+    const other = await open(only('config.edit.pages', 'config.edit.data'), feature);
+    expect(other.tabNames()).not.toContain('Data sources');
   });
 
   it('shows everything with customize and with every grant', async () => {

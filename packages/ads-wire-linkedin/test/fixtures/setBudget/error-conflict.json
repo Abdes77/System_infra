@@ -1,0 +1,34 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/error-responses?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "Status, code and message are the page's; the form is that of its samples without details.",
+  "ctx": {},
+  "input": {
+    "kind": "ad_group",
+    "id": "140000001",
+    "dailyMinor": 300
+  },
+  "response": {
+    "status": 409,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "message": "Write Conflict",
+      "status": 409,
+      "code": "CONFLICT"
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "conflict",
+      "code": "CONFLICT",
+      "message": "Write Conflict",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

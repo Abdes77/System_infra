@@ -1,6 +1,18 @@
 // `valueFor` of the seed for the two list-of-ids types (design part 03, 4.1).
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '../../packages/db/src/testing.ts';
 import { valueFor } from './index.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const TARGET = '0190a5e0-0000-7000-8000-000000000100';
 const POOL = ['0190a5e0-0000-7000-8000-000000000a01', '0190a5e0-0000-7000-8000-000000000a02'];

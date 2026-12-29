@@ -1,0 +1,94 @@
+{
+  "id": "ads.text.clases-de-ingles",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "google",
+    "textKind": "demand_gen",
+    "language": "es-MX",
+    "categories": [],
+    "goal": "leads",
+    "business": {
+      "name": "Academia Puente",
+      "what": "Clases de inglés para adultos, por la noche y los sábados. Grupos chicos, todos los niveles, también preparación para el examen de ciudadanía.",
+      "where": "Phoenix, Arizona",
+      "tone": "motivador, sin exagerar"
+    },
+    "offer": "Inscripción gratis en agosto",
+    "audience": "Latinos adultos que trabajan de día y les da pena hablar inglés",
+    "keywords": [],
+    "facts": {
+      "proven": [
+        "Grupos de 8 personas como máximo",
+        "Clases por la noche y los sábados",
+        "Clase de prueba gratis"
+      ],
+      "brands": ["Academia Puente"],
+      "otherBrands": ["Inglés Exprés 90"]
+    },
+    "earlier": [],
+    "variants": 3
+  },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Clase de prueba gratis",
+              "Clases de inglés en Phoenix",
+              "Ven a conocer Academia Puente"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Clase de prueba gratis en Academia Puente. Escríbenos para apartarla.",
+              "Conoce al maestro, el salón y el ritmo de la clase antes de decidir.",
+              "Pregunta por tu nivel y te decimos en qué grupo puedes empezar."
+            ],
+            "primaryTexts": [],
+            "paths": [],
+            "businessName": ""
+          },
+          {
+            "headlines": [
+              "Clases por la noche y los sábados",
+              "Inglés después del trabajo",
+              "Aprende inglés en Phoenix"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Elige entre semana o fin de semana y pide informes en Academia Puente.",
+              "El inglés avanza clase por clase, con práctica y constancia.",
+              "Hay cursos de inglés para todos los niveles en Phoenix, Arizona."
+            ],
+            "primaryTexts": [],
+            "paths": [],
+            "businessName": ""
+          },
+          {
+            "headlines": [
+              "Inglés para hablar",
+              "Grupos chicos, mucha práctica",
+              "Prepara el examen de ciudadanía"
+            ],
+            "longHeadlines": [],
+            "descriptions": [
+              "Grupos de 8 personas como máximo, con tiempo para hablar y preguntar.",
+              "Practica conversaciones del trabajo, la tienda y la escuela.",
+              "Mándanos un mensaje y platicamos sobre el curso que buscas."
+            ],
+            "primaryTexts": [],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: language school. Spanish; the origin of the reader is the whole audience."
+}

@@ -7,7 +7,7 @@
 
 import { ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { purgeTenant, withConn } from '@erp/db/testing';
+import { closeConnections, purgeTenant, withConn } from '@erp/db/testing';
 import type { LegalEntity } from '@erp/records/entities';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { InvoicingConflict, InvoicingNotFound } from '../../src/invoicing/errors.ts';
@@ -31,6 +31,13 @@ import {
   TENANT_PAGE,
   whileHeld,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** What the settings functions throw instead of running, while a test sets it. */
 const fault = vi.hoisted(() => ({ error: null as Error | null }));

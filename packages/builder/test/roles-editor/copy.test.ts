@@ -108,6 +108,23 @@ describe('copyRoleOps', () => {
     expect(body?.rules).not.toBe((source.body as RoleBody).rules);
   });
 
+  it('carries the audience over: the copy of a portal role is a portal role (T20BS03)', () => {
+    const portal = role(SOURCE, 'customer', {
+      audience: 'portal',
+      rules: { [RULE_TYPE]: { read: { allow: true } } },
+    });
+    const bodyIn = (ops: DraftOp[]) =>
+      ops[0]?.op === 'add' ? (ops[0].object.body as RoleBody) : undefined;
+    for (const options of [{}, { roleApps: false, pages: false }]) {
+      const ops = copyRoleOps([portal, ...world.slice(1)], SOURCE, NEW_ROLE, options);
+      expect(bodyIn(ops)).toMatchObject({ audience: 'portal', grants: {} });
+    }
+    const members = role(SOURCE, 'sales', { audience: 'members' });
+    expect(bodyIn(copyRoleOps([members], SOURCE, NEW_ROLE))?.audience).toBe('members');
+    // Without the member in the source the copy has none either.
+    expect(bodyIn(copyRoleOps(world, SOURCE, NEW_ROLE))).not.toHaveProperty('audience');
+  });
+
   it('makes the key as for a new role, free among the keys of the stack', () => {
     const taken = [...world, role(id(9), 'x_sales_berlin')];
     const [first] = copyRoleOps(taken, SOURCE, NEW_ROLE);

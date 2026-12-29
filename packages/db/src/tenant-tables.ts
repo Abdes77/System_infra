@@ -11,7 +11,10 @@
  * - `counter`: the snapshot's rows are loaded, then every column in `columns` is merged to the
  *   larger of live and snapshot;
  * - `guard`: as `restore`, but the run is refused when the live rows differ from the snapshot's;
- * - `transient`: not copied, not kept (the run's own working rows).
+ * - `transient`: neither copied nor exported, and never emptied: the live rows stay where they are.
+ *   The run's own working rows, rows derived from the records that are built again after the run,
+ *   and working rows that can be read again from their source. A table of the last sort needs a
+ *   replay hook that marks what no longer fits the restored rows.
  */
 export type RestoreKind = 'restore' | 'keep' | 'counter' | 'guard' | 'transient';
 
@@ -27,6 +30,13 @@ export interface TenantTableInfo {
    */
   lockBeforeSwap?: true;
 }
+
+/**
+ * `legal_entity_id` of the row a tenant restore leaves in `tenant.inventory_warehouses` for a
+ * warehouse that was set up after its point (`EMPTY_FORMS` of `@erp/server-admin`): no entity has
+ * this id, and every reader takes such a warehouse as not set up.
+ */
+export const WAREHOUSE_UNSET = '00000000-0000-0000-0000-000000000000';
 
 export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // restore: the tenant's business data, its configuration and what is derived from them.
@@ -69,6 +79,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // frontier is derived from them (a restored page with a stale hash is only read again).
   knowledge_sources: { restore: 'restore' },
   knowledge_items: { restore: 'restore' },
+  // TWS5: the business profile and its pictures (their files are not in the database).
+  knowledge_profile: { restore: 'restore' },
+  knowledge_images: { restore: 'restore' },
   knowledge_crawl_pages: { restore: 'restore' },
   // TKNW2: the tenant's own sections of the industry playbook are its configuration.
   knowledge_playbook_overrides: { restore: 'restore' },
@@ -147,6 +160,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // expired); the ones that stay are closed or withheld again at read by the digest and the grounds.
   ai_conversations: { restore: 'keep' },
   ai_messages: { restore: 'keep' },
+  // T13B: a restore must not bring back a proposal of a removed conversation, and a confirmed one
+  // says what happened.
+  ai_proposals: { restore: 'keep' },
   // T12E: sign-in by company and the directory feed. Connections, secrets, identity links, link
   // codes, replay protection, feed tokens and the directory's own copy are security settings and
   // personal data: a restore must neither weaken nor rewind them.
@@ -196,8 +212,18 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TSCH: the Calendly link holds a sealed signing key and the live webhook route; a rewind must
   // not undo them.
   schedule_calendly: { restore: 'keep' },
-  // T15K: the VAT checks, a record of what was asked outside.
-  tax_vat_checks: { restore: 'keep' },
+  // TWS9: money that moved at the provider, its events (a repeated one is not worked off again),
+  // its refunds and the hashes of its pay addresses.
+  payments: { restore: 'keep' },
+  payment_events: { restore: 'keep' },
+  payment_refunds: { restore: 'keep' },
+  // TAB1: a test with real visitors or cases and who saw which version are a record of what
+  // happened outside; rewound, a unit would be drawn anew and see another version.
+  experiments: { restore: 'keep' },
+  experiment_units: { restore: 'keep' },
+  experiment_events: { restore: 'keep' },
+  // TAB2: the figures of such a test are sums of what happened outside, never rewound.
+  experiment_totals: { restore: 'keep' },
   // TAS9: what the assistant read from a user's file, kept for one day. It may hold personal data,
   // so it is never rewound; a row whose file is gone is reached by nobody and swept.
   assistant_files: { restore: 'keep' },
@@ -210,10 +236,32 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // delivery is evidence of a call made outside the database. Never rewound.
   webhook_endpoints: { restore: 'keep' },
   webhook_deliveries: { restore: 'keep' },
+  // TS9B: the definitions of stored totals and their state; a decision of staff is not rewound.
+  totals_rollups: { restore: 'keep' },
+  // T15K: the VAT checks, a record of what was asked outside.
+  tax_vat_checks: { restore: 'keep' },
   // T15D: the closed periods of each legal entity; a restore must never open one again.
   period_locks: { restore: 'keep' },
+  // TAS3: a recording its speaker removed must not come back with a restore, and one made after
+  // the snapshot must stay listed, so that the sweep still removes its sound.
+  voice_recordings: { restore: 'keep' },
+  // TAS8: a user's own assistant settings; a restore must never switch a user's "ask before
+  // saving" off again.
+  assistant_settings: { restore: 'keep' },
+  // TAS5: a share that was taken back, or a mail that was sent, must not come back with a restore.
+  shared_screens: { restore: 'keep' },
+  shared_screen_opens: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
+  // TIMPS1: a customer's move into the workspace. Projects, runs and uploaded files go back
+  // together with the records; so do the links and the ledger, which say what an import wrote.
+  // Pages of at most about 10 MB: a plan is at most 512 KiB, a run's `cursor` and `progress` at
+  // most 1 MiB each.
+  intake_projects: { restore: 'restore', pageRows: 15 },
+  intake_runs: { restore: 'restore', pageRows: 4 },
+  intake_sources: { restore: 'restore' },
+  intake_links: { restore: 'restore' },
+  intake_writes: { restore: 'restore' },
   // counter: sequences of issued numbers.
   record_counters: { restore: 'counter', columns: ['next_value'] },
   // T07D: the counters of number patterns, one per field and scope (period, `perFieldId` value).
@@ -232,10 +280,21 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // T16C: the stock ledger, legally fixed: a posted entry is never changed, deleted or rewound.
   rt_stock_entry: { restore: 'guard' },
   // transient: the run's own working rows, and working rows of another process that are no
-  // tenant content.
+  // tenant content or can be read again from their source.
   restore_stage: { restore: 'transient' },
   records_copy_dirty: { restore: 'transient' },
+  // TIMPS1: what an import staged, read again from the customer's files or the connected source.
+  // The replay hook `intake.stop` (TIMPS1S10b) marks it stale after a restore.
+  intake_objects: { restore: 'transient' },
+  intake_rows: { restore: 'transient' },
+  intake_keys: { restore: 'transient' },
+  intake_source_info: { restore: 'transient' },
   record_type_move_dirty: { restore: 'transient' },
+  // TS9B: the stored totals and the record versions they counted: derived copies of record data,
+  // possibly millions of rows, built again from the restored records, so never copied nor exported.
+  // The app roles may read them, unlike the two tables above.
+  totals_rollup_rows: { restore: 'transient' },
+  totals_rollup_members: { restore: 'transient' },
 };
 
 /** The tables of kind `transient`: neither restored nor exported. */

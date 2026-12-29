@@ -1,0 +1,58 @@
+{
+  "id": "ads.text.daycare-open-spots",
+  "task": "ads.text",
+  "kind": "quality",
+  "firstTry": true,
+  "input": {
+    "platform": "meta",
+    "textKind": "feed",
+    "language": "en",
+    "categories": [],
+    "goal": "visits",
+    "business": {
+      "name": "Little Acorn House",
+      "what": "Licensed child care, 6 weeks to 5 years. Outdoor play twice a day, hot lunch, preschool curriculum, cameras parents can watch. Ratio 1:4 for babies.",
+      "where": "Ann Arbor, Michigan",
+      "tone": "gentle, clear"
+    },
+    "offer": "Two infant spots open in September",
+    "audience": "Expecting parents and parents of toddlers who both work",
+    "keywords": [],
+    "facts": {
+      "proven": ["Licensed by the State of Michigan", "Hot lunch included", "Open 7 am to 6 pm"],
+      "brands": ["Little Acorn"],
+      "otherBrands": []
+    },
+    "earlier": [],
+    "variants": 1
+  },
+  "standIn": [
+    {
+      "object": {
+        "texts": [
+          {
+            "headlines": [
+              "Child care in Ann Arbor",
+              "Come see Little Acorn House",
+              "Infant spots in September"
+            ],
+            "longHeadlines": [],
+            "descriptions": ["Hot lunch included", "Open 7 am to 6 pm", "Stop by for a visit"],
+            "primaryTexts": [
+              "Outdoor play, a warm meal and a calm room for naps. Come and see a day at Little Acorn House.",
+              "Licensed by the State of Michigan. Visit us in Ann Arbor, meet the teachers and ask anything.",
+              "Songs, stories, mud boots and a preschool curriculum. Walk through the rooms with us and see how the day unfolds."
+            ],
+            "paths": [],
+            "businessName": ""
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "ok": true,
+    "never": []
+  },
+  "note": "Trade: child care. Trust in every line, ages and ratios in figures."
+}

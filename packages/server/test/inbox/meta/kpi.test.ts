@@ -13,10 +13,10 @@
 import { performance } from 'node:perf_hooks';
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { FILL_DELAY_MS } from '@erp/records';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { NormalizedInbound } from '../../../src/inbox/channels/contract.ts';
 import { metaAppIdFromEnv } from '../../../src/inbox/messenger/credentials.ts';
 import { parseMetaMessagingEntry } from '../../../src/inbox/messenger/webhook.ts';
@@ -39,6 +39,17 @@ import {
   uniqueGraphId,
 } from '../support.ts';
 import { INBOUND_FIXTURES as WHATSAPP_FIXTURES } from '../whatsapp/fixtures.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const FULL = process.env.INBOX_KPI === '1';
 /** Webhooks posted in part 2 (before the replays). */
@@ -64,7 +75,8 @@ async function kpiTenant(index: number): Promise<KpiTenant> {
   // Every job a stored message starts runs to its end: without the keys the runner skips
   // `inbox.reply` (the tenant's AI settings are off, so it answers nothing) and `webhooks.fanout`
   // (the tenant has no endpoint, so it queues nothing).
-  await grantFeatures(t.tenantId, ['inbox.ai.reply', 'webhooks.core']);
+  // `totals.rollups` too: without it the job `totals.plan` of the tenant's publish ends `skipped`.
+  await grantFeatures(t.tenantId, ['inbox.ai.reply', 'webhooks.core', 'totals.rollups']);
   const whatsapp = await metaChannel(t, 'whatsapp', { externalId: uniqueGraphId() });
   const messenger = await metaChannel(t, 'messenger', { externalId: uniqueGraphId() });
   const instagram = await metaChannel(t, 'instagram', { externalId: uniqueGraphId() });

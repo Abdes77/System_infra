@@ -1,6 +1,7 @@
 // The plan limits of workflows (docs/design/part-08.md 2.40): four keys of the plan's limits map
 // (the map that carries `seats` and part 4's keys), which staff raise per tenant with the limit
 // override (`overrides.setLimit`). Pure: no I/O.
+import { isLimitValue } from '@erp/config';
 
 /** The four limits of one tenant's workflows. */
 export interface WorkflowLimits {
@@ -32,15 +33,13 @@ export const DEFAULT_WORKFLOW_LIMITS: Readonly<WorkflowLimits> = Object.freeze({
 
 /**
  * The workflow limits of a tenant from its limits map (`ctx.limits`, `tenant_runtime.limits`):
- * each key counts when it is a positive integer, else its default (as `configLimitsOf`).
+ * each key counts when it is a whole number of 0 or more, else its default (`isLimitValue`).
  */
 export function workflowLimitsOf(limits: Readonly<Record<string, number>>): WorkflowLimits {
   const pick = (member: keyof WorkflowLimits): number => {
     const key = WORKFLOW_LIMIT_KEYS[member];
     const v = Object.hasOwn(limits, key) ? limits[key] : undefined;
-    return typeof v === 'number' && Number.isInteger(v) && v > 0
-      ? v
-      : DEFAULT_WORKFLOW_LIMITS[member];
+    return isLimitValue(v) ? v : DEFAULT_WORKFLOW_LIMITS[member];
   };
   return {
     runsPerMonth: pick('runsPerMonth'),

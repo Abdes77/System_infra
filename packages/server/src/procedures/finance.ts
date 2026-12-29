@@ -1,9 +1,9 @@
-// `finance` (docs/design/part-15.md): the tax codes, tax settings and tax registrations of a legal
-// entity and VAT number checks (R1 and 4.5, feature `finance.tax`), and the period locks of the
-// legal entities (4.4, feature `finance.periods`). The request path has already checked the feature
-// (else NOT_FOUND) and, for the admin procedures, the grant `customize` (else FORBIDDEN). The
-// handlers only map: the rules live in `../finance/`, and what those refuse becomes the contract's
-// code (`NOT_FOUND`, `CONFLICT` with `reason`, `VALIDATION` with issues).
+// `finance` (docs/design/part-15.md R1, 4.4 and 4.5): the period locks of the legal entities, their
+// tax codes, tax settings and tax registrations, and VAT number checks. The request path has already
+// checked the feature, `finance.periods` or `finance.tax` (else NOT_FOUND), and, for the admin
+// procedures, the grant `customize` (else
+// FORBIDDEN). The handlers only map: the rules live in `../finance/`, and what those refuse becomes
+// the contract's code (`NOT_FOUND`, `CONFLICT` with `reason`, `VALIDATION` with issues).
 import type { schemas } from '@erp/api-contract';
 import { ValidationError } from '@erp/db';
 import { FinanceConflict, FinanceNotFound } from '../finance/errors.ts';
@@ -33,10 +33,10 @@ import { callContext } from './money.ts';
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 
 /** Typed, so `tsc` proves that the answers of `../finance/` fit the contract's schemas. */
+const lockJson = (lock: PeriodLock): schemas.PeriodLockJson => lock;
 const settingsJson = (settings: TaxSettings): schemas.TaxSettingsJson => settings;
 const registrationJson = (row: TaxRegistration): schemas.TaxRegistrationJson => row;
 const checkJson = (check: VatCheck): schemas.VatCheckJson => check;
-const lockJson = (lock: PeriodLock): schemas.PeriodLockJson => lock;
 
 /** Runs a handler and raises the contract error for what the finance functions refused. */
 async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
@@ -62,6 +62,23 @@ async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
 }
 
 export const finance = {
+  periods: {
+    list: impl.finance.periods.list.handler(async ({ input, context }) => {
+      const { db } = callContext(context);
+      const all = await periodLocks(db);
+      const entityId = input?.legalEntityId;
+      const locks = entityId === undefined ? all : await periodLocks(db, entityId);
+      return { locks: locks.map(lockJson), areas: areasOf(all) };
+    }),
+
+    lock: impl.finance.periods.lock.handler(({ input, context, errors }) =>
+      mapped(errors, async () => lockJson(await lockPeriod(callContext(context), input))),
+    ),
+
+    reopen: impl.finance.periods.reopen.handler(({ input, context, errors }) =>
+      mapped(errors, async () => lockJson(await reopenPeriod(callContext(context), input))),
+    ),
+  },
   tax: {
     codes: {
       list: impl.finance.tax.codes.list.handler(({ input, context, errors }) =>
@@ -120,24 +137,6 @@ export const finance = {
         const checks = await vatHistory(callContext(context).db, input.vatNumber);
         return { checks: checks.map(checkJson) };
       }),
-    ),
-  },
-
-  periods: {
-    list: impl.finance.periods.list.handler(async ({ input, context }) => {
-      const { db } = callContext(context);
-      const all = await periodLocks(db);
-      const entityId = input?.legalEntityId;
-      const locks = entityId === undefined ? all : await periodLocks(db, entityId);
-      return { locks: locks.map(lockJson), areas: areasOf(all) };
-    }),
-
-    lock: impl.finance.periods.lock.handler(({ input, context, errors }) =>
-      mapped(errors, async () => lockJson(await lockPeriod(callContext(context), input))),
-    ),
-
-    reopen: impl.finance.periods.reopen.handler(({ input, context, errors }) =>
-      mapped(errors, async () => lockJson(await reopenPeriod(callContext(context), input))),
     ),
   },
 };

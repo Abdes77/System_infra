@@ -1,0 +1,91 @@
+diff --git a/packages/db/test/registry/sealed-path.test.ts b/packages/db/test/registry/sealed-path.test.ts
+index f6982cb36..6197560ac 100644
+--- a/packages/db/test/registry/sealed-path.test.ts
++++ b/packages/db/test/registry/sealed-path.test.ts
+@@ -15,7 +15,7 @@
+ // gets them. The cases run in order on one tenant.
+ import { randomBytes } from 'node:crypto';
+ import postgres from 'postgres';
+-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
++import { afterAll, beforeAll, describe, expect, inject, it, vi } from 'vitest';
+ import { checkCredentialUrl, setCredential } from '../../../../tools/db/databases.mjs';
+ import { expireFeed, readFeedHeads } from '../../src/change-feed.ts';
+ import {
+@@ -40,6 +40,13 @@ import { passwordsOf } from '../../src/url-scrub.ts';
+ import { commitChange } from '../../src/write-path.ts';
+ import { createMultiTenant, type MultiTenant, multiEnv } from '../multi.ts';
+ 
++declare module 'vitest' {
++  export interface ProvidedContext {
++    /** When the global setup of this run started the migrations (`Date.now()`). */
++    migrationsStartedAt: number;
++  }
++}
++
+ type Sql = ReturnType<typeof postgres>;
+ type SealedRole = 'client' | 'admin' | 'migrator';
+ 
+@@ -111,6 +118,20 @@ async function rowsOf(id: 'main' | 'b'): Promise<Record<string, number>> {
+   });
+ }
+ 
++/**
++ * Per dated table of `b`, the end of the parts a run of the owner at `at` makes: `ahead` units
++ * after the unit of `at`, in UTC. A part from there on is due only since a later midnight.
++ */
++async function partsMadeUntil(at: number): Promise<Map<string, Date>> {
++  const rows = await owner('b').unsafe(
++    `select parent, (date_trunc(unit, $1::timestamptz at time zone 'UTC')
++                     + (ahead + 1) * ('1 ' || unit)::interval) at time zone 'UTC' as until
++       from lifecycle.dated_tables`,
++    [new Date(at).toISOString()],
++  );
++  return new Map(rows.map((r) => [String(r.parent), r.until as Date]));
++}
++
+ function change(request: string): Change<string> {
+   return {
+     actor: { userId: null, staffId: null, requestId: request },
+@@ -311,9 +332,16 @@ describe('a tenant database reached only through sealed credentials (target mult
+     expect(await datedPartsDatabaseIds({ env })).toEqual(['b', 'main']);
+     const parts = await datedPartsStatus('b', { env });
+     expect(new Set(parts.map((p) => p.parent)).size).toBeGreaterThan(0);
+-    // The run after the migrations made every part: the owner run has nothing left to create.
++    // The run after the migrations made every part due then: the owner run creates none of them.
++    // Only a part that became due at a midnight UTC since then may still be missing.
++    const until = await partsMadeUntil(inject('migrationsStartedAt'));
++    expect([...until.keys()].sort()).toEqual([...new Set(parts.map((p) => p.parent))].sort());
+     const actions = await maintainDatedParts('b', { env });
+-    expect(actions.filter((a) => a.action === 'created')).toEqual([]);
++    const created = new Set(actions.filter((a) => a.action === 'created').map((a) => a.part));
++    const made = (await datedPartsStatus('b', { env })).filter((p) => created.has(p.part));
++    expect(made).toHaveLength(created.size);
++    const missed = made.filter((p) => !(Number(p.lowerAt) >= Number(until.get(p.parent))));
++    expect(missed).toEqual([]);
+     // The two feed calls read the process environment: that of this file for the case, with every
+     // other URL (the `_B` ones of a split run) empty.
+     try {
+diff --git a/tools/db/global-setup.mjs b/tools/db/global-setup.mjs
+index cddb81165..d90da173f 100644
+--- a/tools/db/global-setup.mjs
++++ b/tools/db/global-setup.mjs
+@@ -349,6 +349,10 @@ async function prepare() {
+   //
+   // `moved` (tests that make generated tables, design part 33, 2.3) is ready before any file runs.
+   // Without the generated phase: each test runs it for its own tenants only.
++  //
++  // `migrationsStartedAt` tells a test for which day the migrations made the dated parts: a run
++  // that passes midnight UTC finds one more day part due than they could make.
++  const migrationsStartedAt = Date.now();
+   await runTogether([
+     ['pnpm', ['db:migrate', '--target', target]],
+     ['pnpm', ['db:migrate', '--target', 'multi']],
+@@ -371,7 +375,7 @@ async function prepare() {
+   console.log(
+     `global setup: ok in ${seconds} s (closed ${staleTenantsClosed}, deleted ${staleTenantsDeleted} stale test tenants)`,
+   );
+-  return { staleTenantsClosed, staleTenantsDeleted };
++  return { staleTenantsClosed, staleTenantsDeleted, migrationsStartedAt };
+ }
+ 
+ /**

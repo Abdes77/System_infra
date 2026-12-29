@@ -18,12 +18,16 @@ import {
   type TenantWriteTx,
   ValidationError,
   type ValidationIssue,
+  WAREHOUSE_UNSET,
 } from '@erp/db';
 import type { OrgUnit } from '@erp/permissions';
 import { listOrgUnits } from '@erp/permissions/server';
 import { lockEntitiesIn } from '@erp/records/entities';
 
-/** One org unit of kind `warehouse`; `version` and `legalEntityId` are null until it is set up. */
+/**
+ * One org unit of kind `warehouse`; `legalEntityId` is null until it is set up, and so is `version`,
+ * except after a tenant restore that took the settings away: then the next set-up names it.
+ */
 export interface Warehouse {
   orgUnitId: string;
   code: OrgUnit['code'];
@@ -50,7 +54,7 @@ export interface WarehouseInput {
   allowNegative: boolean;
   /** Absent: the stored address stays (empty on the first save). */
   address?: string;
-  /** The version the caller read; absent for a warehouse that is not set up yet. */
+  /** The version the caller read; absent when it read none. */
   expectedVersion?: number;
 }
 
@@ -76,12 +80,14 @@ type SqlRunner = Pick<TenantReadTx, 'query' | 'tenantId'>;
 
 // ---------- reads ----------
 
-const SETTINGS_COLUMNS = `org_unit_id::text as org_unit_id, legal_entity_id::text as legal_entity_id,
+/** The row a tenant restore leaves for a warehouse set up after its point has no entity: null here. */
+const SETTINGS_COLUMNS = `org_unit_id::text as org_unit_id,
+  nullif(legal_entity_id, '${WAREHOUSE_UNSET}'::uuid)::text as legal_entity_id,
   allow_negative, address, version`;
 
 type SettingsRow = {
   org_unit_id: string;
-  legal_entity_id: string;
+  legal_entity_id: string | null;
   allow_negative: boolean;
   address: string;
   version: number;
@@ -149,6 +155,7 @@ async function settingsIn(
        from tenant.inventory_warehouses w
        join tenant.org_units u on u.tenant_id = w.tenant_id and u.id = w.org_unit_id
       where w.tenant_id = $1::uuid and w.org_unit_id = any($2::uuid[]) and u.kind = $3
+        and w.legal_entity_id <> '${WAREHOUSE_UNSET}'::uuid
       order by w.org_unit_id
       ${lock ? 'for share of w' : ''}`,
     [tx.tenantId, ids, WAREHOUSE],
