@@ -2,14 +2,14 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T21:02:25Z",
-  "runner": "01LiNex2esrz3nuuVY6Q5Ayt",
-  "lean": true,
+  "runner": "016VpDmnWH9V2jx8GB2vMHzy",
+  "lean": false,
   "current": {
     "id": "TUI09S10",
     "phase": "review",
     "attempt": 1,
     "base": "ee79d025f61cb8ab1a32e8b5bdfa74d884ba3328",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-25T11:17:44Z",
     "idle": 0,
     "review_try": 1,
@@ -179,8 +179,8 @@
     "TUI09S18",
     "TUI09S19"
   ],
-  "watchdog": "trig_01Ju5vx2nm4BAMSSpjaw8LFx",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T21:02:29Z",
-  "taken_over_at": "2026-12-25T06:44:47Z",
+  "taken_over_at": "2026-12-29T12:17:15Z",
   "reason": "parked until 31 December 21:00 UTC: S10 owes one full verify, see autobuild/handoff/TUI09/HANDOVER.md"
 }
