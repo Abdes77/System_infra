@@ -14,7 +14,8 @@ stage and in every plan.
 - autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
 - packages/db/migrations/platform/{0641_billing_state,0644_billing_notices}.sql;
   packages/server/src/middleware/{allowance,stage}.ts; `transport/reduces.ts` (TADHS16e) when it is in `main`
-- packages/server-admin/src/procedures/tenants.ts (`tenants.close`), lifecycle/delete.ts (`deleteTenant`, moved there with `main`) and lifecycle/auto.ts (who else closes or deletes)
+- packages/server-admin/src/procedures/{tenants,delete}.ts (`tenants.close`, `tenants.delete`); lifecycle/delete.ts: its head comment, `endWritesUnless`, the phases `check`, `retain` and `objects`; lifecycle/open-refunds.ts (**the pattern**), lifecycle/auto.ts
+- packages/db/src/purge.ts (`closeTenantUnless`); packages/jobs/src/account.ts (the comment on `settles`)
 - packages/server/src/advertising/watch/job.ts, core/state.ts, changes/stop.ts; packages/jobs/src/run.ts (what is skipped)
 
 ## Owns
@@ -22,8 +23,9 @@ stage and in every plan.
 - packages/server/test/advertising/watch/{stages,every-stage}.test.ts, jobs-account.test.ts
 - packages/server/src/advertising/watch/lifecycle.ts
 - packages/server/test/advertising/watch/lifecycle.test.ts
-- packages/server-admin/src/procedures/tenants.ts and lifecycle/delete.ts: one call each (in `deleteTenant` itself, so that the automatic deletion asks too),
-  packages/server-admin/test/advertising/lifecycle.test.ts
+- packages/server-admin/src/advertising/settled.ts; packages/server-admin/src/procedures/{tenants,delete}.ts and lifecycle/delete.ts (the runner, not `deleteTenant`: the replan of 29 December below);
+  packages/server-admin/test/advertising/lifecycle.test.ts, the list of `test/tenant-access/logged.test.ts`
+- packages/server/src/advertising/changes/pause-job.ts and jobs.ts: the daily net; packages/server/test/jobs/accounts.test.ts (its schedule)
 - packages/server/src/index.ts: the exports the staff side needs
 
 ## Do not change
@@ -66,6 +68,23 @@ stage and in every plan.
   nothing else in the file changed.
 - After the key of one platform is back, `start` brings its accounts on again (TADSS19d): the stop of an account holds its reason `feature_off` for that.
 
+**Replan of 29 December 2026, after the merge of `main`** (it wins over the lines above). There are **two** closings, and each has its own place:
+
+1. **Closed for its people: `tenants.close`** (procedures/tenants.ts) still sets `platform.tenants.status` in one platform transaction. Our refusal stands **before** that transaction, for it reads the tenant's own database and must hold no lock of the platform meanwhile: a workspace with a row in `platform.ads_due` or `ads_routes` is asked, any other never advertised and is not.
+   May a campaign be active, or is a change in flight: the staff stop is made and committed, then `CONFLICT` `advertising_running`. No answer from the database: refused (`advertising_unreadable`), never read as "none". **After** the closing is committed it is asked once more: what began in between gets its pause then, which leaves because `advertising.pause` settles.
+2. **Closed for writes: `closeTenantUnless`** (packages/db/src/purge.ts), the last question before the first removal of a deletion, called by `endWritesUnless` of lifecycle/delete.ts. Our settling stands **there**, beside the open refunds and in their form: `advertisingSettled(tx)` answers `kept: 'advertising'`, the closing is undone with its transaction, the mark is taken back, what
+   is kept is written anew (`keepAgain(1)`), and the deletion **waits** an hour and asks again. It neither fails nor is cancelled. It is asked in `check` too, before Stripe is told anything, and in `retain` and `documents` while it waits. An earlier deletion that closed the database for good (`sealed`): counted and named in progress, result and audit row, and it goes on, as for refunds.
+   - **Not in `deleteTenant`**: that runs in the last phase, when the rows are gone, so the question would always say "settled". The runner covers staff's deletion and the automatic one.
+   - `advertisingSettled` therefore takes `Pick<TenantReadTx, 'query' | 'tenantId'>` and only reads: that transaction is read only, holds the tenant's hosting lock and ends after 10 s. No lock, no request, no second connection.
+   - `tenants.delete` asks before it makes the operation, as for posted documents: `CONFLICT` `advertising_not_settled`, and staff ask again later. TADY's hook has the same code and the same places.
+   - The progress says `waitingFor: 'advertising'` and since when; TADSS24a's rule tells staff after 30 days.
+
+- **What settles in a closed workspace: contract section 8.** `advertising.pause` and `advertising.read-figures` have `settles` since 19c and 22b. This step adds the net: the schedule `advertising.pause.daily`, 86,400 s, no `due`, `mayWait: true`; its name joins `payments.daily` in the exact list of `packages/server/test/jobs/accounts.test.ts`. **Why they settle**: `billing_advance` closes a trial that ended
+  unpaid without asking us, and a schedule with `due` never names a closed workspace. Without this a pause that failed at that moment would be tried by nobody, and the last days would keep refund and deletion waiting for ever. Spending must be able to stop after a workspace is unpaid or closed (Q41.1143). Both only pause or record; nothing else of ours runs there.
+- A change still in doubt when the workspace is closed is not sent again. The daily run raises `change_stuck` for it, and it counts as not settled: staff open the workspace again or decide it.
+- `jobs-account.test.ts` is strict from the start: `account` and the check `job-account` are in `main`.
+- **Not issued while the door in `main` lets no read out without the features** (contract section 8): "the feature gone for good" below cannot pass before.
+
 ## Done when
 
 - **`every-stage.test.ts`, through the real job runner** (`runJob` of `packages/jobs` with a queue, never the watch's own function; it knows nothing of how another chain names jobs, and a later merge of `main` runs it again): a workspace in `restricted`, one in `shut` and one without the key, each with a running campaign: **after one round of the runner the pause
@@ -82,6 +101,10 @@ stage and in every plan.
   are read back, every spent day is booked, `advertisingSettled` is true without anybody's help, and after that no request leaves**;
   with a door that refuses reads: unsettled, one alarm
 - the watch of a tenant at each stage; close refused, then done after the pauses; delete refused with a day not settled
+- **closed by `billing_advance` with a pause the platform refuses for an hour**: through the real runner and schedules the pause arrives after the closing, the last days are read and booked, `advertisingSettled` becomes true, and no other request leaves, no start that stood ready, no cap, no lower budget; the pause's job lost: the daily run finds it; a campaign that runs without any pause: paused by that run; the watch, apply, money and end-day
+  jobs do nothing there; two planted faults are found: `advertising.pause` with `records`, and a start that leaves in a closed workspace
+- **closing and deletion**: a start that commits between the question of `tenants.close` and its transaction is paused after it; the tenant's database away: refused, nothing changed; a workspace that never advertised is closed without its database being asked; an automatic deletion with an unbooked day: it waits, its Stripe subscriptions are not cancelled, no row is gone, and it goes on once the day is booked; a day that becomes unsettled
+  between `check` and the line: the closing is undone, the workspace takes writes again, and later everything is kept once more; an earlier deletion that sealed the database: it goes on and names the number. Planted fault: the question asked in `deleteTenant` alone turns a case red
 - `pnpm test packages/server-admin` passes
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/watch/lifecycle.test.ts
   packages/server/test/advertising/watch/stages.test.ts packages/server/test/advertising/watch/every-stage.test.ts packages/server/test/advertising/jobs-account.test.ts

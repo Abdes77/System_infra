@@ -20,6 +20,7 @@ a month what it brought.
 
 - packages/server/src/advertising/events.ts, notices.ts, jobs.ts
 - packages/server/test/advertising/{events,notices}.test.ts
+- packages/server/test/jobs/accounts.test.ts: the name of `advertising.month`
 - packages/server/src/notifications/locales/en.json (added), packages/server/test/notifications/** (added rows)
 
 ## Do not change
@@ -33,12 +34,13 @@ a month what it brought.
   TADY's three events are taken in TADSS19d; nothing here moves money.
 - Kinds `advertising.needed`, `.stopped`, `.near`, `.month`, to `tenantAdmins`, each with a `dedupeKey`. A change waiting for the
   month to turn, or for an object's own limit, notifies nobody.
+- The schedule of `advertising.month` runs once a day, without `due` (it would lose a day when the platform is away) and without `wakes`: a run a day is what `main`'s own daily schedules cost.
 - `advertising.month` on the 2nd, only with complete figures of the month for every account, else the next day, at most until the
   9th.
 - No amount in an event; amounts in the text of a notification only from the report.
 - **`advertising.stopped` names the feature `core`**: `notify` creates nothing for a kind whose feature the tenant lacks, and this
   one must tell of a lost feature. Its text has the reasons `unpaid` and `feature_off`; its `dedupeKey` is the instant of the stop.
-- The job names its `account` (contract section 8, order 684) as soon as chain F's form is in this checkout; until then the report says the value.
+- `defineJob` names `account: 'waits'` for `advertising.month` (contract section 8; the check `job-account` refuses a job without it). Its name goes into the exact list of the jobs that wait in `packages/server/test/jobs/accounts.test.ts`.
 
 ## Done when
 

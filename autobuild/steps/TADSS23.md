@@ -12,7 +12,7 @@ Accounts are looked at as often as their spending asks for, and paused before a 
 ## Read
 
 - autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
-- packages/jobs/src/{run,schedules}.ts (what is skipped)
+- packages/jobs/src/{run,schedules}.ts (what is skipped, `wakingSchedules`), account.ts and sleep.ts (their comments); docs/HOWTO.md, "Add a schedule"
 - docs/design/part-41.md lines 265 to 286
 - packages/ads/src/watch.ts (contract)
 - packages/server/src/advertising/sync/{figures,structure}.ts, limits/guard-input.ts, changes/stop.ts, jobs.ts
@@ -24,6 +24,7 @@ Accounts are looked at as often as their spending asks for, and paused before a 
 - packages/server/src/advertising/watch/{job,act}.ts, jobs.ts
 - packages/server/test/advertising/watch/{job,act,under-stop}.test.ts
 - packages/server/test/isolation-jobs/advertising-tads.ts: this job
+- packages/jobs/src/{registry,schedules}.ts (`wakes`), packages/jobs/test/{schedules-due,sleep}.test.ts (cases); packages/server/src/advertising/core/state.ts (`advertisingLive`); docs/HOWTO.md, "Add a schedule" (one point)
 
 ## Do not change
 
@@ -71,13 +72,24 @@ Accounts are looked at as often as their spending asks for, and paused before a 
   which account and why, once a day, and the pause ends only when the account can be computed again.
 - A tenant in `starting`: `settleBudget` and `settleState` before anything else (contract section 14), so that money that arrived without its event starts the advertising within one interval. `spendEffect` decides what the watchdog may still let out (section 13).
 - **`port_owed`** (contract section 14) is told to the money's port in each run, in `off` and in every stage, in the name of the person who asked, until it answers; a tenant in `off` whose `summary().nextChargeOn` is not null is stopped there again. A row of `watch` stays while something is owed.
-- The job names its `account` (contract section 8, order 684) as soon as chain F's form is in this checkout; until then the report says the value.
+- `defineJob` names `account: 'records'` for `advertising.watch` (contract section 8; the check `job-account` refuses a job without it).
+
+**Replan of 29 December 2026, after the merge of `main`** (it wins over the lines above):
+
+- **A database that sleeps: contract section 8, "Schedules and a database that sleeps", is the rule, and this step builds it.** The four schedules (`watch`, `figures`, `structure`, `end_days`) run every 60 s with `due`, without `mayWait`, and with `wakes: advertisingLive`. The reason in one line: with `core` alone each of them would keep every dedicated database awake for ever,
+  also of workspaces that never advertise, and that is paid for by the hour.
+- `wakes?: (tenantId: string) => Promise<boolean>` of `defineSchedule`: a function, else it throws when it registers; with `mayWait` it throws, because the two contradict each other. `wakingSchedules` alone asks it, for a tenant for whom `wouldRun` is true; a throw is logged by its code and counts as yes. `runSchedules`, `due` and schedules without it are unchanged.
+- `advertisingLive(tenantId)`: true unless `ads_settings.state` is `off` or there is no row. Whoever moves the state out of `off` does it in a commit of a request or of staff, and that touch wakes the database (`packages/db/src/touch.ts`).
+- Keep the interval at 60 s: `due` is asked after the claim, so with the platform away one interval is lost.
+- The jobs name `core`, `records` for this one (contract section 8): a schedule with `due` names active workspaces only; what a closed one still needs is TADSS24b's.
 
 ## Done when
 
 - a lowering cap 13 minutes old whose job never ran, and no run of `end_days`: the watch pauses the campaigns; both jobs at the same time: one pause; and: a port that is silent for ten runs, then answers: told once more, `port_owed` empty; and: a tenant in `starting` whose charge is paid and whose event never came: `on` after the next run; and: one malformed account: all are paused, one alarm that names it; and: `under-stop.test.ts`: 40 campaigns at the pace of the platform:
   40 pauses, and no read before the last; a person switches one on again: paused within the hour; no figures are read; the stop ends:
   they are
+- **asleep and awake** (`sleep.test.ts`, `schedules-due.test.ts`): a dedicated database of a workspace that never advertised, and one in `off`, falls asleep with our four schedules registered and none of them wakes it; in `starting`, `on` and `stopping`, also without the key, it stays awake and each schedule is claimed every minute; a start wakes a sleeping one; `wakes` that throws keeps it
+  awake; `wakes` with `mayWait` is refused; without `wakes` everything is as before. Planted fault: `wakes` left out of `wakingSchedules` turns a case red
 - each verdict on the simulated platform with the truth compared after the pause
 - a dead platform for 25 hours: `blind`; a dead job for 10 days: no month passes its limit
 - interval 180, 60, 15; made due by a lower limit and a person's change

@@ -73,7 +73,7 @@ follows its share.
 - **The pauses here** go through `pauseCampaign` (section 12): for money, cause `funds`; `cap_full` by number 5 (`capPause`: at once, also for a sign, or 12 minutes after the lowering cap was written, sent or not), and **each run also ends it** when a start is allowed again (contract section 12, 3; `endCapFull`, used by TADSS23b); on the plan's last day reason `last_day`, which nobody starts again.
 - After a cut that made room for a refused move, the move follows on the same local day once the cut is **confirmed** (3); each move
   reaches every ad group (7). Moves to an earlier day go first (24).
-- The job names its `account` (contract section 8, order 684) as soon as chain F's form is in this checkout; until then the report says the value.
+- `defineJob` names `account: 'records'` for `advertising.end-days` (contract section 8; the check `job-account` refuses a job without it).
 
 ## Done when
 

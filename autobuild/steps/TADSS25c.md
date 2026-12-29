@@ -27,6 +27,7 @@ right it needs, and nothing by an API key.
 - packages/server/test/advertising/procedures.test.ts, exports.test.ts
 - packages/permissions/test/matrix/part-41.test.ts; packages/server/test/isolation-inputs/advertising-tads.ts;
   packages/server/test/billing-stage/matrix.test.ts (rows)
+- packages/server/src/assistant/rules/advertising.ts and its import in rules/index.ts
 
 ## Do not change
 
@@ -85,6 +86,12 @@ right it needs, and nothing by an API key.
 - **From 25a:** `results` answers `advertisingResultsAnswerSchema`; refusals are of `advertisingErrors`; `total_changed` and `DAYS_NOT_KEPT` carry their figure in `message`.
 - **From the review of 25a:** the null of an unknown fee is passed on, never `?? 0`; a total worked out from the rows by day for another view keeps the rule over both. A case without the money port belongs to its five states.
 - **`results` hands on what `adsReport` answers** and works out no amount of its own: the public report (TADV) reads the same function, and the two must show the same numbers.
+
+**Replan of 29 December 2026, after the merge of `main`** (it wins over the lines above):
+
+- **One rule row for each procedure that is mounted** (check `assistant-actions`; `docs/HOWTO.md`, "Tell the assistant about a new procedure"). Reads are `read`. Whatever charges, starts, raises, connects, disconnects or accepts terms is `always` or `never`, never less: `start` and `budget.set` spend. When in doubt `never`, with `why`. No row of class `write`: that list is closed.
+  Nothing here reads record events, so nothing registers a reaction.
+- The orchestrator adds `packages/server/src/assistant/rules/` to the files of the track (`tads-checks.mjs`) before this step is issued.
 
 ## Done when
 

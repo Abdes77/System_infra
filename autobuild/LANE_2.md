@@ -26,7 +26,7 @@ Written by the planner on 25 December 2026. For two readers: the session of lane
 Meanwhile lane 1 builds 07d, 10d, 04b, 05d, 15b, 02b, 13, 12b, in this order. Step ids are the same in both lanes and no step is in both. Models are those of plan.json; contract section 2 holds, `Review model:` and FABLE_OWED.md too.
 
 **Why these.** The longest chain of dependencies after 07b is 34 steps and begins with exactly 07c, 08a, 08c, 08b (then 10b, 10c, 11b …). One session walks all 55 steps after 07b one after another. With this lane 14 of them take the time of 8: **55 becomes 49**. Were a second lane found again and again, 37 would be the least (worked out from every
-dependency and every "Owns"); 34 no number of sessions can go below. The next second lane, once these are joined: 09b, 10b, 10c, 11b, 11c in one, 13b, 13c in the other; the planner writes it then.
+dependency and every "Owns"); 34 no number of sessions can go below. The next second lane, once these are joined, was to be 09b, 10b, 10c, 11b, 11c in one and 13b, 13c in the other; since 29 December 2026 13b waits for the cap rule (autobuild/PLAN_REVIEW.md, "Replan of 29 December 2026").
 
 **Overlap**, worked out from the lists "Owns" of the fourteen briefs, path by path with every brace opened: none. Shared are only the lists below.
 

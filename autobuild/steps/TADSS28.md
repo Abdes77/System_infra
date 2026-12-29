@@ -37,6 +37,7 @@ function or notification.
 - Fingerprint of B's rows and of the platform's truth before and after.
 - Every attack case not yet run is run here.
 - A finding left open is written as docs/HOWTO.md, "Close a security finding", says; an open high one means `STATUS: BLOCKED`.
+- A closed workspace (contract section 8): the two jobs that settle, with the ids of another tenant, open and closed, and a job of each other name sent into it by hand: nothing of anybody else moves, and there nothing leaves but a pause and the reads of its own last days.
 - Every stage and plan once more with the ids of another tenant: `advertising.stop` and `disconnect` in a workspace without the
   feature reach nothing of anybody else.
 

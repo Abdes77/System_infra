@@ -64,6 +64,13 @@ listener TADM will set.
 - **From the review of the merge** (25 December 2026): `main`'s test of the lock order while a tenant is deleted has no rows in our four platform tables: add them.
 - **From 07d:** `core/mistake.ts` writes `our_mistake` as a log line only, because `adsAlarm` did not exist: route it through `adsAlarm` here, counted once, with a test.
 
+**Replan of 29 December 2026, after the merge of `main`** (it wins over the lines above):
+
+- `main` contradicts nothing here: 4118 is free, `AdsAlarmCode` is still the one text (`packages/db/src/contract.ts`, about line 1257), 4100 and `fleet/ads-rules.ts` are unchanged.
+- The test of the lock order is `packages/server-admin/test/trials/lock-order.test.ts`. The rows of our four platform tables (`ads_due`, `ads_exposure`, `ads_failures`, `ads_routes`) go into its first group, "two staff transactions on one tenant". Its last group fails beside another test run (TADS-F14 in autobuild/FINDINGS.md): run the file alone before you
+  judge a red.
+- `adsAlarm` takes the place of `noteMistake` in the files that import `core/mistake.ts`. `claim_check` is noted inside the claim's transaction, where `adsAlarm` may not be called: it is raised from the claim's catch (TADSS07d, "For later steps").
+
 ## Done when
 
 - `account_malformed`, `booking_late` and `fees_unread` are accepted; `ads_wrong_account` still opens and closes as in TADH's test

@@ -68,7 +68,7 @@ A tenant goes from `off` to `on` and back, with terms, budget and money in order
 - After a lost feature, as after `restricted`: `start` is the only way on; it asks terms, stage and money anew. The watch of a tenant in `starting` calls `settleBudget` and `settleState` (TADSS23).
 - In `starting`, the same version with the amount goes on where the call before stopped (contract section 14); "the same version again writes nothing" holds in `on`.
 - **`port_owed`** (contract section 14): every transaction that stops notes it, the answer of the port clears it; step 3 that does not find `starting` notes and calls the port's `stop` again. `start` in `on` ends the account stops with the reason `feature_off` whose keys are back, after the checks of a first start, and runs `resume` for them; nothing is charged.
-- The job names its `account` (contract section 8, order 684) as soon as chain F's form is in this checkout; until then the report says the value.
+- `defineJob` names `account: 'records'` for `advertising.money` (contract section 8; the check `job-account` refuses a job without it).
 - **From 25a:** `start` answers `stopping` while the last stop is still running; `start` that takes newer terms alone in `starting`, with nothing paid, gives the address or the line `payment_page` in `notKnown`.
 
 ## Done when

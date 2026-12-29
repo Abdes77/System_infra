@@ -82,9 +82,9 @@ const hashOf = (files) => createHash('sha256').update(JSON.stringify(files)).dig
 
 // What the track may touch (autobuild/SPEC.md, "Existing files the track edits", and the plan's additions).
 const ALLOWED = [
-  /^packages\/server\/src\/advertising\/(?!transport\/|funds\/)/,
+  /^packages\/server\/src\/advertising\/(?!transport\/|funds\/|platforms\/)/,
   /^packages\/server\/src\/advertising\/transport\/wire-types\.ts$/,
-  /^packages\/server\/test\/advertising\/(?!transport\/|funds\/)/,
+  /^packages\/server\/test\/advertising\/(?!transport\/|funds\/|platforms\/)/,
   /^packages\/server\/test\/advertising\/transport\/wire-types\.test\.ts$/,
   /^packages\/server\/src\/procedures\/(advertising\/|index\.ts$)/,
   /^packages\/server\/src\/(index|testing)\.ts$/, /^packages\/server\/src\/jobs\/index\.ts$/,
@@ -96,6 +96,8 @@ const ALLOWED = [
   /^packages\/api-contract\/test\//, /^contracts\//,
   /^packages\/api-contract-admin\/(src\/(advertising\/|contract\.ts$|roles\.ts$|index\.ts$)|test\/)/,
   /^packages\/server-admin\/src\/(advertising\/|index\.ts$|procedures\/(advertising\/|index\.ts$|tenants\.ts$|delete\.ts$)|lifecycle\/delete\.ts$|auth\/(names|index)\.ts$|audit\.ts$|fleet\/|restore\/outside\.ts$)/,
+  // What a workspace gets of a new table or column, and the test that decides on its names.
+  /^packages\/server-admin\/src\/lifecycle\/export-columns\.ts$/, /^packages\/server\/test\/export\/export-secrets\.test\.ts$/,
   /^packages\/server-admin\/test\//,
   /^packages\/jobs\/(src\/(registry|schedules|index)\.ts$|test\/)/,
   /^packages\/db\/migrations\/(tenant|platform)\/411\d_[a-z_]+\.sql$/,
