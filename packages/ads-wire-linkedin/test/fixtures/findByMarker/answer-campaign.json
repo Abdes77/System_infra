@@ -1,0 +1,73 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-campaign-groups?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": "The last page of the search: \"pageToken will be null\". `totalBudget` is in the page's sample of the batch get, and needs `runSchedule.end`. A group without them comes first.",
+  "ctx": {},
+  "input": {
+    "kind": "campaign",
+    "parentId": null,
+    "marker": "ab12",
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "elements": [
+        {
+          "id": 610000002,
+          "name": "Winter",
+          "account": "urn:li:sponsoredAccount:510000001",
+          "status": "DRAFT",
+          "runSchedule": {
+            "start": 1798761600000
+          },
+          "servingStatuses": ["STOPPED"]
+        },
+        {
+          "id": 610000001,
+          "name": "Spring [ab12]",
+          "account": "urn:li:sponsoredAccount:510000001",
+          "status": "ACTIVE",
+          "runSchedule": {
+            "start": 1798761600000,
+            "end": 1799625600000
+          },
+          "servingStatuses": ["RUNNABLE"],
+          "totalBudget": {
+            "amount": "60000.00",
+            "currencyCode": "USD"
+          }
+        }
+      ],
+      "metadata": {
+        "nextPageToken": null
+      }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "kind": "campaign",
+          "id": "610000001",
+          "name": "Spring [ab12]",
+          "sharedBudgetId": null,
+          "finalUrl": null,
+          "parentId": null,
+          "status": "active",
+          "review": "unknown",
+          "reviewReasons": [],
+          "dailyMinor": null,
+          "lifetimeMinor": 6000000,
+          "endDay": "2027-01-10"
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

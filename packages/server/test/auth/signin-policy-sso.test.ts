@@ -1,6 +1,7 @@
 // Company sign-on as a first factor (docs/design/part-12.md 2.20, step T12ES06b): the effective
-// policy accepts `sso` exactly while the tenant holds `signin.sso` and has an active connection,
-// whatever its stored row says and also with neither sign-in key; never on the platform address and
+// policy accepts `sso` while the tenant holds `signin.sso` and has an active connection, whatever its
+// stored row says and also with neither sign-in key, and without the key only where the stored row
+// relies on it: it requires company sign-on or names no other method (J-3); never on the platform address and
 // never through `SIGNIN_METHODS`. `@erp/db` is wrapped with a counter, so a test sees every
 // statement `policyOf` sends.
 import { newId } from '@erp/db/id';
@@ -146,12 +147,10 @@ describe('acceptableFirstFactors and survivesMethodCut', () => {
 describe('effectivePolicy', () => {
   it('a tenant with signin.sso only (legacy): the emailed code and sso, the legacy limits', () => {
     for (const deployed of [[], EVERYTHING]) {
-      for (const stored of [null, ROW]) {
-        expect(effectivePolicy(stored, [SSO], deployed, ACTIVE)).toEqual({
-          ...LEGACY_POLICY,
-          methods: ['email-code', 'sso'],
-        });
-      }
+      expect(effectivePolicy(null, [SSO], deployed, ACTIVE)).toEqual({
+        ...LEGACY_POLICY,
+        methods: ['email-code', 'sso'],
+      });
     }
     expect(LEGACY_POLICY.methods).toEqual(['email-code']);
   });
@@ -167,7 +166,7 @@ describe('effectivePolicy', () => {
     ]);
   });
 
-  it('not with the key alone, not with a connection alone', () => {
+  it('not with the key alone, nor with a connection alone where no row relies on it', () => {
     for (const stored of [null, ROW, row(['email-code', 'sso'])]) {
       for (const keys of [[], ['signin.methods'], ['signin.policy'], BOTH]) {
         const withKey = [SSO, ...keys];
@@ -199,9 +198,27 @@ describe('effectivePolicy', () => {
     expect(effectivePolicy(stored, keys, EVERYTHING, INACTIVE).methods).toEqual(['email-code']);
   });
 
-  it('a row whose methods are all cut keeps the emailed code beside sso', () => {
-    const p = effectivePolicy(row(['password']), [SSO, 'signin.policy'], EVERYTHING, ACTIVE);
-    expect(p.methods).toEqual(['email-code', 'sso']);
+  it('a row whose methods are all cut accepts sso alone, and nothing without it', () => {
+    const p = effectivePolicy(row(['password']), [SSO, 'signin.policy'], [], ACTIVE);
+    expect(p.methods).toEqual(['sso']);
+    expect(effectivePolicy(row(['password', 'sso']), [SSO], [], INACTIVE).methods).toEqual([]);
+  });
+
+  it('a row that relies on it keeps it without the key, while a connection is active (J-3)', () => {
+    const required = { ...ROW, sso_required: true };
+    for (const stored of [required, row(['sso'])]) {
+      for (const keys of [[], BOTH]) {
+        const p = effectivePolicy(stored, keys, EVERYTHING, ACTIVE);
+        expect(p).toEqual(effectivePolicy(stored, [SSO, ...BOTH], EVERYTHING, ACTIVE));
+        expect(p.methods).toContain('sso');
+      }
+    }
+    // The connection off: nobody is required, and a row of sso alone is the emailed code.
+    expect(effectivePolicy(required, [], EVERYTHING, INACTIVE)).toMatchObject({
+      methods: ['email-code', 'password'],
+      ssoRequired: false,
+    });
+    expect(effectivePolicy(row(['sso']), [], EVERYTHING, INACTIVE).methods).toEqual(['email-code']);
   });
 });
 
@@ -219,32 +236,30 @@ describe('policyOf', () => {
     expect(await policyOf(tenant.tenantId, holding([SSO]), env)).toEqual({
       policy: { ...LEGACY_POLICY, methods: ['email-code', 'sso'] },
       version: 0,
+      row: null,
     });
     expect(await methods(other.tenantId)).toEqual(['email-code']);
     await setStatus(tenant, 'disabled');
     expect(await methods(tenant.tenantId)).toEqual(['email-code']);
   });
 
-  it('one statement for the connection with signin.sso, none without it', async () => {
+  it('one statement for the row, one more for the connection with signin.sso only', async () => {
     const tenant = await createTestTenant();
     await connection(tenant, 'active');
     await storeRow(tenant, ['email-code']);
     const run = (keys: string[]) => counted(() => policyOf(tenant.tenantId, holding(keys), env));
 
-    // Without the key: nothing for a legacy tenant, the row's one statement with `signin.policy`.
-    for (const keys of [[], ['core'], ['signin.methods']]) {
-      const legacy = await run(keys);
-      expect(legacy.sent, keys.join()).toEqual([]);
-      expect(legacy.result.policy.methods).toEqual(['email-code']);
+    // The row is read whatever the keys; it does not rely on company sign-on.
+    for (const keys of [[], ['core'], ['signin.methods'], BOTH]) {
+      const plain = await run(keys);
+      expect(plain.sent, keys.join()).toHaveLength(1);
+      expect(plain.sent[0]).toContain('tenant.signin_policy');
+      expect(plain.result.policy.methods).toEqual(['email-code']);
     }
-    const plain = await run(BOTH);
-    expect(plain.sent).toHaveLength(1);
-    expect(plain.sent[0]).toContain('tenant.signin_policy');
-    expect(plain.result.policy.methods).toEqual(['email-code']);
 
     const only = await run([SSO]);
-    expect(only.sent).toHaveLength(1);
-    expect(only.sent[0]).toContain('tenant.sso_connections');
+    expect(only.sent).toHaveLength(2);
+    expect(only.sent[1]).toContain('tenant.sso_connections');
     const all = await run([SSO, ...BOTH]);
     expect(all.sent).toHaveLength(2);
     expect(all.result).toMatchObject({ policy: { methods: ['email-code', 'sso'] }, version: 1 });

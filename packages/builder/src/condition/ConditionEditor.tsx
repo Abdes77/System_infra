@@ -57,14 +57,15 @@ export function ConditionEditor({
   readOnly = false,
   errors = [],
 }: ConditionEditorProps) {
-  const { t } = useTranslation('builder');
+  const { t, i18n } = useTranslation('builder');
+  const lang = i18n.language;
   const legend = useId();
   const refused = useId();
   const failed = useId();
   const lineOptions = useMemo(() => ({ names }), [names]);
 
   const load = (): View => {
-    const lines = toLines(value, fields, variables);
+    const lines = toLines(value, fields, variables, lang);
     return lines ? { kind: 'lines', lines } : { kind: 'kept' };
   };
   const [view, setView] = useState<View>(load);
@@ -102,7 +103,7 @@ export function ConditionEditor({
 
   /** What the lines stand for, and why the caller's check refuses it. */
   const read = (lines: Lines): { change: ConditionChange; reason?: string | undefined } => {
-    const change = fromLines(lines, fields, variables);
+    const change = fromLines(lines, fields, variables, lang);
     if (change.status !== 'complete') return { change };
     const reason = refusal(change.value);
     return reason === undefined
@@ -113,6 +114,20 @@ export function ConditionEditor({
     setView({ kind: 'lines', lines });
     emit(read(lines).change);
   };
+
+  // Another language: the amounts in the lines are written with its decimal sign. Lines that are not
+  // finished stay as typed and are read again, so the caller knows what they now stand for.
+  const seenLang = useRef(lang);
+  useEffect(() => {
+    const from = seenLang.current;
+    seenLang.current = lang;
+    if (from === lang || view.kind !== 'lines') return;
+    const was = fromLines(view.lines, fields, variables, from);
+    if (was.status === 'incomplete') setLines(view.lines);
+    if (was.status !== 'complete') return;
+    const lines = toLines(was.value, fields, variables, lang);
+    if (lines) setView({ kind: 'lines', lines });
+  }, [lang]);
 
   const setText = (text: string) => {
     let reason: string | undefined;

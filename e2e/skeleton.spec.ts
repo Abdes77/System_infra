@@ -1,7 +1,7 @@
 // The walking skeleton, end to end: hostname to tenant, emailed code to session, resolved
 // configuration to navigation, and records through the API with the rights of the role.
 import { expect, type Page, test } from '@playwright/test';
-import { call, signIn, tenantHost } from './helpers';
+import { call, expectLanded, signIn, tenantHost } from './helpers';
 import { signInOnPage } from './ui';
 
 const ACME = tenantHost('acme');
@@ -37,10 +37,9 @@ async function listFromApp(page: Page, typeId: string): Promise<Listed> {
 /** Signs in through the sign-in page and waits for the shell of the workspace. */
 async function signInToShell(page: Page, host: string, email: string): Promise<void> {
   await signInOnPage(page, host, email);
-  await expect(page).toHaveURL(`http://${host}/`);
-  // The shell is up: the sidebar (empty for a configuration without pages) and the start page.
+  // The shell is up: the page the user lands on, and the sidebar.
+  await expectLanded(page, host);
   await expect(sidebar(page)).toHaveCount(1);
-  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible();
 }
 
 test('gallery: member signs in and the sidebar shows what the role allows', async ({ browser }) => {

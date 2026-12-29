@@ -5,6 +5,7 @@ export { allGrants, canPublish, holdsAny, noGrants } from './access.ts';
 export { Builder, type BuilderProps } from './Builder.tsx';
 export * from './condition/index.ts';
 export { type BuilderContextValue, useBuilder } from './context.tsx';
+export * from './datasource-editor/index.ts';
 export * from './forms/index.ts';
 export * from './nav-editor/index.ts';
 export {

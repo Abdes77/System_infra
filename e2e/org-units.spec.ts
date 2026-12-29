@@ -1,14 +1,15 @@
 // The organisation page (`/settings/organisation`, part 12): hidden without the feature
 // `org.units`; with it, an admin builds a tree of units, moves one with the "Parent" select and
-// archives one. The tests with the feature run on `nordic`, which the seed gives it by override;
-// the tests without it on `globex`.
-// Where a page can be reached from the user menu, a later one is opened there: a full load costs about a second.
+// archives one. Without the feature: globex; with it: basic, whose plan has it (e2e/README.md).
 import { expect, type Page, test } from '@playwright/test';
 import { scan } from './a11y/scan';
-import { call, signIn, tenantHost, unique } from './helpers';
+import { call, openSettings, settingsNames, signIn, tenantHost, unique } from './helpers';
+import { expectBasicPlan } from './plan';
 
+/** Has no `org.units`. */
 const GLOBEX = tenantHost('globex');
-const NORDIC = tenantHost('nordic');
+/** Has `org.units` by its plan. */
+const BASIC = tenantHost('basic');
 
 const row = (page: Page, name: string) => page.locator(`[data-unit="${name}"]`);
 
@@ -43,12 +44,9 @@ test('without org.units there is no Organisation entry and the page is not found
   page,
 }) => {
   await signIn(page, 'admin@globex.test', GLOBEX);
-  await page.goto(`http://${GLOBEX}/`);
-  await page.locator('[data-slot="user-menu"]').click();
-  await expect(page.getByRole('menuitem', { name: 'Sign out' })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: 'Members' })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: 'Organisation' })).toHaveCount(0);
-  await page.keyboard.press('Escape');
+  const names = await settingsNames(page, GLOBEX);
+  expect(names).toContain('Members');
+  expect(names).not.toContain('Organisation');
 
   await page.goto(`http://${GLOBEX}/settings/organisation`);
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
@@ -57,10 +55,9 @@ test('without org.units there is no Organisation entry and the page is not found
 
 test('the tree: add three levels, move a unit, archive a unit', async ({ page }) => {
   test.setTimeout(240_000);
-  await signIn(page, 'admin@nordic.test', NORDIC);
-  await page.goto(`http://${NORDIC}/`);
-  await page.locator('[data-slot="user-menu"]').click();
-  await page.getByRole('menuitem', { name: 'Organisation' }).click();
+  await signIn(page, 'admin@basic.test', BASIC);
+  await expectBasicPlan(page);
+  await openSettings(page, BASIC, 'Organisation');
   await expect(page).toHaveURL(/\/settings\/organisation$/);
   await expect(page.getByRole('heading', { name: 'Organisation', level: 1 })).toBeVisible();
 
@@ -102,9 +99,9 @@ test('the tree: add three levels, move a unit, archive a unit', async ({ page })
   await expect(dialog).toBeHidden();
 });
 
-/** The id of the member `email` of `nordic`, from `members.list`. */
+/** The id of the member `email` of `basic`, from `members.list`. */
 async function userIdOf(page: Page, email: string): Promise<string> {
-  const listing = (await call(page, NORDIC, 'members.list')).data as {
+  const listing = (await call(page, BASIC, 'members.list')).data as {
     members: { userId: string; email: string }[];
   };
   const found = listing.members.find((m) => m.email === email);
@@ -116,17 +113,14 @@ test('without org.units the groups page is not found and a member has no "Units 
   page,
 }) => {
   await signIn(page, 'admin@globex.test', GLOBEX);
-  await page.goto(`http://${GLOBEX}/`);
-  await page.locator('[data-slot="user-menu"]').click();
-  await expect(page.getByRole('menuitem', { name: 'Members' })).toBeVisible();
-  await expect(page.getByRole('menuitem', { name: 'Groups' })).toHaveCount(0);
-  await page.keyboard.press('Escape');
+  const names = await settingsNames(page, GLOBEX);
+  expect(names).toContain('Members');
+  expect(names).not.toContain('Groups');
 
   await page.goto(`http://${GLOBEX}/settings/groups`);
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
 
-  await page.locator('[data-slot="user-menu"]').click();
-  await page.getByRole('menuitem', { name: 'Members' }).click();
+  await page.goto(`http://${GLOBEX}/settings/members`);
   await expect(page.locator('[data-member="sales@globex.test"]')).toBeVisible();
   await expect(page.getByRole('button', { name: /Units and groups/ })).toHaveCount(0);
 });
@@ -135,27 +129,26 @@ test('groups: create a group with a member, then give a member units and groups 
   page,
 }) => {
   test.setTimeout(240_000);
-  await signIn(page, 'admin@nordic.test', NORDIC);
-  const email = 'sales@nordic.test';
+  await signIn(page, 'admin@basic.test', BASIC);
+  await expectBasicPlan(page);
+  const email = 'sales@basic.test';
   const userId = await userIdOf(page, email);
   const unitName = unique('Unit');
-  const unit = (await call(page, NORDIC, 'org.unitSave', {
+  const unit = (await call(page, BASIC, 'org.unitSave', {
     parentId: null,
     kind: 'team',
     name: { en: unitName },
   })) as { status: number; data: { id: string } };
   expect(unit.status).toBe(200);
   const otherName = unique('Other');
-  const other = (await call(page, NORDIC, 'org.groupSave', {
+  const other = (await call(page, BASIC, 'org.groupSave', {
     key: unique('other').replaceAll('-', '_').toLowerCase(),
     name: { en: otherName },
   })) as { status: number; data: { id: string } };
   expect(other.status).toBe(200);
 
   // The groups page: a new group, then its members.
-  await page.goto(`http://${NORDIC}/`);
-  await page.locator('[data-slot="user-menu"]').click();
-  await page.getByRole('menuitem', { name: 'Groups' }).click();
+  await openSettings(page, BASIC, 'Groups');
   await expect(page).toHaveURL(/\/settings\/groups$/);
   await expect(page.getByRole('heading', { name: 'Groups', level: 1 })).toBeVisible();
 
@@ -180,8 +173,7 @@ test('groups: create a group with a member, then give a member units and groups 
   await expect(groupRow.locator('[data-slot="member-count"]')).toHaveText('1');
 
   // The members page: the unit becomes the primary unit and a second group is added.
-  await page.locator('[data-slot="user-menu"]').click();
-  await page.getByRole('menuitem', { name: 'Members' }).click();
+  await page.goto(`http://${BASIC}/settings/members`);
   await page
     .locator(`[data-member="${email}"]`)
     .getByRole('button', { name: /Units and groups/ })
@@ -197,12 +189,12 @@ test('groups: create a group with a member, then give a member units and groups 
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(dialog).toBeHidden();
 
-  const stored = (await call(page, NORDIC, 'org.membershipGet', { userId })).data as {
+  const stored = (await call(page, BASIC, 'org.membershipGet', { userId })).data as {
     units: { orgUnitId: string; isPrimary: boolean; includeBelow: boolean }[];
     groupIds: string[];
   };
   expect(stored.units).toEqual([{ orgUnitId: unit.data.id, isPrimary: true, includeBelow: true }]);
-  const groups = (await call(page, NORDIC, 'org.groupsList')).data as {
+  const groups = (await call(page, BASIC, 'org.groupsList')).data as {
     groups: { id: string; key: string }[];
   };
   const created = groups.groups.find((g) => g.key === key);
@@ -212,5 +204,5 @@ test('groups: create a group with a member, then give a member units and groups 
   );
 
   // Put the member back as found.
-  await call(page, NORDIC, 'org.membershipSet', { userId, units: [], groupIds: [] });
+  await call(page, BASIC, 'org.membershipSet', { userId, units: [], groupIds: [] });
 });

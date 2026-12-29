@@ -13,9 +13,11 @@
 //   tables    the tables of schema `tenant` from the catalog in name order, leaving out what is
 //             no tenant content (`DERIVED_TABLES`), the `TRANSIENT_TABLES` of `@erp/db` (the working
 //             rows of a restore run, which the admin role may not read, and the stored totals,
-//             which are derived from the records) and the record table the tenant's layout does
-//             not use; keyset pages of EXPORT_PAGE_ROWS rows on the primary key, each page its own
-//             read transaction, into entries `tenant/<table>/<00001>.jsonl` of at most
+//             which are derived from the records), the record table the tenant's layout does
+//             not use and every table and column nobody named (`export-columns.ts`: secrets and
+//             the hashes of tokens are out, the ids of staff are the word `staff`); keyset pages
+//             of EXPORT_PAGE_ROWS rows on the primary key, each page its own read transaction,
+//             into entries `tenant/<table>/<00001>.jsonl` of at most
 //             EXPORT_ENTRY_ROWS rows. An entry is appended and checkpointed as one unit, so it is
 //             complete inside one slice; an empty table has no entry (its count is 0). Each
 //             page becomes bytes as it is read and its rows are let go (`LineBuffer`), and the
@@ -24,12 +26,24 @@
 //   files     the bytes of `tenant.files` as `files/<id>`, then those of the object store (T03)
 //             of every `tenant.file_objects` row not deleted as `file_objects/<id>` (read after
 //             the read transaction of their ids, under this tenant's prefix only; a missing object
-//             has no entry; without an object store the rows are in and the bytes are not).
+//             has no entry; without an object store the rows are in and the bytes are not). Whatever
+//             the scanner said of a file: the bytes are the tenant's own, so files being scanned and
+//             files nobody can check are in too, though the platform never serves them. The manifest
+//             counts them.
 //   platform  the tenant's platform rows (`PLATFORM_TABLES`) and sign-in rows (`exportAuthRows`),
 //             one entry per table, read live (small).
-//   manifest  `manifest.json`: `{ format: 2, tenantId, exportedAt, snapshot, counts, entries }`
-//             (`counts`: rows per table; `entries`: tar entries per table and of each file kind).
-//   finish    `writer.finish`; the result `{ key, bytes, sha256, fileName }`.
+//   manifest  `manifest.json`: `{ format: 2, tenantId, exportedAt, snapshot, counts, entries,
+//             notClean, leftOut, replaced }`
+//             (`counts`: rows per table; `entries`: tar entries per table and of each file kind;
+//             `notClean`: the `file_objects` entries the scanner has not found clean, by status;
+//             `leftOut`: the columns the database has and the archive has not, `column` null for a
+//             whole table; `replaced`: the columns whose values are not all as stored).
+//   finish    `writer.finish`; the result `{ key, bytes, sha256, fileName, rule }`.
+// The archive is not complete in one point, on purpose (TAS3S05): kept voice recordings are for the
+// person who spoke alone, so neither staff nor whoever gets the archive hears or reads of them. Left
+// out are the table `voice_recordings`, the sound of every file of kind `voice_recording` and the
+// rows about one: its `file_objects` row, its audit rows and its events (`ROWS_KEPT_OUT`).
+//
 // A deleted or unknown tenant fails `tenant_gone`; no ops store fails `no_store`; a deletion of the
 // tenant that is running (checked at every slice) fails it `deletion_running`. Its `cleanup`
 // (an export that failed or was cancelled) aborts the writer's upload and removes the partial file.
@@ -38,9 +52,12 @@
 // looked at between units), so an export cut off and resumed writes the same bytes as one that
 // ran through. The hourly part `exportExpiry` removes export files 7 days after they finished.
 import { authDb, getTenantDb, type TenantDb, type TenantReadTx, TRANSIENT_TABLES } from '@erp/db';
+import { VOICE_RECORDING_KIND } from '@erp/server';
 import { type ObjectStore, objectStore } from '@erp/server/adapters';
 import { exportAuthRows } from '../auth/tenant-data.ts';
 import { exportSource } from './branch.ts';
+import { withoutRestoreRun } from './delete.ts';
+import { columnSql, EXPORT_RULE, isNamedColumn, isNamedTable } from './export-columns.ts';
 import { jsonLines, LineBuffer } from './jsonl.ts';
 import {
   type ClaimedOperation,
@@ -69,6 +86,8 @@ export const EXPORT_FILES_PER_UNIT = 100;
 export const EXPORT_UNIT_BYTES = 16 * 1024 * 1024;
 /** No unit of the runner starts with less of the slice left. */
 export const EXPORT_SLICE_RESERVE_MS = 2_500;
+/** How long an export waits before it looks again whether the tenant's restore has ended. */
+export const EXPORT_RESTORE_WAIT_MS = 60_000;
 /** Days an export's file is kept after it finished (design 2.15). */
 export const EXPORT_KEEP_DAYS = 7;
 export const EXPORT_KEEP_MS = EXPORT_KEEP_DAYS * 86_400_000;
@@ -78,14 +97,102 @@ export const EXPORT_FORMAT = 2;
 /** The name a downloaded export is saved under. */
 export const archiveName = (subdomain: string): string => `tenant-${subdomain}.tar.gz`;
 
-/** The platform tables of a tenant that the archive holds, with the column that names the tenant. */
+/**
+ * The platform tables of a tenant that the archive holds, with the column that names the tenant and
+ * every column it holds: the archive goes to the customer, so a new column is left out until it is
+ * named here. One that must stay out is named in `PLATFORM_COLUMNS_LEFT_OUT` with its reason.
+ */
 export const PLATFORM_TABLES = [
-  { table: 'tenants', column: 'id', order: 'id' },
-  { table: 'tenant_domains', column: 'tenant_id', order: 'hostname' },
-  { table: 'portal_domains', column: 'tenant_id', order: 'hostname' },
-  { table: 'tenant_overrides', column: 'tenant_id', order: 'tenant_id' },
-  { table: 'tenant_billing', column: 'tenant_id', order: 'tenant_id' },
-  { table: 'usage_daily', column: 'tenant_id', order: 'day, metric' },
+  {
+    table: 'tenants',
+    column: 'id',
+    order: 'id',
+    columns: [
+      'id',
+      'name',
+      'subdomain',
+      'status',
+      'region',
+      'database_id',
+      'plan_key',
+      'branding',
+      'created_at',
+      'closed_at',
+    ],
+  },
+  {
+    table: 'tenant_domains',
+    column: 'tenant_id',
+    order: 'hostname',
+    columns: [
+      'hostname',
+      'tenant_id',
+      'kind',
+      'status',
+      'verified_at',
+      'requested_at',
+      'checked_at',
+      'failing_since',
+    ],
+  },
+  {
+    table: 'portal_domains',
+    column: 'tenant_id',
+    order: 'hostname',
+    columns: [
+      'hostname',
+      'tenant_id',
+      'status',
+      'requested_at',
+      'verified_at',
+      'checked_at',
+      'failing_since',
+    ],
+  },
+  {
+    table: 'tenant_overrides',
+    column: 'tenant_id',
+    order: 'tenant_id',
+    columns: [
+      'tenant_id',
+      'features',
+      'limits',
+      'grace_days',
+      'grace_until',
+      'shut_days',
+      'shut_until',
+      'billing_policy',
+      'override_at',
+      'setting_preset',
+    ],
+  },
+  {
+    table: 'tenant_billing',
+    column: 'tenant_id',
+    order: 'tenant_id',
+    columns: [
+      'tenant_id',
+      'billing_user_id',
+      'past_due_since',
+      'updated_at',
+      'trial_ends_at',
+      'trial_offer_id',
+      'state',
+      'state_since',
+    ],
+  },
+  {
+    table: 'usage_daily',
+    column: 'tenant_id',
+    order: 'day, metric',
+    columns: ['tenant_id', 'day', 'metric', 'value'],
+  },
+] as const;
+
+/** The columns of `PLATFORM_TABLES` that no archive holds: they are staff's, not the customer's. */
+export const PLATFORM_COLUMNS_LEFT_OUT = [
+  { table: 'tenant_overrides', column: 'override_reason', reason: 'a note staff wrote for staff' },
+  { table: 'tenant_overrides', column: 'override_by', reason: 'the id of a staff member' },
 ] as const;
 
 /** Tables derived from the records and rebuilt by the fill; the archive leaves both out together. */
@@ -107,19 +214,86 @@ function unusedRecordTable(storage: TenantReadTx['storage']): string {
   return storage.records === 'split' ? 'records' : 'records_v2';
 }
 
+/** The table of the kept voice recordings: only the person who spoke knows of one. */
+export const RECORDINGS_TABLE = 'voice_recordings';
+
+/** The rows about a kept voice recording in the tables that hold other rows too. */
+const ABOUT_RECORDING = {
+  file: `kind = '${VOICE_RECORDING_KIND}'`,
+  audit: `object_kind = '${VOICE_RECORDING_KIND}'`,
+  event: `topic like 'voice.recording%'`,
+};
+const ROWS_KEPT_OUT: ReadonlyMap<string, string> = new Map([
+  ['file_objects', ABOUT_RECORDING.file],
+  ['audit_log', ABOUT_RECORDING.audit],
+  ['audit_log_v2', ABOUT_RECORDING.audit],
+  ['outbox', ABOUT_RECORDING.event],
+  ['outbox_v2', ABOUT_RECORDING.event],
+]);
+
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
+
+/** The tables no archive of the tenant holds, whatever `export-columns.ts` names. */
+const tablesLeftOut = (tx: TenantReadTx): string[] => [
+  ...DERIVED_TABLES,
+  ...TRANSIENT_TABLES,
+  RECORDINGS_TABLE,
+  unusedRecordTable(tx.storage),
+];
 
 /** The tenant's own tables the archive holds, from the catalog, in name order. */
 export async function exportTableNames(tx: TenantReadTx): Promise<string[]> {
-  const left = [...DERIVED_TABLES, ...TRANSIENT_TABLES, unusedRecordTable(tx.storage)];
   const tables = await tx.query<{ name: string }>(
     `select c.relname::text as name
        from pg_class c join pg_namespace n on n.oid = c.relnamespace
       where n.nspname = 'tenant' and c.relkind in ('r', 'p') and c.relname <> all ($1::text[])
       order by c.relname`,
-    [left],
+    [tablesLeftOut(tx)],
   );
-  return tables.map((t) => t.name);
+  return tables.map((t) => t.name).filter(isNamedTable);
+}
+
+/** A column named by the manifest, or a whole table (`column` null). */
+export interface ManifestColumn {
+  table: string;
+  column: string | null;
+}
+
+/**
+ * What the archive does not hold as the database does, for the manifest: every table and column of
+ * the catalog that was left out, decided or not, and every column whose values are replaced.
+ */
+export async function exportOmissions(
+  tx: TenantReadTx,
+): Promise<{ leftOut: ManifestColumn[]; replaced: ManifestColumn[] }> {
+  const rows = await tx.query<{ name: string; columns: string[] }>(
+    `select c.relname::text as name, array_agg(a.attname::text order by a.attnum) as columns
+       from pg_class c
+       join pg_namespace n on n.oid = c.relnamespace
+       join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+      where n.nspname = 'tenant' and c.relkind in ('r', 'p')
+      group by c.relname order by c.relname`,
+  );
+  const without = new Set(tablesLeftOut(tx));
+  const leftOut: ManifestColumn[] = [];
+  const replaced: ManifestColumn[] = [];
+  for (const { name, columns } of rows) {
+    const table = `tenant.${name}`;
+    // Nobody but the speaker hears of kept recordings, so the manifest does not name the table.
+    if (name === RECORDINGS_TABLE) continue;
+    if (without.has(name) || !isNamedTable(name)) {
+      leftOut.push({ table, column: null });
+      continue;
+    }
+    for (const column of columns) {
+      if (!isNamedColumn(name, column)) leftOut.push({ table, column });
+      else if (columnSql(name, column) !== `t.${quote(column)}`) replaced.push({ table, column });
+    }
+  }
+  for (const { table, column } of PLATFORM_COLUMNS_LEFT_OUT) {
+    leftOut.push({ table: `platform.${table}`, column });
+  }
+  return { leftOut, replaced };
 }
 
 /** A table's primary key columns (in key order) and the columns of its lines. */
@@ -128,7 +302,7 @@ export interface TableShape {
   columns: string[];
 }
 
-/** The shape of table `tenant.<name>`; the bytes of a file are entries, not a column of its lines. */
+/** The shape of table `tenant.<name>`: of its columns those that `export-columns.ts` names. */
 export async function tableShape(tx: TenantReadTx, name: string): Promise<TableShape> {
   const key = await tx.query<{ column: string }>(
     `select a.attname::text as "column"
@@ -144,11 +318,13 @@ export async function tableShape(tx: TenantReadTx, name: string): Promise<TableS
        from pg_attribute a
       where a.attrelid = (quote_ident('tenant') || '.' || quote_ident($1))::regclass
         and a.attnum > 0 and not a.attisdropped
-        and not ($1 = 'files' and a.attname = 'bytes')
       order by a.attnum`,
     [name],
   );
-  return { key: key.map((k) => k.column), columns: columns.map((c) => c.column) };
+  return {
+    key: key.map((k) => k.column),
+    columns: columns.map((c) => c.column).filter((column) => isNamedColumn(name, column)),
+  };
 }
 
 // ---------- the source (the branch: `branch.ts`, T11FS08) ----------
@@ -208,6 +384,11 @@ const PHASES: readonly ExportPhase[] = [
 /** The export's cursor (`platform.tenant_operations.cursor`). */
 interface ExportCursor {
   phase: ExportPhase;
+  /**
+   * Set by the source phase: the rule (`EXPORT_RULE`) that what is written so far follows.
+   * An export of another rule, or of a release without one, starts over.
+   */
+  rule: number | null;
   /** The ops store key of the file; set by the source phase. */
   key: string | null;
   subdomain: string | null;
@@ -232,12 +413,15 @@ interface ExportCursor {
   counts: Record<string, number>;
   /** Tar entries per table, and `files` and `file_objects` (one entry per file). */
   entries: Record<string, number>;
+  /** Of the `file_objects` entries, those whose file was not `clean`, by status. */
+  notClean: Record<string, number>;
 }
 
 function cursorOf(raw: Record<string, unknown>): ExportCursor {
   const c = raw as Partial<ExportCursor>;
   return {
     phase: PHASES.includes(c.phase as ExportPhase) ? (c.phase as ExportPhase) : 'source',
+    rule: typeof c.rule === 'number' ? c.rule : null,
     key: typeof c.key === 'string' ? c.key : null,
     subdomain: typeof c.subdomain === 'string' ? c.subdomain : null,
     exportedAt: typeof c.exportedAt === 'string' ? c.exportedAt : null,
@@ -251,6 +435,7 @@ function cursorOf(raw: Record<string, unknown>): ExportCursor {
     files: c.files ?? { part: 'files', after: null },
     counts: c.counts ?? {},
     entries: c.entries ?? {},
+    notClean: c.notClean ?? {},
   };
 }
 
@@ -318,7 +503,8 @@ export interface ExportRunnerOptions {
 const KEY = 'erp_export_key';
 
 /**
- * Reads the next page of table `tenant.<name>` after the key `after` (null: the first) in a read
+ * Reads the next page of table `tenant.<name>` after the key `after` (null: the first), without
+ * the rows of `ROWS_KEPT_OUT`, in a read
  * transaction of its own and adds its lines to `entry`. Answers the rows it read and the key of
  * the last one. The rows become bytes as soon as they arrived, inside the transaction, and never
  * leave it: rows still referred to while the commit is awaited outlive the heap's short
@@ -332,13 +518,18 @@ function addPage(
   limit: number,
   entry: LineBuffer,
 ): Promise<{ rows: number; after: string[] | null }> {
-  const keyList = shape.key.map(quote).join(', ');
-  const where = after
-    ? `where (${keyList}) > (${after.map((_, i) => `$${i + 1}`).join(', ')})`
-    : '';
-  const text = `select ${shape.columns.map(quote).join(', ')},
-              array[${shape.key.map((k) => `${quote(k)}::text`).join(', ')}] as ${KEY}
-         from tenant.${quote(name)} ${where}
+  // The key by `t`, never by a bare name: `order by "x"` means the selected `x`, which may be replaced.
+  const keyList = shape.key.map((k) => `t.${quote(k)}`).join(', ');
+  const values = shape.columns.map((c) => `${columnSql(name, c)} as ${quote(c)}`).join(', ');
+  const keptOut = ROWS_KEPT_OUT.get(name);
+  const conditions = [
+    ...(after ? [`(${keyList}) > (${after.map((_, i) => `$${i + 1}`).join(', ')})`] : []),
+    ...(keptOut ? [`not (${keptOut})`] : []),
+  ];
+  const where = conditions.length > 0 ? `where ${conditions.join(' and ')}` : '';
+  const text = `select ${values},
+              array[${shape.key.map((k) => `t.${quote(k)}::text`).join(', ')}] as ${KEY}
+         from tenant.${quote(name)} t ${where}
         order by ${keyList} limit $${(after?.length ?? 0) + 1}`;
   return db.read(async (tx) => {
     const page = await tx.query(text, [...(after ?? []), limit]);
@@ -377,7 +568,12 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
     // export does not read a tenant while it is being deleted.
     if (await deletionRunning(tenantId)) return { failed: 'deletion_running' };
 
-    const c = cursorOf(operation.cursor);
+    let c = cursorOf(operation.cursor);
+    if (c.phase !== 'source' && c.rule !== EXPORT_RULE) {
+      // Begun by a release of another rule: its file, finished or not, is not gone on with.
+      await store.remove(exportKeyOf(operation));
+      c = cursorOf({ source: c.source });
+    }
     const room = () => ctx.left() >= EXPORT_SLICE_RESERVE_MS;
     const save = () => ctx.checkpoint(c as unknown as Record<string, unknown>, progressOf(c));
     let writer: OpsWriter | null = null;
@@ -403,6 +599,12 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
       if (!room()) return { more: true };
       switch (c.phase) {
         case 'source': {
+          // Read page by page, an export begun during a restore could hold tables from before and
+          // from after its swap: it waits for the run's end (docs/DECISIONS.md F12-15).
+          // From here on the operation is seen as reading by whoever starts a run (F12-19).
+          if ((await withoutRestoreRun(tenantId, { real: true }, async () => null)).open) {
+            return { wait: new Date(ctx.now.getTime() + EXPORT_RESTORE_WAIT_MS) };
+          }
           const opened = await source.open(operation, ctx, c.source);
           if ('more' in opened) {
             c.source = opened.more;
@@ -411,6 +613,7 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
           }
           c.source = opened.ready;
           c.snapshot = opened.snapshot ?? source.snapshot;
+          c.rule = EXPORT_RULE;
           c.key = exportKeyOf(operation);
           c.subdomain = tenant.subdomain;
           c.exportedAt = ctx.now.toISOString();
@@ -427,6 +630,14 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
           if (name === undefined) {
             c.phase = 'files';
             c.files = { part: 'files', after: null };
+            await save();
+            break;
+          }
+          if (!isNamedTable(name)) {
+            // Listed by a newer release that named it: this one may not write it.
+            c.table += 1;
+            c.after = null;
+            c.entry = 1;
             await save();
             break;
           }
@@ -517,9 +728,10 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
           }
           const after = c.files.after;
           const ids = await db().read((tx) =>
-            tx.query<{ id: string }>(
-              `select id::text as id from tenant.file_objects
-                where deleted_at is null and ($1::uuid is null or id > $1::uuid)
+            tx.query<{ id: string; status: string }>(
+              `select id::text as id, status from tenant.file_objects
+                where deleted_at is null and not (${ABOUT_RECORDING.file})
+                  and ($1::uuid is null or id > $1::uuid)
                 order by id limit $2`,
               [after, EXPORT_FILES_PER_UNIT],
             ),
@@ -534,13 +746,14 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
           const owner = tenantId.toLowerCase();
           let size = 0;
           let last = after;
-          for (const { id } of ids) {
+          for (const { id, status } of ids) {
             const bytes = await objects.read({ tenantId: owner, fileId: id });
             last = id;
             if (bytes !== null) {
               const data = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
               await append(tarEntry(`file_objects/${id}`, data, mtime()));
               c.entries.file_objects += 1;
+              if (status !== 'clean') c.notClean[status] = (c.notClean[status] ?? 0) + 1;
               size += data.byteLength;
             }
             if (size >= EXPORT_UNIT_BYTES) break;
@@ -551,9 +764,9 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
         }
         case 'platform': {
           const platform = authDb('admin');
-          for (const { table, column, order } of PLATFORM_TABLES) {
+          for (const { table, column, order, columns } of PLATFORM_TABLES) {
             const rows = await platform.query(
-              `select * from platform.${table} where ${column} = $1::uuid order by ${order}`,
+              `select ${columns.map(quote).join(', ')} from platform.${table} where ${column} = $1::uuid order by ${order}`,
               [tenantId],
             );
             c.counts[`platform.${table}`] = rows.length;
@@ -578,6 +791,8 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
             snapshot: c.snapshot,
             counts: sortedKeys(c.counts),
             entries: sortedKeys(c.entries),
+            notClean: sortedKeys(c.notClean),
+            ...(await db().read((tx) => exportOmissions(tx))),
           };
           await append(
             tarEntry(
@@ -606,6 +821,7 @@ export function createExportRunner(options: ExportRunnerOptions = {}): Lifecycle
               bytes: finished.bytes,
               sha256: finished.sha256,
               fileName: archiveName(c.subdomain ?? tenant.subdomain),
+              rule: EXPORT_RULE,
             },
           };
         }

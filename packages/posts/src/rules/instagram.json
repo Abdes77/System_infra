@@ -1,0 +1,248 @@
+{
+  "network": "instagram",
+  "rev": 2,
+  "text": {
+    "max": 2200,
+    "count": "utf16",
+    "advised": null,
+    "hashtags": 30,
+    "mentions": 20,
+    "refused": []
+  },
+  "title": null,
+  "link": {
+    "text": "none",
+    "picture": "none",
+    "pictures": "none",
+    "video": "none"
+  },
+  "linkTitle": null,
+  "pictures": {
+    "max": 10,
+    "formats": ["jpeg"],
+    "bytes": 8000000,
+    "minBytes": null,
+    "minWidth": 320,
+    "minHeight": null,
+    "maxWidth": 1440,
+    "maxPixels": null,
+    "ratioFrom": 0.8,
+    "ratioTo": 1.91,
+    "oneRatio": true,
+    "altMax": 1000,
+    "by": "address"
+  },
+  "video": {
+    "formats": ["mp4", "mov"],
+    "codecs": null,
+    "bytes": 300000000,
+    "secondsFrom": 3,
+    "secondsTo": 900,
+    "minWidth": null,
+    "minHeight": null,
+    "ratioFrom": null,
+    "ratioTo": null,
+    "parts": null,
+    "by": "address"
+  },
+  "mediaNeeded": true,
+  "aiMark": {
+    "picture": "field",
+    "video": "field"
+  },
+  "automatic": "allowed",
+  "planAhead": true,
+  "once": {
+    "text": "two_step",
+    "picture": "two_step",
+    "pictures": "two_step",
+    "video": "two_step"
+  },
+  "edit": "none",
+  "remove": "api",
+  "comments": "inbox",
+  "commentTextHours": null,
+  "commentNameHours": null,
+  "figures": ["shown", "reached", "interactions"],
+  "figureDays": null,
+  "perDay": {
+    "text": 50,
+    "picture": 50,
+    "pictures": 50,
+    "video": 50
+  },
+  "perDayOf": "account",
+  "phoneInText": true,
+  "price": null,
+  "choices": [],
+  "sources": [
+    {
+      "what": "text.max",
+      "page": "https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "text.hashtags",
+      "page": "https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "text.mentions",
+      "page": "https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "text.count",
+      "page": "https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media",
+      "read": "2026-12-24",
+      "confirmed": false,
+      "note": "the page names no way of counting; UTF-16 never counts less than characters"
+    },
+    {
+      "what": "link",
+      "page": "https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "pictures.max",
+      "page": "https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": "the page allows 20; 10 is built"
+    },
+    {
+      "what": "pictures.bytes",
+      "page": "https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "pictures.minWidth",
+      "page": "https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "pictures.maxWidth",
+      "page": "https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "pictures.ratioFrom",
+      "page": "https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "pictures.ratioTo",
+      "page": "https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "pictures.by",
+      "page": "https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "pictures.altMax",
+      "page": "https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "video.bytes",
+      "page": "https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "video.secondsFrom",
+      "page": "https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "video.secondsTo",
+      "page": "https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "video.by",
+      "page": "https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "aiMark.picture",
+      "page": "https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "aiMark.video",
+      "page": "https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media",
+      "read": "2026-12-24",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "once",
+      "page": "https://developers.facebook.com/docs/instagram-platform/content-publishing",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "perDay",
+      "page": "https://developers.facebook.com/docs/instagram-platform/content-publishing",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "edit",
+      "page": "https://developers.facebook.com/docs/instagram-platform/reference/instagram-media",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "remove",
+      "page": "https://developers.facebook.com/docs/instagram-platform/reference/instagram-media",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    },
+    {
+      "what": "comments",
+      "page": "https://developers.facebook.com/docs/instagram-platform/comment-moderation",
+      "read": "2026-12-23",
+      "confirmed": true,
+      "note": null
+    }
+  ]
+}

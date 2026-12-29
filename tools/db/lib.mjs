@@ -98,6 +98,29 @@ export async function dropDatabase(name) {
   await psqlAsync(`drop database if exists "${name.replaceAll('"', '""')}" with (force)`);
 }
 
+export const LOCAL_HOSTS = ['localhost', '127.0.0.1', '::1', '[::1]'];
+
+/**
+ * Why the variables of `env` may lead `psql` to a server of another machine, or null. What it
+ * cannot see is a tunnel on a port of this machine.
+ */
+export function whyNotLocal(env) {
+  const isSet = (value) => value !== undefined && value !== '';
+  for (const name of ['PGHOST', 'PGHOSTADDR']) {
+    const value = env[name];
+    // libpq takes a comma-separated list and tries the next host when one fails: every entry
+    // must be local.
+    const local = (host) => LOCAL_HOSTS.includes(host) || host.startsWith('/');
+    if (isSet(value) && !value.split(',').every(local)) {
+      return `${name} is "${value}", not a local host`;
+    }
+  }
+  for (const name of ['PGSERVICE', 'PGSERVICEFILE']) {
+    if (isSet(env[name])) return `${name} is set`;
+  }
+  return null;
+}
+
 export function literal(value) {
   return `'${String(value).replaceAll("'", "''")}'`;
 }

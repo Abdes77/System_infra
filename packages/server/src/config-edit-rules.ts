@@ -237,18 +237,18 @@ type Differs = (kind: string, from: unknown, to: unknown) => boolean;
  * judged by.
  */
 function accessKeysOf(features: readonly string[]): {
-  /** Whether one of the keys is off; with both on nothing is compared. */
+  /** Whether one of the keys is off; with none off nothing is compared. */
   off: boolean;
   /** One per key: whether its units differ, false with the key on. */
-  differs: readonly Differs[];
+  differs: readonly { feature: string; differs: Differs }[];
   /**
-   * Whether `back`, coming in place of `was`, the last body known under the id, takes away or
-   * changes what a key that is off governs: a unit `was` has and `back` has not as it is
-   * (`covers`). Units `was` lacks may come back. Nothing known takes nothing away. The units of
-   * a member role that `access.rules` governs stay with its id: a portal role in its place takes
+   * The key that is off of which `back`, coming in place of `was`, the last body known under the
+   * id, takes away or changes what it governs, else null: a unit `was` has and `back` has not as
+   * it is (`covers`). Units `was` lacks may come back. Nothing known takes nothing away. The units
+   * of a member role that `access.rules` governs stay with its id: a portal role in its place takes
    * them away, whatever units that one has.
    */
-  takesAway: (was: Before | undefined, back: Before) => boolean;
+  takesAway: (was: Before | undefined, back: Before) => string | null;
 } {
   const accessRules = features.includes(ACCESS_RULES_FEATURE);
   const accessTags = features.includes(ACCESS_TAGS_FEATURE);
@@ -272,9 +272,12 @@ function accessKeysOf(features: readonly string[]): {
     !accessTags && !isDeepStrictEqual(accessTagUnits(kind, from), accessTagUnits(kind, to));
   return {
     off: !accessRules || !accessTags,
-    differs: [accessRulesOff, accessTagsOff],
+    differs: [
+      { feature: ACCESS_RULES_FEATURE, differs: accessRulesOff },
+      { feature: ACCESS_TAGS_FEATURE, differs: accessTagsOff },
+    ],
     takesAway(was, back) {
-      if (was === undefined) return false;
+      if (was === undefined) return null;
       const { kind, body } = was;
       // An object of another kind has none of the units of this one.
       const to = back.kind === kind ? back.body : undefined;
@@ -283,19 +286,30 @@ function accessKeysOf(features: readonly string[]): {
         !isPortalBody(body) &&
         isPortalBody(to) &&
         hasAccessRuleUnits(kind, body);
-      return (
-        (accessRulesOff(kind, body, to) &&
-          (leaves || !covers(accessRuleUnits(kind, body), accessRuleUnits(kind, to)))) ||
-        (accessTagsOff(kind, body, to) &&
-          !covers(accessTagUnits(kind, body), accessTagUnits(kind, to)))
-      );
+      if (
+        accessRulesOff(kind, body, to) &&
+        (leaves || !covers(accessRuleUnits(kind, body), accessRuleUnits(kind, to)))
+      ) {
+        return ACCESS_RULES_FEATURE;
+      }
+      return accessTagsOff(kind, body, to) &&
+        !covers(accessTagUnits(kind, body), accessTagUnits(kind, to))
+        ? ACCESS_TAGS_FEATURE
+        : null;
     },
   };
 }
 
+/** An operation of a draft the tenant's features do not allow, and the key it needs. */
+export interface FeatureRefusal {
+  index: number;
+  /** The first key found that is off; `builder.draftApply` names it in its refusal. */
+  feature: string;
+}
+
 /**
- * The index of the first operation the tenant's features do not allow, or null (design part 4,
- * 4.5, part 8, 2.29, part 9, 4.5 and 4.6, and part 7, 4.6). Eight rules, each operation judged by
+ * The first operation the tenant's features do not allow and the key it needs, or null (design
+ * part 4, 4.5, part 8, 2.29, part 9, 4.5 and 4.6, and part 7, 4.6). Eight rules, each operation judged by
  * all of them in turn:
  *
  * Without `builder.theme` an operation may not touch a `theme` object. The kind is read as
@@ -307,19 +321,17 @@ function accessKeysOf(features: readonly string[]): {
  * Without `builder.role_apps` an operation may leave the `roleAppUnits` of its object only as they
  * were in the last body known under its id. That body is the one the draft has before the call:
  * the one of its entry or, without an entry, the one live in the layers below, which the draft
- * then shows. When the draft has none (a removal, which has no body, or neither an entry nor an
- * object below), it is the one of its entry in the published version (`target.published`); else
- * the body live in the layers below; else the one the newest version of the tenant had under the
- * id (`history`, which the caller reads with `target.lastHeld`: `featureIssueWithHistory`). An
- * `update`, and an `add` of an id one of them knows, are compared with that body, in either
- * direction: units it had may not be dropped, units it lacked may not be given. An `add` of an id
- * none of them knows is new and compared with nothing. Every operation is compared with that
- * state before the call, never with what an earlier operation of the same call wrote, so a change
- * cannot be split over two operations nor over a `remove` and an `add`. Where the object known
- * under the id is of another kind than the one written, neither may have units. `remove` passes,
- * and so does `restore`: it only deletes the tenant's own entry, so what comes back is the body
- * of the layers below as they wrote it. An `update` of an id nobody knows is left to the store,
- * which refuses it.
+ * then shows. When the draft has none, it is the one of its entry in the published version
+ * (`target.published`); else the body live in the layers below; else the one the newest version of
+ * the tenant had under the id (`history`, which the caller reads with `target.lastHeld`:
+ * `featureIssueWithHistory`). Every body an operation writes is compared with that body, in either
+ * direction: units it had may not be dropped, units it lacked may not be given. An id none of them
+ * knows is new and compared with nothing. Every operation is compared with that state before the
+ * call, never with what an earlier operation of the same call wrote, so a change cannot be split
+ * over operations. Where the object known under the id is of another kind than the one written,
+ * neither may have units. `remove` passes, and so does `restore`: it only deletes the tenant's own
+ * entry, so what comes back is the body of the layers below as they wrote it. An `update` of an id
+ * nobody knows is left to the store, which refuses it.
  *
  * An operation that touches a `workflow` object needs `workflows.core`. The kind is read as for
  * themes: an `add` touches a workflow when it adds one, or when its id is a workflow in the draft,
@@ -350,22 +362,18 @@ function accessKeysOf(features: readonly string[]): {
  *
  * Without `access.rules` (design part 12, 4.1) an operation may not give its object other
  * `accessRuleUnits` than the last body known under its id had: a role's action rules that name a
- * role variable or carry `via`, a field's type `orgUnit` and its `orgUnitDefault`. An `add` and an
- * `update` are compared as for `builder.role_apps` (an `add` of an id nobody knows, and an `update`
- * of it later in the call, with nothing), so an unchanged link rule next to an edited name passes
- * and no change can be split over two operations; `remove` passes. This key governs access, so
- * two things are stricter than for `builder.role_apps` (`ACCESS_FEATURES`). A `restore` may not
- * take away or change units the last body known has: it is refused when that body has a unit
- * that the body the restore shows again, the one live below, has not as it is. Units that body
- * lacks may come back with the template's body, and with nothing below the restore takes the
- * object away as a `remove` does: both pass. And the last body known is the tenant's own first: the one of
- * the entry in the draft; else the one of the entry in the published version, also where the
- * draft has no entry and shows the body below again, so an `update` after a restore, in the same
- * call or a later one, is compared with what is published and never with what the restore
- * brought back; else, where the published version has removed the object, the one the newest
- * version of the tenant had (`history`) and then the body live below; else the body live below,
- * and then `history`. With `portal` on, a role whose new body has the audience `portal` may use
- * them without this key (design part 20, 2.11). An operation that turns a portal role into a
+ * role variable or carry `via`, a field's type `orgUnit` and its `orgUnitDefault`. What an
+ * operation writes is compared as for `builder.role_apps`, so an unchanged link rule next to an
+ * edited name passes and no change can be split over operations; `remove` passes. This key governs
+ * access, so two things are stricter than for `builder.role_apps` (`ACCESS_FEATURES`). A `restore`
+ * is judged too: the body it shows again, the one live below, must have every unit the last body
+ * known has, as it is; units that body lacks may come with the template's body, and with nothing
+ * below a restore is a removal and passes. And the last body known is the tenant's own first: the
+ * one of the entry in the draft; else the one of the entry in the published version, whatever the
+ * draft shows from below; else, where the published version has removed the object, the one the
+ * newest version of the tenant had (`history`) and then the body live below; else the body live
+ * below, and then `history`. With `portal` on, a role whose new body has the audience `portal` may
+ * use them without this key (design part 20, 2.11). An operation that turns a portal role into a
  * member role is compared with nothing: what the portal role was allowed does not carry over.
  * And the units of a member role stay with its id: where the last body known under an id is a
  * member role's and has such units, no body with the audience `portal` is written under it
@@ -382,12 +390,12 @@ function accessKeysOf(features: readonly string[]): {
  *
  * With those three keys on nothing of the published version or of `history` is read.
  */
-export function featureIssue(
+function featureRefusal(
   target: DraftOpsTarget,
   ops: readonly DraftOp[],
   features: readonly string[],
   history?: HeldBodies,
-): number | null {
+): FeatureRefusal | null {
   const roleApps = features.includes(ROLE_APPS_FEATURE);
   const access = accessKeysOf(features);
   const themes = features.includes(THEME_FEATURE);
@@ -439,8 +447,8 @@ export function featureIssue(
   };
   /**
    * The last body known under an id before the call, as the keys of `ACCESS_FEATURES` measure
-   * it: the tenant's own entry in the draft, else in the published version; an object the
-   * published version has removed was last what the newest version that had it had.
+   * it: the tenant's own entry in the draft, else in the published version, else in the newest
+   * version that had it when the published version has removed it.
    */
   const kept = (id: string): Before | undefined => {
     drafted ??= bodiesOf(target.doc);
@@ -462,15 +470,16 @@ export function featureIssue(
     return entryKinds.get(id) === kind || belowKinds.get(id) === kind || added.get(id) === kind;
   };
   const isWorkflow = (kind: string | undefined): boolean => kind === 'workflow';
-  /** Whether the features hold every key the workflow operation needs. */
-  const workflowAllowed = (op: DraftOp): boolean => {
-    if (!on(WORKFLOWS_FEATURE)) return false;
-    if (op.op === 'add') return workflowFeatureUnits(op.object.body).every(on);
-    if (op.op === 'update') return workflowFeatureUnits(op.body).every(on);
+  /** The first key the workflow operation needs and the features lack, or null. */
+  const workflowOff = (op: DraftOp): string | null => {
+    const lacking = (body: unknown) => workflowFeatureUnits(body).find((key) => !on(key)) ?? null;
+    if (!on(WORKFLOWS_FEATURE)) return WORKFLOWS_FEATURE;
+    if (op.op === 'add') return lacking(op.object.body);
+    if (op.op === 'update') return lacking(op.body);
     if (op.op === 'restore' && isWorkflow(belowKinds.get(op.id))) {
-      return workflowFeatureUnits(belowBodies.get(op.id)).every(on);
+      return lacking(belowBodies.get(op.id));
     }
-    return true;
+    return null;
   };
   /** Whether the units `builder.role_apps`, which is off, governs differ between two bodies. */
   const layoutDiffers: Differs = (kind, from, to) =>
@@ -483,21 +492,23 @@ export function featureIssue(
     was === undefined || was.kind === kind
       ? differs(kind, was?.body, body)
       : differs(was.kind, was.body, undefined) || differs(kind, undefined, body);
-  /** Whether `body`, written as an object of `kind` under `id`, moves what a key off governs. */
-  const moves = (id: string, kind: string, body: unknown): boolean => {
-    if (!roleApps && differsFrom(layoutDiffers, shown(id), kind, body)) return true;
-    if (!access.off) return false;
+  /** The key off that governs what `body`, written as an object of `kind` under `id`, moves, or null. */
+  const moves = (id: string, kind: string, body: unknown): string | null => {
+    if (!roleApps && differsFrom(layoutDiffers, shown(id), kind, body)) return ROLE_APPS_FEATURE;
+    if (!access.off) return null;
     const was = kept(id);
-    return access.differs.some((differs) => differsFrom(differs, was, kind, body));
+    return (
+      access.differs.find(({ differs }) => differsFrom(differs, was, kind, body))?.feature ?? null
+    );
   };
   /**
-   * Whether a `restore` of `id` takes away or changes what a key of `ACCESS_FEATURES` that is off
-   * governs (`takesAway`): of the last body known under the id, by the body the restore shows
-   * again, the one live below. `builder.role_apps` is not asked (see `ACCESS_FEATURES`).
+   * The key of `ACCESS_FEATURES` that is off of which a `restore` of `id` takes away or changes
+   * what it governs, or null (`takesAway`): of the last body known under the id, by the body the
+   * restore shows again, the one live below. `builder.role_apps` is not asked (see `ACCESS_FEATURES`).
    */
-  const restoreMoves = (id: string): boolean => {
+  const restoreMoves = (id: string): string | null => {
     const below = access.off ? liveBelowOf(id) : undefined;
-    return below !== undefined && access.takesAway(kept(id), below);
+    return below === undefined ? null : access.takesAway(kept(id), below);
   };
   const formulas = on(FORMULAS_FEATURE);
   // The formula rule reads the objects as the store lays them, patch entries applied.
@@ -519,25 +530,42 @@ export function featureIssue(
     const shown = liveBelow.get(op.id);
     return shown !== undefined && addsFormula(shown.kind, was?.body, shown.body);
   };
-  for (const [index, op] of ops.entries()) {
-    if (!themes && touches(op, 'theme')) return index;
-    if (touches(op, 'workflow') && !workflowAllowed(op)) return index;
-    if (!on(VIEWS_FEATURE) && touches(op, 'view')) return index;
-    if (!on(DATA_SOURCES_FEATURE) && touches(op, 'data_source')) return index;
-    if (formulaOff(op)) return index;
+  /** The key an operation needs and the features lack, or null; an `add` that passes is noted. */
+  const offOf = (op: DraftOp): string | null => {
+    if (!themes && touches(op, 'theme')) return THEME_FEATURE;
+    const workflow = touches(op, 'workflow') ? workflowOff(op) : null;
+    if (workflow !== null) return workflow;
+    if (!on(VIEWS_FEATURE) && touches(op, 'view')) return VIEWS_FEATURE;
+    if (!on(DATA_SOURCES_FEATURE) && touches(op, 'data_source')) return DATA_SOURCES_FEATURE;
+    if (formulaOff(op)) return FORMULAS_FEATURE;
     if (op.op === 'add') {
-      if (moves(op.object.id, op.object.kind, op.object.body)) return index;
-      added.set(op.object.id, op.object.kind);
-    } else if (op.op === 'update') {
+      const moved = moves(op.object.id, op.object.kind, op.object.body);
+      if (moved === null) added.set(op.object.id, op.object.kind);
+      return moved;
+    }
+    if (op.op === 'update') {
       // The kind the update writes: the one an `add` of the call gave the id, else the one of
       // its entry in the draft, else the one live below.
       const kind = added.get(op.id) ?? entryKinds.get(op.id) ?? belowKinds.get(op.id);
-      if (kind !== undefined && moves(op.id, kind, op.body)) return index;
-    } else if (op.op === 'restore' && restoreMoves(op.id)) {
-      return index;
+      return kind === undefined ? null : moves(op.id, kind, op.body);
     }
+    return op.op === 'restore' ? restoreMoves(op.id) : null;
+  };
+  for (const [index, op] of ops.entries()) {
+    const feature = offOf(op);
+    if (feature !== null) return { index, feature };
   }
   return null;
+}
+
+/** The index of the first operation the tenant's features do not allow, or null (`featureRefusal`). */
+export function featureIssue(
+  target: DraftOpsTarget,
+  ops: readonly DraftOp[],
+  features: readonly string[],
+  history?: HeldBodies,
+): number | null {
+  return featureRefusal(target, ops, features, history)?.index ?? null;
 }
 
 /** Whether a body of `kind` has a unit `access.rules` governs. */
@@ -583,23 +611,20 @@ function removedIn(doc: unknown): Set<string> {
 }
 
 /**
- * The keys that govern access, of the three whose units are compared with the last body known.
- * The one place that tells them from `builder.role_apps`, which governs layout, not access: under
- * these a `restore` may not take away or change what the last body known has, and the published
- * body comes before what the draft shows from below; under `builder.role_apps` a restore passes
- * whatever it brings back, so what the draft then shows is the measure of the next operation
- * (TUI02-F1).
+ * The keys that govern access, of those whose units are compared with the last body known. The
+ * one place that tells them from `builder.role_apps`, which governs layout, not access: under
+ * these what a `restore` shows again is judged too, and the published body comes before what the
+ * draft shows from below; under `builder.role_apps` a restore passes (TUI02-F1).
  */
 const ACCESS_FEATURES = [ACCESS_RULES_FEATURE, ACCESS_TAGS_FEATURE];
 const GOVERNING_FEATURES = [ROLE_APPS_FEATURE, ...ACCESS_FEATURES];
 
 /**
- * The ids whose last body `featureIssue` needs from the versions of the tenant. Those an `add`
- * names that have a body neither in the draft, nor in the published version, nor live in the
- * layers below; none when `builder.role_apps`, `access.rules` and `access.tags` are all on. And,
- * with a key of `ACCESS_FEATURES` off, those a `restore` or an `update` names that the published
- * version has removed and the draft has no body of. The published version is read only when an
- * id is left to ask about.
+ * The ids whose last body `featureIssue` needs from the versions of the tenant: of those the
+ * operations write, the ones that have a body neither in the draft, nor in the published version,
+ * nor live in the layers below; none when `builder.role_apps`, `access.rules` and `access.tags` are
+ * all on. And, with a key of `ACCESS_FEATURES` off, those the published version has removed and the draft has no
+ * body of. The published version is read only when an id is left to ask about.
  */
 export function historyIds(
   target: DraftOpsTarget,
@@ -634,7 +659,7 @@ export function historyIds(
 }
 
 /**
- * `featureIssue` of a write (TUI02-F1): what `historyIds` names is first asked of
+ * `featureRefusal` of a write (TUI02-F1): what `historyIds` names is first asked of
  * `target.lastHeld`, which the store reads in the transaction of the write, under its lock, so
  * the last body is of the same state as the draft that is judged. A target without `lastHeld` (no
  * store made it) has no history. With the three keys on, or without such an id, nothing is read.
@@ -643,17 +668,17 @@ export async function featureIssueWithHistory(
   target: DraftOpsTarget,
   ops: readonly DraftOp[],
   features: readonly string[],
-): Promise<number | null> {
+): Promise<FeatureRefusal | null> {
   const ids = historyIds(target, ops, features);
   const history = ids.length > 0 ? await target.lastHeld?.(ids) : undefined;
-  return featureIssue(target, ops, features, history);
+  return featureRefusal(target, ops, features, history);
 }
 
 /**
  * Why a tenant's features do not allow a rollback (TUI02-F2): one `feature_off` at `objects.<id>`
- * per object whose governed parts it would take away or change, in the order of `after`; nothing of
- * a body is told. Judged as a `restore` is, by the keys of `ACCESS_FEATURES` that are off
- * (`builder.role_apps` governs layout and is not asked): every object live in `after`, the
+ * per object whose governed parts it would take away or change, in the order of `after`, with the
+ * key as its `message`; nothing of a body is told. Judged as a `restore` is, by the keys of
+ * `ACCESS_FEATURES` that are off (`builder.role_apps` governs layout and is not asked): every object live in `after`, the
  * effective configuration of the target version, is compared with the last body known under its id.
  * That is the one live in `before`, the published version; where it has none, the one the newest
  * version that had the object had (`lastHeld`, which the store reads in the transaction of the
@@ -665,15 +690,18 @@ export async function rollbackFeatureIssues(
   after: EffectiveConfig,
   features: readonly string[],
   lastHeld: (ids: readonly string[]) => Promise<HeldBodies>,
-): Promise<{ path: string; code: 'feature_off' }[]> {
+): Promise<{ path: string; code: 'feature_off'; message: string }[]> {
   const access = accessKeysOf(features);
   if (!access.off) return [];
   const published = new Map<string, Before>(before.objects.map((o) => [o.id, o]));
   const back = after.objects.flatMap((o) => (published.has(o.id) ? [] : [o.id]));
   const held: HeldBodies = back.length > 0 ? await lastHeld(back) : new Map();
-  return after.objects
-    .filter((o) => access.takesAway(published.get(o.id) ?? held.get(o.id), o))
-    .map((o) => ({ path: `objects.${o.id}`, code: 'feature_off' }));
+  return after.objects.flatMap((o) => {
+    const feature = access.takesAway(published.get(o.id) ?? held.get(o.id), o);
+    return feature === null
+      ? []
+      : [{ path: `objects.${o.id}`, code: 'feature_off' as const, message: feature }];
+  });
 }
 
 /** Why `builder.draftApply` refuses an operation on a role, at `objects.<role id>`. */

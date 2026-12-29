@@ -121,6 +121,27 @@ describe('warmApp', () => {
     expect(asked(api)).toEqual(['p0', 'p1', 'p2', 'p3']);
   });
 
+  it('warms the page the user lands on first: "Today" where no role names a home page', async () => {
+    const api = fakeApi();
+    const cfg = configOf(ids(3), ids(3));
+    const last = cfg.pages.find((p) => p.id === 'p2');
+    if (!last) throw new Error('no page p2');
+    last.key = 'today';
+    await warm(cfg, api);
+    expect(asked(api)).toEqual(['p2', 'p0', 'p1']);
+  });
+
+  it('warms no page of a locked module', async () => {
+    const api = fakeApi();
+    const client = clientWith();
+    client.setQueryData(ME_KEY, (me: object | undefined) => ({
+      ...me,
+      shell: { menu: [{ key: 'x', locked: 'plan', pageId: 'p0' }] },
+    }));
+    await warm(configOf(ids(3), ids(3), 'p0'), api, client);
+    expect(asked(api)).toEqual(['p1', 'p2']);
+  });
+
   it('leaves what a block reads beside records to the opening of its page', async () => {
     ahead.mockClear();
     const api = fakeApi();

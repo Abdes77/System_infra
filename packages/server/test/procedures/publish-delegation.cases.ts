@@ -21,7 +21,7 @@ import { createRecordStore, type RecordTypeDef } from '@erp/records';
 import { systemPolicy } from '@erp/records/system';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { storageOf, toRows } from '../../../config/src/server/convert.ts';
-import { publishCheck } from '../../src/procedures/builder.ts';
+import { publishCheck } from '../../src/procedures/publishing.ts';
 import { testApp } from '../../src/testing.ts';
 import { supportSession } from '../device/support.ts';
 import { overrideFeatures } from '../permissions/support.ts';

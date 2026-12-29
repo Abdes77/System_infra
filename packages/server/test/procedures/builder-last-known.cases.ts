@@ -1,15 +1,15 @@
 // TUI02-F1 (design part 4, 4.5; part 12, 2.12, 4.1): the rule the feature keys `builder.role_apps`,
-// `access.rules` and `access.tags` share. With its key off, an operation may leave the governed
-// parts of an object only as they were in the last body known under its id: the draft's before the
-// call (its entry's or, without an entry, the one below that the draft then shows); when the draft
-// has none (a removal, or neither), the published version's; else the body live in the layers
-// below; else the newest one a version of the tenant had. An id no one of them knows is new and
-// compared with nothing. Under the two keys that govern access a `restore` may not take away or
-// change governed parts that body has, and the published body is that body also where the draft
-// shows the one below again; under `builder.role_apps`, which governs layout, a restore passes
-// whatever it brings back. Held by `featureIssue` (the function, on targets built by
-// hand) and by `builder.draftApply` in both storages; each key's own test file calls the cases. The
-// objects are those of `builder-rollback-features.test.ts` too, which holds `builder.rollback`.
+// `access.rules` and `access.tags` share. With its key off, an operation may leave the governed parts of an object
+// only as they were in the last body known under its id: the draft's before the call (its entry's
+// or, without an entry, the one below that the draft then shows); when the draft has none, the
+// published version's; else the body live in the layers below; else the newest one a version of the
+// tenant had. An id no one of them knows is new and compared with nothing. Under the two keys
+// that govern access what a `restore` shows again must have the governed parts of that body too,
+// and the published body comes before the one below also where the draft shows the latter; under
+// `builder.role_apps`, which governs layout, a restore passes. Held by `featureIssue` (the function,
+// on targets built by hand) and by `builder.draftApply` in both storages; each key's own test file
+// calls the cases. The objects are those of `builder-rollback-features.test.ts` too, which
+// holds `builder.rollback`.
 import type { ConfigObject } from '@erp/config';
 import { commitVersion, getDraft, loadConfigInput } from '@erp/config/server';
 import { getTenantDb } from '@erp/db';
@@ -206,7 +206,13 @@ export const restore = (id: string): Op => ({ op: 'restore', id });
 /** The rule on the function, on targets built by hand: no database. */
 function onTheFunction(spec: GovernedKey): void {
   const off = GOVERNING_KEYS.filter((k) => k !== spec.feature);
-  /** Whether the key governs access: then a restore may take nothing of the last body known. */
+  /** The index `featureIssueWithHistory` refuses; what it refuses names the key that is off. */
+  const withHistory = async (stack: never, ops: Op[], features: string[]) => {
+    const found = await featureIssueWithHistory(stack, ops as never, features);
+    if (found !== null) expect(found.feature).toBe(spec.feature);
+    return found?.index ?? null;
+  };
+  /** Whether the key governs access: then what a restore shows again is judged too. */
   const access = spec.feature !== ROLE_APPS_FEATURE;
   const TEMPLATE = newId();
   const entry = (id: string, kind: Kind, body: Body, more: Body = {}) => ({
@@ -258,14 +264,14 @@ function onTheFunction(spec: GovernedKey): void {
       1,
     ],
     [
-      'the published version, the draft without the object',
+      'the published version, the draft without an entry',
       { draft: [], published: [entry(id, o.kind, was)], history: [entry(id, o.kind, o.other)] },
       (body) => [add(id, o.kind, body)],
       0,
     ],
-    // Written by an update alone where a restore before it would itself be judged.
+    // Written by an update alone where what a restore shows would itself be judged.
     [
-      'the published version, the object removed in the draft',
+      'the published version, the draft without a body',
       {
         draft: [gone(id, o.kind)],
         published: [entry(id, o.kind, was, { base })],
@@ -276,7 +282,7 @@ function onTheFunction(spec: GovernedKey): void {
     ],
     access
       ? [
-          'the newest version that had it, the object removed in the draft and in the published version',
+          'the newest version that had it, neither the draft nor the published version with a body',
           {
             draft: [gone(id, o.kind)],
             published: [gone(id, o.kind)],
@@ -287,7 +293,7 @@ function onTheFunction(spec: GovernedKey): void {
           0,
         ]
       : [
-          'the layers below, the object removed in the draft and in the published version',
+          'the layers below, neither the draft nor the published version with a body',
           {
             draft: [gone(id, o.kind)],
             published: [gone(id, o.kind)],
@@ -298,7 +304,7 @@ function onTheFunction(spec: GovernedKey): void {
           1,
         ],
     [
-      'the layers below, the object removed in the draft and in the published version, no version having had it',
+      'the layers below, no version of the tenant with a body',
       {
         draft: [gone(id, o.kind)],
         published: [gone(id, o.kind)],
@@ -308,7 +314,7 @@ function onTheFunction(spec: GovernedKey): void {
       1,
     ],
     [
-      'the layers below, the object removed in the draft only',
+      'the layers below, the draft without a body, nothing published',
       { draft: [gone(id, o.kind)], below: [entry(id, o.kind, was)] },
       (body) => [restore(id), update(id, body)],
       1,
@@ -316,13 +322,13 @@ function onTheFunction(spec: GovernedKey): void {
     ['the layers below', { below: [entry(id, o.kind, was)] }, (body) => [update(id, body)], 0],
     access
       ? [
-          'the published version, the draft showing the body below again',
+          'the published version before the layers below',
           { published: [entry(id, o.kind, was, { base })], below: [entry(id, o.kind, o.other)] },
           (body) => [update(id, body)],
           0,
         ]
       : [
-          'the layers below, which the draft shows again over a change that is published',
+          'the layers below, which the draft shows, before the published version',
           { published: [entry(id, o.kind, o.other, { base })], below: [entry(id, o.kind, was)] },
           (body) => [update(id, body)],
           0,
@@ -375,7 +381,7 @@ function onTheFunction(spec: GovernedKey): void {
         }
       });
 
-      it('the same id written once or many times in a call is compared with the body before the call', () => {
+      it('every operation of a call is compared with the body before the call', () => {
         const parts = { draft: [entry(id, o.kind, o.held)] };
         const back = add(id, o.kind, o.held);
         expect(judge(parts, [remove(id), back, remove(id), back])).toBeNull();
@@ -399,8 +405,8 @@ function onTheFunction(spec: GovernedKey): void {
 
       it(
         access
-          ? 'a restore takes away or changes no governed part of the last body known, nor does an update after it'
-          : 'a restore passes whatever it brings back, and an update after it is compared with the draft',
+          ? 'what a restore shows again has every governed part of the last body known'
+          : 'a restore passes, and an update is compared with the draft before the call',
         () => {
           const on = [...off, spec.feature];
           /** The tenant's change of a template object, published and in the draft. */
@@ -412,7 +418,7 @@ function onTheFunction(spec: GovernedKey): void {
           // The same parts come back, or there are none on either side.
           expect(judge(over(renamed(o.kind, o.held), o.held), [restore(id)])).toBeNull();
           expect(judge(over(renamed(o.kind, o.bare), o.bare), [restore(id)])).toBeNull();
-          // Parts of the last body would go or change: refused. It had none: the template's come.
+          // The body shown again has every part of the last one known; it may have more.
           for (const [mine, theirs] of [
             [o.held, o.bare],
             [o.held, o.other],
@@ -421,12 +427,12 @@ function onTheFunction(spec: GovernedKey): void {
             const stop = access && mine === o.held ? 0 : null;
             expect(judge(over(mine, theirs), [restore(id)])).toBe(stop);
             expect(judge(over(mine, theirs), [restore(id)], on)).toBeNull();
-            // An update after it in the call is compared with the body before the call.
+            // An update in the same call is compared with the body before the call.
             const after = [restore(id), update(id, renamed(o.kind, mine))];
             expect(judge(over(mine, theirs), after)).toBe(stop);
             expect(judge(over(mine, theirs), [restore(id), update(id, theirs)])).toBe(stop ?? 1);
           }
-          // Removed in the draft: the published body is the measure.
+          // The draft without a body: the published one is the measure.
           const removed = (mine: Body, theirs: Body): Parts => ({
             draft: [gone(id, o.kind)],
             published: [entry(id, o.kind, mine, { base })],
@@ -435,7 +441,7 @@ function onTheFunction(spec: GovernedKey): void {
           expect(judge(removed(o.held, o.bare), [restore(id)])).toBe(access ? 0 : null);
           expect(judge(removed(o.held, o.held), [restore(id)])).toBeNull();
           expect(judge(removed(o.bare, o.held), [restore(id)])).toBeNull();
-          // Removed in the published version too: the newest version that had it.
+          // Nor one in the published version: that of the newest version that had it.
           const longGone = (last: Body): Parts => ({
             draft: [gone(id, o.kind)],
             published: [gone(id, o.kind)],
@@ -445,7 +451,7 @@ function onTheFunction(spec: GovernedKey): void {
           expect(judge(longGone(o.held), [restore(id)])).toBe(access ? 0 : null);
           expect(judge(longGone(o.bare), [restore(id)])).toBeNull();
           expect(judge(longGone(o.held), [restore(id)], on)).toBeNull();
-          // In a later call, the draft showing the body below again over the published change.
+          // The draft without an entry: the published body, or for `builder.role_apps` the one below.
           const later: Parts = {
             draft: [],
             published: [entry(id, o.kind, o.held, { base })],
@@ -454,7 +460,7 @@ function onTheFunction(spec: GovernedKey): void {
           const [dropped, kept] = [renamed(o.kind, o.bare), renamed(o.kind, o.held)];
           expect(judge(later, [update(id, dropped)])).toBe(access ? 0 : null);
           expect(judge(later, [update(id, kept)])).toBe(access ? null : 0);
-          // With nothing below, a restore takes the object away, as a remove does.
+          // With nothing below, a restore is a removal.
           expect(judge({ draft: [entry(id, o.kind, o.held, { base })] }, [restore(id)])).toBeNull();
         },
       );
@@ -485,7 +491,7 @@ function onTheFunction(spec: GovernedKey): void {
         return { stack: stack as never, lastHeld };
       };
       const judged = (t: ReturnType<typeof target>, ops: Op[], features: string[] = off) =>
-        featureIssueWithHistory(t.stack, ops as never, features);
+        withHistory(t.stack, ops, features);
 
       it('nothing with the keys on', async () => {
         const t = target([entry(unknown, o.kind, o.held)]);
@@ -504,8 +510,7 @@ function onTheFunction(spec: GovernedKey): void {
             return doc([entry(known, o.kind, o.held)]);
           },
         } as never;
-        const judgedOn = (ops: Op[], features: string[]) =>
-          featureIssueWithHistory(stack, ops as never, features);
+        const judgedOn = (ops: Op[], features: string[]) => withHistory(stack, ops, features);
         const every = [
           update(known, o.bare),
           remove(known),
@@ -534,7 +539,7 @@ function onTheFunction(spec: GovernedKey): void {
 
       it(
         access
-          ? 'for a restore or an update, only an id the published version has removed and the draft has no body of'
+          ? 'for a restore or an update, only an id without a body in the published version and the draft'
           : 'nothing for a restore or an update',
         async () => {
           const [removed, covered] = [newId(), newId()];
@@ -554,7 +559,7 @@ function onTheFunction(spec: GovernedKey): void {
             lastHeld,
           } as never;
           const judgedOn = (ops: Op[], features: string[] = off) =>
-            featureIssueWithHistory(stack, ops as never, features);
+            withHistory(stack, ops, features);
           expect(await judgedOn([restore(covered), update(known, o.held)])).toBeNull();
           expect(await judgedOn([restore(removed)], [...off, spec.feature])).toBeNull();
           expect(lastHeld).not.toHaveBeenCalled();
@@ -593,10 +598,10 @@ function throughTheApi(spec: GovernedKey, storage: 1 | 2): void {
     /** The tenant's own objects, and the same kinds as objects of its template. */
     const own = spec.objects.map((o) => ({ ...o, id: newId() }));
     const below = spec.objects.map((o, i) => ({ ...o, id: newId(), key: `governed${i}` }));
-    /** A role of its template without governed parts, to which the tenant gave some. */
+    /** A role of its template without governed parts; the tenant's own body of it has some. */
     const spare = { ...spec.objects[1], id: newId(), key: 'spare' };
     const { changed } = spec;
-    /** Whether the key governs access: then a restore may take nothing of the last body known. */
+    /** Whether the key governs access: then what a restore shows again is judged too. */
     const access = spec.feature !== ROLE_APPS_FEATURE;
     let ws: Workspace;
     let app: ReturnType<typeof testApp>;
@@ -631,13 +636,13 @@ function throughTheApi(spec: GovernedKey, storage: 1 | 2): void {
       const res = await apply(ops);
       expect(res.status, `${label} ${JSON.stringify(res.data)}`).toBe(200);
     };
-    /** Refused at one operation, with nothing but its place and the code, and nothing applied. */
+    /** Refused at one operation, with nothing but its place, the code and the key; nothing applied. */
     const refused = async (ops: Op[], index: number, label: string) => {
       const before = await draft();
       const res = await apply(ops);
       expect(res.status, `${label} ${JSON.stringify(res.data)}`).toBe(422);
       expect((res.data as { data?: unknown }).data, label).toEqual({
-        issues: [{ path: `ops.${index}`, code: 'feature_off' }],
+        issues: [{ path: `ops.${index}`, code: 'feature_off', message: spec.feature }],
       });
       expect(await draft(), `${label}: nothing applied`).toEqual(before);
     };
@@ -708,7 +713,7 @@ function throughTheApi(spec: GovernedKey, storage: 1 | 2): void {
       await discard();
     });
 
-    it('an object removed and added again in one call keeps its governed parts', async () => {
+    it('an object is compared with the last body known under its id, in every operation of a call', async () => {
       for (const o of own) {
         const back = add(o.id, o.kind, renamed(o.kind, o.held));
         await refused([remove(o.id), add(o.id, o.kind, o.bare)], 1, `${o.label}: dropped`);
@@ -716,15 +721,19 @@ function throughTheApi(spec: GovernedKey, storage: 1 | 2): void {
         await refused(
           [remove(o.id), back, remove(o.id), add(o.id, o.kind, o.bare)],
           3,
-          `${o.label}: dropped the second time`,
+          `${o.label}: dropped in the last operation`,
         );
-        await refused([remove(o.id), back, update(o.id, o.bare)], 2, `${o.label}: dropped after`);
+        await refused(
+          [remove(o.id), back, update(o.id, o.bare)],
+          2,
+          `${o.label}: dropped in an update`,
+        );
         await applied([remove(o.id), back], `${o.label}: kept`);
       }
       await discard();
     }, 60_000);
 
-    it('an object removed in one call and added in the next keeps its governed parts', async () => {
+    it('an object is compared with the last body known under its id, in every call', async () => {
       await applied(
         own.map((o) => remove(o.id)),
         'removed',
@@ -733,12 +742,12 @@ function throughTheApi(spec: GovernedKey, storage: 1 | 2): void {
         await refused([add(o.id, o.kind, o.bare)], 0, `${o.label}: dropped`);
         await refused([add(o.id, o.kind, o.other)], 0, `${o.label}: changed`);
         await applied([add(o.id, o.kind, renamed(o.kind, o.held))], `${o.label}: kept`);
-        await refused([update(o.id, o.bare)], 0, `${o.label}: dropped in a third call`);
+        await refused([update(o.id, o.bare)], 0, `${o.label}: dropped in an update`);
       }
       await discard();
     }, 60_000);
 
-    it('a template object removed in the draft keeps the governed parts of its template', async () => {
+    it('a template object is compared with the body of its template when no other is known', async () => {
       await applied(
         below.map((o) => remove(o.id)),
         'removed',
@@ -751,11 +760,11 @@ function throughTheApi(spec: GovernedKey, storage: 1 | 2): void {
       await discard();
     }, 60_000);
 
-    it('a template object the tenant changed and then removed in the draft keeps the published governed parts', async () => {
+    it('a template object the draft has no body of is compared with its published body', async () => {
       const kept = renamed(changed.kind, changed.held);
       await applied([remove(changed.id)], 'removed');
       if (access) {
-        // The restore alone would show the template's body: it is held to the published one.
+        // What the restore shows again is itself compared with the published body.
         await refused([restore(changed.id)], 0, 'restored');
         await refused([restore(changed.id), update(changed.id, changed.bare)], 0, 'dropped');
         await refused([restore(changed.id), update(changed.id, kept)], 0, 'restored, then kept');
@@ -767,11 +776,11 @@ function throughTheApi(spec: GovernedKey, storage: 1 | 2): void {
     }, 60_000);
 
     it(access
-      ? 'a restore takes away no governed part the last body of an object had'
-      : 'a restore passes whatever it brings back', async () => {
-      // The tenant's change of a template object had given it governed parts.
-      if (access) await refused([restore(changed.id)], 0, 'parts of the tenant would go');
-      else await applied([restore(changed.id)], 'parts of the tenant go');
+      ? 'what a restore shows again has the governed parts of the last body known'
+      : 'a restore passes', async () => {
+      // A template object whose published body has governed parts of the tenant.
+      if (access) await refused([restore(changed.id)], 0, 'other parts than published');
+      else await applied([restore(changed.id)], 'restored');
       await discard();
       // Objects changed in name only: the same parts come back.
       for (const o of below) {
@@ -785,8 +794,8 @@ function throughTheApi(spec: GovernedKey, storage: 1 | 2): void {
     }, 60_000);
 
     it(access
-      ? 'an update after a restore is held to the published body, in the same call and in a later one'
-      : 'an update after a restore is compared with the draft before its call', async () => {
+      ? 'a template object is compared with its published body, in every call'
+      : 'a template object is compared with what the draft shows before the call', async () => {
       const [dropped, kept] = [
         renamed(changed.kind, changed.bare),
         renamed(changed.kind, changed.held),
@@ -800,7 +809,7 @@ function throughTheApi(spec: GovernedKey, storage: 1 | 2): void {
         await applied(both(kept), 'one call, kept');
         await discard();
       }
-      // Restored while the key was on; the update comes in a later call, without the key.
+      // The same when the draft was written with the key on.
       await withKey(true);
       await applied([restore(changed.id)], 'restored with the key');
       await withKey(false);
@@ -813,7 +822,7 @@ function throughTheApi(spec: GovernedKey, storage: 1 | 2): void {
       await discard();
     }, 60_000);
 
-    it('a new id is compared with nothing, as before', async () => {
+    it('a new id is compared with nothing', async () => {
       for (const o of own) {
         await refused([add(newId(), o.kind, o.held)], 0, `${o.label}: governed parts on a new id`);
         await applied([add(newId(), o.kind, o.bare)], `${o.label}: none on a new id`);
@@ -822,7 +831,7 @@ function throughTheApi(spec: GovernedKey, storage: 1 | 2): void {
     }, 60_000);
 
     it('what another tenant once had under an id is not read', async () => {
-      // Another tenant published the id with governed parts and without it again.
+      // Another tenant had the id with governed parts, in a version before its newest.
       const other = await seedTenant({
         subdomain: unique('lk'),
         plan: 'standard',
@@ -853,16 +862,16 @@ function throughTheApi(spec: GovernedKey, storage: 1 | 2): void {
       await discard();
     }, 60_000);
 
-    it('with the key, an object may come back without its governed parts', async () => {
+    it('with the key, an object may lose its governed parts', async () => {
       await withKey(true);
       for (const o of own) {
-        await applied([remove(o.id), add(o.id, o.kind, o.bare)], `${o.label}: one call`);
+        await applied([remove(o.id), add(o.id, o.kind, o.bare)], `${o.label}: with the key`);
       }
       await discard();
       await withKey(false);
     }, 60_000);
 
-    it('an object whose removal was published keeps the governed parts it last had, however long ago', async () => {
+    it('an object no longer published is compared with the body the newest version that had it had', async () => {
       await applied(
         own.map((o) => remove(o.id)),
         'removed',
@@ -873,7 +882,7 @@ function throughTheApi(spec: GovernedKey, storage: 1 | 2): void {
           await refused([add(o.id, o.kind, o.bare)], 0, `${o.label}: dropped, ${when}`);
           await refused([add(o.id, o.kind, o.other)], 0, `${o.label}: changed, ${when}`);
           await applied([add(o.id, o.kind, renamed(o.kind, o.held))], `${o.label}: kept, ${when}`);
-          await refused([update(o.id, o.bare)], 0, `${o.label}: dropped in the next call, ${when}`);
+          await refused([update(o.id, o.bare)], 0, `${o.label}: dropped in an update, ${when}`);
         }
         await discard();
       };
@@ -885,7 +894,7 @@ function throughTheApi(spec: GovernedKey, storage: 1 | 2): void {
       await applied([remove(passing)], 'that field removed');
       await publish('that field removed');
       await again('three versions later');
-      // Published again as they were, removed again: the newest body is the measure.
+      // Published once more since: the newest body is the measure.
       await applied(
         own.map((o) => add(o.id, o.kind, renamed(o.kind, o.held))),
         'back',
@@ -896,21 +905,21 @@ function throughTheApi(spec: GovernedKey, storage: 1 | 2): void {
         'removed again',
       );
       await publish('removed again');
-      await again('after a second life');
+      await again('after more versions that had them');
     }, 120_000);
 
     it(access
-      ? 'an object whose removal was published comes back by a restore only with the governed parts it last had'
-      : 'an object whose removal was published comes back by a restore', async () => {
+      ? 'a template object no longer published is compared with the body the newest version that had it had'
+      : 'a restore of a template object no longer published passes', async () => {
       await applied([remove(spare.id), ...below.map((o) => remove(o.id))], 'removed');
       await publish('removed');
-      // The tenant's change had governed parts its template has not.
+      // The last body of the tenant has governed parts its template has not.
       const both = [restore(spare.id), update(spare.id, renamed(spare.kind, spare.bare))];
       if (access) {
-        await refused([restore(spare.id)], 0, 'parts of the tenant would go');
-        await refused(both, 0, 'parts of the tenant would go, with an update');
+        await refused([restore(spare.id)], 0, 'other parts than it last had');
+        await refused(both, 0, 'other parts than it last had, with an update');
       } else {
-        await applied([restore(spare.id)], 'parts of the tenant go');
+        await applied([restore(spare.id)], 'restored');
       }
       // The template's own objects come back as every version had them.
       await applied(
@@ -918,7 +927,7 @@ function throughTheApi(spec: GovernedKey, storage: 1 | 2): void {
         'the same parts back',
       );
       await discard();
-      // With the key, also a restore that takes governed parts away.
+      // With the key nothing is compared.
       await withKey(true);
       await applied([restore(spare.id)], 'with the key');
       await withKey(false);

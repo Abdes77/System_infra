@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.tsx",
     "./condition": "./src/condition/index.ts",
-    "./condition/words": "./src/condition/words-entry.ts"
+    "./condition/words": "./src/condition/words-entry.ts",
+    "./operation-inputs": "./src/datasource-editor/OperationInputs.tsx"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

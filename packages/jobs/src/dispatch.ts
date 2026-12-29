@@ -11,6 +11,11 @@
 // (`run.ts`) closes no such event meanwhile; once one build is left, its dispatcher sends the
 // pointer to its subscribers and deletes it, and those runs close the event (`tenant.jobs_done`
 // keeps each job to one effect).
+//
+// A job sent to queue `staff` is another worker's, whose lane of a dedicated database may sleep
+// (TS6CS09b): the pointer it came from may have been written without a touch, so the pass sends one
+// (`touchDatabase`, which does nothing for a shared database) and does not wait for it.
+import { touchDatabase } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
   type ClaimedPointer,
@@ -126,6 +131,7 @@ export async function dispatchOnce(
     deleted: 0,
   };
   const handled: string[] = [];
+  let sentToStaff = false;
   // tenant id -> its pointers that no job takes
   const unsubscribed = new Map<string, ClaimedPointer[]>();
   // Asked once per pass, after the claim: every claimed event was written before it.
@@ -137,7 +143,10 @@ export async function dispatchOnce(
 
   const send = async (name: WorkQueueName, data: QueueJobData): Promise<void> => {
     if ((await queue.send(name, data)) === null) counts.duplicates++;
-    else counts.sent++;
+    else {
+      counts.sent++;
+      if (name === 'staff') sentToStaff = true;
+    }
   };
 
   /** A pointer nobody can send: left, or after 10 claims a failure and deleted. */
@@ -233,6 +242,9 @@ export async function dispatchOnce(
     // others stay claimed and come back after 60 seconds.
     await queue.deleteDue(handled).catch(() => 0);
     throw error;
+  } finally {
+    // It logs its own failure and never rejects.
+    if (sentToStaff) void touchDatabase(queue.databaseId);
   }
   counts.deleted = await queue.deleteDue(handled);
   return counts;

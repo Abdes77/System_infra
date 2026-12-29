@@ -18,6 +18,7 @@
 import { createHmac } from 'node:crypto';
 import type { Json } from '@erp/script-sdk';
 import { runtimeFiles } from '@erp/script-sdk/runtime';
+import { boundedResult, type RunClaim } from './claims.ts';
 import {
   type RunRequest,
   type RunResult,
@@ -202,8 +203,15 @@ const transient = (status: number): boolean => status >= 500 || status === 429;
 const nonNegative = (v: unknown): v is number =>
   typeof v === 'number' && Number.isFinite(v) && v >= 0;
 
-/** The dispatch Worker's answer as a RunResult, or undefined when it is not one. */
-function toRunResult(value: unknown, measuredWallMs: number): RunResult | undefined {
+/**
+ * The dispatch Worker's answer as a RunResult, or undefined when it is not one. Its times are the
+ * Worker's own; the rest is what the script's process answered, taken within the run's limits.
+ */
+function toRunResult(
+  value: unknown,
+  limits: RunRequest['limits'],
+  measuredWallMs: number,
+): RunResult | undefined {
   if (!isPlainObject(value)) return undefined;
   const { status, logs, calls, cpuMs, wallMs, errorCode, errorMessage } = value;
   if (typeof status !== 'string' || !STATUSES.has(status)) return undefined;
@@ -213,17 +221,16 @@ function toRunResult(value: unknown, measuredWallMs: number): RunResult | undefi
   if (wallMs !== undefined && !nonNegative(wallMs)) return undefined;
   if (errorCode !== undefined && typeof errorCode !== 'string') return undefined;
   if (errorMessage !== undefined && typeof errorMessage !== 'string') return undefined;
-  const result: RunResult = {
+  const claim: RunClaim = {
     status: status as RunResult['status'],
-    logs: [...(logs as string[])],
+    logs,
     calls,
-    cpuMs: cpuMs ?? null,
-    wallMs: wallMs ?? measuredWallMs,
+    errorCode,
+    errorMessage,
   };
-  if ('output' in value && value.output !== undefined) result.output = value.output as Json;
-  if (errorCode !== undefined) result.errorCode = errorCode;
-  if (errorMessage !== undefined) result.errorMessage = errorMessage;
-  return result;
+  if (value.output !== undefined) claim.output = value.output as Json;
+  const measured = { cpuMs: cpuMs ?? null, wallMs: wallMs ?? measuredWallMs };
+  return boundedResult(claim, limits, measured);
 }
 
 function failure(
@@ -406,7 +413,7 @@ export function createCloudflareSandbox(
       parsed = undefined;
     }
     return (
-      toRunResult(parsed, wallMs) ??
+      toRunResult(parsed, req.limits, wallMs) ??
       failure('error', wallMs, 'crashed', 'the script dispatch Worker answered no run result')
     );
   }

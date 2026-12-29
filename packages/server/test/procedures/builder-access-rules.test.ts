@@ -404,7 +404,7 @@ describe('featureIssue and access.rules', () => {
     });
     // An allowed operation first does not open the way for the next one.
     expect(issue(target, [update(R, renamed), update(R, changed)])).toBe(1);
-    // Removed and added again under the same id: compared with the body the id had (TUI02-F1).
+    // An object is compared with the last body known under its id (TUI02-F1).
     expect(issue(target, [remove(R), add(R, 'role', roleBody())])).toBeNull();
     expect(issue(target, [remove(R), add(R, 'role', plainBody)])).toBe(1);
     // A plain role added and then scoped, and a text field added and then typed anew.
@@ -445,8 +445,8 @@ describe('featureIssue and access.rules', () => {
     // after it is still compared with the draft before the call.
     expect(issue(covered, [restore(R), restore(F)])).toBeNull();
     expect(issue(covered, [restore(R), update(R, roleBody({ name: { en: 'Renamed' } }))])).toBe(1);
-    // The field the draft had removed has no body there: the one below is the last one known
-    // (TUI02-F1), so it keeps its type and default and may not lose them.
+    // Where the draft has no body, the one below is the last one known (TUI02-F1): the field keeps
+    // its type and its default.
     expect(
       issue(covered, [restore(F), update(F, fieldBody({ name: { en: 'Office' } }))]),
     ).toBeNull();

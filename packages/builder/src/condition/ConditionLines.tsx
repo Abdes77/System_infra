@@ -1,22 +1,25 @@
 // The lines of a condition: `react-querybuilder` with our value controls and buttons
 // (autobuild/steps/TUI02-CONDITION.md, "Components"). `ConditionEditor` and `ExprEditor` share it.
 // It hands on lines only; what they mean is the caller's reading.
+import { decimalSign, moneyWithTwoReadings, named } from '@erp/blocks';
 import { text as pickText, useTranslation } from '@erp/i18n';
 import { FIELD_TYPES, type FieldTypeKey } from '@erp/records/model';
 import { Button, buttonVariants, cn } from '@erp/ui';
 import { createContext, useContext, useEffect, useMemo, useRef } from 'react';
 import {
   type ActionProps,
+  type CombinatorSelectorProps,
   type Field,
+  type FieldSelectorProps,
   findPath,
+  type OperatorSelectorProps,
   prepareRuleGroup,
   QueryBuilder,
   type RuleGroupType,
   type ValueEditorProps,
   ValueSelector,
-  type ValueSelectorProps,
 } from 'react-querybuilder';
-import { selectClass } from '../forms/parts.tsx';
+import { ErrorList, selectClass } from '../forms/parts.tsx';
 import { fromLines } from './model.ts';
 import type {
   ConditionField,
@@ -28,7 +31,7 @@ import type {
   WordsNode,
   WordsValue,
 } from './types.ts';
-import { isVar, type Loaded, Named, useLoaded, useNameOf, ValueControl } from './values.tsx';
+import { isVar, type Loaded, useLoaded, useNameOf, ValueControl } from './values.tsx';
 import { idsIn, sentenceOf } from './words.ts';
 
 export interface ConditionLinesProps {
@@ -140,15 +143,6 @@ function LineValue(props: ValueEditorProps) {
   );
 }
 
-/** The library names its selects with a `title` alone, which not every screen reader reads. */
-function NamedSelector(props: ValueSelectorProps) {
-  return (
-    <Named title={props.title}>
-      <ValueSelector {...props} />
-    </Named>
-  );
-}
-
 /**
  * A button that shows a cross. Its text for a screen reader is what it does (`text`); its name,
  * where there is more to say, also what it takes away (`label`).
@@ -188,10 +182,11 @@ function RemoveGroup(props: ActionProps) {
   return <Remove {...props} label={label} text={label} />;
 }
 
+/** The library names its selects with a `title` alone, which not every screen reader reads. */
 const CONTROLS = {
-  combinatorSelector: NamedSelector,
-  fieldSelector: NamedSelector,
-  operatorSelector: NamedSelector,
+  combinatorSelector: named<CombinatorSelectorProps>(ValueSelector),
+  fieldSelector: named<FieldSelectorProps>(ValueSelector),
+  operatorSelector: named<OperatorSelectorProps>(ValueSelector),
   valueEditor: LineValue,
   removeRuleAction: RemoveLine,
   removeGroupAction: RemoveGroup,
@@ -325,7 +320,7 @@ export function ConditionLines({
     people,
     records,
     removeLabel(line) {
-      const done = fromLines({ combinator: 'and', rules: [line] }, fields, variables);
+      const done = fromLines({ combinator: 'and', rules: [line] }, fields, variables, lang);
       if (done.status !== 'complete') {
         const field = byId.get(line.field);
         return t('condition.removeOpen', {
@@ -342,7 +337,7 @@ export function ConditionLines({
         values: node.right === undefined ? [] : ([node.right].flat() as WordsValue[]),
       };
       const shown: WordsNode = root.op === 'not' ? { kind: 'not', item } : item;
-      const what = sentenceOf(shown, names, (key, values) => String(t(key, values ?? {})));
+      const what = sentenceOf(shown, names, (key, values) => String(t(key, values ?? {})), lang);
       return t('condition.remove', { what });
     },
   };
@@ -414,6 +409,9 @@ export function ConditionLines({
         }}
         onQueryChange={(next) => onLines(tidy(next as unknown as Lines, variables))}
       />
+      {moneyWithTwoReadings(lines, fields, lang) ? (
+        <ErrorList errors={[tr('field.twoReadings', { sign: decimalSign(lang) })]} />
+      ) : null}
     </div>
   );
 }

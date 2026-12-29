@@ -8,8 +8,8 @@
 import { withConn } from '@erp/db/testing';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { secureCookies } from '../../src/auth/instance.ts';
-import { type SeededTenant, seedTenant, signInAs, testApp } from '../../src/testing.ts';
-import { cookieOf } from './support.ts';
+import { type SeededTenant, seedTenant, testApp } from '../../src/testing.ts';
+import { cookieOf, signInAtDeployment as signInAs } from './support.ts';
 
 const tag = () => crypto.randomUUID().replaceAll('-', '').slice(0, 10);
 const APP = `erp-r${tag()}.vercel.app`;

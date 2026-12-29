@@ -7,6 +7,9 @@
 // earlier run that still waits keeps the next one away; with `tenantIds` and no `scheduleNames`
 // nothing is claimed; the staff worker claims none. Under `pnpm test:split` a tenant of database
 // `b` is queued in `b`'s queue only.
+// TS6CS01: the tenants come from `database_tenants` for the queue's own database, never from
+// `sweep_tenants`, but for a platform database that does not have the function yet.
+// TS6CS03: `wakingSchedules` names the schedules a sleeping database has to wake for.
 import { newId } from '@erp/db/id';
 import type { Queue, QueueJob } from '@erp/db/queue';
 import {
@@ -18,7 +21,7 @@ import {
   tenantDatabases,
   withConn,
 } from '@erp/db/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   defineJob,
   defineSchedule,
@@ -29,7 +32,62 @@ import {
   startWorker,
   syncSchedules,
   type WorkerHandle,
+  wakingSchedules,
 } from '../src/index.ts';
+
+/** What the platform calls of `runSchedules` were, and what they are to answer. */
+const platform = vi.hoisted(() => ({
+  calls: [] as { name: string; args: readonly unknown[] }[],
+  /** `database_tenants` does not exist (migration 3022 is not applied). */
+  missing: false,
+  /** This tenant moved to another database after its page was read. */
+  moved: null as string | null,
+}));
+
+// The real platform API, its three calls of a schedule pass noted. `missing` makes the call to a
+// function PostgreSQL really does not have, so the error is the server's own.
+vi.mock('@erp/db', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@erp/db')>();
+  const { withConn: conn } = await import('@erp/db/testing');
+  return {
+    ...real,
+    platformApi(...args: Parameters<typeof real.platformApi>) {
+      const api = real.platformApi(...args);
+      return {
+        ...api,
+        async sweep_tenants(after: string | null, limit: number) {
+          platform.calls.push({ name: 'sweep_tenants', args: [after, limit] });
+          return api.sweep_tenants(after, limit);
+        },
+        async database_tenants(databaseId: string, after: string | null, limit: number) {
+          platform.calls.push({ name: 'database_tenants', args: [databaseId, after, limit] });
+          if (platform.missing) {
+            await conn('client', 'platform', (c) =>
+              c.query('select * from platform_api.database_tenants_missing($1::text)', [
+                databaseId,
+              ]),
+            );
+          }
+          return api.database_tenants(databaseId, after, limit);
+        },
+        async tenant_runtime(id: string) {
+          platform.calls.push({ name: 'tenant_runtime', args: [id] });
+          const runtime = await api.tenant_runtime(id);
+          return runtime && id === platform.moved
+            ? { ...runtime, databaseId: 'elsewhere' }
+            : runtime;
+        },
+      };
+    },
+  };
+});
+/** The arguments of the noted calls of one platform function. */
+const callsOf = (name: string) => platform.calls.filter((c) => c.name === name).map((c) => c.args);
+beforeEach(() => {
+  platform.calls = [];
+  platform.missing = false;
+  platform.moved = null;
+});
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const split = tenantDatabases().length > 1;
@@ -363,6 +421,120 @@ describe('schedules', () => {
       expect(s.seen.filter((x) => x.tenantId === t.tenantId)).toHaveLength(2);
     }
   }, 30_000);
+
+  it("schedule-own-database: a due schedule queues jobs for the tenants of the queue's database only and never calls sweep_tenants", async () => {
+    const s = scheduled();
+    const options = { tenantIds, scheduleNames: [s.name] };
+    await syncSchedules(queue, options);
+    platform.calls = [];
+    expect(await runSchedules(queue, options)).toEqual({ claimed: 1, sent: 2, waiting: 0 });
+    const jobs = await fetchJobs(queue, s.job);
+    expect(jobs.map((j) => (j.data as { tenantId: string }).tenantId).sort()).toEqual(
+      [a.tenantId, b.tenantId].sort(),
+    );
+    for (const j of jobs) expect(await runJob(j, { queue, role: 'client' })).toBe('done');
+    // Pages of the queue's own database, each from the last id of the one before.
+    const pages = callsOf('database_tenants');
+    expect(pages.length).toBeGreaterThan(0);
+    for (const [databaseId, , limit] of pages) expect([databaseId, limit]).toEqual(['main', 500]);
+    expect(pages[0]?.[1]).toBeNull();
+    expect(callsOf('sweep_tenants')).toEqual([]);
+    // The closed tenant is in no page: its runtime was never asked for.
+    expect(callsOf('tenant_runtime').flat()).not.toContain(closed.tenantId);
+
+    // The same tenants on the queue of another database: none is asked about, none queued.
+    platform.calls = [];
+    const other = Object.create(queue, { databaseId: { value: `other${suffix}` } }) as Queue;
+    await makeDue(s.name);
+    expect(await runSchedules(other, options)).toEqual({ claimed: 1, sent: 0, waiting: 0 });
+    expect(callsOf('database_tenants')).toEqual([[`other${suffix}`, null, 500]]);
+    expect(callsOf('tenant_runtime')).toEqual([]);
+    expect(callsOf('sweep_tenants')).toEqual([]);
+
+    // A tenant that moved to another database after its page was read is left out.
+    platform.moved = b.tenantId;
+    await makeDue(s.name);
+    expect(await runSchedules(queue, options)).toEqual({ claimed: 1, sent: 1, waiting: 0 });
+    const last = await fetchJobs(queue, s.job);
+    expect(last.map((j) => (j.data as { tenantId: string }).tenantId)).toEqual([a.tenantId]);
+    for (const j of last) expect(await runJob(j, { queue, role: 'client' })).toBe('done');
+  });
+
+  it('schedule-before-migration: without the function the claimed schedule still queues its jobs, and one line is logged', async () => {
+    const s = scheduled();
+    const options = { tenantIds, scheduleNames: [s.name] };
+    await syncSchedules(queue, options);
+    platform.missing = true;
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      for (let round = 0; round < 2; round++) {
+        platform.calls = [];
+        await makeDue(s.name);
+        expect(await runSchedules(queue, options)).toEqual({ claimed: 1, sent: 2, waiting: 0 });
+        expect(callsOf('sweep_tenants').length).toBeGreaterThan(0);
+        const jobs = await fetchJobs(queue, s.job);
+        expect(jobs.map((j) => (j.data as { tenantId: string }).tenantId).sort()).toEqual(
+          [a.tenantId, b.tenantId].sort(),
+        );
+        for (const j of jobs) expect(await runJob(j, { queue, role: 'client' })).toBe('done');
+      }
+      const lines = warn.mock.calls.map((c) => String(c[0]));
+      expect(lines.filter((l) => l.startsWith('schedules.fallback '))).toEqual([
+        'schedules.fallback {"databaseId":"main","missing":"platform_api.database_tenants","using":"platform_api.sweep_tenants"}',
+      ]);
+    } finally {
+      warn.mockRestore();
+    }
+    // Once the migration is applied the next pass uses the function again.
+    platform.missing = false;
+    platform.calls = [];
+    await makeDue(s.name);
+    expect(await runSchedules(queue, options)).toEqual({ claimed: 1, sent: 2, waiting: 0 });
+    expect(callsOf('sweep_tenants')).toEqual([]);
+  });
+
+  /** A schedule of a job on `feature`, with or without `mayWait`; its name. */
+  const waking = (feature: string, mayWait: boolean): string => {
+    const job = defineJob({
+      name: uniqueName('job'),
+      queue: 'bulk',
+      feature,
+      handler: async () => {},
+    });
+    const name = uniqueName('every');
+    defineSchedule({ name, job, everySeconds: 600, mayWait });
+    return name;
+  };
+
+  it('may-wait: a schedule with mayWait is left out of wakingSchedules; runSchedules claims it as any other', async () => {
+    const waits = waking('core', true);
+    const wakes = waking('core', false);
+    const scheduleNames = [waits, wakes];
+    expect(await wakingSchedules('main', { tenantIds, scheduleNames })).toEqual([wakes]);
+    // Only what waits is asked about: no tenant has to be looked up.
+    platform.calls = [];
+    expect(await wakingSchedules('main', { tenantIds, scheduleNames: [waits] })).toEqual([]);
+    expect(platform.calls).toEqual([]);
+    // Without names, a call restricted to tenants names no schedule, as in `runSchedules`.
+    expect(await wakingSchedules('main', { tenantIds })).toEqual([]);
+
+    await syncSchedules(queue, { scheduleNames });
+    expect(await runSchedules(queue, { tenantIds, scheduleNames })).toMatchObject({ claimed: 2 });
+  });
+
+  it('schedule-feature: a schedule no active tenant of that database has the feature of is left out', async () => {
+    const has = waking('core', false);
+    const lacks = waking(`schedtest.${suffix}.off`, false);
+    const scheduleNames = [has, lacks];
+    expect(await wakingSchedules('main', { tenantIds, scheduleNames })).toEqual([has]);
+    // No active tenant there: a closed one, one that moved away, or another database.
+    const only = (id: string) => ({ tenantIds: [id], scheduleNames });
+    expect(await wakingSchedules('main', only(closed.tenantId))).toEqual([]);
+    platform.moved = a.tenantId;
+    expect(await wakingSchedules('main', only(a.tenantId))).toEqual([]);
+    platform.moved = null;
+    expect(await wakingSchedules(`other${suffix}`, { tenantIds, scheduleNames })).toEqual([]);
+  });
 });
 
 describe.skipIf(!split)('schedules per tenant database (pnpm test:split)', () => {

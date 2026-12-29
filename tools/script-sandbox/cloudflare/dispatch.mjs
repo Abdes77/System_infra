@@ -211,6 +211,30 @@ function failureOf(error, wallMs, limits) {
   return failure('error', wallMs, 'crashed', 'the run ended without a result');
 }
 
+/**
+ * What the user Worker answered as a run result. The script can have written it, so only a run's own
+ * parts go on and none of the measures: the times are this Worker's (it measures no CPU time), and
+ * only this Worker knows that a run ran out of time.
+ */
+function resultOf(claimed, wallMs, limits) {
+  const { status, output, logs, calls, errorCode, errorMessage } = isPlainObject(claimed)
+    ? claimed
+    : {};
+  if (status !== 'ok' && status !== 'error' && status !== 'limit') {
+    return failure('error', wallMs, 'crashed', 'the run ended without a result');
+  }
+  return {
+    status,
+    output,
+    logs,
+    calls: typeof calls === 'number' ? Math.min(calls, limits.calls) : calls,
+    cpuMs: null,
+    wallMs,
+    errorCode,
+    errorMessage,
+  };
+}
+
 export default {
   async fetch(request, env) {
     // Fail closed: without a usable secret nothing else runs.
@@ -260,11 +284,8 @@ export default {
         body: JSON.stringify({ input, token, apiBase, limits, run: run.run }),
         signal: AbortSignal.timeout(limits.wallMs),
       });
-      const result = JSON.parse(await res.text());
-      if (!isPlainObject(result)) {
-        return answer(failure('error', elapsed(), 'crashed', 'the run ended without a result'));
-      }
-      return answer({ ...result, wallMs: elapsed() });
+      const claimed = JSON.parse(await res.text());
+      return answer(resultOf(claimed, elapsed(), limits));
     } catch (error) {
       return answer(failureOf(error, elapsed(), limits));
     }

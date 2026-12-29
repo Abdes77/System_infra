@@ -35,7 +35,8 @@ const EMPTY: RuleGroupType = { combinator: 'and', rules: [] };
 const LINE_OPTIONS = { operators: operatorsOf, booleanDefault: false };
 
 export function ExprEditor({ value, onChange, typeId, label, errors = [] }: ExprEditorProps) {
-  const { t } = useTranslation('builder');
+  const { t, i18n } = useTranslation('builder');
+  const lang = i18n.language;
   const { recordTypes } = useLookups();
   const scope = useTypeScope();
   const type = recordTypes.find((r) => r.id === (typeId ?? scope));
@@ -54,28 +55,31 @@ export function ExprEditor({ value, onChange, typeId, label, errors = [] }: Expr
   // What the editor last handed on: a value that equals it is the editor's own echo.
   const sent = useRef<string | undefined>(JSON.stringify(value));
   const [query, setQuery] = useState<RuleGroupType>(
-    () => (exprToQuery(value, ruleFields) as RuleGroupType | null) ?? EMPTY,
+    () => (exprToQuery(value, ruleFields, lang) as RuleGroupType | null) ?? EMPTY,
   );
   const [json, setJson] = useState(() => (value ? JSON.stringify(value, null, 2) : ''));
   const [jsonError, setJsonError] = useState<string | undefined>();
   // JSON mode is decided when a value arrives from outside, not while the user types in it.
   const [asJson, setAsJson] = useState(
-    () => value !== undefined && exprToQuery(value, ruleFields) === null,
+    () => value !== undefined && exprToQuery(value, ruleFields, lang) === null,
   );
 
-  // A value that did not come from this editor (a reset, another record type) replaces the rules.
+  // A value that did not come from this editor (a reset, another record type) replaces the rules; so
+  // does another language, whose decimal sign the amounts in the rules are then written with.
   const seenFields = useRef(ruleFields);
+  const seenLang = useRef(lang);
   useEffect(() => {
     const key = JSON.stringify(value);
-    const fieldsChanged = seenFields.current !== ruleFields;
+    const fieldsChanged = seenFields.current !== ruleFields || seenLang.current !== lang;
     seenFields.current = ruleFields;
+    seenLang.current = lang;
     if (key === sent.current && !fieldsChanged) return;
     sent.current = key;
-    const shown = exprToQuery(value, ruleFields) as RuleGroupType | null;
+    const shown = exprToQuery(value, ruleFields, lang) as RuleGroupType | null;
     setAsJson(value !== undefined && shown === null);
     setQuery(shown ?? EMPTY);
     setJson(value ? JSON.stringify(value, null, 2) : '');
-  }, [value, ruleFields]);
+  }, [value, ruleFields, lang]);
 
   const emit = (next: Expr | undefined) => {
     sent.current = JSON.stringify(next);
@@ -123,7 +127,7 @@ export function ExprEditor({ value, onChange, typeId, label, errors = [] }: Expr
             label=""
             onLines={(lines) => {
               setQuery(lines as unknown as RuleGroupType);
-              const next = queryToExpr(lines as Group, ruleFields);
+              const next = queryToExpr(lines as Group, ruleFields, lang);
               if (JSON.stringify(next) !== sent.current) emit(next);
             }}
           />
