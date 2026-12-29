@@ -9,7 +9,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, type Page, test } from '@playwright/test';
 import { literal, psql } from '../tools/db/lib.mjs';
-import { call, tenantHost, unique } from './helpers';
+import { call, expectToday, tenantHost, unique } from './helpers';
 import { expectSeen, part, scanEverywhere, scanOpen, sizePhone } from './plan-pages';
 import { emailedCode, messagesTo } from './ui';
 
@@ -106,8 +106,7 @@ test('a new customer goes from an offer to a changed plan', async ({ page }) => 
 
     await part(page, 'the workspace opens', async () => {
       await page.getByRole('button', { name: 'Start the trial' }).click();
-      await expectSeen(page.getByRole('heading', { name: `Welcome to ${company}` }), 45_000);
-      expect(new URL(page.url()).host).toBe(host);
+      await expectToday(page, host, company, 45_000);
     });
 
     await part(page, 'usage', async () => {
