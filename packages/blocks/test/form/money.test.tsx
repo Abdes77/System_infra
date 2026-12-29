@@ -43,7 +43,7 @@ vi.mock('../../src/fields/index.ts', async (original) => {
     ...real,
     FieldInput: (props: FieldInputProps) =>
       input.standIn && props.field.type === 'money' ? (
-        <RereadingInput {...props} read={real.majorToMinor} />
+        <RereadingInput {...props} read={(text, code) => real.majorToMinor(text, code, 'en')} />
       ) : (
         <real.FieldInput {...props} />
       ),

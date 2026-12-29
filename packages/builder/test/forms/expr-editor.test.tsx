@@ -209,6 +209,32 @@ describe('the expression editor', () => {
     expect(seen).toEqual([]);
   });
 
+  it('names every control with a label, not with a title only', async () => {
+    await show({
+      v: 1,
+      root: {
+        op: 'and',
+        args: [
+          { op: 'gt', left: { field: QTY }, right: { value: 25 } },
+          { op: 'eq', left: { field: STATUS }, right: { value: 'open' } },
+        ],
+      },
+    });
+    const controls = [
+      ...view.host.querySelectorAll<HTMLInputElement>('.queryBuilder :is(select, input)'),
+    ].filter((control) => !control.closest('.ruleGroup-notToggle'));
+    // The switch "Not" of the group stands in a label that is seen.
+    const not = view.host.querySelector<HTMLInputElement>('.ruleGroup-notToggle input');
+    expect(not?.labels?.[0]?.textContent).toBe('Not');
+    // And or or, then the field, the comparison and the value of each of the two rules.
+    expect(controls).toHaveLength(7);
+    for (const control of controls) {
+      const name = control.closest('label')?.querySelector('.sr-only')?.textContent;
+      expect(name, control.outerHTML).toBeTruthy();
+      expect(name).toBe(control.title);
+    }
+  });
+
   it('keeps an expression the rules cannot show as JSON, and checks what is typed there', async () => {
     const page: Expr = { v: 1, root: { op: 'empty', arg: { var: 'page.item' } } };
     const seen = await show(page);

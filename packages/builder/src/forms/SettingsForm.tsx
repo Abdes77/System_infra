@@ -17,9 +17,11 @@ import {
   type FormLookups,
   FormLookupsProvider,
   type PickerView,
+  PlaceScopeProvider,
   TypeScopeProvider,
   useErrors,
   useFieldTypes,
+  usePlaceScope,
   useTypeScope,
 } from './context.tsx';
 import { DataSourceColumns, DataSourceParams, DataSourcePicker } from './data-source.tsx';
@@ -32,6 +34,7 @@ import {
   FieldListPicker,
   FieldPicker,
   PagePicker,
+  RecordPanelListPicker,
   RecordTypePicker,
   ViewPicker,
 } from './pickers.tsx';
@@ -189,6 +192,7 @@ function Node(props: NodeProps) {
     ['expression', 'operand', 'action', 'dataSource'].includes(String(schema['x-widget'])),
   );
   const typeScope = useTypeScope();
+  const placeScope = usePlaceScope();
   const fieldTypes = useFieldTypes();
   const widget = widgetOf(schema);
   const errorId = `${id}-errors`;
@@ -350,6 +354,19 @@ function Node(props: NodeProps) {
       );
       break;
     }
+    case 'recordPanelList':
+      composite = true;
+      control = (
+        <RecordPanelListPicker
+          label={label}
+          errors={errors}
+          value={Array.isArray(value) ? (value as string[]) : []}
+          onChange={onChange}
+          {...(typeof schema.minItems === 'number' ? { min: schema.minItems } : {})}
+          {...(typeof schema.maxItems === 'number' ? { max: schema.maxItems } : {})}
+        />
+      );
+      break;
     case 'expression':
       composite = true;
       control = (
@@ -410,6 +427,8 @@ function Node(props: NodeProps) {
           </TypeScopeProvider>
         </Group>
       );
+      const place = typeof own.on === 'string' ? own.on : placeScope;
+      control = <PlaceScopeProvider value={place}>{control}</PlaceScopeProvider>;
       break;
     }
     case 'list': {
@@ -574,6 +593,11 @@ export function SettingsForm({
       )}
     </TypeScopeProvider>
   );
+  const placed = (
+    <PlaceScopeProvider value={typeof value.on === 'string' ? value.on : undefined}>
+      {fields}
+    </PlaceScopeProvider>
+  );
   return (
     <FormLookupsProvider lookups={lookups}>
       <FieldTypesProvider value={types}>
@@ -581,7 +605,7 @@ export function SettingsForm({
           <ErrorsProvider value={errors}>
             {withinForm ? (
               <div data-slot="settings-form" data-block={def.type} className="flex flex-col gap-3">
-                {fields}
+                {placed}
               </div>
             ) : (
               <form
@@ -590,7 +614,7 @@ export function SettingsForm({
                 onSubmit={(e) => e.preventDefault()}
                 className="flex flex-col gap-3"
               >
-                {fields}
+                {placed}
               </form>
             )}
           </ErrorsProvider>

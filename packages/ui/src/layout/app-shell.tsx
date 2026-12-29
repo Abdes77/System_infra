@@ -1028,12 +1028,9 @@ export function AppShell({
             >
               {sidebar ? <SidebarTrigger label={toggleLabel} /> : null}
               {brand && (isMobile || !sidebar) ? (
-                // A long name is cut off, so that the account stays on the screen; on a phone the
-                // brand keeps enough room to be read when the search asks for the whole row.
-                <div
-                  data-slot="top-brand"
-                  className="flex min-w-[7rem] items-center *:min-w-0 md:-ms-2 md:min-w-0"
-                >
+                // A long name is cut off, so that the account stays on the screen. The brand alone
+                // gives way: with a least width of its own it pushed the account off a narrow phone.
+                <div data-slot="top-brand" className="flex min-w-0 items-center *:min-w-0 md:-ms-2">
                   {brand}
                 </div>
               ) : null}

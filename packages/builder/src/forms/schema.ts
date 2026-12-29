@@ -14,6 +14,7 @@ export type WidgetKind =
   | 'dataSource'
   | 'field'
   | 'fieldList'
+  | 'recordPanelList'
   | 'page'
   | 'view'
   | 'expression'
@@ -91,6 +92,7 @@ export function widgetOf(schema: Schema): WidgetKind {
   if (type === 'object' && isSchema(schema.properties)) return 'object';
   if (type === 'array' && items) {
     if (items['x-widget'] === 'field' && typeOf(items) === 'string') return 'fieldList';
+    if (items['x-widget'] === 'recordPanel' && typeOf(items) === 'string') return 'recordPanelList';
     return 'list';
   }
   if (operandBranches(schema)) return 'operand';
@@ -123,6 +125,7 @@ export function defaultValueOf(schema: Schema): unknown {
     }
     case 'list':
     case 'fieldList':
+    case 'recordPanelList':
       return [];
     case 'localizedText':
     case 'markdown':

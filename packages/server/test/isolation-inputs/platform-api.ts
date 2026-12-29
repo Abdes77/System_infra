@@ -328,6 +328,29 @@ export const functions: PlatformInputs = {
     // Event ids are Stripe's and global: the first call with any id answers true.
     trusted: FOREIGN,
   },
+  // The same ids, taken for a run, finished and released (migration 0647): global too. The
+  // token is the run's own, of no tenant.
+  billing_event_begin: {
+    args: [
+      { type: 'text', value: (t) => t.subscriptionId, id: 'subscriptionId', swap: FOREIGN },
+      { type: 'uuid', value: () => '00000000-0000-4000-8000-0000000b1e01' },
+    ],
+    trusted: FOREIGN,
+  },
+  billing_event_finish: {
+    args: [
+      { type: 'text', value: (t) => t.subscriptionId, id: 'subscriptionId', swap: FOREIGN },
+      { type: 'uuid', value: () => '00000000-0000-4000-8000-0000000b1e01' },
+    ],
+    trusted: FOREIGN,
+  },
+  billing_event_release: {
+    args: [
+      { type: 'text', value: (t) => t.subscriptionId, id: 'subscriptionId', swap: FOREIGN },
+      { type: 'uuid', value: () => '00000000-0000-4000-8000-0000000b1e01' },
+    ],
+    trusted: FOREIGN,
+  },
   // What a company paid (migration 4312): the Stripe subscription id is the one the webhook passes,
   // trusted as the tenant id of `billing_set_past_due` is: with B's own Stripe id a row of B would
   // be written (client-functions.test.ts, "CF-7 recommended"). It takes no tenant, user or signup
@@ -834,6 +857,13 @@ export const functions: PlatformInputs = {
       { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
     ],
   },
+  // The Stripe ids of a tenant's subscriptions (migration 0648), keyed as the two above.
+  billing_subscription_ids: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'int', value: () => 20 },
+    ],
+  },
   // Tenant mail (T09CS01). The world plants for each tenant the verified sending domain
   // `k1-<subdomain>.example.test` and the noted send `k1-send-<tenant id>` (of its record).
   // The reading functions trust the tenant id, as tenant_runtime does (tenancy.md §3), and the
@@ -1213,6 +1243,14 @@ export const functions: PlatformInputs = {
       { type: 'text', value: (t) => t.ownerEmail },
     ],
   },
+  // The one that closes those invitations (migration 3744) trusts the server with the tenant id the
+  // same way; A's owner holds no invitation in B, so nothing of B changes.
+  signin_invitations_close: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: (t) => t.ownerEmail },
+    ],
+  },
   // The scripts of a tenant (T19A, migration 1901), found by the tenant id the server passes and
   // the key `k1_script` every tenant of the world has: B's id answers B's script (the functions
   // trust their caller, tenancy.md §3; design part 19 section 5 case 9, so the server must always
@@ -1494,6 +1532,41 @@ export const functions: PlatformInputs = {
       { type: 'text', value: () => 'wrong_account' },
     ],
   },
+  // That a vendor refused our own OAuth client (migration 3742): one row per connector type, of no
+  // tenant. The id rides in the connector's name, which its check then refuses: nothing is written.
+  oauth_client_refusal_note: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'text', value: () => 'oauth_invalid_client' },
+    ],
+  },
+  // What refreshes came to per connector type (migration 3743), of no tenant: as above.
+  oauth_refresh_outcome_note: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+      { type: 'text', value: () => 'refreshed' },
+    ],
+  },
+  oauth_refreshed_at: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
   // Our manager credential at each advertising platform (TADHS07): one row per platform, of no
   // tenant, so an id rides in the platform's name, which then names no row, and in the lease id.
   // Every call answers nothing, null or false. A real platform's row is not touched here: it is
@@ -1617,6 +1690,9 @@ export const functions: PlatformInputs = {
   // answers one pack key, the same for every caller. Its case is the no-argument case of
   // isolation/platform-api.test.ts.
   design_default: { args: [] },
+  // The assistant's mode for everyone (migration 4601): no argument, so no id of B to swap; it
+  // answers one of four words, the same for every caller. Its case is the no-argument case too.
+  assistant_mode: { args: [] },
   // Tests with real visitors (TAB1S04, migration 4303). The open tests are platform data, the same
   // for every caller: no argument, so the no-argument case of isolation/platform-api.test.ts.
   experiments_open: { args: [] },

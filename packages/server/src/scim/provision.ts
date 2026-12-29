@@ -19,11 +19,11 @@ import {
   cancelledInvitation,
   type InvitationRef,
   invitationsOf,
-  invitedHere,
   isMember,
   removeOrganizationMember,
   type SeatsAsked,
   tenantMember,
+  verifiedEmail,
 } from '../auth/index.ts';
 import { runtimeReader } from '../middleware/tenant-state.ts';
 import { findPerson } from '../sso/identity.ts';
@@ -45,13 +45,13 @@ const noSeat = () =>
 /** Throws 403 when the tenant takes no new member; answers what `addMembership` asks again. */
 async function requireRoom(
   tenantId: string,
-  invited: () => Promise<boolean>,
+  address: () => Promise<string | null>,
   auth: ClientAuth | undefined,
 ): Promise<SeatsAsked | undefined> {
   // Read now, not from the request path's cache.
   const state = await runtimeReader().get(tenantId);
   if (!state) throw noSeat();
-  return requireSeat(tenantId, state, invited, auth);
+  return requireSeat(tenantId, state, address, auth);
 }
 
 /** The refusal of a full tenant in SCIM's shape. */
@@ -75,9 +75,7 @@ export async function provisionUser(
   { auth, betweenDatabases }: ProvisionOptions = {},
 ): Promise<void> {
   if (await isMember(tenantId, userId, auth)) return;
-  const seats = await seated(() =>
-    requireRoom(tenantId, () => invitedHere(tenantId, userId, auth), auth),
-  );
+  const seats = await seated(() => requireRoom(tenantId, () => verifiedEmail(userId, auth), auth));
   // What an unfinished removal left behind is not given back with the membership.
   await removeAccess(tenantId, userId, actor, auth);
   await seated(() => addMembership(tenantId, userId, auth, actor, seats));
@@ -266,8 +264,7 @@ export function provisioningHooks({
     async beforePersonMade(ctx, userName) {
       const { tenantId } = ctx.db;
       if ((await findPerson(userName, ctx.auth)) !== undefined) return;
-      const invited = () => platformApi().signin_invitation_open(tenantId, userName);
-      await seated(() => requireRoom(tenantId, invited, ctx.auth));
+      await seated(() => requireRoom(tenantId, async () => userName, ctx.auth));
     },
     async beforeUserWritten(ctx, { userId, active }) {
       const actor = scimActor(ctx.tokenId);

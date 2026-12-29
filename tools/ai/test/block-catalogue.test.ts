@@ -19,6 +19,7 @@ const STANDARD = [
   'inboxLeads',
   'list',
   'meetings',
+  'module_panels',
   'tabs',
   'text',
   'timeline',

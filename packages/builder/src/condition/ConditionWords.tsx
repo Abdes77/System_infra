@@ -96,10 +96,11 @@ export function ReachAll({
 }
 
 export function ConditionWords({ node, names, mark }: ConditionWordsProps) {
-  const { t } = useTranslation('builder');
+  const { t, i18n } = useTranslation('builder');
   const given = useContext(WordsVariables);
   const variables = given ?? roleVariables((key) => key);
-  const say: Say = (part) => sentenceOf(part, names, (key, values) => String(t(key, values ?? {})));
+  const say: Say = (part) =>
+    sentenceOf(part, names, (key, values) => String(t(key, values ?? {})), i18n.language);
   return (
     <div data-slot="condition-words" className="flex min-w-0 flex-col gap-2 text-sm break-words">
       <Node node={node} say={say} mark={mark} />

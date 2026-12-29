@@ -122,9 +122,13 @@ export interface InputOptions {
 
 /** The server's rule for a `url`: https, without a name or password, a query or a fragment. */
 function isAddress(value: string): boolean {
-  if (!URL.canParse(value) || /[?#]/.test(value)) return false;
-  const url = new URL(value);
-  return url.protocol === 'https:' && url.username === '' && url.password === '';
+  if (/[?#]/.test(value)) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && url.username === '' && url.password === '';
+  } catch {
+    return false;
+  }
 }
 
 /** The code of what the server would refuse in a value, or undefined. */

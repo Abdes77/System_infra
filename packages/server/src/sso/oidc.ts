@@ -3,9 +3,17 @@
 // with PKCE `S256`, `state` and `nonce`. The library checks the issuer, the audience, the nonce, the
 // expiry and, with `enableNonRepudiationChecks`, the signature of the ID token. Every request goes
 // through `ssoFetch`, the gate for outgoing calls.
+//
+// Whose account the answer proves (docs/ARCHITECTURE.md, "Identity rules and the link code"): Google
+// must name an organisation of the workspace in `hd`; an address the provider calls unverified is
+// refused; and an address counts as proved (`emailProven`) when `email_verified` is true or the issuer
+// is the company's own (`./issuer.ts`).
+import { getTenantDb } from '@erp/db';
 import * as client from 'openid-client';
 import type { ClaimMap, SsoConnection } from './connections.ts';
+import { verifiedDomains } from './domains.ts';
 import { namesOneIssuer, SSO_FETCH_TIMEOUT_MS, ssoFetch } from './fetch.ts';
+import { isAccountOf, issuerKind, type OidcIssuerKind } from './issuer.ts';
 import type { SsoClaims, SsoContext, SsoProtocol } from './protocol.ts';
 import { SsoRefused } from './refusal.ts';
 import { openClientSecret } from './secrets.ts';
@@ -66,12 +74,23 @@ async function configurationOf(
 const textOf = (value: unknown): string | undefined =>
   typeof value === 'string' ? value : undefined;
 
-/** The claims under the names the connection takes them from. */
-function claimsOf(map: ClaimMap, token: client.IDToken): SsoClaims {
+/** `email_verified` as the provider means it: some write it as text. Anything else says nothing. */
+function verifiedClaim(value: unknown): boolean | undefined {
+  if (typeof value === 'boolean') return value;
+  const text = textOf(value)?.toLowerCase();
+  return text === 'true' ? true : text === 'false' ? false : undefined;
+}
+
+/** The claims under the names the connection takes them from. `kind`: whose the issuer is. */
+function claimsOf(map: ClaimMap, token: client.IDToken, kind: OidcIssuerKind): SsoClaims {
   const claims: Record<string, unknown> = token;
   const emailClaim = map.email ?? 'email';
-  // The provider itself says that nobody proved this address (some write it as text): it opens nothing.
-  const unproven = emailClaim === 'email' && /^false$/i.test(String(claims.email_verified));
+  // `email_verified` speaks of the claim `email` only.
+  const verified = emailClaim === 'email' ? verifiedClaim(claims.email_verified) : undefined;
+  // The provider itself says that nobody proved this address: it opens nothing, for nobody.
+  if (verified === false) {
+    throw new SsoRefused('sso_email_unproven', { cause: new Error('email_verified is false') });
+  }
   const name = textOf(claims[map.name ?? 'name']);
   const listed = claims[map.groups ?? 'groups'];
   const groups = (Array.isArray(listed) ? listed : [listed]).filter(
@@ -79,7 +98,8 @@ function claimsOf(map: ClaimMap, token: client.IDToken): SsoClaims {
   );
   return {
     subject: token.sub,
-    email: unproven ? '' : (textOf(claims[emailClaim]) ?? ''),
+    email: textOf(claims[emailClaim]) ?? '',
+    emailProven: verified === true || kind === 'own',
     ...(name === undefined ? {} : { name }),
     ...(groups.length === 0 ? {} : { groups }),
   };
@@ -126,6 +146,18 @@ export const oidcProtocol: SsoProtocol = {
       if (!claims) throw new Error('the answer holds no ID token');
       return claims;
     });
-    return claimsOf(connection.claimMap, token);
+    const domains = await verifiedDomains(getTenantDb(ctx.tenantId));
+    const kind = issuerKind(config.serverMetadata().issuer, {
+      verifiedDomains: domains,
+      companyOnly: connection.oidc?.companyOnly === true,
+    });
+    // Everybody can have a Google account, with an address of the company too: `hd` alone says whose
+    // it is. Asked of a known person as well.
+    if (kind === 'google' && !isAccountOf(token.hd, domains)) {
+      throw new SsoRefused('sso_account_not_company', {
+        cause: new Error('hd names no verified domain of the workspace'),
+      });
+    }
+    return claimsOf(connection.claimMap, token, kind);
   },
 };

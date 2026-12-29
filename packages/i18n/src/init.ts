@@ -21,6 +21,7 @@ export const NAMESPACES = [
   'reports',
   'limits',
   'offlineQueue',
+  'intake',
   'offline',
   'assistantFiles',
   'money',

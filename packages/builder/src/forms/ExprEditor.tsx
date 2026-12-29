@@ -7,6 +7,7 @@ import { Textarea } from '@erp/ui';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { RuleGroupType } from 'react-querybuilder';
 import { ConditionLines, LineOptions } from '../condition/ConditionLines.tsx';
+import { linesIn } from '../condition/model.ts';
 import type { ConditionField, Lines } from '../condition/types.ts';
 import { useLookups, useTypeScope } from './context.tsx';
 import {
@@ -49,18 +50,18 @@ const marked = (group: Group): Group => ({
  * Whether a line compares with an amount that cannot be read, for want of a currency or otherwise.
  * Nothing is handed on then: an expression without the line would give more than the person means.
  */
-const amountOpen = (group: Group, fields: readonly RuleField[]): boolean =>
+const amountOpen = (group: Group, fields: readonly RuleField[], lang: string): boolean =>
   group.rules.some((r: Line) => {
-    if ('rules' in r) return amountOpen(r, fields);
+    if ('rules' in r) return amountOpen(r, fields, lang);
     const field = fields.find((f) => f.id === r.field);
     if (field?.type !== 'money' || r.operator === 'empty' || r.operator === 'notEmpty')
       return false;
-    return r.begun === true && literalOf(field, r.value) === undefined;
+    return r.begun === true && literalOf(field, r.value, lang) === undefined;
   });
 
 /** The lines of a stored expression; `null` when they cannot show it. */
-const linesOf = (value: Expr | undefined, fields: readonly RuleField[]) => {
-  const group = exprToQuery(value, fields);
+const linesOf = (value: Expr | undefined, fields: readonly RuleField[], lang: string) => {
+  const group = exprToQuery(value, fields, lang);
   return group && (marked(group) as RuleGroupType);
 };
 
@@ -68,7 +69,8 @@ const linesOf = (value: Expr | undefined, fields: readonly RuleField[]) => {
 const LINE_OPTIONS = { operators: operatorsOf, booleanDefault: false };
 
 export function ExprEditor({ value, onChange, typeId, label, errors = [], omit }: ExprEditorProps) {
-  const { t } = useTranslation('builder');
+  const { t, i18n } = useTranslation('builder');
+  const lang = i18n.language;
   const { recordTypes } = useLookups();
   const scope = useTypeScope();
   const found = recordTypes.find((r) => r.id === (typeId ?? scope));
@@ -90,33 +92,53 @@ export function ExprEditor({ value, onChange, typeId, label, errors = [], omit }
 
   // What the editor last handed on: a value that equals it is the editor's own echo.
   const sent = useRef<string | undefined>(JSON.stringify(value));
-  const [query, setQuery] = useState<RuleGroupType>(() => linesOf(value, ruleFields) ?? EMPTY);
+  const [query, setQuery] = useState<RuleGroupType>(
+    () => linesOf(value, ruleFields, lang) ?? EMPTY,
+  );
   const [json, setJson] = useState(() => (value ? JSON.stringify(value, null, 2) : ''));
   const [jsonError, setJsonError] = useState<string | undefined>();
   // JSON mode is decided when a value arrives from outside, not while the user types in it.
   const [asJson, setAsJson] = useState(
-    () => value !== undefined && exprToQuery(value, ruleFields) === null,
+    () => value !== undefined && exprToQuery(value, ruleFields, lang) === null,
   );
 
   // A value that did not come from this editor (a reset, another record type) replaces the rules.
   const seenFields = useRef(ruleFields);
+  const seenLang = useRef(lang);
   useEffect(() => {
     const key = JSON.stringify(value);
     const fieldsChanged = seenFields.current !== ruleFields;
+    const before = seenLang.current;
     seenFields.current = ruleFields;
-    if (key === sent.current && !fieldsChanged) return;
-    sent.current = key;
-    const shown = linesOf(value, ruleFields);
-    setAsJson(value !== undefined && shown === null);
-    setQuery(shown ?? EMPTY);
-    setJson(value ? JSON.stringify(value, null, 2) : '');
-  }, [value, ruleFields]);
+    seenLang.current = lang;
+    if (key !== sent.current || fieldsChanged) {
+      sent.current = key;
+      const shown = linesOf(value, ruleFields, lang);
+      setAsJson(value !== undefined && shown === null);
+      setQuery(shown ?? EMPTY);
+      setJson(value ? JSON.stringify(value, null, 2) : '');
+      return;
+    }
+    // Another language: the amounts are written with its decimal sign. What was typed and is not
+    // handed on yet stays as it is; an amount that can be read now is handed on.
+    if (before === lang || asJson) return;
+    take(linesIn(query as unknown as Lines, conditionFields, before, lang));
+  }, [value, ruleFields, lang]);
 
-  const waits = !asJson && amountOpen(query as unknown as Group, ruleFields);
+  const waits = !asJson && amountOpen(query as unknown as Group, ruleFields, lang);
 
   const emit = (next: Expr | undefined) => {
     sent.current = JSON.stringify(next);
     onChange(next);
+  };
+
+  /** Shows the lines, and hands on what they stand for unless an amount in them waits. */
+  const take = (lines: Lines) => {
+    const group = marked(lines as Group);
+    setQuery(group as RuleGroupType);
+    if (amountOpen(group, ruleFields, lang)) return;
+    const next = queryToExpr(group, ruleFields, lang);
+    if (JSON.stringify(next) !== sent.current) emit(next);
   };
 
   return (
@@ -158,13 +180,7 @@ export function ExprEditor({ value, onChange, typeId, label, errors = [], omit }
             lines={query as unknown as Lines}
             fields={conditionFields}
             label=""
-            onLines={(lines) => {
-              const group = marked(lines as Group);
-              setQuery(group as RuleGroupType);
-              if (amountOpen(group, ruleFields)) return;
-              const next = queryToExpr(group, ruleFields);
-              if (JSON.stringify(next) !== sent.current) emit(next);
-            }}
+            onLines={take}
           />
         </LineOptions.Provider>
       )}

@@ -16,7 +16,7 @@ import { Preview, type PreviewApi, type PreviewApiFor } from './preview/Preview.
 import { rolesOf } from './roles-editor/model.ts';
 import { type BuilderSection, defaultSections } from './sections.ts';
 import { type BuilderApi, type DraftSource, tenantSource } from './source.ts';
-import { useDraftStore } from './store.ts';
+import { objectName, publishIssueText, useDraftStore } from './store.ts';
 import { themeColorsOf } from './theme-editor/model.ts';
 
 export interface BuilderProps {
@@ -50,11 +50,17 @@ export function Builder({
   viewsNote,
   assistTexts,
 }: BuilderProps) {
-  const { t } = useTranslation('builder');
+  const { t, i18n } = useTranslation('builder');
   const [features, setFeatures] = useState<readonly string[]>([]);
   const [userId, setUserId] = useState<string | null>(null);
   const own = useMemo(() => source ?? tenantSource(api, { features }), [source, api, features]);
-  const store = useDraftStore(own);
+  const store = useDraftStore(own, (issue, objects) =>
+    publishIssueText(
+      (key, values) => t(key, { ...values }),
+      issue,
+      (id) => objectName(objects, id, i18n.language),
+    ),
+  );
   const [pageId, setPageId] = useState<string | null>(null);
   const [newBlockType, setNewBlockType] = useState('');
   const [sectionKey, setSectionKey] = useState(sections[0]?.key ?? '');

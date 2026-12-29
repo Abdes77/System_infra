@@ -3,13 +3,13 @@
 import { createRegistry, registerStandardBlocks } from '@erp/blocks';
 import { AppShell, MainAction, PageHeader } from '@erp/ui';
 import { act, type ReactNode } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { Builder, type BuilderApi } from '../../src/index.tsx';
 import { puckConfig } from '../../src/puck/config.tsx';
 import { VisualEnvProvider } from '../../src/puck/env.tsx';
 import { click, lookups, type Mounted, mount } from '../forms/helpers.tsx';
-import { memorySource, PAGE_ID, registry } from './session.tsx';
+import { memorySource, PAGE_ID, puckTimersOver, registry } from './session.tsx';
 
 const id = (n: number) => `0190f200-0000-7000-8000-${String(n).padStart(12, '0')}`;
 const page = {
@@ -32,6 +32,7 @@ const me = (features: string[]) =>
   ({ me: { get: vi.fn(async () => ({ features })) }, builder: {} }) as unknown as BuilderApi;
 
 let view: Mounted | undefined;
+afterAll(puckTimersOver);
 afterEach(() => {
   view?.unmount();
   view = undefined;

@@ -9,6 +9,7 @@ export {
   type PickerPage,
   type PickerRecordType,
   type PickerView,
+  PlaceScopeProvider,
   TypeScopeProvider,
 } from './context.tsx';
 export { DataSourcePicker } from './data-source.tsx';
@@ -30,6 +31,10 @@ export {
   FieldPicker,
   type FieldPickerProps,
   PagePicker,
+  RecordPanelListPicker,
+  type RecordPanelListPickerProps,
+  RecordPanelPicker,
+  type RecordPanelPickerProps,
   RecordTypePicker,
   ViewPicker,
   type ViewPickerProps,

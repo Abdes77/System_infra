@@ -20,6 +20,10 @@
     "reason": "Better Stack Uptime API: GET from the fixed vendor host uptime.betterstack.com with the platform's own token (staff service credits); no tenant setting chooses the host"
   },
   {
+    "file": "packages/server-admin/src/fleet/client-methods.ts",
+    "reason": "the client's own platform address (J-3, staff alert signin_rule_unmet): GET of the public /api/signin/options at app.<APP_DOMAIN> (the operator's environment), no key and no tenant data; the gate would refuse it, because it is the platform's own host; no tenant setting chooses the host; redirects are refused"
+  },
+  {
     "file": "packages/server-admin/src/restore/neon.ts",
     "reason": "Neon API (TRST1S04, restore source): branches, endpoints and projects at the fixed vendor host console.neon.tech (or the operator's NEON_API_URL, environment) with the platform's own key, only in the Authorization header to that host; redirects are refused; no tenant setting chooses the host"
   },

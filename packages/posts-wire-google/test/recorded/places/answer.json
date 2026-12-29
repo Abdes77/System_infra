@@ -1,0 +1,50 @@
+{
+  "page": "https://developers.google.com/my-business/reference/businessinformation/rest/v1/accounts.locations/list",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "answer": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "locations": [
+        {
+          "name": "locations/2002",
+          "title": "Example Bakery",
+          "storefrontAddress": {
+            "addressLines": ["Sample Street 1"],
+            "postalCode": "1000",
+            "locality": "Exampletown"
+          },
+          "metadata": {
+            "hasVoiceOfMerchant": true
+          }
+        }
+      ],
+      "nextPageToken": "p2"
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "network": "google_business",
+        "externalId": "locations/2002",
+        "parentExternalId": "accounts/1001",
+        "name": "Example Bakery",
+        "detail": "Sample Street 1, 1000, Exampletown",
+        "blocked": null,
+        "facts": {
+          "paying": null,
+          "textMax": null,
+          "perDay": null,
+          "postedToday": null,
+          "videoSecondsTo": null,
+          "options": {}
+        }
+      }
+    ],
+    "next": "{\"open\":[\"accounts/1001\",\"accounts/1002\"],\"places\":\"p2\",\"accounts\":null}"
+  }
+}

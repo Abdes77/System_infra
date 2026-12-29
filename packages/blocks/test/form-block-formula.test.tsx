@@ -930,17 +930,16 @@ describe('a default that reads a field hidden from the person', () => {
   }
   const sections = [['agreed', 'level', 'twice', 'title']];
 
-  it('leaves no trace in what the browser gets, so it cannot be told from no default', () => {
+  it('leaves no trace in what the browser gets: the field is hidden as what it reads is', () => {
     const { type: seen, plans } = forClerk();
-    const agreed = seen.fields.find((f) => f.key === 'agreed');
-    expect(seen.fields.map((f) => f.key)).not.toContain('secret');
-    expect(agreed).toMatchObject({ type: 'boolean', required: true, readonly: false });
-    expect(agreed).not.toHaveProperty('defaultValue');
+    // With it goes what is calculated from it (configuration.md 5.5).
+    expect(seen.fields.map((f) => f.key)).toEqual(['title']);
     expect(plans.defaults).toEqual({});
   });
 
-  it('is never overwritten by an untouched field, and no rule over it stops the save', async () => {
+  it('is never overwritten by the form, and no rule over it stops the save', async () => {
     await show(forClerk(), { sections });
+    for (const key of ['agreed', 'level', 'twice']) expect(input(key), key).toBeNull();
     await save();
     expect(top()).toEqual([]);
     expect(sent()).toStrictEqual({});
@@ -952,11 +951,10 @@ describe('a default that reads a field hidden from the person', () => {
   it('a rule over what the person typed still stops the save', async () => {
     await show(forClerk(), { sections });
     await type('title', 'no');
-    await type('level', '3');
     await save();
     expect(rt.creates).toEqual([]);
-    // `agreed` is left to the store.
-    expect(top()).toEqual(['level', 'twice', 'title']);
+    // The rules over the hidden fields are left to the store.
+    expect(top()).toEqual(['title']);
   });
 
   it('nor in a record that still waits on this device', async () => {

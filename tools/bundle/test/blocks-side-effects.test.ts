@@ -42,6 +42,8 @@ const state: Readonly<Record<string, string>> = {
   'src/blocks/inboxConversation/reply-context.ts': 'let count = 0;',
   // The code of the formulas once a form has loaded it, so that the next form need not wait again.
   'src/blocks/form/live.tsx': 'let loaded: Code | undefined;',
+  // Who reads the class of a unit: set by a call of `setPanelClassReader` at start, not by the import.
+  'src/panels.ts': 'let classReader: PanelClassReader | null = null;',
 };
 const effectsIn = (file: string, source: string) =>
   effects(source).filter((line) => line !== state[file]);
