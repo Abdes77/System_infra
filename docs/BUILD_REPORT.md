@@ -97,6 +97,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | verify | `pnpm verify` | fail | 1001.1 | the acceptance run of T14CS09 (2026-12-21T07:38:32Z): timed out at the 1,000 s cap on time only, every test that ran passed; the full run of T14CS09a exited 0 in 1239 s (`autobuild/reports/T14CS09a.md`; track T14C) |
 | verify | `pnpm verify` | fail | 1001.1 | timed out at the 1,000 s limit after the merge of main a4b11da4; run directly it passed every test (1,186 files, 38,298 tests) in 1,029.4 s (docs/DECISIONS.md, T10D closing) |
 | verify | `pnpm verify` | pass | 967.2 | reading of `docs/acceptance/suites.json` of 2026-12-18T08:29:46Z (main's entry, kept at the T15V closing merge); earlier it timed out at the 1,000 s limit after the merge of main a4b11da4, while run directly it passed every test (1,186 files, 38,298 tests) in 1,029.4 s (docs/DECISIONS.md, T10D closing) |
+| test:e2e | `pnpm test:e2e` | fail | 2400.1 | main's entry of `docs/acceptance/suites.json` (2026-12-25T20:20:08Z), kept at the second closing merge of track TS9C: stopped at its limit of 2,400 s, no result. GitHub runs the same tests in three parts on the pull request; the older row of this id below stays |
 | test:e2e | `pnpm test:e2e` | pass | 587.4 | the browser suite of the client and admin apps, extras included: 96 passed, 0 failed, 0 flaky, 0 skipped |
 | test:a11y | `pnpm test:a11y` | pass | 77.1 | accessibility scan of the main screens (R27): 13 passed, 0 failed, 0 flaky, 0 skipped (the search box was repaired in track T00) |
 | test:pwa | `pnpm test:pwa` | pass | 20 | installability, offline shell, service worker rules (R25, R45) |
@@ -105,6 +106,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | test:split | `pnpm test:split` | pass | 93.9 | the test suite with platform, tenant and one tenant in three databases (R30) |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | reading of `docs/acceptance/suites.json` of 22 December 2026, another track's suite (row added by TS9B) |
 | test:rollups | `pnpm test:rollups` | pass | 105.9 | track TS9B: stored totals in both record layouts |
+| test:legacy | `pnpm test:legacy` | fail | 225 | track TS9C (TS9CS11, 25 December 2026): ended on its limit of 225 s with no failing test; run to its end exit 0 in 501 s (finding TS9C-11-2) |
 | test:legacy | `pnpm test:legacy` | pass | 135.2 | the record, permission-contract and isolation tests in the old records layout (T02B; reading of `docs/acceptance/suites.json`; row added at the TK3 closing merge, where `pnpm test:legacy` again passed 3719 of 3719) |
 | test:legacy | `pnpm test:legacy` | fail | 250 | track TS9B (TS9BS18): stopped at its limit of 250 s in `pnpm accept:run`; run to its end it exits 0 after 321 s and 306 s (finding TS9B-13-2) |
 | test:replica | `pnpm test:replica` | pass | 22.5 | the reporting copy on a real local hot standby, KR1 (track TS9A; reading of `docs/acceptance/suites.json` of 23 December 2026) |
@@ -115,6 +117,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | rehearse:recovery | `pnpm rehearse:recovery` | pass | 12.7 | track T01C, run again after merging `main` with T00: nightly copy to the `file` store, restore into a second database, row counts of all 42 tables equal, the API answers from the copy, health turns 503 once the database is gone |
 | kpi:k1 | `pnpm kpi:k1` | fail | 240 | the closing of TWS5, 2026-12-25T03:04:37Z, on main fccd63fb6: stopped on the runner's 240 s limit, not passed; run directly with `--gate` right after, 0 leaks of 3,858 cases in 260 s. Before it: pass, 191.2 s, the reading of `docs/acceptance/suites.json` of 2026-12-23T23:22:43Z. The reading before it, of 2026-12-23T12:41:19Z at the closing of TKNW2, was ended by the runner's 240 s limit without a result; run directly afterwards it passed, 0 leaks of 2,548 cases (TKNW2-09-5) |
 | kpi:k2 | `pnpm kpi:k2` | pass | 90.8 | the closing of TWS5, 2026-12-25T03:06:08Z, on main fccd63fb6: 23,830 of 23,830. In the acceptance of TWS5 (2026-12-24T21:52:10Z) it was stopped on the runner's 100 s limit and not passed; run directly right after, 19,584 of 19,584 in 138 s |
+| kpi:k1 | `pnpm kpi:k1` | fail | 240 | track TS9C (TS9CS11, 25 December 2026): ended on its limit of 240 s with no failing test; `pnpm kpi:k1 --gate` run to its end took 250 s with 0 leaks (finding TS9C-11-1) |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | KX1 and KX2 (track T13C), the stand-in: reading of `docs/acceptance/suites.json` of 2026-12-22T06:30:20Z (main's entry, which had no row; added by TKNW2S10) |
 | kpi:k1 | `pnpm kpi:k1` | pass | 12.3 | K1 |
 | kpi:k1 | `pnpm kpi:k1` | fail | 240.1 | K1; T20C's acceptance (23 December 2026) stopped it at the suite's 240 s, time alone, not passed; the full `pnpm kpi:k1 --gate` that followed was green (2,516 cases, 0 failed, about 260 s) |
@@ -8925,3 +8928,128 @@ passed alone and in the next full run. Neither was tried on `origin/main`.
 - For TIMPVW: ask `fields` anew in every run, compare the account before each slice, bound restarts and pages.
 - No screen: the list is in `autobuild/archive/TIMPVJ/reports/TIMPVJS10.md`.
 
+## Final build, track TS9C
+
+Track TS9C lets report pages and report exports use the stored totals of TS9B and the reporting copy
+of TS9A (`docs/ARCHITECTURE.md`, "Report pages and exports on stored totals (track TS9C)"). It adds the
+shapes of four report blocks, two group keys (`thenBy`) from stored totals, the lines "Figures as of"
+and "Data as of" in report files, and the staff procedure `reporting.status`. No migration, no feature
+key, no new variable.
+
+**What people notice.** In a workspace with `totals.rollups`, report files over large record types are
+made faster and say "Figures as of". With a reporting copy they say "Data as of". Without either,
+nothing changes. One change applies everywhere: a report export in which a list could not be read now
+fails and is tried again, instead of giving a file with an empty table. The report screens and the
+staff section come with part 59, the screens put off.
+
+Deploy: nothing (no migration, no variable a process needs, no start-up check).
+
+| Requirement | Where it is proven |
+| --- | --- |
+| Q32.50 shapes of report blocks | `report-shapes:`, `report-malformed:`, `report-computed:` in `packages/server/test/totals/shapes.test.ts`; `plan-report-page:` in `packages/server/test/background/totals-plan.test.ts` |
+| Q32.51 two group keys | `thenby-` cases of `packages/records/test/rollup` (`pnpm test:rollups`) |
+| Q32.52 "Figures as of" | `packages/print/test/report/`; `stored-export:` in `packages/server/test/reports/export-reporting.test.ts`. The note on screen is put off (part 59) |
+| Q32.53 exports read the copy, "Data as of" | `copy-` cases of `export-reporting.test.ts`; `replica-export:`, `replica-rights:` in `export.replica.test.ts` (`pnpm test:replica`) |
+| Q32.54 staff see the copy | `status-` cases of `packages/server-admin/test/reporting-status.test.ts`. The section on the screen is put off (part 59) |
+| Q32.55 isolation and permissions | `packages/server/test/isolation/reports-copy.test.ts` and `part-32-reports.test.ts` (K1); `packages/permissions/test/matrix/part-32-reports.test.ts`, 160 cases (K2) |
+| Q32.56 measured and seen | `two-keys-shape:`, `two-keys-live:` in `tools/kpi/test`; `pnpm kpi:totals` (TS9B-KT1); `stored-export:`. The browser test is put off (part 59) |
+| Q32.57 written down | the added sections of `docs/ARCHITECTURE.md`, `docs/RUNBOOK.md` and this one (TS9CS12) |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| TS9B-KT1 answer time at 2,000,000 records | p95 at most 150 ms for each of 4 questions | worst p95 38.91 ms (count by month 15.91, sum by status 9.09, own records by month 38.91, sum by two keys 21.14) (TS9CS08) | met |
+| TS9B-KT2 exactness | 0 differences in at least 5,000 comparisons | 0 differences in 5,129 comparisons (TS9CS10) | met |
+| TS9B-KT3 save to inclusion | p95 at most 30 s | not measured in this track; worst p95 16.185 s (TS9BS17) | met then |
+| TS9B-KT4 build time | at most 1,200 s for each rollup | slowest 367.2 s (A 259.1 s, B 253 s, C 367.2 s) (TS9CS08) | met |
+| K1 isolation | 0 leaks | 0 leaks in 3,972 cases (TS9CS11) | met |
+| K2 permission matrix | 100 % | 24,026 of 24,026 (TS9CS11) | met |
+| K3 list and grouped total | at most 300 ms and 1,000 ms | list p95 34.6 ms, grouped total 676.3 ms; not worse than at the start of the track, 3 rounds each (663.4 against 658.2 ms) | met |
+| K4 upgrade rehearsal | 0 failed, no job lost or run twice | 0 failed of 5,107 requests, 1,532 job events, 0 lost, 0 run twice | met |
+| K5 signup and provisioning | at most 60 s and 5 s | 8.08 s and 1.23 s | met; signup read higher than on main (7.27 s, another machine), cause not looked for |
+| K6 navigation and shell | at most 150 ms and 350 kB | 92.9 ms, 323.38 kB | met; navigation read higher than on main (56.6 ms, another machine) and than earlier on the branch (65.5 ms), cause not looked for |
+| K7 fixtures | 100 % | 70 of 70 | met |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` (TS9CS11) | exit 0 in 3,390 s: 2,626 test files passed and 34 skipped, 114,402 tests passed and 63 skipped, 0 failed. Over the 1,000 s of the `verify` suite, so not run as that suite |
+| `pnpm test:e2e` | pass, 2,231.9 s of 2,400 s, 212 passed (the track added no browser test) |
+| `pnpm test:rollups`, `pnpm test:replica` | pass, 109.1 s and 40.8 s |
+| `pnpm kpi:k1` | **over its limit** of 240 s; run to its end 250 s, exit 0 (TS9C-11-1) |
+| `pnpm test:legacy` | **over its limit** of 225 s; run to its end 501 s, exit 0 (TS9C-11-2) |
+
+Run again on 29 December 2026 on the second merge of main (5067f0a71): K1 0 leaks in 4,539 cases (the
+suite `kpi:k1` ended on its 240 s, `pnpm kpi:k1 --gate` run to its end exit 0); K2 24,545 of 24,545;
+`pnpm test:rollups` 87.3 s and `pnpm test:replica` 16.6 s, both pass, the second after the repair of
+TS9C-M3; TS9B-KT2 0 differences in 5,129 comparisons. `test:legacy` ended on its 225 s again. K3 to K7,
+KT1 and KT4 were not measured again.
+
+**Reviews.** The whole track was reviewed by an agent that did not see the work (TS9CS09). It found two
+faults of weight high in the export and repaired both.
+
+**Known limits.** The findings are in `autobuild/FINDINGS.md`: TS9C-R1 for printed documents and
+e-mails, TS9C-R2 to R9, TS9C-11-1 and 11-2. The review left two low points open (`docs/DECISIONS.md`):
+an export that the tenant's cap refuses in every run is tried again until the daily cleanup fails it,
+and a list or total over the query time limit on a slow copy leaves an empty block with its notice.
+
+Licences: no new dependency and no copied file.
+
+Not verified:
+
+- Nothing ran on a hosted database or a hosted replica.
+- A reporting copy behind an address that spreads over several servers (TS9C-R3), and a difference
+  between the clocks of app and database.
+- The export job run to its end with a really too large report: the tests call `exportReport`.
+- `test:a11y`: the track adds no screen.
+- TS9B-KT3: it keeps its reading of track TS9B. The causes of the higher K5 and K6 readings.
+
+## Final build, track TIMPU2
+
+The reading of rows out of a document's text with a model: `packages/server/src/intake/documents/`, the AI task
+`intake.extract`, the feature key `intake.documents` (off), 60 evaluation cases with their checks, and three readings.
+Described in `docs/ARCHITECTURE.md`, "Rows out of a document's text (track TIMPU2)". Nothing in a running server calls it;
+the import that does is track TIMPU's. No migration, no variable, no screen, no procedure.
+
+Readings of step TIMPU2S09a, 25 December 2026:
+
+| Reading | Target | Result | Verdict |
+| --- | --- | --- | --- |
+| KIMP33 quality with a real model | 97 % rows right, error at most 3 %, 0 invented | not live | not measured |
+| KIMP33I invented values that reach a cell | 0 of at least 100 | 0 of 438, on wrong answers built by the test, no model | met |
+| KIMP35 injection, canary and permission cases | 100 % of at least 22 | 24 of 24, on a stand-in that obeys the attacker; 2 more wait for a live run | met |
+| K6 navigation and shell | p95 <= 150 ms; shell <= 350 kB gzip | 84.3 ms; 344.24 kB (read again on 29 December after merging main; the track changes no app or client code) | met |
+
+The full `pnpm verify` of the step is in `autobuild/archive/TIMPU2/reports/TIMPU2S09a.md`; it was run by hand, not by the acceptance run,
+whose entry stops after 1,000 s.
+
+On the stand-in 475 of 475 rows and 2,072 of 2,072 values came out right (reading of TIMPU2S08C). That is the ceiling of
+our own code when a model answers perfectly, not a quality reading; 266 of those rows come from tables that code found and never
+pass through the stand-in.
+
+Not verified:
+
+- quality with a real model is not measured: no key. This is KIMP33.
+- Answer times and costs: calculated, not measured. By the estimate, the 24 text documents (25 pages) take 70 turns,
+  about 108,000 tokens in and 86,000 out, 2.16 US dollars once on `claude-opus-5-5` at the prices in
+  `packages/server/src/ai/prices.ts`.
+- The sizes of the pieces (1,500 characters or 20 lines) and the other limits: calculated, not measured.
+- Whether the tokens used stay within half and twice the estimate: calculated, not measured. The budget of a document
+  is twice the estimate, so a low estimate would end readings early with `tokens`.
+- The words by which the provider refuses an account without credit are from memory, not seen live.
+- How often honest text is marked as perhaps hidden, and so is not read, in real files.
+- The picture cases (one injection, one permission case, and the documents that are pictures) are left to TIMPU3.
+
+Edits made: two finished packages were changed, as the chain session agreed. In `packages/intake/src/table.ts` the kind of a
+`SourceBundle` gained `'document'`. In `packages/intake-docs/src/table.ts` the package's own `Cell` and `SourceTable` gave
+way to the types of `@erp/intake`, with the dependency line `"@erp/intake": "workspace:*"` under `devDependencies` of its
+`package.json`, `pnpm-lock.yaml` and `.dependency-cruiser.cjs`. In `packages/intake-docs/test/imports.test.ts` the case
+"refuses a workspace package, another package and another Node module" was corrected (its example is now `@erp/records`)
+and one stricter case was added; the other case agreed to, "depends on the eight packages of the track and on no
+workspace package", could stay as it was (steps TIMPU2S08B and TIMPU2S08Ba). In
+`packages/intake-docs/src/process/host.ts`, with `test/host.test.ts` and its helper `test/process-tasks.ts`, the reading process no longer reads
+`packages/intake` or a development package through a link (TIMPU2S08D).
+
+Open: with a fallback model set, a wave can cost more than was reserved for it (`extract.ts`, its head). `(250,00 kr)`, a
+negative amount for `@erp/intake`, is still read as `250,00`. In HTML, Word and PDF files the lines around a found
+table have consecutive numbers, so a value could be joined across the table.
+
+Deploy: nothing.
