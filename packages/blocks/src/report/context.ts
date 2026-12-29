@@ -154,15 +154,17 @@ export const allVisible = (
 
 /**
  * The print context of the page. A total that is not here yet, or was refused, is null, and a
- * reference or a person without a name has none: the models print the neutral words then.
+ * reference or a person without a name has none: the models print the neutral words then. While names
+ * are on their way (`naming`) one that is not here reads "Loading…": it may still come.
  */
 export function reportContext(page: ReportPage, answers: ReportAnswers): PrintCtx {
   const { i18n, scope, recordTypes, timeZone } = page;
   const lang = i18n.language;
   const t = (key: string, vars?: Record<string, string | number>): string =>
     i18n.t(key, vars ?? {});
-  const label = (typeId: string, id: string) => own(answers.labels[typeId], id);
-  const person = (id: string) => own(answers.people, id);
+  const waiting = answers.naming ? t('reports:screen.loading') : undefined;
+  const label = (typeId: string, id: string) => own(answers.labels[typeId], id) ?? waiting;
+  const person = (id: string) => own(answers.people, id) ?? waiting;
   const options = {
     lang,
     timeZone,
@@ -174,7 +176,7 @@ export function reportContext(page: ReportPage, answers: ReportAnswers): PrintCt
     filesOther: i18n.t('records:field.files_other', { skipInterpolation: true }),
     label,
     person,
-    entity: (id: string) => own(answers.entities, id.toLowerCase()),
+    entity: (id: string) => own(answers.entities, id.toLowerCase()) ?? waiting,
     unknownEntity: t('money:unknownEntity'),
   };
   return {

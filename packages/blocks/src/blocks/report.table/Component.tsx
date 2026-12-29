@@ -11,7 +11,7 @@ import {
   tableCalcMeasures,
   tableModel,
 } from '@erp/print/report/screen';
-import { useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import type { BlockProps } from '../../contract.ts';
 import { formatNumber } from '../../fields/format.ts';
 import { type TotalsState, useBlockRuntime } from '../../hooks.ts';
@@ -81,31 +81,38 @@ function Drawn({ settings, page, needs, answers }: DrawnProps) {
     >
       {model && plans ? (
         <Load asks={nameAsks(keysOf(model))} got={answers}>
-          {(named) => {
-            // A name that is still on its way is not "Not available".
-            if (named.naming) return <ReportLoading />;
-            const ctx = reportContext(page, named);
-            return (
-              <>
-                <ReportTable
-                  caption={captionOf(settings, ctx, model)}
-                  {...tableOf(settings, ctx, plans, {
-                    building,
-                    capped: foot?.capped ? foot : undefined,
-                  })}
-                />
-                {groups?.truncated ? (
-                  <p data-slot="report-truncated" className="text-xs text-muted-foreground">
-                    {ctx.t('reports:screen.truncated')}
-                  </p>
-                ) : null}
-              </>
-            );
-          }}
+          {(named) => (
+            <Named waits={named.naming}>
+              <ReportTable
+                caption={captionOf(settings, reportContext(page, named), model)}
+                {...tableOf(settings, reportContext(page, named), plans, {
+                  building,
+                  capped: foot?.capped ? foot : undefined,
+                })}
+              />
+              {groups?.truncated ? (
+                <p data-slot="report-truncated" className="text-xs text-muted-foreground">
+                  {page.i18n.t('reports:screen.truncated')}
+                </p>
+              ) : null}
+            </Named>
+          )}
         </Load>
       ) : null}
     </ReportFrame>
   );
+}
+
+/**
+ * The table once its names are here. A later answer may bring a group whose name is not here yet: the
+ * table then stays, with where it is scrolled and its focus, and the context says what is on its way.
+ */
+function Named({ waits, children }: { waits: boolean; children: ReactNode }) {
+  const [drawn, setDrawn] = useState(!waits);
+  useEffect(() => {
+    if (!waits) setDrawn(true);
+  }, [waits]);
+  return waits && !drawn ? <ReportLoading /> : children;
 }
 
 /** The group keys of the rows shown, with their fields. */

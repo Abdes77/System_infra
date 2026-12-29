@@ -186,7 +186,8 @@ so its settings are those of `@erp/print/report/settings` and its cells are the 
 - `reportContext(page, answers)` is the `PrintCtx` for the models; its `t` reads `reports:*` of the
   screen catalog, which has the words of the paper catalog. A record or person without a name reads
   "Not available" by `valueText`, never through `FieldValue`, which shows the id. `nameAsks(values)`
-  says which names to load, `answers.naming` that some are on their way (draw `ReportLoading`).
+  says which names to load, `answers.naming` that some are on their way: draw `ReportLoading` the first
+  time; a table that stands already stays (scroll and focus), and such a name reads "Loading…".
 - `ReportFrame({ title, state, onRetry, computedAt, children })` draws the heading, the state and "As
   of". `totalsState(answers)` gives the state and `askAgain(answers)` the retry. While the last read
   failed no figure shows, also when the hooks still give rows. Error texts: `errors.ts`, by code; the

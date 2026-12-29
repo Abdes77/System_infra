@@ -483,6 +483,54 @@ describe('the states', () => {
     ]);
   });
 
+  it('names of a later answer on their way: the table stays, with its focus and new figures', async () => {
+    const one = { key: 'u1', values: [1] };
+    const rt = await show(base({ groupBy: { field: D.owner } }), {
+      totals: answers([one]),
+      names: { people: { u1: 'Ann Smith' } },
+    });
+    const region = q('[data-slot="report-table"]') as HTMLElement;
+    region.focus();
+    const totals = answers([
+      { key: 'u1', values: [2] },
+      { key: 'u2', values: [1] },
+    ]);
+    await rt.answer({ totals, names: { people: { u1: 'Ann Smith' }, status: 'pending' } });
+    expect(shownCells(view.host).slice(1)).toEqual([
+      ['Ann Smith', '2'],
+      [say.loading, '1'],
+    ]);
+    expect(q('[data-slot="report-table"]')).toBe(region);
+    expect(document.activeElement).toBe(region);
+    expect(view.host.innerHTML).not.toContain('u2');
+    await rt.answer({ names: { people: { u1: 'Ann Smith' } } });
+    expect(shownCells(view.host)[2]).toEqual(['Not available', '1']);
+    expect(document.activeElement).toBe(region);
+  });
+
+  it('labels of a later answer on their way: the table stays', async () => {
+    const labels = { [`${COMPANY}:${ACME_ID}`]: 'Acme B.V.', [`${COMPANY}:${GLOBEX}`]: 'Globex' };
+    const rt = await show(base({ groupBy: { field: D.company } }), {
+      totals: answers([{ key: ACME_ID, values: [1] }]),
+      names: { labels },
+    });
+    const region = q('[data-slot="report-table"]');
+    const totals = answers([
+      { key: ACME_ID, values: [1] },
+      { key: GLOBEX, values: [3] },
+    ]);
+    // The labels are one read for all rows: until it answers none of them is here.
+    await rt.answer({ totals, names: { status: 'pending' } });
+    expect(q('[data-slot="report-table"]')).toBe(region);
+    expect(shownCells(view.host).slice(1)).toEqual([
+      [say.loading, '1'],
+      [say.loading, '3'],
+    ]);
+    await rt.answer({ names: { labels } });
+    expect(shownCells(view.host)[2]).toEqual(['Globex', '3']);
+    expect(q('[data-slot="report-table"]')).toBe(region);
+  });
+
   it('names that could not be read do not take the figures away', async () => {
     await show(base({ groupBy: { field: D.owner } }), {
       totals: answers([{ key: 'u1', values: [7] }]),

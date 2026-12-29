@@ -15826,6 +15826,7 @@ The corrections of the payment events after their required review (R14c), decide
 - TUI10S12: a grouping by legal entity shows its name from the money context, an unknown one "Unknown company", as the paper; an org unit shows its id on the page, as the paper does today.
 - TUI10S12: the issue that `toDataError` now keeps of a `QUERY_LIMIT` is not read as a refusal by the inbox and the meetings (`toRefusal`) and not stored with a queued change (`classify`): both go on by the error's code, as before.
 - TUI10S12: `reports:*` of the screen catalog takes over the words of the paper catalog for chart, comparison and parameters too, so that S13 to S15 add only texts of the screen; a test keeps the two catalogs equal.
+- TUI10S12: while the names of a later answer are on their way a table that stands already stays (its scroll and focus), and a name that is not here yet reads "Loading…"; the skeleton is for the first time only (review).
 
 ## Merge of main 5067f0a71 into TUI10 (29 December 2026)
 
