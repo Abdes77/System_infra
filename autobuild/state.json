@@ -2,14 +2,14 @@
   "version": 1,
   "status": "running",
   "started_at": "2026-12-25T01:30:48Z",
-  "runner": "016RdqYhmgs5kok32v6MjMim",
+  "runner": "016VpDmoyR56qxuJvPdT16kR",
   "lean": true,
   "current": {
     "id": "TS7ES02a",
     "phase": "build",
     "attempt": 1,
     "base": "1e8676ba131d33ef39d66e1eb243230598bf8a6d",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-25T11:25:24Z"
   },
   "steps": {
@@ -135,7 +135,7 @@
     "TS7ES12",
     "TS7ES13"
   ],
-  "watchdog": "trig_01Ad1391VwdmYKDg4Ec5eQqx",
+  "watchdog": null,
   "runner_started_at": "2026-12-25T01:30:52Z",
-  "taken_over_at": "2026-12-25T10:08:26Z"
+  "taken_over_at": "2026-12-29T16:09:22Z"
 }
