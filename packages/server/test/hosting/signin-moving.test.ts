@@ -670,7 +670,7 @@ describe('single sign-on', () => {
   /** A sign-on begun at the workspace and answered by the provider; what brings the answer back. */
   async function byOidc(email: string): Promise<() => Promise<Response>> {
     const { url, cookie } = await startOidc(plain, w, oidc);
-    const next = { provider: 'oidc:acme', sub: unique('sub'), email };
+    const next = { provider: 'oidc:acme', sub: unique('sub'), email, emailVerified: true };
     expect((await provider.ask('POST', `${IDP}/control/next`, next)).status).toBe(200);
     const path = await authorizeOidc(provider, url);
     return async () => getFrom(plain, w.host, path, { cookie });

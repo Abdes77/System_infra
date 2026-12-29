@@ -132,10 +132,13 @@ const providerWith = (change: (real: PaymentProvider) => Partial<PaymentProvider
   const real = paymentProvider() as PaymentProvider;
   return { ...real, ...change(real) };
 };
-/** The change fails before anything of it is stored, as when the process stops there. */
+/**
+ * The change fails before anything of it is stored, as when the process stops there. The question
+ * whether the workspace takes writes, which comes before Stripe is asked, is not that change.
+ */
 async function stoppedBeforeCommit(work: () => Promise<unknown>): Promise<void> {
-  const remove = registerPreCommitCheck(async () => {
-    throw new Error('stopped');
+  const remove = registerPreCommitCheck(async ({ action }) => {
+    if (action !== 'hosting.writable') throw new Error('stopped');
   });
   try {
     await expect(work()).rejects.toThrow('stopped');
@@ -280,6 +283,7 @@ describe('connecting', () => {
   it('gives the same account after a stop between the answer of Stripe and our commit', async () => {
     const db = await tenant();
     await stoppedBeforeCommit(() => connect(db));
+    expect(madeFor(db)).toHaveLength(1);
     expect(await stateOf(db)).toBe('none');
     const answer = await connect(db);
     expect(madeFor(db)).toHaveLength(1);
