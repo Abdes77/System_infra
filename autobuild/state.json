@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-29T22:10:19Z",
+  "runner": "01Mqro96TAbErEy1Fmwaqvmn",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TIMPS2S01",
+    "TIMPS2S02",
+    "TIMPS2S02b",
+    "TIMPS2S03",
+    "TIMPS2S04",
+    "TIMPS2S05",
+    "TIMPS2S05b",
+    "TIMPS2S06",
+    "TIMPS2S07"
+  ],
+  "watchdog": null
+}
