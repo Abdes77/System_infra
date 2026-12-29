@@ -1092,7 +1092,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-29T12:46Z, orders read 998 of 998; 25 places
+- a: last heard from 2026-12-29T12:47Z, orders read 998 of 998; 25 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 998; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-25T08:26Z, orders read 839 of 998; marked away until 2026-12-29T21:00Z; 12 places
 - d: last heard from 2026-12-25T08:21Z, orders read 837 of 998; marked away until 2026-12-29T21:00Z; 12 places
