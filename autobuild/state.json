@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T01:30:48Z",
   "runner": "016VpDmoyR56qxuJvPdT16kR",
   "lean": true,
@@ -135,7 +135,8 @@
     "TS7ES12",
     "TS7ES13"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01VQqyoNmtC2RLqJcdmdyozV",
   "runner_started_at": "2026-12-25T01:30:52Z",
-  "taken_over_at": "2026-12-29T16:09:22Z"
+  "taken_over_at": "2026-12-29T16:09:22Z",
+  "reason": "the corrected plan (planfix) is not in force; the owner's answer about state.json is open, see autobuild/PAUSED.md"
 }
