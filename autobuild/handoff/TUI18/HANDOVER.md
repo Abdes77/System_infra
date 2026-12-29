@@ -4,12 +4,11 @@ Written 25 December 2026, 20:50 UTC, on `claude/final-build-tui18-f`, for someon
 on Thursday 31 December 2026, 13:00 UTC. Rules: `autobuild/CHAIN_F.md` (on `claude/compassionate-lovelace-r7jxjf`), then `autobuild/CHAIN_C.md` (its differences 2, 5, 7, 8, 9),
 then `autobuild/CHAIN.md`, "A track session, step by step". Plan `autobuild/plan.json`, briefs `autobuild/steps/`, spec `autobuild/SPEC.md`.
 
-## 29 December 2026, 13:40 UTC: chain A goes on (wins over what is below)
+## 29 December 2026, 14:42 UTC: chain A goes on (wins over what is below)
 
 - The run is on `claude/final-build-tui18-f-a`, taken over and resumed. Main 5067f0a71 is merged (d594e51bc), reviewed and accepted: `autobuild/reviews/TUI18-merge-main-3.md` and `.review.md`.
-- S23 is issued; its work is uncommitted in the container and was taken out of the branch by 4a58651cf. To have it back in a new container: `git checkout 42c6f9145 -- apps packages tools docs/DECISIONS.md autobuild/FINDINGS.md autobuild/FABLE_OWED.md && git reset -q` (only right after 4a58651cf), then the builder of `node autobuild/ab.mjs next`. Its narrow checks were run again on the merged code; the full `pnpm verify` was running at 13:37.
-- After S23's gate and before S24: the two SHOULD of the merge's review (one builder, one review of its commits).
-- The step's recorded base is older than the merge: the reviewer reads the step's own commit, not the range.
+- S23 is closed (866d92906, review 9dd7dac3a). S24 is issued.
+- At the close, before the last gate: the two SHOULD of the merge's review (one builder on Opus, one independent review of its commit). S24 protects their files, so they wait for S25.
 
 ## Where it stands
 
