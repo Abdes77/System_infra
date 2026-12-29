@@ -4,16 +4,7 @@
   "started_at": "2026-12-25T02:14:57Z",
   "runner": "01Mqro97TBcawWycJcLUFwe1",
   "lean": true,
-  "current": {
-    "id": "TADRS02a",
-    "phase": "review",
-    "attempt": 2,
-    "base": "97a1470ff099c5ea5488df1ea165f6c252d49a54",
-    "issued": false,
-    "issued_at": "2026-12-29T21:43:04Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADRS01a": {
       "status": "done",
@@ -56,8 +47,12 @@
       "review": "applied"
     },
     "TADRS02a": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-29T22:42:02Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "TADRS02b": {
       "status": "todo",
@@ -239,13 +234,5 @@
   ],
   "watchdog": "trig_014pZEUVue4sshAhQaqdFd5m",
   "runner_started_at": "2026-12-25T02:14:59Z",
-  "taken_over_at": "2026-12-29T21:42:57Z",
-  "last_failure": {
-    "id": "TADRS02a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The builder changed files but wrote no report at autobuild/reports/TADRS02a.md.",
-    "log": null,
-    "at": "2026-12-29T21:42:48Z"
-  }
+  "taken_over_at": "2026-12-29T21:42:57Z"
 }
