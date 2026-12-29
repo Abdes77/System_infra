@@ -21,6 +21,7 @@ import {
   runAdsTextCase,
   seedAdsTextWorld,
 } from './ads-text/run.ts';
+import { runsSettled } from './alone.ts';
 
 /** As in `eval.test.ts`: the seed takes longer beside the whole suite. */
 const SEED_TIMEOUT_MS = 60_000;
@@ -40,6 +41,8 @@ beforeAll(async () => {
   world = await seedAdsTextWorld();
 }, SEED_TIMEOUT_MS);
 afterEach(() => vi.unstubAllEnvs());
+// A test given up at the time limit runs on: its runs end before the next one starts.
+afterEach(runsSettled);
 
 const hooks: { runtime: RuntimeReader | null } = { runtime: null };
 const stateOf = async (db: TenantDb): Promise<TenantState> => {
@@ -261,6 +264,25 @@ describe('the switches of a case', () => {
       const turn = await askModel(firstRequest(caseOf('permission-eu-partial').input));
       expect(turn.toolCalls.map(({ name }) => name)).toEqual(['describe_schema']);
       expect(outcome.requests).toEqual([]);
+    } finally {
+      hooks.runtime = null;
+    }
+  });
+
+  it('do not reach into the next case, started while the one before still runs', async () => {
+    vi.stubEnv('AI_MODEL', 'a-model');
+    const before: RuntimeReader = { get: async () => null };
+    hooks.runtime = before;
+    try {
+      // The second one ends last, so that what it found at its start is what would stay.
+      const [first, second] = await Promise.all([
+        run(caseOf('permission-key-off')),
+        run(caseOf('permission-eu-partial')),
+      ]);
+      expect(first?.failures).toEqual([]);
+      expect(second?.failures).toEqual([]);
+      expect(hooks.runtime).toBe(before);
+      expect(process.env.AI_MODEL).toBe('a-model');
     } finally {
       hooks.runtime = null;
     }

@@ -10,7 +10,7 @@
 // and writes nothing of it, while the other tenants go on; a rollback that would widen such a
 // role again (after an upgrade that narrowed it) is refused; so is an upgrade that makes more
 // workflows live than the tenant's limit `workflows.active`.
-import { effectiveConfig, planUpgrade } from '@erp/config';
+import { effectiveConfig, planUpgrade, toSchemaView } from '@erp/config';
 import {
   applyDraftOps,
   commitVersion,
@@ -18,11 +18,13 @@ import {
   getPublished,
   getStoredDraft,
   listVersions,
+  loadConfigInput,
   publish,
 } from '@erp/config/server';
 import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
+import { createRecordStore } from '@erp/records';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { upgradeCurrentOf } from '../../src/config/index.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
@@ -626,5 +628,62 @@ describe('T08ES18b: template upgrades and upgrades.rollback run the workflow che
       { path: 'objects', code: 'too_many_active', message: 'workflows.active' },
     ]);
     expect(await stateOf(db)).toEqual(stateBefore);
+  });
+
+  it('G9: a template field that comes back under its id with another type is refused as type_changed for a tenant whose records hold old values; one without values is upgraded', async () => {
+    const code = newId();
+    const codeAs = (type: string) =>
+      add(code, 'field', 'code', { ...field(T.type, 'Code', 50), type });
+    const templateId = await template([
+      [...base(false), codeAs('text')],
+      [{ op: 'remove', id: code }],
+      [codeAs('number')],
+    ]);
+    const holds = await tenantWith(templateId, [[newId(), workflowBody('Holds')]]);
+    const empty = await tenantWith(templateId, [[newId(), workflowBody('Empty')]]);
+    const allow = { allow: true } as const;
+    const schema = toSchemaView(effectiveConfig(await loadConfigInput(holds.tenantId)));
+    const store = createRecordStore({
+      db: holds.db,
+      schema,
+      policy: {
+        types: {},
+        all: { read: allow, create: allow, update: allow, delete: allow, hidden: [], readonly: [] },
+      },
+      actor: staffActor,
+    });
+    await store.create(T.type, { values: { [code]: 'abc' } });
+    expect(await apply(templateId, [holds.tenantId, empty.tenantId])).toMatchObject([
+      { ok: true, version: 3 },
+      { ok: true, version: 3 },
+    ]);
+    const stateBefore = await stateOf(holds.db);
+
+    const request = {
+      tenantIds: [holds.tenantId, empty.tenantId],
+      target: { templateId, version: 3 },
+    };
+    const issue = {
+      path: `objects.${code}`,
+      code: 'type_changed',
+      message: expect.stringContaining('text'),
+    };
+    const planned = await staffCall('upgrades.plan', request);
+    expect(planned.status, JSON.stringify(planned.data)).toBe(200);
+    expect(planned.data).toMatchObject({
+      results: [
+        { ok: true, issues: [issue] },
+        { ok: true, issues: [] },
+      ],
+    });
+    const applied = await staffCall('upgrades.apply', request);
+    expect(applied.status, JSON.stringify(applied.data)).toBe(200);
+    expect(applied.data).toMatchObject({
+      results: [
+        { tenantId: holds.tenantId, ok: false, code: 'VALIDATION', issues: [issue] },
+        { tenantId: empty.tenantId, ok: true, version: 4 },
+      ],
+    });
+    expect(await stateOf(holds.db)).toEqual(stateBefore);
   });
 });

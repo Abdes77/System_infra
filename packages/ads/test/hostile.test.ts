@@ -120,6 +120,9 @@ function askAll(what: string, change: Partial<GuardInput>) {
   const watched = inTime(`watchSpend, ${what}`, () => ads.watchSpend(input));
   const largest = inTime(`largestBudget, ${what}`, () => ads.largestBudget(input, 'a1', 'c1'));
   const until = inTime(`fundedUntil, ${what}`, () => ads.fundedUntil(input));
+  const effects = inTime(`spendEffect, ${what}`, () =>
+    input.changes.map((asked) => ads.spendEffect(input, asked)),
+  );
   const figures = [
     largest,
     ...verdicts.flatMap(({ worstCase }) => Object.values(worstCase ?? {})),
@@ -129,6 +132,7 @@ function askAll(what: string, change: Partial<GuardInput>) {
   const isRight =
     figures.every(isFigure) &&
     verdicts.length === input.changes.length &&
+    effects.every((effect) => ['lowers', 'raises', 'neither'].includes(effect)) &&
     watched.length === input.accounts.length &&
     (until === null || /^\d{4}-\d\d-\d\d$/.test(until));
   if (!isRight) expect.fail(`${what}: ${JSON.stringify({ figures, verdicts, watched, until })}`);
@@ -149,6 +153,7 @@ function expectClosed(what: string, change: Partial<GuardInput>, ...lower: Chang
 it('every function the package gives out is asked here', () => {
   const given = Object.entries(ads).filter(([, value]) => typeof value === 'function');
   const states = ['fundedUntil', 'guardChanges', 'largestBudget', 'watchSpend', 'worstCase'];
+  states.push('spendEffect');
   const budgets = ['itemAfter', 'largestDaily', 'largestMovableDaily'];
   const plans = ['checkPlan', 'planChanges', 'planHash', 'planVersionProblems'];
   const texts = ['changeKey', 'landingUrl', 'objectMarker', 'parseLanding'];

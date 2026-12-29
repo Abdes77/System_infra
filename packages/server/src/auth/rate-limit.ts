@@ -21,7 +21,7 @@
 import { randomUUID } from 'node:crypto';
 import type { SqlRunner } from '@erp/db';
 import { APIError, formCsrfMiddleware } from 'better-auth/api';
-import { appDomain, refusalApplies } from '../domain.ts';
+import { localRun } from '../domain.ts';
 import { countedAddress } from '../network.ts';
 import { keyUuid } from './adapter.ts';
 import { recordAuthCall } from './keys.ts';
@@ -58,18 +58,6 @@ export const PASSWORD_TRIES_PER_ADDRESS: RateLimitRule = { window: 3600, max: 10
 const NO_CLIENT_ADDRESS = 'no-trusted-ip';
 /** The library's keys of a request it was given no address for: development and test, else. */
 const UNADDRESSED: ReadonlySet<string> = new Set(['127.0.0.1', NO_CLIENT_ADDRESS]);
-
-/**
- * Whether this process is a local run or a software test, where no proxy names the client and a
- * request without an address is not counted. Never in production, and never on a host that only
- * says or forgot what it is: the app must serve `localhost`, in a test also a reserved `.test` name.
- */
-function localRun(): boolean {
-  const mode = (process.env.NODE_ENV ?? '').trim().toLowerCase();
-  if (mode === 'production' || refusalApplies()) return false;
-  const domain = `.${appDomain()}`;
-  return domain.endsWith('.localhost') || (mode === 'test' && domain.endsWith('.test'));
-}
 
 /**
  * The header both sign-in instances read the client address from (`ipAddressHeaders`). Its name is

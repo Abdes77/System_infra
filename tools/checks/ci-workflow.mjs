@@ -9,8 +9,8 @@
 // workflows as the first argument; the copies are always the repository's.
 // The step of job `deploy` that takes the North American project (docs/design/part-31.md 2.20) has
 // its rules here, so they also hold when both files are changed together. It is optional; when there
-// is one it rewrites the region first, comes after the EU's steps and runs only when the project's
-// secret is set. Then the step of each client project also compares the variables it pulled with its
+// is one it rewrites the region first, comes after the EU's steps and runs only when no newer commit
+// is live (tools/deploy/release.mjs) and the project's secret is set. Then the step of each client project also compares the variables it pulled with its
 // region (tools/deploy/region-env.mjs) between `vercel pull` and `vercel build`, so a project never
 // runs as another region's. A job `deploy` that is not found, or that has no step for the EU's client
 // project, is an error: the rules would otherwise be silent about a form they cannot read.
@@ -85,7 +85,20 @@ function checkNorthAmerica(deploy) {
   const na = steps.flatMap((s, i) => (takes(s, project) ? [i] : []));
   if (na.length === 0) return;
   // With two client projects their settings can be mixed up, so both steps compare.
-  for (const s of steps) if (takes(s, 'VERCEL_CLIENT_PROJECT_ID')) comparesRegion(s, 'eu');
+  // The step that only puts up what is built may stand alone: then the last build before it has to be
+  // one of the EU's client project, whose step compares.
+  const builds = (step) =>
+    blockOf(step, 'run').some((l) => /\bvercel(@\S+)?\s+(pull|build)\b/.test(l));
+  const putsUp = (step) => {
+    const run = blockOf(step, 'run').filter((l) => /\bvercel(@\S+)?\s/.test(l));
+    return run.length > 0 && run.every((l) => /\bvercel(@\S+)?\s+deploy --prebuilt\b/.test(l));
+  };
+  steps.forEach((s, i) => {
+    if (!takes(s, 'VERCEL_CLIENT_PROJECT_ID')) return;
+    const built = steps.slice(0, i).findLast(builds);
+    if (putsUp(s) && built && takes(built, 'VERCEL_CLIENT_PROJECT_ID')) return;
+    comparesRegion(s, 'eu');
+  });
   for (const i of na) comparesRegion(steps[i], 'na');
 
   // The region, read from packages/db/src/regions.ts so it is written once (a fixture has no copy).
@@ -96,7 +109,7 @@ function checkNorthAmerica(deploy) {
     return;
   }
   const rewrite = `node tools/deploy/regions.mjs --region ${region}`;
-  const condition = `steps.gate.outputs.run == 'true' && env.${project} != ''`;
+  const condition = `steps.release.outputs.go == 'true' && env.${project} != ''`;
   const where = `${found}: the step of job deploy that takes ${project}`;
   // Without the job's own env the condition of the step is false for ever.
   const jobEnv = deploy.slice(

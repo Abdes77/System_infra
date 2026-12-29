@@ -40,6 +40,7 @@ export {
   datedPartsStatus,
 } from './dated-parts.ts';
 export { currentDbRole, setDbRole } from './db-role.ts';
+export { positiveIntegerOr } from './env.ts';
 export {
   type ApplyGeneratedOptions,
   type ApplyGeneratedResult,
@@ -140,7 +141,14 @@ export {
   platformApi,
   staffChangeWaitMs,
 } from './platform-api.ts';
-export { purgeOrder, purgeTenantBatch } from './purge.ts';
+export {
+  closeTenantToChanges,
+  closeTenantUnless,
+  purgeOrder,
+  purgeTenantBatch,
+  TenantNotClosedError,
+  tenantRowsLeft,
+} from './purge.ts';
 // TS7BS12: the one exception to the region guard; only provisioning enters it.
 export { withCrossRegion } from './region-scope.ts';
 export {

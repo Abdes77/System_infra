@@ -512,6 +512,26 @@ describe('the runs and their errors', () => {
     }
   });
 
+  it('says what is wrong with columns the server does not name, one row each', async () => {
+    const warned = vi.spyOn(console, 'error').mockImplementation(() => {});
+    fake.items = [schedule({ runs: [run({ status: 'failed' })] })];
+    const cut = { row: 4, field: null, message: 'invalid_type' };
+    fake.status = {
+      status: 'failed',
+      errors: [{ row: 1, field: null, message: 'unknown_column' }, cut, cut],
+    };
+    await mount();
+    await open('Customers from the shop');
+    await click(button(words.showErrors, details()));
+    expect(details()?.textContent).toContain('A column of the file is not known');
+    expect(details()?.textContent).not.toContain('{{');
+    expect(host.querySelectorAll(`table[aria-label="${words.errorsLabel}"] tbody tr`)).toHaveLength(
+      2,
+    );
+    expect(warned.mock.calls.filter(([text]) => String(text).includes('same key'))).toEqual([]);
+    warned.mockRestore();
+  });
+
   it('offers to try again when the errors cannot be read', async () => {
     fake.refusals['records.importStatus'] = failure('INTERNAL_SERVER_ERROR');
     await mount();

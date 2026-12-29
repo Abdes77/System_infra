@@ -12,7 +12,9 @@
 import { readFileSync } from 'node:fs';
 import { act, createElement } from 'react';
 import type { Root } from 'react-dom/client';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { compileAppFirst } from './compile-app.ts';
+import { withShell } from './shell-of.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -231,27 +233,28 @@ const GRANTS = {
   'config.edit.roles': false,
   'config.publish': false,
 };
-const meOf = (over: Record<string, unknown> = {}) => ({
-  user: { id: 'u1', email: 'a@b.c', name: 'A' },
-  tenant: { id: 't1', name: 'Acme', subdomain: 'acme' },
-  roles: [],
-  grants: GRANTS,
-  features: [
-    'core',
-    'schedule.core',
-    'org.units',
-    'device.copy',
-    'money.entities',
-    'money.currencies',
-    'imports.scheduled',
-  ],
-  permissionsVersion: 1,
-  configVersion: 1,
-  billingAlert: null,
-  locked: false,
-  support: null,
-  ...over,
-});
+const meOf = (over: Record<string, unknown> = {}) =>
+  withShell({
+    user: { id: 'u1', email: 'a@b.c', name: 'A' },
+    tenant: { id: 't1', name: 'Acme', subdomain: 'acme' },
+    roles: [],
+    grants: GRANTS,
+    features: [
+      'core',
+      'schedule.core',
+      'org.units',
+      'device.copy',
+      'money.entities',
+      'money.currencies',
+      'imports.scheduled',
+    ],
+    permissionsVersion: 1,
+    configVersion: 1,
+    billingAlert: null,
+    locked: false,
+    support: null,
+    ...over,
+  });
 
 const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as {
   shell: {
@@ -414,6 +417,11 @@ function test(name: string, body: () => Promise<void>): void {
   });
 }
 
+/** One test a page, so that no test takes longer when there is a page more. */
+function eachPage(name: string, body: (spec: PageSpec) => Promise<void>): void {
+  for (const spec of PAGES) test(`${name}: ${spec.name}`, () => body(spec));
+}
+
 /** Throws in a body whose test ran out of time. */
 const goOn = () => running?.signal.throwIfAborted();
 
@@ -449,7 +457,7 @@ async function mountApp(path: string, spec: PageSpec = PAGES[0] as PageSpec) {
   const { router } = await import('../src/router.tsx');
   // Settings, Scheduling is a chunk of its own: taken in here, as the other pages' code comes with
   // the router. The wait for such a chunk is page-data-chunks.test.tsx's to prove.
-  await import('../src/views/settings/scheduling.tsx');
+  await import('../src/screens/settings.scheduling.tsx');
   goOn();
   fake.emit = () => emitAppEvent('unauthenticated');
   const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
@@ -554,17 +562,11 @@ async function restart(setup: () => void = () => {}): Promise<void> {
   await import('../src/views/settings/imports.tsx');
 }
 
-beforeAll(async () => {
-  // The first import of the app and of the page held as a chunk compiles them, which takes most
-  // of a test's time limit when nothing is cached. The hook has a limit of its own for it.
-  vi.stubGlobal('__BUILD_ID__', 'test');
-  vi.stubGlobal('__APP_ENV__', 'test');
-  await import('@erp/i18n');
-  await import('react-dom/client');
-  await import('../src/router.tsx');
-  await vi.importActual('../src/views/settings/organisation.tsx');
-  vi.unstubAllGlobals();
-});
+compileAppFirst(
+  () => vi.importActual('../src/views/settings/organisation.tsx'),
+  () => import('../src/screens/settings.staff-access.tsx'),
+  () => import('../src/screens/settings.scheduling.tsx'),
+);
 
 beforeEach(async () => {
   vi.stubGlobal('__BUILD_ID__', 'test');
@@ -589,16 +591,18 @@ afterEach(async () => {
 const dataCalls = () => Object.entries(fake.counts).filter(([call]) => CALLS.includes(call));
 
 describe('the organisation, staff access, device, billing and legal-entities routes load their data first', () => {
-  test("keeps the previous page visible until the next page's data has loaded", async () => {
-    for (const spec of PAGES) {
+  eachPage(
+    "keeps the previous page visible until the next page's data has loaded",
+    async (spec) => {
       await restart();
       const app = await mountApp('/', spec);
       await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
       const shell = app.shell();
 
       await app.go(spec.path);
-      // Neither the data nor the chunk is there: the welcome page and the shell stay.
-      expect(fake.counts[spec.call], spec.name).toBe(1);
+      // Neither the data nor the chunk is there: the welcome page and the shell stay. The staff
+      // access page's own chunk is not held: its data is asked once the chunk has come.
+      await vi.waitFor(() => expect(fake.counts[spec.call], spec.name).toBe(1));
       expect(visible(app.welcome()), spec.name).toBe(true);
       expect(spec.page(app.host), spec.name).toBeNull();
       expect(app.resolved(), spec.name).toBe('/');
@@ -619,27 +623,25 @@ describe('the organisation, staff access, device, billing and legal-entities rou
       expect(app.welcome(), spec.name).toBeUndefined();
       expect(app.shell(), spec.name).toBe(shell);
       expect(app.resolved(), spec.name).toBe(spec.path);
-    }
-  });
+    },
+  );
 
-  test('draws each page with its data on first paint, without a loading text', async () => {
-    for (const spec of PAGES) {
-      await restart();
-      const app = await mountApp('/', spec);
-      await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
-      const from = app.seen.length;
-      await app.go(spec.path);
-      await releaseAll();
-      await vi.waitFor(() => expect(visible(spec.page(app.host)), spec.name).toBe(true));
-      const states = after(app.seen, from);
-      expect(states.length, spec.name).toBeGreaterThan(0);
-      for (const state of states) {
-        expect(state.page, spec.name).toBe(true);
-        expect(state.data, spec.name).toBe(true);
-      }
-      for (const state of app.seen.slice(from)) {
-        expect(state.text, spec.name).not.toContain(spec.loading);
-      }
+  eachPage('draws each page with its data on first paint, without a loading text', async (spec) => {
+    await restart();
+    const app = await mountApp('/', spec);
+    await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
+    const from = app.seen.length;
+    await app.go(spec.path);
+    await releaseAll();
+    await vi.waitFor(() => expect(visible(spec.page(app.host)), spec.name).toBe(true));
+    const states = after(app.seen, from);
+    expect(states.length, spec.name).toBeGreaterThan(0);
+    for (const state of states) {
+      expect(state.page, spec.name).toBe(true);
+      expect(state.data, spec.name).toBe(true);
+    }
+    for (const state of app.seen.slice(from)) {
+      expect(state.text, spec.name).not.toContain(spec.loading);
     }
   });
 
@@ -682,8 +684,9 @@ describe('the organisation, staff access, device, billing and legal-entities rou
     }
   });
 
-  test('fetches no page data for a signed-out user, on the app host, or for a locked workspace outside /billing', async () => {
-    for (const spec of PAGES) {
+  eachPage(
+    'fetches no page data for a signed-out user, on the app host, or for a locked workspace outside /billing',
+    async (spec) => {
       // Signed out: sent to the sign-in page.
       await restart(() => {
         fake.signedOut = true;
@@ -717,80 +720,74 @@ describe('the organisation, staff access, device, billing and legal-entities rou
       await settle();
       expect(dataCalls(), `locked ${spec.name}`).toEqual([['billing.status', 1]]);
       expect(fake.chunkRequests, `locked ${spec.name}`).toBe(0);
+    },
+  );
+
+  eachPage("shows the page's own error state when its data cannot be loaded", async (spec) => {
+    await restart(() => {
+      fake.failures[spec.call] = 'INTERNAL_SERVER_ERROR';
+    });
+    const app = await mountApp('/', spec);
+    await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
+    const from = app.seen.length;
+    await app.go(spec.path);
+    expect(visible(app.welcome()), spec.name).toBe(true);
+    await releaseAll();
+    await vi.waitFor(() => expect(app.host.textContent, spec.name).toContain(spec.failed));
+    expect(visible(spec.page(app.host)) || app.resolved() === spec.path, spec.name).toBe(true);
+    expect(visible(app.shell()), spec.name).toBe(true);
+    expect(app.host.textContent, spec.name).not.toContain(en.shell.error);
+    for (const state of app.seen.slice(from)) {
+      expect(state.text, spec.name).not.toContain(spec.loading);
     }
+    // From the first state without the welcome page, the error is there.
+    for (const state of after(app.seen, from)) {
+      expect(state.text, spec.name).toContain(spec.failed);
+    }
+    // The page draws the error the loader met, and does not ask again.
+    await settle();
+    expect(fake.counts[spec.call], spec.name).toBe(1);
   });
 
-  test("shows the page's own error state when its data cannot be loaded", async () => {
-    for (const spec of PAGES) {
-      await restart(() => {
-        fake.failures[spec.call] = 'INTERNAL_SERVER_ERROR';
-      });
-      const app = await mountApp('/', spec);
-      await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
-      const from = app.seen.length;
-      await app.go(spec.path);
-      expect(visible(app.welcome()), spec.name).toBe(true);
-      await releaseAll();
-      await vi.waitFor(() => expect(app.host.textContent, spec.name).toContain(spec.failed));
-      expect(visible(spec.page(app.host)) || app.resolved() === spec.path, spec.name).toBe(true);
-      expect(visible(app.shell()), spec.name).toBe(true);
-      expect(app.host.textContent, spec.name).not.toContain(en.shell.error);
-      for (const state of app.seen.slice(from)) {
-        expect(state.text, spec.name).not.toContain(spec.loading);
-      }
-      // From the first state without the welcome page, the error is there.
-      for (const state of after(app.seen, from)) {
-        expect(state.text, spec.name).toContain(spec.failed);
-      }
-      // The page draws the error the loader met, and does not ask again.
-      await settle();
-      expect(fake.counts[spec.call], spec.name).toBe(1);
-    }
+  eachPage('asks the API once for each query of a navigation', async (spec) => {
+    await restart();
+    const app = await mountApp('/', spec);
+    await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
+    const meBefore = fake.counts['me.get'] ?? 0;
+    await app.go(spec.path);
+    await releaseAll();
+    await vi.waitFor(() => expect(visible(spec.page(app.host)), spec.name).toBe(true));
+    await settle();
+    expect(dataCalls(), spec.name).toEqual([[spec.call, 1]]);
+    expect(fake.chunkRequests, spec.name).toBe(spec.name === 'organisation' ? 1 : 0);
+    expect(fake.counts['me.get'] ?? 0, spec.name).toBe(meBefore);
   });
 
-  test('asks the API once for each query of a navigation', async () => {
-    for (const spec of PAGES) {
-      await restart();
-      const app = await mountApp('/', spec);
-      await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
-      const meBefore = fake.counts['me.get'] ?? 0;
-      await app.go(spec.path);
-      await releaseAll();
-      await vi.waitFor(() => expect(visible(spec.page(app.host)), spec.name).toBe(true));
-      await settle();
-      expect(dataCalls(), spec.name).toEqual([[spec.call, 1]]);
-      expect(fake.chunkRequests, spec.name).toBe(spec.name === 'organisation' ? 1 : 0);
-      expect(fake.counts['me.get'] ?? 0, spec.name).toBe(meBefore);
-    }
-  });
+  eachPage('waits again for the data on a second visit', async (spec) => {
+    await restart();
+    const app = await mountApp('/', spec);
+    await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
+    await app.go(spec.path);
+    await releaseAll();
+    await vi.waitFor(() => expect(visible(spec.page(app.host)), spec.name).toBe(true));
+    await app.go('/');
+    await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
 
-  test('waits again for the data on a second visit', async () => {
-    for (const spec of PAGES) {
-      await restart();
-      const app = await mountApp('/', spec);
-      await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
-      await app.go(spec.path);
-      await releaseAll();
-      await vi.waitFor(() => expect(visible(spec.page(app.host)), spec.name).toBe(true));
-      await app.go('/');
-      await vi.waitFor(() => expect(visible(app.welcome()), spec.name).toBe(true));
+    // Nothing cached, the call held: the previous page stays until it is released.
+    app.queryClient.removeQueries();
+    fake.gates[spec.call] = gate();
+    await app.go(spec.path);
+    await vi.waitFor(() => expect(fake.counts[spec.call], spec.name).toBe(2));
+    await pause(200);
+    expect(visible(app.welcome()), spec.name).toBe(true);
+    expect(spec.page(app.host), spec.name).toBeNull();
+    expect(app.resolved(), spec.name).toBe('/');
 
-      // Nothing cached, the call held: the previous page stays until it is released.
-      app.queryClient.removeQueries();
-      fake.gates[spec.call] = gate();
-      await app.go(spec.path);
-      await vi.waitFor(() => expect(fake.counts[spec.call], spec.name).toBe(2));
-      await pause(200);
-      expect(visible(app.welcome()), spec.name).toBe(true);
-      expect(spec.page(app.host), spec.name).toBeNull();
-      expect(app.resolved(), spec.name).toBe('/');
-
-      await act(async () => fake.gates[spec.call]?.release());
-      await settle();
-      await vi.waitFor(() => expect(spec.hasData(app.host), spec.name).toBe(true));
-      expect(app.resolved(), spec.name).toBe(spec.path);
-      expect(fake.counts[spec.call], spec.name).toBe(2);
-    }
+    await act(async () => fake.gates[spec.call]?.release());
+    await settle();
+    await vi.waitFor(() => expect(spec.hasData(app.host), spec.name).toBe(true));
+    expect(app.resolved(), spec.name).toBe(spec.path);
+    expect(fake.counts[spec.call], spec.name).toBe(2);
   });
 
   for (const spec of PAGES) {
@@ -824,8 +821,9 @@ describe('the organisation, staff access, device, billing and legal-entities rou
     });
   }
 
-  test("sends a cold start to the sign-in page when the page's data call answers UNAUTHENTICATED", async () => {
-    for (const spec of PAGES) {
+  eachPage(
+    "sends a cold start to the sign-in page when the page's data call answers UNAUTHENTICATED",
+    async (spec) => {
       await restart(() => {
         fake.failures[spec.call] = 'UNAUTHENTICATED';
       });
@@ -836,6 +834,6 @@ describe('the organisation, staff access, device, billing and legal-entities rou
       expect(app.shell(), spec.name).toBeNull();
       expect(spec.page(app.host), spec.name).toBeNull();
       expect(app.host.textContent, spec.name).not.toContain(en.shell.error);
-    }
-  });
+    },
+  );
 });

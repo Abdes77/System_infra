@@ -1,0 +1,196 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-23T03:59:53Z",
+  "runner": "01LiNex1zbVfagKvPPxZ6o85",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TWS5S01": {
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T08:56:32Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS5S02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T10:17:01Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS5S03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T11:15:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS5S04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T12:33:25Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TWS5S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T14:41:54Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS5S06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T16:06:30Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TWS5S07": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T17:11:45Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS5S08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T19:21:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS5S09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T20:22:36Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS5S10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T21:14:56Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TWS5S11": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T22:08:36Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TWS5S12": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T23:13:12Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS5S13": {
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pnpm test packages/server/test/knowledge packages/server/test/inbox/ai packages/server/test/isolation packages/db/test/tenant-tables.test.ts packages/server/test/procedures/knowledge.test.ts"
+      ],
+      "done_at": "2026-12-24T02:47:58Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS5S14": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T05:32:59Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TWS5S15": {
+      "status": "todo",
+      "attempts": 1,
+      "rescued": true
+    },
+    "TWS5S16": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T02:46:55Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TWS5S14a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-24T06:46:48Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TWS5S15a": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-24T21:38:15Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TWS5S15b": {
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-25T01:54:53Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
+    }
+  },
+  "known": [
+    "TWS5S01",
+    "TWS5S02",
+    "TWS5S03",
+    "TWS5S04",
+    "TWS5S05",
+    "TWS5S06",
+    "TWS5S07",
+    "TWS5S08",
+    "TWS5S09",
+    "TWS5S10",
+    "TWS5S11",
+    "TWS5S12",
+    "TWS5S13",
+    "TWS5S14",
+    "TWS5S14a",
+    "TWS5S15a",
+    "TWS5S15b",
+    "TWS5S16"
+  ],
+  "watchdog": "trig_01XJ9nmFLHjzpdi79qs6SGWf",
+  "runner_started_at": "2026-12-23T03:59:56Z",
+  "taken_over_at": "2026-12-24T21:18:30Z",
+  "last_failure": {
+    "id": "TWS5S15",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TWS5S15.md) says:\nOne check of the step cannot pass as written: `accept:run --only check:selftest,kpi:k1,kpi:k2,kpi:k4 --strict`.\n\nThis report was written by the track session (chain E), not by a build agent: no agent was started, since the step would end here again after hours.\n\n- 24 December 2026, about 21:20 UTC, idle machine (4 cores), fresh `erp_test`: `pnpm accept:run --only kpi:k1,kpi:k2 --strict` exits 1. `kpi:k1` was stopped at its limit (240 s), `kpi:k2` at its limit (100.1 s, limit 100 s). No reading was taken in that run.\n- The first agent of this step (chain A, the same day) saw the same in two runs; run directly, K1 took 337 s with 0 leaks and K2 100 s with 100 % (`autobuild/wip/TWS5S15.md`, `autobuild/wip/TWS5S15.patch`).\n- The track's two isolation files take 19 s of K1, so K1 is over its limit without them. The time of `kpi:k1` is the keeper's repair on main; this track raises no limit.\n- `origin/main` dcf8366bc has the same two limits.\n\nEverything else of the step is open and has to be measured again: nothing of the cut-off run was gated.\n\nProposed: replace the step. K1 and K2 are gated by direct measurement (`pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`: 0 leaks with full coverage, 1",
+    "log": null,
+    "at": "2026-12-24T21:24:35Z"
+  },
+  "finished_at": "2026-12-25T02:47:04Z"
+}

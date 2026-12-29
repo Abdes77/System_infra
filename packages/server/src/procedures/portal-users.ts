@@ -38,6 +38,7 @@ import { plausibleAddress } from '../email/sender.ts';
 import { ceilingRefusal, quotaExceededError } from '../limits/quota.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { sendPortalInvitation } from '../portal/emails.ts';
+import { PORTAL_RESET_EVENT, PORTAL_RESETS_PER_HOUR } from '../portal/signin.ts';
 import { readPortalSettings } from '../portal/state.ts';
 import { likePattern } from '../sql-like.ts';
 import { impl } from './base.ts';
@@ -113,17 +114,21 @@ async function underCeiling(t: TenantContext, tx: TenantWriteTx): Promise<void> 
   if (refused) throw quotaExceededError(refused);
 }
 
-/** The user's sessions and sign-in codes go: a disabled or re-addressed user is out at once. */
-async function endAccess(tx: TenantWriteTx, portalUserId: string): Promise<void> {
-  const args = [tx.tenantId, portalUserId];
-  await tx.query(
-    'delete from tenant.portal_sessions where tenant_id = $1::uuid and portal_user_id = $2::uuid',
-    args,
-  );
+/** The user's sign-in codes go. */
+async function deleteCodes(tx: TenantWriteTx, portalUserId: string): Promise<void> {
   await tx.query(
     'delete from tenant.portal_codes where tenant_id = $1::uuid and portal_user_id = $2::uuid',
-    args,
+    [tx.tenantId, portalUserId],
   );
+}
+
+/** The user's sessions and sign-in codes go: a disabled or re-addressed user is out at once. */
+async function endAccess(tx: TenantWriteTx, portalUserId: string): Promise<void> {
+  await tx.query(
+    'delete from tenant.portal_sessions where tenant_id = $1::uuid and portal_user_id = $2::uuid',
+    [tx.tenantId, portalUserId],
+  );
+  await deleteCodes(tx, portalUserId);
 }
 
 /** No portal user of this tenant has the id. */
@@ -657,6 +662,37 @@ export const portalUsers = {
       });
       await sendInvitation(t, id, email);
       return { sent: true as const };
+    }),
+  ),
+
+  resetSignIn: impl.portalUsers.resetSignIn.handler(({ input, context, errors }) =>
+    mapped(errors, async () => {
+      const t = tenantContext(context);
+      const id = idOf(input.id);
+      await commitChange(t.db, {
+        actor: t.actor,
+        action: PORTAL_RESET_EVENT,
+        object: { kind: 'portal_user', id },
+        authorize: async () => {},
+        validate: async () => {},
+        apply: async (tx) => {
+          // The row lock makes two resets of one user, and a reset and a start, wait for each other.
+          await lockedRow(tx, id);
+          const [counted] = await tx.query<{ n: number }>(
+            `select count(*)::int as n from ${OUTBOX_SOURCE} o
+              where o.tenant_id = $1::uuid and o.topic = $2 and o.payload ->> 'portalUserId' = $3
+                and o.created_at > now() - interval '60 minutes'`,
+            [tx.tenantId, PORTAL_RESET_EVENT, id],
+          );
+          if ((counted?.n ?? 0) >= PORTAL_RESETS_PER_HOUR) {
+            throw new Refused([{ path: 'id', code: 'rate_limited' }]);
+          }
+          await deleteCodes(tx, id);
+        },
+        audit: () => ({ portalUserId: id }),
+        events: () => [{ topic: PORTAL_RESET_EVENT, payload: { portalUserId: id } }],
+      });
+      return { reset: true as const };
     }),
   ),
 

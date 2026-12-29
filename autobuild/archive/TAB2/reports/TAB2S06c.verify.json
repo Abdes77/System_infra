@@ -1,0 +1,10 @@
+{
+ "run": "TAB2S06c",
+ "started": "2026-12-23T13:03:33.323Z",
+ "seconds": 1128,
+ "exit": 0,
+ "testFiles": 1652,
+ "tests": 63768,
+ "tree": "deb113d388c50f5d52cea88e124c8dee13661ec6",
+ "treeAfter": "deb113d388c50f5d52cea88e124c8dee13661ec6"
+}

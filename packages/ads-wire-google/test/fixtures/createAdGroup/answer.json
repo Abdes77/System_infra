@@ -2,7 +2,7 @@
   "page": "https://googleads.googleapis.com/$discovery/rest?version=v26",
   "read": "2026-12-22",
   "confirmed": true,
-  "note": "The id is the number of the ad group.",
+  "note": "The id is the number of the ad group. One result for each exclusion follows; each belongs to the new ad group.",
   "context": {},
   "input": {
     "campaignId": "111~777~S",
@@ -53,6 +53,36 @@
       {
         "adGroupResult": {
           "resourceName": "customers/1234567890/adGroups/222"
+        }
+      },
+      {
+        "adGroupCriterionResult": {
+          "resourceName": "customers/1234567890/adGroupCriteria/222~503001"
+        }
+      },
+      {
+        "adGroupCriterionResult": {
+          "resourceName": "customers/1234567890/adGroupCriteria/222~503005"
+        }
+      },
+      {
+        "adGroupCriterionResult": {
+          "resourceName": "customers/1234567890/adGroupCriteria/222~503006"
+        }
+      },
+      {
+        "adGroupCriterionResult": {
+          "resourceName": "customers/1234567890/adGroupCriteria/222~503999"
+        }
+      },
+      {
+        "adGroupCriterionResult": {
+          "resourceName": "customers/1234567890/adGroupCriteria/222~10"
+        }
+      },
+      {
+        "adGroupCriterionResult": {
+          "resourceName": "customers/1234567890/adGroupCriteria/222~20"
         }
       }
     ]

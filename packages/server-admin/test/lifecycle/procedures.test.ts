@@ -240,18 +240,28 @@ describe('lifecycle.setRetention', () => {
     const t = await tenant(null);
     const kept = newId();
     const removed = newId();
-    for (const [id, gone] of [
-      [kept, false],
-      [removed, true],
+    // Posted documents: their years count from a day of their own.
+    const counted = newId();
+    for (const [id, gone, from] of [
+      [kept, false, null],
+      [removed, true, null],
+      [counted, false, '2027-01-01T00:00:00Z'],
     ] as const) {
       await sql(
         `insert into platform.retained_archives
            (id, tenant_id, kind, source, object_key, period_from, period_to, rows, bytes, sha256,
-            expires_at, removed_at)
-         values ($1::uuid, $2::uuid, 'audit', 'deletion', $3, '2025-03-01T00:00:00Z',
+            expires_at, removed_at, counted_from)
+         values ($1::uuid, $2::uuid, $6, 'deletion', $3, '2025-03-01T00:00:00Z',
                  '2025-04-01T00:00:00Z', 1, 1, 'x', '2032-04-01T00:00:00Z',
-                 case when $4 then now() end)`,
-        [id, t.id, `retained/${t.id}/audit/2025-03-${id}.jsonl.gz`, gone],
+                 case when $4 then now() end, $5::timestamptz)`,
+        [
+          id,
+          t.id,
+          `retained/${t.id}/audit/2025-03-${id}.jsonl.gz`,
+          gone,
+          from,
+          from ? 'documents' : 'audit',
+        ],
       );
     }
     const res = await owner.call('lifecycle.setRetention', {
@@ -270,6 +280,7 @@ describe('lifecycle.setRetention', () => {
     expect(Object.fromEntries(rows.map((r) => [r.id, r.expires_at]))).toEqual({
       [kept]: '2035-04-01T00:00:00Z',
       [removed]: '2032-04-01T00:00:00Z',
+      [counted]: '2037-01-01T00:00:00Z',
     });
   });
 
