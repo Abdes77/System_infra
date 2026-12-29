@@ -211,6 +211,8 @@ export const LINK_BLOCKS: Readonly<Record<string, LinkBlock>> = {
       filter: 'whole',
       sumFieldId: 'kept',
       pageSize: 'kept',
+      // The portal converts nothing: its totals take no `convert`.
+      convertMoney: 'left out',
     },
   },
   button: { draws: 'nothing', settings: { label: 'whole', style: 'kept' } },
@@ -227,6 +229,8 @@ export const LINK_BLOCKS: Readonly<Record<string, LinkBlock>> = {
       'measure.field': 'kept',
       kind: 'kept',
       label: 'whole',
+      // The portal converts nothing: its totals take no `convert`.
+      convertMoney: 'left out',
     },
   },
   detail: {
@@ -252,6 +256,8 @@ export const LINK_BLOCKS: Readonly<Record<string, LinkBlock>> = {
       'measure.field': 'kept',
       label: 'whole',
       format: 'kept',
+      // The portal converts nothing: its totals take no `convert`.
+      convertMoney: 'left out',
     },
   },
   form: {
@@ -287,6 +293,8 @@ export const LINK_BLOCKS: Readonly<Record<string, LinkBlock>> = {
       'sort[].dir': 'kept',
       pageSize: 'kept',
       userFilter: 'kept',
+      // The portal converts nothing: its totals take no `convert`.
+      convertMoney: 'left out',
     },
   },
   tabs: {

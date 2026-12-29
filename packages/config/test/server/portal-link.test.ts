@@ -236,7 +236,7 @@ describe('the faults', () => {
     expect(answer.unusable.map((r) => r.fault)).toEqual(['exceeds_own_rights']);
     const nothing = { id: SHARED, grants: {}, rules: { [QUOTE]: {} } } as unknown as RoleDef;
     expect(covers([], nothing, { linked: true }).ok).toBe(true);
-    expect(creatorCoversLinkRole([], nothing, QUOTE)).toBe(false);
+    expect(creatorCoversLinkRole([], nothing, QUOTE, () => ({ types: [] }))).toBe(false);
   });
 
   it('a creator without export covers no link role, also one that refuses export itself', async () => {
@@ -259,6 +259,31 @@ describe('the faults', () => {
     // The premise: `covers` alone lets the role that refuses `export` pass.
     const role = { id: SILENT, grants: {}, rules: refusing } as never;
     expect(covers([manager.body as never], role, { linked: true }).ok).toBe(true);
+  });
+
+  it('exceeds_own_rights: a condition on a field hidden from the creator, by their role or with it', async () => {
+    // Whether a link opens would tell them what the field holds. The second field starts as a copy of
+    // the first, so the store hides it with the first (permissions.md §3.10).
+    const COPY = newId();
+    const BLIND = newId();
+    const hiding = { fields: { [QUOTE_TITLE]: 'hidden' } };
+    const conditionOn = (fieldId: string) =>
+      when({ op: 'eq', left: { field: fieldId }, right: { value: fieldId } });
+    for (const fieldId of [QUOTE_TITLE, COPY, QUOTE_PROJECT]) {
+      const rules = { [QUOTE]: { ...allow(conditionOn(fieldId)), fields: { ...hiding.fields } } };
+      const { tenantId } = await tenantOf(
+        ...schemaObjects,
+        field(COPY, QUOTE, 'x_copy', { defaultValue: { formula: 'x_title' } }),
+        clerk,
+        memberRole(BLIND, 'x_blind', { ...all, [QUOTE]: { ...everything, ...hiding } }),
+        portalRole(SHARED, 'x_shared', rules, { homePageId: PAGE }),
+        sharedPage,
+      );
+      expect(await faultOf({ tenantId })).toBe('open');
+      expect(await faultOf({ tenantId, creatorRoleIds: [BLIND] })).toBe(
+        fieldId === QUOTE_PROJECT ? 'open' : 'exceeds_own_rights',
+      );
+    }
   });
 
   it('a rule the creator holds only in the same words is exceeds_own_rights', async () => {
@@ -518,6 +543,38 @@ describe('what cannot be reached', () => {
         expect(through.shownTypeIds).toEqual([]);
         expect(through.leftOutTypeIds).toEqual([QUOTE, LINE, TASK].sort());
       }
+    }
+  });
+
+  it('a branch that asks to update the record it leads to opens nothing: a link updates nothing', async () => {
+    const lines = (action?: string) => ({
+      read: {
+        allow: true,
+        via: [{ field: LINE_QUOTE, ...(action === undefined ? {} : { action }) }],
+      },
+    });
+    const answers = async (action?: string) => {
+      const role = portalRole(
+        SHARED,
+        'x_shared',
+        { [QUOTE]: { ...linked, update: linked.read }, [LINE]: lines(action) },
+        { homePageId: PAGE },
+      );
+      const { tenantId } = await tenantOf(...schemaObjects, clerk, role, sharedPage);
+      // The premise: a portal user of the role reads such lines, for they may update the quote.
+      const portalUser = { id: LINK, recordId: RECORD, roleIds: [SHARED] };
+      const person = await loadPortalAccess({ tenantId, portalUser, features: FEATURES });
+      expect(person.policy.types[LINE]?.read).toMatchObject({ allow: true });
+      const { shownTypeIds, leftOutTypeIds, access } = await opened({ tenantId });
+      return { shownTypeIds, leftOutTypeIds, told: access.config.recordTypes.map((x) => x.id) };
+    };
+    expect(await answers('update')).toEqual({
+      shownTypeIds: [],
+      leftOutTypeIds: [LINE],
+      told: [QUOTE],
+    });
+    for (const action of [undefined, 'read']) {
+      expect(await answers(action)).toMatchObject({ shownTypeIds: [LINE], leftOutTypeIds: [] });
     }
   });
 

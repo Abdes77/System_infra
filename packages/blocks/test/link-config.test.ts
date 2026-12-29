@@ -113,6 +113,7 @@ const FULL: Record<string, Partial<BlockNode> & { settings: Record<string, unkno
       filter,
       sumFieldId: C,
       pageSize: 50,
+      convertMoney: true,
     },
   },
   button: {
@@ -127,6 +128,7 @@ const FULL: Record<string, Partial<BlockNode> & { settings: Record<string, unkno
       measure: { fn: 'sum', field: C },
       kind: 'line',
       label: en('Per month'),
+      convertMoney: true,
     },
   },
   detail: { settings: { typeId: TYPE, recordId: { var: 'page.record' }, sections, showPdf: true } },
@@ -137,6 +139,7 @@ const FULL: Record<string, Partial<BlockNode> & { settings: Record<string, unkno
       measure: { fn: 'avg', field: C },
       label: en('Mean'),
       format: 'compact',
+      convertMoney: true,
     },
     children: [text(20), text(21)],
   },
@@ -161,6 +164,7 @@ const FULL: Record<string, Partial<BlockNode> & { settings: Record<string, unkno
       sort: [{ field: A, dir: 'desc' }],
       pageSize: 10,
       userFilter: false,
+      convertMoney: true,
     },
   },
   tabs: {
@@ -287,7 +291,12 @@ describe("the blocks of a public link's page", () => {
       collectMembers(settings, '');
       expect(def.settings.safeParse(settings).success).toBe(true);
       const node = { ...full, id: id(12), type, v: 1, settings } as BlockNode;
-      const { defaults: _defaults, ...kept } = settings as Record<string, unknown>;
+      // Left out for a link: the values of a new record, and totals the portal does not convert.
+      const {
+        defaults: _defaults,
+        convertMoney: _convert,
+        ...kept
+      } = settings as Record<string, unknown>;
       expect(toldOf(node)).toStrictEqual({ ...node, settings: kept });
     }
     expect([...held].sort()).toEqual([...pathsOf(def).keys()].sort());
@@ -305,7 +314,7 @@ describe("the blocks of a public link's page", () => {
       pageSize: { note: secret },
       columns: [{ field: A, note: secret, 'sort[].dir': secret }, secret],
     };
-    const { pageSize: _size, ...rest } = settings;
+    const { pageSize: _size, convertMoney: _convert, ...rest } = settings;
     const node = { id: id(12), type: 'list', v: 1, settings: stored } as unknown as BlockNode;
     expect(toldOf(node)?.settings).toStrictEqual({ ...rest, columns: [{ field: A }] });
   });

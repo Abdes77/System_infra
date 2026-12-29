@@ -1840,7 +1840,8 @@ Residual risks of public links, accepted:
 - **The time of a 404 is not made equal.** It can tell the holder of a real token that its row is live,
   and nobody else anything. A shut or a moving tenant, and a link over its own limit, say so in their
   own code (T20D-F3, T20D-F4).
-- **An export of the tenant holds the hashes of its tokens.** A token cannot be worked out from its hash.
+- **An export of the tenant names its links**, their records, notes and ends, never a token or its hash
+  (`packages/server-admin/src/lifecycle/export-columns.ts`).
 
 Links at 5,000 tenants (`autobuild/COORDINATION.md` section 15). A request of a link reads its row once
 by the unique index on tenant and hash. In a table of 1,000,000 links, 200 in each of 5,000 tenants,

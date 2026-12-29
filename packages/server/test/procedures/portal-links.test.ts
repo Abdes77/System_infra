@@ -649,6 +649,10 @@ describe('the end of a link', () => {
       const over = { expiresAt: ahead(7 * DAY + 60_000) };
       await refused('sharer', over, 'expiresAt', 'expiry_out_of_range', by);
       expect(await options('sharer', {}, by)).toMatchObject({ minHours: 1, maxDays: 7 });
+      // 0 counts, as in every limit: no new link.
+      const none = await override({ 'portal.linkMaxDays': 0 });
+      await refused('sharer', { expiresAt: ahead(HOUR) }, 'expiresAt', 'expiry_out_of_range', none);
+      expect(await options('sharer', {}, none)).toMatchObject({ minHours: 1, maxDays: 0 });
     } finally {
       await override();
     }

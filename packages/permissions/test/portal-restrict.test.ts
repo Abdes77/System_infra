@@ -192,6 +192,30 @@ describe('restrictRecord: the linked type', () => {
         ],
       },
     ],
+    // Without its `action` a branch would ask for `read` alone and admit more.
+    [
+      'branches that ask to update or to read the record they lead to',
+      {
+        allow: true,
+        when: FALSE,
+        via: [
+          { field: id(11), action: 'update' },
+          { field: id(12), when: OWN_RECORDS, action: 'read' },
+        ],
+      },
+      {
+        ...when(and(FALSE.root, X)),
+        via: [
+          { field: id(11), when: expr(X), action: 'update' },
+          { field: id(12), when: expr(and(OWN_RECORDS.root, X)), action: 'read' },
+        ],
+      },
+    ],
+    [
+      'a branch with an action nobody knows',
+      { ...when(todo), via: [{ field: id(11), action: 'delete' }] } as never,
+      DENY,
+    ],
     ['a refused condition', refused, DENY],
     ['a refused condition beside a branch', { ...refused, via: via(11) }, DENY],
     // The store refuses a rule whole for one branch it cannot read (permissions.md §3.2).
@@ -378,6 +402,18 @@ describe('restrictRecord: the linked type', () => {
 });
 
 describe('restrictRecord: every other type', () => {
+  it('a branch keeps what it asks of the record it leads to, and an unknown action refuses the rule', () => {
+    const via = [
+      { field: OF, action: 'update' as const },
+      { field: QUOTES, when: expr(todo), action: 'update' as const },
+      { field: QUOTES, action: 'read' as const },
+    ];
+    expect(other({ allow: true, when: FALSE, via })).toEqual({ allow: true, when: FALSE, via });
+    expect(
+      other({ allow: true, when: FALSE, via: [{ field: OF, action: 'delete' }] } as never),
+    ).toEqual(DENY);
+  });
+
   const VAR: Operand = { var: 'user.id' };
   const tied: [string, ExprNode][] = [
     ['a reference to the record', ofR],
