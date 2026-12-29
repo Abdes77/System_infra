@@ -12554,6 +12554,7 @@ Findings of chain F's reviews of 24 December (`autobuild/reviews/chain-f/`), rep
 - TIMPVH (second merge): of a refresh answer main keeps the tokens when `expires_in` or `refresh_token` is unusable. The track's `defaultLifetimeSeconds` comes before main's 3,600 seconds there.
 - TIMPVH (second merge): the runner takes the code of `readError` but for `bad_answer`, which says nothing of a body nobody can read (the track's `codeOfDetail`, in place of main's test of the word), and main's wait of a refused read beside it.
 - TIMPVH (second merge): the `import_*` operations of Airtable and Jobber list `sources: ['import']`; the pinned gaps of Airtable's tests that this closes are turned round.
+- TIMPVH (second merge): the search for the platform's values (`platformCleaner`) no longer begins at every backslash of a run, nor at a plain character behind one: the first backslash, or the fourth from the end of a longer run, finds the same. Reason: a process that has made many searches gets the engine's slower ones, and 5 MB of `\\u` then took up to a second (GitHub, 1,026 ms against the test's limit of 1,000); now 0.4 s. Old and new search gave the same on 6 million random texts. No limit was changed.
 
 ## Keeper's repairs 4 (chain C, 24 December 2026)
 

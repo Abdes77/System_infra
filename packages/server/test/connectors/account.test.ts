@@ -1609,6 +1609,25 @@ describe("the platform's values for the gate", () => {
     }
   });
 
+  it('V01: a value is found behind any number of backslashes, and only the four nearest go with it', () => {
+    const value = 'uuB7-Wk3';
+    const clean = platformCleaner([value]);
+    const entity = '&#x75;uB7-Wk3';
+    for (let n = 0; n <= 10; n += 1) {
+      const run = '\\'.repeat(n);
+      const left = '\\'.repeat(Math.max(0, n - 4));
+      expect(clean(`a${run}${value}b`), `${n}`).toBe(`a${left}[secret]b`);
+      expect(clean(`a${run}u0075${value.slice(1)}b`), `${n} escaped`).toBe(
+        n === 0 ? `au0075${value.slice(1)}b` : `a${left}[secret]b`,
+      );
+      // An entity and a percent form begin by themselves: the backslashes before one stay.
+      expect(clean(`a${run}${entity}b`), `${n} entity`).toBe(`a${run}[secret]b`);
+      expect(clean(`a${run}%75${value.slice(1)}b`), `${n} percent`).toBe(`a${run}[secret]b`);
+    }
+    // One value right behind another.
+    expect(clean(`${value}\\${value}${value}`)).toBe('[secret][secret][secret]');
+  });
+
   it('V01: 5 MB made to keep the search busy are cleaned in under a second', () => {
     const repeating = Array.from({ length: 13 }, (_, i) => `uu${'BCDEFGHIJKLMN'[i]}`).join('');
     for (const [value, piece] of [
