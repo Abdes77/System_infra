@@ -33,6 +33,8 @@ const server = {
   workspaceMethods: ['email-code'] as string[] | null,
   /** The options route does not answer. */
   silent: false,
+  /** The server does not say whose session it is. */
+  unnamed: false,
   handoff: null as Refusal | null,
   /** The first factors of the session that asks; null: the list cannot be read. */
   used: ['email-code'] as string[] | null,
@@ -93,6 +95,7 @@ async function fetchFake(input: unknown, init?: RequestInit): Promise<Response> 
   if (path.startsWith('/api/rpc/')) return procedure(path.slice('/api/rpc/'.length));
   switch (path) {
     case '/api/auth/get-session':
+      if (server.unnamed) return json({}, 503);
       return json(server.session && { session: { id: 's1', token: 'raw' }, user: server.session });
     case '/api/auth/sign-in/email-otp':
       server.session = server.signsIn;
@@ -218,7 +221,7 @@ beforeEach(() => {
   globals();
   fake.app = false;
   Object.assign(server, {
-    ...{ session: null, pending: false, signsIn: MIA, silent: false },
+    ...{ session: null, pending: false, signsIn: MIA, silent: false, unnamed: false },
     ...{ workspace: WORKSPACE, workspaceMethods: ['email-code'] },
     ...{ handoff: null, used: ['email-code'], before: null },
   });
@@ -597,6 +600,27 @@ describe('the platform address with `workspace`', () => {
       server.session = LEO;
       const next = await open('/', { state });
       expect(next.host.textContent).toContain(LEO.email);
+      expect(next.alert()).toBeNull();
+    });
+
+    it('the reason of somebody the server did not name is for nobody', async () => {
+      server.handoff = [404, 'NOT_FOUND'];
+      server.unnamed = true;
+      const app = await arrive();
+      expect(app.at()).toBe('/');
+      expect(app.host.textContent).toContain(en.shell.chooseWorkspace);
+      expect(app.alert()).toBeNull();
+      expect(window.history.state.signinRefused).toBeUndefined();
+      // Nor does the picker show an entry without a name to the next one who cannot be named.
+      const state = {
+        ...structuredClone(window.history.state),
+        signinRefused: { is: 'noAccess', host: HOST, name: 'Acme', user: '' },
+      };
+      await unmount();
+      vi.resetModules();
+      server.session = LEO;
+      const next = await open('/', { state });
+      expect(next.host.textContent).toContain(en.shell.chooseWorkspace);
       expect(next.alert()).toBeNull();
     });
   });

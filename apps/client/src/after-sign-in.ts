@@ -181,7 +181,8 @@ export async function goOnAfterSignIn(
   }
   // The guard of the picker reads the same, so it is asked once.
   const owner = await queryClient.fetchQuery(ownerQuery()).catch(() => null);
-  router.history.replace('/', owner ? { signinRefused: { ...opened, user: owner.id } } : {});
+  // Without a name (an empty id) the reason is kept for nobody: the next one may be unnamed too.
+  router.history.replace('/', owner?.id ? { signinRefused: { ...opened, user: owner.id } } : {});
   return true;
 }
 

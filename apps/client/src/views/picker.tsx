@@ -24,9 +24,10 @@ export function TenantPicker() {
   const owner = client.getQueryData(ownerQuery().queryKey);
   const mine = useQuery(myTenantsQuery());
   const [refused, setRefused] = useState<WorkspaceRefusal | null>(() => {
-    // The history entry outlives the person it was written for.
+    // The history entry outlives the person it was written for. Somebody the server did not name
+    // (an empty id) is nobody in particular: two of them need not be the same person.
     const { signinRefused } = router.state.location.state;
-    return signinRefused && signinRefused.user === owner?.id ? signinRefused : null;
+    return signinRefused && owner?.id && signinRefused.user === owner.id ? signinRefused : null;
   });
   const [opening, setOpening] = useState<string | null>(null);
 
