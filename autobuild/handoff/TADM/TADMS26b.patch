@@ -1,0 +1,2385 @@
+diff --git a/autobuild/reports/TADMS26b.md b/autobuild/reports/TADMS26b.md
+new file mode 100644
+index 0000000000..fc34d1037a
+--- /dev/null
++++ b/autobuild/reports/TADMS26b.md
+@@ -0,0 +1,52 @@
++STATUS: DONE
++
++Built in lane 6, uncommitted. No `save`, no full verify (contract section 3). All commands ran through `lane.sh run 6`, the phases under the lock `phases`.
++
++## Done when
++
++- `managed.test.ts` (54 tests, in a scratch database of its own): `the list of tasks needs no second call` (one task of each kind and an alarm, against the schema; no member of the shape is empty in every row); two queries of the platform for 100 rows (one while no row has a `doneBy`) and one read for each customer that needs it; a customer that cannot be read, and one whose deletion runs; order and cursor over 230 rows whose instants differ by a microsecond; each filter; a task without a customer. Command: `node autobuild/steps/tadm-checks.mjs tests packages/server-admin/test/advertising/managed.test.ts packages/server-admin/test/coverage.test.ts packages/server-admin/test/gate/gate.test.ts`: exit 0, 3 files, 76 tests, `tadm-checks tests: ok`.
++- Rights, in `who may do what`: each procedure and each of the nine settings with exactly its rights (200), without each of them (403) and without a session (401). `manage` alone reaches neither `deposits` nor `slots` in 14 tries (capitals, a blank, a zero byte, a list of keys, second members) and by a body that names `key` twice. Nothing was written. Same command.
++- An old version and one nobody has had: `CONFLICT` with the present value, for every key; two first settings at once: one is stored. `jsonb_typeof(value)` after every key. Same command.
++- Attack cases: the account and the place in the list of customer B under customer A bring nothing of B; an unknown customer is `NOT_FOUND`; an unknown member, 10^15 places and an empty list of held trades are refused with 422. Same command.
++- `coverage`, `gate`, `no-record-data`, `logged` and the contract tests: `pnpm test packages/server-admin packages/api-contract-admin`: exit 0, 162 files passed, 3 skipped, 2631 tests passed, 8 skipped (none of the skipped is of this step). **It was red twice before that**, each time by one test that is not of this step; see "Lines for autobuild/FINDINGS.md".
++- `pnpm kpi:k2 --gate`: exit 0, 23830 of 23830 cases.
++- `tadm-checks.mjs needs tadh`: exit 0. `apart`: exit 0. `contract`: exit 0.
++- `autobuild/steps/phases.sh`: typecheck exit 0, lint exit 0, check exit 0, on the final code.
++- `packages/server/test/advertising/managed` (with the new `account-name.test.ts`) ran in the first of the two red runs, where all of it passed.
++- `tadm-checks.mjs scope TADMS26b` and `report TADMS26b 'Rule 14:' 'Provides:'` were run after this file was written; the result is in the message that hands the step back.
++
++Rule 14: nothing generic was built, so nothing was searched for. Used: `mapLimit`, `staffNames`, `staffTenantDb`, `settingSchemas`, `settingOf`, `putAdsTask`, `tradeOf`, `PLATFORM_RULES`, and the views of TADMS26a.
++
++Provides: (from `@erp/api-contract-admin`) `taskListSchema` with the type `TaskList`, `settingConflictSchema`, `ALARM_KIND`; `taskRowSchema.month`; the refusal `not_read`.
++- `advertising.tasks.list({ for?, code?, platform?, tenantId?, state = 'open', cursor? })` answers `{ tasks, nextCursor, kinds: [{ code, name, for }] }`; `code: 'alarm'` is every alarm.
++- `advertising.tasks.add({ tenantId, platform, code: 'verification' | 'page_access' })` answers `{ ok: true }`.
++- `advertising.managedSettings.get()` answers `settingsViewSchema`; `.set({ key, value, version })` answers `{ key, version, freedTrades: [{ key, label }] }`. The data of its `CONFLICT` is `{ reason: 'changed_since', value, version }`.
++- `managedAdvertising` in `packages/api-contract-admin/src/advertising/managed.ts`: TADMS26c adds its members there; `contract.ts` spreads it into the router `advertising`, beside what other tracks bring.
++- From `@erp/server`: `accountName(legalName: string, marker: string): string | null`, and now also `putAdsTask`, `PLATFORM_RULES`, `tradeOf`. From `views.ts`: `taskKindsOf()`, `aboutKindOf(code)`, `MONEY_SETTINGS`, and the fact `TaskFacts.requestRead`.
++- `staff_access.advertising_read` and `staff_access.advertising_write` for `staffTenantDb`; the event and audit action `advertising.task.asked` in the customer's log; the group `task_name` in `en.json`.
++
++Deviations:
++- `spendingRefused` is always `no_invoice_comparison`. The gate that decides it is built in TADMS25b and does not exist yet, so the answer is the closed one. TADMS25b has to replace the constant `SPENDING_REFUSED` in `procedures/advertising/managed.ts` by its own answer.
++- `finder.ts` and `finder/catalogue.ts` stand under "Owns" and were not changed: nothing in them concerns these procedures.
++- `month` of `invoice_mismatch` is tested with a row that has it written in: the task has no such parameter before TADMS25a.
++- The size is about 1,740 added lines with the tests (860 of them `managed.test.ts`, 514 the procedures), above the aim of 770.
++
++Also changed: `packages/api-contract-admin/src/index.ts` (the new names), `packages/server-admin/src/tenant-access.ts` (the two names of access), `packages/server-admin/test/tenant-access/logged.test.ts` (a case for each of the two procedures that open a customer; one title no longer counts the files), `docs/ARCHITECTURE.md` (two rows in the table of access names), `packages/server/src/advertising/managed/account-name.ts` (new: the name to type; one rule for staff and for the server's own call) and its test `packages/server/test/advertising/managed/account-name.test.ts` (new).
++
++Skipped: none
++
++For the orchestrator:
++- Attack case M7-12 of TADMS26 expects the exact name to type in `accounts.get` only. The briefs of TADMS26a and TADMS26b want it in `tasks.list` too, and so it is built. The case or the briefs have to give way.
++- TADMS14 should use `accountName` when it makes an account, or the name that staff type and the one we send can differ.
++
++Lines for docs/DECISIONS.md:
++- TADMS26b: a change of `deposits` or `slots` wants `advertising.manage` at the gate and `advertising.money` in the handler, because a contract names one permission; money without manage changes nothing, and the view says so.
++- TADMS26b: a customer's database is opened for the list only for open tasks of staff that need its request, once for each customer on the page; one that cannot be read leaves the list whole and its checks say `not_read`.
++- TADMS26b: `tasks.add` refuses `page_access` for Google, Microsoft and TikTok: the first two have no page to give access to, TikTok's account is linked by an invitation.
++- TADMS26b: `setAt` of a setting is the instant of the staff audit row of the same version and person, else null, because the table keeps no instant.
++- TADMS26b: the staff audit row of a setting holds the new value, except for `ourAddress` and `ourLegalName`, where it says only that they were set.
++- TADMS26b: `trade_value` names its trade in `about` as the checks do, because staff cannot look up a number without it; its answer does not hang on it.
++- TADMS26b: the name of an account is the legal name without brackets and control characters, then the marker, 90 characters at most and never cut inside the marker.
++
++Lines for autobuild/FINDINGS.md:
++- TADMS26b (not of this step): `packages/server-admin/test/export-delete/export-delete.test.ts`, "archives the record table of the tenant's layout only", ran over its 5 s in 2 of 3 runs of `pnpm test packages/server-admin packages/api-contract-admin` while other lanes worked; alone it took 2.7 s. TADMS05d and TADMS05e saw the same. The limit was not raised. It can turn a full verify red on a busy machine.
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 08042d4b35..80fd053d44 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -3680,6 +3680,8 @@ The runners open the tenant themselves (`getTenantDb`).
+ | `totals_write` | `totalsRollups.create`, `rebuild`, `setEnabled` |
+ | `tests_read` | `experiments.list`, `get`, `events` with a tenant |
+ | `tests_write` | `experiments.create`, `start`, `setShares`, `stop` with a tenant |
++| `advertising_read` | `advertising.tasks.list`, in each tenant of the page whose request a task of staff needs |
++| `advertising_write` | `advertising.tasks.add` |
+ 
+ `packages/server-admin/test/tenant-access/logged.test.ts` fails for another place in the staff code
+ that opens a tenant database. These write no such row, and why:
+diff --git a/packages/api-contract-admin/src/advertising/managed.ts b/packages/api-contract-admin/src/advertising/managed.ts
+index daa35144f4..1a20101b02 100644
+--- a/packages/api-contract-admin/src/advertising/managed.ts
++++ b/packages/api-contract-admin/src/advertising/managed.ts
+@@ -1,6 +1,6 @@
+ // What staff are told about managed advertising accounts (Q41.1266, Q41.1262; TADM contract section
+-// 6, points 30, 31, 33 and 37): the shapes of the answers of `advertising.*` and
+-// `managedSettings.*`, and no procedure. A member may be added, none renamed or removed.
++// 6, points 30, 31, 33 and 37): the shapes of the answers of `advertising.*`, and at the end the
++// procedures. A member may be added, none renamed or removed.
+ //
+ // Each answer is complete for a screen: names beside ids, `<member>Text` beside each code (null
+ // together with it), the currency and its digits beside amounts, and for what can be done whether it
+@@ -8,7 +8,9 @@
+ // not known is null and never 0. Instants are ISO texts in UTC; a day and a month are of
+ // `timeZone`, the account's. No member holds a credential, a lead or the words of a platform, and no
+ // answer to a customer uses these shapes.
++import { ERRORS } from '@erp/api-contract';
+ import { z } from 'zod';
++import { adminProcedure } from '../meta.ts';
+ import { ADVERTISING_MANAGER_PLATFORMS, advertisingManagerPlatformSchema } from './managers.ts';
+ 
+ // ---------- the codes ----------
+@@ -87,6 +89,8 @@ export const REFUSALS = [
+   'done',
+   'not_found',
+   'changed',
++  /** The customer's database did not answer, or is being deleted: nobody looked. */
++  'not_read',
+   // of a task
+   'ends_by_itself',
+   'for_customer',
+@@ -387,7 +391,10 @@ export type AccountEntry = z.infer<typeof accountEntrySchema>;
+ 
+ // ---------- tasks ----------
+ 
+-/** The trade or the Page that a check is about, as it stands now. An answer gives it back as it is. */
++/**
++ * The trade or the Page that a check is about, as it stands now. An answer gives it back as it is. For
++ * `trade_value` the trade that has no number.
++ */
+ export const taskAboutSchema = z.strictObject({
+   kind: z.enum(['trade', 'page']),
+   id: text.max(200),
+@@ -424,6 +431,8 @@ export const taskRowSchema = row({
+   /** Why it must be closed by hand. */
+   why: z.enum(['spending', 'unread']).nullable(),
+   whyText: text.nullable(),
++  /** The month of the invoice that does not fit. */
++  month: month.nullable(),
+   /** How many requests wait. */
+   waiting: count.nullable(),
+   /** What all customers' accounts together need for the next day at our own center. */
+@@ -703,7 +712,7 @@ const setting = <S extends z.ZodType>(value: S) =>
+     ...act,
+   });
+ 
+-/** The answer of `managedSettings.get`. */
++/** The answer of `advertising.managedSettings.get`. */
+ export const settingsViewSchema = z.strictObject({
+   /** Beside `opening` and `deposits`: both can be on while this refuses. */
+   spendingRefused,
+@@ -751,3 +760,93 @@ export const settingsViewSchema = z.strictObject({
+     .nullable(),
+ });
+ export type SettingsView = z.infer<typeof settingsViewSchema>;
++
++// ---------- the procedures ----------
++
++/** What `code` of `tasks.list` takes for every alarm at once; one alarm is `alarm_<code>`. */
++export const ALARM_KIND = 'alarm';
++
++const taskListInputSchema = z.strictObject({
++  for: z.enum(['staff', 'tenant']).optional(),
++  code: z
++    .string()
++    .regex(/^[a-z][a-z0-9_]{0,63}$/)
++    .optional(),
++  platform: advertisingManagerPlatformSchema.optional(),
++  tenantId: id.optional(),
++  state: z.enum(['open', 'done']).default('open'),
++  /** The `nextCursor` of the page before, with the same filters. */
++  cursor: z.string().max(200).nullish(),
++});
++
++/** The answer of `advertising.tasks.list`. */
++export const taskListSchema = z.strictObject({
++  /** The oldest first, at most 100. */
++  tasks: z.array(taskRowSchema),
++  nextCursor: z.string().nullable(),
++  /** Every kind of task by a short name, for the filter: `code` is what the input takes. */
++  kinds: z.array(z.strictObject({ code: text, name: text, for: z.enum(['staff', 'tenant']) })),
++});
++export type TaskList = z.infer<typeof taskListSchema>;
++
++const tasks = {
++  /**
++   * The tasks of all customers. `about` and what the customer's request says (`accountId`,
++   * `externalId`, `nameToType`) are read for open tasks of staff; one that could not be read says
++   * `not_read` where the answer hangs on it, and the list is answered all the same. Each customer
++   * whose data is read gets the row `staff_access.advertising_read` in its own log.
++   */
++  list: adminProcedure('advertising.read').input(taskListInputSchema).output(taskListSchema),
++  /**
++   * Asks the customer for one of two things. One that is asked for already is only counted again.
++   * `VALIDATION` `not_at_platform` (path `platform`): the platform wants no consent for a page, or
++   * asks for it in another way.
++   */
++  add: adminProcedure('advertising.manage')
++    .input(
++      z.strictObject({
++        tenantId: id,
++        platform: advertisingManagerPlatformSchema,
++        code: z.enum(['verification', 'page_access']),
++      }),
++    )
++    .output(z.object({ ok: z.literal(true) })),
++};
++
++const settingKeySchema = settingsViewSchema.shape.settings.keyof();
++
++/** The data of the `CONFLICT` of `managedSettings.set`: what holds now, and the version to give back. */
++export const settingConflictSchema = z.strictObject({
++  reason: z.literal('changed_since'),
++  value: z.unknown(),
++  version: count,
++});
++
++const managedSettings = {
++  get: adminProcedure('advertising.read').output(settingsViewSchema),
++  /**
++   * Replaces one setting whole. `deposits` and `slots` want `advertising.money` too, which the
++   * handler asks for: `FORBIDDEN`. `version` is the one of `get`, 0 while nothing is stored.
++   * `VALIDATION` names the member of `value` by its path (`value` for the whole).
++   */
++  set: adminProcedure('advertising.manage')
++    .errors({ CONFLICT: { ...ERRORS.CONFLICT, data: settingConflictSchema } })
++    .input(
++      z.strictObject({
++        key: settingKeySchema,
++        value: z.unknown(),
++        version: count.max(2_147_483_647),
++      }),
++    )
++    .output(
++      z.strictObject({
++        key: settingKeySchema,
++        version: count,
++        /** Trades that staff no longer look at first, after a new list `heldTrades`. */
++        freedTrades: z.array(z.strictObject({ key: text, label: text })),
++      }),
++    ),
++};
++
++/** Of the router `advertising`; other tracks add their own members beside these. */
++export const managedAdvertising = { tasks, managedSettings };
+diff --git a/packages/api-contract-admin/src/contract.ts b/packages/api-contract-admin/src/contract.ts
+index 4113b60fdd..a589333d94 100644
+--- a/packages/api-contract-admin/src/contract.ts
++++ b/packages/api-contract-admin/src/contract.ts
+@@ -6,6 +6,7 @@
+ import { AI_BUILDER_DESCRIPTION_MAX, aiBuilderProposalSchema, schemas } from '@erp/api-contract';
+ import { BUILDER_FOCUSES } from '@erp/config';
+ import { z } from 'zod';
++import { managedAdvertising } from './advertising/managed.ts';
+ import { advertisingManagers } from './advertising/managers.ts';
+ import { finder } from './finder.ts';
+ import { adminProcedure } from './meta.ts';
+@@ -2245,5 +2246,7 @@ export const adminContract = {
+   experiments,
+   finder,
+   advertisingManagers,
++  /** Each track that has staff procedures of advertising spreads its own members here. */
++  advertising: { ...managedAdvertising },
+ };
+ export type AdminContract = typeof adminContract;
+diff --git a/packages/api-contract-admin/src/index.ts b/packages/api-contract-admin/src/index.ts
+index 64dcce3145..88053d4602 100644
+--- a/packages/api-contract-admin/src/index.ts
++++ b/packages/api-contract-admin/src/index.ts
+@@ -7,6 +7,7 @@ export {
+   type AccountDetail,
+   type AccountEntry,
+   type AccountRow,
++  ALARM_KIND,
+   accountDetailSchema,
+   accountEntrySchema,
+   accountRowSchema,
+@@ -31,11 +32,14 @@ export {
+   PROTECTIONS,
+   REFUSALS,
+   type SettingsView,
++  settingConflictSchema,
+   settingsViewSchema,
+   TASK_ANSWERS,
+   type TaskAbout,
++  type TaskList,
+   type TaskRow,
+   taskAboutSchema,
++  taskListSchema,
+   taskRowSchema,
+ } from './advertising/managed.ts';
+ export {
+diff --git a/packages/api-contract-admin/test/advertising-managed.test.ts b/packages/api-contract-admin/test/advertising-managed.test.ts
+index a2d3adfcb4..81433eaac9 100644
+--- a/packages/api-contract-admin/test/advertising-managed.test.ts
++++ b/packages/api-contract-admin/test/advertising-managed.test.ts
+@@ -33,6 +33,7 @@ import {
+   settingsViewSchema,
+   type TaskRow,
+   taskAboutSchema,
++  taskListSchema,
+   taskRowSchema,
+ } from '../src/index.ts';
+ 
+@@ -112,6 +113,7 @@ const taskRow: TaskRow = {
+   missing: [],
+   why: null,
+   whyText: null,
++  month: null,
+   waiting: null,
+   needMinor: null,
+   currency: null,
+@@ -283,6 +285,12 @@ describe('a screen needs no second call', () => {
+     ['the account', taskRowSchema, 'accountId externalId'],
+     ['what to do, and since when', taskRowSchema, 'codeText openedAt lastAt count'],
+     ['what is missing, and why it is to be done', taskRowSchema, 'missing.label whyText waiting'],
++    ['the month of an invoice', taskRowSchema, 'month'],
++    [
++      'a short name for each kind, for the filter',
++      taskListSchema,
++      'kinds.code kinds.name kinds.for',
++    ],
+     ['the figure of our center', taskRowSchema, 'needMinor currency currencyDigits'],
+     ['the link and the name to type', taskRowSchema, 'link nameToType'],
+     ['how it may be ended', taskRowSchema, 'answers.answer answers.text mayAct whyNotText'],
+diff --git a/packages/api-contract-admin/test/contract.test.ts b/packages/api-contract-admin/test/contract.test.ts
+index 7c21299d73..076387486b 100644
+--- a/packages/api-contract-admin/test/contract.test.ts
++++ b/packages/api-contract-admin/test/contract.test.ts
+@@ -18,9 +18,10 @@ const inputOf = (procedure: unknown): z.ZodType =>
+ const jobFailuresInput = inputOf(adminContract.jobs.failures);
+ 
+ describe('staff contract', () => {
+-  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, totalsRollups, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, lifecycle, rollouts, changeSets, experiments, finder and advertisingManagers', () => {
++  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, totalsRollups, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, lifecycle, rollouts, changeSets, experiments, finder, advertisingManagers and advertising', () => {
+     expect(Object.keys(adminContract).sort()).toEqual(
+       [
++        'advertising',
+         'advertisingManagers',
+         'alerts',
+         'audit',
+diff --git a/packages/server-admin/src/advertising/views.ts b/packages/server-admin/src/advertising/views.ts
+index a856092888..c594339a26 100644
+--- a/packages/server-admin/src/advertising/views.ts
++++ b/packages/server-admin/src/advertising/views.ts
+@@ -6,12 +6,14 @@
+ // what is another's: that throws. What a row holds in the wrong form is left out, never handed on,
+ // and an error repeats no value, because it may be logged.
+ import {
++  ALARM_KIND,
+   PAUSE_CAUSES,
+   PAUSE_ENDS,
+   type REFUSALS,
+   type SettingsView,
+   settingsViewSchema,
+   type TaskAbout,
++  type TaskList,
+   type TaskRow,
+ } from '@erp/api-contract-admin';
+ import type { AdsTaskAnswer, AdsTaskFor, Json } from '@erp/db';
+@@ -25,6 +27,7 @@ import {
+   REQUIRED_MEMBERS,
+   type SettingKey,
+   settingOf,
++  TASKS,
+   taskRule,
+   taskText,
+   trades,
+@@ -104,6 +107,8 @@ export interface TaskFacts {
+   tenant: Named | null;
+   /** Who ended it; null: nobody, or it ended by itself. */
+   doneBy: Named | null;
++  /** False: nobody looked for `request` and `about`, or the customer's data could not be read. */
++  requestRead: boolean;
+   /** The customer's request at the task's platform; null: there is none. */
+   request: {
+     tenantId: string;
+@@ -113,7 +118,7 @@ export interface TaskFacts {
+     /** The name of the account with its marker; null: not known yet. */
+     nameToType: string | null;
+   } | null;
+-  /** For a check: the trade or the Page as it stands now; null: none is named. */
++  /** For a check, and for the trade without a number: as it stands now; null: none is named. */
+   about: (TaskAbout & { tenantId: string }) | null;
+   /** The setting of that name, for the need of our own center. */
+   centerCurrency: string | null;
+@@ -127,11 +132,17 @@ const uuid = (value: unknown): string | null =>
+ const whole = (value: unknown): number | null =>
+   Number.isSafeInteger(value) && (value as number) >= 0 ? (value as number) : null;
+ 
+-/** What a check is about. */
+-const CHECKS: Readonly<Record<string, TaskAbout['kind']>> = {
++/** What a task is about, where the customer's data says it. */
++const ABOUT: Readonly<Record<string, TaskAbout['kind']>> = {
+   trade_check: 'trade',
++  trade_value: 'trade',
+   page_check: 'page',
+ };
++export const aboutKindOf = (code: string): TaskAbout['kind'] | null =>
++  Object.hasOwn(ABOUT, code) ? (ABOUT[code] ?? null) : null;
++/** Without what it is about there is nothing to say yes or no to. */
++const isCheck = (code: string): boolean => code === 'trade_check' || code === 'page_check';
++const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+ const ENDED_ELSEWHERE = {
+   'deposits.settle': 'settle_deposit',
+   'deposits.writeOff': 'write_off',
+@@ -148,9 +159,9 @@ export function taskRowOf(facts: TaskFacts): TaskRow {
+   }
+ 
+   const rule = taskRule(task.code);
+-  const kind = CHECKS[task.code];
++  const kind = aboutKindOf(task.code);
+   const about =
+-    kind !== undefined && facts.about?.kind === kind
++    kind !== null && facts.about?.kind === kind
+       ? { kind, id: facts.about.id, label: facts.about.label }
+       : null;
+   const whyNot = ((): Refusal | null => {
+@@ -159,13 +170,16 @@ export function taskRowOf(facts: TaskFacts): TaskRow {
+     if (task.for === 'tenant') return 'for_customer';
+     if (!rule.hand) return 'ends_by_itself';
+     if (rule.endedBy !== null) return ENDED_ELSEWHERE[rule.endedBy];
+-    if (kind !== undefined && about === null) return 'nothing_to_check';
++    if (isCheck(task.code) && about === null) {
++      return facts.requestRead ? 'nothing_to_check' : 'not_read';
++    }
+     return facts.mayManage ? null : 'no_right';
+   })();
+ 
+   const param = (name: string): Json | undefined =>
+     Object.hasOwn(task.params, name) ? task.params[name] : undefined;
+   const missing = param('missing');
++  const month = task.code === 'invoice_mismatch' ? param('month') : null;
+   const why = task.code === 'close_by_hand' ? listed(['spending', 'unread'], param('why')) : null;
+   // The one figure of money in a task is in whole units, of the center's currency.
+   const units = task.code === 'center_empty' ? whole(param('needUnits')) : null;
+@@ -198,6 +212,7 @@ export function taskRowOf(facts: TaskFacts): TaskRow {
+     ).map((member) => ({ member, label: managedText(`member.${member}`) })),
+     why,
+     whyText: why && managedText(`close_by_hand.${why}`),
++    month: typeof month === 'string' && MONTH.test(month) ? month : null,
+     waiting: task.code === 'open_by_hand' ? whole(param('waiting')) : null,
+     needMinor: need,
+     ...currencyOf(need === null ? null : centerCurrency),
+@@ -214,6 +229,16 @@ export function taskRowOf(facts: TaskFacts): TaskRow {
+   };
+ }
+ 
++/** Every kind of task by its short name; all alarms are one. */
++export const taskKindsOf = (): TaskList['kinds'] => [
++  ...Object.entries(TASKS).map(([code, rule]) => ({
++    code,
++    name: managedText(`task_name.${code}`),
++    for: rule.for,
++  })),
++  { code: ALARM_KIND, name: managedText('task_name.alarm'), for: 'staff' },
++];
++
+ const answerText = (answer: AdsTaskAnswer | null) => managedText(`answer.${answer ?? 'done'}`);
+ 
+ /** Of the money at one account, which may be one before that of the request. */
+@@ -278,7 +303,7 @@ export interface SettingsFacts {
+ }
+ 
+ /** A change of these wants `advertising.money` (Q41.1266): they let money move or accounts be made. */
+-const MONEY_SETTINGS: readonly SettingKey[] = ['deposits', 'slots'];
++export const MONEY_SETTINGS: readonly SettingKey[] = ['deposits', 'slots'];
+ 
+ /** TikTok's list as the job stored it, or null when it is not of its form. */
+ function tradeListOf(stored: Json | undefined): SettingsView['tiktokTradeList'] {
+diff --git a/packages/server-admin/src/audit.ts b/packages/server-admin/src/audit.ts
+index b26ca2d05e..b574197f85 100644
+--- a/packages/server-admin/src/audit.ts
++++ b/packages/server-admin/src/audit.ts
+@@ -74,6 +74,8 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
+   'finder.changes.list',
+   'finder.removals.list',
+   'advertisingManagers.list',
++  'advertising.tasks.list',
++  'advertising.managedSettings.get',
+ ]);
+ 
+ /** True when the procedure (dotted path, `tenants.create`) changes something and is audited. */
+@@ -174,7 +176,8 @@ export const REDACTED = '[redacted]';
+  * Top-level input fields an audit row records as set (`"[redacted]"`) but never with their value,
+  * per procedure: a preset value of module settings may hold anything a setting declares, a request
+  * to the builder help or to a playbook's research anything a person writes, a playbook document
+- * stays in its own table, and a manager credential of an advertising platform is a secret.
++ * stays in its own table, a manager credential of an advertising platform is a secret, and a setting of
++ * managed accounts can be our own address or name (the handler notes the others in `detail`).
+  */
+ export const REDACTED_INPUT: Readonly<Record<string, readonly string[]>> = {
+   'staff.settingPresets.set': ['value'],
+@@ -186,6 +189,7 @@ export const REDACTED_INPUT: Readonly<Record<string, readonly string[]>> = {
+   'staff.playbooks.generate': ['description'],
+   'staff.playbooks.edit': ['document'],
+   'advertisingManagers.setCredential': ['refreshToken'],
++  'advertising.managedSettings.set': ['value'],
+ };
+ 
+ /**
+diff --git a/packages/server-admin/src/procedures/advertising/managed.ts b/packages/server-admin/src/procedures/advertising/managed.ts
+new file mode 100644
+index 0000000000..41f610fee2
+--- /dev/null
++++ b/packages/server-admin/src/procedures/advertising/managed.ts
+@@ -0,0 +1,517 @@
++// `advertising.tasks.*` and `advertising.managedSettings.*` (Q41.1266, Q41.1204, Q41.1260; track
++// TADM): what staff have to do for managed advertising accounts, and the settings that open
++// platforms and let money move. Nothing here sends anything to a platform.
++//
++// The answers are made by `../../advertising/views.ts`; here their facts are read. A page of tasks
++// takes two queries of the platform, and each customer whose request a task needs is read once,
++// opened as staff do (a row in its own log). One that cannot be read does not cost the others the list.
++//
++// A contract names one permission, so the gate asks for `advertising.manage` for every setting, and
++// the handler for `advertising.money` too where the setting lets money move or accounts be made.
++import { ALARM_KIND, type REFUSALS, type TaskAbout, type TaskRow } from '@erp/api-contract-admin';
++import {
++  type AdsTaskAnswer,
++  type AdsTaskFor,
++  authDb,
++  commitChange,
++  type Json,
++  type SqlRunner,
++  TenantNotFoundError,
++} from '@erp/db';
++import {
++  accountName,
++  type ManagedPlatform,
++  PLATFORM_RULES,
++  putAdsTask,
++  type SettingKey,
++  settingOf,
++  settingSchemas,
++  tradeOf,
++} from '@erp/server';
++import {
++  aboutKindOf,
++  MONEY_SETTINGS,
++  type Named,
++  type SettingsFacts,
++  settingsViewOf,
++  type TaskFacts,
++  taskKindsOf,
++  taskRowOf,
++} from '../../advertising/views.ts';
++import { staffNames } from '../../auth/names.ts';
++import { mapLimit } from '../../fleet/health.ts';
++import { staffTenantDb } from '../../tenant-access.ts';
++import { type AdminContext, impl } from '../base.ts';
++
++const PAGE = 100;
++/** Customers read at once: no more than the connections of the platform's pool. */
++const READS_AT_ONCE = 4;
++
++const iso = (value: Date | string): string => new Date(value).toISOString();
++const isoOrNull = (value: Date | string | null): string | null =>
++  value === null ? null : iso(value);
++
++// ---------- the list of tasks ----------
++
++interface TaskDbRow extends Record<string, unknown> {
++  id: string;
++  tenant_id: string | null;
++  tenant_name: string | null;
++  platform: ManagedPlatform | null;
++  for: AdsTaskFor;
++  code: string;
++  params: Record<string, Json>;
++  subject: string;
++  state: 'open' | 'done';
++  count: number;
++  opened_at: Date | string;
++  /** `opened_at` as the cursor holds it: a `Date` has no microseconds. */
++  opened_key: string;
++  last_at: Date | string;
++  done_at: Date | string | null;
++  done_by: string | null;
++  answer: AdsTaskAnswer | null;
++  note: string | null;
++  center_currency: Json;
++}
++
++interface Place {
++  openedAt: string;
++  id: string;
++}
++const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
++const OPENED_KEY = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/;
++
++const encodeCursor = ({ openedAt, id }: Place): string =>
++  Buffer.from(JSON.stringify([openedAt, id]), 'utf8').toString('base64url');
++
++/** Null: not a cursor of ours. */
++function decodeCursor(cursor: string): Place | null {
++  try {
++    const [openedAt, id, ...rest] = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
++    if (rest.length > 0 || !OPENED_KEY.test(openedAt) || !UUID.test(id)) return null;
++    // The 30th of February has the form, and the database would refuse it.
++    return iso(openedAt).slice(0, 19) === openedAt.slice(0, 19) ? { openedAt, id } : null;
++  } catch {
++    return null;
++  }
++}
++
++interface TaskFilter {
++  for?: AdsTaskFor | undefined;
++  code?: string | undefined;
++  platform?: ManagedPlatform | undefined;
++  tenantId?: string | undefined;
++  state: 'open' | 'done';
++}
++
++/**
++ * One more than a page, the oldest first. The index `ads_tasks_state_idx` begins with the state and
++ * whom a task is for, so each of the two is read in its order by itself.
++ */
++function readTasks(filter: TaskFilter, after: Place | null): Promise<TaskDbRow[]> {
++  const params: unknown[] = [filter.state, filter.for ? [filter.for] : ['staff', 'tenant']];
++  const where: string[] = [];
++  const also = (condition: (n: string) => string, value: unknown): void => {
++    params.push(value);
++    where.push(`and ${condition(`$${params.length}`)}`);
++  };
++  if (filter.code === ALARM_KIND) also((n) => `starts_with(t.code, ${n}::text)`, `${ALARM_KIND}_`);
++  else if (filter.code !== undefined) also((n) => `t.code = ${n}::text`, filter.code);
++  if (filter.platform) also((n) => `t.platform = ${n}::text`, filter.platform);
++  if (filter.tenantId) also((n) => `t.tenant_id = ${n}::uuid`, filter.tenantId);
++  if (after) {
++    params.push(after.openedAt, after.id);
++    const at = params.length;
++    where.push(`and (t.opened_at, t.id) > ($${at - 1}::text::timestamptz, $${at}::uuid)`);
++  }
++  return authDb('admin').query<TaskDbRow>(
++    `select t.id::text as id, t.tenant_id::text as tenant_id, n.name as tenant_name, t.platform,
++            t."for", t.code, t.params, t.subject, t.state, t.count, t.opened_at, t.last_at,
++            to_char(t.opened_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as opened_key,
++            t.done_at, t.done_by::text as done_by, t.answer, t.note,
++            case when t.code = 'center_empty' then
++              (select value from platform.ads_managed_settings where key = 'centerCurrency')
++            end as center_currency
++       from unnest($2::text[]) as whom(who)
++      cross join lateral (
++        select t.* from platform.ads_tasks t
++         where t.state = $1::text and t."for" = whom.who ${where.join(' ')}
++         order by t.opened_at, t.id
++         limit ${PAGE + 1}
++      ) t
++       left join platform.tenants n on n.id = t.tenant_id
++      order by t.opened_at, t.id
++      limit ${PAGE + 1}`,
++    params,
++  );
++}
++
++/** What a customer's database says to its tasks. */
++interface TenantFacts {
++  requests: Map<ManagedPlatform, NonNullable<TaskFacts['request']> & { page: TaskAbout | null }>;
++  trade: TaskAbout | null;
++}
++
++/**
++ * The customer's data says something to a task that staff can still do: the account, the name to type,
++ * the trade or the Page. Nobody opens a customer's database for a task that is over or is not ours.
++ */
++const needsRequest = (task: TaskDbRow): boolean =>
++  task.tenant_id !== null &&
++  task.state === 'open' &&
++  task.for === 'staff' &&
++  (task.platform !== null || aboutKindOf(task.code) !== null);
++
++const textOf = (value: unknown): string | null =>
++  typeof value === 'string' && value.trim() !== '' ? value : null;
++
++/**
++ * One query for all of a customer. The legal name is the one that was sent, else the one we would send:
++ * saved, else of the default legal entity. One that Stripe alone knows is null here: a list asks nobody.
++ */
++async function readTenant(context: AdminContext, tenantId: string): Promise<TenantFacts> {
++  const db = await staffTenantDb(context, tenantId, 'advertising_read', 'admin');
++  const rows = await db.read((tx) =>
++    tx.query<{
++      platform: ManagedPlatform | null;
++      account_id: string;
++      external_id: string | null;
++      marker: string;
++      sent_name: string | null;
++      identity_id: string | null;
++      identity_wanted: { id?: unknown; name?: unknown } | null;
++      legal_name: string | null;
++      entity_name: string | null;
++      trade: string | null;
++    }>(
++      `select r.platform, r.account_id::text as account_id, r.external_id, r.marker,
++              r.advertiser ->> 'legalName' as sent_name, r.identity_id, r.identity_wanted,
++              a.legal_name, a.trade, e.legal_name as entity_name
++         from (select $1::uuid as tenant_id) t
++         left join tenant.ads_advertisers a on a.tenant_id = t.tenant_id
++         left join tenant.legal_entities e on e.tenant_id = t.tenant_id and e.is_default
++         left join tenant.ads_account_requests r on r.tenant_id = t.tenant_id`,
++      [tx.tenantId],
++    ),
++  );
++  const facts: TenantFacts = { requests: new Map(), trade: null };
++  for (const row of rows) {
++    const { platform, trade, identity_id: page, identity_wanted: wanted } = row;
++    if (trade !== null) {
++      facts.trade = { kind: 'trade', id: trade, label: tradeOf(trade)?.label.en ?? trade };
++    }
++    if (platform === null) continue;
++    const legalName = textOf(row.sent_name) ?? textOf(row.legal_name) ?? textOf(row.entity_name);
++    const pageName = wanted?.id === page ? textOf(wanted?.name) : null;
++    facts.requests.set(platform, {
++      tenantId,
++      platform,
++      accountId: row.account_id,
++      externalId: row.external_id,
++      nameToType: legalName && accountName(legalName, row.marker),
++      page:
++        page === null ? null : { kind: 'page', id: page, label: (pageName ?? page).slice(0, 500) },
++    });
++  }
++  return facts;
++}
++
++/** Each customer of the page that a task needs, once; one that cannot be read is not in the answer. */
++async function readTenants(
++  context: AdminContext,
++  tasks: readonly TaskDbRow[],
++): Promise<Map<string, TenantFacts>> {
++  const ids = [
++    ...new Set(tasks.flatMap((task) => (needsRequest(task) ? [task.tenant_id as string] : []))),
++  ];
++  const read = new Map<string, TenantFacts>();
++  await mapLimit(ids, READS_AT_ONCE, async (tenantId) => {
++    try {
++      read.set(tenantId, await readTenant(context, tenantId));
++    } catch (error) {
++      // The class only: a message can hold what was read.
++      const kind = error instanceof Error ? error.name : 'unknown';
++      console.warn('ads.staff_tasks_tenant_unread', { tenantId, error: kind });
++    }
++  });
++  return read;
++}
++
++function rowOf(
++  task: TaskDbRow,
++  read: Map<string, TenantFacts>,
++  names: Map<string, string>,
++  mayManage: boolean,
++): TaskRow {
++  const { tenant_id: tenantId, platform, done_by: doneBy } = task;
++  const facts = tenantId !== null && needsRequest(task) ? read.get(tenantId) : undefined;
++  const { page = null, ...request } = (platform && facts?.requests.get(platform)) || {};
++  const about = aboutKindOf(task.code) === 'page' ? page : (facts?.trade ?? null);
++  return taskRowOf({
++    task: {
++      id: task.id,
++      tenantId,
++      platform,
++      for: task.for,
++      code: task.code,
++      params: task.params,
++      subject: task.subject,
++      state: task.state,
++      count: task.count,
++      openedAt: iso(task.opened_at),
++      lastAt: iso(task.last_at),
++      doneAt: isoOrNull(task.done_at),
++      answer: task.answer,
++      note: task.note,
++    },
++    tenant: tenantId === null ? null : { id: tenantId, name: task.tenant_name ?? '' },
++    doneBy: doneBy === null ? null : { id: doneBy, name: names.get(doneBy) ?? '' },
++    requestRead: facts !== undefined,
++    request: 'accountId' in request ? request : null,
++    about: about && tenantId !== null ? { ...about, tenantId } : null,
++    centerCurrency: settingOf('centerCurrency', task.center_currency).value,
++    mayManage,
++  });
++}
++
++const has = (context: AdminContext, permission: string): boolean =>
++  context.permissions.includes(permission);
++
++export const advertisingTasksList = impl.advertising.tasks.list.handler(
++  async ({ input, context, errors }) => {
++    const { cursor, ...filter } = input;
++    const after = cursor ? decodeCursor(cursor) : null;
++    if (cursor && after === null) {
++      throw errors.VALIDATION({ data: { issues: [{ path: 'cursor', code: 'invalid_cursor' }] } });
++    }
++    const found = await readTasks(filter, after);
++    const tasks = found.slice(0, PAGE);
++    const last = tasks.at(-1);
++    const doneBy = tasks.flatMap((task) => (task.done_by === null ? [] : [task.done_by]));
++    const [names, read] = await Promise.all([staffNames(doneBy), readTenants(context, tasks)]);
++    const mayManage = has(context, 'advertising.manage');
++    return {
++      tasks: tasks.map((task) => rowOf(task, read, names, mayManage)),
++      nextCursor:
++        found.length > PAGE && last
++          ? encodeCursor({ openedAt: last.opened_key, id: last.id })
++          : null,
++      kinds: taskKindsOf(),
++    };
++  },
++);
++
++// ---------- a task for a customer ----------
++
++/** The audit row and the event of a task that staff asked a customer for. */
++const TASK_ASKED = 'advertising.task.asked';
++
++const isTenantGone = (error: unknown): boolean =>
++  error instanceof TenantNotFoundError ||
++  (error as { code?: unknown } | null)?.code === 'TENANT_NOT_FOUND';
++
++export const advertisingTasksAdd = impl.advertising.tasks.add.handler(
++  async ({ input, context, errors }) => {
++    const now = new Date().toISOString();
++    const { platform, code } = input;
++    const tenantId = input.tenantId.toLowerCase();
++    // Only there do we ask the owner of a page for access; TikTok's account is linked by an invitation.
++    if (code === 'page_access' && PLATFORM_RULES[platform].identity !== 'before_creating') {
++      throw errors.VALIDATION({
++        data: { issues: [{ path: 'platform', code: 'not_at_platform' }] },
++      });
++    }
++    try {
++      // The customer's log says who opened its workspace before anything is written. The task stands in
++      // the platform's database, so the row that names it follows: none ever says what was not done.
++      const db = await staffTenantDb(context, tenantId, 'advertising_write', 'admin');
++      await putAdsTask({ tenantId, platform, code, params: null, now });
++      await commitChange(db, {
++        actor: {
++          userId: null,
++          staffId: context.staff.staffId,
++          requestId: context.requestId,
++        },
++        action: TASK_ASKED,
++        object: { kind: 'ads_task', id: `${platform}/${code}` },
++        authorize: async () => {},
++        validate: async () => {},
++        apply: async () => null,
++        audit: () => ({ platform, code }),
++        events: () => [{ topic: TASK_ASKED, payload: { platform, code } }],
++      });
++    } catch (error) {
++      if (isTenantGone(error)) throw errors.NOT_FOUND();
++      throw error;
++    }
++    return { ok: true as const };
++  },
++);
++
++// ---------- the settings ----------
++
++const SET = 'advertising.managedSettings.set';
++const settingTarget = (key: string): string => `advertising:setting:${key}`;
++
++/**
++ * Why no money may go into managed accounts (TADM contract section 6, point 37): nothing in this
++ * version compares the platforms' invoices with our books, so nothing can open that gate.
++ */
++const SPENDING_REFUSED: (typeof REFUSALS)[number] = 'no_invoice_comparison';
++
++/** Both, because the gate asks for the first and the handler for the second. */
++const mayMoney = (context: AdminContext): boolean =>
++  has(context, 'advertising.manage') && has(context, 'advertising.money');
++
++/**
++ * Every stored setting, with who set it and when. The table keeps no instant: it is that of the staff
++ * audit row of the same version and person, so a value that came another way has none.
++ */
++async function readSettings(): Promise<SettingsFacts['stored']> {
++  const rows = await authDb('admin').query<{
++    key: string;
++    value: Json;
++    version: number;
++    set_by: string | null;
++    set_at: Date | string | null;
++  }>(
++    `select s.key, s.value, s.version, s.set_by::text as set_by, a.at as set_at
++       from platform.ads_managed_settings s
++       left join (
++         select target, detail ->> 'version' as version, staff_id, max(at) as at
++           from platform.staff_audit where action = $1::text group by 1, 2, 3
++       ) a on a.target = $2::text || s.key and a.version = s.version::text
++         and a.staff_id = s.set_by`,
++    [SET, settingTarget('')],
++  );
++  const names = await staffNames(rows.flatMap((row) => (row.set_by === null ? [] : [row.set_by])));
++  const by = (id: string | null): Named | null =>
++    id === null ? null : { id, name: names.get(id) ?? '' };
++  return Object.fromEntries(
++    rows.map(({ key, value, version, set_by, set_at }) => [
++      key,
++      { value, version, setBy: by(set_by), setAt: isoOrNull(set_at) },
++    ]),
++  );
++}
++
++const PLATFORMS = Object.keys(PLATFORM_RULES) as ManagedPlatform[];
++
++/** The places as `platform_api.ads_slot_take` counts them (migration 4121). */
++async function readPlaces(now: string): Promise<SettingsFacts['places']> {
++  const reusable = PLATFORMS.filter((platform) => PLATFORM_RULES[platform].reusable);
++  const rows = await authDb('admin').query<{
++    platform: ManagedPlatform;
++    used: number;
++    this_week: number;
++    waiting: number;
++  }>(
++    `select s.platform,
++            (count(*) filter (where s.state in ('held', 'used')
++              or (s.state = 'freed' and s.platform <> all($2::text[]))))::int as used,
++            (count(*) filter (where s.taken_at > $1::text::timestamptz - interval '7 days'))::int
++              as this_week,
++            (count(*) filter (where s.state = 'waiting'
++              and s.seen_at > $1::text::timestamptz - interval '36 hours'))::int as waiting
++       from platform.ads_slots s group by s.platform`,
++    [now, reusable],
++  );
++  const found = new Map(rows.map((row) => [row.platform, row]));
++  return Object.fromEntries(
++    PLATFORMS.map((platform) => {
++      const { used = 0, this_week: thisWeek = 0, waiting = 0 } = found.get(platform) ?? {};
++      return [platform, { used, thisWeek, waiting }];
++    }),
++  ) as SettingsFacts['places'];
++}
++
++export const advertisingManagedSettingsGet = impl.advertising.managedSettings.get.handler(
++  async ({ context }) => {
++    const now = new Date().toISOString();
++    const [stored, places] = await Promise.all([readSettings(), readPlaces(now)]);
++    return settingsViewOf({
++      stored,
++      places,
++      spendingRefused: SPENDING_REFUSED,
++      mayManage: has(context, 'advertising.manage'),
++      mayMoney: mayMoney(context),
++    });
++  },
++);
++
++/** Our own name and address: the audit row says that they were set, never what they are. */
++const PRIVATE_SETTINGS: readonly SettingKey[] = ['ourAddress', 'ourLegalName'];
++
++const presentSetting = async (tx: SqlRunner, key: SettingKey) =>
++  (
++    await tx.query<{ value: Json; version: number }>(
++      'select value, version from platform.ads_managed_settings where key = $1::text for update',
++      [key],
++    )
++  )[0] ?? { value: null, version: 0 };
++
++export const advertisingManagedSettingsSet = impl.advertising.managedSettings.set.handler(
++  async ({ input, context, errors }) => {
++    const { key, version } = input;
++    if (MONEY_SETTINGS.includes(key) && !mayMoney(context)) throw errors.FORBIDDEN();
++    const parsed = settingSchemas[key].safeParse(input.value);
++    if (!parsed.success) {
++      const issues = parsed.error.issues.map(({ path, code }) => ({
++        path: path.length === 0 ? 'value' : path.join('.'),
++        code: code === 'custom' ? 'invalid' : code,
++      }));
++      throw errors.VALIDATION({ data: { issues } });
++    }
++    const value = parsed.data as Json;
++
++    return authDb('admin').transaction(async (tx) => {
++      const before = await presentSetting(tx, key);
++      const [stored] =
++        before.version !== version
++          ? []
++          : await tx.query<{ version: number }>(
++              // The text first: a driver may encode a text given as jsonb once more.
++              version === 0
++                ? `insert into platform.ads_managed_settings (key, value, set_by)
++                   values ($1::text, $2::text::jsonb, $3::uuid)
++                   on conflict (key) do nothing returning version`
++                : `update platform.ads_managed_settings
++                      set value = $2::text::jsonb, set_by = $3::uuid, version = version + 1
++                    where key = $1::text returning version`,
++              [key, JSON.stringify(value), context.staff.staffId],
++            );
++      if (!stored) {
++        // Read again: of two first settings at once the second waited for the first.
++        const present = await presentSetting(tx, key);
++        throw errors.CONFLICT({
++          data: {
++            reason: 'changed_since',
++            value: settingOf(key, present.value).value,
++            version: present.version,
++          },
++        });
++      }
++      await context.audit.record(tx, {
++        target: settingTarget(key),
++        detail: {
++          version: stored.version,
++          ...(PRIVATE_SETTINGS.includes(key) ? {} : { set: value }),
++        },
++      });
++      const held = (list: Json) => settingOf('heldTrades', list).value;
++      const freed =
++        key === 'heldTrades'
++          ? held(before.value).filter((trade) => !held(value).includes(trade))
++          : [];
++      return {
++        key,
++        version: stored.version,
++        freedTrades: freed.map((trade) => ({
++          key: trade,
++          label: tradeOf(trade)?.label.en ?? trade,
++        })),
++      };
++    });
++  },
++);
+diff --git a/packages/server-admin/src/procedures/index.ts b/packages/server-admin/src/procedures/index.ts
+index 251190d790..08a36169db 100644
+--- a/packages/server-admin/src/procedures/index.ts
++++ b/packages/server-admin/src/procedures/index.ts
+@@ -3,6 +3,12 @@
+ import { adminContract } from '@erp/api-contract-admin';
+ import { isContractProcedure } from '@orpc/contract';
+ import type { Router } from '@orpc/server';
++import {
++  advertisingManagedSettingsGet,
++  advertisingManagedSettingsSet,
++  advertisingTasksAdd,
++  advertisingTasksList,
++} from './advertising/managed.ts';
+ import {
+   advertisingManagersCheck,
+   advertisingManagersList,
+@@ -322,6 +328,10 @@ export const implemented: Tree = {
+     setCredential: advertisingManagersSetCredential,
+     check: advertisingManagersCheck,
+   },
++  advertising: {
++    tasks: { list: advertisingTasksList, add: advertisingTasksAdd },
++    managedSettings: { get: advertisingManagedSettingsGet, set: advertisingManagedSettingsSet },
++  },
+ };
+ 
+ type Implementer = {
+diff --git a/packages/server-admin/src/tenant-access.ts b/packages/server-admin/src/tenant-access.ts
+index 3bf05474a1..32cfdd2e03 100644
+--- a/packages/server-admin/src/tenant-access.ts
++++ b/packages/server-admin/src/tenant-access.ts
+@@ -39,6 +39,8 @@ export const STAFF_TENANT_ACCESS = [
+   'totals_write',
+   'tests_read',
+   'tests_write',
++  'advertising_read',
++  'advertising_write',
+ ] as const;
+ export type StaffTenantAccess = (typeof STAFF_TENANT_ACCESS)[number];
+ 
+diff --git a/packages/server-admin/test/advertising/managed.test.ts b/packages/server-admin/test/advertising/managed.test.ts
+new file mode 100644
+index 0000000000..3040ab8df7
+--- /dev/null
++++ b/packages/server-admin/test/advertising/managed.test.ts
+@@ -0,0 +1,922 @@
++// `advertising.tasks.*` and `advertising.managedSettings.*` (TADMS26b, Q41.1266): the list of tasks
++// with all that staff need, who may do what, and the settings that open platforms and let money move.
++// The file writes settings, places and tasks of whole platforms, so it works in a scratch database:
++// every connection of the process is pointed at it before the first use.
++import {
++  STAFF_PERMISSIONS,
++  type StaffPermission,
++  settingConflictSchema,
++  settingsViewSchema,
++  type TaskList,
++  type TaskRow,
++  taskListSchema,
++  taskRowSchema,
++} from '@erp/api-contract-admin';
++import { getTenantDb } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { createTestTenant } from '@erp/db/testing';
++import {
++  type ManagedPlatform,
++  managedText,
++  platformLink,
++  putAdsTask,
++  type SettingKey,
++  settingSchemas,
++  TASKS,
++  taskRule,
++} from '@erp/server';
++import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
++import { insertSql, inTenant } from '../../../db/test/contract/support.ts';
++import {
++  SCRATCH_TIMEOUT_MS,
++  type ScratchDb,
++  scratchDatabases,
++} from '../../../db/test/dated/scratch.ts';
++import { REDACTED } from '../../src/audit.ts';
++import { setStaffTenantAccessForTests } from '../../src/tenant-access.ts';
++import { adminTestApp, createStaffUser } from '../../src/testing.ts';
++
++/** Every statement of the staff's connection to the platform, outside a transaction. */
++const asked = vi.hoisted(() => [] as string[]);
++vi.mock('@erp/db', async (importOriginal) => {
++  const real = await importOriginal<typeof import('@erp/db')>();
++  return {
++    ...real,
++    authDb(...args: Parameters<typeof real.authDb>) {
++      const db = real.authDb(...args);
++      const query: typeof db.query = (text, params) => {
++        asked.push(text);
++        return db.query(text, params);
++      };
++      return { ...db, query };
++    },
++  };
++});
++
++const LIST = 'advertising.tasks.list';
++const ADD = 'advertising.tasks.add';
++const GET = 'advertising.managedSettings.get';
++const SET = 'advertising.managedSettings.set';
++const READ = 'advertising.read';
++const MANAGE = 'advertising.manage';
++const MONEY = 'advertising.money';
++const NOW = '2027-03-01T10:00:00.000Z';
++const EXTERNAL = '7111111111111111111';
++
++const scratch = scratchDatabases('erp_ads_staff_');
++let owner: ReturnType<ScratchDb['connect']>;
++const sql = async (text: string, params: unknown[] = []): Promise<Record<string, unknown>[]> => [
++  ...(await owner.unsafe(text, params as never[])),
++];
++const count = async (from: string, params: unknown[] = []): Promise<number> =>
++  Number((await sql(`select count(*)::int as n from ${from}`, params))[0]?.n);
++
++let staffId: string;
++const appOf = (permissions: readonly StaffPermission[]) =>
++  adminTestApp({
++    session: { staffId, roleKey: 'custom', secondFactor: true },
++    rolePermissions: () => [...permissions],
++  });
++const call = (
++  name: string,
++  input: unknown,
++  permissions: readonly StaffPermission[] = [READ, MANAGE, MONEY],
++) => appOf(permissions).call(name, input);
++
++const list = async (input: Record<string, unknown> = {}, permissions?: StaffPermission[]) => {
++  const res = await call(LIST, input, permissions);
++  expect(res.status, JSON.stringify(res.data)).toBe(200);
++  expect(taskListSchema.parse(res.data)).toEqual(res.data);
++  return res.data as TaskList;
++};
++
++interface Customer {
++  id: string;
++  name: string;
++  accountId: string;
++  externalId: string;
++}
++/** A customer with a TikTok account under its request, a trade and a Page; `over` per table. */
++async function customer(
++  name: string,
++  externalId: string,
++  over: Record<string, Record<string, unknown>> = {},
++): Promise<Customer> {
++  const t = await createTestTenant();
++  const id = t.tenantId;
++  const accountId = newId();
++  await sql('update platform.tenants set name = $2 where id = $1::uuid', [id, name]);
++  const rows: Record<string, Record<string, unknown>> = {
++    ads_advertisers: { tenant_id: id, legal_name: `${name} [x] GmbH`, trade: 'locksmith' },
++    ads_account_requests: {
++      tenant_id: id,
++      platform: 'tiktok',
++      account_id: accountId,
++      marker: 'abcdefgh2345',
++      state: 'made',
++      wanted_by: 'choice',
++      external_id: externalId,
++      made_how: 'api',
++      identity_id: 'page-1',
++      identity_wanted: { id: 'page-1', name: `${name} Page` },
++    },
++  };
++  for (const table of new Set([...Object.keys(rows), ...Object.keys(over)])) {
++    const row = { tenant_id: id, ...rows[table], ...over[table] };
++    const { text, params } = insertSql(table, row as never);
++    await inTenant('client', t.target, id, (c) => c.query(text, params), true);
++  }
++  return { id, name, accountId, externalId };
++}
++
++let a: Customer;
++let b: Customer;
++
++beforeAll(async () => {
++  const db = await scratch.createMigrated();
++  for (const [name, url] of Object.entries(db.env)) vi.stubEnv(name, url);
++  owner = db.connect('migrator');
++  await sql(
++    `insert into platform.databases (id, region) values ('main', 'eu') on conflict do nothing`,
++  );
++  ({ staffId } = await createStaffUser('owner'));
++  a = await customer('Bakery', EXTERNAL);
++  b = await customer('Locks', '7222222222222222222');
++}, SCRATCH_TIMEOUT_MS);
++afterEach(async () => {
++  setStaffTenantAccessForTests(null);
++  vi.restoreAllMocks();
++  await sql('delete from platform.ads_tasks');
++  await sql('delete from platform.ads_slots');
++  await sql('delete from platform.ads_managed_settings');
++  await sql('delete from platform.tenant_operations');
++});
++
++type Put = { platform?: ManagedPlatform | null; tenant?: Customer | null; at?: string };
++const subjectOf = (code: string, of: Customer | null): string =>
++  ({ external_id: of?.externalId ?? EXTERNAL, account_id: of?.accountId ?? newId(), none: '' })[
++    taskRule(code)?.subject ?? 'none'
++  ];
++/** Asks for a task as the server does. */
++const put = (
++  code: string,
++  params: Record<string, unknown> | null = null,
++  { platform = 'tiktok', tenant = a, at = NOW }: Put = {},
++) =>
++  putAdsTask({
++    tenantId: tenant?.id ?? null,
++    platform,
++    code: code as never,
++    subject: subjectOf(code, tenant),
++    params: params as never,
++    now: at,
++  });
++/** The customers' databases that were opened, by id. */
++const watchOpened = (): string[] => {
++  const opened: string[] = [];
++  setStaffTenantAccessForTests({ opened: ({ tenantId }) => void opened.push(tenantId) });
++  return opened;
++};
++const accessRows = (tenantId: string, action: string) =>
++  getTenantDb(tenantId, 'admin').read((tx) =>
++    tx.query<{ action: string; detail: Record<string, unknown>; staff: string }>(
++      `select action, detail, actor_staff_id::text as staff from tenant.audit_log
++        where tenant_id = $1::uuid and action = $2 order by at, id`,
++      [tenantId, action],
++    ),
++  );
++
++describe('the list of tasks', () => {
++  /** What a task of this kind is given beside its customer. */
++  const paramsOf = (code: string): Record<string, unknown> | null => {
++    if (code === 'close_by_hand') return { why: 'unread' };
++    if (code === 'open_by_hand') return { waiting: 4 };
++    if (code === 'center_empty') return { needUnits: 1200 };
++    if (code === 'advertiser_data') return { missing: ['city', 'trade'] };
++    if (code === 'compare_invoices') return null;
++    const ids = {
++      accountId: a.accountId,
++      depositId: newId(),
++      chargeId: newId(),
++      changeId: newId(),
++    };
++    return taskRule(code)?.subject === null ? ids : null;
++  };
++  /** Of our own center and of a platform, never of a customer. */
++  const OF_NOBODY = ['center_empty', 'open_by_hand', 'compare_invoices', 'our_address'];
++
++  it('the list of tasks needs no second call', async () => {
++    const codes = [...Object.keys(TASKS), 'alarm_wrong_account'];
++    for (const [i, code] of codes.entries()) {
++      const at = new Date(Date.parse(NOW) + i * 1000).toISOString();
++      await put(code, paramsOf(code), { tenant: OF_NOBODY.includes(code) ? null : a, at });
++    }
++    // The month comes with the comparison of the invoices (TADMS25a).
++    await sql(
++      `update platform.ads_tasks set params = params || '{"month":"2027-02"}'
++        where code = 'invoice_mismatch'`,
++    );
++    await sql(
++      `insert into platform.ads_managed_settings (key, value) values ('centerCurrency', '"EUR"')`,
++    );
++    const { tasks, kinds, nextCursor } = await list();
++    expect(tasks.map((task) => task.code)).toEqual(codes);
++    expect(nextCursor).toBeNull();
++
++    for (const task of tasks) {
++      const { code } = task;
++      const rule = taskRule(code);
++      expect(task, code).toMatchObject({
++        platformName: 'TikTok',
++        for: rule?.for,
++        state: 'open',
++        count: 1,
++        link: platformLink(code, 'tiktok')?.url ?? null,
++      });
++      expect(task.codeText.length, code).toBeGreaterThan(40);
++      expect(task.answers.map((one) => one.answer)).toEqual(rule?.answers);
++      const ofCustomer = !OF_NOBODY.includes(code);
++      expect(task.tenantName, code).toBe(ofCustomer ? 'Bakery' : null);
++      // All of a task that staff do at the platform: which account, and its exact name.
++      const account = { externalId: EXTERNAL, nameToType: 'Bakery x GmbH [abcdefgh2345]' };
++      if (ofCustomer && rule?.for === 'staff') {
++        expect(task, code).toMatchObject({ ...account, accountId: a.accountId });
++      }
++      expect(task.about, code).toEqual(
++        code === 'trade_check' || code === 'trade_value'
++          ? { kind: 'trade', id: 'locksmith', label: expect.stringMatching(/lock/i) }
++          : code === 'page_check'
++            ? { kind: 'page', id: 'page-1', label: 'Bakery Page' }
++            : null,
++      );
++    }
++    const of = (code: string) => tasks.find((task) => task.code === code);
++    expect(of('invoice_mismatch')?.month).toBe('2027-02');
++    expect(of('center_empty')).toMatchObject({ needMinor: 120_000, currency: 'EUR' });
++
++    // Beside the list: each kind once, by a short name.
++    expect(kinds.map((kind) => kind.code)).toEqual([...Object.keys(TASKS), 'alarm']);
++    expect(new Set(kinds.map((kind) => kind.name)).size).toBe(kinds.length);
++    for (const { name } of kinds) expect(name.length).toBeLessThan(45);
++
++    // No member of the shape is empty in every row: what is over shows how it ended.
++    await sql(
++      `update platform.ads_tasks set state = 'done', done_at = $1::timestamptz, answer = 'again',
++              done_by = $2::uuid, note = 'Looked at it' where code = 'our_mistake'`,
++      [NOW, staffId],
++    );
++    const { tasks: done } = await list({ state: 'done' });
++    expect(done).toHaveLength(1);
++    expect(done[0]).toMatchObject({
++      doneBy: { id: staffId, name: 'owner' },
++      answer: 'again',
++      note: 'Looked at it',
++      whyNot: 'done',
++    });
++    const all = [...tasks, ...done] as TaskRow[];
++    const empty = Object.keys(taskRowSchema.shape).filter((member) =>
++      all.every((task) => {
++        const value = task[member as keyof TaskRow];
++        return value === null || (Array.isArray(value) && value.length === 0);
++      }),
++    );
++    expect(empty).toEqual([]);
++  });
++
++  it('two queries for 100 rows, and each customer that needs it is read once', async () => {
++    const many = (tenant: string | null, code: string, whom = 'staff', state = 'open') =>
++      sql(
++        `insert into platform.ads_tasks (id, tenant_id, platform, "for", code, subject, state,
++                                         opened_at, last_at, done_at, done_by)
++         select gen_random_uuid(), $1::uuid, 'tiktok', $3, $2, n::text, $4, $5::timestamptz,
++                $5::timestamptz, case when $4 = 'done' then $5::timestamptz end,
++                case when $4 = 'done' then $6::uuid end
++           from generate_series(1, 50) n`,
++        [tenant, code, whom, state, NOW, staffId],
++      );
++    // Nobody is opened for what the customer does itself, for a platform or for what is over.
++    const opened = watchOpened();
++    await many(null, 'account_unknown');
++    await many(a.id, 'verification', 'tenant');
++    asked.length = 0;
++    expect((await list()).tasks).toHaveLength(100);
++    expect(asked).toHaveLength(1);
++    await many(a.id, 'money_left', 'staff', 'done');
++    await many(b.id, 'money_left', 'staff', 'done');
++    asked.length = 0;
++    expect((await list({ state: 'done' })).tasks).toHaveLength(100);
++    expect(asked).toHaveLength(2);
++    expect(opened).toEqual([]);
++    expect(asked[0]).toContain('ads_tasks');
++
++    await sql('delete from platform.ads_tasks');
++    await many(a.id, 'account_twice');
++    await many(b.id, 'account_twice');
++    const before = (await accessRows(a.id, 'staff_access.advertising_read')).length;
++    asked.length = 0;
++    expect((await list()).tasks).toHaveLength(100);
++    expect(opened.sort()).toEqual([a.id, b.id].sort());
++    expect(asked.filter((text) => /ads_tasks|platform\.tenants/.test(text))).toHaveLength(1);
++    const rows = await accessRows(a.id, 'staff_access.advertising_read');
++    expect(rows).toHaveLength(before + 1);
++    expect(rows.at(-1)).toMatchObject({ staff: staffId, detail: { procedure: LIST } });
++  });
++
++  it('a customer that cannot be read does not cost the others the list', async () => {
++    const logged: unknown[] = [];
++    vi.spyOn(console, 'warn').mockImplementation((...args) => void logged.push(args));
++    await put('trade_check', null, { tenant: a });
++    await put('page_check', null, { tenant: a });
++    await put('trade_check', null, { tenant: b });
++    setStaffTenantAccessForTests({
++      write: ({ tenantId }) => {
++        if (tenantId === a.id) throw new Error('ZZMESSAGE of the database');
++      },
++    });
++    const { tasks } = await list();
++    const why = (of: Customer) =>
++      tasks.filter((task) => task.tenantId === of.id).map((task) => task.whyNot);
++    expect(why(a)).toEqual(['not_read', 'not_read']);
++    expect(why(b)).toEqual([null]);
++    expect(tasks.find((task) => task.tenantId === a.id)).toMatchObject({
++      tenantName: 'Bakery',
++      whyNotText: managedText('refusal.not_read'),
++      about: null,
++      nameToType: null,
++    });
++    expect(JSON.stringify([tasks, logged])).not.toContain('ZZMESSAGE');
++    expect(logged).toEqual([['ads.staff_tasks_tenant_unread', { tenantId: a.id, error: 'Error' }]]);
++
++    // While its deletion runs it is not opened at all.
++    setStaffTenantAccessForTests(null);
++    await sql(
++      `insert into platform.tenant_operations (id, tenant_id, kind, state, not_before, lease_until)
++       values ($1::uuid, $2::uuid, 'delete', 'running', now(), now() + interval '1 day')`,
++      [newId(), a.id],
++    );
++    const opened = watchOpened();
++    expect((await list()).tasks.map((task) => task.whyNot).sort()).toEqual([
++      'not_read',
++      'not_read',
++      null,
++    ]);
++    expect(opened).toEqual([b.id]);
++  });
++
++  it('the name that was sent, else the one we would send; the Page by its own name only', async () => {
++    const saved = { legal_name: 'Saved GmbH' };
++    const entity = {
++      id: newId(),
++      code: 'MAIN',
++      legal_name: 'Entity GmbH',
++      base_currency: 'EUR',
++      is_default: true,
++    };
++    const sent = await customer('Sent', '7333333333333333333', {
++      ads_advertisers: saved,
++      legal_entities: entity,
++      ads_account_requests: {
++        advertiser: { legalName: 'Sent GmbH' },
++        // Another Page, which was named while its route was refused.
++        identity_wanted: { id: 'page-2', name: 'Another Page' },
++      },
++    });
++    const later = await customer('Later', '7444444444444444444', {
++      ads_advertisers: saved,
++      legal_entities: { ...entity, id: newId() },
++    });
++    const byEntity = await customer('ByEntity', '7555555555555555555', {
++      ads_advertisers: { legal_name: null },
++      legal_entities: { ...entity, id: newId() },
++    });
++    for (const tenant of [sent, later, byEntity]) await put('page_check', null, { tenant });
++    const { tasks } = await list();
++    const of = (one: Customer) => tasks.find((task) => task.tenantId === one.id);
++    expect(of(sent)?.nameToType).toBe('Sent GmbH [abcdefgh2345]');
++    expect(of(later)?.nameToType).toBe('Saved GmbH [abcdefgh2345]');
++    expect(of(byEntity)?.nameToType).toBe('Entity GmbH [abcdefgh2345]');
++    // Staff would say yes to the wrong Page.
++    expect(of(sent)?.about).toEqual({ kind: 'page', id: 'page-1', label: 'page-1' });
++    expect(JSON.stringify(tasks)).not.toContain('Another Page');
++  });
++
++  it('who may only read sees the answers and may give none', async () => {
++    await put('trade_check');
++    await put('our_mistake');
++    for (const task of (await list({}, [READ])).tasks) {
++      expect(task, task.code).toMatchObject({ mayAct: false, whyNot: 'no_right' });
++      expect(task.answers.length).toBeGreaterThan(0);
++    }
++    expect((await list()).tasks.map((task) => task.mayAct)).toEqual([true, true]);
++  });
++
++  it('a customer that was read and named nothing: nothing to check', async () => {
++    const { tenantId } = await createTestTenant();
++    const empty = { ...a, id: tenantId };
++    await put('trade_check', null, { tenant: empty });
++    await put('page_check', null, { tenant: empty });
++    // Without a platform the trade is still the customer's.
++    await put('trade_check', null, { platform: null });
++    const { tasks } = await list();
++    const of = (id: string) => tasks.filter((task) => task.tenantId === id);
++    expect(of(tenantId).map((task) => task.whyNot)).toEqual([
++      'nothing_to_check',
++      'nothing_to_check',
++    ]);
++    expect(of(a.id)[0]).toMatchObject({ mayAct: true, about: { id: 'locksmith' } });
++  });
++
++  it('the oldest first, page by page, none twice and none left out', async () => {
++    // Three share each instant, and instants differ by a microsecond, which a Date does not hold.
++    await sql(
++      `insert into platform.ads_tasks (id, platform, "for", code, subject, opened_at, last_at)
++       select gen_random_uuid(), 'meta', case when n % 2 = 0 then 'staff' else 'tenant' end,
++              'account_unknown', n::text,
++              $1::timestamptz + (n / 3) * interval '1 microsecond', $1::timestamptz
++         from generate_series(1, 230) n`,
++      [NOW],
++    );
++    const right = (
++      await sql('select id::text as id from platform.ads_tasks order by opened_at, id')
++    ).map((row) => row.id);
++    const got: string[] = [];
++    const sizes: number[] = [];
++    let cursor: string | null = null;
++    do {
++      const page: TaskList = await list({ cursor });
++      got.push(...page.tasks.map((task) => task.id));
++      sizes.push(page.tasks.length);
++      cursor = page.nextCursor;
++    } while (cursor !== null);
++    expect(sizes).toEqual([100, 100, 30]);
++    expect(got).toEqual(right);
++
++    const encoded = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
++    for (const bad of [
++      'x',
++      encoded(null),
++      encoded(['2027-02-30T00:00:00.000000Z', newId()]),
++      encoded(['2027-03-01T10:00:00.000000Z', "' or true"]),
++      encoded(['2027-03-01T10:00:00.000000Z', newId(), 1]),
++    ]) {
++      const res = await call(LIST, { cursor: bad });
++      expect(res, bad).toMatchObject({
++        status: 422,
++        data: { data: { issues: [{ path: 'cursor', code: 'invalid_cursor' }] } },
++      });
++    }
++  });
++
++  it('each filter, alone and with another', async () => {
++    await put('our_mistake', null, { platform: 'google' });
++    await put('our_mistake', null, { tenant: b, platform: 'meta' });
++    await put('verification', null, { platform: 'google' });
++    await put('alarm_wrong_account');
++    await put('alarm_created_twice');
++    await put('our_address', null, { tenant: null, platform: 'microsoft' });
++    await sql(
++      `update platform.ads_tasks set state = 'done', done_at = $1::timestamptz where code = 'verification'`,
++      [NOW],
++    );
++    const found = async (input: Record<string, unknown>) =>
++      (await list(input)).tasks.map((task) => `${task.code} ${task.platform}`).sort();
++    expect(await found({ for: 'tenant' })).toEqual([]);
++    expect(await found({ for: 'tenant', state: 'done' })).toEqual(['verification google']);
++    expect(await found({ for: 'staff', platform: 'google' })).toEqual(['our_mistake google']);
++    expect(await found({ code: 'our_mistake' })).toEqual([
++      'our_mistake google',
++      'our_mistake meta',
++    ]);
++    expect(await found({ code: 'our_mistake', tenantId: b.id })).toEqual(['our_mistake meta']);
++    expect(await found({ code: 'alarm' })).toEqual([
++      'alarm_created_twice tiktok',
++      'alarm_wrong_account tiktok',
++    ]);
++    expect(await found({ code: 'alarm_wrong_account' })).toEqual(['alarm_wrong_account tiktok']);
++    expect(await found({ code: 'a_later_code' })).toEqual([]);
++    expect(await found({ tenantId: a.id.toUpperCase() })).toHaveLength(3);
++    for (const bad of [{ code: "x' or 1=1" }, { platform: 'amazon' }, { state: 'all' }, { x: 1 }]) {
++      expect((await call(LIST, bad)).status, JSON.stringify(bad)).toBe(400);
++    }
++  });
++
++  it('a task without a customer', async () => {
++    const opened = watchOpened();
++    await put('account_unknown', null, { tenant: null });
++    const { tasks } = await list();
++    expect(tasks).toHaveLength(1);
++    expect(tasks[0]).toMatchObject({
++      tenantId: null,
++      tenantName: null,
++      externalId: EXTERNAL,
++      nameToType: null,
++      mayAct: true,
++    });
++    expect(opened).toEqual([]);
++  });
++
++  it('nothing of customer B comes under customer A', async () => {
++    // Attack: a task of A that names the account of B, and a place in the list of B.
++    await put('deposit_unclear', { accountId: b.accountId, depositId: newId() });
++    await put('account_twice', null, { tenant: { ...a, externalId: b.externalId } });
++    await put('trade_check', null, { tenant: b, at: '2027-02-01T10:00:00.000Z' });
++    const ofA = await list({ tenantId: a.id });
++    expect(ofA.tasks.map((task) => task.tenantId)).toEqual([a.id, a.id]);
++    for (const task of ofA.tasks) expect(task.nameToType).toBeNull();
++    expect(ofA.tasks.find((task) => task.code === 'deposit_unclear')?.externalId).toBeNull();
++    expect(JSON.stringify(ofA)).not.toMatch(new RegExp(`${b.id}|Locks`));
++    const [first] = (await list({ tenantId: b.id })).tasks;
++    const cursor = Buffer.from(
++      JSON.stringify([first?.openedAt.replace('Z', '000Z'), first?.id]),
++    ).toString('base64url');
++    const after = await list({ tenantId: a.id, cursor });
++    expect(after.tasks.map((task) => task.tenantId)).toEqual([a.id, a.id]);
++    // A customer nobody has: no row, and no word on it.
++    expect((await list({ tenantId: newId() })).tasks).toEqual([]);
++  });
++});
++
++const auditOf = (action: string) =>
++  sql(
++    `select staff_id::text as staff, target, detail from platform.staff_audit
++      where action = $1 order by at, id`,
++    [action],
++  );
++
++describe('a task for a customer', () => {
++  it('is asked for, with a row in both logs, and counted when it is asked for again', async () => {
++    const input = { tenantId: a.id, platform: 'meta', code: 'page_access' };
++    const before = Date.now();
++    expect(await call(ADD, input)).toEqual({ status: 200, data: { ok: true } });
++    expect((await call(ADD, { ...input, tenantId: a.id.toUpperCase() })).status).toBe(200);
++    const [row, ...more] = await sql('select * from platform.ads_tasks');
++    expect(more).toEqual([]);
++    expect(row).toMatchObject({
++      tenant_id: a.id,
++      platform: 'meta',
++      for: 'tenant',
++      code: 'page_access',
++      state: 'open',
++      count: 2,
++      params: {},
++    });
++    expect(Number(row?.opened_at)).toBeGreaterThanOrEqual(before);
++
++    const [entry] = await auditOf(ADD);
++    expect(entry).toMatchObject({
++      staff: staffId,
++      target: `tenant:${a.id}`,
++      detail: { input: { platform: 'meta', code: 'page_access' } },
++    });
++    const [opened] = await accessRows(a.id, 'staff_access.advertising_write');
++    expect(opened).toMatchObject({ staff: staffId, detail: { procedure: ADD } });
++    const [change] = await accessRows(a.id, 'advertising.task.asked');
++    expect(change).toMatchObject({
++      staff: staffId,
++      detail: { platform: 'meta', code: 'page_access' },
++    });
++  });
++
++  it('refuses what no customer could do, and writes nothing', async () => {
++    const audited = (await auditOf(ADD)).length;
++    const input = { tenantId: a.id, platform: 'google', code: 'verification' };
++    // Neither has a page to give access to; TikTok's account is linked by an invitation.
++    for (const platform of ['google', 'microsoft', 'tiktok']) {
++      expect(await call(ADD, { ...input, platform, code: 'page_access' }), platform).toMatchObject({
++        status: 422,
++        data: { data: { issues: [{ path: 'platform', code: 'not_at_platform' }] } },
++      });
++    }
++    for (const over of [
++      { code: 'trade_check' },
++      { code: 'deposit_unclear' },
++      { platform: 'amazon' },
++      { tenantId: 'x' },
++      { note: 'Call me' },
++    ]) {
++      expect((await call(ADD, { ...input, ...over })).status, JSON.stringify(over)).toBe(400);
++    }
++    const unknown = await call(ADD, { ...input, tenantId: newId() });
++    expect(unknown).toMatchObject({ status: 404, data: { code: 'NOT_FOUND' } });
++    expect(await count('platform.ads_tasks')).toBe(0);
++    expect(await auditOf(ADD)).toHaveLength(audited);
++  });
++
++  it('is not written when the row in the log of the customer cannot be', async () => {
++    setStaffTenantAccessForTests({
++      write: () => {
++        throw new Error('no log today');
++      },
++    });
++    vi.spyOn(console, 'error').mockImplementation(() => {});
++    const input = { tenantId: a.id, platform: 'google', code: 'verification' };
++    expect((await call(ADD, input)).status).toBe(500);
++    expect(await count('platform.ads_tasks')).toBe(0);
++  });
++});
++
++const ADDRESS = {
++  street: 'ZZStreet 1',
++  city: 'Berlin',
++  region: '',
++  postalCode: '10115',
++  country: 'DE',
++};
++/** A right value for each key, and what is stored of it. */
++const VALUES: Record<SettingKey, [value: unknown, type: string, stored?: unknown]> = {
++  opening: [
++    { all: true, google: true },
++    'object',
++    { all: true, google: true, meta: false, microsoft: false, tiktok: false, linkedin: false },
++  ],
++  slots: [{ google: { active: 60 } }, 'object'],
++  deposits: [{ on: true }, 'object'],
++  heldTrades: [['locksmith', 'other'], 'array'],
++  tiktokTrades: [{ bakery: '290000000000000001' }, 'object'],
++  ourAddress: [ADDRESS, 'object'],
++  centerCurrency: ['EUR', 'string'],
++  leaveAfterDays: [30, 'number'],
++  ourLegalName: ['  ZZName GmbH ', 'string', 'ZZName GmbH'],
++};
++const KEYS = Object.keys(settingSchemas) as SettingKey[];
++
++const settings = async (permissions?: StaffPermission[]) => {
++  const res = await call(GET, undefined, permissions);
++  expect(res.status, JSON.stringify(res.data)).toBe(200);
++  return settingsViewSchema.parse(res.data);
++};
++
++describe('who may do what', () => {
++  const set = (key: string, value: unknown) => ({ key, value, version: 0 });
++  const MATRIX: [name: string, input: () => unknown, needs: StaffPermission[]][] = [
++    [LIST, () => ({}), [READ]],
++    [GET, () => undefined, [READ]],
++    [ADD, () => ({ tenantId: a.id, platform: 'google', code: 'verification' }), [MANAGE]],
++    ...KEYS.map((key): [string, () => unknown, StaffPermission[]] => [
++      SET,
++      () => set(key, VALUES[key][0]),
++      key === 'deposits' || key === 'slots' ? [MANAGE, MONEY] : [MANAGE],
++    ]),
++  ];
++
++  it.each(MATRIX)('%s (%#)', async (name, input, needs) => {
++    for (const missing of needs) {
++      const others = STAFF_PERMISSIONS.filter((permission) => permission !== missing);
++      const res = await call(name, input(), others);
++      expect(res, `without ${missing}`).toMatchObject({ status: 403, data: { code: 'FORBIDDEN' } });
++    }
++    expect(await count('platform.ads_managed_settings')).toBe(0);
++    expect(await count('platform.ads_tasks')).toBe(0);
++    expect((await adminTestApp({ session: null }).call(name, input())).status).toBe(401);
++    expect((await call(name, input(), needs)).status).toBe(200);
++  });
++
++  it('manage alone reaches neither deposits nor slots', async () => {
++    const tries: unknown[] = [
++      set('deposits', { on: true }),
++      set('slots', { meta: { active: 500 } }),
++      set('Deposits', { on: true }),
++      set('DEPOSITS', { on: true }),
++      set(' deposits', { on: true }),
++      set('deposits\u0000', { on: true }),
++      { ...set('opening', { all: false }), key: ['opening', 'deposits'] },
++      { ...set('opening', { all: false }), deposits: { on: true } },
++      { ...set('opening', { all: false }), Key: 'deposits' },
++      set('opening', { all: false, deposits: { on: true } }),
++      set('opening', { all: false, slots: { meta: { active: 500 } } }),
++      set('tiktokTrades', { deposits: '1' }),
++      set('tiktokTradeList', [{ id: '1', name: 'Food', parentId: null }]),
++      set('__proto__', { on: true }),
++    ];
++    for (const input of tries) {
++      const { status } = await call(SET, input, [READ, MANAGE]);
++      expect([400, 403, 422], JSON.stringify(input)).toContain(status);
++    }
++    // A body that names the key twice: the last one counts, for the gate as for the row.
++    const twice = '{"json":{"key":"opening","version":0,"value":{"on":true},"key":"deposits"}}';
++    const res = await appOf([READ, MANAGE]).fetch(
++      new Request('https://admin.erp.test/api/rpc/advertising/managedSettings/set', {
++        method: 'POST',
++        headers: { 'content-type': 'application/json' },
++        body: twice,
++      }),
++    );
++    expect(res.status).toBe(403);
++    expect(await sql('select key from platform.ads_managed_settings')).toEqual([]);
++    expect((await settings([READ, MANAGE])).settings).toMatchObject({
++      deposits: { mayAct: false, whyNot: 'no_right', needs: MONEY },
++      slots: { mayAct: false },
++      opening: { mayAct: true, needs: MANAGE },
++    });
++    // Money without manage does not pass the gate, and the view says so.
++    expect((await settings([READ, MONEY])).settings.deposits.mayAct).toBe(false);
++    expect((await settings([READ])).settings.opening.mayAct).toBe(false);
++  });
++});
++
++describe('the settings', () => {
++  it('nothing is set: the closed defaults, and why no money may go in', async () => {
++    const got = await settings();
++    for (const key of KEYS) {
++      expect(got.settings[key], key).toMatchObject({ state: 'unset', version: 0, setBy: null });
++    }
++    expect(got.settings.opening.value.all).toBe(false);
++    expect(got.settings.deposits.value.on).toBe(false);
++    expect(got.places).toHaveLength(5);
++    expect(got.places[0]).toMatchObject({ platformName: 'Google Ads', used: 0, left: 15 });
++    expect(got.tiktokTradeList).toBeNull();
++    expect(got.spendingRefused?.code).toBe('no_invoice_comparison');
++    // Both switches on, and the gate is shut all the same.
++    for (const key of ['opening', 'deposits'] as const) {
++      expect((await call(SET, { key, value: VALUES[key][0], version: 0 })).status).toBe(200);
++    }
++    const on = await settings();
++    expect([on.settings.opening.value.google, on.settings.deposits.value.on]).toEqual([true, true]);
++    expect(on.spendingRefused?.code).toBe('no_invoice_comparison');
++  });
++
++  it.each(KEYS)('%s is set, read again and refused on an old version', async (key) => {
++    const [value, type, stored = value] = VALUES[key];
++    const audited = (await auditOf(SET)).length;
++    const first = await call(SET, { key, value, version: 0 });
++    expect(first, JSON.stringify(first.data)).toMatchObject({ status: 200, data: { version: 1 } });
++    const read = () =>
++      sql(
++        `select value, jsonb_typeof(value) as type, version, set_by::text as set_by
++           from platform.ads_managed_settings where key = $1`,
++        [key],
++      );
++    expect(await read()).toEqual([{ value: stored, type, version: 1, set_by: staffId }]);
++
++    const one = (await settings()).settings[key];
++    expect(one).toMatchObject({
++      state: 'set',
++      version: 1,
++      setBy: { id: staffId, name: 'owner' },
++      setAt: expect.any(String),
++      mayAct: true,
++    });
++    if (key !== 'slots') expect(one.value).toEqual(stored);
++
++    // An old version, and one nobody has had: the present value comes back and nothing is written.
++    for (const version of [0, 2]) {
++      const late = await call(SET, { key, value, version });
++      expect(late).toMatchObject({ status: 409, data: { code: 'CONFLICT' } });
++      const { data } = late.data as { data: unknown };
++      expect(settingConflictSchema.parse(data)).toEqual({
++        reason: 'changed_since',
++        value: one.value,
++        version: 1,
++      });
++    }
++    expect((await read())[0]?.version).toBe(1);
++    expect(await call(SET, { key, value, version: 1 })).toMatchObject({ data: { version: 2 } });
++
++    // One audit row for each change, and never our own name or address in it.
++    const rows = (await auditOf(SET)).slice(audited);
++    expect(rows).toHaveLength(2);
++    const own = key === 'ourAddress' || key === 'ourLegalName';
++    expect(rows[0]).toEqual({
++      staff: staffId,
++      target: `advertising:setting:${key}`,
++      detail: {
++        input: { key, value: REDACTED, version: 0 },
++        requestId: expect.any(String),
++        version: 1,
++        ...(own ? {} : { set: stored }),
++      },
++    });
++    expect(JSON.stringify(rows)).not.toMatch(/ZZ/);
++  });
++
++  it('of two first settings at once one is stored', async () => {
++    const put = (on: boolean) => call(SET, { key: 'deposits', value: { on }, version: 0 });
++    const both = await Promise.all([put(true), put(false)]);
++    expect(both.map((res) => res.status).sort()).toEqual([200, 409]);
++    const won = both.findIndex((res) => res.status === 200) === 0;
++    const lost = both.find((res) => res.status === 409)?.data as { data: unknown };
++    expect(lost.data).toEqual({ reason: 'changed_since', value: { on: won }, version: 1 });
++    expect((await settings()).settings.deposits.value.on).toBe(won);
++  });
++
++  it('of four changes of one version at once one is stored', async () => {
++    const put = (days: number, version: number) =>
++      call(SET, { key: 'leaveAfterDays', value: days, version });
++    expect((await put(10, 0)).status).toBe(200);
++    const all = await Promise.all([11, 12, 13, 14].map((days) => put(days, 1)));
++    expect(all.map((res) => res.status).sort()).toEqual([200, 409, 409, 409]);
++    const won = 11 + all.findIndex((res) => res.status === 200);
++    expect((await settings()).settings.leaveAfterDays).toMatchObject({ value: won, version: 2 });
++  });
++
++  it.each<[string, SettingKey, unknown, string]>([
++    ['an unknown member', 'opening', { all: true, amazon: true }, 'value'],
++    ['a member in capitals', 'opening', { all: true, Google: true }, 'value'],
++    ['a word for yes', 'opening', { all: 'yes' }, 'all'],
++    ['a switch as a number', 'deposits', { on: 1 }, 'on'],
++    ['null', 'deposits', null, 'value'],
++    ['a JSON text', 'deposits', '{"on":true}', 'value'],
++    ['10^15 places', 'slots', { meta: { active: 1e15 } }, 'meta.active'],
++    ['places below 0', 'slots', { meta: { perWeek: -1 } }, 'meta.perWeek'],
++    ['an empty list of held trades', 'heldTrades', [], 'value'],
++    ['a trade nobody knows', 'heldTrades', ['locksmiths'], '0'],
++    ['a number with a letter', 'tiktokTrades', { bakery: '29O' }, 'bakery'],
++    ['an address without a state', 'ourAddress', { ...ADDRESS, country: 'US' }, 'region'],
++    ['a street too long', 'ourAddress', { ...ADDRESS, street: 'x'.repeat(36) }, 'street'],
++    ['days of nobody', 'leaveAfterDays', 0, 'value'],
++  ])('refuses %s', async (_what, key, value, path) => {
++    const res = await call(SET, { key, value, version: 0 });
++    expect(res.status, JSON.stringify(res.data)).toBe(422);
++    const { issues } = (res.data as { data: { issues: { path: string }[] } }).data;
++    expect(issues.map((issue) => issue.path)).toEqual([path]);
++    expect(await count('platform.ads_managed_settings')).toBe(0);
++  });
++
++  it('refuses a call without a value, a version or a key it knows', async () => {
++    for (const input of [
++      { key: 'deposits', version: 0 },
++      { key: 'deposits', value: { on: true } },
++      { key: 'deposits', value: { on: true }, version: -1 },
++      { key: 'deposits', value: { on: true }, version: '0' },
++      { key: 'tiktokTradeList', value: [], version: 0 },
++    ]) {
++      expect((await call(SET, input)).status, JSON.stringify(input)).toBe(400);
++    }
++    expect(await count('platform.ads_managed_settings')).toBe(0);
++  });
++
++  it('says which held trades a new list frees', async () => {
++    const set = async (value: string[], version: number) =>
++      (await call(SET, { key: 'heldTrades', value, version })).data as {
++        freedTrades: { key: string; label: string }[];
++      };
++    const keys = (answer: { freedTrades: { key: string }[] }) =>
++      answer.freedTrades.map((trade) => trade.key);
++    // Nothing was stored: the list by default is what it replaces.
++    const { value: held } = (await settings()).settings.heldTrades;
++    const first = await set(['locksmith', 'bakery'], 0);
++    expect(keys(first)).toEqual(held.filter((trade) => trade !== 'locksmith'));
++    expect(keys(first)).toContain('other');
++    expect(first.freedTrades[0]?.label).toMatch(/[A-Z]/);
++    expect(keys(await set(['locksmith', 'other'], 1))).toEqual(['bakery']);
++    expect(keys(await set(['locksmith', 'other', 'finance'], 2))).toEqual([]);
++  });
++
++  it('what came another way than by staff has no instant', async () => {
++    await call(SET, { key: 'centerCurrency', value: 'EUR', version: 0 });
++    await sql(
++      `update platform.ads_managed_settings set value = '"USD"', version = 2, set_by = null`,
++    );
++    expect((await settings()).settings.centerCurrency).toMatchObject({
++      value: 'USD',
++      version: 2,
++      setBy: null,
++      setAt: null,
++    });
++  });
++
++  it("TikTok's list stands beside our numbers", async () => {
++    const trades = [{ id: '29', name: 'Food', parentId: null }];
++    await sql(
++      `insert into platform.ads_managed_settings (key, value)
++       values ('tiktokTradeList', $1::text::jsonb), ('a_later_key', '1')`,
++      [JSON.stringify(trades)],
++    );
++    expect((await settings()).tiktokTradeList).toEqual(trades);
++  });
++
++  it('the places are those that the taking of a place counts', async () => {
++    const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000).toISOString();
++    const slot = (
++      platform: string,
++      state: string,
++      at: string,
++      tenant: string | null,
++      ext: string,
++    ) =>
++      sql(
++        `insert into platform.ads_slots (id, platform, tenant_id, state, asked_at, seen_at, taken_at,
++                                         freed_at, closed_at, external_id)
++         values (gen_random_uuid(), $1, $2::uuid, $3, $4::timestamptz, $4::timestamptz,
++                 case when $3 <> 'waiting' then $4::timestamptz end,
++                 case when $3 = 'freed' then $4::timestamptz end,
++                 case when $3 = 'freed' then $4::timestamptz end,
++                 case when $3 in ('used', 'freed') then $5 end)`,
++        [platform, tenant, state, at, ext],
++      );
++    for (const platform of ['google', 'meta']) {
++      await slot(platform, 'used', ago(24 * 30), a.id, `${platform}1`);
++      await slot(platform, 'held', ago(1), b.id, '');
++      await slot(platform, 'freed', ago(24), null, `${platform}2`);
++    }
++    await slot('tiktok', 'waiting', ago(1), a.id, '');
++    await slot('tiktok', 'waiting', ago(37), b.id, '');
++    const { places } = await settings();
++    const of = (platform: string) => places.find((place) => place.platform === platform);
++    // A place given back counts no more at Google, and for good at Meta (5 at most).
++    expect(of('google')).toMatchObject({ used: 2, thisWeek: 2, waiting: 0, left: 13 });
++    expect(of('meta')).toMatchObject({ used: 3, thisWeek: 2, active: 5, left: 2 });
++    // Who has not asked again for 36 hours holds nobody up.
++    expect(of('tiktok')).toMatchObject({ used: 0, waiting: 1, left: 100 });
++  });
++});
+diff --git a/packages/server-admin/test/advertising/views.test.ts b/packages/server-admin/test/advertising/views.test.ts
+index 1e642910d9..95c574bb67 100644
+--- a/packages/server-admin/test/advertising/views.test.ts
++++ b/packages/server-admin/test/advertising/views.test.ts
+@@ -77,6 +77,7 @@ const factsOf = (code: string, { task, ...over }: Over = {}): TaskFacts => ({
+   },
+   tenant: { id: T1, name: 'Bakery GmbH' },
+   doneBy: null,
++  requestRead: true,
+   request: {
+     tenantId: T1,
+     platform: 'tiktok',
+@@ -149,6 +150,22 @@ describe('taskRowOf', () => {
+     expect(of('deposit_unclear').depositId).toBe(OTHER);
+   });
+ 
++  it('the month of an invoice that does not fit, and of no other task', () => {
++    const month = (code: string, value: Json) =>
++      view(factsOf(code, { task: { params: { month: value } } })).month;
++    expect(month('invoice_mismatch', '2027-02')).toBe('2027-02');
++    expect(month('compare_invoices', '2027-02')).toBeNull();
++    for (const bad of ['2027-13', 'February', 202702, null, ['2027-02'], '2027-02\n']) {
++      expect(month('invoice_mismatch', bad)).toBeNull();
++    }
++  });
++
++  it('the trade without a number is named, and the answer does not hang on it', () => {
++    const about = CHECKS.trade_check ?? null;
++    expect(view(factsOf('trade_value', { about })).about?.id).toBe('locksmith');
++    expect(view(factsOf('trade_value', { requestRead: false })).mayAct).toBe(true);
++  });
++
+   it.each([
+     ['EUR', 1200, 120_000, 2],
+     ['JPY', 1200, 1200, 0],
+@@ -180,6 +197,9 @@ describe('taskRowOf', () => {
+   it('a check without a trade or a Page is not answered', () => {
+     for (const code of ['trade_check', 'page_check']) {
+       expect(view(factsOf(code)).whyNot).toBe('nothing_to_check');
++      // Nobody looked: that is another answer.
++      const unread = view(factsOf(code, { requestRead: false, request: null }));
++      expect(unread).toMatchObject({ mayAct: false, whyNot: 'not_read' });
+     }
+     // A Page is no answer to the question about a trade.
+     const about = CHECKS.page_check ?? null;
+@@ -265,7 +285,16 @@ describe('a column of text comes out in its own member only', () => {
+     const only = (over: Over, member: string) =>
+       expect(new Set(at({ request: null, ...over }))).toEqual(new Set([member]));
+ 
+-    const names = ['accountId', 'depositId', 'changeId', 'chargeId', 'missing', 'why', 'waiting'];
++    const names = [
++      'accountId',
++      'depositId',
++      'changeId',
++      'chargeId',
++      'missing',
++      'why',
++      'waiting',
++      'month',
++    ];
+     const params = Object.fromEntries([...names, 'needUnits', 'x'].map((name) => [name, evil]));
+     expect(at({ request: null, task: { params } })).toEqual([]);
+     expect(at({ request: null, task: { params: { missing: [evil] } } })).toEqual([]);
+@@ -405,6 +434,7 @@ describe('settingsViewOf', () => {
+ describe('the texts', () => {
+   it.each<[string, readonly string[]]>([
+     ['platform', MANAGED_PLATFORMS],
++    ['task_name', [...Object.keys(TASKS), 'alarm']],
+     ['member', DETAIL_MEMBERS],
+     ['source', ['tenant', 'staff', 'entity', 'stripe', 'knowledge']],
+     ['account_state', ACCOUNT_STATES],
+diff --git a/packages/server-admin/test/coverage.test.ts b/packages/server-admin/test/coverage.test.ts
+index c520f81e9b..7de9f537d6 100644
+--- a/packages/server-admin/test/coverage.test.ts
++++ b/packages/server-admin/test/coverage.test.ts
+@@ -12,6 +12,7 @@ import {
+   STAFF_PERMISSIONS,
+   STAFF_ROLES,
+ } from '@erp/api-contract-admin';
++import { newId } from '@erp/db/id';
+ import { withConn } from '@erp/db/testing';
+ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+ import { READ_ONLY_PROCEDURES, type StaffAuditEntry } from '../src/audit.ts';
+@@ -44,10 +45,18 @@ function sample(schema: Schema | null): unknown {
+   }
+ }
+ 
++/**
++ * The list of tasks opens the workspaces of the customers on its page, and the database is shared with
++ * the files that run beside this one: it is asked for a customer that nobody has.
++ */
++const INPUTS: Readonly<Record<string, unknown>> = {
++  'advertising.tasks.list': { tenantId: newId() },
++};
++
+ const procedures = contractToJson(adminContract).procedures.map((p) => ({
+   path: p.path,
+   meta: p.meta as unknown as AdminMeta,
+-  input: sample(p.input as Schema | null),
++  input: INPUTS[p.path] ?? sample(p.input as Schema | null),
+ }));
+ 
+ /** The dotted paths of the procedures that have a handler. */
+diff --git a/packages/server-admin/test/gate/gate.test.ts b/packages/server-admin/test/gate/gate.test.ts
+index ae8d657644..7098eda8d4 100644
+--- a/packages/server-admin/test/gate/gate.test.ts
++++ b/packages/server-admin/test/gate/gate.test.ts
+@@ -9,6 +9,7 @@ import {
+   STAFF_PERMISSIONS,
+   STAFF_ROLES,
+ } from '@erp/api-contract-admin';
++import { newId } from '@erp/db/id';
+ import { withConn } from '@erp/db/testing';
+ import { adminTestApp } from '@erp/server-admin/testing';
+ import { oc } from '@orpc/contract';
+@@ -42,11 +43,19 @@ function sample(schema: Schema | null): unknown {
+   }
+ }
+ 
++/**
++ * The list of tasks opens the workspaces of the customers on its page, and the database is shared with
++ * the files that run beside this one: it is asked for a customer that nobody has.
++ */
++const INPUTS: Readonly<Record<string, unknown>> = {
++  'advertising.tasks.list': { tenantId: newId() },
++};
++
+ const procedures = contractToJson(adminContract).procedures.map((p) => ({
+   path: p.path,
+   permission: (p.meta as unknown as AdminMeta).permission,
+   /** An input the procedure accepts, so it gets past validation to its handler. */
+-  input: sample(p.input as Schema | null),
++  input: INPUTS[p.path] ?? sample(p.input as Schema | null),
+ }));
+ 
+ /** The dotted paths of the procedures that have a handler. */
+@@ -152,6 +161,10 @@ describe('the gate', () => {
+   it('answers 501 for every procedure without a handler, owner included', async () => {
+     const app = adminTestApp({ session: session('owner') });
+     expect([...withHandler].sort()).toEqual([
++      'advertising.managedSettings.get',
++      'advertising.managedSettings.set',
++      'advertising.tasks.add',
++      'advertising.tasks.list',
+       'advertisingManagers.check',
+       'advertisingManagers.list',
+       'advertisingManagers.setCredential',
+diff --git a/packages/server-admin/test/overrides/no-record-data.test.ts b/packages/server-admin/test/overrides/no-record-data.test.ts
+index 83398d900a..5483016a03 100644
+--- a/packages/server-admin/test/overrides/no-record-data.test.ts
++++ b/packages/server-admin/test/overrides/no-record-data.test.ts
+@@ -313,6 +313,12 @@ describe('no record data in a staff answer', () => {
+         refreshToken: 'x',
+       },
+       'advertisingManagers.check': { platform: 'nr-no-such-platform' },
++      // The tasks of this tenant alone, and two refused writes: Google has no page to give access to,
++      // and a setting of the wrong form, because every file shares the settings.
++      'advertising.tasks.list': { tenantId },
++      'advertising.tasks.add': { tenantId, platform: 'google', code: 'page_access' },
++      'advertising.managedSettings.get': undefined,
++      'advertising.managedSettings.set': { key: 'opening', value: SENTINEL, version: 0 },
+       'limits.report': { days: 7 },
+       // Presets of module settings hold no record data; `set` names no declared module and is
+       // refused, `remove` of a value that is not there and `assign` succeed.
+diff --git a/packages/server-admin/test/tenant-access/logged.test.ts b/packages/server-admin/test/tenant-access/logged.test.ts
+index 5285ecf21d..48a3ece624 100644
+--- a/packages/server-admin/test/tenant-access/logged.test.ts
++++ b/packages/server-admin/test/tenant-access/logged.test.ts
+@@ -38,6 +38,7 @@ import {
+   scratchQueue,
+   withConn,
+ } from '@erp/db/testing';
++import { putAdsTask } from '@erp/server';
+ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+ import { staffAuditScope } from '../../src/audit.ts';
+ import { ensureStaffUser } from '../../src/auth/index.ts';
+@@ -362,6 +363,7 @@ const MOVED = [
+   'procedures/record-storage.ts',
+   'procedures/totals-rollups.ts',
+   'procedures/experiments.ts',
++  'procedures/advertising/managed.ts',
+ ];
+ 
+ /**
+@@ -589,7 +591,7 @@ describe('the source guard', () => {
+     expect(OPENER.test(store)).toBe(false);
+   });
+ 
+-  it('the seven moved files name no tenant opener at all, comments and imports included', () => {
++  it('the moved files name no tenant opener at all, comments and imports included', () => {
+     for (const rel of MOVED) {
+       const file = files.find((f) => f.rel === rel);
+       expect(file, rel).toBeDefined();
+@@ -1081,6 +1083,30 @@ const CASES: Case[] = [
+     role: 'client',
+     input: () => ({ tenantId: a.tenantId, testId: newId(), reason: 'a logged stop' }),
+   },
++  // Two tasks of staff at tenant A, each of which needs the request: it is opened once.
++  {
++    procedure: 'advertising.tasks.list',
++    access: 'advertising_read',
++    role: 'admin',
++    input: async () => {
++      for (const code of ['trade_check', 'page_check'] as const) {
++        await putAdsTask({
++          tenantId: a.tenantId,
++          platform: 'google',
++          code,
++          params: null,
++          now: new Date().toISOString(),
++        });
++      }
++      return { tenantId: a.tenantId };
++    },
++  },
++  {
++    procedure: 'advertising.tasks.add',
++    access: 'advertising_write',
++    role: 'admin',
++    input: () => ({ tenantId: a.tenantId, platform: 'google', code: 'verification' }),
++  },
+ ];
+ 
+ describe('each moved procedure logs in its tenant first', () => {
+@@ -1173,6 +1199,12 @@ describe('while the deletion of the tenant runs', () => {
+         expect(results.find((o) => o.tenantId === a.tenantId)?.code).toBe('CONFLICT');
+       } else if (procedure === 'rollouts.rollback') {
+         expect(res.data).toMatchObject({ rolledBack: 0, refused: [{ tenantId: a.tenantId }] });
++      } else if (procedure === 'advertising.tasks.list') {
++        // The list is of every customer: this one's rows say that nobody could look.
++        expect(res.status, JSON.stringify(res.data)).toBe(200);
++        const { tasks } = res.data as { tasks: { for: string; whyNot: string | null }[] };
++        const ofStaff = tasks.filter((task) => task.for === 'staff');
++        expect(ofStaff.map((task) => task.whyNot)).toEqual(['not_read', 'not_read']);
+       } else {
+         expect(res.status, JSON.stringify(res.data)).toBe(409);
+         expect(res.data).toMatchObject({ code: 'CONFLICT', data: { reason: 'deletion_running' } });
+diff --git a/packages/server/src/advertising/managed/account-name.ts b/packages/server/src/advertising/managed/account-name.ts
+new file mode 100644
+index 0000000000..f9a2177a1b
+--- /dev/null
++++ b/packages/server/src/advertising/managed/account-name.ts
+@@ -0,0 +1,20 @@
++// The name of an account at a platform (Q41.1223 step 3, Q41.1226): what our server sends and what
++// staff type for an account made by hand. Its marker is the only proof whose account it is.
++
++/** The shortest limit of the platforms, the marker included. */
++const MAX_LENGTH = 90;
++
++/** ` [<marker>]` behind the legal name; null: nothing of the name can be used. */
++export function accountName(legalName: string, marker: string): string | null {
++  const end = ` [${marker}]`;
++  // A bracket in the name could look like a marker of another account.
++  const name = legalName
++    .replace(/[[\]]/g, '')
++    .replace(/[\s\p{Cc}\p{Cs}]+/gu, ' ')
++    .trim();
++  const cut = [...name]
++    .slice(0, MAX_LENGTH - end.length)
++    .join('')
++    .trimEnd();
++  return cut === '' ? null : cut + end;
++}
+diff --git a/packages/server/src/advertising/managed/locales/en.json b/packages/server/src/advertising/managed/locales/en.json
+index 30e8157796..c8747d34f2 100644
+--- a/packages/server/src/advertising/managed/locales/en.json
++++ b/packages/server/src/advertising/managed/locales/en.json
+@@ -43,6 +43,50 @@
+     "platform_not_possible": "We cannot open an advertising account for you here at the moment. You need not do anything: we look at what is possible and will come back to you. If you have a question, please write to us.",
+     "alarm": "The advertising server raised the alarm \"{alarm}\": something did not go as planned and does not settle itself. Look at the log of this alarm and at the customer's account, settle the cause, then end this task. If it goes on, the alarm makes a new task."
+   },
++  "task_name": {
++    "trade_check": "Look at a trade",
++    "trade_value": "TikTok's number for a trade",
++    "manager_access": "Our manager account does not work",
++    "our_mistake": "The platform did not accept our data",
++    "not_usable": "Account cannot be used yet",
++    "refused": "Refused by the platform",
++    "account_unclear": "Does the account exist?",
++    "deposit_unclear": "Did the money arrive?",
++    "deposit_loss": "Money without an explanation",
++    "money_left": "Money left after closing",
++    "attach_billing": "Attach our way to pay",
++    "smart_plus": "Allow Smart+ campaigns",
++    "link_tiktok": "Link a TikTok account",
++    "page_check": "Is it the customer's page?",
++    "page_release": "Give up access to a page",
++    "account_twice": "Second account by mistake",
++    "account_unknown": "Account without a record",
++    "close_by_hand": "Close an account by hand",
++    "details_changed": "Customer's data changed",
++    "compare_invoices": "Enter the platform's invoice",
++    "invoice_mismatch": "Invoice does not fit",
++    "paid_without_money": "Marked as paid without a payment",
++    "refund_failed": "Refund came back",
++    "dispute": "Payment disputed at the bank",
++    "fee_missing": "No fee set for the plan",
++    "deposit_outside": "Transfer that is not ours",
++    "nothing_to_open": "No platform can be opened",
++    "our_address": "Our own address is missing",
++    "open_by_hand": "Open accounts by hand",
++    "account_gone": "Account missing at the platform",
++    "portfolio": "Paid from a payment portfolio",
++    "deposit_small": "Too little for one transfer",
++    "deposit_stuck": "Money does not come back",
++    "center_empty": "Our Business Center needs money",
++    "advertiser_data": "Customer: fill in business data",
++    "page_choose": "Customer: choose the page",
++    "page_access": "Customer: let us use the page",
++    "tiktok_link": "Customer: link the TikTok account",
++    "verification": "Customer: check by the platform",
++    "not_possible": "Customer told: not possible here",
++    "platform_not_possible": "Customer told: not possible at the moment",
++    "alarm": "Alarm of the advertising server"
++  },
+   "platform": {
+     "google": "Google Ads",
+     "meta": "Meta (Facebook and Instagram)",
+@@ -246,6 +290,7 @@
+     "done": "This is done already.",
+     "not_found": "This was not found for this customer.",
+     "changed": "This was changed in the meantime. Look at the present state first.",
++    "not_read": "This customer's data could not be read just now, so nobody knows what there is to check. Load the list again.",
+     "ends_by_itself": "This task ends by itself when its cause is gone.",
+     "for_customer": "Only the customer can do this. The task ends by itself.",
+     "settle_deposit": "This task ends when the deposit is settled.",
+diff --git a/packages/server/src/index.ts b/packages/server/src/index.ts
+index 9453fe4be4..0c050bdc39 100644
+--- a/packages/server/src/index.ts
++++ b/packages/server/src/index.ts
+@@ -2,6 +2,7 @@ import type { stripeClient } from './billing/index.ts';
+ 
+ /** The one table of digits, for the staff server, which does not import `@erp/money` itself. */
+ export { currencyDigits } from '@erp/money';
++export { accountName } from './advertising/managed/account-name.ts';
+ export { type PlatformLink, platformLink } from './advertising/managed/links.ts';
+ export {
+   DETAIL_MEMBERS,
+@@ -10,16 +11,26 @@ export {
+ } from './advertising/managed/members.ts';
+ export { REQUEST_REASONS, type RequestReason } from './advertising/managed/reasons.ts';
+ export { REQUEST_STATES, type RequestState } from './advertising/managed/request.ts';
+-export { MANAGED_PLATFORMS, type ManagedPlatform } from './advertising/managed/rules.ts';
++export {
++  MANAGED_PLATFORMS,
++  type ManagedPlatform,
++  PLATFORM_RULES,
++} from './advertising/managed/rules.ts';
+ export {
+   type ManagedSettings,
+   type SettingKey,
+   settingOf,
+   settingSchemas,
+ } from './advertising/managed/settings.ts';
+-export { type AdsTaskCode, TASKS, taskRule, taskText } from './advertising/managed/tasks.ts';
++export {
++  type AdsTaskCode,
++  putAdsTask,
++  TASKS,
++  taskRule,
++  taskText,
++} from './advertising/managed/tasks.ts';
+ export { managedText } from './advertising/managed/text.ts';
+-export { trades } from './advertising/managed/trades.ts';
++export { tradeOf, trades } from './advertising/managed/trades.ts';
+ export {
+   allowedKindsOf,
+   BUILDER_MAX_STEPS,
+diff --git a/packages/server/test/advertising/managed/account-name.test.ts b/packages/server/test/advertising/managed/account-name.test.ts
+new file mode 100644
+index 0000000000..a1b4d1c86d
+--- /dev/null
++++ b/packages/server/test/advertising/managed/account-name.test.ts
+@@ -0,0 +1,36 @@
++// The name of an account at a platform (Q41.1223 step 3): the legal name and the marker.
++import { describe, expect, it } from 'vitest';
++import { accountName } from '../../../src/advertising/managed/account-name.ts';
++
++const MARKER = 'abcdefgh2345';
++const END = ` [${MARKER}]`;
++
++describe('the name of an account', () => {
++  it.each([
++    ['Bakery GmbH', 'Bakery GmbH'],
++    ['  Bakery \t GmbH ', 'Bakery GmbH'],
++    // No second marker, however it is written.
++    ['Bakery [zzzzzzzz2345] GmbH', 'Bakery zzzzzzzz2345 GmbH'],
++    ['Bakery\u0000\r\nGmbH', 'Bakery GmbH'],
++    ['مخبز', 'مخبز'],
++    ['Bakery \ud83c', 'Bakery'],
++  ])('%j', (legalName, name) => {
++    expect(accountName(legalName, MARKER)).toBe(name + END);
++  });
++
++  it('is 90 characters at most, with the whole marker, cut between two characters', () => {
++    for (const letter of ['a', '\u{1f35e}']) {
++      const name = accountName(letter.repeat(200), MARKER) ?? '';
++      expect([...name]).toHaveLength(90);
++      expect(name).toBe(letter.repeat(90 - END.length) + END);
++    }
++    const cutAtSpace = `${'a'.repeat(74)} ${'b'.repeat(20)}`;
++    expect(accountName(cutAtSpace, MARKER)).toBe('a'.repeat(74) + END);
++  });
++
++  it('is none where nothing of the legal name can be used', () => {
++    for (const legalName of ['', '  ', '[]', '\u0000']) {
++      expect(accountName(legalName, MARKER)).toBeNull();
++    }
++  });
++});

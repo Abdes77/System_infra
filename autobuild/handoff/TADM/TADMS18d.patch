@@ -1,25 +1,24 @@
 diff --git a/autobuild/reports/TADMS18d.md b/autobuild/reports/TADMS18d.md
 new file mode 100644
-index 0000000000..cb92ddf128
+index 0000000000..55db361e1f
 --- /dev/null
 +++ b/autobuild/reports/TADMS18d.md
-@@ -0,0 +1,149 @@
-+STATUS: BLOCKED
+@@ -0,0 +1,131 @@
++STATUS: DONE
 +
-+parked, not finished
-+
-+Parked on the coordinator's word on 25 December 2026, 14:36 UTC. Nothing blocks the step itself: the code and the tests are written; what is
-+missing is one clean run of all checks on the final test file, and the review. Nothing is committed; the work lies in lane 1.
++Built by two builders in lane 1, one after the other: the first wrote the store and most of the tests (parked on 25 December 2026), the second added
++`noteTransfersRead` with its tests, repeated every check on the final files and proved the one planted fault that was open. Uncommitted. No `save` and no
++full `pnpm verify`, as the lane's rule says: they are the orchestrator's.
 +
 +## What is built
 +
-+- `packages/server/src/advertising/managed/deposit-store.ts` (new, 816 lines), the one reader and writer of `tenant.ads_deposits` and
-+  `tenant.ads_balances`: `readAccount`, `blindSince`, `moneyOf`, `noteReading`, `noteUnreadable`, `claimRow`, `entryColumns`, `endRow`, `giveEntry`,
-+  `insertRow`, `lowerBase` with the signatures of contract section 7, and `balanceWithRows`, which the contract does not have.
-+  Every write goes through the inner `lock`: the balance row first (made when there is none, so that the first two writers meet too), then the
-+  deposits by id, then one fresh read. `seen_minor` and `out_minor` follow from the last reading and the times of the rows (`sinceReading`,
-+  `rowsAt`), not from who wrote first.
-+- `packages/server/test/advertising/managed/deposit-store.test.ts` (new, 1,044 lines).
++- `packages/server/src/advertising/managed/deposit-store.ts` (new, 834 lines), the one reader and writer of `tenant.ads_deposits` and
++  `tenant.ads_balances`, with every function of contract section 7. Every write goes through the inner `lock`: the balance row first (made when there is
++  none, so that the first two writers meet too), then the deposits by id, then one fresh read. `seen_minor` and `out_minor` follow from the last reading
++  and the times of the rows (`sinceReading`, `rowsAt`), not from who wrote first.
++- `noteTransfersRead` (new since the parking): each of its two instants only moves forward, on its own. A long read older than the last short one but newer
++  than the last long one moves `transfers_long_read_at` alone.
++- `packages/server/test/advertising/managed/deposit-store.test.ts` (new, 1,113 lines, 71 tests).
 +- `packages/server/src/advertising/managed/deposit-amount.ts`: the word `export` before `sizeOf`.
 +
 +## The orders of a reading, a claim and an end
@@ -36,62 +35,51 @@ index 0000000000..cb92ddf128
 +| back | asked, claimed, ended | reading after the claim, before or after the end | 100.00 | 10.00 | **no** |
 +| back | claimed, asked, ended (40.00 there) | reading before or after the end | 50.00 | 10.00 | yes |
 +
-+The fifth line is the only one in which the order of claim and reading shows, see the first point under "Deviations".
++The fifth line is the only one in which the order of claim and reading shows, see the first point under "Deviations:".
 +
-+## What is tested, and on which state
++## Done when
 +
-+**Run A, 13:19 to 13:21 UTC, one script, all exit 0.** `deposit-store.ts` and `deposit-amount.ts` were then exactly as they are now. The test file was an
-+older one, without the three additions below.
++All commands ran through `lane.sh run 1` on 29 December 2026 on the final files (sha256 `4a465a52...` store, `bd6d1bb6...` test, `c0b5f6bd...`
++`deposit-amount.ts`; the same before and after the planted faults).
 +
-+| Check | Result |
++| Command | Result |
 +| --- | --- |
-+| `tadm-checks.mjs tests packages/server/test/advertising/managed/deposit-store.test.ts` | exit 0, 67 passed |
-+| `tadm-checks.mjs tests packages/server/test/advertising/managed` (whole folder) | exit 0, 22 files, 816 passed |
-+| `tools/verify.mjs --only typecheck`, `--only lint`, `--only check` | exit 0 each |
-+| `tadm-checks.mjs needs tadh`, `apart`, `contract` | exit 0 each |
++| `node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/deposit-store.test.ts` | exit 0, `Tests 71 passed (71)` |
++| `node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed` (whole folder, not asked for) | exit 0, 27 files, `Tests 1262 passed (1262)` |
++| `node tools/verify.mjs --only typecheck` | exit 0, `pnpm typecheck ok in 86.1 s` |
++| `node tools/verify.mjs --only lint` | exit 0, `pnpm lint ok in 39.5 s` |
++| `node tools/verify.mjs --only check` | exit 0, `pnpm check ok in 118.5 s` |
++| `node autobuild/steps/tadm-checks.mjs needs tadh` | exit 0, `tadm-checks needs: ok` |
++| `node autobuild/steps/tadm-checks.mjs apart` | exit 0, `apart: 59 files read`, ok |
++| `node autobuild/steps/tadm-checks.mjs contract` | exit 0, `contract: 5 copies`, ok |
++| `node autobuild/steps/tadm-checks.mjs scope TADMS18d` | exit 0, `tadm-checks scope: ok` (run before this text was written; the same three code files) |
 +
-+**Added to the test file after run A:** (1) `has every column of the balance`; (2) in `money back: gone when the balance certainly had it …` the list
-+`outs` (5,000, 4,900, 4,900); (3) one line in `money-4 by moneyOf`: `seenMinor` is null from the first moment of a suspension.
-+**These have had no clean run.** They ran only beside planted faults, where nothing but the tests hit by the fault failed: (1) and (2) also in the run in
-+which no test failed at all (the fault that was not caught), (3) in the later runs. The final test file has had no typecheck, lint, `check` or `biome`.
-+`scope TADMS18d` was never run. No `save` and no full verify, as the lane's rule says.
-+
-+Where each "Done when" item is tested:
-+- First reading of a month, overlaps, `balance_since_minor`, `ended_at`: `the first reading of a month copies …`; the block `a reading, a claim and an end
-+  in every order`; `keeps the highest balance for money in, the lowest for money back`; `a reading while the row is ready leaves it null`; `writes
++Where each item is tested, all in `deposit-store.test.ts`:
++- First reading of a month, overlaps, `balance_since_minor`, `ended_at`: `the first reading of a month copies ...`; the block `a reading, a claim and an
++  end in every order`; `keeps the highest balance for money in, the lowest for money back`; `a reading while the row is ready leaves it null`; `writes
 +  ended_at with every end, and done to done leaves it`.
-+- `entryColumns` (7 entries and their mirror as new rows, 7 more and their mirror given to a deposit, each on the real table) and `giveEntry`: the block
-+  `what an entry writes`.
++- `entryColumns` (each line and its mirror on the real table) and `giveEntry`: the block `what an entry writes`.
 +- Older, suspended, overlapping, claimed again: `an older reading that arrives later changes nothing`; `suspended on the last day of a month and read
-+  three times …`; `money back: gone when …`; `takes the row that is ready and begins its doubt anew`.
-+- `tax that lowers the balance frees nothing`; `money-4 by moneyOf …`; `old-gap-of-tax: …`; `money back that is found later lowers …`.
-+- Attack cases: the block of that name; `two connections at once: one open deposit, 50 rounds`; `a second open deposit that no lock saw …`. No case of
-+  `attacks/*.json` names this step. One writer only: `no other file writes the two tables`.
++  three times ...`; `money back: gone when ...`; `takes the row that is ready and begins its doubt anew`.
++- `tax that lowers the balance frees nothing`; `money-4 by moneyOf ...`; `old-gap-of-tax: ...`; `money back that is found later lowers ...`.
++- `noteTransfersRead`: the block `a list of transfers that was read to its end` (short, long, nothing else written; an older read that arrives later; an
++  account without a balance row).
++- Attack cases: the block of that name, now with `noteTransfersRead` by tenant B; `two connections at once: one open deposit, 50 rounds`; `a second open
++  deposit that no lock saw ...`. No case of `attacks/*.json` names this step. One writer only: `no other file writes the two tables`.
 +
 +## Planted faults, and that none is left
 +
-+23 were planted by `.tmp/mut.py`, one after the other, each with one run of the step's test file. **22 were caught:** an older reading is stored; claims
-+since the reading are forgotten; a claim adds nothing to `seen`; money back taken off although the balance may lack it; money back taken off by its end;
-+an overlapping reading is dated; `out` counts what ended since; money back of an overlap counts as there in `out`; no look at the losses; the losses
-+without `blindSince`; the losses with the bare balance; the last suspension stays; an earlier balance ends the suspension; the base follows the new number;
-+`balance_since_minor` of a ready row; the claim keeps the doubt; `done` to `done` moves `ended_at`; no lock; an entry of another sign is believed; an unclear
-+entry becomes a transfer; the `outside` row keeps its entry; `lowerBase` takes the base of later money.
-+**1 was not caught:** `seen_minor` counts while the account is suspended (the test looked only after 7 days). Addition (3) is meant to catch it; that was
-+**not proven**, the second planting (`.tmp/mut1.py`) never started.
++27 different faults were planted, each with one run of the step's test file; every one is caught.
++- 22 by the first builder, on the store without `noteTransfersRead` and before the last tests were added; not repeated: an older reading is stored; claims
++  since the reading are forgotten; a claim adds nothing to `seen`; money back taken off although the balance may lack it; money back taken off by its end;
++  an overlapping reading is dated; `out` counts what ended since; money back of an overlap counts as there in `out`; no look at the losses; the losses
++  without `blindSince`; the losses with the bare balance; the last suspension stays; an earlier balance ends the suspension; the base follows the new
++  number; `balance_since_minor` of a ready row; the claim keeps the doubt; `done` to `done` moves `ended_at`; no lock; an entry of another sign is
++  believed; an unclear entry becomes a transfer; the `outside` row keeps its entry; `lowerBase` takes the base of later money.
++- 5 now, on the final files: `seen_minor` counts while the account is suspended (it had survived the first time; now caught by `money-4 by moneyOf`); a
++  short read moves the long instant; a long read leaves the short one; an older read moves the instant back; both instants follow the short one.
 +
-+**None is left in a file.** At 14:36 UTC I ended my three waiting processes (the check, the second planting, my wait loop); none of them had started its
-+work, and none is left. `cmp` of `deposit-store.ts` with `.tmp/store.orig`, the copy made at 13:22 right after run A and before the first fault: identical,
-+sha256 `55e2854e5625b3dfb1691e454a66457a678b4c1746e7f21662b4ada509d514e0`; a search for the texts of the faults found nothing. No fault was planted in any other file:
-+`git diff` shows one word in `deposit-amount.ts` (sha256 `c0b5f6bd…`); the test file is `40dcb42a…`.
-+
-+## What is owed, in this order
-+
-+1. `/home/user/System_infra/autobuild/steps/lane.sh run 1 .tmp/check.sh` (about 3 minutes once it has the lock): formats the two new files, then every check of run A.
-+   Read `.tmp/c-exit`, logs `.tmp/c-*.log`. The script lies in `.tmp`, which git ignores: if it is gone, run the commands of the table above.
-+2. `lane.sh run 1 python3 .tmp/mut1.py`: the one fault again; it must say `caught`. Then `cmp packages/server/src/advertising/managed/deposit-store.ts .tmp/store.orig`.
-+   Not beside another run in this lane, it changes the source while it runs. By hand: in `moneyOf` replace `balance?.suspendedSince !== null` by `false`.
-+3. `node autobuild/steps/tadm-checks.mjs scope TADMS18d`, and this report with `STATUS: DONE`.
-+4. The review on Fable (contract sections 1 and 3), then the join and the full verify by the orchestrator.
++None is left: `cmp` of the store with the copy made right before the planting is equal, and `sha256sum -c` of all three files says `OK`.
 +
 +## Known doubts, for the reviewer first
 +
@@ -102,10 +90,9 @@ index 0000000000..cb92ddf128
 +- An `outside` deposit in that is found after a reading leaves `out_minor` too low until the next one (the strict side).
 +- `giveEntry` does not compare the amounts of the two rows; `maySettle` of TADMS20d has to.
 +
-+Rule 14: nothing generic was built, so nothing was searched for; used are `localDay` of `@erp/money` (day of a zone) and the rules of
-+`deposit-amount.ts`, `deposit-loss.ts` and `look-times.ts`.
++Rule 14: nothing generic was built, so nothing was searched for; used are `localDay` of `@erp/money` (day of a zone) and the rules of `deposit-amount.ts`, `deposit-loss.ts` and `look-times.ts`.
 +
-+Provides: `packages/server/src/advertising/managed/deposit-store.ts`: `BalanceRow`, `StoredAccount`, `readAccount`, `blindSince`, `moneyOf`, `noteReading`, `noteUnreadable`, `claimRow`, `entryColumns`, `endRow`, `giveEntry`, `insertRow`, `lowerBase`, all with the signatures of contract section 7; the input types `ReadingInput`, `ClaimInput`, `EndInput`, `InsertInput`; and one name the contract does not have, `balanceWithRows(rows: readonly DepositFact[], asked: { askedAt: string; balanceMinor: number }): number`.
++Provides: `packages/server/src/advertising/managed/deposit-store.ts`: `BalanceRow`, `StoredAccount`, `readAccount`, `blindSince`, `moneyOf`, `balanceWithRows`, `noteTransfersRead`, `noteReading`, `noteUnreadable`, `claimRow`, `entryColumns`, `endRow`, `giveEntry`, `insertRow`, `lowerBase`, all with the signatures of contract section 7; the input types `ReadingInput`, `ClaimInput`, `EndInput`, `InsertInput`
 +
 +Deviations:
 +- **Money back claimed while a balance was on its way.** The brief wants the same numbers in either order. For money in that holds. For money
@@ -129,14 +116,11 @@ index 0000000000..cb92ddf128
 +- `insertRow` of `outside` takes the amount from `entryColumns` and not from `deltaMinor`, and throws for an entry that moved nothing.
 +- `endRow` and `giveEntry` throw for a step the spec does not know (a doubt back to `ready`, a certain refusal that is found, a second entry for a row).
 +- `readAccount(…, 'for update')` makes an empty balance row for an account that has none. That the id is the tenant's account is the caller's to check.
-+- Size: about 1,850 lines instead of 770, more than half of it tests; there is no clean cut, because one lock and one rule of time serve all.
++- Size: about 1,950 lines instead of 770, more than half of it tests; there is no clean cut, because one lock and one rule of time serve all.
 +
 +For the next steps:
-+- **TADMS20d, `applyReading`**: pass `balanceWithRows(rows, { askedAt, balanceMinor })` to `correctLosses`, not the bare balance, or `noteReading` throws when a
-+  deposit in was done while the balance was on its way.
-+- **TADMS20d, `applyTransfers`**: contract section 7 gives no function that writes `transfers_read_at` and `transfers_long_read_at`, and no other file may write the
-+  table. The step needs one in `deposit-store.ts`, which its brief does not own; the plan's owner should name it. The same holds for `reads`, `last_complete_at`, `looked_at` and
-+  `paused_seconds` (TADMS19b, 20c), `small_since`, `back_since`, `back_asked_*` (TADMS21, 27), `closed_at` and `closed_by_hand_at` (TADMS23b).
++- **Columns that nothing writes yet**: `reads`, `last_complete_at`, `looked_at`, `paused_seconds` after a claim (TADMS19b, 20c), `small_since`, `back_since`, `back_asked_*` (TADMS21,
++  27), `closed_at` and `closed_by_hand_at` (TADMS23b). Contract section 7 now says that each step adds its function in this file.
 +- **Whoever closes an account**: `blindSince` counts staff's word (`closed_by_hand_at`) only with `closed_at` set, as the contract says "for a closed account".
 +
 +Also changed: packages/server/src/advertising/managed/deposit-amount.ts (`sizeOf` is exported now, one word: `seen_minor` counts a deposit with the same amount as `putIn`, so the rule stands once)
@@ -150,9 +134,7 @@ index 0000000000..cb92ddf128
 +- TADMS18d: `noteReading` judges the losses with the balance plus the deposits in that were done since it was asked for (`balanceWithRows`), and refuses a day or month that is not the one of the instant.
 +- TADMS18d: the id of an `outside` row whose entry was given away is `given:` and the entry's id.
 +
-+Lines for autobuild/FINDINGS.md:
-+- TADMS18d (open, for the plan's owner before TADMS20d is built): contract section 7 names no function for writing `transfers_read_at` and `transfers_long_read_at`, though no file but `deposit-store.ts` may write `ads_balances`, and TADMS20d does not own that file.
-+- TADMS18d (open, for TADMS20d): `correctLosses` inside `applyReading` needs the balance of `balanceWithRows`, not the bare one; else `noteReading` refuses the reading when a deposit in was done while the balance was on its way.
++Lines for autobuild/FINDINGS.md: none. The two of the parked report are settled by the plan's change: contract section 7 names `noteTransfersRead`, built here, and the brief of TADMS20d passes the balance of `balanceWithRows` to `correctLosses`.
 diff --git a/packages/server/src/advertising/managed/deposit-amount.ts b/packages/server/src/advertising/managed/deposit-amount.ts
 index 339c343f93..0b33bdedf3 100644
 --- a/packages/server/src/advertising/managed/deposit-amount.ts
@@ -168,10 +150,10 @@ index 339c343f93..0b33bdedf3 100644
    const net = row.netMinor === null ? null : big(row.netMinor);
 diff --git a/packages/server/src/advertising/managed/deposit-store.ts b/packages/server/src/advertising/managed/deposit-store.ts
 new file mode 100644
-index 0000000000..b2d20c6079
+index 0000000000..b72e2d654d
 --- /dev/null
 +++ b/packages/server/src/advertising/managed/deposit-store.ts
-@@ -0,0 +1,816 @@
+@@ -0,0 +1,845 @@
 +// The store of the deposits and of the last look at each balance (Q41.1201, Q41.1240; TADM contract
 +// sections 6, points 10, 14 and 17, and 7, `deposit-store`): the only file that reads and writes
 +// `tenant.ads_deposits` and `tenant.ads_balances`. Everything works inside the caller's transaction and
@@ -692,6 +674,24 @@ index 0000000000..b2d20c6079
 +}
 +
 +/**
++ * A list of transfers was read to its end. `readAt`: when the read began, because a transfer made while it went
++ * may be missing in it. Each instant only moves forward, so an older read that arrives later changes nothing.
++ */
++export async function noteTransfersRead(
++  tx: TenantWriteTx,
++  input: { accountId: string; readAt: string; long: boolean; now: string },
++): Promise<void> {
++  const readAt = instant(input.readAt);
++  const { balance } = await lock(tx, input.accountId);
++  const later = (stands: string | null) => stands === null || stands < readAt;
++  const patch = {
++    ...(later(balance.transfersReadAt) ? { transfersReadAt: readAt } : {}),
++    ...(input.long && later(balance.transfersLongReadAt) ? { transfersLongReadAt: readAt } : {}),
++  };
++  if (Object.keys(patch).length > 0) await writeBalance(tx, input.accountId, patch);
++}
++
++/**
 + * Lowers `out_minor` and `base_minor` by `byMinor`; below 0 raises them; null stays null. `moved`: when the
 + * money moved, null for a loss or a proven tax, which lower both. Money that moved in the month of the base or
 + * later leaves the base alone; money that moved after the last reading leaves `out_minor` alone too.
@@ -766,6 +766,8 @@ index 0000000000..b2d20c6079
 + * What an entry of TikTok's list writes, so that none can break the table's checks and with them every read of
 + * the list. `rowDeltaMinor`: of the row it is given to; null: a new `outside` row. `netMinor`: what the entry
 + * proves as the amount without tax (`matchTransfers`). `transfer` is for a new row alone. Null: nothing moved.
++ * Money back: `net_minor` is the amount of the entry that is nearer to 0 where its two amounts differ, so what
++ * the row costs us is `moved_minor` less `net_minor` by their sizes, in both directions.
 + */
 +export function entryColumns(
 +  entry: TransferEntry,
@@ -789,11 +791,20 @@ index 0000000000..b2d20c6079
 +  }
 +  const proven =
 +    netMinor !== null && moved !== null && hasSign(netMinor) && within(netMinor, moved);
++  let net = proven ? netMinor : null;
++  // Money back counts with the smallest amount that is known (`sizeOf`), and `moved_minor` holds the one of the
++  // entry that is farther from 0. So the nearer one stands in `net_minor`, whatever `netMinor` says: else what
++  // TikTok kept of money back would count as returned, and be sent once more.
++  if (sign < 0) {
++    for (const amount of [whole, untaxed]) {
++      if (hasSign(amount) && amount !== moved && (net === null || within(amount, net))) net = amount;
++    }
++  }
 +  const own = hasSign(untaxed) && (whole === 0 || within(untaxed, whole));
 +  return {
 +    deltaMinor: rowDeltaMinor ?? (own ? untaxed : whole),
 +    movedMinor: moved,
-+    netMinor: proven ? netMinor : null,
++    netMinor: net,
 +    transfer: entry.transfer && Math.sign(whole) * Math.sign(untaxed) >= 0,
 +  };
 +}
@@ -990,10 +1001,10 @@ index 0000000000..b2d20c6079
 +}
 diff --git a/packages/server/test/advertising/managed/deposit-store.test.ts b/packages/server/test/advertising/managed/deposit-store.test.ts
 new file mode 100644
-index 0000000000..7179dd99b7
+index 0000000000..3a8f30cb68
 --- /dev/null
 +++ b/packages/server/test/advertising/managed/deposit-store.test.ts
-@@ -0,0 +1,1044 @@
+@@ -0,0 +1,1240 @@
 +// The store of the deposits and of the last look at each balance (step TADMS18d), on the real tables. Amounts
 +// are hundredths; "100.00" in a name is 10_000. What a reading, a claim and an end leave is compared column by
 +// column in every order in which they can be written.
@@ -1009,7 +1020,10 @@ index 0000000000..7179dd99b7
 +  unexplained,
 +} from '../../../src/advertising/managed/deposit-amount.ts';
 +import { lossToReverse } from '../../../src/advertising/managed/deposit-loss.ts';
-+import type { TransferEntry } from '../../../src/advertising/managed/deposit-match.ts';
++import {
++  matchTransfers,
++  type TransferEntry,
++} from '../../../src/advertising/managed/deposit-match.ts';
 +import {
 +  balanceWithRows,
 +  blindSince,
@@ -1023,6 +1037,7 @@ index 0000000000..7179dd99b7
 +  lowerBase,
 +  moneyOf,
 +  noteReading,
++  noteTransfersRead,
 +  noteUnreadable,
 +  type ReadingInput,
 +  readAccount,
@@ -1093,6 +1108,16 @@ index 0000000000..7179dd99b7
 +    if (done === null) throw new Error('not ended');
 +    return done;
 +  }
++  /** A list of transfers whose read began at `at` and arrived ten minutes later. */
++  listed = (at: number, long: boolean) =>
++    this.run((tx) =>
++      noteTransfersRead(tx, {
++        accountId: this.id,
++        readAt: later(at),
++        long,
++        now: later(at + 10),
++      }),
++    );
 +  loss = (at: number, deltaMinor: number) =>
 +    this.run((tx) =>
 +      insertRow(tx, {
@@ -1178,7 +1203,11 @@ index 0000000000..7179dd99b7
 +    const camel = (c: string) => c.replace(/_([a-z])/g, (_, l: string) => l.toUpperCase());
 +    const { suspendedSince, ...row } = (await a.stored()).balance ?? {};
 +    expect(suspendedSince).toBeNull();
-+    expect(Object.keys(row).sort()).toEqual(Object.keys(await a.balance()).map(camel).sort());
++    expect(Object.keys(row).sort()).toEqual(
++      Object.keys(await a.balance())
++        .map(camel)
++        .sort(),
++    );
 +  });
 +
 +  it('the first reading of a month copies the old number to the base before it writes the new one', async () => {
@@ -1273,6 +1302,39 @@ index 0000000000..7179dd99b7
 +    expect(lossToReverse(known, 1_000)).toBe(0);
 +    expect(balanceWithRows(rows, late)).toBe(6_000);
 +    expect(lossToReverse(known, balanceWithRows(rows, late))).toBe(1_000);
++  });
++
++  it('only money in that was done since the balance was asked for is added to it', async () => {
++    const a = await account();
++    await a.sent(0, 10_000);
++    await a.sent(5, -3_000);
++    await a.sent(6, 2_000);
++    const { rows } = await a.stored();
++    const added = (at: number, balanceMinor: number) =>
++      balanceWithRows(rows, { askedAt: later(at), balanceMinor });
++    // Money back that was done since is not added: the balance may still have it, and that is the strict side.
++    expect(added(1, 10_000)).toBe(12_000);
++    // Done in the instant in which it was asked for: the balance may lack it.
++    expect(added(6, 7_000)).toBe(9_000);
++    expect(added(7, 9_000)).toBe(9_000);
++  });
++
++  it('readAccount for update makes the balance row and holds the account until the transaction ends', async () => {
++    const a = await account();
++    const order: string[] = [];
++    let second: Promise<void> = Promise.resolve();
++    await a.run(async (tx) => {
++      const locked = await readAccount(tx, a.id, 'for update');
++      expect(locked).toMatchObject({ rows: [], balance: { accountId: a.id, seenMinor: null } });
++      second = a.listed(5, false).then(() => {
++        order.push('the second wrote');
++      });
++      await new Promise((done) => setTimeout(done, 300));
++      order.push('the first ends');
++    });
++    await second;
++    expect(order).toEqual(['the first ends', 'the second wrote']);
++    expect(await a.balance()).toMatchObject({ transfers_read_at: later(5) });
 +  });
 +});
 +
@@ -1392,6 +1454,7 @@ index 0000000000..7179dd99b7
 +  it.each([
 +    ['refused', refused],
 +    ['silence', silence],
++    ['in doubt', { to: 'unknown' }],
 +  ] as const)('money back, %s: counts as not returned in every order', async (_, end) => {
 +    const t = await managedTenant();
 +    for (const [times, orders] of [
@@ -1423,6 +1486,23 @@ index 0000000000..7179dd99b7
 +    expect(putIn(await a.money(6, 0))).toBe(12_000);
 +  });
 +
++  it('in the very instant of a reading: a claim and an end come after it, and a second reading stands', async () => {
++    const a = await account();
++    // Claimed and done in the millisecond in which the balance was asked for: it may lack the money.
++    await a.sent(0, 10_000);
++    expect(await a.read(0, 0)).toBe(true);
++    expect(await a.balance()).toMatchObject({ seen_minor: '10000', out_minor: '0' });
++    expect(await a.read(60, 9_000, { spentMinor: 1_000 })).toBe(true);
++    expect((await a.stored()).balance?.readings.map((one) => one.balanceMinor)).toEqual([9_000]);
++    const back = await a.claim(61, -5_000);
++    // The same instant once more, stored after the claim: it stands, nobody knows whether this answer has the
++    // money, so it is no dated reading any more and the money is not taken off when it is done.
++    expect(await a.read(60, 9_000, { spentMinor: 1_000 })).toBe(true);
++    expect((await a.stored()).balance?.readings).toEqual([]);
++    await a.end(62, back, { to: 'done' });
++    expect(await a.balance()).toMatchObject({ seen_minor: '10000', balance_read_at: later(60) });
++  });
++
 +  it('two connections at once leave the numbers of one of the two orders, 20 rounds', async () => {
 +    const t = await managedTenant();
 +    for (let round = 0; round < 20; round++) {
@@ -1431,14 +1511,20 @@ index 0000000000..7179dd99b7
 +      await a.read(-30, 10_000);
 +      // The first two writers of an account that has no balance yet meet as well.
 +      const fresh = new Account(t);
++      // And the two of an account that has a balance and no deposit: only the balance row can hold them apart.
++      const bare = new Account(t);
++      await bare.read(-30, 700);
 +      await Promise.all([
 +        a.claim(2, 5_000),
 +        a.read(1, 9_000, { spentMinor: 1_000 }),
 +        fresh.claim(2, 5_000),
 +        fresh.read(1, 0),
++        bare.claim(2, 5_000),
++        bare.read(1, 0, { spentMinor: 1_000 }),
 +      ]);
 +      expect(await a.balance()).toMatchObject({ seen_minor: '15000', out_minor: '1000' });
 +      expect(await fresh.balance()).toMatchObject({ seen_minor: '5000', out_minor: '0' });
++      expect(await bare.balance()).toMatchObject({ seen_minor: '6000', out_minor: '1000' });
 +    }
 +  });
 +});
@@ -1600,6 +1686,10 @@ index 0000000000..7179dd99b7
 +    await expect(a.end(62, open, { to: 'ready' })).rejects.toThrow('does not go from unknown');
 +    await expect(a.end(62, open, { to: 'failed' })).rejects.toThrow('does not go');
 +    await expect(a.end(62, open, { to: 'unknown', entry })).rejects.toThrow('does not go');
++    // An entry belongs to `done` alone, also where the end itself is allowed.
++    const bySilence = { to: 'failed', failedHow: 'silence' } as const;
++    await expect(a.end(62, open, { ...bySilence, entry })).rejects.toThrow('does not go');
++    expect(await a.end(62, open, bySilence)).toMatchObject({ state: 'failed', transactionId: null });
 +  });
 +
 +  it('is null when the row is not as the caller read it', async () => {
@@ -1627,6 +1717,10 @@ index 0000000000..7179dd99b7
 +    [700, -500, { deltaMinor: -500, movedMinor: -500, netMinor: null, transfer: false }],
 +    [0, 0, null],
 +  ];
++  // Money back counts with the smallest amount that is known, and `moved_minor` is the one farther from 0: where
++  // the two amounts of an entry differ, its `net_minor` is the nearer one, whichever of the two that is.
++  const backNet = (untaxed: number, whole: number, net: number | null) =>
++    untaxed > 0 && whole > 0 && untaxed !== whole ? -Math.min(untaxed, whole) : net && -net;
 +  const mirrored = NEW.map(([untaxed, whole, want]): (typeof NEW)[number] => [
 +    -untaxed || 0,
 +    -whole || 0,
@@ -1634,7 +1728,7 @@ index 0000000000..7179dd99b7
 +      ...want,
 +      deltaMinor: -want.deltaMinor,
 +      movedMinor: want.movedMinor && -want.movedMinor,
-+      netMinor: want.netMinor && -want.netMinor,
++      netMinor: backNet(untaxed, whole, want.netMinor),
 +    },
 +  ]);
 +
@@ -1662,12 +1756,17 @@ index 0000000000..7179dd99b7
 +    [500, -500, -500, null, null],
 +    [500, 0, 0, null, null],
 +    [600, 500, 600, 600, 500],
++    [600, 600, 500, 600, 600],
 +  ];
 +  it.each([
 +    ...GIVEN,
-+    ...GIVEN.map(
-+      (line) => line.map((n) => (n === null ? null : -n || 0)) as (typeof GIVEN)[number],
-+    ),
++    ...GIVEN.map(([delta, untaxed, whole, moved, net]): (typeof GIVEN)[number] => [
++      -delta,
++      -untaxed || 0,
++      -whole || 0,
++      moved && -moved,
++      backNet(untaxed, whole, net),
++    ]),
 +  ])('a deposit of %i with %i and %i', async (delta, untaxed, whole, moved, net) => {
 +    const a = await account();
 +    const row = await a.claim(0, delta);
@@ -1676,6 +1775,41 @@ index 0000000000..7179dd99b7
 +    const written = { deltaMinor: delta, movedMinor: moved, netMinor: net };
 +    expect(after).toMatchObject({ ...written, transactionId: 't1' });
 +    expect((await a.stored()).rows).toEqual([after]);
++  });
++
++  it('money back of which TikTok keeps a part counts with what came back, also when it is given', async () => {
++    // expected/money.json, `moved-more-in-less-back`: 100.00 in with 19.00 of tax on top, 50.00 asked back, 45.00
++    // came. With 50.00 counted as returned, 5.00 that TikTok kept would be free, and sent once more.
++    const state = moneyStates().find((one) => one.id === 'moved-more-in-less-back');
++    if (!state) throw new Error('no state');
++    const { spentMinor } = state.given.account;
++    const kept = entryOf('t2', -50, -45);
++    for (const how of ['listed', 'given'] as const) {
++      const a = await account();
++      const put = await a.sent(0, 100);
++      await a.end(1, put, { to: 'done', entry: entryOf('t1', 100, 119), netMinor: 100 });
++      const back = await a.sent(2, -50);
++      if (how === 'listed') {
++        const { rows } = await a.stored();
++        const [pair, ...more] = matchTransfers(kept.accountId, rows, [kept]).matched;
++        expect([pair?.depositId, pair?.netMinor, more]).toEqual([back.id, -50, []]);
++        await a.end(3, back, { to: 'done', entry: kept, netMinor: pair?.netMinor ?? null });
++      } else {
++        // The row that the list made of it holds both amounts too, and gives both on.
++        const outside = await a.outside(3, kept);
++        expect(outside).toMatchObject({ deltaMinor: -45, movedMinor: -50, netMinor: -45 });
++        const give = { from: outside.id, to: back.id, netMinor: -50, note: 'seen', now: later(4) };
++        await a.run((tx) => giveEntry(tx, give));
++      }
++      const { rows } = await a.stored();
++      expect(rows.find((row) => row.id === back.id)).toMatchObject({
++        deltaMinor: -50,
++        movedMinor: -50,
++        netMinor: -45,
++        transactionId: 't2',
++      });
++      expect(putIn({ rows, spentMinor, seenMinor: null })).toBe(state.expect.putIn);
++    }
 +  });
 +
 +  it('an amount without tax that is farther from 0 than what was moved is not believed', () => {
@@ -1764,6 +1898,21 @@ index 0000000000..7179dd99b7
 +    });
 +  });
 +
++  it('what is seen follows a deposit that is given its entry', async () => {
++    const a = await account();
++    await a.read(0, 0);
++    const lost = await a.claim(1, 5_000);
++    await a.end(2, lost, { to: 'failed', failedHow: 'silence' });
++    const outside = await a.outside(3, entryOf('t1', 4_800, 5_000, { at: later(1) }));
++    expect(await a.balance()).toMatchObject({ seen_minor: '5000' });
++    const give = { from: outside.id, to: lost.id, netMinor: 4_800, note: 'x', now: later(4) };
++    await a.run((tx) => giveEntry(tx, give));
++    // 48.00 of it arrived. The same reading stored once more says the same: nothing follows from the order.
++    expect(await a.balance()).toMatchObject({ seen_minor: '4800' });
++    await a.read(0, 0);
++    expect(await a.balance()).toMatchObject({ seen_minor: '4800' });
++  });
++
 +  it('with the longest id that an entry may have', async () => {
 +    const a = await account();
 +    const to = await a.sent(0, 100);
@@ -1777,6 +1926,10 @@ index 0000000000..7179dd99b7
 +    const a = await account();
 +    await a.read(0, 700);
 +    await a.outside(1, entryOf('t1', 300, 300, { at: later(1) }));
++    expect(await a.balance()).toMatchObject({ seen_minor: '700' });
++    // Nor when the reading is stored after it: what is seen is the same in either order.
++    await a.read(0, 700);
++    expect(await a.balance()).toMatchObject({ seen_minor: '700' });
 +    await a.loss(2, -10);
 +    expect(await a.balance()).toMatchObject({ seen_minor: '700' });
 +    const wrong = { accountId: a.id, deltaMinor: 1, currency: 'EUR', note: null, now: NOW };
@@ -1882,6 +2035,59 @@ index 0000000000..7179dd99b7
 +  });
 +});
 +
++describe('a list of transfers that was read to its end', () => {
++  const short = 'transfers_read_at';
++  const long = 'transfers_long_read_at';
++
++  it('a short read leaves the long one, a long read is both, and only the two are written', async () => {
++    const a = await account();
++    await a.sent(0, 10_000);
++    await a.read(1, 9_000, { spentMinor: 1_000 });
++    const before = { ...(await a.balance()), updated_at: null };
++    const now = async () => ({ ...(await a.balance()), updated_at: null });
++    await a.listed(10, false);
++    expect(await now()).toEqual({ ...before, [short]: later(10) });
++    await a.listed(20, true);
++    expect(await now()).toEqual({ ...before, [short]: later(20), [long]: later(20) });
++    await a.listed(30, false);
++    expect(await now()).toEqual({ ...before, [short]: later(30), [long]: later(20) });
++    expect((await a.stored()).balance).toMatchObject({
++      transfersReadAt: later(30),
++      transfersLongReadAt: later(20),
++    });
++  });
++
++  it('an older read that arrives later moves neither instant back', async () => {
++    const a = await account();
++    await a.listed(20, true);
++    await a.listed(40, false);
++    const before = await a.balance();
++    await a.listed(39, false);
++    await a.listed(19, true);
++    await a.listed(40, false);
++    expect(await a.balance()).toEqual(before);
++    // Older than the short read, newer than the long one: it is news for the long one alone.
++    await a.listed(30, true);
++    expect(await a.balance()).toMatchObject({ [short]: later(40), [long]: later(30) });
++  });
++
++  it('makes the balance row of an account that has none, with nothing else in it', async () => {
++    for (const isLong of [false, true]) {
++      const a = await account();
++      expect(await a.raw('ads_balances')).toEqual([]);
++      await a.listed(5, isLong);
++      expect(await a.balance()).toMatchObject({
++        balance_minor: null,
++        balance_read_at: null,
++        seen_minor: null,
++        readings: [],
++        [short]: later(5),
++        [long]: isLong ? later(5) : null,
++      });
++    }
++  });
++});
++
 +describe('the base of the month', () => {
 +  it('tax that lowers the balance frees nothing', async () => {
 +    const a = await account();
@@ -1979,6 +2185,7 @@ index 0000000000..7179dd99b7
 +    await b.read(90, 0, { suspended: true });
 +    await b.read(91, 5);
 +    await b.run((tx) => noteUnreadable(tx, { accountId: b.id, now: later(95) }));
++    await b.listed(95, true);
 +    await b.run((tx) => lowerBase(tx, { accountId: b.id, byMinor: 5, moved: null }));
 +    await b.loss(96, -1);
 +    expect(await b.claim(97, 100)).toMatchObject({ deltaMinor: 100 });

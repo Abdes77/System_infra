@@ -1,0 +1,478 @@
+diff --git a/autobuild/reports/TADMS06b.md b/autobuild/reports/TADMS06b.md
+new file mode 100644
+index 0000000000..f57746c68d
+--- /dev/null
++++ b/autobuild/reports/TADMS06b.md
+@@ -0,0 +1,35 @@
++STATUS: DONE
++
++TADMS06b "The extras port, and the tie to the kernel", built in lane 2, left uncommitted. No `save`, no full `pnpm verify`.
++
++Done when (all on the final files):
++- `extras.test.ts` (15 tests): twice registered, missing `targetOf`, each member absent, no extras at all, reset outside `APP_ENV=test`, and the member names in `packages/ads-wire-tiktok/src/transactions.ts`, read as text, equal to ours. Passes (command below).
++- `look-times.test.ts` (35 tests): `2027-02-30`, `2027-02-29`, `2027-13-01`, `T24:00:00Z` and others throw in `millis` and are NaN in `millisOrNaN`; `2028-02-29` and one, three and six digits after the point are read as before. Passes.
++- `rules.test.ts` (9 tests): passes, with the comparison of the platform set, `identity` with `needsIdentity` and `billingBy` `deposit` with `hardLimit` `balance`; a difference is named per platform (there is none).
++- `tadm-checks.mjs needs tadk tadh`: ok. `apart`: ok (59 files). `contract`: ok (5 copies).
++- `tadm-checks.mjs tests <extras, rules, look-times>`: ok, 3 files, 59 tests.
++- Also run: `pnpm test packages/server/test/advertising/managed`: 27 files, 1220 tests passed (no caller of `millis` is affected).
++- `autobuild/steps/phases.sh` (`verify.mjs --only typecheck`, `lint`, `check`): each exit 0.
++- `tadm-checks.mjs scope TADMS06b`: ok.
++
++Rule 14: nothing searched, this is this product's own port and small glue. Used `WireOperation`, `Page`, `Paged`, `WireRequest`, `AdsPlatform` of `transport/wire-types.ts`, `TransferEntry` of `deposit-match.ts`, `AdsPlatform` and `CAPABILITIES` of `@erp/ads`, and `Date` for the check of a day.
++
++Provides: `extras.ts`: `interface LinkedIdentity { id: string; name: string }`, `interface ManagedExtras` (platform, targetOf?, listTransfers?, transferRoom?, closeAccount?, listTrades?, listLinkedIdentities?), `type ManagedName` (createAccount, findAccounts, requestIdentity, identityState, readBalance, moveBalance, closeAccount, listTransfers, transferRoom, listTrades, listLinkedIdentities), `registerManagedExtras(extras: ManagedExtras): void`, `managedExtrasOf(platform: AdsPlatform): ManagedExtras | null`, `mayUse(platform: AdsPlatform, name: ManagedName): boolean`, `resetManagedExtrasForTests(): void`.
++
++For TADMS09: `mayUse` speaks for the registration only. For `createAccount`, `findAccounts`, `requestIdentity`, `identityState`, `readBalance` it answers true; for `moveBalance` and `closeAccount` it asks `targetOf` alone (the wire, or the extras' `closeAccount`, may carry the operation: the door looks); for the four others it asks the member. An unknown name is false. A `targetOf` that answers null for a built request must still be refused by the door.
++
++Deviations:
++- `ManagedName` lists eleven names, not the twelve of TADMS09's brief: the seven of `WireManager` and the five operations of `ManagedExtras` share `closeAccount`, so there are eleven distinct names.
++- `listLinkedIdentities` answers `LinkedIdentity`, not `WireIdentity`, as the brief says (TADMS01 checks it against the merged contract file).
++
++Seen, not changed: `CAPABILITIES.google.managed.hardLimit` is `'cap'`, while contract section 6, point 23 says Google has no cap (only with invoicing, TADG2). `PLATFORM_RULES` has no member for a cap and the brief asks to compare the balance only, so no test covers it.
++
++Also changed: none
++
++Skipped: none
++
++Lines for docs/DECISIONS.md:
++- TADMS06b: `mayUse` asks only the registration of the platform: `moveBalance` and `closeAccount` need its `targetOf`, the four operations only the extras have need the member, the other names of `WireManager` are allowed; an unknown name is refused.
++- TADMS06b: `millis` and `millisOrNaN` read an instant only when the date and time of the text are those it is read as, so 30 February and 24:00 are refused.
++
++Lines for autobuild/FINDINGS.md: none
+diff --git a/autobuild/reports/TADMS06b.review.md b/autobuild/reports/TADMS06b.review.md
+new file mode 100644
+index 0000000000..70b0cc08e5
+--- /dev/null
++++ b/autobuild/reports/TADMS06b.review.md
+@@ -0,0 +1,72 @@
++# TADMS06b · Review
++
++No changes needed.
++
++No code or test was changed. No frozen contract file changed, nothing was copied, no package was added.
++
++## The question of the brief
++
++Can a money operation be reached for a platform that cannot say whose account a request names? Not where `mayUse` is asked: `moveBalance` and
++`closeAccount` are false without extras and with extras that lack `targetOf`, also when the extras have a `closeAccount` of their own. Nothing
++calls the port yet. What it cannot enforce: `managedExtrasOf(platform)?.closeAccount` still hands out the operation when `targetOf` is
++missing, as the interface wants it. TADMS09's door must therefore ask `mayUse` first and also refuse when `targetOf(request)` is null.
++
++## Found, not changed
++
++1. **Medium, for a later step (TADMS09, TADMS24a or LinkedIn's binding).** Contract section 6, point 24 closes an account at LinkedIn with the
++   wire's `closeAccount` on day 35. By this brief that is `not_available` until LinkedIn registers extras with a `targetOf`. I found no step or
++   spec that does: `autobuild/SPEC.md` and TADT2 name TikTok only, and TADL2's spec does not name `closeAccount` or `ManagedExtras` beyond the
++   table of names. The code follows its brief. Without that registration LinkedIn's last net never works.
++2. **Low, for TADMS09.** `mayUse('amazon', 'createAccount')` is true, as for each of the five names that need no registration. The door has to
++   look whether the wire has a manager and the operation; the comment of `mayUse` says that the wire is not looked at.
++3. **Low, known to the builder.** The kernel gives Google `hardLimit: 'cap'`; contract section 6, point 23 says that Google has none without
++   invoicing. The brief compares the balance only, so no test names it. Nobody may read that value as "capped".
++
++## The builder's deviations
++
++- **Eleven names, not twelve:** right. The seven of `WireManager` and the five operations of `ManagedExtras` share `closeAccount`. TADMS09's
++  brief says twelve; its closed list has eleven distinct names, and it must say which `closeAccount` goes when both exist.
++- **`LinkedIdentity` instead of `WireIdentity`:** as the brief says. The wire's `managedExtras` can be passed to `registerManagedExtras` by its
++  type (tried with a scratch file, removed again).
++
++## Planted faults
++
++Thirteen in the three source files, one at a time, each against the three test files. Twelve were caught:
++
++- `extras.ts`: `moveBalance` needs nothing; `closeAccount` asks its member and not `targetOf`; a second registration passes; the reset works
++  outside `APP_ENV=test`; an unknown name passes; `listTrades` needs nothing; `listLinkedIdentities` asks `targetOf`; a member taken out of the type.
++- `look-times.ts`: no check of the day; the whole text compared (would refuse one, three or six digits).
++- `rules.ts`: TikTok's `identity` `none`; TikTok's `billingBy` `staff`.
++
++The thirteenth, comparing only the day and not the time, passes, because it changes nothing: 24:00:00 is the only time that `Date.parse` rolls
++over, and it moves the day too. A fourteenth, a platform renamed in `PLATFORM_RULES`, was given to the compiler: error TS2561.
++All were taken out: the checksums of the three files equal those from before, and `git status` shows only the step's files.
++
++## Callers
++
++`millis`, `millisOrNaN` and `instant` are used in deposit-gap, deposit-loss, deposit-match, page-proof-rules, identity-rules, identity-store,
++choose-rules, request, details and tasks. With `millis` and `instant` a day that does not exist now throws. `millisOrNaN` is used in deposit-loss
++only, and NaN falls on the strict side there: `lossToReverse` counts such a loss as blind, `leftMinor` answers "at most". TikTok's wire
++refuses a day that does not exist too (`readInstant`).
++
++Lines for docs/DECISIONS.md: none besides the builder's two.
++
++Lines for autobuild/FINDINGS.md (the orchestrator gives the number):
++- TADMS06b (open; for TADMS09, TADMS24a or LinkedIn's binding): `closeAccount` is `not_available` for a platform that registered no `targetOf`, and no step or spec found registers one for LinkedIn, whose account contract section 6, point 24 closes on day 35. Before TADMS24a: name who registers it, or how else the account of LinkedIn's request is proven.
++
++Ran:
++- `tadm-checks.mjs needs tadk tadh`, `apart` (59 files), `contract` (5 copies): exit 0
++- `tadm-checks.mjs tests` with extras, rules and look-times: exit 0, 3 files, 59 tests
++- `autobuild/steps/phases.sh`: typecheck, lint and check each exit 0 (before the order to run it in one lane at a time; nothing was killed)
++- `tadm-checks.mjs scope TADMS06b`: exit 0 (before this report was written)
++- `pnpm test packages/server/test/advertising/managed`: exit 0, 27 files, 1220 tests
++- the planted faults and the two scratch compiles above
++- not run: `save` and the full `pnpm verify` (lane rule)
++
++Read:
++- the brief, the builder's report, the whole diff and both new files; contract sections 1 to 4, section 6 points 14, 22 to 24, 26 to 29 (in
++  part), section 7 (rules, extras, deposit-match), section 8; Q41.1203, Q41.1206, Q41.1210, Q41.1211
++- `transport/wire-types.ts`; `CAPABILITIES`; in TikTok's wire the types and `targetOf` of `transactions.ts`, `readInstant` of `days.ts`, and
++  `WireManager` and `WireIdentity` of `wire.ts`; `closeAccount` of LinkedIn's wire
++- `deposit-loss.ts` in part; the other callers by a search for the three functions
++- the brief of TADMS09; TADMS23a, TADMS24a and the specs of TADT2, TADL2, TADG2, TADF2 and TADB2 by search
+diff --git a/packages/server/src/advertising/managed/extras.ts b/packages/server/src/advertising/managed/extras.ts
+new file mode 100644
+index 0000000000..af7b25b6ca
+--- /dev/null
++++ b/packages/server/src/advertising/managed/extras.ts
+@@ -0,0 +1,100 @@
++// What a platform can do beside the common `WireManager` (Q41.1206), and the one place to register it:
++// the server does not import a wire before its binding exists. The operations are only kept here; the
++// door calls them.
++import type {
++  AdsPlatform,
++  Page,
++  Paged,
++  WireOperation,
++  WireRequest,
++} from '../transport/wire-types.ts';
++import type { TransferEntry } from './deposit-match.ts';
++
++/** A TikTok account linked to our Business Center. */
++export interface LinkedIdentity {
++  id: string;
++  name: string;
++}
++
++export interface ManagedExtras {
++  platform: AdsPlatform;
++  /** The account a finished manager request moves money of or closes. Read from the request. */
++  targetOf?(request: WireRequest): string | null;
++  /** `from` and `to` are instants, both included. */
++  listTransfers?: WireOperation<
++    Page & { accountId: string; from: string; to: string },
++    Paged<TransferEntry>
++  >;
++  /** Smallest amount in, largest back; null: the platform does not say. */
++  transferRoom?: WireOperation<
++    { accountId: string },
++    { minInMinor: number | null; maxBackMinor: number | null }
++  >;
++  closeAccount?: WireOperation<{ accountId: string }, { ok: true }>;
++  listTrades?: WireOperation<Page, Paged<{ id: string; name: string; parentId: string | null }>>;
++  /** Only identities of the kind BC_AUTH_TT of our Business Center, asked for one advertising account. */
++  listLinkedIdentities?: WireOperation<Page & { accountId: string }, Paged<LinkedIdentity>>;
++}
++
++/** The operations our manager account is asked for: seven of `WireManager`, and those only here. */
++export type ManagedName =
++  | 'createAccount'
++  | 'findAccounts'
++  | 'requestIdentity'
++  | 'identityState'
++  | 'readBalance'
++  | 'moveBalance'
++  | 'closeAccount'
++  | 'listTransfers'
++  | 'transferRoom'
++  | 'listTrades'
++  | 'listLinkedIdentities';
++
++/** What a name asks of the registration of its platform; 'wire': nothing, the wire alone says. */
++const NEEDS: Readonly<Record<ManagedName, 'wire' | 'targetOf' | 'member'>> = {
++  createAccount: 'wire',
++  findAccounts: 'wire',
++  requestIdentity: 'wire',
++  identityState: 'wire',
++  readBalance: 'wire',
++  moveBalance: 'targetOf',
++  closeAccount: 'targetOf',
++  listTransfers: 'member',
++  transferRoom: 'member',
++  listTrades: 'member',
++  listLinkedIdentities: 'member',
++};
++
++const registered = new Map<AdsPlatform, ManagedExtras>();
++
++/** Once per platform, at start-up; a second registration throws. */
++export function registerManagedExtras(extras: ManagedExtras): void {
++  if (registered.has(extras.platform)) {
++    throw new Error(`registerManagedExtras: ${extras.platform} is registered already`);
++  }
++  registered.set(extras.platform, extras);
++}
++
++export const managedExtrasOf = (platform: AdsPlatform): ManagedExtras | null =>
++  registered.get(platform) ?? null;
++
++/**
++ * Whether the registration of the platform allows the operation; an unknown name is refused. A transfer
++ * and a closing need `targetOf`, whatever the wire has: without it nobody can say whose account a
++ * request names. Whether the wire itself has the operation is not said here.
++ */
++export function mayUse(platform: AdsPlatform, name: ManagedName): boolean {
++  if (!Object.hasOwn(NEEDS, name)) return false;
++  const needs = NEEDS[name];
++  if (needs === 'wire') return true;
++  const extras = registered.get(platform);
++  if (needs === 'targetOf') return typeof extras?.targetOf === 'function';
++  return extras?.[name as keyof ManagedExtras] !== undefined;
++}
++
++export function resetManagedExtrasForTests(): void {
++  if ((process.env.APP_ENV ?? '').trim().toLowerCase() !== 'test') {
++    throw new Error('resetManagedExtrasForTests: only with APP_ENV=test');
++  }
++  registered.clear();
++}
+diff --git a/packages/server/src/advertising/managed/look-times.ts b/packages/server/src/advertising/managed/look-times.ts
+index 69c0c7cb36..2404578720 100644
+--- a/packages/server/src/advertising/managed/look-times.ts
++++ b/packages/server/src/advertising/managed/look-times.ts
+@@ -10,8 +10,13 @@ const LOOKS_MS = [5 * MINUTE_MS, 15 * MINUTE_MS, HOUR_MS, 6 * HOUR_MS, DAY_MS];
+ const INSTANT = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/;
+ 
+ /** As `millis`, but NaN for anything else: it compares as false. */
+-export const millisOrNaN = (value: string): number =>
+-  INSTANT.test(value) ? Date.parse(value) : Number.NaN;
++export function millisOrNaN(value: string): number {
++  const result = INSTANT.test(value) ? Date.parse(value) : Number.NaN;
++  // `Date.parse` reads 30 February as 2 March and 24:00 as the next day: a text must be what it is read as.
++  const same =
++    !Number.isNaN(result) && new Date(result).toISOString().slice(0, 19) === value.slice(0, 19);
++  return same ? result : Number.NaN;
++}
+ 
+ /** An ISO 8601 instant in UTC, in milliseconds; anything else throws. */
+ export function millis(value: string): number {
+diff --git a/packages/server/src/advertising/managed/rules.ts b/packages/server/src/advertising/managed/rules.ts
+index a41730b416..be3a5ddabc 100644
+--- a/packages/server/src/advertising/managed/rules.ts
++++ b/packages/server/src/advertising/managed/rules.ts
+@@ -1,6 +1,7 @@
+ // What differs between the platforms (Q41.1203), and nowhere else: `ManagedPlatform` is derived from
+ // the keys. Each value names the page it rests on; all were fetched and read on 24 December 2026.
+ // "ours" marks what no page says.
++import type { AdsPlatform } from '@erp/ads';
+ 
+ export interface PlatformRule {
+   /** When the tenant's Page or account is needed, seen from the making of our account. */
+@@ -160,7 +161,8 @@ export const PLATFORM_RULES = frozen({
+     // (no limit at the Standard level); both numbers are ours
+     slots: { active: 1000, perWeek: 25 },
+   },
+-} as const satisfies Record<string, PlatformRule>);
++  // The kernel's platforms, and no other: we open no account at Amazon.
++} as const satisfies Record<Exclude<AdsPlatform, 'amazon'>, PlatformRule>);
+ 
+ export type ManagedPlatform = keyof typeof PLATFORM_RULES;
+ /** The five, in the order of the rules. */
+diff --git a/packages/server/test/advertising/managed/extras.test.ts b/packages/server/test/advertising/managed/extras.test.ts
+new file mode 100644
+index 0000000000..e6d8de74d8
+--- /dev/null
++++ b/packages/server/test/advertising/managed/extras.test.ts
+@@ -0,0 +1,131 @@
++// The port for what a platform can do beside the common wire (Q41.1206).
++import { readFileSync } from 'node:fs';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import {
++  type ManagedExtras,
++  type ManagedName,
++  managedExtrasOf,
++  mayUse,
++  registerManagedExtras,
++  resetManagedExtrasForTests,
++} from '../../../src/advertising/managed/extras.ts';
++import type { WireOperation } from '../../../src/advertising/transport/wire-types.ts';
++
++const operation = {
++  effect: 'read',
++  build: () => {
++    throw new TypeError('not built here');
++  },
++  parse: () => {
++    throw new TypeError('not parsed here');
++  },
++} as WireOperation<never, never>;
++
++const EXTRA_NAMES = [
++  'listTransfers',
++  'transferRoom',
++  'listTrades',
++  'listLinkedIdentities',
++] as const;
++const OF_THE_WIRE: ManagedName[] = [
++  'createAccount',
++  'findAccounts',
++  'requestIdentity',
++  'identityState',
++  'readBalance',
++];
++const full = {
++  platform: 'tiktok',
++  targetOf: () => null,
++  listTransfers: operation,
++  transferRoom: operation,
++  closeAccount: operation,
++  listTrades: operation,
++  listLinkedIdentities: operation,
++} satisfies Required<ManagedExtras>;
++
++beforeEach(() => resetManagedExtrasForTests());
++afterEach(() => vi.unstubAllEnvs());
++
++describe('the registration', () => {
++  it('is one per platform', () => {
++    registerManagedExtras(full);
++    expect(() => registerManagedExtras({ platform: 'tiktok' })).toThrow(/registered already/);
++    expect(() => registerManagedExtras(full)).toThrow(/registered already/);
++    expect(managedExtrasOf('tiktok')).toBe(full);
++    expect(managedExtrasOf('meta')).toBeNull();
++    registerManagedExtras({ platform: 'meta' });
++    expect(managedExtrasOf('meta')).toEqual({ platform: 'meta' });
++  });
++
++  it('is reset in tests only', () => {
++    registerManagedExtras(full);
++    for (const env of ['production', 'preview', '']) {
++      vi.stubEnv('APP_ENV', env);
++      expect(() => resetManagedExtrasForTests()).toThrow(/APP_ENV=test/);
++    }
++    expect(managedExtrasOf('tiktok')).toBe(full);
++    vi.unstubAllEnvs();
++    resetManagedExtrasForTests();
++    expect(managedExtrasOf('tiktok')).toBeNull();
++  });
++});
++
++describe('what may be used', () => {
++  it('all of a full registration, for that platform only', () => {
++    registerManagedExtras(full);
++    for (const name of [...EXTRA_NAMES, ...OF_THE_WIRE, 'moveBalance', 'closeAccount'] as const) {
++      expect(mayUse('tiktok', name), name).toBe(true);
++    }
++    for (const name of [...EXTRA_NAMES, 'moveBalance', 'closeAccount'] as const) {
++      expect(mayUse('meta', name), name).toBe(false);
++    }
++  });
++
++  it('no transfer and no closing without targetOf, whatever else is there', () => {
++    const { targetOf, ...rest } = full;
++    registerManagedExtras(rest);
++    expect(mayUse('tiktok', 'moveBalance')).toBe(false);
++    expect(mayUse('tiktok', 'closeAccount')).toBe(false);
++    for (const name of [...EXTRA_NAMES, ...OF_THE_WIRE]) {
++      expect(mayUse('tiktok', name), name).toBe(true);
++    }
++  });
++
++  it('a platform without extras has the wire alone, and no transfer and no closing', () => {
++    expect(mayUse('linkedin', 'moveBalance')).toBe(false);
++    expect(mayUse('linkedin', 'closeAccount')).toBe(false);
++    for (const name of EXTRA_NAMES) expect(mayUse('linkedin', name), name).toBe(false);
++    for (const name of OF_THE_WIRE) expect(mayUse('linkedin', name), name).toBe(true);
++  });
++
++  it.each(EXTRA_NAMES)('%s absent: it alone is refused', (absent) => {
++    registerManagedExtras({ ...full, [absent]: undefined });
++    for (const name of EXTRA_NAMES) expect(mayUse('tiktok', name), name).toBe(name !== absent);
++    expect(mayUse('tiktok', 'moveBalance')).toBe(true);
++  });
++
++  it('closeAccount of the extras absent: targetOf still decides, the wire may have one', () => {
++    registerManagedExtras({ ...full, closeAccount: undefined });
++    expect(mayUse('tiktok', 'closeAccount')).toBe(true);
++  });
++
++  it.each(['targetOf', 'platform', 'toString', 'setStatus'])('%s is no name of ours', (name) => {
++    registerManagedExtras(full);
++    expect(mayUse('tiktok', name as ManagedName)).toBe(false);
++  });
++});
++
++/** The names of the members of `ManagedExtras` as a file writes it. */
++function members(path: string): string[] {
++  const text = readFileSync(new URL(path, import.meta.url), 'utf8');
++  const body = /export interface ManagedExtras \{\n([\s\S]*?)\n\}/.exec(text)?.[1] ?? '';
++  return [...body.matchAll(/^ {2}(\w+)\??[:(]/gm)].map((m) => m[1] ?? '').sort();
++}
++
++it("has the members of the type TikTok's wire writes out", () => {
++  const ours = members('../../../src/advertising/managed/extras.ts');
++  // `full` names every member of the type, so the reading of the text cannot miss one unnoticed.
++  expect(ours).toEqual(Object.keys(full).sort());
++  expect(members('../../../../ads-wire-tiktok/src/transactions.ts')).toEqual(ours);
++});
+diff --git a/packages/server/test/advertising/managed/look-times.test.ts b/packages/server/test/advertising/managed/look-times.test.ts
+index 89a77b2860..713d61d603 100644
+--- a/packages/server/test/advertising/managed/look-times.test.ts
++++ b/packages/server/test/advertising/managed/look-times.test.ts
+@@ -72,3 +72,32 @@ describe('an instant', () => {
+     expect(millisOrNaN(text)).toBeNaN();
+   });
+ });
++
++describe('a day or an hour that does not exist', () => {
++  it.each([
++    '2027-02-30T00:00:00Z',
++    '2027-02-29T00:00:00Z',
++    '2027-13-01T00:00:00Z',
++    '2027-04-31T12:00:00.000Z',
++    '2100-02-29T00:00:00Z',
++    '2027-02-00T00:00:00Z',
++    '2027-02-01T24:00:00Z',
++    '2027-12-31T24:00:00.000Z',
++  ])('is not read: %j', (text) => {
++    expect(() => millis(text)).toThrow(RangeError);
++    expect(() => instant(text)).toThrow(RangeError);
++    expect(millisOrNaN(text)).toBeNaN();
++  });
++
++  it.each([
++    ['2028-02-29T00:00:00Z', '2028-02-29T00:00:00.000Z'],
++    ['2000-02-29T23:59:59Z', '2000-02-29T23:59:59.000Z'],
++    ['2027-12-31T23:59:59.9Z', '2027-12-31T23:59:59.900Z'],
++    ['2027-12-31T23:59:59.999Z', '2027-12-31T23:59:59.999Z'],
++    ['2027-12-31T23:59:59.999999Z', '2027-12-31T23:59:59.999Z'],
++  ])('a real one is read as before: %j', (text, stored) => {
++    expect(millis(text)).toBe(Date.parse(stored));
++    expect(millisOrNaN(text)).toBe(Date.parse(stored));
++    expect(instant(text)).toBe(stored);
++  });
++});
+diff --git a/packages/server/test/advertising/managed/rules.test.ts b/packages/server/test/advertising/managed/rules.test.ts
+index 169ea6fce6..a6c5cefbb1 100644
+--- a/packages/server/test/advertising/managed/rules.test.ts
++++ b/packages/server/test/advertising/managed/rules.test.ts
+@@ -1,5 +1,6 @@
+ // The rules per platform (Q41.1203), cell by cell, and the numbers migration 4121 repeats.
+ import { readFileSync } from 'node:fs';
++import { CAPABILITIES } from '@erp/ads';
+ import { describe, expect, it } from 'vitest';
+ import { PLATFORM_RULES } from '../../../src/advertising/managed/rules.ts';
+ 
+@@ -44,6 +45,25 @@ describe('the rules per platform', () => {
+     );
+   });
+ 
++  it('agrees with the kernel on the platforms, the identity and the balance', () => {
++    const kernel = Object.entries(CAPABILITIES).filter(([platform]) => platform !== 'amazon');
++    expect(Object.keys(PLATFORM_RULES).sort()).toEqual(kernel.map(([platform]) => platform).sort());
++    const differences = kernel.flatMap(([platform, { managed }]) => {
++      const rule = PLATFORM_RULES[platform as keyof typeof PLATFORM_RULES];
++      const found: string[] = [];
++      if ((rule.identity !== 'none') !== managed.needsIdentity) {
++        found.push(
++          `${platform}: identity ${rule.identity}, needsIdentity ${managed.needsIdentity}`,
++        );
++      }
++      if ((rule.billingBy === 'deposit') !== (managed.hardLimit === 'balance')) {
++        found.push(`${platform}: billingBy ${rule.billingBy}, hardLimit ${managed.hardLimit}`);
++      }
++      return found;
++    });
++    expect(differences).toEqual([]);
++  });
++
+   it('has these five platforms, the ones the slots table allows', () => {
+     const check = /check \(platform in \(([^)]*)\)\)/.exec(SQL)?.[1] ?? '';
+     expect(Object.keys(PLATFORM_RULES)).toEqual([...check.matchAll(/'(\w+)'/g)].map((m) => m[1]));

@@ -1,0 +1,11 @@
+- TADMS09 (from 06b review): eleven names of the port, not twelve (closeAccount in both lists); the door asks mayUse first, refuses when targetOf is null; checks that the wire has a manager (mayUse('amazon','createAccount') is true).
+- LinkedIn closeAccount day 35 (contract 6.24): no step registers a targetOf for LinkedIn -> 08a/09/23a must, or closing by hand.
+- Google hardLimit 'cap' in the kernel vs contract 6.23 (no cap without invoicing): 09/18c.
+- contract section 3: phases.sh one lane at a time under flock lock/phases (memory).
+- TADMS25b (from 26b): replaces the constant SPENDING_REFUSED in packages/server-admin/src/procedures/advertising/managed.ts.
+- TADMS26: attack case M7-12 expects the exact name in accounts.get only; briefs of 26a/26b want it in tasks.list too (built so): decide after 26b's review.
+- TADMS14: uses accountName(legalName, marker) of @erp/server.
+- TADMS26c: adds its procedures to managedAdvertising in packages/api-contract-admin/src/advertising/managed.ts.
+- TADMS24b ("at most 3" requests): Google/Meta 3, Microsoft 5 plus polls, TikTok 4 then 5 from day 31, LinkedIn 3 then 4 from day 32.
+- TADMS23a, 24b (23c review "For TADMS23a and TADMS24b", four notes): structure read anew right before `end`; certain refusal of a not usable account => usable null until next day's try; byHandTask is one fact for two reasons; by_hand of afterClose: put the task at once, do not send again. 19b/21/23a: deposit_stuck gets the subject account_id.
+- 23c: at TikTok leaving goes on after 10 days of failed closing with the staff task put (accepted as built: Q41.1251, Q41.1253).
