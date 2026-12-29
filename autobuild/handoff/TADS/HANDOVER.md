@@ -1,19 +1,24 @@
 # TADS, hand-over
 
-For the session that goes on from this branch (`claude/final-build-tads-e`). Kept current at every closed step.
+For the session that goes on from this branch. Kept current at every closed step.
 
-## Parked on 25 December 2026, about 15:10 UTC (the account's week was at 95 percent)
+## Goes on in chain C since 29 December 2026 (this branch: `claude/final-build-tads-e-c`)
 
-The chain session wakes the old session after the weekly reset, Thursday 31 December 2026, 21:10 UTC. If the board gives the track to another chain before that, that chain goes on from this branch on a copy, and nothing more is pushed here.
+The copy was made from 44d8f0c1b8. Nothing is pushed to chain E's branch. What this file says below about chain E's session, its check-in or 31 December is over.
 
 **To go on, in this order:**
-1. `node autobuild/ab.mjs status`; the run is paused. A new session: `takeover --lean`, then `watchdog <id of its own check-in>`. The old check-in is `trig_01CSGNTCkrEJ95HuphqidXRf` (switched off, not deleted): the old session switches it on again.
-2. **The step in hand is TADSS07d: BUILT, its gate passed, NOT REVIEWED** (commit ff9a8aaa00; full verify exit 0 in 2,938 s, 112,460 tests; report `autobuild/reports/TADSS07d.md`). Owed: its independent review (planned on fable: money) and the gate after it; no second full verify unless the review changes code beyond what contract section 1 allows.
-   `node autobuild/ab.mjs resume`, then `next`: it hands out that review. Let the reviewer judge first: an unread day on which nothing came has no row in the report (`figuresThrough` shows that days are missing) instead of a row with `known: false`. The container restarted during the first full run, cause not found; the second run is the proof.
-3. Then 10d, 04b, 05d, 15b, 02b, 13, 12b, as plan.json has them, and after them 07c, 08a, 08c, 08b, 09a, 09c when no second session took those six. None of them needs the cap rule. Blocked by it: 13b, 15c, 20b, and whatever depends on them. The tool does not know this: it hands out the first open step, so before it reaches 13b the rule must be proven.
-4. The cap rule's first task (below), by a fresh reader.
-5. Reviews owed on Fable, when the week is under 70 percent: `autobuild/FABLE_OWED.md`, lines `| TADS |`; from today 02d, and 07d when its review ran on opus.
-`main` was last merged here at fccd63fb6 (25 December, 01:34 UTC) and has moved on; it is merged at closing. The files of the early landing (pull request 244) are the same in `main` and here.
+1. `node autobuild/ab.mjs status`; a new session: `takeover --lean`, then `watchdog <id of its own check-in>`.
+2. TADSS07d is closed (reviewed 29 December; nothing owed for it).
+3. `main` was merged on 29 December 2026 (4117a99956, a merge commit of its own; report `autobuild/reports/TADS-merge-main-2.md`). It needs its independent review
+   (`TADS-merge-main-2.review.md`) and after it ONE full `pnpm verify`, before TADSS10d is built. 10d was issued before the merge: its review
+   reads `git show <the step's commit>`, not `base..built`, which holds all of `main`.
+4. At the review gate of 10d: `pause "plan edits"` first, then the briefs of the table "Briefs that no longer match main" in that report are corrected, committed, `replan`, `resume`.
+5. Then 04b, 05d, 15b, 02b, 13, 12b, then 07c, 08a, 08c, 08b, 09a, 09c. None of them needs the cap rule. 12b settles the three open points of `TADSS07d.review.md`
+   (the month's tax, renewals above `maxTotalMinor`, the reason of a null tax).
+6. **The cap rule is read anew by track TADF2 of chain A** (board order 1011, since 29 December 21:30 UTC): no reading of our own. Its report comes on `claude/final-build-tadf2-a`: fetch and
+   look before each step that needs the rule, take it into contract section 12 by a reviewed replan, only then 13b, 15c, 20b and what depends on them. The tool does not know this:
+   it hands out the first open step. This replaces "FIRST TASK" below.
+7. Reviews owed: `autobuild/FABLE_OWED.md`, lines `| TADS |`.
 
 ## What holds
 
