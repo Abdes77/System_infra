@@ -1925,6 +1925,26 @@ describe('an automatic deletion that waits for a move of its tenant', () => {
     },
   );
 
+  // The tick ends a wait by the clock of its process; the looks judge `not_before` by the database's.
+  it('whose wait is over by this clock and not yet by the database: it waits on, and is not ended not_due', async () => {
+    const w = await byItself();
+    const endMove = await waitingBefore(w, 'retain');
+    await endMove();
+    const due = new Date((await readOperationRow(w.op.id))?.not_before ?? '');
+    expect(due.getTime()).toBeGreaterThan(T0.getTime());
+    const behind = new Date(due.getTime() - 1_000);
+    expect((await go(w, {}, { databaseNow: async () => behind })).state).toBe('queued');
+    expect(await operationRow(w.op.id)).toMatchObject({
+      error_code: null,
+      cursor: { phase: 'retain' },
+      progress: { waiting: 'move_open' },
+    });
+    expect(new Date((await readOperationRow(w.op.id))?.not_before ?? '')).toEqual(due);
+    await expectUntouched(w);
+    expect((await go(w, {}, { databaseNow: async () => due })).state).toBe('done');
+    await expectEnd(w, 'done', null);
+  });
+
   it('past the line it runs to its end, though its key was switched off meanwhile', async () => {
     const w = await byItself();
     const endMove = await waitingBefore(w, 'purge');
@@ -1944,7 +1964,9 @@ describe('an automatic deletion that waits for a move of its tenant', () => {
     await hourly(w);
     expect((await operationRow(w.op.id))?.state).toBe('queued');
     await endMove();
-    await go(w);
+    // The wait of an hour is over by the database's clock too.
+    const later = at((runs + 2) * HOUR);
+    await go(w, {}, { databaseNow: async () => later });
     await expectEnd(w, 'cancelled', 'switched_off');
   });
 

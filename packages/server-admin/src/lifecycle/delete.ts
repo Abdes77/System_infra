@@ -98,7 +98,8 @@
 // a switch, the runner does nothing and waits, `queued` again with `progress.waiting` `move_open`.
 // It looks in `check` and at the start of every later slice, for an open move also at the line, and then
 // goes on in the database the tenant lives in now. A wait that comes after the retain tail is followed by a further tail
-// (`-tail-2` and so on) of the audit rows written since the wait began.
+// (`-tail-2` and so on) of the audit rows written since the wait began. An automatic one that waited before
+// the line goes on only once the wait is over by the database's clock too, by which its day is judged.
 //
 // The bound: a transaction stamps its audit rows with its start time and commits up to 30 s later
 // (T02A's limit), so the rows older than a minute before the retain phase began are all committed
@@ -1237,6 +1238,17 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
     if (c.phase !== 'check') {
       const until = await moveWait(tenantId, ctx.now);
       if (until) return waitForMove(until);
+      // The tick ended that wait by the clock of its process. The looks before the line judge
+      // `not_before` by the database's (`mayDelete`), and a no there ends the deletion: so an
+      // automatic one waits on until the database's clock has come that far too.
+      if (
+        !pastLine(c) &&
+        isAutomatic(operation) &&
+        operation.progress.waiting === WAITING_FOR_MOVE
+      ) {
+        const due = new Date(operation.notBefore);
+        if ((await ctx.databaseNow()).getTime() < due.getTime()) return waitForMove(due);
+      }
       // Moved since the last slice: what is left is purged where the tenant lives now, by the table
       // list of that database.
       const databaseId = await currentDatabaseId(tenantId);
