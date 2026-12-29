@@ -1,8 +1,8 @@
 // The rows of a section: a table, and below the phone width one card per row.
 import { TABLE_HEAD_CLASS } from '@erp/blocks';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@erp/ui';
+import { usePhone } from '@erp/ui/page-parts';
 import type { ReactNode } from 'react';
-import { usePhone } from '../parts/controls';
 
 export type Row = {
   key: string;

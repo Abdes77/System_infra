@@ -2,8 +2,8 @@
 // zone, and the same in words.
 import { useTranslation } from '@erp/i18n';
 import { Input, Label } from '@erp/ui';
+import { SELECT_CLASS } from '@erp/ui/page-parts';
 import { useId } from 'react';
-import { SELECT_CLASS } from '../parts/controls';
 import { timeZoneOptions } from '../parts/countries';
 import { type Form, scheduleOf } from './schedule-form';
 import { scheduleWords, weekdayName } from './words';

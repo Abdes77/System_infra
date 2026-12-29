@@ -17,14 +17,13 @@ import {
   Input,
   Label,
 } from '@erp/ui';
+import { SELECT_CLASS, useReturnFocus } from '@erp/ui/page-parts';
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
 import { api, queryClient } from '../../../api';
-import { SELECT_CLASS } from '../parts/controls';
 import { currencyOptions } from '../parts/countries';
 import { FormDrawer } from '../parts/FormDrawer';
 import { type PageState, PageStateView } from '../parts/PageFrame';
-import { useReturnFocus } from '../parts/return-focus';
 import {
   NO_FILTER,
   namesARate,

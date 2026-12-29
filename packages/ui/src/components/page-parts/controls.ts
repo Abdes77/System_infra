@@ -1,5 +1,5 @@
-// What the settings pages share for their controls and lists: the look of a native select and
-// whether the screen is a phone. The look of a table's head is `TABLE_HEAD_CLASS` of `@erp/blocks`.
+// What pages share for their controls and lists: the look of a native select and whether the screen
+// is a phone. The look of a table's head is `TABLE_HEAD_CLASS` of `@erp/blocks`.
 import { useSyncExternalStore } from 'react';
 
 /** A native select styled like `Input`. */

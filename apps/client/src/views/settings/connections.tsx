@@ -34,6 +34,7 @@ import {
   TableRow,
   Textarea,
 } from '@erp/ui';
+import { SELECT_CLASS } from '@erp/ui/page-parts';
 import { type Issue, issuesOf, problemOf } from '@erp/ui/problem';
 import {
   type QueryClient,
@@ -48,7 +49,6 @@ import type { PageMe } from '../../page-chunk';
 import { loadFresh } from '../../page-data';
 import { NotFound } from '../not-found';
 import { AccountState, useOAuthReturn } from './oauth-accounts';
-import { SELECT_CLASS } from './parts/controls';
 
 type ConnectorType = Awaited<ReturnType<typeof api.connections.types>>['types'][number];
 type Field = ConnectorType['settings'][number];
