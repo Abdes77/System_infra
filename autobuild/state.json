@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T21:42:10Z",
   "runner": "016VpDmn2FvkGBbGRfhoNY2v",
   "lean": true,
@@ -189,6 +189,7 @@
     "TUI04S08",
     "TUI04S09a",
     "TUI04S09b",
+    "TUI04S09c",
     "TUI04S10",
     "TUI04S11",
     "TUI04S12",
@@ -203,6 +204,5 @@
   ],
   "watchdog": "trig_01HG4jWWwPiMqYxxPVew4LHx",
   "runner_started_at": "2026-12-23T21:42:22Z",
-  "taken_over_at": "2026-12-29T12:17:26Z",
-  "reason": "merge of main after S06"
+  "taken_over_at": "2026-12-29T12:17:26Z"
 }
