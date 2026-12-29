@@ -173,6 +173,7 @@ export async function openMeetings(db: TenantDb, conversationId: string): Promis
       named: boolean;
       off_said: boolean;
       last_text_at: Date | null;
+      live_said: boolean;
       staff: boolean;
       off_told: boolean;
     }>(
@@ -218,6 +219,7 @@ export async function openMeetings(db: TenantDb, conversationId: string): Promis
               exists (select 1 from said s
                        where case when s.live is null then s.named and s.created_at >= h.created_at
                                   else h.booking_id = any(s.live) end) as named,
+              exists (select 1 from said s where h.booking_id = any(s.live)) as live_said,
               exists (select 1 from said s where h.booking_id = any(s.off)) as off_said,
               (select max(s.created_at) from said s where s.off is null) as last_text_at,
               exists (select 1 from notices n
@@ -252,7 +254,8 @@ export async function openMeetings(db: TenantDb, conversationId: string): Promis
       .filter((h) => {
         const at = cancelledAt.get(h.id);
         if (at === undefined) return false;
-        const knew = h.staff || (h.told_at !== null && h.told_at.getTime() <= at);
+        // A text that names the booking told them of it, also one written in the moment of the cancel.
+        const knew = h.staff || h.live_said || (h.told_at !== null && h.told_at.getTime() <= at);
         return knew && (h.last_text_at === null || h.last_text_at.getTime() < at);
       })
       .map((h) => h.id),
@@ -267,8 +270,10 @@ const LEFT_AFTER = '10 minutes';
 
 /**
  * The conversations in which `openMeetings` may find something that no run sees to any more, at most
- * `limit`: a booking or a cancel of the AI of the last day, older than `LEFT_AFTER`, after which no text
- * of a turn was written there and no notice of it raised; of a cancelled one, somebody must have known.
+ * `limit`: a booking or a cancel of the AI of the last day, older than `LEFT_AFTER`, that no text of a
+ * turn there tells of and no notice was raised of. A text from before 3638, which does not say what it
+ * names, counts when it was written after it. A booking is looked for where its time was
+ * offered, a cancelled one where somebody was told of it: its offer may have run out long ago.
  * Not while the lead has a younger one. Which of them have something is for `openMeetings` to say, and
  * whether a turn is under way for `leftOver` of `./job.ts`.
  */
@@ -286,17 +291,24 @@ export async function leftConversations(db: TenantDb, limit: number): Promise<st
          from recent h
          join tenant.inbox_identities i on i.tenant_id = $1::uuid and i.lead_id = h.lead_id
          join tenant.inbox_threads t on t.tenant_id = i.tenant_id and t.identity_id = i.id
-        where exists (select 1 from tenant.schedule_offers o
-                       where o.tenant_id = $1::uuid and o.caller_kind = 'inbox_lead'
-                         and o.caller_key = t.conversation_id::text
-                         and o.slot_id = to_char(h.starts_at at time zone 'utc',
-                                                 'YYYY-MM-DD"T"HH24:MI"Z"'))
+        where (h.off
+               or exists (select 1 from tenant.schedule_offers o
+                           where o.tenant_id = $1::uuid and o.caller_kind = 'inbox_lead'
+                             and o.caller_key = t.conversation_id::text
+                             and o.slot_id = to_char(h.starts_at at time zone 'utc',
+                                                     'YYYY-MM-DD"T"HH24:MI"Z"')))
           and not exists (select 1 from recent young
                            where young.lead_id = h.lead_id
                              and young.changed_at > now() - $3::interval)
           and not exists (select 1 from tenant.inbox_ai_turns a
                            where a.tenant_id = $1::uuid and a.conversation_id = t.conversation_id
-                             and a.created_at >= h.changed_at and ${SAID})
+                             and ${SAID}
+                             and coalesce((select h.booking_id = any(case when h.off then m.names_cancelled
+                                                                          else m.names_bookings end)
+                                             from tenant.inbox_messages m
+                                            where m.tenant_id = $1::uuid
+                                              and m.message_id = a.message_id),
+                                          a.created_at >= h.changed_at))
           and not exists (select 1 from tenant.notifications n
                            where n.tenant_id = $1::uuid and n.record_id = t.conversation_id
                              and not n.subject ? 'window'
@@ -307,7 +319,7 @@ export async function leftConversations(db: TenantDb, limit: number): Promise<st
                            where m.tenant_id = $1::uuid and m.conversation_id = t.conversation_id
                              and h.booking_id = any(m.names_bookings))
                or exists (select 1 from tenant.notifications n
-                           where n.tenant_id = $1::uuid
+                           where n.tenant_id = $1::uuid and n.record_id = t.conversation_id
                              and n.subject->>'bookingId' = h.booking_id::text))
         group by t.conversation_id
         -- Those that stay (a member's own cancel) never hold the places of the others for long.

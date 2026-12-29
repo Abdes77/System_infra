@@ -15,8 +15,8 @@
 // Only the thread row of the event's conversation id in the run's tenant is trusted: every read
 // and write here is of `tenant.inbox_threads` and the rows it names, in `ctx.db`'s tenant.
 import { commitChange, type TenantDb, type TenantReadTx, type TenantWriteTx } from '@erp/db';
-import type { JobContext } from '@erp/jobs';
-import { leadPaused } from '../../handoff/locks.ts';
+import { type JobContext, jobEvent } from '@erp/jobs';
+import { INBOX_REPLY_JOB, leadPaused } from '../../handoff/locks.ts';
 import { strangerMailSql } from '../../leads-resolve.ts';
 import type { InboxAiSettings } from '../settings.ts';
 import { SAFETY_NOTICE } from './cannot-answer.ts';
@@ -356,9 +356,14 @@ export async function claimTurn(ctx: JobContext, conversationId: string): Promis
 /**
  * Takes the lease of `conversationId` for a run that makes no turn, to see to what one left behind
  * (`leftOver` of `./job.ts`): no turn starts meanwhile, and one that outlived its own lease writes
- * nothing of a meeting any more. Null when a turn holds it, or there is no such thread.
+ * nothing of a meeting any more. Null when a turn holds it, or there is no such thread. `answer`: a run
+ * of the reply job is queued with it, which comes back until the lease is given back.
  */
-export async function holdLease(ctx: JobContext, conversationId: string): Promise<Lease | null> {
+export async function holdLease(
+  ctx: JobContext,
+  conversationId: string,
+  { answer = false } = {},
+): Promise<Lease | null> {
   const held = await commitChange(ctx.db, {
     actor: ctx.actor,
     action: 'inbox.reply.claim',
@@ -378,7 +383,10 @@ export async function holdLease(ctx: JobContext, conversationId: string): Promis
       return { conversationId, seq: Number(taken.seq), lease: taken.lease };
     },
     audit: (c) => ({ conversationId, seq: c.seq }),
-    events: (c) => [{ topic: INBOX_REPLY_CLAIMED, payload: { conversationId, seq: c.seq } }],
+    events: (c) => [
+      { topic: INBOX_REPLY_CLAIMED, payload: { conversationId, seq: c.seq } },
+      ...(answer ? [jobEvent(INBOX_REPLY_JOB, { conversationId })] : []),
+    ],
   }).catch((error: unknown) => {
     if (error instanceof NoClaim) return null;
     throw error;

@@ -12,7 +12,7 @@ import { newId } from '@erp/db/id';
 import type { JobContext } from '@erp/jobs';
 import { setUserRoles } from '@erp/permissions/server';
 import { MockLanguageModelV4 } from 'ai/test';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { modelHooks } from '../../../src/adapters/model.ts';
 import { addOrganizationMember, findOrCreateUser } from '../../../src/auth/index.ts';
 import { inboxModelHooks } from '../../../src/inbox/ai/model.ts';
@@ -28,7 +28,7 @@ import type { TenantState } from '../../../src/middleware/tenant-state.ts';
 import { bindSchedule } from '../../../src/schedule/binding.ts';
 import { scheduleRecords } from '../../../src/schedule/records.ts';
 import { type ScheduleSlot, scheduleSlots } from '../../../src/schedule/slots.ts';
-import { holdsOf, setRules, testRules } from '../../schedule/support.ts';
+import { type HoldRowOfTest, setRules, testRules } from '../../schedule/support.ts';
 import { INBOX, type RawEmailOptions, rawEmail } from '../email/fixtures.ts';
 import {
   addChannel,
@@ -43,6 +43,11 @@ import {
 } from '../support.ts';
 import { callTools, type GenerateResult, say } from './conversations.ts';
 import { TEST_BUSINESS } from './fixtures.ts';
+import { answeredTurn } from './told-meeting.ts';
+
+vi.mock('../../../src/binding/by-keys.ts', async (original) =>
+  (await import('../published-once.ts')).publishedOnce(await original(), { bindings: true }),
+);
 
 type CallOptions = MockLanguageModelV4['doGenerateCalls'][number];
 type Step = GenerateResult | ((call: CallOptions) => GenerateResult);
@@ -199,26 +204,15 @@ async function reply(
   return askedOf.get(mark) ?? [];
 }
 
-const DAY = new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', timeZone: 'UTC' });
-const TIME = new Intl.DateTimeFormat('en-US', { timeStyle: 'short', timeZone: 'UTC' });
-/** A customer whose own proven mail the AI answered; `meeting`: it booked one for them. */
+/** A customer whose own proven mail an earlier turn answered; `meeting`: it booked one for them. */
 async function customer(meeting = false) {
   const mark = `v-${newId()}`;
   const address = `${mark}@${DOMAIN}`;
   const first = await mail({ mark, from: address, says: passed() });
-  if (!meeting) await reply(first, [DONE]);
-  else {
-    const slot = free.shift();
-    if (!slot) throw new Error('no free time left');
-    const at = new Date(slot.startsAt);
-    const preference = `${DAY.format(at)} from ${TIME.format(at)}`;
-    await reply(first, [
-      callTools({ name: 'offer_times', input: { preference, count: 1 } }),
-      callTools({ name: 'book_meeting', input: { slot_id: slot.id } }),
-      DONE,
-    ]);
-    expect(await live(first.conversationId)).toBe(1);
-  }
+  const slot = meeting ? free.shift() : undefined;
+  if (meeting && !slot) throw new Error('no free time left');
+  await answeredTurn(t, first.conversationId, slot?.id);
+  if (meeting) expect(await live(first.conversationId)).toBe(1);
   expect(await sent(first.conversationId)).toHaveLength(1);
   const own = { mark, from: address, says: passed(), inReplyTo: first.messageId };
   return { address, own, ...first };
@@ -242,6 +236,13 @@ async function sent(conversationId: string) {
   return states.map(({ id }) => String(records.find((r) => r.id === id)?.values[fields.body]));
 }
 /** How many live meetings the writer of the conversation has. */
+/** The workspace's holds, over the open connection: `holdsOf` makes a new one for each look. */
+const holdsNow = () =>
+  rows<Pick<HoldRowOfTest, 'booking_id' | 'starts_at' | 'state' | 'caller_key'>>(
+    t,
+    `select booking_id, starts_at, state, caller_key from tenant.schedule_holds
+      where tenant_id = $1::uuid order by starts_at, booking_id`,
+  );
 async function live(conversationId: string) {
   const [writer] = await rows<{ id: string }>(
     t,
@@ -250,9 +251,8 @@ async function live(conversationId: string) {
       where th.tenant_id = $1::uuid and th.conversation_id = $2::uuid`,
     [conversationId],
   );
-  return (await holdsOf(t.tenantId)).filter(
-    (h) => h.caller_key === writer?.id && h.state !== 'cancelled',
-  ).length;
+  return (await holdsNow()).filter((h) => h.caller_key === writer?.id && h.state !== 'cancelled')
+    .length;
 }
 /** Who holds the conversation, and how many of its messages wait. */
 async function threadOf(conversationId: string) {
@@ -541,7 +541,8 @@ const waitingIn = (asked: readonly { prompt: string }[]) =>
 it('a hundred mails of a stranger that say they are later do not hide the waiting one of the customer', async () => {
   const v = await customer();
   await mail({ ...v.own, text: 'Do you work on Fridays? OWN-WORDS' });
-  // As the poll and the ingest store them, without the mails themselves: a hundred take too long.
+  // As the poll and the ingest store them, without the mails themselves: a hundred take too long. As many
+  // again have no record (yet): they too are in the way of whoever reads the waiting ones by their place.
   const { store, bindings } = await inboxRecords(t.tenantId);
   const { typeId, fields } = bindings.inbox_message;
   const at = new Date(Date.now() + 60_000).toISOString();
@@ -564,12 +565,13 @@ it('a hundred mails of a stranger that say they are later do not hide the waitin
               direction, state, command_id, received_at, sender_proven, other_sender, seq)
        select $1::uuid, m.id, $2::uuid, $3::uuid, $4::uuid, 'in', 'stored', gen_random_uuid(), now(),
               false, true, th.message_seq + m.n
-         from unnest($5::uuid[]) with ordinality m(id, n)
+         from (select id, n from unnest($5::uuid[]) with ordinality u(id, n)
+               union all select gen_random_uuid(), n from generate_series(101, 200) n) m
          join tenant.inbox_threads th on th.tenant_id = $1::uuid and th.conversation_id = $3::uuid`,
       [tx.tenantId, typeId, v.conversationId, gmail.id, ids],
     );
     await tx.query(
-      `update tenant.inbox_threads set message_seq = message_seq + 100
+      `update tenant.inbox_threads set message_seq = message_seq + 200
         where tenant_id = $1::uuid and conversation_id = $2::uuid`,
       [tx.tenantId, v.conversationId],
     );
@@ -580,6 +582,15 @@ it('a hundred mails of a stranger that say they are later do not hide the waitin
   expect(asked[0]?.prompt).not.toContain('PLANTED-WORDS');
   expect((await sent(v.conversationId)).at(-1)).toContain('Yes, we do.');
   expect(await threadOf(v.conversationId)).toEqual(UNTOUCHED);
+  // One that is hidden and one that is not: the turn is asked about both, once each.
+  await mail({ ...v.own, text: 'And on Mondays? HIDDEN-WORDS' });
+  const { id } = await mail({ ...v.own, text: 'And on Tuesdays? SHOWN-WORDS' });
+  const expectedVersion = (await store.get(typeId, id))?.version ?? 0;
+  const values = { [fields.sent_at]: new Date(Date.now() + 120_000).toISOString() };
+  await store.update(typeId, id, { expectedVersion, values });
+  const [both] = await reply(v, [say('Yes, we do.')]);
+  expect(waitingIn(both ? [both] : [])).toMatch(/HIDDEN-WORDS.*SHOWN-WORDS/);
+  expect(both?.prompt.split('SHOWN-WORDS')).toHaveLength(2);
 });
 
 it('a flood of strangers holds back their own notices, and no notice of a customer', async () => {

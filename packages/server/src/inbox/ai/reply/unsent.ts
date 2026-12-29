@@ -21,11 +21,15 @@ import type { MeetingNews } from './handoff.ts';
  * member, one of a channel that is paused or over its hourly limit. A send tried again is over by then.
  */
 export const UNSENT_AFTER_MINUTES = 60;
+/** The same when the meeting `h` starts before that hour is over: staff have to hear of it in time. */
+export const UNSENT_SOON_MINUTES = 10;
 
-/** An SQL condition: the outbound message `m` still waits, and for less than `UNSENT_AFTER_MINUTES`. */
+/** An SQL condition: the outbound message `m` still waits, and not for so long yet (`h`: the meeting's hold). */
 const mayArrive = (m: string): string => `(${m}.state in ('draft', 'queued', 'sending')
             and coalesce(${m}.queued_at, ${m}.created_at)
-                > now() - make_interval(mins => ${UNSENT_AFTER_MINUTES}))`;
+                > now() - make_interval(mins =>
+                    case when h.starts_at <= now() + interval '${UNSENT_AFTER_MINUTES} minutes'
+                         then ${UNSENT_SOON_MINUTES} else ${UNSENT_AFTER_MINUTES} end))`;
 
 /** What one undelivered message told of. */
 export interface UnsentMessage {
@@ -37,8 +41,8 @@ export interface UnsentMessage {
 
 /**
  * The undelivered messages of the last day that told of a meeting which is ahead by its hold, and of which
- * staff have no notice yet; at most `limit`, or `messageId` alone. Not one whose
- * meeting another message of the conversation tells of that arrived or may still.
+ * staff have no notice yet; at most `limit`, or `messageId` alone. Not one whose meeting another message
+ * tells of that arrived or may still, in whichever conversation of the lead (as `openMeetings`).
  */
 export async function unsentMessages(
   db: TenantDb,
@@ -53,12 +57,23 @@ export async function unsentMessages(
         cross join lateral (select unnest(m.names_bookings) as id, false as off
                             union all select unnest(m.names_cancelled), true) b
          join tenant.schedule_holds h on h.tenant_id = m.tenant_id and h.booking_id = b.id
+        cross join lateral (
+          select array(select t.conversation_id from tenant.inbox_threads t0
+                         join tenant.inbox_identities i0
+                           on i0.tenant_id = t0.tenant_id and i0.id = t0.identity_id
+                         join tenant.inbox_identities i
+                           on i.tenant_id = i0.tenant_id and i.lead_id = i0.lead_id
+                         join tenant.inbox_threads t
+                           on t.tenant_id = i.tenant_id and t.identity_id = i.id
+                        where t0.tenant_id = m.tenant_id
+                          and t0.conversation_id = m.conversation_id) as ids) own
         where m.tenant_id = $1::uuid and ($2::uuid is null or m.message_id = $2::uuid)
           and m.state in ('failed', 'skipped', 'draft', 'queued', 'sending')
           and m.updated_at > now() - interval '1 day' and not ${mayArrive('m')} and h.ends_at > now()
           and not exists (
             select 1 from tenant.inbox_messages o
-             where o.tenant_id = m.tenant_id and o.conversation_id = m.conversation_id
+             where o.tenant_id = m.tenant_id
+               and o.conversation_id = any(own.ids || m.conversation_id)
                and o.direction = 'out' and o.message_id <> m.message_id
                and (o.state in ('sent', 'delivered', 'read') or ${mayArrive('o')})
                and b.id = any(case when b.off then o.names_cancelled else o.names_bookings end))
@@ -85,7 +100,7 @@ export async function unsentMessages(
 /**
  * Tells the members of the meetings of such messages: of `messageId`, or of at most `limit`. What the
  * bookings are now is read from their records: nobody is told of one that is over, or that a member
- * cancelled or took up again since.
+ * cancelled or took up again since. One notice that fails keeps no other from being raised.
  */
 export async function tellUnsentMeetings(
   ctx: JobContext,
@@ -111,7 +126,8 @@ export async function tellUnsentMeetings(
     return still;
   };
   const inbox = await records();
-  for (const { conversationId, ...told } of unsent) {
+  let failure: unknown;
+  const tell = async ({ conversationId, ...told }: UnsentMessage) => {
     const live = await asSaid(told.names, false);
     const [was, ...others] = await asSaid(told.off, true);
     // A meeting that was moved is one notice: what stands, and what it took the place of.
@@ -123,5 +139,14 @@ export async function tellUnsentMeetings(
     if (live.length === 0 && was !== undefined) news.push({ bookingId: was, state: 'cancelled' });
     for (const bookingId of others) news.push({ bookingId, state: 'cancelled' });
     for (const item of news) await tellNews(ctx, inbox, conversationId, item);
+  };
+  for (const message of unsent) {
+    if (ctx.signal.aborted) break;
+    try {
+      await tell(message);
+    } catch (error) {
+      failure ??= error;
+    }
   }
+  if (failure !== undefined) throw failure;
 }

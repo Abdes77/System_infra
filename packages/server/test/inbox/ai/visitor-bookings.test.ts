@@ -9,7 +9,7 @@ import { newId } from '@erp/db/id';
 import type { JobContext } from '@erp/jobs';
 import { setUserRoles } from '@erp/permissions/server';
 import { MockLanguageModelV4 } from 'ai/test';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { modelHooks } from '../../../src/adapters/model.ts';
 import { addOrganizationMember, findOrCreateUser } from '../../../src/auth/index.ts';
 import { inboxModelHooks } from '../../../src/inbox/ai/model.ts';
@@ -24,7 +24,7 @@ import { AI_VISITOR_MEETINGS_PER_DAY } from '../../../src/schedule/holds.ts';
 import { scheduleRecords } from '../../../src/schedule/records.ts';
 import { type ScheduleSlot, scheduleSlots } from '../../../src/schedule/slots.ts';
 import type { TestApp } from '../../../src/testing.ts';
-import { asMigrator, holdsOf, setRules, testRules } from '../../schedule/support.ts';
+import { asMigrator, type HoldRowOfTest, setRules, testRules } from '../../schedule/support.ts';
 import {
   addChannel,
   grantFeatures,
@@ -48,6 +48,10 @@ import {
 } from '../widget/http-support.ts';
 import { callTools, say } from './conversations.ts';
 import { TEST_BUSINESS } from './fixtures.ts';
+
+vi.mock('../../../src/binding/by-keys.ts', async (original) =>
+  (await import('../published-once.ts')).publishedOnce(await original(), { bindings: true }),
+);
 
 type CallOptions = MockLanguageModelV4['doGenerateCalls'][number];
 /** What a visitor gives of themselves, in the start form or in the chat. */
@@ -220,6 +224,13 @@ async function atOnce(details: Details[], how: 'form' | 'chat' = 'form'): Promis
   return all;
 }
 
+/** The workspace's holds, over the open connection: `holdsOf` makes a new one for each look. */
+const holdsNow = () =>
+  rows<Pick<HoldRowOfTest, 'booking_id' | 'starts_at' | 'state' | 'caller_key'>>(
+    t,
+    `select booking_id, starts_at, state, caller_key from tenant.schedule_holds
+      where tenant_id = $1::uuid order by starts_at, booking_id`,
+  );
 /** The meetings the AI made for these visitors that are not cancelled. */
 async function meetings(...visitors: Visitor[]) {
   const leads = await rows<{ id: string }>(
@@ -229,7 +240,7 @@ async function meetings(...visitors: Visitor[]) {
       where th.tenant_id = $1::uuid and th.conversation_id = any($2::uuid[])`,
     [visitors.map((v) => v.conversationId)],
   );
-  return (await holdsOf(t.tenantId)).filter(
+  return (await holdsNow()).filter(
     (h) => leads.some(({ id }) => id === h.caller_key) && h.state !== 'cancelled',
   );
 }
@@ -307,7 +318,7 @@ describe('who only opened a chat', () => {
       channel,
       testMessage({ from, text: `Can we meet? (${from})` }),
     );
-    await ingestStaged(jobContext(t, messageId));
+    await ingestStaged(jobContext(t, messageId), { schemaOf: async () => t.schema });
     const conversationId = (await messageRow(t, messageId))?.conversation_id as string;
     await reply(conversationId);
     const known = { mark: from, token: '', conversationId };

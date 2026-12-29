@@ -384,7 +384,9 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
       // The other turn, or the sweep, sees to what this one booked; what it cancelled it alone knows.
       if (emergency) await emergencyNow(ctx, records, claim, features);
       await cancelledNow(ctx, records, conversationId, cancelled);
-      return leftOver(ctx, conversationId, features);
+      await releaseLease(ctx, claim);
+      // The sweep answers nobody: the run comes back, and ends at its gates when a turn answered.
+      return (await leftOver(ctx, conversationId, features)) ?? { again: { afterSeconds: 1 } };
     }
     if (error instanceof TurnLost) {
       // Lost the race (a member paused it, the customer opted out, another turn answered):
@@ -468,18 +470,21 @@ async function settleMeetings(
  * What an earlier attempt left behind that was cut off, for a run that makes no turn any more, and for
  * the sweep (`../../sweep.ts`), when no run comes. While the lease of a turn is live it may still be
  * under way: the run comes back when that ends. Else it takes the lease, so that no turn starts and
- * names a meeting that is being taken back, and reads anew.
+ * names a meeting that is being taken back, and reads anew. `answer`: the caller is no run of the reply
+ * job. Of a meeting that is taken back nobody is told, so the customer whose message that turn was for
+ * gets a new run; one whose message was answered since, or that a member holds, ends at its gates.
  */
 export async function leftOver(
   ctx: JobContext,
   conversationId: string,
   features: readonly string[],
+  { answer = false } = {},
 ): Promise<JobResult> {
   const open = await openMeetings(ctx.db, conversationId);
   if (open.untold.length + open.off.length === 0) return;
   if (open.leaseSeconds !== null) return { again: { afterSeconds: open.leaseSeconds } };
   const records = await ownRecords(ctx);
-  const lease = await holdLease(ctx, conversationId);
+  const lease = await holdLease(ctx, conversationId, { answer: answer && open.untold.length > 0 });
   if (lease === null) return { again: { afterSeconds: REPLY_LEASE_SECONDS } };
   try {
     await settleMeetings(ctx, records, conversationId, features, lease);

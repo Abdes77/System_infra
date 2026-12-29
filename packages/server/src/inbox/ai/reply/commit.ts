@@ -123,7 +123,8 @@ export async function handOver(
 
 /**
  * Thrown by the turn's check inside its change: nothing is written. `overtaken`: the turn outlived its
- * lease and another holds the conversation, which may have taken back what this one's text tells of.
+ * lease and another holds the conversation, which may have taken back what this one's text tells of; or
+ * a meeting the text tells of was cancelled meanwhile, by whoever.
  */
 export class TurnLost extends Error {
   constructor(readonly reason: 'paused' | 'opted_out' | 'answered' | 'gone' | 'overtaken') {
@@ -209,6 +210,17 @@ async function holdsLease(tx: TenantWriteTx, claim: ReplyClaim): Promise<boolean
   return row !== undefined;
 }
 
+/** Whether one of the bookings was cancelled since the turn read of it. */
+async function isOff(tx: TenantWriteTx, bookingIds: ReadonlySet<string>): Promise<boolean> {
+  if (bookingIds.size === 0) return false;
+  const [row] = await tx.query(
+    `select 1 from tenant.schedule_holds
+      where tenant_id = $1::uuid and booking_id = any($2::uuid[]) and state = 'cancelled' limit 1`,
+    [tx.tenantId, [...bookingIds]],
+  );
+  return row !== undefined;
+}
+
 export interface CommittedTurn {
   turnId: string;
   messageId: string | null;
@@ -253,6 +265,8 @@ export async function commitTurn(
     if (names.live.size + names.off.size > 0 && !(await holdsLease(tx, claim))) {
       throw new TurnLost('overtaken');
     }
+    // Another conversation of the lead has a lease of its own, whose holder may have taken it back.
+    if (await isOff(tx, names.live)) throw new TurnLost('overtaken');
     if (decision.safetyNotice && !(await noticeState(tx, conversationId)).due) {
       throw new NoticeNotDue();
     }

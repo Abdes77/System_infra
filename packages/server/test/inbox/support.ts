@@ -36,7 +36,14 @@ import { seedTenant } from '../../src/testing.ts';
 refusalHooks.floorMs = 0;
 
 const actor = { userId: null, staffId: null, requestId: 'inbox-ingest-test' };
-export const unique = (p: string) => `${p}${Math.random().toString(36).slice(2, 8)}`;
+/**
+ * `p` and six random letters. No digits: in a message, a digit beside three letters that are the code of
+ * a currency ("CASE6Q6AUD") names a currency, and the budget beside it is then read as unknown.
+ */
+export const unique = (p: string) => {
+  const random = Math.random().toString(36).slice(2, 8);
+  return p + random.replace(/\d/g, (digit) => 'abcdefghij'.charAt(Number(digit)));
+};
 
 export interface InboxTenant {
   tenantId: string;

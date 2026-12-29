@@ -17,6 +17,8 @@ import { publishedSchema } from '../../src/binding/by-keys.ts';
 import { inboxModelHooks } from '../../src/inbox/ai/model.ts';
 import { replyHooks } from '../../src/inbox/ai/reply/claim.ts';
 import { INBOX_REPLY_JOB, runReply } from '../../src/inbox/ai/reply/job.ts';
+import { leftConversations } from '../../src/inbox/ai/reply/meeting.ts';
+import { unsentMessages } from '../../src/inbox/ai/reply/unsent.ts';
 import { bindInbox } from '../../src/inbox/binding.ts';
 import { MemoryTestTransport } from '../../src/inbox/channels/test/transport.ts';
 import { INBOX_MESSAGE_STORED, ingestStaged } from '../../src/inbox/ingest.ts';
@@ -32,9 +34,10 @@ import { scheduleRecords } from '../../src/schedule/records.ts';
 import { type ScheduleSlot, scheduleSlots } from '../../src/schedule/slots.ts';
 import { testApp } from '../../src/testing.ts';
 import { answer, crmWorkspace, type Workspace } from '../procedures/support.ts';
-import { holdsOf, setRules, testRules } from '../schedule/support.ts';
+import { asMigrator, type HoldRowOfTest, setRules, testRules } from '../schedule/support.ts';
 import { callTools, type GenerateResult, say } from './ai/conversations.ts';
 import { TEST_BUSINESS } from './ai/fixtures.ts';
+import { newCustomer, offered, toldMeeting } from './ai/told-meeting.ts';
 import {
   addChannel,
   grantFeatures,
@@ -46,8 +49,14 @@ import {
   testMessage,
 } from './support.ts';
 
+vi.mock('../../src/binding/by-keys.ts', async (original) =>
+  (await import('./published-once.ts')).publishedOnce(await original(), { bindings: true }),
+);
+
 type CallOptions = MockLanguageModelV4['doGenerateCalls'][number];
-type Step = GenerateResult | ((call: CallOptions) => GenerateResult | Promise<GenerateResult>);
+type Step =
+  | GenerateResult
+  | ((call: CallOptions, conversationId: string) => GenerateResult | Promise<GenerateResult>);
 
 const FEATURES = ['schedule.core', 'inbox.core', 'inbox.ai.reply', 'notifications.inbox'];
 const actor = { userId: null, staffId: null, requestId: 'unsent-meeting-test' };
@@ -59,6 +68,8 @@ let t: InboxTenant;
 let free: ScheduleSlot[];
 /** The steps of the turns under way, by the customer's mark. */
 const scripts = new Map<string, Step[]>();
+/** The conversation of each mark. */
+const conversations = new Map<string, string>();
 const transport = new MemoryTestTransport();
 /** The conversations whose next send fails, and whether trying again may help. */
 const failing = new Map<string, boolean>();
@@ -102,10 +113,11 @@ beforeAll(async () => {
   modelHooks.languageModel = new MockLanguageModelV4({
     doGenerate: async (options) => {
       const prompt = JSON.stringify(options.prompt);
-      const mark = [...scripts.keys()].find((from) => prompt.includes(from));
-      const step = scripts.get(mark ?? '')?.shift();
+      const mark = [...scripts.keys()].find((from) => prompt.includes(from)) ?? '';
+      const step = scripts.get(mark)?.shift();
       if (step === undefined) throw new Error('no step left');
-      return typeof step === 'function' ? step(options) : step;
+      if (typeof step !== 'function') return step;
+      return step(options, conversations.get(mark) ?? '');
     },
   });
 }, 60_000);
@@ -129,16 +141,20 @@ async function writes(c: Pick<Customer, 'from' | 'channel'>, text: string): Prom
   const written = text === 'STOP' ? text : `${text} (${c.from})`;
   const message = testMessage({ from: c.from, text: written });
   const { messageId } = await stageInbound(ws.db, c.channel, message);
-  await ingestStaged(jobContext(t, messageId));
+  await ingestStaged(jobContext(t, messageId), { schemaOf: async () => t.schema });
   return (await messageRow(t, messageId))?.conversation_id as string;
 }
 async function customer(): Promise<Customer> {
-  const c = { from: `u-${newId()}`, channel: await addChannel(t, 'test') };
+  const id = newId();
   await write(
-    'update tenant.inbox_channels set ai_mode = $3 where tenant_id = $1::uuid and id = $2::uuid',
-    [c.channel.id, 'auto'],
+    `insert into tenant.inbox_channels (tenant_id, id, kind, name, external_id, ai_mode)
+     values ($1::uuid, $2::uuid, 'test', 'test channel', $2::text, 'auto')`,
+    [id],
   );
-  return { ...c, conversationId: await writes(c, 'Can someone come?') };
+  const c = { from: `u-${newId()}`, channel: { id, kind: 'test' as const } };
+  const text = `Can someone come? (${c.from})`;
+  const { userId } = ws.members.admin;
+  return { ...c, ...(await newCustomer(t, c.channel, c.from, text, { assignee: userId })) };
 }
 
 function context(job: string, payload: Json | null, lastAttempt = false): JobContext {
@@ -162,6 +178,7 @@ function context(job: string, payload: Json | null, lastAttempt = false): JobCon
 async function reply(c: Customer, script: Step[]): Promise<string> {
   const steps = [...script];
   scripts.set(c.from, steps);
+  conversations.set(c.from, c.conversationId);
   const { conversationId } = c;
   await runReply(context(INBOX_REPLY_JOB, { conversationId, messageId: newId(), direction: 'in' }));
   expect(steps, 'steps not asked for').toEqual([]);
@@ -174,9 +191,12 @@ async function reply(c: Customer, script: Step[]): Promise<string> {
   return turn?.id as string;
 }
 const send = (messageId: string, lastAttempt = false) =>
-  runSend(context(INBOX_SEND_JOB, { messageId }, lastAttempt));
+  runSend(context(INBOX_SEND_JOB, { messageId }, lastAttempt), { schemaOf: async () => t.schema });
 const sweep = () =>
-  sweepInbox(context(INBOX_SWEEP_JOB, null), { featuresOf: async () => FEATURES });
+  sweepInbox(context(INBOX_SWEEP_JOB, null), {
+    schemaOf: async () => t.schema,
+    featuresOf: async () => FEATURES,
+  });
 
 const api = async (path: string, input: unknown) => {
   const as = ws.members.admin;
@@ -198,12 +218,13 @@ const takeSlot = (): ScheduleSlot => {
   if (!slot) throw new Error('no free time left');
   return slot;
 };
-/** The steps that book the time `slot`. */
+/** The steps that book the time `slot`, which an earlier turn offered. */
 function booking(slot: ScheduleSlot, last: Step = DONE): Step[] {
-  const at = new Date(slot.startsAt);
   return [
-    offer(`${DAY.format(at)} from ${TIME.format(at)}`),
-    callTools({ name: 'book_meeting', input: { slot_id: slot.id } }),
+    async (_options, conversationId) => {
+      await offered(t, conversationId, slot.id);
+      return callTools({ name: 'book_meeting', input: { slot_id: slot.id } });
+    },
     last,
   ];
 }
@@ -212,23 +233,24 @@ const when = (slot: ScheduleSlot) => {
   const at = new Date(slot.startsAt);
   return `${DAY.format(at)} at ${TIME.format(at)}`;
 };
-/** A customer who was told of their meeting, and then wrote again. */
+/** A customer who was told of their meeting, and whose message waits. */
 async function withMeeting(): Promise<{ c: Customer; slot: ScheduleSlot }> {
   const c = await customer();
   const slot = takeSlot();
-  const messageId = await reply(c, booking(slot));
-  // It arrived.
-  await write(
-    `update tenant.inbox_messages set state = 'sent', sent_at = now()
-      where tenant_id = $1::uuid and message_id = $2::uuid`,
-    [messageId],
-  );
-  await writes(c, 'One more thing.');
+  await toldMeeting(t, c.conversationId, slot.id);
   return { c, slot };
 }
 
 // ---------- what is there after it ----------
 
+/** A member's own access, made once: no case changes what one may see. */
+const readers = new Map<string, ReturnType<typeof recipientAccess>>();
+const readerOf = (userId: string) => {
+  const access =
+    readers.get(userId) ?? recipientAccess(ws.db, t.tenantId, userId, 'unsent-meeting-test');
+  readers.set(userId, access);
+  return access;
+};
 /** What the administrator reads of the AI's notices about the conversation, through their own store. */
 async function told(c: Customer): Promise<string[]> {
   const { userId } = ws.members.admin;
@@ -242,18 +264,34 @@ async function told(c: Customer): Promise<string[]> {
     [c.conversationId, userId],
   );
   if (found.length === 0) return [];
-  const reader = await recipientAccess(ws.db, t.tenantId, userId, 'unsent-meeting-test');
+  const reader = await readerOf(userId);
   if (!reader) throw new Error('the administrator is no member');
   return (await renderMany(found, reader.store, 'en', t.tenantId)).map((n) => n.body ?? '');
 }
+/** How often a job was queued with that payload. */
+const jobsFor = async (topic: string, payload: Json) =>
+  (
+    await rows(
+      t,
+      'select 1 from tenant.outbox where tenant_id = $1::uuid and topic = $2 and payload = $3::jsonb',
+      [topic, JSON.stringify(payload)],
+    )
+  ).length;
 const stateOf = async (messageId: string) => (await messageRow(t, messageId))?.state;
+/** The workspace's holds, over the open connection: `holdsOf` makes a new one for each look. */
+const holdsNow = () =>
+  rows<Pick<HoldRowOfTest, 'booking_id' | 'starts_at' | 'state' | 'caller_key'>>(
+    t,
+    `select booking_id, starts_at, state, caller_key from tenant.schedule_holds
+      where tenant_id = $1::uuid order by starts_at, booking_id`,
+  );
 /** The states of the holds at that time. */
 const hold = async (slot: ScheduleSlot) =>
-  (await holdsOf(t.tenantId))
+  (await holdsNow())
     .filter((h) => h.starts_at.toISOString() === new Date(slot.startsAt).toISOString())
     .map((h) => h.state);
 const bookingAt = async (slot: ScheduleSlot) =>
-  (await holdsOf(t.tenantId)).find(
+  (await holdsNow()).find(
     (h) => h.starts_at.toISOString() === new Date(slot.startsAt).toISOString(),
   )?.booking_id as string;
 const HOUR = 3_600_000;
@@ -371,12 +409,63 @@ it.concurrent('a meeting that a member cancelled since, or that is over, is told
 });
 
 it.concurrent('another message told the customer of the meeting: that one is lost gives no notice', async () => {
-  const { c } = await withMeeting();
+  const { c, slot } = await withMeeting();
   const again = await reply(c, [offer(), say('Yes, it is still on.')]);
   failing.set(c.conversationId, false);
   await send(again);
+  // The same person writes on another channel, and the message that names the meeting there is lost too.
+  const other = await customer();
+  await write(
+    `with theirs as (
+       select th.conversation_id, th.identity_id, i.lead_id from tenant.inbox_threads th
+         join tenant.inbox_identities i on i.tenant_id = th.tenant_id and i.id = th.identity_id
+        where th.tenant_id = $1::uuid and th.conversation_id in ($2::uuid, $3::uuid)),
+     joined as (
+       update tenant.inbox_identities i set lead_id = own.lead_id from theirs own, theirs o
+        where i.tenant_id = $1::uuid and i.id = o.identity_id
+          and own.conversation_id = $2::uuid and o.conversation_id = $3::uuid)
+     insert into tenant.inbox_messages (tenant_id, message_id, type_id, conversation_id, channel_id,
+            direction, state, command_id, names_bookings, names_cancelled)
+     values ($1::uuid, gen_random_uuid(), $4::uuid, $3::uuid, $5::uuid, 'out', 'failed',
+             gen_random_uuid(), array[$6::uuid], '{}')`,
+    [
+      c.conversationId,
+      other.conversationId,
+      t.bindings.inbox_message.typeId,
+      other.channel.id,
+      await bookingAt(slot),
+    ],
+  );
   await sweep();
-  expect(await told(c)).toEqual([]);
+  expect([await told(c), await told(other)]).toEqual([[], []]);
+});
+
+it.concurrent('while another message may still tell the customer of the meeting nobody is told, also not by a notice that names it only', async () => {
+  const c = await customer();
+  const slot = takeSlot();
+  const first = await reply(c, booking(slot));
+  await writes(c, 'One more thing.');
+  const second = await reply(c, [offer(), say('Yes, it is still on.')]);
+  // A handover's notice: it says that there is a meeting, not that the customer was told nothing.
+  await write(
+    `insert into tenant.notifications (tenant_id, id, user_id, kind, type_id, record_id, subject)
+     values ($1::uuid, gen_random_uuid(), $2::uuid, 'inbox.handoff', $3::uuid, $4::uuid,
+             jsonb_build_object('conversationId', $4::text, 'bookingId', $5::text))`,
+    [
+      ws.members.admin.userId,
+      t.bindings.inbox_conversation.typeId,
+      c.conversationId,
+      await bookingAt(slot),
+    ],
+  );
+  failing.set(c.conversationId, false);
+  await send(first);
+  await sweep();
+  expect([await stateOf(first), (await told(c)).length]).toEqual(['failed', 1]);
+  failing.set(c.conversationId, false);
+  await send(second);
+  await sweep();
+  expect(await told(c)).toEqual([expect.not.stringContaining('not sent'), stands(slot)]);
 });
 
 // ---------- what no send job sees ----------
@@ -466,11 +555,36 @@ it.concurrent('a channel that stays paused: after an hour staff are told; resume
   const c = await customer();
   const slot = takeSlot();
   const messageId = await reply(c, booking(slot));
+  await writes(c, 'One more thing.');
+  const second = await reply(c, [say('Of course.')]);
   const status = (to: string) => toChannel(`update tenant.inbox_channels set status = '${to}'`)(c);
   await status('paused');
-  expect(await send(messageId)).toEqual({ again: { afterSeconds: expect.any(Number) } });
+  const held = (await send(messageId)) as { again: { afterSeconds: number } };
+  // The job that waits is the message's: when it is due, no sweep has queued another one beside it.
+  const waited = (seconds: number) =>
+    write(
+      `update tenant.inbox_messages set updated_at = updated_at - make_interval(secs => $3)
+        where tenant_id = $1::uuid and message_id = $2::uuid`,
+      [messageId, seconds],
+    );
+  const queued = () => jobsFor('job.inbox.send', { messageId });
+  const before = await queued();
+  // A second message waits for the first: its own job looks again and again, and leaves the row alone.
+  expect(await send(second)).toEqual({ again: { afterSeconds: expect.any(Number) } });
+  await write(
+    `update tenant.inbox_messages set updated_at = updated_at - interval '1 hour'
+      where tenant_id = $1::uuid and message_id = $2::uuid`,
+    [second],
+  );
+  const queuedSecond = await jobsFor('job.inbox.send', { messageId: second });
+  await waited(held.again.afterSeconds);
   await sweep();
-  expect(await told(c)).toEqual([]);
+  expect([await queued(), await told(c)]).toEqual([before, []]);
+  expect(await jobsFor('job.inbox.send', { messageId: second })).toBe(queuedSecond);
+  // It never came.
+  await waited(301);
+  await sweep();
+  expect(await queued()).toBe(before + 1);
   await write(
     `update tenant.inbox_messages set queued_at = now() - interval '61 minutes'
       where tenant_id = $1::uuid and message_id = $2::uuid`,
@@ -483,6 +597,29 @@ it.concurrent('a channel that stays paused: after an hour staff are told; resume
   expect(await stateOf(messageId)).toBe('sent');
   await sweep();
   expect(await told(c)).toHaveLength(1);
+});
+
+it.concurrent('a meeting that starts within the hour: staff are told of the waiting message after ten minutes', async () => {
+  const c = await customer();
+  const slot = takeSlot();
+  const messageId = await reply(c, booking(slot));
+  await write(
+    `update tenant.schedule_holds set starts_at = now() + interval '40 minutes', ends_at = now() + interval '50 minutes'
+      where tenant_id = $1::uuid and starts_at = $2::timestamptz`,
+    [slot.startsAt],
+  );
+  const waited = (minutes: number) =>
+    write(
+      `update tenant.inbox_messages set queued_at = now() - make_interval(mins => $3)
+        where tenant_id = $1::uuid and message_id = $2::uuid`,
+      [messageId, minutes],
+    );
+  await waited(9);
+  await sweep();
+  expect(await told(c)).toEqual([]);
+  await waited(11);
+  await sweep();
+  expect(await told(c)).toEqual([stands(slot)]);
 });
 
 // ---------- a run that died for good ----------
@@ -521,6 +658,9 @@ it.concurrent('a run died after the booking and none follows: the sweep takes th
   // Another case's sweep may be at it just now.
   await vi.waitFor(async () => expect(await hold(slot)).toEqual(['cancelled']));
   expect(await told(c)).toEqual([]);
+  // Nobody hears of that, so the customer gets the answer the run did not give.
+  const again = { conversationId: c.conversationId };
+  expect(await jobsFor('job.inbox.reply', again)).toBe(1);
   // The conversation is free for the next turn, and there is nothing left to do.
   const thread =
     'select reply_lease_until as until from tenant.inbox_threads where tenant_id = $1::uuid and conversation_id = $2::uuid';
@@ -528,11 +668,15 @@ it.concurrent('a run died after the booking and none follows: the sweep takes th
     expect(await rows(t, thread, [c.conversationId])).toEqual([{ until: null }]),
   );
   await sweep();
-  expect(await told(c)).toEqual([]);
+  expect([await told(c), await jobsFor('job.inbox.reply', again)]).toEqual([[], 1]);
 });
 
 it.concurrent('a run died after the cancel and none follows: the sweep tells staff that the meeting is off, once', async () => {
   const { c, slot } = await withMeeting();
+  // It was booked so long ago that its time is offered no more.
+  await write('delete from tenant.schedule_offers where tenant_id = $1::uuid and caller_key = $2', [
+    c.conversationId,
+  ]);
   await expect(reply(c, [cancel(), cut])).rejects.toThrow('cut off');
   // As if that attempt had died before it told them.
   await write(
@@ -549,13 +693,16 @@ it.concurrent('a run died after the cancel and none follows: the sweep tells sta
   await vi.waitFor(async () => expect(await told(c)).toEqual([isOff(slot)]));
   await sweep();
   expect(await told(c)).toHaveLength(1);
+  // Staff have the conversation now.
+  expect(await jobsFor('job.inbox.reply', { conversationId: c.conversationId })).toBe(0);
 });
 
-it('the provider says while the message is being sent that it does not deliver it: staff are told at once', async () => {
+it.concurrent('the provider says while the message is being sent that it does not deliver it: staff are told at once', async () => {
   const c = await customer();
   const slot = takeSlot();
   const messageId = await reply(c, booking(slot));
-  sendHooks.afterPart = () =>
+  sendHooks.afterPart = (_part, sending) =>
+    sending === messageId &&
     write(
       `update tenant.inbox_message_parts set state = 'failed', error_code = 'undeliverable'
         where tenant_id = $1::uuid and message_id = $2::uuid`,
@@ -590,8 +737,11 @@ it('a meeting of a run that died, which a member changed since, stays', async ()
   expect(await hold(slot)).toEqual(['confirmed']);
 });
 
+/** The channel of the 200 conversations. */
+let many = '';
 it('200 conversations of the day with a meeting do not hold up the sweep, nor what waits behind them', async () => {
   const now = Date.now();
+  many = (await addChannel(t, 'test')).id;
   // One of eight is cancelled by a member, and is looked at each time; of the others a turn told.
   await write(
     `with made as (
@@ -626,7 +776,13 @@ it('200 conversations of the day with a meeting do not hold up the sweep, nor wh
             case when off then 'cancelled' else 'confirmed' end, 'ai', 'inbox_lead', lead::text,
             now() - interval '1 hour', now() - make_interval(mins => case when off then 30 else 60 end)
        from made`,
-    [(await addChannel(t, 'test')).id, t.bindings.lead.typeId],
+    [many, t.bindings.lead.typeId],
+  );
+  // The planner knows these tables, as it does those of a workspace that did not begin a second ago.
+  await asMigrator(
+    t.tenantId,
+    `analyze tenant.inbox_identities, tenant.inbox_threads, tenant.inbox_messages, tenant.inbox_ai_turns,
+             tenant.notifications, tenant.schedule_holds, tenant.schedule_offers`,
   );
   const c = await customer();
   const slot = takeSlot();
@@ -643,7 +799,146 @@ it('200 conversations of the day with a meeting do not hold up the sweep, nor wh
   process.stdout.write(`a sweep with 200 conversations of the day: ${Math.round(each)} ms\n`);
   expect(await hold(slot)).toEqual(['cancelled']);
   // Those the customers were told of are left alone.
-  const told = (await holdsOf(t.tenantId)).filter((h) => h.starts_at.getTime() > now + 499 * HOUR);
+  const told = (await holdsNow()).filter((h) => h.starts_at.getTime() > now + 499 * HOUR);
   expect(told.filter((h) => h.state === 'confirmed')).toHaveLength(175);
   expect(each).toBeLessThan(2_000);
+});
+
+// ---------- what the sweep looks for ----------
+
+interface Case {
+  /** The hold's columns, as SQL. */
+  state?: string;
+  changed?: string;
+  ends?: string;
+  offered?: boolean;
+  /** A message of the conversation names the booking. */
+  named?: boolean;
+  /** A turn wrote a text after the booking or the cancel: that message, or one that names nothing. */
+  turn?: boolean;
+  /** That text says that the booking is cancelled. */
+  saysOff?: boolean;
+  /** The message is from before 3638: nobody knows what it names. */
+  old?: boolean;
+  /** The key under which a notice names it. */
+  notice?: 'bookingId' | 'cancelledBookingId';
+}
+/** A conversation whose lead has one booking of the AI; its id. */
+async function left(of: Case, channelId: string): Promise<string> {
+  const [conversationId, booking, identity, lead] = [newId(), newId(), newId(), newId()];
+  await write(
+    `with identity as (
+       insert into tenant.inbox_identities (tenant_id, id, channel_id, external_id, lead_id, lead_type_id)
+       values ($1::uuid, $14::uuid, $9::uuid, $14::text, $15::uuid, $3::uuid)),
+     thread as (
+       insert into tenant.inbox_threads (tenant_id, conversation_id, type_id, channel_id, identity_id)
+       values ($1::uuid, $7::uuid, $3::uuid, $9::uuid, $14::uuid)),
+     hold as (
+       insert into tenant.schedule_holds (tenant_id, booking_id, type_id, starts_at, ends_at, state, source,
+              caller_kind, caller_key, created_at, updated_at)
+       select $1::uuid, $2::uuid, $3::uuid, e.at - interval '30 minutes', e.at, $4, 'ai', 'inbox_lead',
+              $15::text, now() - $5::interval, now() - $5::interval
+         from (select date_trunc('minute', now()) + $6::interval as at) e
+       returning starts_at),
+     offers as (
+       insert into tenant.schedule_offers (tenant_id, caller_kind, caller_key, slot_id, expires_at)
+       select $1::uuid, 'inbox_lead', $7::text,
+              to_char(starts_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI"Z"'), now() + interval '1 day'
+         from hold where $8),
+     message as (
+       insert into tenant.inbox_messages (tenant_id, message_id, type_id, conversation_id, channel_id,
+              direction, state, command_id, names_bookings, names_cancelled)
+       select $1::uuid, gen_random_uuid(), $3::uuid, $7::uuid, $9::uuid, 'out', 'sent',
+              gen_random_uuid(), case when $17 then null when $10 then array[$2::uuid] else '{}' end,
+              case when $17 then null when $16 then array[$2::uuid] else '{}' end where $10 or $13
+       returning message_id),
+     turn as (
+       insert into tenant.inbox_ai_turns (tenant_id, id, conversation_id, seq, task, outcome, message_id)
+       select $1::uuid, gen_random_uuid(), $7::uuid, 1, 'inbox.reply', 'replied', message_id
+         from message where $13)
+     insert into tenant.notifications (tenant_id, id, user_id, kind, type_id, record_id, subject)
+     select $1::uuid, gen_random_uuid(), $11::uuid, 'inbox.handoff', $3::uuid, $7::uuid,
+            jsonb_build_object($12::text, $2::text) where $12::text is not null`,
+    [
+      booking,
+      t.bindings.lead.typeId,
+      of.state ?? 'confirmed',
+      of.changed ?? '1 hour',
+      of.ends ?? '600 hours',
+      conversationId,
+      of.offered ?? true,
+      channelId,
+      of.named ?? false,
+      ws.members.admin.userId,
+      of.notice ?? null,
+      of.turn ?? false,
+      identity,
+      lead,
+      of.saysOff ?? false,
+      of.old ?? false,
+    ],
+  );
+  return conversationId;
+}
+
+it('the sweep looks at the conversations in which nobody was told, and at no other', async () => {
+  const cases: [string, boolean, Case][] = [
+    ['a booking nobody was told of', true, {}],
+    ['whose time was offered elsewhere', false, { offered: false }],
+    ['staff were told of', false, { notice: 'bookingId' }],
+    ['a turn told the customer of', false, { named: true, turn: true }],
+    ['a turn wrote after it, and not of it', true, { turn: true }],
+    ['a text of before 3638 followed', false, { turn: true, old: true }],
+    ['that is over', false, { ends: '-1 hour' }],
+    ['of two days ago', false, { changed: '2 days' }],
+    ['of a moment ago', false, { changed: '1 minute' }],
+    ['cancelled, the customer knew of it', true, { state: 'cancelled', named: true }],
+    ['cancelled, staff knew of it', true, { state: 'cancelled', notice: 'bookingId' }],
+    ['cancelled, a turn wrote, not of it', true, { state: 'cancelled', named: true, turn: true }],
+    [
+      'cancelled, and a turn said so',
+      false,
+      { state: 'cancelled', named: true, turn: true, saysOff: true },
+    ],
+    ['cancelled, nobody knew of it', false, { state: 'cancelled' }],
+    [
+      'cancelled, and staff were told so',
+      false,
+      { state: 'cancelled', named: true, notice: 'cancelledBookingId' },
+    ],
+  ];
+  const ids: string[] = [];
+  const { id } = await addChannel(t, 'test');
+  for (const [, , of] of cases) ids.push(await left(of, id));
+  const found = await leftConversations(ws.db, 100_000);
+  expect(cases.map(([name], i) => [name, found.includes(ids[i] ?? '')])).toEqual(
+    cases.map(([name, looked]) => [name, looked]),
+  );
+});
+
+it('a sweep takes at most so many messages and conversations, drawn anew each time, and none of days ago', async () => {
+  // The messages of the 200 conversations above, as if none had arrived.
+  const failed = (when: string) =>
+    write(
+      `update tenant.inbox_messages set state = 'failed', updated_at = now() - $2::interval
+        where tenant_id = $1::uuid and channel_id = $3::uuid`,
+      [when, many],
+    );
+  const unsent = async (limit: number) =>
+    (await unsentMessages(ws.db, { limit })).map((m) => m.conversationId);
+  await failed('1 minute');
+  const [messages, conversations] = [await unsent(10), await leftConversations(ws.db, 10)];
+  expect([messages.length, conversations.length]).toEqual([10, 10]);
+  const all = (await unsent(100_000)).length;
+  await failed('25 hours');
+  expect(all - (await unsent(100_000)).length).toBe(200);
+  await failed('1 minute');
+  // The draw is another one with each second.
+  await vi.waitFor(
+    async () => {
+      expect(await unsent(10)).not.toEqual(messages);
+      expect(await leftConversations(ws.db, 10)).not.toEqual(conversations);
+    },
+    { timeout: 5_000 },
+  );
 });

@@ -255,7 +255,8 @@ export async function runSend(ctx: JobContext, options: SendOptions = {}): Promi
   const gate = await checkGates(ctx.db, messageId, plan);
   if (gate.kind === 'fail') return failed(gate.code);
   if (gate.kind === 'hold') {
-    await releaseClaim(ctx.db, ctx.actor, messageId, null);
+    // This run's continuation is the message's job: the sweep leaves the row alone until then.
+    await releaseClaim(ctx.db, ctx.actor, messageId, null, gate.afterSeconds);
     return { again: { afterSeconds: gate.afterSeconds } };
   }
 
@@ -473,10 +474,19 @@ async function readRow(db: TenantDb, messageId: string): Promise<OutboundRow | n
 }
 
 /**
- * True while an earlier outbound message of the conversation is still on its way (`queued` or
- * `sending`). One queued more than `STUCK_PREDECESSOR_MINUTES` ago no longer counts: the sweeper
- * sees to it, and the messages after it are not kept back for ever.
+ * An SQL condition: an earlier outbound message of the conversation of the row `me` is still on its way
+ * (`queued` or `sending`), so the job of `me` looks again and again and leaves the row as it is. One
+ * queued more than `STUCK_PREDECESSOR_MINUTES` ago no longer counts: the sweeper sees to it, and the
+ * messages after it are not kept back for ever.
  */
+export const pendingPredecessorSql = (me: string): string => `exists (
+  select 1 from tenant.inbox_messages m
+   where m.tenant_id = ${me}.tenant_id and m.conversation_id = ${me}.conversation_id
+     and m.direction = 'out' and m.state in ('queued', 'sending') and m.message_id <> ${me}.message_id
+     and (m.created_at, m.message_id) < (${me}.created_at, ${me}.message_id)
+     and m.created_at > now() - make_interval(mins => ${STUCK_PREDECESSOR_MINUTES}))`;
+
+/** Whether the message waits for an earlier one of its conversation (`pendingPredecessorSql`). */
 async function hasPendingPredecessor(
   db: TenantDb,
   messageId: string,
@@ -484,15 +494,10 @@ async function hasPendingPredecessor(
 ): Promise<boolean> {
   const [earlier] = await db.read((tx) =>
     tx.query(
-      `select 1 from tenant.inbox_messages m
-         join tenant.inbox_messages me
-           on me.tenant_id = m.tenant_id and me.message_id = $3::uuid
-        where m.tenant_id = $1::uuid and m.conversation_id = $2::uuid and m.direction = 'out'
-          and m.state in ('queued', 'sending') and m.message_id <> me.message_id
-          and (m.created_at, m.message_id) < (me.created_at, me.message_id)
-          and m.created_at > now() - make_interval(mins => $4)
-        limit 1`,
-      [tx.tenantId, conversationId, messageId, STUCK_PREDECESSOR_MINUTES],
+      `select 1 from tenant.inbox_messages me
+        where me.tenant_id = $1::uuid and me.message_id = $2::uuid and me.conversation_id = $3::uuid
+          and ${pendingPredecessorSql('me')}`,
+      [tx.tenantId, messageId, conversationId],
     ),
   );
   return earlier !== undefined;
@@ -614,6 +619,7 @@ async function releaseClaim(
   actor: Actor,
   messageId: string,
   code: string | null,
+  waitSeconds = 0,
 ): Promise<void> {
   await commitChange(db, {
     actor,
@@ -624,9 +630,10 @@ async function releaseClaim(
     apply: async (tx) => {
       await tx.query(
         `update tenant.inbox_messages
-            set state = 'queued', error_code = coalesce($3, error_code), updated_at = now()
+            set state = 'queued', error_code = coalesce($3, error_code),
+                updated_at = now() + make_interval(secs => $4)
           where tenant_id = $1::uuid and message_id = $2::uuid and state = 'sending'`,
-        [tx.tenantId, messageId, code],
+        [tx.tenantId, messageId, code, waitSeconds],
       );
     },
     audit: () => ({ code }),
