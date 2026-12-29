@@ -10,7 +10,7 @@ import { DbEnvError, queueDatabases } from '@erp/db/queue';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetRegistryCaches } from '../../db/src/registry.ts';
 import { credentialAad, loadSecretKeys, sealSecret } from '../../db/src/seal.ts';
-import { pollUntil } from '../../db/src/testing.ts';
+import { closeConnections, pollUntil } from '../../db/src/testing.ts';
 import { recorded } from '../../db/test/regions/recording.ts';
 import {
   SCRATCH_TIMEOUT_MS,
@@ -23,6 +23,15 @@ import {
   type StartWorkerOptions,
   startWorker,
 } from '../src/index.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.mock('@erp/db/queue', async (importOriginal) =>
   (await import('../../db/test/regions/recording.ts')).recordQueues(

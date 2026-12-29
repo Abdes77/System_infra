@@ -6,6 +6,7 @@
 // databases (`stubWithHelpers`), so only the registry tells whose they are.
 import { commitChange, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { defineJob, type JobDef, jobEvent } from '@erp/jobs';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetRegistryCaches } from '../../../db/src/registry.ts';
@@ -18,6 +19,15 @@ import {
 import { resetDrainLists } from '../../../jobs/src/drain.ts';
 import { gatherReadinessFacts } from '../../src/health/facts.ts';
 import { NOTHING, runCron, touched } from './cron-run.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.mock('postgres', async (importOriginal) =>
   (await import('../../../db/test/regions/recording.ts')).recordPostgres(

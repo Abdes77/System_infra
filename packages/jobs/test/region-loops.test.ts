@@ -7,7 +7,7 @@
 import { commitChange, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { Queue } from '@erp/db/queue';
-import { type ScratchQueue, scratchQueue, withConn } from '@erp/db/testing';
+import { closeConnections, type ScratchQueue, scratchQueue, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   SCRATCH_TIMEOUT_MS,
@@ -21,6 +21,15 @@ import {
   runSchedules,
   syncSchedules,
 } from '../src/index.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const PLAN = 'region-loops';
 const suffix = newId().replaceAll('-', '').slice(-12);

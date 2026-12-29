@@ -6,12 +6,22 @@
 import { getPublished } from '@erp/config/server';
 import type { Signup } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   SCRATCH_TIMEOUT_MS,
   type TwoRegions,
   twoRegions,
 } from '../../../db/test/regions/two-regions.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** What the next first configuration version fails with, and how many were asked for. */
 const versions = vi.hoisted(() => ({ fails: false, asked: 0 }));

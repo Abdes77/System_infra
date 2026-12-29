@@ -3,9 +3,19 @@
 // of two regions (regions-stack.mjs) follows the same rule; both start their processes through
 // processes.mjs.
 import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '../../packages/db/src/testing.ts';
 import { LOCAL_TENANT_SECRETS_KEYS, secretsEnv } from './lib.mjs';
 import { regionsStackEnv } from './regions-stack.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const text = (file: string) => readFileSync(new URL(file, import.meta.url), 'utf8');
 const spawns = (source: string) => source.match(/\bspawn(Sync)?\(/g) ?? [];

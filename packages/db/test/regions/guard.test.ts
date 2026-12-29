@@ -4,6 +4,16 @@
 // client that is made (`made`: login, database, and whether it is a tenant pool) and every read of
 // the list, which it can also make fail; so "0 connections" means that no client was even made.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '../../src/testing.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const driver = vi.hoisted(() => ({
   /** The clients of tenant databases made (platform-api.ts makes its own without `types`). */

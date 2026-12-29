@@ -8,8 +8,17 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlatformApi } from '../../src/contract.ts';
 import { PlatformApiError, platformApi } from '../../src/index.ts';
-import { pollUntil, newTenantId as uuid, withConn } from '../../src/testing.ts';
+import { closeConnections, pollUntil, newTenantId as uuid, withConn } from '../../src/testing.ts';
 import { type RegionScratch, regionScratch, SCRATCH_TIMEOUT_MS } from './scratch.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const PLAN = 'placement_region';
 let db: RegionScratch;

@@ -9,10 +9,14 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadDbEnv } from '../../../packages/db/src/env.ts';
 import { REGIONS } from '../../../packages/db/src/regions.ts';
-import { newTenantId } from '../../../packages/db/src/testing.ts';
+import {
+  closeConnections,
+  newTenantId,
+  restoreProcessEnv,
+} from '../../../packages/db/src/testing.ts';
 import {
   type RegionScratch,
   regionScratch,
@@ -25,6 +29,19 @@ import { runCheck } from '../roles.mjs';
 import { DEFAULT_STATE_FILE, runSwitch } from '../switch.mjs';
 import { FAKE_COMMIT, type FakeVercel, startFakeVercel } from './fake-vercel.ts';
 import { leaksOf } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Vars = Record<string, string | undefined>;
 

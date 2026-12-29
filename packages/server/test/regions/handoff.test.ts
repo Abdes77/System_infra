@@ -7,7 +7,7 @@
 // judged once more. Deployments are played by their variables and `SIGNIN_METHODS`; each tenant
 // lies in a database of its region (`twoRegions`). Google is the stand-in of tools/idp-mock.
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startIdpMock } from '../../../../tools/idp-mock/server.mjs';
 import {
@@ -15,6 +15,15 @@ import {
   type TwoRegions,
   twoRegions,
 } from '../../../db/test/regions/two-regions.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const probe = vi.hoisted(() => ({
   tenantReads: [] as string[],
