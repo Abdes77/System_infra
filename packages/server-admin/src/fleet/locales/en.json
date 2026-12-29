@@ -99,6 +99,18 @@
     "deletion_undone": {
       "title": "A deleted tenant stands in the list again",
       "body": "Tenant {{tenantId}} was deleted, and it is in the platform database again. Usually that database was put back from a backup made before the deletion. Its people may be able to sign in, and its data should no longer exist. Close the tenant and delete it again in the admin app. See docs/RUNBOOK.md, After a restore: deleted workspaces that stand again."
+    },
+    "staff_rights_held": {
+      "title": "erp_admin still has its rights in database {{databaseId}}",
+      "body": "In tenant database {{databaseId}} the old role erp_admin still has its rights on the customers' data. The host that looked last works there as {{role}} (reason: {{reason}}). none: that host is ready, it works as erp_ops. missing: the role erp_ops or the record of its rights is not in the database. unsafe: the role or the login of its address is not the plain erp_ops. incomplete: erp_ops lacks a right or has one too many; run pnpm db:migrate for the database. no_credential: this host has no working address of erp_ops for the database; set the OPS_* addresses. other_database: an address leads to another database. no_answer: the database did not answer. The alert closes by itself when the rights of erp_admin are revoked, and not before."
+    },
+    "staff_rights_held_late": {
+      "title": "The rights of erp_admin in database {{databaseId}} should be revoked now",
+      "body": "In tenant database {{databaseId}} the old role erp_admin still has its rights on the customers' data. Hosts have worked there as erp_ops since {{since}}, and when this alert opened none had reported work as erp_admin for 48 hours. A host on an older build reports nothing, so check first that every staff host runs the current build. Then revoke the rights. The alert closes by itself when they are revoked, and not before."
+    },
+    "database_unreached": {
+      "title": "No staff host reaches database {{databaseId}}",
+      "body": "No host of the staff side has reported lately that it reaches tenant database {{databaseId}}. Its deletions, exports, upgrades and other staff work wait until one does. What the host that looked last found: {{reason}}. missing: the role erp_ops or the record of its rights is not in the database. unsafe: the role or the login of its address is not the plain erp_ops. incomplete: erp_ops lacks a right or has one too many; run pnpm db:migrate for the database. no_credential: this host has no working address of erp_ops for the database; set the OPS_* addresses. other_database: an address leads to another database. no_answer: the database did not answer. asleep: the database slept and has not been looked at since. not_noted: that host reaches the database but could not report it; check the platform address among its OPS_* settings. The alert closes by itself when a host reaches the database again."
     }
   },
   "reasons": {

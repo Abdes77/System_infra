@@ -259,6 +259,14 @@ export {
 } from './lifecycle/tick.ts';
 export { STAFF_ONLY_MARKER } from './marker';
 export {
+  type DatabaseLook,
+  evidenceFresh,
+  type LookOptions,
+  lookAtDatabases,
+  REACH_RULES,
+  startDatabaseLooks,
+} from './ops/index.ts';
+export {
   type PlaybookTickOptions,
   type PlaybookTickResult,
   runPlaybookTick,

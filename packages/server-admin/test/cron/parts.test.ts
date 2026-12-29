@@ -217,6 +217,7 @@ describe('the hourly look of the cron route', () => {
       drain: { ran: false, jobs: 0, failed: 0 },
       fleet: null,
       rollouts: null,
+      reach: expect.any(Object),
     });
     expect(status).toHaveBeenCalledTimes(1);
     expect(status).toHaveBeenCalledWith(id);
@@ -267,6 +268,7 @@ describe('the hourly look of the cron route', () => {
       drain: { ran: false, jobs: 0, failed: 0 },
       fleet: null,
       rollouts: null,
+      reach: expect.any(Object),
     });
     // One report per warning: the overflow case has two default parts above 0.
     expect(reported).toHaveLength(5);
@@ -373,6 +375,7 @@ describe('the hourly look of the cron route', () => {
       drain: { ran: false, jobs: 0, failed: 0 },
       fleet: null,
       rollouts: null,
+      reach: expect.any(Object),
     });
     expect(read).toEqual([bad, good]);
     expect(reported).toEqual(['admin cron: lifecycle.parts failed']);
@@ -424,6 +427,7 @@ describe('the hourly look of the cron route', () => {
       drain: { ran: false, jobs: 0, failed: 0 },
       fleet: null,
       rollouts: null,
+      reach: expect.any(Object),
     });
     expect(reported).toEqual(['admin cron: lifecycle.parts failed']);
   });
@@ -490,6 +494,7 @@ describe('the hourly look of the cron route', () => {
         drain: { ran: true, jobs: 1, failed: 0 },
         fleet: FLEET,
         rollouts: null,
+        reach: expect.any(Object),
       });
       // The merge of main: the fleet tick (T11D) runs after the look at the parts.
       expect(order).toEqual(['drain', 'status', 'fleet']);

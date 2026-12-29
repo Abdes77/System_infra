@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "T12HS04b",
-    "phase": "build",
-    "attempt": 1,
+    "phase": "review",
+    "attempt": 2,
     "base": "c3ca32a1eb039e0d64596713bbe1452129ca8a13",
-    "issued": true,
-    "issued_at": "2026-12-29T19:44:02Z"
+    "issued": false,
+    "issued_at": "2026-12-29T20:37:33Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "T12HS01": {
@@ -43,7 +45,7 @@
     },
     "T12HS04b": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2
     },
     "T12HS05": {
       "status": "todo",
@@ -203,5 +205,13 @@
   ],
   "watchdog": "trig_01ABqoPqpp3tpNm8Q73Zuwvb",
   "runner_started_at": "2026-12-25T01:57:29Z",
-  "taken_over_at": "2026-12-29T12:17:59Z"
+  "taken_over_at": "2026-12-29T12:17:59Z",
+  "last_failure": {
+    "id": "T12HS04b",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: autobuild/plan.json; autobuild/steps/T12HS04c.md; autobuild/steps/T12HS09.md. They were restored. What they held is saved in commit cb47883b61e53d5fc535e77abc6b480975893f7a (git show cb47883b61e53d5fc535e77abc6b480975893f7a:<file>). Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-29T20:37:33Z"
+  }
 }

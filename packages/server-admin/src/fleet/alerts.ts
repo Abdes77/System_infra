@@ -69,6 +69,11 @@ export interface AlertRule {
   subjectKind: AlertSubjectKind;
   everySeconds: number;
   params: Record<string, AlertParamKind>;
+  /**
+   * For a rule about databases that only some process can judge: the ids this one can speak for now.
+   * The rule is evaluated with `databaseIds` set to them, and reconciles only their alerts.
+   */
+  speaksFor?(ctx: AlertRuleContext): readonly string[] | Promise<readonly string[]>;
   evaluate(ctx: AlertRuleContext): Promise<AlertCondition[]>;
 }
 
@@ -232,6 +237,9 @@ export function defineAlertRule(def: AlertRule): AlertRule {
   if (typeof def.evaluate !== 'function') {
     throw new TypeError(`alerts: rule ${def.code} has no evaluate`);
   }
+  if (def.speaksFor !== undefined && def.subjectKind !== 'database') {
+    throw new TypeError(`alerts: rule ${def.code} speaks for databases but is not about them`);
+  }
   const params: Record<string, AlertParamKind> = {};
   const names = Object.keys(def.params ?? {});
   if (names.length > MAX_PARAMS)
@@ -249,6 +257,7 @@ export function defineAlertRule(def: AlertRule): AlertRule {
     subjectKind: def.subjectKind,
     everySeconds: def.everySeconds,
     params: Object.freeze(params),
+    ...(def.speaksFor ? { speaksFor: def.speaksFor } : {}),
     evaluate: def.evaluate,
   });
 }
@@ -702,8 +711,8 @@ function scopeOf(
  * `tenant` rule runs only with `tenantIds` and reconciles only alerts about those tenants, a
  * `database` rule only with `databaseIds` and those databases, a `rollout` rule only with
  * `rolloutIds` and those rollouts, a `platform` rule only with `includePlatform`, and any other
- * rule not at all. Then newly opened critical and warning alerts not yet notified are
- * emailed to `ALERT_EMAILS`.
+ * rule not at all. A rule with `speaksFor` is restricted to those databases as well. Then newly
+ * opened critical and warning alerts not yet notified are emailed to `ALERT_EMAILS`.
  */
 export async function evaluateRules(opts: EvaluateRulesOptions): Promise<EvaluateRulesResult> {
   const result: EvaluateRulesResult = { opened: 0, updated: 0, resolved: 0, emailed: 0 };
@@ -718,11 +727,19 @@ export async function evaluateRules(opts: EvaluateRulesOptions): Promise<Evaluat
     ...(opts.leftOut ? { leftOut: opts.leftOut } : {}),
   };
   for (const rule of opts.rules) {
-    const { runs, subjects } = scopeOf(rule, opts);
+    const { runs, subjects: scope } = scopeOf(rule, opts);
     if (!runs) continue;
+    let subjects = scope;
     let checked: CheckedCondition[];
     try {
-      const conditions = await rule.evaluate(ctx);
+      if (rule.speaksFor) {
+        const own = await rule.speaksFor(ctx);
+        subjects = own.filter((id) => scope === null || scope.includes(id));
+        if (subjects.length === 0) continue;
+      }
+      const conditions = await rule.evaluate(
+        rule.speaksFor && subjects ? { ...ctx, databaseIds: subjects } : ctx,
+      );
       if (!Array.isArray(conditions)) throw new TypeError('alerts: a rule returns an array');
       const byKey = new Map<string, CheckedCondition>();
       for (const condition of conditions) {
@@ -746,14 +763,14 @@ export async function evaluateRules(opts: EvaluateRulesOptions): Promise<Evaluat
       }
       const keys = checked.map((c) => c.key);
       const params: unknown[] = [rule.code, keys, opts.now.toISOString()];
-      let scope = '';
+      let within = '';
       if (subjects !== null) {
         params.push([...subjects]);
-        scope = 'and subject_id = any($4::text[])';
+        within = 'and subject_id = any($4::text[])';
       }
       const resolved = await db().query(
         `update platform.alerts set resolved_at = $3::timestamptz
-          where rule = $1 and resolved_at is null and not (key = any($2::text[])) ${scope}
+          where rule = $1 and resolved_at is null and not (key = any($2::text[])) ${within}
           returning id`,
         params,
       );

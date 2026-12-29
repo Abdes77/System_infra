@@ -372,6 +372,7 @@ describe('the admin cron route', () => {
       drain: { ran: false, jobs: 0, failed: 0 },
       fleet: SUMMARY,
       rollouts: null,
+      reach: expect.any(Object),
     });
     expect(tick).toHaveBeenCalledTimes(1);
     const budget = tick.mock.calls[0]?.[0] ?? -1;
@@ -394,6 +395,7 @@ describe('the admin cron route', () => {
       drain: { ran: false, jobs: 0, failed: 0 },
       fleet: null,
       rollouts: null,
+      reach: expect.any(Object),
     });
     const failing = await call(
       createAdminApp({
@@ -412,6 +414,7 @@ describe('the admin cron route', () => {
       drain: { ran: false, jobs: 0, failed: 0 },
       fleet: null,
       rollouts: null,
+      reach: expect.any(Object),
     });
   });
 });

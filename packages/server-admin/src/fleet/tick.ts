@@ -23,6 +23,7 @@ import { reportError } from '@erp/server';
 import { runMonthlyCredits } from '../credits/run.ts';
 import { experimentsPart } from '../experiments/tick.ts';
 import { LIFECYCLE_RULES } from '../lifecycle/alert-rules.ts';
+import { REACH_RULES } from '../ops/alert-rules.ts';
 import { revenuePart } from '../revenue/index.ts';
 import { FLEET_RULES, rulesPart } from './alert-rules.ts';
 import { FLEET_STOP_MARGIN_MS, fleetErrorCode, STOPPED_FOR_BUDGET } from './budget.ts';
@@ -241,7 +242,7 @@ export function sweepPart(deps: CursorDbOption = {}): FleetPart {
 export function defaultFleetParts(): FleetPart[] {
   return [
     isolationPart(),
-    rulesPart([...FLEET_RULES, ...LIFECYCLE_RULES]),
+    rulesPart([...FLEET_RULES, ...REACH_RULES, ...LIFECYCLE_RULES]),
     experimentsPart(),
     creditsPart(),
     revenuePart(),

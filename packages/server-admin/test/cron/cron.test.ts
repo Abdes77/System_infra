@@ -226,6 +226,7 @@ describe('the cron route of the admin API', () => {
       drain: { ran: true, jobs: 1, failed: 0 },
       fleet: FLEET,
       rollouts: null,
+      reach: expect.any(Object),
     });
     expect(ran).toEqual([`staff:${t.tenantId}`]);
     // The fleet tick ran once, after the drain, within the cron route's share.
@@ -264,6 +265,7 @@ describe('the cron route of the admin API', () => {
       drain: { ran: false, jobs: 0, failed: 0 },
       fleet: FLEET,
       rollouts: null,
+      reach: expect.any(Object),
     });
     expect(ran).toEqual([]);
 
@@ -280,6 +282,7 @@ describe('the cron route of the admin API', () => {
       drain: { ran: true, jobs: 1, failed: 0 },
       fleet: FLEET,
       rollouts: null,
+      reach: expect.any(Object),
     });
     expect(ran).toEqual([`staff:${t.tenantId}`]);
   }, 30_000);
@@ -359,6 +362,7 @@ describe('the cron route of the admin API', () => {
       drain: { ran: true, jobs: 1, failed: 0 },
       fleet: FLEET,
       rollouts: null,
+      reach: expect.any(Object),
     });
     expect(ran).toEqual([`staff:${t.tenantId}`]);
     expect(await state()).toEqual([{ state: 'completed' }]);

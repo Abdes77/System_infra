@@ -14,6 +14,9 @@ import {
 } from '../../src/auth/instance.ts';
 import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
 
+/** How many databases the last look of the process found in which state (T12HS04b). */
+const COUNTS = { A: expect.any(Number), B: expect.any(Number), unknown: expect.any(Number) };
+
 // Undone after the last case, so the file can share its worker with other files
 // (UNDOABLE_REASONS of vitest.config.ts).
 afterAll(() => {
@@ -90,7 +93,7 @@ describe('the staff API in test hosting', () => {
     honour();
     const health = await get(ADMIN, '/api/health');
     expect(health.status).toBe(200);
-    expect(await health.json()).toEqual({ ok: true });
+    expect(await health.json()).toEqual({ ok: true, staffReach: COUNTS });
     // A preview deployment, and APP_ENV in any case, serve as well.
     honour({ VERCEL_ENV: 'preview', APP_ENV: ' Staging ' });
     expect((await get(ADMIN, '/api/health')).status).toBe(200);

@@ -15,6 +15,14 @@ import { adminOnly, type Env, on, only, processEnv, tenantUrl } from './support.
 export const WORLD_MS = 240_000;
 const ROLES = ['ADMIN', 'OPS', 'CLIENT', 'MIGRATOR', 'DISPATCH'] as const;
 
+type Role = (typeof ROLES)[number];
+
+/** The variable that holds an address of `role`: of the platform, or of a tenant database. */
+const variable = (role: Role, of: string): string =>
+  of === 'platform'
+    ? `${role}_PLATFORM_DATABASE_URL`
+    : `${role}_TENANT_DATABASE_URL${of === 'main' ? '' : `_${of.toUpperCase()}`}`;
+
 export interface World {
   /** Every address of both databases. */
   all: Env;
@@ -25,6 +33,10 @@ export interface World {
    * `erp_ops`, or without any address of `b`, which it knows from the registry then.
    */
   host(reaches: boolean | 'main alone'): void;
+  /** The address of `role` of the platform or of a tenant database. */
+  address(role: Role, of: 'platform' | 'main' | 'b'): string;
+  /** Sets one address of the process, until the next `host` or `prepare`. */
+  lead(role: Role, of: string, url: string): void;
   /** Every address and the role `client`, the tenant's own side: to prepare a case. */
   prepare(): void;
   /** Statements as the owner of the database `id`, inside `tenantId` when given. */
@@ -84,6 +96,8 @@ export async function makeWorld(stateOfB: 'A' | 'B'): Promise<World> {
             },
         'admin',
       ),
+    address: (role, of) => all[variable(role, of)] ?? '',
+    lead: (role, of, url) => void vi.stubEnv(variable(role, of), url),
     prepare: () => use(all, 'client'),
     owner,
     async bInState(state) {

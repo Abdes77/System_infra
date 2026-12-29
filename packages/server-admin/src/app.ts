@@ -2,7 +2,8 @@
 //   1 request id and error mapping; with a refused test hosting mode or domain settings unfit
 //     for production (`staffSettingsRefusal`, QDEP.2 and item 1.11) every route answers 503 and
 //     nothing else runs
-//   2 health (the domain settings, the database role is safe)
+//   2 health (the domain settings, the database role is safe; how many databases the last look found
+//     in which state)
 //   2a the platform's default design pack at /api/design/default, no session (the sign-in page)
 //   2b the scheduled call /api/internal/cron: opened by CRON_SECRET only, never by a session; it
 //      drains queue `staff` while no staff worker is alive (design 2.7; the platform as `erp_admin`,
@@ -12,7 +13,9 @@
 //      (databases/capacity.ts; the drain leaves TICKS_RESERVE_MS for the two), then runs the fleet tick (part 11, 2.9) with what is left of the
 //      cron budget, at most FLEET_CRON_BUDGET_MS, then the rollout tick (part 11, 2.23) with what
 //      is left then, at most ROLLOUT_CRON_BUDGET_MS, then the lifecycle tick (part 11, 2.9,
-//      lifecycle/tick.ts) with what is left of the cron budget
+//      lifecycle/tick.ts) with what is left of the cron budget. Beside all of it, from its start, it
+//      looks at every tenant database (ops/look.ts, T12HS04b); the looks take none of the ticks' time
+//      and are awaited last, within what is left
 //   2c the ops store's local download links at /api/ops/local/<token> (part 11 2.15,
 //      lifecycle/ops-local-route.ts): only while the local stand-in is the ops store, never in
 //      production; the signed token is the whole permission, no session is read
@@ -24,6 +27,7 @@ import { assertSafeDbRole, isDbUnavailable, pingDb, UnsafeDbRoleError } from '@e
 import { newId } from '@erp/db/id';
 import { dispatchConfigured } from '@erp/db/queue';
 import {
+  answersWithin,
   type DrainOptions,
   drainOnce,
   reportableError,
@@ -84,6 +88,13 @@ import { registerStaffJobs } from './jobs/index.ts';
 import { mountOpsLocalRoute } from './lifecycle/ops-local-route.ts';
 import { type CronPartsSeams, partsTick } from './lifecycle/parts-tick.ts';
 import { type LifecycleTickSummary, runLifecycleTick } from './lifecycle/tick.ts';
+import {
+  type DatabaseLook,
+  lookAtDatabases,
+  looksSoFar,
+  reachAnswer,
+  reachCounts,
+} from './ops/look.ts';
 import type { AdminContext } from './procedures/base.ts';
 import { storedPlatformPack } from './procedures/design.ts';
 import { procedures } from './procedures/index.ts';
@@ -150,6 +161,11 @@ export interface AdminDeps {
    * null).
    */
   lifecycleTick?: false | ((budgetMs: number) => Promise<LifecycleTickSummary>);
+  /**
+   * The look at every tenant database that the cron route runs beside its ticks; default
+   * `lookAtDatabases` as the host `cron`. `false` runs none (no `reach` in the answer).
+   */
+  reachLook?: false | (() => Promise<DatabaseLook[]>);
 }
 
 /** What the drain leaves of its time for the looks at the parts and at the capacity. */
@@ -277,6 +293,7 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
     deps.lifecycleTick === undefined
       ? (budgetMs: number) => runLifecycleTick({ budgetMs })
       : deps.lifecycleTick;
+  const reachLook = deps.reachLook ?? (() => lookAtDatabases({ host: 'cron' }));
   const report: (error: unknown, info: { requestId: string }) => unknown =
     deps.reportError ??
     ((error, info) => {
@@ -379,7 +396,8 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
     } catch {
       return c.json({ ok: false, reason: 'database-unavailable' }, 503);
     }
-    return c.json(cached.outcome, 200);
+    // Counts only: this answers without a sign-in, and an id may name a customer.
+    return c.json({ ...cached.outcome, staffReach: reachCounts() }, 200);
   });
 
   const drainIds = deps.cronDrainSeams?.databaseIds;
@@ -410,6 +428,8 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
     if (!secretMatches(givenSecret((name) => c.req.header(name)))) {
       return adminErrorResponse('UNAUTHENTICATED', requestId);
     }
+    // Begun first, so that the rules of the fleet tick have what this pass finds.
+    const looking = reachLook ? reachLook().catch((): DatabaseLook[] => []) : null;
     const clock = partsSeams.now ?? (() => new Date());
     const deadline = clock().getTime() + DRAIN_BUDGET_MS;
     let drain: CronDrainSummary & { unreached?: string[] } = { ran: false, jobs: 0, failed: 0 };
@@ -490,6 +510,15 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
         );
       }
     }
+    let looks: DatabaseLook[] | null = null;
+    if (looking) {
+      try {
+        looks = await answersWithin(lifecycleCronBudgetMs(startedAt), looking);
+      } catch {
+        // No time is left: what is known by now, the others `unknown`.
+        looks = looksSoFar();
+      }
+    }
     await settleReports();
     // `lifecycle` is in the answer only when the tick did something: an idle tick, a tick turned
     // off and a failed one add no key (the answer of the earlier tracks stays as it was).
@@ -498,6 +527,7 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
       fleet,
       rollouts,
       ...(lifecycle && lifecycleDidWork(lifecycle) ? { lifecycle } : {}),
+      ...(looks ? { reach: reachAnswer(looks) } : {}),
     });
   });
 

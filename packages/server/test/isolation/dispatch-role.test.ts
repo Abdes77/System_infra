@@ -318,6 +318,7 @@ describe('the cron route of the admin API', () => {
         drain: { ran: true, jobs: 0, failed: 0 },
         fleet: null,
         rollouts: null,
+        reach: expect.any(Object),
       });
       expect(reader).not.toHaveBeenCalled();
     } finally {

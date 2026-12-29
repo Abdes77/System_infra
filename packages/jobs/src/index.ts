@@ -93,6 +93,7 @@ export {
   MIN_SLEEP_MS,
   mayAsk,
   mayWaitDue,
+  parseDrainWatch,
   parseSleepNote,
   parseSleepSwitch,
   readSleepNote,

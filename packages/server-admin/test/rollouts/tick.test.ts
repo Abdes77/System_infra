@@ -333,6 +333,7 @@ describe('the admin cron route', () => {
       drain: { ran: false, jobs: 0, failed: 0 },
       fleet: FLEET,
       rollouts: ROLLOUTS,
+      reach: expect.any(Object),
     });
     expect(order).toEqual(['fleet', 'rollouts']);
     expect(rolloutTick).toHaveBeenCalledTimes(1);
@@ -356,6 +357,7 @@ describe('the admin cron route', () => {
       drain: { ran: false, jobs: 0, failed: 0 },
       fleet: null,
       rollouts: null,
+      reach: expect.any(Object),
     });
     const failing = await call(
       createAdminApp({
@@ -373,6 +375,7 @@ describe('the admin cron route', () => {
       drain: { ran: false, jobs: 0, failed: 0 },
       fleet: FLEET,
       rollouts: null,
+      reach: expect.any(Object),
     });
   });
 });

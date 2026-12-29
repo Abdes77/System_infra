@@ -5,6 +5,7 @@ import {
   adminKeysProblem,
   adminSecretProblem,
   createAdminApp,
+  lookAtDatabases,
 } from '@erp/server-admin';
 import { serve } from '@hono/node-server';
 
@@ -38,6 +39,8 @@ export async function start(port: number): Promise<void> {
   }
   serve({ fetch: app.fetch, port, serverOptions: API_SERVER_OPTIONS });
   console.log(`admin API listening on ${port}`);
+  // One log line per tenant database: as which role this host reaches it, and why. Never awaited.
+  void lookAtDatabases();
 }
 
 /**
