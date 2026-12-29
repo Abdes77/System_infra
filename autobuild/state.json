@@ -2,7 +2,7 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T07:50:19Z",
-  "runner": "016RdqYjF7ACNRMKuW6wfAWG",
+  "runner": "016VpDmjo2t7epCjgsbtcwwR",
   "lean": false,
   "current": {
     "id": "TAB3S12",
@@ -238,7 +238,7 @@
   ],
   "watchdog": null,
   "runner_started_at": "2026-12-23T07:50:22Z",
-  "taken_over_at": "2026-12-25T22:11:07Z",
+  "taken_over_at": "2026-12-29T17:02:02Z",
   "push_failures": 0,
   "reason": "account's weekly limit until Thursday 31 December 2026, 13:00 UTC; read autobuild/handoff/TAB3/HANDOVER.md",
   "hold_at": "2026-12-25T22:10:55Z"
