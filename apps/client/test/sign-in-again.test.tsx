@@ -785,3 +785,35 @@ describe('a session that is good for the second factor alone, on an open page', 
     stop();
   });
 });
+
+describe('the offline queue on the way to the window', () => {
+  it('its refused call opens nothing by itself; the queue asks, and nobody is told to save', async () => {
+    const app = await open();
+    // The fake server knows one change that is refused for the sign-in; `queueApi` hears it alone.
+    const refused = await app
+      .queueApi()
+      .signin.policySet({ policy: {}, version: 1 } as never)
+      .catch((error: { code: string }) => error.code);
+    await pass();
+    expect([refused, app.box()]).toEqual(['SIGNIN_REQUIRED', null]);
+    await act(async () => app.emitAppEvent('signin-again', { reason: 'fresh', queue: true }));
+    await pass();
+    expect(app.says()).toContain(AGAIN.fresh);
+    await app.first();
+    expect(app.box()).toBeNull();
+    expect(app.page()).not.toContain(AGAIN.done);
+    expect(app.isKept()).toBe(true);
+  });
+
+  it('without the second factor it leads to the set-up', async () => {
+    const app = await open();
+    server.wants = ['second-factor'];
+    await act(async () =>
+      app.emitAppEvent('signin-again', { reason: 'second-factor', queue: true }),
+    );
+    await pass(400);
+    expect(app.at()).toContain('/login/second-factor');
+    expect(app.at()).toContain('billing');
+    expect(app.box()).toBeNull();
+  });
+});

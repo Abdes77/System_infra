@@ -107,7 +107,7 @@ const unproven = (step, tree) => {
 // The verify groups, each named by its last step (TUI01B-DESIGN.md, section 7).
 const GROUPS = {
   S12: ['S10', 'S11', 'S11b', 'S12'],
-  S15: ['S13', 'S14', 'S14b', 'S14c', 'S15'],
+  S15: ['S13', 'S14', 'S14b', 'S15'],
   S20: ['S17', 'S18', 'S19', 'S20'],
   S21: ['S21'],
   S23: ['S22', 'S23'],

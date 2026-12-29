@@ -89,6 +89,15 @@ const rows: Row[] = [
   ],
   // auth, refresh
   ['UNAUTHENTICATED (oRPC)', orpc('UNAUTHENTICATED', 401), update, { kind: 'auth' }],
+  ...['fresh', 'second-factor'].map((reason): Row => {
+    const message = 'offlineQueue:reasons.signIn';
+    return [
+      `SIGNIN_REQUIRED, ${reason}`,
+      orpc('SIGNIN_REQUIRED', 403, { reason }),
+      update,
+      { kind: 'auth', problem: { code: 'SIGNIN_REQUIRED', message, reason } },
+    ];
+  }),
   [
     'UNAUTHENTICATED (RuntimeDataError)',
     new RuntimeDataError('UNAUTHENTICATED', 'Sign-in required'),

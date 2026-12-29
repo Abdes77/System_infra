@@ -4022,7 +4022,8 @@
     "reasons": {
       "old": "Too old to send safely. Send it again or discard it.",
       "dependsOnRefused": "Depends on a change that was not sent.",
-      "idTaken": "A record with this id already exists, so this new record was not saved."
+      "idTaken": "A record with this id already exists, so this new record was not saved.",
+      "signIn": "Waiting to be sent. Sign in again, or choose Send again."
     }
   },
   "intake": {

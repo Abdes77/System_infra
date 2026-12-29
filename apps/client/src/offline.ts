@@ -54,6 +54,7 @@ import {
   meQuery,
   onAppEvent,
   queryClient,
+  queueApi,
   watchRequests,
 } from './api';
 import { type Owner, offlineView, profileOf, type SignOutCheck, showOffline } from './offline-view';
@@ -371,7 +372,7 @@ async function bind(me: Owner, grant: OfflineGrant, use: OfflineUse): Promise<He
   const deviceKey = await unwrapDeviceKey(profile);
   const now = () => Date.now();
   const binding = await startOffline({
-    api,
+    api: queueApi(),
     client: () => heldRuntimeClient(me),
     // The API client reports every answer already (`watchRequests`): a send counts once.
     connection: { ...theConnection(), reportAnswer: noop },
@@ -382,6 +383,7 @@ async function bind(me: Owner, grant: OfflineGrant, use: OfflineUse): Promise<He
     policy: () => api.offline.policy(),
     now,
     onAuth: () => emitAppEvent('unauthenticated'),
+    onSignin: (reason) => emitAppEvent('signin-again', { reason, queue: true }),
     onRefresh: () => emitAppEvent('refresh-required'),
     // The app's own `me.get`, asked now and not at its next poll, wipes (`followRefusals`, device.ts).
     onRefused: () =>

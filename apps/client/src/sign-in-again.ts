@@ -16,6 +16,8 @@ export interface SigninWanted {
   methods?: string[];
   /** From `signInAgain`: whoever asked goes on by itself. */
   asked?: true;
+  /** From the offline queue, which sends its changes by itself: nobody is told to save again. */
+  queue?: true;
 }
 
 /** The window that is open. */
@@ -112,7 +114,7 @@ export function answerRefusal(router: RegisteredRouter, wanted: SigninWanted): v
   // The pages of the sign-in are the way on themselves.
   if (/^\/login(\/|$)/.test(location.pathname)) return;
   if (wanted.reason !== 'second-factor') {
-    if (opened(wanted)) saves = true;
+    if (opened(wanted) && !wanted.queue) saves = true;
     return;
   }
   // Another tab made a session that is good for the set-up alone. While a page is being opened its

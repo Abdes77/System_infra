@@ -8,6 +8,7 @@ export const OFFLINE_QUEUE_TEXT = Object.freeze({
   old: 'offlineQueue:reasons.old',
   dependsOnRefused: 'offlineQueue:reasons.dependsOnRefused',
   idTaken: 'offlineQueue:reasons.idTaken',
+  signIn: 'offlineQueue:reasons.signIn',
 } as const);
 
 export type OfflineQueueTextKey = (typeof OFFLINE_QUEUE_TEXT)[keyof typeof OFFLINE_QUEUE_TEXT];

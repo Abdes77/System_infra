@@ -2,6 +2,7 @@
 // `SendOutcome` for whatever the send threw, so the replayer and the reference model never read a
 // raw error. A send that resolves is `applied`; that is the replayer's, nothing is thrown.
 import { endedWithoutAnswer, toDataError } from '../data/errors.ts';
+import { OFFLINE_QUEUE_TEXT } from './texts.ts';
 import type { QueueItem, QueueProblem, SendOutcome } from './types.ts';
 
 /** Codes of a server that did not answer properly; the send is repeated. */
@@ -34,6 +35,18 @@ export function classify(error: unknown, item: QueueItem): SendOutcome {
   const { code } = e;
   if ((status !== undefined && status >= 500) || RETRY_CODES.has(code)) return { kind: 'retry' };
   if (code === 'UNAUTHENTICATED') return { kind: 'auth' };
+  // The sign-in is too old or too weak (TUI01S14b): the change waits for a better one.
+  if (code === 'SIGNIN_REQUIRED') {
+    const reason = (error as { data?: { reason?: unknown } } | null)?.data?.reason;
+    return {
+      kind: 'auth',
+      problem: {
+        code,
+        message: OFFLINE_QUEUE_TEXT.signIn,
+        ...(typeof reason === 'string' ? { reason } : {}),
+      },
+    };
+  }
   if (code === 'REFRESH_REQUIRED') return { kind: 'refresh' };
 
   const problem: QueueProblem = {

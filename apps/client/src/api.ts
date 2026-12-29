@@ -152,7 +152,8 @@ let hadSession = false;
 export const keepWanted = (href: string): { signinNext?: string } =>
   hadSession || href === '/' ? {} : { signinNext: href };
 
-const interceptors = [
+/** `window`: a refusal for the sign-in raises `signin-again`; the offline queue asks by itself. */
+const interceptorsFor = (window: boolean) => [
   async ({
     path,
     next,
@@ -180,7 +181,7 @@ const interceptors = [
         else if (pressed) emitAppEvent('between-factors');
       }
       // Whoever opens a workspace explains its refusal in the same place (after-sign-in.ts).
-      if (code === 'SIGNIN_REQUIRED' && path?.[1] !== 'handoff') {
+      if (window && code === 'SIGNIN_REQUIRED' && path?.[1] !== 'handoff') {
         emitAppEvent('signin-again', errorData(error));
       }
       // A change refused because the workspace is read-only (non-payment): one toast, see Root.
@@ -198,13 +199,23 @@ const interceptors = [
   },
 ];
 
-const link = new RPCLink({
-  url: () => `${window.location.origin}/api/rpc`,
-  headers: () => ({ 'x-build-id': __BUILD_ID__ }),
-  interceptors,
-});
+const linkFor = (interceptors: ReturnType<typeof interceptorsFor>) =>
+  new RPCLink({
+    url: () => `${window.location.origin}/api/rpc`,
+    headers: () => ({ 'x-build-id': __BUILD_ID__ }),
+    interceptors,
+  });
+const interceptors = interceptorsFor(true);
+const link = linkFor(interceptors);
 
 export const api: ContractRouterClient<TenantContract> = createORPCClient(link);
+
+/**
+ * The same API for the offline queue: its refusal for the sign-in opens nothing here. The queue
+ * asks once for all the changes that wait (`onSignin` in offline.ts).
+ */
+export const queueApi = (): ContractRouterClient<TenantContract> =>
+  createORPCClient(linkFor(interceptorsFor(false)));
 
 /**
  * `schedule.settings.bind`, as a client of its own: the oRPC client gives the names `bind`,

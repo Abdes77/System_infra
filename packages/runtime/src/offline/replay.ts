@@ -19,7 +19,7 @@ import { classify } from './classify.ts';
 import type { Connection, ConnectionState } from './connection.ts';
 import type { OfflineQueue } from './queue.ts';
 import { OFFLINE_QUEUE_TEXT } from './texts.ts';
-import type { QueueItem, SendOutcome } from './types.ts';
+import type { QueueItem, QueueProblem, SendOutcome } from './types.ts';
 
 /** A send without an answer for this long is aborted and counts as `retry` (design 2.10). */
 export const REPLAY_TIMEOUT_MS = 20_000;
@@ -38,8 +38,11 @@ export interface ReplayerOptions {
   onApplied: (item: QueueItem, row: RecordRow | null) => void;
   /** Every final outcome of a send, after the queue stored it. */
   onSettled?: (item: QueueItem, outcome: SendOutcome) => void;
-  /** The session ended: the replay stopped; `start()` after the same user signed in again. */
-  onAuth: () => void;
+  /**
+   * The session ended, or with `problem` the sign-in is too old or too weak: the replay stopped;
+   * `start()` after the same user signed in again.
+   */
+  onAuth: (problem?: QueueProblem) => void;
   /** A new build is needed: the replay stopped. */
   onRefresh: () => void;
 }
@@ -284,7 +287,7 @@ export function createReplayer(options: ReplayerOptions): Replayer {
         } finally {
           // The session ended or a new build is needed: stop even when the write failed.
           halt();
-          call(outcome.kind === 'auth' ? onAuth : onRefresh);
+          call(outcome.kind === 'auth' ? () => onAuth(outcome.problem) : onRefresh);
         }
         return;
       default:

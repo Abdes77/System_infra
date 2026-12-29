@@ -21,6 +21,12 @@
 // Every command goes through `records.create`, `records.update` or `records.remove` under the
 // session's own rights.
 //
+// A sign-in that is too old or too weak (`SIGNIN_REQUIRED`; TUI01S14b) ends no session: the change
+// stays `pending` in its place, the app is asked once to have the person sign in (`onSignin`), and
+// nothing is wiped. The sending goes on when `me.get` names this profile with a newer sign-in, or,
+// where the second factor was missing, answers at all (setting it up keeps the sign-in's time). No
+// timer tries the refused sign-in again; "send again" does, once.
+//
 // An answer about the whole workspace is none about the change. From a network the workspace does not
 // allow (`NETWORK_NOT_ALLOWED`) the sending stops until `me.get` answers again; while its database is
 // moved or out of reach (`TENANT_MOVING`, `SERVICE_UNAVAILABLE`) the change waits its back-off. Neither
@@ -140,6 +146,11 @@ export interface StartOfflineOptions {
   newId?: () => string;
   /** The session ended: the queue is kept, and the user signs in again. */
   onAuth: () => void;
+  /**
+   * A queued change waits because the sign-in is too old (`fresh`) or lacks the second factor: the
+   * app asks the person. Called once until the sending goes on again.
+   */
+  onSignin?: (reason: 'fresh' | 'second-factor') => void;
   /** The server needs a newer build of the app: the queue is kept. */
   onRefresh: () => void;
   /**
@@ -413,6 +424,21 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
   let heardAt = Number.NEGATIVE_INFINITY;
   /** When the server was asked for the answer that last confirmed the session. */
   let confirmedAt = Number.NEGATIVE_INFINITY;
+  /** When the session of the last answer that named this profile was signed in. */
+  let signedInAt = 0;
+  /** The sign-in was refused: nothing is sent until there is a better one. */
+  let wanted: { reason: 'fresh' | 'second-factor'; since: number; asked: boolean } | null = null;
+
+  const signedAt = (me: Me): number => Date.parse(me.signIn?.authenticatedAt ?? '') || 0;
+
+  /** Holds the sending for the sign-in; asks the person once, if anything waits. */
+  function signinWanted(refusal: unknown): void {
+    const reason = refusal === 'second-factor' ? refusal : 'fresh';
+    wanted = { reason, since: signedInAt, asked: wanted?.asked ?? false };
+    if (wanted.asked || !queue.items().some((item) => item.state === 'pending')) return;
+    wanted.asked = true;
+    safely(() => options.onSignin?.(reason));
+  }
 
   /** The session is the queue's user in its tenant, and no staff member's support session. */
   const isProfile = (me: Me): boolean =>
@@ -530,6 +556,13 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
       release();
       return;
     }
+    // The sign-in that was refused is not tried again.
+    if (wanted?.reason === 'fresh' && signedAt(me) <= wanted.since) {
+      release();
+      return;
+    }
+    wanted = null;
+    signedInAt = signedAt(me);
     confirmedAt = askedAt;
     setConfirmed(true);
     void fresh.sawRights(me.permissionsVersion, true);
@@ -541,6 +574,11 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
     const code = errorCodeOf(error);
     if (code === 'UNAUTHENTICATED') {
       safely(options.onAuth);
+      return;
+    }
+    if (code === 'SIGNIN_REQUIRED') {
+      // No session ended: nothing is wiped, and no timer asks. The next sign-in is heard of.
+      signinWanted((error as { data?: { reason?: unknown } } | null)?.data?.reason);
       return;
     }
     if (code === 'REFRESH_REQUIRED') {
@@ -630,6 +668,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
     if (stopped || closed || signal?.aborted) throw new DOMException('stopped', 'AbortError');
     if (!isProfile(me)) turnAway();
     checkProfile(item);
+    signedInAt = signedAt(me);
     confirmedAt = askedAt;
     void fresh.sawRights(me.permissionsVersion, true);
   }
@@ -713,7 +752,15 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
       emit({ item, outcome, error });
       if (outcome.kind === 'applied') merged.delete(item.commandId);
     },
-    onAuth() {
+    onAuth(problem) {
+      if (problem) {
+        turnedAway = false;
+        setConfirmed(false);
+        release();
+        // A refusal from between the two factors says nothing of the sign-in there is now.
+        if (!restedSince(sentAt)) signinWanted(problem.reason);
+        return;
+      }
       const refused = !turnedAway && !restedSince(sentAt);
       turnedAway = false;
       setConfirmed(false);
@@ -785,8 +832,12 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
             return byCommand(request) ?? (await queue.enqueue(op.change));
           case 'resolve':
             return await queue.resolveConflict(op.seq, op.keep);
-          case 'retry':
-            return await queue.retry(op.seq);
+          case 'retry': {
+            const again = await queue.retry(op.seq);
+            // Pressed by a person: the sign-in there is now is tried once more.
+            wanted = null;
+            return again;
+          }
           case 'discard':
             await queue.discard(op.seq);
             return null;
@@ -862,7 +913,8 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
 
   /** True when `item` may be sent within the time a submit waits. */
   function goesNow(item: QueueItem): boolean {
-    if (stopped || outdated || isResting() || connection.state() === 'offline') return false;
+    if (stopped || outdated || wanted || isResting() || connection.state() === 'offline')
+      return false;
     if (item.state !== 'pending') return false;
     const { nextAttemptAt } = item;
     return nextAttemptAt === null || Date.parse(nextAttemptAt) <= now() + REPLAY_TIMEOUT_MS;
@@ -1293,7 +1345,11 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
     },
     recheckAll: fresh.recheckAll,
     syncNow: fresh.syncNow,
-    sawRights: (permissionsVersion) => void fresh.sawRights(permissionsVersion, false),
+    sawRights: (permissionsVersion) => {
+      void fresh.sawRights(permissionsVersion, false);
+      // The app read its `me` anew: perhaps after the sign-in the queue waits for.
+      if (wanted) void confirm();
+    },
     stop,
   };
 }
