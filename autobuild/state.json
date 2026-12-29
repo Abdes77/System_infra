@@ -95,9 +95,9 @@
     "TUI01S22",
     "TUI01S23"
   ],
-  "watchdog": null,
+  "watchdog": "trig_016UauMjikffgSsYmzWJvVLb",
   "runner_started_at": "2026-12-25T19:30:23Z",
-  "push_failures": 1,
+  "push_failures": 0,
   "reason": "the account's week ends 21:10 UTC, 25 December; resume after 31 December 13:00 UTC",
   "taken_over_at": "2026-12-29T12:21:53Z"
 }

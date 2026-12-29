@@ -1,4 +1,13 @@
-# TUI01, part B (sign-in and one's own account): hand-over, 25 December 2026, 21:05 UTC. This part is current
+# TUI01, part B: chain A goes on, 29 December 2026. This part is current
+
+Branch `claude/final-build-tui01-f-a` (a copy of chain F's), session session_016VpDmnFsUEMx5GCniGwUhX, taken over with `ab.mjs takeover`. The pause of 25 December is over.
+- Main 5067f0a71 is merged (no conflict); typecheck, lint and check exit 0 on the joined code. First load 344.46 kB (`shell-now.json`).
+- The first-load budgets are planned anew (design file section 7, `tui01-checks.mjs`, SPEC.md, plan.json, S11's brief): points 1, 1b and 2 of "Next" below are done.
+- Next: the loop, from S11. `autobuild/state.json` says how far it is. The full verify of group 1 follows S12's review.
+
+---
+
+# TUI01, part B (sign-in and one's own account): hand-over, 25 December 2026, 21:05 UTC. Replaced by the part above
 
 Chain F, branch `claude/final-build-tui01-f`, session session_016RdqYhPNveq7C5s6uKTR7F. The account's week ends at about 21:10 UTC; it opens again on Thursday
 31 December 13:00 UTC. The check-in (minute 37) stays on and restarts the work. Another chain that takes over: a copy of the branch, `node autobuild/ab.mjs takeover`.

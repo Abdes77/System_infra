@@ -67,7 +67,7 @@
     {
       "id": "K6",
       "name": "Navigation p95 and size of the first load",
-      "target": "navigation p95 <= 150 ms, first load <= 350 kB gzip, at most 1.2 kB more than 347.96 kB by all steps together, each its budget",
+      "target": "navigation p95 <= 150 ms, first load <= 350 kB gzip, at most 2.9 kB more than 344.46 kB by steps S11 to S21 together, each its budget",
       "how": "pnpm kpi:k6 --gate; pnpm bundle:report in each step that changes the client",
       "step": "TUI01S22"
     },
