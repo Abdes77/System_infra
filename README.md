@@ -1041,7 +1041,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - T18R: chain c, since 2026-12-23T02:19Z
 - T20D: chain a, since 2026-12-29T12:12Z
 - TAB3: chain a, since 2026-12-29T17:00Z
-- TAB4: chain f, since 2026-12-24T23:12Z
+- TAB4: chain a, since 2026-12-29T17:55Z
 - TAB6: chain f, since 2026-12-24T23:12Z
 - TADA: chain d, since 2026-12-23T18:19Z
 - TADC: chain c, since 2026-12-23T15:51Z
@@ -1095,7 +1095,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-29T17:54Z, orders read 1003 of 1003; 25 places
+- a: last heard from 2026-12-29T17:55Z, orders read 1003 of 1003; 25 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 1003; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-25T08:26Z, orders read 839 of 1003; marked away until 2026-12-29T21:00Z; 12 places
 - d: last heard from 2026-12-25T08:21Z, orders read 837 of 1003; marked away until 2026-12-29T21:00Z; 12 places
