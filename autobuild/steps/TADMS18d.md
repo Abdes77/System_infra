@@ -57,6 +57,8 @@ deposit that overlap leave the same numbers in either order.
 - **`lowerBase(tx, …)`** (contract section 7) lowers `out_minor` and `base_minor` for a loss, for a proven tax and for money
   back that is found after the month turned (Q41.1240, TADM-F20); below 0 for a reversal. This file only writes; TADMS20d calls
   it.
+- **`noteTransfersRead`** and **`balanceWithRows`** (contract section 7): the first is what TADMS20d calls when a list was read to its end; an
+  older read that arrives later changes nothing, and a short read never touches `transfers_long_read_at`.
 - `claimRow`, `endRow`, `giveEntry` and `insertRow` are the only ways a row of `ads_deposits` is made or ended, for 20d, 19b and
   21 too: no other file writes the two tables. A test reads the sources for it. No row is deleted: `giveEntry` first turns the
   `outside` row into `failed` by `staff` with the id `given:<id>`, then writes the entry to the other row. `ended_at` of an
@@ -83,6 +85,7 @@ deposit that overlap leave the same numbers in either order.
   written off: `putIn` 60.00
 - attack cases: tenant B reads and writes nothing of A, also with A's ids; two connections claim at once, 50 rounds, one open
   deposit; 10^15 and a negative balance
+- `noteTransfersRead`: short, long, and an older read that arrives later; an account without a balance row
 - `lowerBase`: the state `old-gap-of-tax` with 30 written off: base 230 becomes 200, and 30 of spending that is not reported yet
   still counts in the month; a reversal puts it back; money back that moved in this month leaves the base alone
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tadh`, `node

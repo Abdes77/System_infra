@@ -41,6 +41,8 @@ migrations work in both orders, and what else is in `main`.
   (`changeKey`, basis `runner`): say yes or no with file and line, and when no, under `Plan changes needed:` for TADS and
   TADMS16b, 19b, 23a. That `ctx.currencyDigits` of TADS comes from `@erp/money` alone. The places that take the clock of a handler
   are listed in the report under `Clock:`.
+- **The binding** (TADS's step 07b, `packages/server/src/advertising/binding.ts`): the names there against the briefs. Nothing of ours is built on
+  `capCounter`, `capTraits`, `CapReading`, `facts.cap`, its `limitMinor` or `waits: 'funds'` unless the merged code proves the rule about caps: say which.
 - Whether TADS's claim still has its one list of checks that may only refuse (`changes/claim.ts`, TADSS15c), where TADMS19c adds a
   line.
 - **Both orders of the migrations**: on the local databases ours ran first and 4110 to 4119 after them; in a scratch database made

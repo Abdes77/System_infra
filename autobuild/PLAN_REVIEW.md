@@ -363,3 +363,9 @@ proves no tax may be believed once every tied deposit is known to be listed: 0 w
 
 **Open:** what TikTok keeps of money back stays put in, against point 30 (chain session; s6 point 36, 22). A transfer by hand that is taxed
 otherwise than ours cannot be told apart (residual, in the review of 20e).
+
+## 29 December 2026, chain C takes the track over on a copy of the branch
+
+- Plan: `branch` is the copy; TADMS18d, then TADMS20d, stand before TADMS06b.
+- 18d and contract section 7 get `noteTransfersRead` and `balanceWithRows`; 20d uses both; 01 looks at TADS's binding.
+- A money step has one review, on Fable at high, in its lane before the join, while the account's week is under 70 %; no second reading.

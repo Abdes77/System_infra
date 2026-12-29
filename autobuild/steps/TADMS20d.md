@@ -37,11 +37,12 @@ money that turns up takes a loss back in the same transaction.
 ## Interfaces and what is settled
 
 - **`applyReading`** is the one way a reading of the balance is stored (contract section 7): locked; older than the one that stands:
-  nothing; suspended: only the mark; else `correctLosses` with `unreadSince` = `blindSince(…)?.at`, **then** `noteReading`, because
+  nothing; suspended: only the mark; else `correctLosses` with `unreadSince` = `blindSince(…)?.at` and the balance of `balanceWithRows` (the bare
+  one hides a deposit in that was done while the balance was on its way, and `noteReading` then throws), **then** `noteReading`, because
   `out_minor` has to count the reversal and the mark goes with the reading. A test reads the sources: nobody else calls `noteReading`.
 - **`applyTransfers`**, only for a list that was read to its end, `currency` from the caller's account row. All rows of the
   account are locked, `matchTransfers` decides, everything is written in one transaction, with `transfers_read_at` (and
-  `transfers_long_read_at` when `long`) the instant the read began.
+  `transfers_long_read_at` when `long`) the instant the read began, by `noteTransfersRead` of `deposit-store.ts`.
   - A pair writes `transaction_id`, `moved_minor` and **`net_minor` = `netMinor` of the pair**, by `entryColumns`; never the
     entry's own amount: that would free money that lies there. What a `done` row counts less by it goes through `lowerBase`.
   - A pair whose row has the id already and `net_minor` null may bring it now: it is written then, the same way. Everything else

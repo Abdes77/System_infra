@@ -715,6 +715,13 @@ export function blindSince(balance: BalanceRow | null, timeZone: string): { day:
 /** What the rules get of a stored account. `seenMinor` null while it is suspended, and once `blindSince` of a closed one is 7 days old: else a
  *  write-off would free nothing (Q41.1243). */
 export function moneyOf(account: StoredAccount, at: { spentMinor: number; timeZone: string; now: string }): AccountMoney;
+/** The balance as it would be with the deposits in of ours that ended as `done` after it was asked for. The losses of a reading are judged with it,
+ *  by `noteReading` and by `applyReading` alike. */
+export function balanceWithRows(rows: readonly DepositFact[], asked: { askedAt: string; balanceMinor: number }): number;
+/** A list of transfers was read to its end: `transfers_read_at`, and `transfers_long_read_at` when `long`, become `readAt` (when the read began),
+ *  never an earlier instant than the one that stands. Every other column of the two tables that a later step has to write (20c, 19b, 21, 23b, 27)
+ *  gets its function in this file by that step, named under `Also changed:`; no other file writes them. */
+export function noteTransfersRead(tx: TenantWriteTx, input: { accountId: string; readAt: string; long: boolean; now: string }): Promise<void>;
 /** False: older than the reading that stands, nothing written. `day`, `month`: of the account's zone at askedAt. Called by `applyReading`
  *  alone; throws while a loss is still to be reversed by this reading. `suspended`: only the mark is written, and the first one stays. */
 export function noteReading(tx: TenantWriteTx, input: {
