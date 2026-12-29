@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-29T22:16:38Z",
+  "runner": "01Mqro963Z2RUtXHcKLGBV13",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TIMPU3S01",
+    "TIMPU3S03A",
+    "TIMPU3S03B",
+    "TIMPU3S04",
+    "TIMPU3S05",
+    "TIMPU3S05B",
+    "TIMPU3S06",
+    "TIMPU3S07"
+  ],
+  "watchdog": null
+}
