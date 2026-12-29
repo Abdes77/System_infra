@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-TPO1",
-  "branch": "claude/final-build-tpo1",
+  "branch": "claude/final-build-tpo1-c",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -11,7 +11,7 @@
     "opus",
     "fable"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYifDTcz8omrf4YQ44H",
+  "commit_trailer": "Co-Authored-By: Claude <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU",
   "notes": [
     "The timeouts of kpi:k1 and kpi:k2 (1,800 s), the full verify in parts (14,400 s) and the browser suite in three parts (6,000 s) in this plan only stop a hang. The readings are still judged against the limits of tools/accept/suites.json (K1 240 s, K2 100 s, pnpm verify 1,000 s, test:e2e 2,400 s) and are written down as over them when they are. Each part of the browser suite is held to the 1,800 s of GitHub's job. No limit in suites.json changes.",
     "What the track session does when a check runs out of time stands in autobuild/RUN.md."
