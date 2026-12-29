@@ -151,7 +151,7 @@ const ENTRIES: readonly Entry[] = [
     file: 'lifecycle/delete.ts',
     expression: 'await closeTenantUnless(tenantId, async (tx, wasOpen) => {',
     kind: 'exempt',
-    reason: `the same mark, unless there are posted documents or open refunds or a kept table changed, counts and a yes or no only: ${DELETION}`,
+    reason: `the same mark, unless there are posted documents that are not kept, open refunds, or a kept table changed, counts and a yes or no only: ${DELETION}`,
   },
   {
     file: 'lifecycle/delete.ts',
@@ -164,6 +164,25 @@ const ENTRIES: readonly Entry[] = [
     expression: "return await getTenantDb(tenantId, 'admin').read(openRefunds);",
     kind: 'exempt',
     reason: `the count of the refunds a deletion waits for: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/documents.ts',
+    expression:
+      "const n: unknown = await getTenantDb(tenantId, 'admin').read(countPostedDocuments);",
+    kind: 'exempt',
+    reason: `how many posted documents there are, a number only, which staff confirm: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/documents.ts',
+    expression: "return getTenantDb(tenantId, 'admin').read(async (tx) => {",
+    kind: 'exempt',
+    reason: `the posted documents kept before the purge: ${DELETION}`,
+  },
+  {
+    file: 'lifecycle/documents.ts',
+    expression: "const db = getTenantDb(tenantId, 'admin');",
+    kind: 'exempt',
+    reason: `the companies and the names of the fields, kept with them: ${DELETION}`,
   },
   {
     file: 'lifecycle/delete.ts',

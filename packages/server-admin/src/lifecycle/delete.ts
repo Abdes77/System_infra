@@ -15,14 +15,15 @@
 //            export of the tenant `running`: wait a minute (`queued` again); a refund of the tenant's own
 //            payments that nobody knows the end of: wait (below); its Stripe subscriptions
 //            are cancelled (a failure: `failed` `stripe_cancel_failed`, nothing removed yet). It fixes
-//            the retain bound (now minus RETAIN_LAG_MS) and the years the audit log is kept.
-//   Each slice in `retain` asks `mayDelete` again and ends early. The look that decides is
+//            the retain bound (now minus RETAIN_LAG_MS) and the years the audit log is kept. An
+//            automatic one whose tenant's database says nothing about posted documents waits an hour here.
+//   Each slice in `retain` and `documents` asks `mayDelete` again and ends early. The look that decides is
 //   `beginRemoval`, in `objects` right before the first removal: `mayDelete` and the mark
 //   `cursor.removalStartedAt` in one transaction with the lock on the tenant's row. A no there ends the
 //   deletion (`not_closed`, `extended`, `switched_off`, `not_due`, `posted_documents`, `restore_open`). After the mark it
-//   runs to its end, whatever the status, the key or the retention say (`pastLine`); only right there, before
-//   its first removal, may a refund still make it wait, a posted document end an automatic one, or a
-//   closing fail (below).
+//   runs to its end, whatever the status, the key or the retention say (`pastLine`); only right there,
+//   before its first removal, it may still go back, wait or end: a refund that is open, a posted document
+//   or a kept row that is not written, or a closing that failed (below).
 //   retain   every audit row of the tenant (both tables, a twin once: `AUDIT_LOG_SOURCE`) older
 //            than the bound, in (at, id) pages of at most `pageSize`, each its own read
 //            transaction, to one retained file per UTC month
@@ -34,6 +35,8 @@
 //            another one undoes the closing, and they are written once more to files of their own
 //            (`-rows-2`, ...; the last pass holds every row), KEPT_ROWS_PASSES times in a row at most,
 //            then the deletion is `failed` `kept_rows_changed`.
+//   documents every posted and reversed financial document with its lines and stored files
+//            (`keepDocuments` of `documents.ts`), or the deletion ends `failed` with nothing removed.
 //   objects  the line (`beginRemoval`), then the end of the tenant's writes (below), then the count of the tenant's `tenant.file_objects` rows, then
 //            `removeTenant` of the object store (`t/<tenant>/` only: the ops store's retained files are
 //            elsewhere) and `removeExports` of the ops store.
@@ -85,16 +88,23 @@
 // The last step inside that transaction is a checkpoint under the lease: a runner that slept past its
 // lease meanwhile stops there, and its closing goes with the transaction, so it never closes a tenant whose
 // deletion another runner has ended since. That save has limits of its own, as the tenant's lock is held.
-// A deletion staff asked for or took over does not ask for posted documents. What it cannot see: an
+// A deletion staff asked for or took over goes on with posted documents, once `documents` has written them all.
+// Its last question, in that same transaction, is whether the database still holds exactly what was written
+// (`documentsUnchanged`): when not, the closing is undone, the mark is taken back and the documents are written
+// anew, DOCUMENT_PASSES times at most, then it ends `failed` `documents_incomplete`. No write of an app role
+// comes between that look and the first removal, for the closing holds every one off. One of an earlier
+// release that is past the line without having written them ends the same way while there are any.
+// What neither can see: an
 // invoice kept as an ordinary record of a type the customer made.
 // Refunds (track TWS9-F1, `open-refunds.ts`): no deletion, automatic or of staff, removes a tenant while
 // a refund of its payments was asked for and nobody knows what became of it. It waits, an hour at a time,
 // with the number and the beginning in its progress; staff see them, are alarmed after 30 days
 // (`deletion_refunds`) and can cancel such a refund (`payments.refunds.cancel`). It asks in `check`, before
 // anything is done, and again in the transaction that ends the writes: one found there undoes the closing
-// and takes the mark back, as a posted document does, but the deletion waits, and goes on from `retain`. Only when an earlier deletion closed the tenant's database for good, so that no refund can
-// be settled any more, does it go on; it then says how many were open (`refundsUnsettled`: progress,
-// result and the staff audit row).
+// and takes the mark back, as a posted document does, but the deletion waits, and goes on from `retain`;
+// documents that changed meanwhile are written anew. Only when an earlier deletion closed the tenant's
+// database for good, so that no refund can be settled any more, does it go on; it then says how many were
+// open (`refundsUnsettled`: progress, result and the staff audit row).
 // Its `cleanup` aborts an unfinished retained file (a finished one is registered, never removed).
 //
 // The bound: a transaction stamps its audit rows with its start time and commits up to 30 s later
@@ -133,6 +143,16 @@ import {
 import { keepDeletedSignups } from '../revenue/deleted-signups.ts';
 import { lockTenant } from '../tenant-lock.ts';
 import { listDeletion } from './deleted.ts';
+import {
+  DOCUMENT_PASSES,
+  DOCUMENTS_INCOMPLETE,
+  type DocumentsCursor,
+  type DocumentsOptions,
+  documentsProgress,
+  documentsUnchanged,
+  keepDocuments,
+  newDocuments,
+} from './documents.ts';
 import {
   KEPT_ROWS_CHANGED,
   KEPT_ROWS_PASSES,
@@ -508,7 +528,7 @@ export async function withoutRestoreRun<T>(
 
 // ---------- the runner ----------
 
-export type DeletePhase = 'check' | 'retain' | 'objects' | 'purge' | 'platform';
+export type DeletePhase = 'check' | 'retain' | 'documents' | 'objects' | 'purge' | 'platform';
 
 /** The rows a page of the retain phase reads, and a purge call deletes, at most. */
 export const DELETE_PAGE_ROWS = 1_000;
@@ -534,7 +554,10 @@ export const NOTICE_LEAD_DAYS = 7;
 export const NOTICE_LEAD_MS = NOTICE_LEAD_DAYS * 86_400_000;
 /** The `reason` of the automatic deletion (`requested_by` null), created by `lifecycle/auto.ts`. */
 export const AUTOMATIC_REASON = AUTOMATIC_DELETION_REASON;
-/** How long the check of an automatic deletion waits for its notice before it looks again. */
+/**
+ * How long the check of an automatic deletion waits for its notice, or for an answer about posted documents,
+ * before it looks again.
+ */
 export const NOTICE_WAIT_MS = 3_600_000;
 
 /** The two audit tables, unqualified: purged last, after the retain tail. */
@@ -574,6 +597,8 @@ interface DeleteCursor {
   retain: RetainRun;
   /** The files registered so far, in order. */
   retained: RetainedEntry[];
+  /** Where the posted documents stand; null before their phase and in cursors of an earlier release. */
+  documents: DocumentsCursor | null;
   /**
    * The closing of the tenant this deletion was asked for (`closingToDelete`; the hourly part's: found
    * under at its first look), and by whom: another closing since is not the one that was decided on.
@@ -622,6 +647,8 @@ interface RefundWait {
   for: 'refunds';
   refunds: number;
   since: string;
+  /** The last look got no answer from the tenant's database: progress does not say then that it waits for them. */
+  unanswered?: true;
 }
 
 /** One writing of the retained tables; each has files of its own, and the last one holds every row. */
@@ -632,7 +659,14 @@ interface KeptPass {
   run: RetainRun;
 }
 
-const PHASES: readonly DeletePhase[] = ['check', 'retain', 'objects', 'purge', 'platform'];
+const PHASES: readonly DeletePhase[] = [
+  'check',
+  'retain',
+  'documents',
+  'objects',
+  'purge',
+  'platform',
+];
 
 const newRun = (): RetainRun => ({ source: 0, after: null, file: null });
 
@@ -650,6 +684,7 @@ function cursorOf(
     keepYears: c.keepYears ?? DEFAULT_AUDIT_KEEP_YEARS,
     retain: c.retain ?? newRun(),
     retained: Array.isArray(c.retained) ? c.retained : [],
+    documents: c.documents ?? null,
     closing: c.closing ?? null,
     removalStartedAt: c.removalStartedAt ?? null,
     filesRemoved: c.filesRemoved ?? null,
@@ -677,6 +712,7 @@ function progressOf(c: DeleteCursor): Record<string, unknown> {
     phase: c.phase,
     retainedFiles: c.retained.length,
     retainedRows: sum(c.retained.map((f) => f.rows)),
+    ...documentsProgress(c.documents),
     filesRemoved: c.filesRemoved ?? 0,
     rows: sum(Object.values(c.rows)),
     tablesDone: c.purge?.index ?? 0,
@@ -686,7 +722,7 @@ function progressOf(c: DeleteCursor): Record<string, unknown> {
     // Staff see by it that nothing stops the deletion any more.
     ...(c.removalStartedAt ? { removalStartedAt: c.removalStartedAt } : {}),
     ...(c.paused ? { paused: c.paused } : {}),
-    ...(c.waiting
+    ...(c.waiting && !c.waiting.unanswered
       ? { waitingFor: c.waiting.for, refunds: c.waiting.refunds, waitingSince: c.waiting.since }
       : {}),
     ...(c.refundsUnsettled ? { refundsUnsettled: c.refundsUnsettled } : {}),
@@ -729,6 +765,8 @@ export interface DeleteRunnerOptions {
   onlyTables?: readonly string[];
   /** Instead of `RETAINED_ON_DELETION`. Tests only. */
   retainedTables?: readonly RetainedTable[];
+  /** Sizes of the phase `documents`. */
+  documents?: DocumentsOptions;
   /** Called after each phase's last checkpoint with the phase that comes next; a throw stops. */
   afterPhase?: (next: DeletePhase, operationId: string) => void | Promise<void>;
   /** Called right after the mark of `beginRemoval` is committed, before any removal; a throw stops. */
@@ -1030,23 +1068,26 @@ type LastLook =
   | { kept: null }
   | { kept: 'posted' }
   | { kept: 'refunds'; refunds: number }
+  | { kept: 'documents' }
   | { kept: 'rows' };
 
 /**
  * `endWrites` before the first removal, with the questions about the tenant's rows asked once more in
  * the same transaction, where nobody can write any more: a posted document (`automatic` only),
- * refunds nobody knows the end of, and `unchanged`, whether the rows that are kept are still those that
- * were written. One found: the closing is undone with that transaction, so the tenant
- * takes writes as before. `sealed`: an earlier closing by a deletion stands, so a refund that is still
- * open then is counted and holds nothing (`refundsUnsettled`). `TenantNotClosedError`: it failed, and the
- * tenant is proven to be open. `stillHeld` runs last before the commit and throws when this runner no
- * longer holds the operation: then nothing is closed.
+ * refunds nobody knows the end of, whether `documents` is all the posted documents there are, and
+ * `unchanged`, whether the rows that are kept are still those that were written. One found: the closing
+ * is undone with that transaction, so the tenant takes writes as before. `sealed`: an earlier closing by
+ * a deletion stands, so a refund that is still open then is counted and holds nothing
+ * (`refundsUnsettled`). `TenantNotClosedError`: it failed, and the tenant is proven to be open.
+ * `stillHeld` runs last before the commit and throws when this runner no longer holds the operation: then
+ * nothing is closed.
  */
 async function endWritesUnless(
   tenantId: string,
   o: {
     automatic: boolean;
     sealed: boolean;
+    documents: DocumentsCursor;
     unchanged: (tx: Pick<TenantReadTx, 'query' | 'tenantId'>) => Promise<boolean>;
     stillHeld: () => Promise<void>;
   },
@@ -1065,6 +1106,10 @@ async function endWritesUnless(
       found = { kept: 'refunds', refunds };
       return true;
     }
+    if (!(await documentsUnchanged(tx, o.documents))) {
+      found = { kept: 'documents' };
+      return true;
+    }
     if (!(await o.unchanged(tx))) {
       found = { kept: 'rows' };
       return true;
@@ -1074,6 +1119,11 @@ async function endWritesUnless(
     return false;
   });
   return { ...(found as LastLook), unsettled };
+}
+
+/** Whether a deletion of an earlier release, past its line, is about to remove documents nobody wrote. */
+async function postedUnkept(tenantId: string, c: DeleteCursor): Promise<boolean> {
+  return c.documents === null && (await postedDocuments(tenantId));
 }
 
 /** One batch of the purge: the rows that went, or null when a foreign key refused it. */
@@ -1128,6 +1178,10 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
       await options.afterPhase?.(phase, operation.id);
     };
 
+    const keptFile = (f: RetainedFile) => {
+      c.retained.push({ key: f.key, kind: f.kind, rows: f.rows, bytes: f.bytes, sha256: f.sha256 });
+    };
+
     /** Writes the sources of `run` to their monthly files; true once every source is written. */
     const retain = async (
       store: OpsStore,
@@ -1170,13 +1224,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           }
           const done: RetainedFile = answer.done;
           await correctExpiry(tenantId, done);
-          c.retained.push({
-            key: done.key,
-            kind: done.kind,
-            rows: done.rows,
-            bytes: done.bytes,
-            sha256: done.sha256,
-          });
+          keptFile(done);
           run.after = run.file?.after ?? run.after;
           run.file = null;
           await save();
@@ -1233,13 +1281,25 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
       if (!room()) return { more: true };
       switch (c.phase) {
         case 'check': {
-          const look = await mayDelete(
-            authDb('admin'),
-            operation,
-            c.closing,
-            await ctx.databaseNow(),
-            await askPosted(operation),
-          );
+          const now = await ctx.databaseNow();
+          let look: DeletionLook;
+          try {
+            look = await mayDelete(
+              authDb('admin'),
+              operation,
+              c.closing,
+              now,
+              await askPosted(operation),
+            );
+          } catch (error) {
+            if (!(error instanceof LifecycleError) || error.code !== 'posted_unreadable')
+              throw error;
+            // The tenant's database is away: the same deletion, its notice sent, looks again later.
+            // `deletion_stuck` tells staff when that goes on. Nothing is open here that a wait leaves behind.
+            if (c.waiting) c.waiting.unanswered = true;
+            await save();
+            return { wait: new Date(now.getTime() + NOTICE_WAIT_MS) };
+          }
           const tenant = look.tenant;
           if (!tenant) {
             const certificate = await readCertificate(tenantId);
@@ -1305,16 +1365,19 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           await enter('retain');
           break;
         }
-        case 'retain': {
+        case 'retain':
+        case 'documents': {
           // Not the look that decides (`beginRemoval`): it only ends early what would end there.
-          const look = await mayDelete(
-            authDb('admin'),
-            operation,
-            closingOf(c),
-            await ctx.databaseNow(),
-            await askPosted(operation),
-          );
-          if (!look.ok) return refusedIn(c, look);
+          if (!pastLine(c)) {
+            const look = await mayDelete(
+              authDb('admin'),
+              operation,
+              closingOf(c),
+              await ctx.databaseNow(),
+              await askPosted(operation),
+            );
+            if (!look.ok) return refusedIn(c, look);
+          }
           if (c.waiting) {
             // It waited at the line: asked before the tables are written once more.
             const refunds = await openRefundsOf(tenantId);
@@ -1324,6 +1387,24 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           }
           const store = opsStore();
           if (!store) return { failed: 'no_store' };
+          if (c.phase === 'documents') {
+            c.documents ??= newDocuments();
+            const kept = await keepDocuments({
+              store,
+              tenantId,
+              operationId: operation.id,
+              years: c.keepYears,
+              cursor: c.documents,
+              room,
+              save,
+              registered: keptFile,
+              ...(options.documents ? { options: options.documents } : {}),
+            });
+            if (kept === 'more') return { more: true };
+            if (kept !== 'done') return kept;
+            await enter('objects');
+            break;
+          }
           const sources = [{ source: AUDIT_ROW_SOURCE, window: { to: c.retainBefore } }];
           if (!(await retain(store, c.retain, sources, ''))) return { more: true };
           if (retainedTables.length > 0) {
@@ -1342,13 +1423,19 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
               return { more: true };
             }
           }
-          await enter('objects');
+          // Documents that are written already stay so: the line compares them.
+          await enter('documents');
           break;
         }
         case 'objects': {
           if (!c.tenant) return { failed: 'cursor_lost' };
           const store = opsStore();
           if (!store) return { failed: 'no_store' };
+          if (c.filesRemoved === null && c.documents?.step !== 'done') {
+            // A cursor of an earlier release, before its first removal.
+            await enter('documents');
+            break;
+          }
           // Whether this deletion came to its line in an earlier slice: it may have closed the tenant.
           const resumed = c.removalStartedAt !== null;
           // Before the count below is saved: that alone would read as past the line.
@@ -1357,12 +1444,13 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
             if (stop) return stop;
             await options.afterLine?.(operation.id);
           }
-          if (c.filesRemoved === null) {
+          if (c.filesRemoved === null && c.documents) {
             let last: Awaited<ReturnType<typeof endWritesUnless>>;
             try {
               last = await endWritesUnless(tenantId, {
                 automatic: isAutomatic(operation),
                 sealed: resumed || (await earlierRemoval(tenantId, operation.id)),
+                documents: c.documents,
                 unchanged: async (tx) =>
                   sameStanding(
                     retainedTables,
@@ -1380,13 +1468,24 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
               throw error.cause;
             }
             if (last.kept !== null) {
-              // Something came since the look at the line. Nothing was removed and nothing is closed:
-              // without its mark the deletion never came to the line. It ends, or comes here again.
+              // Something came or changed since the look at the line. Nothing was removed and nothing is
+              // closed: without its mark the deletion never came to the line. It ends, or comes here again.
               c.removalStartedAt = null;
               if (last.kept === 'refunds') {
                 // Settling them changes the rows that are kept: they are written once more after it.
                 keepAgain(1);
                 return waitForRefunds(last.refunds);
+              }
+              if (last.kept === 'documents') {
+                const { pass } = c.documents;
+                if (pass >= DOCUMENT_PASSES) {
+                  c.documents.problem = { code: DOCUMENTS_INCOMPLETE, documents: [] };
+                  await save();
+                  return { failed: DOCUMENTS_INCOMPLETE };
+                }
+                c.documents = newDocuments(pass + 1);
+                await enter('documents');
+                break;
               }
               if (last.kept === 'rows') {
                 const tries = c.keep?.tries ?? 0;
@@ -1403,7 +1502,10 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
             }
             c.waiting = null;
             if (last.unsettled > 0) c.refundsUnsettled = last.unsettled;
-          } else await endWrites(tenantId);
+          } else {
+            await endWrites(tenantId);
+            if (await postedUnkept(tenantId, c)) return { failed: DOCUMENTS_INCOMPLETE };
+          }
           if (c.filesRemoved === null) {
             const [row] = await getTenantDb(tenantId, 'admin').read((tx) =>
               tx.query<{ n: number }>(
@@ -1434,6 +1536,8 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           // No row goes while the tail of the audit log could not be kept.
           if (!p.tailDone && !opsStore()) return { failed: 'no_store' };
           await endWrites(tenantId);
+          // After it: nothing is posted between the look and the first row that goes.
+          if (await postedUnkept(tenantId, c)) return { failed: DOCUMENTS_INCOMPLETE };
           while (p.index < p.tables.length) {
             if (!room()) {
               // The tables found empty count too: without this a slice too short for all of them
@@ -1447,7 +1551,11 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
               if (!store) return { failed: 'no_store' };
               const tail = [{ source: AUDIT_ROW_SOURCE, window: { from: c.retainBefore } }];
               const suffix = p.tails ? `-tail-${p.tails + 1}` : '-tail';
-              if (!(await retain(store, p.tail, tail, suffix))) return { more: true };
+              if (!(await retain(store, p.tail, tail, suffix))) {
+                // As above: the tables passed on the way here, though the tail itself kept nothing yet.
+                await save();
+                return { more: true };
+              }
               p.tailDone = true;
               await save();
               continue;
@@ -1603,7 +1711,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
     const store = opsStore();
     if (!store) return;
     const c = cursorOf(row.cursor ?? {});
-    for (const file of [c.retain.file, c.keep?.run.file, c.purge?.tail.file]) {
+    for (const file of [c.retain.file, c.keep?.run.file, c.documents?.file, c.purge?.tail.file]) {
       if (!file) continue;
       if (file.writer && (await store.stat(file.key))) {
         // Finished before the stop: registered, so it expires like the others.

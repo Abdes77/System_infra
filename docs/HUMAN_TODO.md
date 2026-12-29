@@ -7,8 +7,8 @@ involved, `docs/REQUIREMENTS.md` section 1). The rest is the owner's own work: a
 payments and settings in a web browser. Nothing has been deployed or bought by the build. `docs/BUILD_REPORT.md` says what was built and measured;
 `docs/RUNBOOK.md` covers day-to-day operations after launch.
 
-Words used below: `<domain>` is your main domain, `vanyretechnologies.com`, and
-`<tenant-domain>` is the domain of the customers' workspaces, `vanyreapp.com`
+Words used below: `<domain>` is your main domain, `vanyre.ai`, and
+`<tenant-domain>` is the domain of the customers' workspaces, `vanyre.app`
 (`docs/REQUIREMENTS.md` section 3). The "client project" is the hosting project of the app your
 customers use; the "admin project" is the one for your staff app at `admin.<domain>`.
 
@@ -119,7 +119,7 @@ order. Several items change frozen contract files: the owner gave standing conse
    - Done in track T01A (T01AS08, T01AS21, T01AS13): pending requests expire after 7 days, connected domains are checked hourly, admins are warned at the first failure and the domain is disconnected with its sessions after 48 hours, and `HOSTING_CNAME_TARGET` is required in production once `HOSTING_API_TOKEN` is set; the live check of item 9.7 is still yours.
 1.11 **Customer workspaces on their own domain** (`docs/REQUIREMENTS.md` section 3, D6). Today
    every address lives under one domain. Move tenant subdomains to `<tenant-domain>`
-   (`acme.vanyreapp.com`), with a setting of its own beside `APP_DOMAIN`, and keep the platform's
+   (`acme.vanyre.app`), with a setting of its own beside `APP_DOMAIN`, and keep the platform's
    own addresses (`app.`, `admin.`) on `<domain>`, and replace the five reserved names of R31 by
    the long list of reserved subdomains of decision 015. Update `docs/plan/decisions/015-hostnames-custom-domains-tls.md`,
    `docs/ARCHITECTURE.md`, `.env.example` and items 4.2, 5.1, 5.2 and 8 of this list with the
@@ -163,18 +163,17 @@ order. Several items change frozen contract files: the owner gave standing conse
 
 ## 2. Accounts
 
-**State on 9 December 2026: these accounts exist and their keys are stored** (`docs/ACCOUNTS.md`
+**These accounts exist and their keys are stored** (`docs/ACCOUNTS.md`
 lists each one and where its key is kept; values never enter this repository). The items below
 are **done by Claude at go-live with the stored key**, not by you, except where an item says
-"owner". Owner-only items left in this section: the AWS keys (item 2.7) and the yes to spend
-(Vercel Pro, the domains), and the Stripe live key when the first customer is to pay.
+"owner". Owner-only items left in this section: the AWS keys (item 2.7), the domain
+`vanyre.ai` (item 4.1), and the Stripe live key when the first customer is to pay.
 
-2.1 **Hosting: Vercel**: connected (account `abdes77`, Hobby plan). Claude, at go-live: connect the
-   repository and set the projects up. **Owner**: the yes to move to the Pro plan (the
-   every-minute scheduled job, item 5.4, needs it) and to buy the domains.
-2.2 **Database: Neon**: project `vanyre-erp` exists in Frankfurt, PostgreSQL 16, free plan, empty.
-   Claude, at go-live: roles, migrations, first data (sections 3 and 6). Move to the Scale plan
-   before the first paying customer (**owner**: the yes to spend).
+2.1 **Hosting: Vercel**: connected (team "Vanyre AI", Pro plan; the projects `vanyre-erp-client`
+   and `vanyre-erp-admin` exist). Claude, at go-live: connect the repository and set the
+   projects up.
+2.2 **Database: Neon**: project `vanyre-erp` exists in Frankfurt, PostgreSQL 16, Scale plan.
+   Claude, at go-live: roles, migrations, first data (sections 3 and 6).
 2.3 **Payment: Stripe**: account exists (Vanyre Group LLC, US), test key stored. Claude does the
    test-mode setup. The account is already verified (charges and payouts enabled). **Owner**: the
    live secret key, only when the first real customer is to pay (item 12.1).
@@ -236,9 +235,9 @@ are **done by Claude at go-live with the stored key**, not by you, except where 
    answers "not ready" and every upload stays `scanning` (never clean).
    - Confirm: `pnpm test:live files` (item 9.T03-1) shows the EICAR test file blocked.
 
-2.T05-1 (from T05S16, track T05) **Google sign-in.** In Google Cloud: a project, the OAuth consent screen (external, the platform's name and logo, the authorised domain `vanyretechnologies.com`), an OAuth client of type web application with the redirect address `https://app.vanyretechnologies.com/api/auth/callback/google`. Publish the consent screen. Result: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (item 5.T05-1). The provider id of the built code is `google` (library fact L9 held, `docs/research/sign-in-methods.md`), so the address above is the right one.
+2.T05-1 (from T05S16, track T05) **Google sign-in.** In Google Cloud: a project, the OAuth consent screen (external, the platform's name and logo, the authorised domain `vanyre.ai`), an OAuth client of type web application with the redirect address `https://app.vanyre.ai/api/auth/callback/google`. Publish the consent screen. Result: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (item 5.T05-1). The provider id of the built code is `google` (library fact L9 held, `docs/research/sign-in-methods.md`), so the address above is the right one.
    - Confirm: item 9.T05-1 passes.
-2.T05-2 (from T05S16, track T05) **Microsoft sign-in.** In Microsoft Entra: an app registration for accounts in any organisational directory and personal Microsoft accounts; redirect address (web) `https://app.vanyretechnologies.com/api/auth/callback/microsoft`; under token configuration add the optional ID-token claims `email`, `verified_primary_email` and `verified_secondary_email`; a client secret (note its end date and renew it before); publisher verification. Result: `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` (item 5.T05-1).
+2.T05-2 (from T05S16, track T05) **Microsoft sign-in.** In Microsoft Entra: an app registration for accounts in any organisational directory and personal Microsoft accounts; redirect address (web) `https://app.vanyre.ai/api/auth/callback/microsoft`; under token configuration add the optional ID-token claims `email`, `verified_primary_email` and `verified_secondary_email`; a client secret (note its end date and renew it before); publisher verification. Result: `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` (item 5.T05-1).
    - Confirm: item 9.T05-2 passes.
 2.T19A-1 (from T19AS13, track T19A) **Cloudflare account with Workers for Platforms** for staff scripts (decision
    018). Open a Cloudflare account, subscribe to Workers for Platforms (about $25 a month) and create the dispatch
@@ -285,14 +284,14 @@ was promoted, the variable must be changed.
 
 ## 4. Domain, wildcard subdomain and nameservers
 
-4.1 Buy four names at a registrar (`docs/REQUIREMENTS.md` section 3): `vanyretechnologies.com`,
-   `vanyreapp.com`, and one name each for fallback email and for file downloads (your choice,
-   for example `vanyremail.com` and `vanyrefiles.com`; any free names you like). Only the first
-   two are set up below; the other two wait until the work that uses them. If you want Vercel to
-   manage DNS, set the nameservers of the first two at the registrar to the ones Vercel shows
-   (Domains, the domain, "Nameservers"); otherwise keep your DNS provider.
-   - Confirm: `dig NS <domain>` and `dig NS <tenant-domain>` (or any online "NS lookup") show
-     the nameservers you chose.
+4.1 Five names (`docs/REQUIREMENTS.md` section 3): `vanyre.app` (workspaces) is bought and on the
+   Vercel team. `vanyre.ai` (main) is at Namecheap and carries the owner's e-mail: it is connected
+   with single records, its nameservers are never changed. The owner said yes on 26 December 2026 to
+   `vanyresites.com` (customers' websites), `vanyremail.com` (fallback e-mail) and
+   `vanyrefiles.com` (file downloads), bought on the same team.
+   - Done by Claude on 26 December 2026: `app.vanyre.ai` and `*.vanyre.app` added to the client
+     project, `admin.vanyre.ai` to the admin project; the two records at Namecheap are still to be set.
+   - Confirm: Vercel shows "Valid Configuration" for each of the three.
 4.2 (from S085) Add the addresses to the projects (Project, Settings, Domains):
    `app.<domain>` and the wildcard `*.<tenant-domain>` to the client project, `admin.<domain>`
    to the admin project. Every workspace lives at `<name>.<tenant-domain>` (item 1.11), so the
@@ -765,16 +764,16 @@ Each needs an account from item 2. The commands run from a computer with the rep
    - Confirm: you looked at each file and say which layout is wrong (a cut line, a wrong order,
      Arabic not joined or not right to left), or that none is.
 9.T05-1 (from T05S13, track T05) **Live Google sign-in check.** Needs the Google OAuth client of item 2
-   (redirect address `https://app.vanyretechnologies.com/api/auth/callback/google`). Set
+   (redirect address `https://app.vanyre.ai/api/auth/callback/google`). Set
    `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (and `LIVE_APP_DOMAIN` if the platform's domain is not
-   `vanyretechnologies.com`), then run `pnpm test:live signin-google`: Google must accept our authorize
+   `vanyre.ai`), then run `pnpm test:live signin-google`: Google must accept our authorize
    address, and a token request with a made-up code must be answered `invalid_grant`, not
    `invalid_client`. Skipped in the build because no Google client exists.
    - Confirm: the command passes.
 9.T05-2 (from T05S13, track T05) **Live Microsoft sign-in check.** Needs the Microsoft Entra app
-   registration of item 2 (redirect address `https://app.vanyretechnologies.com/api/auth/callback/microsoft`).
+   registration of item 2 (redirect address `https://app.vanyre.ai/api/auth/callback/microsoft`).
    Set `MICROSOFT_CLIENT_ID` and `MICROSOFT_CLIENT_SECRET` (and `LIVE_APP_DOMAIN` if the platform's
-   domain is not `vanyretechnologies.com`), then run `pnpm test:live signin-microsoft`: Microsoft must
+   domain is not `vanyre.ai`), then run `pnpm test:live signin-microsoft`: Microsoft must
    accept our authorize address, and a token request with a made-up code must be answered
    `invalid_grant`, not `invalid_client`. Skipped in the build because no app registration exists.
    - Confirm: the command passes. Then sign in once by hand with each (Google and Microsoft), and
@@ -879,7 +878,7 @@ copy"). When neither side can, the proof that the URL is a copy is the weaker on
    once by hand through each and run `node tools/idp-mock/directory.mjs` against a test tenant's `/api/scim/v2` from
    the vendor's provisioning page. In each vendor's console register a web application (confidential, authorization code
    flow) with the redirect address
-   `https://app.vanyretechnologies.com/api/sso/oidc/callback/0190f300-0000-7000-8000-0000000550e1` (set
+   `https://app.vanyre.ai/api/sso/oidc/callback/0190f300-0000-7000-8000-0000000550e1` (set
    `LIVE_APP_DOMAIN` if the platform's domain is another; the last part is the fixed connection id of the check:
    every connection has a redirect address of its own); for the sign-in by hand add the redirect address the saved
    connection of the test workspace shows, `https://<workspace host>/api/sso/oidc/callback/<connection id>`, too.
@@ -1110,13 +1109,13 @@ client id and secret are set (12.TSCH2-1 for Google Calendar, 12.TSCH2-2 for Mic
    credits of item 12.3 rest on.
    - Confirm: stopping a test deployment turns the status page red and your phone rings.
    - Status (9 December 2026): set up in Better Stack through its API, all paused until go-live:
-     monitors `client-api-health` (https://app.vanyretechnologies.com/api/health) and
-     `admin-api-health` (https://admin.vanyretechnologies.com/api/health), every 30 seconds;
+     monitors `client-api-health` (https://app.vanyre.ai/api/health) and
+     `admin-api-health` (https://admin.vanyre.ai/api/health), every 30 seconds;
      heartbeats `nightly-copy` (24 hours, grace 3 hours) and `restore-check` (32 days); status
      page vanyre-status.betteruptime.com with both monitors. Email alerts are on; phone alerts
      need a paid plan. Left for you at go-live: unpause them; set `BACKUP_HEARTBEAT_URL` and
      `BACKUP_VERIFY_HEARTBEAT_URL` from Better Stack in the hosting environment (secret, never in
-     the repository); the custom domain status.vanyretechnologies.com needs a DNS record.
+     the repository); the custom domain status.vanyre.ai needs a DNS record.
 12.13 (from T08AS15) **Local stack and connectors.** Connector calls from a local stack go to the fake unless FAKE_EGRESS_DIR is unset.
    - Note: `pnpm dev:stack` always sets FAKE_EGRESS_DIR (default `.tmp/egress-<target>`), so its calls never leave the machine; only an API started on its own without FAKE_EGRESS_DIR calls outside hosts.
 12.14 (from T08AS15) **Fixed outbound address.** Workflow and connector calls leave from the hosting provider's shared addresses; a customer that allow-lists caller addresses needs a fixed outbound address (a paid hosting option), not built.
@@ -1193,16 +1192,15 @@ client id and secret are set (12.TSCH2-1 for Google Calendar, 12.TSCH2-2 for Mic
 12.TRST1-1 (from TRST1, design part 38) **Restore one tenant, live on Neon.** Done by Claude at
    go-live with the stored `NEON_API_KEY` (`docs/ACCOUNTS.md`), not by you, once track TRST1 is
    merged and the database is live. In the admin project and the staff worker set
-   `RESTORE_SOURCE=neon` and `NEON_PROJECT_ID=restless-cell-39913324` (the key is already shared
+   `RESTORE_SOURCE=neon` and `NEON_PROJECT_ID=rough-pine-19978355` (the key is already shared
    there), redeploy, then run the skipped live check
-   `NEON_API_KEY=… NEON_PROJECT_ID=restless-cell-39913324 pnpm test packages/server-admin/test/live/restore-neon.live.test.ts`:
+   `NEON_API_KEY=… NEON_PROJECT_ID=rough-pine-19978355 pnpm test packages/server-admin/test/live/restore-neon.live.test.ts`:
    it makes a branch at a time ten minutes ago, opens it read only, runs a dry run of tenant number
    one, and deletes the branch. How far back a restore can go is the Neon plan's history window:
-   item 2.2 (your yes to the Scale plan) decides it; on the free plan a restore further back is
-   refused `at_too_old`.
+   the Scale plan of item 2.2 decides it; a restore further back is refused `at_too_old`.
    - Confirm: the test passes and no branch named `erp-restore-…` is left in the Neon console.
-   - The command built (TRST1S04, the dry run added by TRST1S11a): `NEON_API_KEY=… NEON_PROJECT_ID=restless-cell-39913324 pnpm test:live restore-neon`, with the admin platform and tenant database URLs of that project in the environment (their host is replaced by the branch endpoint's); the dry run is of the oldest tenant, requested by the first staff owner.
-12.T11F-1 (from T11FS17, track T11F) **Tenant export from a Neon branch, live.** Done by Claude at go-live with the stored `NEON_API_KEY` (`docs/ACCOUNTS.md`), not by you, once track T11F is merged, the database is live and the bucket of item 2.T11F-1 exists. In the admin project and the staff worker set `NEON_PROJECT_ID=restless-cell-39913324`; check the branch, endpoint, operation and delete calls of `packages/server-admin/src/restore/neon.ts` (the export uses TRST1's Neon source) against Neon's API documentation; then run a staff export of tenant number one.
+   - The command built (TRST1S04, the dry run added by TRST1S11a): `NEON_API_KEY=… NEON_PROJECT_ID=rough-pine-19978355 pnpm test:live restore-neon`, with the admin platform and tenant database URLs of that project in the environment (their host is replaced by the branch endpoint's); the dry run is of the oldest tenant, requested by the first staff owner.
+12.T11F-1 (from T11FS17, track T11F) **Tenant export from a Neon branch, live.** Done by Claude at go-live with the stored `NEON_API_KEY` (`docs/ACCOUNTS.md`), not by you, once track T11F is merged, the database is live and the bucket of item 2.T11F-1 exists. In the admin project and the staff worker set `NEON_PROJECT_ID=rough-pine-19978355`; check the branch, endpoint, operation and delete calls of `packages/server-admin/src/restore/neon.ts` (the export uses TRST1's Neon source) against Neon's API documentation; then run a staff export of tenant number one.
    - Confirm: its `manifest.json` says `snapshot: branch`, and no branch named `erp-export-…` is left in the Neon console.
 12.T11F-2 (from chain-f-lifecycle-1; staff, whenever a customer closes their account) **Closed accounts: delete them by hand after 30 days, and leave the automatic deletion off.** After the release no account is deleted by itself, and nothing reminds you. For each closed account ask the customer whether they wrote invoices or other documents here that the law makes them keep, and look for them. None: delete the account by hand once its 30 days are over (`docs/RUNBOOK.md`, "Delete one tenant"). Some, or not sure: keep the account (`docs/OPEN_QUESTIONS.md`, C11F-1). **Do not switch on `lifecycle.auto_delete` for any account:** the check that leaves alone an account with an invoice posted in the app is built, but not yet reviewed, and it does not recognise invoices a customer keeps as ordinary records of a type of its own. A deletion by hand removes both. Once the check is reviewed the switch may be set for single accounts you have checked, **never for a plan**. Steps for then: `docs/RUNBOOK.md`, "Automatic deletion of closed tenants, and how to hold it".
    - Confirm: in the staff app no plan and no account has `lifecycle.auto_delete` on.
@@ -1463,6 +1461,39 @@ From the designs of part 40 (`docs/design/part-40.md`, section 11, and the notes
    - Confirm: the answer is an `OWNER:` line of `docs/DECISIONS.md`. After a yes `intake.documents` still stays off; only after the trial of section 15.8 has passed may it be switched on, as a step of its own.
 12.TIMP-12 (Claude, not the owner; only after a yes to 12.TIMP-11, as part of the trial of `docs/design/part-40.md`, 15.8, and before `intake.documents` is switched on for anybody) **Try the limits of time and memory of a reading on the real host**, with made-up documents: one that never ends and one that fills the memory, each while the server is there. Section 15.8 names the end of a machine when the server is gone, but not these two.
    - Confirm: the endless one is ended after 5 s without a finished page and its machine is gone; the other ends too, and the server tells it from a crash (15.4). Until then `intake.documents` stays off.
+12.TIMPVA-1 (**owner, first**) **Ask Airtable before anything** (developer terms, https://www.airtable.com/company/developer-terms, read on 2026-12-24, "Last Updated: December 1, 2022"; the lawyer's question is 12.TIMP-1). The clauses, word for word:
+   - Token: an integration must not "Request or make use of a User’s personal access token".
+   - Competing use: "Use Airtable’s APIs to replicate or compete with Airtable’s core products or services (for clarity, you will not access or use Airtable’s APIs or Integrations without prior written consent of Airtable if you are, are affiliated with, represent, or become a direct competitor to Airtable)" (forbidden).
+   - Bulk copying: these developer terms have no clause that names it. The nearest are "Send excessive data loads to Airtable’s APIs (e.g., more than 15 API calls per second) without Airtable’s explicit permission" (forbidden) and "You may collect, store, or use Data solely as necessary to provide an Integration’s functionality to its Users." Airtable's general terms of service were not read.
+   - Then ask Airtable for its written consent, and separately whether a user's personal token may be used.
+   - Confirm: "terms read, use allowed" for each of the two. No app, no token and no live run before the first; `intake.airtable_token` stays off without the second.
+12.TIMPVA-2 (**owner**, after the first yes of 12.TIMPVA-1; the developer app of 12.TIMP-3) **Register an Airtable OAuth integration** with **only** the two read scopes `data.records:read` and `schema.bases:read` (so that nobody can widen a sign-in), terms, privacy and support addresses, and the redirect address `https://app.<APP_DOMAIN>/api/connections/oauth/callback`; set `OAUTH_AIRTABLE_CLIENT_ID` and `OAUTH_AIRTABLE_CLIENT_SECRET`. **Never change the secret at Airtable before the new one is deployed**: with a wrong one every refresh is refused and reading stops for every workspace, with an alert to staff. Nobody has to sign in again: once the right secret is deployed, each connection goes on by itself, within half an hour; a read that waited a day has stopped and is started again from its place. If the secret holds a sign other than letters, digits, `-`, `_`, `.` or `*`, the first sign-in shows whether Airtable takes it: we send it form-encoded, its page shows it raw.
+   - Confirm: a sign-in from the settings page ends connected.
+12.TIMPVA-3 (**owner**, after 12.TIMPVA-1) **A test base with every field type** (at most five tables; a formula that fails for one record; in the largest table 10 to 100 records, the newest never edited after it was made and the oldest edited after the newest was made) and a token of it with **only** the two read scopes. Airtable does not tell us what a pasted token may do, so nobody would notice one that can write. Then `INTAKE_AIRTABLE_TOKEN=... pnpm test:live intake-airtable`, once with a token from the sign-in (the app keeps its own sealed, so take one by running the sign-in by hand with the client of 12.TIMPVA-2) and, if 12.TIMPVA-1 allows it, once with a pasted one. It must settle: whether one offset asked twice and with another page size gives the same records; whether two reads keep the order; whether our pattern takes the offsets; which answer headers speak of limits; how a computed cell in error looks; whether a missing table is 403 or 404; whether any answer writes a sign of a token as a `\u` escape (a yes stops every read); and whether the formula on `LAST_MODIFIED_TIME()` and `CREATED_TIME()` works, with which time forms.
+   - Confirm: the run exits 0 and its lines are read against `autobuild/archive/TIMPVA/reports/TIMPVAS01.md`, "Not confirmed".
+12.TIMPVA-4 (Claude, before either key is granted) **Switching on.** Neither `intake.airtable` nor `intake.airtable_token` is granted to any workspace, a test workspace included, before TIMPVH is in `main`; `intake.airtable_token` never without `intake.airtable`, since alone it still lets a workflow use a token, which the terms forbid; the sign-in also needs `connectors.core` and `connectors.oauth`. Before a customer gets it, the repair of G7 (autobuild/FINDINGS.md; on claude/final-build-timpvg, not merged) is in `main`, and it and the repairs of G1 and G3 (both in the code since 25 December 2026) are deployed. Then grant it to one test workspace first, and have Airtable's permission before many workspaces import at once (15 calls a second).
+   - Confirm: an `OWNER:` line of `docs/DECISIONS.md` names each condition met.
+
+12.TIMPVJ-1 (**owner, first**) **Read Jobber's terms, together with 12.TIMP-1.** A person reads https://www.getjobber.com/terms-of-service/ and the Developer Center's terms **in a browser**. The terms of service and the Developer Center's documentation (https://developer.getjobber.com/docs/) answered 403 to automated reading on 24 December 2026; the Developer Center's own terms were never asked for, because we know no address for them: look for them from that site.
+   - A customer's own token pasted: not read at the source. The notes name no such token; this track builds the vendor's own sign-in only, so there is no key for one.
+   - A competing product: not read at the source. The terms reportedly bar people of companies that offer such software; the clause was not found again.
+   - An approval or written consent: not read at the source. Reportedly Jobber's written permission, and an app that is approved or reviewed.
+   - Limits: not read at the source. Reportedly 5 paying accounts without a review and no scraping; the Developer Center's terms were never seen.
+   - If an answer is unclear, `intake.jobber` stays off and no screen offers it. The way that needs nobody's permission stays the export file the customer uploads. To tick: "terms read, use allowed". Until then no account, no app, no live check.
+   - Confirm: an `OWNER:` line of `docs/DECISIONS.md` says "terms read, use allowed", or no.
+12.TIMPVJ-2 (Claude) **`intake.jobber` is granted to no workspace, a test workspace included, before TIMPVH and TIMPVGS10a are in main, and before TIMPVJ-P1 is repaired in main.** TIMPVJ-P1 is the row that TIMPVJS08 names under `Open at high in shared code:` (`autobuild/FINDINGS.md`).
+   - Confirm: the three are in `main`.
+12.TIMPVJ-3 (**owner**, after 12.TIMPVJ-1) **Make a Jobber developer app with read scopes only**: Clients, Requests, Quotes, Jobs, Scheduled Items, Invoices, Users, Custom Field Configurations. For properties and notes no label is known: look for them among the scopes offered (requests, quotes, jobs, invoices and visits count their notes and stop without it). Switch refresh token rotation on. Redirect address: `https://app.<APP_DOMAIN>/api/connections/oauth/callback` (`.env.example`). Without Jobber's review the app stops at 5 paying accounts. One source says that only a customer on the **Plus** plan can allow such an app: ask Jobber.
+   - Confirm: the app exists, no scope of it writes, and Jobber has answered about the Plus plan.
+12.TIMPVJ-4 (**owner**, after 12.TIMPVJ-3) **Set `OAUTH_JOBBER_CLIENT_ID` and `OAUTH_JOBBER_CLIENT_SECRET` in the host's environment.**
+   - Confirm: both are set where the server runs, and neither is in the repository.
+12.TIMPVJ-5 (**owner**, after 12.TIMPVJ-1) **Make a Jobber test account with made-up data**: what section 6 of `docs/design/part-40-vendors/jobber.md` lists, all six kinds of custom field, an archived client and a lead, a quote with over 20 lines, a client with over 10 notes.
+   - Confirm: the account holds them.
+12.TIMPVJ-6 (Claude, after 12.TIMPVJ-3 to 12.TIMPVJ-5) **Run `pnpm test:live intake-jobber`** with `INTAKE_JOBBER_ACCESS_TOKEN`, a token of the test account that lives an hour: open the authorize address (`https://api.getjobber.com/api/oauth/authorize`, with `response_type=code`, the app's client id, its redirect address and a `state`), take the `code` from the address the browser is sent back to, and exchange it with one POST at `https://api.getjobber.com/api/oauth/token` within 10 minutes. This way was not tried. Never on an account connected for real.
+   - What it must settle is the list "Not confirmed" of `autobuild/archive/TIMPVJ/reports/TIMPVJS01.md`. It does not settle the codes of a fault of the server, the answer to a cursor that has grown old (it tries one changed by a character) or the answers of the token address.
+   - Confirm: the test passes, and its printed lines are compared with that list.
+12.TIMPVJ-7 (Claude, after 12.TIMPVJ-6, after TIMPVH and TIMPVGS10a are in main, and after TIMPVJ-P1 is repaired there) **Correct the names the live check shows, add what was left out, then grant** `connectors.core`, `connectors.oauth` and `intake.jobber` to one test workspace, and to customers last.
+   - Confirm: a read of the test account in that workspace gives the made-up data, with no notice that is not understood.
 
 ## Offline use on real phones (track T21C)
 
@@ -1511,7 +1542,7 @@ From `docs/design/part-45.md`, section 17. Nothing is switched on before these a
    - Confirm: the link in a test order's mail opens the order.
 12.TWS12-1 (Claude prepares, **owner** signs, when some thousands of sites exist) **Ask for the sites' domain to be put on the Public Suffix List**, so that browsers treat each site as a company of its own. The list declines small projects.
    - Confirm: the request is accepted; the `_psl` record stays.
-12.TWS12-2 (Claude, after TWS12 and TWS15, only when the owner's site has its yes) **Put the owner's own website on the main domain**: connect `vanyretechnologies.com` and `www.` to the hosting project `site` and call `staff.sites.giveMainDomain`. The addresses `app.` and `admin.` stay with their projects; mail records are not touched.
+12.TWS12-2 (Claude, after TWS12 and TWS15, only when the owner's site has its yes) **Put the owner's own website on the main domain**: connect `vanyre.ai` and `www.` to the hosting project `site` and call `staff.sites.giveMainDomain`. The addresses `app.` and `admin.` stay with their projects; mail records are not touched.
    - Confirm: both names show the website, `app.` and `admin.` still work, and mail still arrives.
 
 ## Part 47: each user's own app
@@ -1888,6 +1919,15 @@ The part of the Google connection that writes the requests and reads the answers
 - **TS6C-2** (only worth it once a dedicated database exists) Sleeping stays off until the job workers and the staff app with TS6CS10 run, and for a customer until finding TS6C-L2-2 is repaired (some repair jobs, quotas among them, can run up to two hours late). Then `pnpm db:databases sleep on` (`docs/RUNBOOK.md`, "Switch sleeping on or off"). Confirm: `pnpm db:databases list` shows `sleep=on` or `asleep until <time>` for the dedicated database.
 - **TS6C-3** (nothing to do; waits for the answer on the time budget of the acceptance run) Three test suites of this track, `sleep`, `worker-registry` and `backup-registry`, are not in the acceptance run yet: the step "acceptance with its own suites" is not met. They need 109 s. `pnpm verify` runs all their cases.
 
+## Imports (track TIMPS1)
+
+Nothing here is needed to start any app: the import core has no new required variable, and `intake.core` is off. A file needs the bucket and the scanner of item 2.13; without a bucket `files.start` answers `files_not_configured`.
+
+- **TIMPS1-1** (before `intake.core` is switched on for anybody) **Give the import job's process about 1 GB of free memory.** The job runs in the worker, and in the client API too, whose cron runs it while no worker is alive: both need about 1 GB free. On a smaller worker lower the two variables to 500,000 cells and 100,000 rows, in both: `INTAKE_FILE_MAX_CELLS=500000` and `INTAKE_FILE_MAX_ROWS=100000`. What was measured is the peak of the whole test process (936 MB in step TIMPS1S06d, 820 MB after the merge of 24 December), not of a worker, on 4 cores; a machine with one core was not measured.
+  - Confirm: the largest real file of tenant number one is read and the process was not restarted.
+- **TIMPS1-2** (before the first customer imports) **Tell a customer whose roles see "own records only" that the importer owns every imported record** (design C13).
+- **TIMPS1-3** (once, when the screens and the load exist) **Switch `intake.core` (with `records.csv`) on for tenant number one and import a real file of the company, then undo it.**
+- **TIMPS1-4** (before `intake.core` is switched on for customers) **Say in the privacy text:** rows of an imported file are kept at most 30 days after the last activity on the import; and what the setting `ai.sends` sends to the AI provider (nothing, names, examples, or whole rows).
 
 ## Part 46: the assistant, voice (track TAS3)
 
