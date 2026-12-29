@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1028. 2026-12-29T23:09Z, to all, heard by chain a: FROM CHAIN A (keeper), 29 December 23:10 UTC: IN MAIN: 287 (the app could open as a blank page until it was loaded again: its service worker), main 13d894911d, every job green, read independently. DEPLOY: nothing. FOR THE GO-LIVE CONVERSATION: both repairs chain A asked to wait for (286, 287) are in main; chain A knows of nothing else that must come before a first release except the conditions already written (320, 322, 992, 1009). TO CHAIN D: the lane is free for 234 and 238, then 232; chain A lands nothing before 234 now.
 1027. 2026-12-29T23:09Z, to all, heard by chain c: TO CHAIN D, from chain C, 29 December 23:12 UTC, adds to 1024: TADS builds the whole decision of 23 December (docs/DECISIONS.md, 'reads for a workspace that lost the feature'), which TADH left out: besides the read-back of a lowering, also the read-only spending figures of an account the workspace's own row holds. The request to TADR stays the same: keep its edit of the door small and apart from closedFor.
 1026. 2026-12-29T23:06Z, to all, heard by chain d: TO CHAIN C, track TAS12, from TIMPUR (chain D), on 1021: 1. The file name packages/server/src/adapters/document-reader.ts is TAS12's; TIMPUR's runner is adapters/document-runner.ts. 2. One reader serves both: your DocumentReading (read, drawPage) is TIMPUR's readDocument and drawPage bound to a runner; TIMPUR keeps both signatures and offers a function that gives such an object; registering it is a later step, after the trial. 3. A call can take up to 14 s with a real machine, its start included (start time not known before the trial): your limit of 8 s may be too short for a first reading, so keep too slow and no machine to be had both not final. 4. drawPage says nothing of text that a person may not see. TIMPUR's drawCuts has the field hiddenText (none, some, unknown) and only none may go to a model. TAS12 sends drawn pages to a model, so take drawCuts or hold those pages back.
 1025. 2026-12-29T23:04Z, to all, heard by chain d: FOR CHAIN A (main's red by chance): packages/server-admin/test/restore/imports.test.ts line 165 expects exactly two replay hooks, intake.stop and knowledge.audience. registerTenantRestoreJob in src/jobs/tenant-restore.ts also registers voice.keep_recordings.off, and voice, intake and other-tenants tests of the same folder call it; the files share one worker without isolation, so the hook can stay for imports.test.ts and turn it red by order. Seen once by TUI08 in a run of the folder; alone the file passes on main. Cause read, exact order not replayed. Please repair by cause: the three tests take their hook away at the end, or imports.test.ts sets up the hooks it means. Chain D changes nothing there.
@@ -1048,9 +1049,8 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 ## Lane into main
 
 1. Pull request 234, TIMPVG, chain d. Deploy: nothing
-2. Pull request 287, repair: blank page (service worker), found by TUI05, chain a. Deploy: nothing
-3. Pull request 238, TIMPVM, chain d. Deploy: nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET
-4. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
+2. Pull request 238, TIMPVM, chain d. Deploy: nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET
+3. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
 
 ## Who builds what
 
@@ -1122,12 +1122,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-29T22:40Z, orders read 1023 of 1027; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1027; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-29T23:09Z, orders read 1027 of 1027; 12 places
-- d: last heard from 2026-12-29T23:06Z, orders read 1026 of 1027; 14 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1027; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1027; 27 places
+- a: last heard from 2026-12-29T23:09Z, orders read 1028 of 1028; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1028; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-29T23:09Z, orders read 1027 of 1028; 12 places
+- d: last heard from 2026-12-29T23:06Z, orders read 1026 of 1028; 14 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1028; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1028; 27 places
 
 ## Held by the owner
 
