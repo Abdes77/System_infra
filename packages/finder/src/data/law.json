@@ -1,0 +1,405 @@
+[
+  {
+    "country": "SE",
+    "channel": "email",
+    "open": true,
+    "forms": ["legal_person"],
+    "duties": ["who", "postal_address", "where_found", "stop_link"],
+    "sources": [
+      {
+        "page": "https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/marknadsforingslag-2008486_sfs-2008-486/",
+        "section": "Marknadsföringslag (2008:486), 19 § första stycket och 20 §",
+        "read": "2026-12-23",
+        "how": "official"
+      }
+    ]
+  },
+  {
+    "country": "FI",
+    "channel": "email",
+    "open": true,
+    "forms": ["legal_person"],
+    "duties": ["who", "postal_address", "where_found", "stop_link"],
+    "sources": [
+      {
+        "page": "https://www.finlex.fi/fi/lainsaadanto/2014/917",
+        "section": "Laki sähköisen viestinnän palveluista (917/2014), 202 §",
+        "read": "2026-12-23",
+        "how": "official"
+      },
+      {
+        "page": "https://www.tietosuoja.fi/tietoa-ja-ohjeita/suoramarkkinointi/",
+        "section": "Saako yrityksessä työskentelevälle henkilölle lähettää sähköistä suoramarkkinointia?",
+        "read": "2026-12-23",
+        "how": "official"
+      }
+    ]
+  },
+  {
+    "country": "NO",
+    "channel": "email",
+    "open": true,
+    "forms": ["legal_person"],
+    "duties": ["who", "postal_address", "where_found", "stop_link"],
+    "sources": [
+      {
+        "page": "https://www.forbrukertilsynet.no/lov-og-rett/veiledninger-og-retningslinjer/forbrukertilsynets-veiledning-markedsforing-via-e-post-sms-o-l",
+        "section": "Punkt 2.4",
+        "read": "2026-12-23",
+        "how": "official"
+      },
+      {
+        "page": "https://lovdata.no/dokument/NL/lov/2009-01-09-2",
+        "section": "Markedsføringsloven § 15 første ledd",
+        "read": "2026-12-23",
+        "how": "official"
+      }
+    ]
+  },
+  {
+    "country": "FR",
+    "channel": "email",
+    "open": true,
+    "forms": ["legal_person"],
+    "duties": ["who", "postal_address", "where_found", "stop_link"],
+    "sources": [
+      {
+        "page": "https://www.cnil.fr/fr/la-prospection-commerciale-par-courrier-electronique-sms-mms-et-automate-dappel",
+        "section": "Pour les professionnels (B to B), « Rappel »",
+        "read": "2026-12-23",
+        "how": "official"
+      }
+    ]
+  },
+  {
+    "country": "IE",
+    "channel": "email",
+    "open": true,
+    "forms": ["legal_person"],
+    "duties": ["who", "postal_address", "where_found", "stop_link"],
+    "sources": [
+      {
+        "page": "https://www.irishstatutebook.ie/eli/2011/si/336/made/en/print",
+        "section": "S.I. No. 336 of 2011, Regulation 13(1), (4), (10)(c)",
+        "read": "2026-12-23",
+        "how": "official"
+      },
+      {
+        "page": "https://www.irishstatutebook.ie/eli/isbc/si2011_301-350.html",
+        "section": "S.I. No. 336 of 2011: Regulation 2 and others amended, Regulation 13 not listed",
+        "read": "2026-12-23",
+        "how": "official"
+      }
+    ]
+  },
+  {
+    "country": "GB",
+    "channel": "email",
+    "open": true,
+    "forms": ["legal_person"],
+    "duties": ["who", "postal_address", "where_found", "stop_link"],
+    "sources": [
+      {
+        "page": "https://www.legislation.gov.uk/uksi/2003/2426/regulation/22",
+        "section": "S.I. 2003/2426, regulation 22(1), (2)",
+        "read": "2026-12-23",
+        "how": "official"
+      },
+      {
+        "page": "https://www.legislation.gov.uk/uksi/2003/2426/regulation/2",
+        "section": "S.I. 2003/2426, regulation 2(1), “corporate subscriber”, “individual”",
+        "read": "2026-12-23",
+        "how": "official"
+      },
+      {
+        "page": "https://www.legislation.gov.uk/uksi/2003/2426/regulation/23",
+        "section": "S.I. 2003/2426, regulation 23(b)",
+        "read": "2026-12-23",
+        "how": "official"
+      }
+    ]
+  },
+  {
+    "country": "US",
+    "channel": "email",
+    "open": true,
+    "forms": ["legal_person", "sole_trader", "unknown"],
+    "duties": ["who", "postal_address", "where_found", "stop_link", "is_advertising"],
+    "sources": [
+      {
+        "page": "https://www.govinfo.gov/content/pkg/USCODE-2024-title15/html/USCODE-2024-title15-chap103-sec7704.htm",
+        "section": "15 U.S.C. 7704(a)(3), (4), (5)",
+        "read": "2026-12-23",
+        "how": "official"
+      },
+      {
+        "page": "https://www.govinfo.gov/content/pkg/CFR-2026-title16-vol1/xml/CFR-2026-title16-vol1-part316.xml",
+        "section": "16 CFR 316.2(p), 316.5",
+        "read": "2026-12-23",
+        "how": "official"
+      }
+    ]
+  },
+  {
+    "country": "CA",
+    "channel": "email",
+    "open": true,
+    "forms": ["legal_person", "sole_trader", "unknown"],
+    "duties": ["who", "postal_address", "where_found", "stop_link"],
+    "sources": [
+      {
+        "page": "https://ised-isde.canada.ca/site/canada-anti-spam-legislation/en/getting-consent-send-email",
+        "section": "Don’t be a spammer: implied consent, address conspicuously published",
+        "read": "2026-12-23",
+        "how": "official"
+      },
+      {
+        "page": "https://www.parl.ca/documentviewer/en/40-3/bill/C-28/royal-assent/page-92",
+        "section": "S.C. 2010, c. 23, sections 6(2), 10(9)(b), 11, 13, as assented to",
+        "read": "2026-12-23",
+        "how": "official"
+      }
+    ]
+  },
+  {
+    "country": "SE",
+    "channel": "call",
+    "open": true,
+    "forms": ["legal_person"],
+    "duties": ["who", "postal_address", "where_found", "stop_link"],
+    "sources": [
+      {
+        "page": "https://www.riksdagen.se/sv/dokument-och-lagar/dokument/svensk-forfattningssamling/marknadsforingslag-2008486_sfs-2008-486/",
+        "section": "Marknadsföringslag (2008:486), 21 § och 19 § första stycket",
+        "read": "2026-12-23",
+        "how": "official"
+      }
+    ]
+  },
+  {
+    "country": "FI",
+    "channel": "call",
+    "open": true,
+    "forms": ["legal_person"],
+    "duties": ["who", "postal_address", "where_found", "stop_link"],
+    "sources": [
+      {
+        "page": "https://www.finlex.fi/fi/lainsaadanto/2014/917",
+        "section": "Laki sähköisen viestinnän palveluista (917/2014), 202 § 1 momentti",
+        "read": "2026-12-23",
+        "how": "official"
+      },
+      {
+        "page": "https://www.tietosuoja.fi/tietoa-ja-ohjeita/suoramarkkinointi/",
+        "section": "Saako potentiaaliseen asiakkaaseen kohdistaa suoramarkkinointia?",
+        "read": "2026-12-23",
+        "how": "official"
+      }
+    ]
+  },
+  {
+    "country": "NO",
+    "channel": "call",
+    "open": true,
+    "forms": ["legal_person"],
+    "duties": ["who", "postal_address", "where_found", "stop_link"],
+    "sources": [
+      {
+        "page": "https://www.forbrukertilsynet.no/lov-og-rett/veiledninger-og-retningslinjer/forbrukerombudets-veiledning-regelverket-telefonsalg",
+        "section": "Punkt 3.2",
+        "read": "2026-12-23",
+        "how": "official"
+      },
+      {
+        "page": "https://lovdata.no/dokument/NL/lov/2009-01-09-2",
+        "section": "Markedsføringsloven § 12 og § 15 andre ledd",
+        "read": "2026-12-23",
+        "how": "official"
+      }
+    ]
+  },
+  {
+    "country": "FR",
+    "channel": "call",
+    "open": true,
+    "forms": ["legal_person"],
+    "duties": ["who", "postal_address", "where_found", "stop_link"],
+    "sources": [
+      {
+        "page": "https://www.cnil.fr/fr/prospection-commerciale-par-telephone-hors-automate-dappel-quelles-sont-les-regles",
+        "section": "Vers les professionnels (B to B)",
+        "read": "2026-12-23",
+        "how": "official"
+      }
+    ]
+  },
+  {
+    "country": "BE",
+    "channel": "email",
+    "open": false,
+    "forms": [],
+    "duties": ["who", "postal_address", "where_found", "stop_link"],
+    "sources": []
+  },
+  {
+    "country": "NL",
+    "channel": "email",
+    "open": false,
+    "forms": [],
+    "duties": ["who", "postal_address", "where_found", "stop_link"],
+    "sources": []
+  },
+  {
+    "country": "DK",
+    "channel": "email",
+    "open": false,
+    "forms": [],
+    "duties": ["who", "postal_address", "where_found", "stop_link"],
+    "sources": []
+  },
+  {
+    "country": "DE",
+    "channel": "email",
+    "open": false,
+    "forms": [],
+    "duties": ["who", "postal_address", "where_found", "stop_link"],
+    "sources": []
+  },
+  {
+    "country": "AT",
+    "channel": "email",
+    "open": false,
+    "forms": [],
+    "duties": ["who", "postal_address", "where_found", "stop_link"],
+    "sources": [
+      {
+        "page": "https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=20011678&Paragraf=174",
+        "section": "TKG 2021 § 174 Abs. 3",
+        "read": "2026-12-23",
+        "how": "official"
+      }
+    ]
+  },
+  {
+    "country": "ES",
+    "channel": "email",
+    "open": false,
+    "forms": [],
+    "duties": ["who", "postal_address", "where_found", "stop_link"],
+    "sources": [
+      {
+        "page": "https://www.boe.es/buscar/act.php?id=BOE-A-2002-13758",
+        "section": "Ley 34/2002, artículo 21.1",
+        "read": "2026-12-23",
+        "how": "official"
+      }
+    ]
+  },
+  {
+    "country": "IT",
+    "channel": "email",
+    "open": false,
+    "forms": [],
+    "duties": ["who", "postal_address", "where_found", "stop_link"],
+    "sources": [
+      {
+        "page": "https://www.garanteprivacy.it/home/docweb/-/docweb-display/docweb/2542348",
+        "section": "Linee guida 4 luglio 2013, punto 2.5",
+        "read": "2026-12-23",
+        "how": "official"
+      }
+    ]
+  },
+  {
+    "country": "PL",
+    "channel": "email",
+    "open": false,
+    "forms": [],
+    "duties": ["who", "postal_address", "where_found", "stop_link"],
+    "sources": []
+  },
+  {
+    "country": "US",
+    "channel": "call",
+    "open": false,
+    "forms": [],
+    "duties": ["who", "postal_address", "where_found", "stop_link", "is_advertising"],
+    "sources": [
+      {
+        "page": "https://www.govinfo.gov/content/pkg/CFR-2025-title47-vol3/xml/CFR-2025-title47-vol3-sec64-1200.xml",
+        "section": "47 CFR 64.1200(a)(1)",
+        "read": "2026-12-23",
+        "how": "official"
+      }
+    ]
+  },
+  {
+    "country": "GB",
+    "channel": "call",
+    "open": false,
+    "forms": [],
+    "duties": ["who", "postal_address", "where_found", "stop_link"],
+    "sources": [
+      {
+        "page": "https://www.legislation.gov.uk/uksi/2003/2426/regulation/21",
+        "section": "S.I. 2003/2426, regulation 21(1)(b)",
+        "read": "2026-12-23",
+        "how": "official"
+      }
+    ]
+  },
+  {
+    "country": "IE",
+    "channel": "call",
+    "open": false,
+    "forms": [],
+    "duties": ["who", "postal_address", "where_found", "stop_link"],
+    "sources": [
+      {
+        "page": "https://www.irishstatutebook.ie/eli/2011/si/336/made/en/print",
+        "section": "S.I. No. 336 of 2011, Regulation 13(5), (6)",
+        "read": "2026-12-23",
+        "how": "official"
+      }
+    ]
+  },
+  {
+    "country": "DE",
+    "channel": "call",
+    "open": false,
+    "forms": [],
+    "duties": ["who", "postal_address", "where_found", "stop_link"],
+    "sources": []
+  },
+  {
+    "country": "AT",
+    "channel": "call",
+    "open": false,
+    "forms": [],
+    "duties": ["who", "postal_address", "where_found", "stop_link"],
+    "sources": [
+      {
+        "page": "https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=20011678&Paragraf=174",
+        "section": "TKG 2021 § 174 Abs. 1",
+        "read": "2026-12-23",
+        "how": "official"
+      }
+    ]
+  },
+  {
+    "country": "PL",
+    "channel": "call",
+    "open": false,
+    "forms": [],
+    "duties": ["who", "postal_address", "where_found", "stop_link"],
+    "sources": []
+  },
+  {
+    "country": "CA",
+    "channel": "call",
+    "open": false,
+    "forms": [],
+    "duties": ["who", "postal_address", "where_found", "stop_link"],
+    "sources": []
+  }
+]

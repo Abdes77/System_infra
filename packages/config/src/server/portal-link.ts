@@ -1,4 +1,4 @@
-// The access of a public link (permissions.md §5.7; design part 20, 2.19, 2.20, 4.5): what
+// The access of a public link (permissions.md §5.8; design part 20, 2.19, 2.20, 4.5): what
 // `loadPortalAccess` is for a person of the portal, for one record shown through one portal role,
 // read-only. Creating a link, listing links and every request of a link ask `loadLinkAccess`, so a
 // link that can be created opens and one that lost its ground closes. Always the published version.
@@ -7,6 +7,7 @@ import { getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
   buildAccessPolicy,
+  type CoverOptions,
   covers,
   type RoleDef,
   RULE_ACTIONS,
@@ -15,7 +16,13 @@ import {
 } from '@erp/permissions';
 import type { ExprNode } from '@erp/records/expr';
 import { type FormulaPurpose, planFormula } from '@erp/records/formula/server';
-import type { AccessPolicy, AccessRule, SchemaView, TypePolicy } from '@erp/records/model';
+import {
+  type AccessPolicy,
+  type AccessRule,
+  effectivePolicy,
+  type SchemaView,
+  type TypePolicy,
+} from '@erp/records/model';
 import {
   ConfigConflictError,
   isPortalRole,
@@ -286,8 +293,9 @@ const admitsByItself = (rule: AccessRule): boolean =>
 
 /**
  * `policy` (a result of `restrictRecord`) without the ways in that lead nowhere: a `via` branch goes
- * when its own condition is false as written, its field links to no published type, or the `read` of
- * the type it leads to admits no row by itself. The store follows one step and never the target's own
+ * when its own condition is false as written, it asks to update the record it leads to (a link updates
+ * nothing: `readOnlyPolicy` comes last), its field links to no published type, or the `read` of the
+ * type it leads to admits no row by itself. The store follows one step and never the target's own
  * branches (permissions.md §3.2). A rule that is left with nothing allows nothing, and a type whose
  * `read` is left with nothing loses every action. It only narrows. One pass is enough: whether a
  * `read` admits a row by itself does not depend on its branches, so closing a type changes no answer
@@ -302,6 +310,7 @@ function closeUnreachable(policy: AccessPolicy, links: VersionFacts['links']): A
     if (rule.allow !== true) return { allow: false };
     const via = (rule.via ?? []).filter((branch) => {
       if (branch.when !== undefined && isFalse(branch.when.root)) return false;
+      if ((branch.action ?? 'read') !== 'read') return false;
       const link = links.get(branch.field);
       if (link?.targetTypeId === undefined) return false;
       if (typeId !== undefined && link.typeId !== typeId) return false;
@@ -345,23 +354,30 @@ function hideFields(
  * (permissions.md §2.14), asked twice: of the role as it is, and with the named actions of the linked
  * type left out, so that `export` is its `read`. `covers` says nothing of an `export` the role
  * refuses itself, and sharing a record hands it out of the workspace, so its creator must hold
- * `export` whatever the role says. No role covers nothing.
+ * `export` whatever the role says. A condition that names a field hidden from the creator, by their
+ * roles or with it in `schema` (§3.10), is judged as where roles are handed out. No role covers nothing.
  */
 export function creatorCoversLinkRole(
   creatorRoles: readonly RoleDef[],
   role: RoleDef,
   typeId: string,
+  schema: () => SchemaView,
 ): boolean {
   if (creatorRoles.length === 0 || !Object.hasOwn(role.rules, typeId)) return false;
   // The other named actions of the type are judged by the first question.
   const { actions: _named, ...rule } = role.rules[typeId] ?? {};
   const exporting: RoleDef = { ...role, rules: { ...role.rules, [typeId]: rule } };
-  return [role, exporting].every((target) => covers(creatorRoles, target, { linked: true }).ok);
+  const options: CoverOptions = {
+    linked: true,
+    applied: (policy) => [effectivePolicy(policy, schema())],
+  };
+  return [role, exporting].every((target) => covers(creatorRoles, target, options).ok);
 }
 
 /** `creatorCoversLinkRole` for the creator's roles in this version, judged once. */
 function creatorCovers(
   live: LoadedConfig,
+  schema: SchemaView,
   covered: Map<string, boolean>,
   creatorRoleIds: readonly string[],
   role: RoleDef,
@@ -370,7 +386,7 @@ function creatorCovers(
   const held = heldRolesOf(live, creatorRoleIds, 'members');
   const key = JSON.stringify([role.id, typeId, held.map((r) => r.id).sort()]);
   const known = covered.get(key);
-  const answer = known ?? creatorCoversLinkRole(held, role, typeId);
+  const answer = known ?? creatorCoversLinkRole(held, role, typeId, () => schema);
   if (known !== undefined) covered.delete(key);
   covered.set(key, answer);
   if (covered.size > JUDGED_MAX) covered.delete(covered.keys().next().value as string);
@@ -431,7 +447,7 @@ async function throughRole(
   if (!published.includes(typeId) || !reads(typeId)) {
     return { ok: false, fault: 'role_cannot_read' };
   }
-  if (!creatorCovers(live, facts.covered, creatorRoleIds, role, typeId)) {
+  if (!creatorCovers(live, schema, facts.covered, creatorRoleIds, role, typeId)) {
     return { ok: false, fault: 'exceeds_own_rights' };
   }
   const others = published.filter((id) => id !== typeId);
@@ -512,7 +528,7 @@ function recordParam(page: ResolvedPage, asked: string | undefined): string | un
 /**
  * The whole read-only access of a link by the published version and the roles its creator holds now,
  * or the first reason why it has none. That the record exists and that the role admits it is the
- * caller's to ask, of a store with this access. The policy is that of permissions.md §5.7 but for
+ * caller's to ask, of a store with this access. The policy is that of permissions.md §5.8 but for
  * `effectivePolicy`, which the store applies.
  */
 export async function loadLinkAccess(input: LinkAccessInput): Promise<LinkAccess> {

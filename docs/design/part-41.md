@@ -2208,9 +2208,9 @@ Length data to start from (`min`–`max` × characters; the builder confirms):
 | Google performance_max | 3–15 × 30 | 1–5 × 90 | 2–5 × 90, one ≤ 60 | – | 0–2 × 15 | 1 × 25 |
 | Google demand_gen | 1–5 × 40 | – | 1–5 × 90 | – | – | 1 × 25 |
 | Microsoft search | 3–15 × 30 | – | 2–4 × 90 | – | 0–2 × 15 | 1 × 25 |
-| Meta feed | 1–5 × 255 (advised 40) | – | 0–5 × 255 (advised 30) | 1–5 × 2,200 (advised 125) | – | 1 × 75 |
+| Meta feed | 1–5 × 255 (advised 40) | – | 0–5 × 255 (advised 30) | 1–5 × 1,024 (advised 125) | – | 1 × 75 |
 | TikTok feed | – | – | – | 1–5 × 100, no emoji | – | 1 × 40 |
-| LinkedIn feed | 1 × 200 (advised 70) | – | 0–1 × 300 (advised 100) | 1 × 3,000 (advised 150) | – | 1 × 25 |
+| LinkedIn feed | 1 × 200 (advised 70) | – | 0–1 × 300 (advised 100) | 1 × 3,000 (advised 150) | – | 1 × 100 |
 
 Google and Microsoft count a wide character (Chinese, Japanese, Korean) as two (`double_width`).
 `CAPABILITIES.texts` has the same numbers; TADS tests that both agree.

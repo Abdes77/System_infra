@@ -1,4 +1,4 @@
-// A link request (T20DS04b; docs/design/part-20.md 2.19 to 2.21, 4.2, 4.3; permissions.md §5.7, "When
+// A link request (T20DS04b; docs/design/part-20.md 2.19 to 2.21, 4.2, 4.3; permissions.md §5.8, "When
 // it opens"): the header `x-portal-link` alone decides who asks, and every ground of a link is judged
 // afresh on every request, in every process, with one answer for every reason that is missing.
 // KP4 is read from the three cases of that name. Two apps stand for two processes: each has its own

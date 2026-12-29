@@ -7,17 +7,12 @@ import {
   type FieldValue as StoredValue,
   type ValueIssueCode,
 } from '@erp/records/model';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 import { hasPeople, useLabels, usePageScope, useRecords } from '../hooks.ts';
+import { CONTROL, DraftControl, type Parse } from './DraftControl.tsx';
 import { FieldValue } from './FieldValue.tsx';
-import {
-  instantToLocalInput,
-  localInputToInstant,
-  majorToMinor,
-  minorToMajor,
-  sameValue,
-  type WidgetField,
-} from './format.ts';
+import { instantToLocalInput, localInputToInstant, type WidgetField } from './format.ts';
+import { MoneyControl } from './MoneyControl.tsx';
 import { UserPicker } from './UserPicker.tsx';
 
 export interface FieldInputProps {
@@ -28,7 +23,7 @@ export interface FieldInputProps {
   onChange(value: StoredValue | null): void;
   /** Called when an edit is refused; `null` when the input is valid again. */
   onIssue?(code: ValueIssueCode | null): void;
-  /** Money: the currency of the field; else that of the current value, else `DEFAULT_CURRENCY`. */
+  /** Money: the currency of a new value; else the workspace's base currency, else `DEFAULT_CURRENCY`. */
   currency?: string;
   readOnly?: boolean;
   disabled?: boolean;
@@ -36,115 +31,10 @@ export interface FieldInputProps {
   id?: string;
 }
 
-export const DEFAULT_CURRENCY = 'USD';
-
-const CONTROL =
-  'border-input bg-background w-full rounded-md border px-3 py-1.5 text-sm aria-invalid:border-destructive';
-
-type Parse = (draft: string) => unknown;
-
-/** A control whose edit is a string that the model then checks: the draft stays as typed. */
-function DraftControl(
-  props: FieldInputProps & {
-    kind: 'input' | 'textarea';
-    inputType?: string;
-    format(v: StoredValue | null | undefined): string;
-    parse: Parse;
-    inputMode?: 'numeric' | 'decimal' | 'tel' | 'email' | 'url';
-    dir?: 'ltr';
-  },
-) {
-  const { field, value, onChange, onIssue, format, parse } = props;
-  const { t } = useTranslation('records');
-  const auto = useId();
-  const id = props.id ?? auto;
-  const [draft, setDraft] = useState(() => format(value));
-  const [issue, setIssue] = useState<ValueIssueCode | null>(null);
-  const last = useRef<StoredValue | null | undefined>(value);
-  // An outside change (not the echo of an edit) replaces the draft.
-  useEffect(() => {
-    if (!sameValue(value, last.current)) {
-      last.current = value;
-      setDraft(format(value));
-      setIssue(null);
-    }
-  }, [value, format]);
-
-  const edit = (next: string) => {
-    setDraft(next);
-    const r = normalizeValue(field, parse(next));
-    if (r.ok) {
-      last.current = r.value;
-      setIssue(null);
-      onIssue?.(null);
-      onChange(r.value);
-    } else {
-      setIssue(r.code);
-      onIssue?.(r.code);
-    }
-  };
-  const shared = {
-    id,
-    value: draft,
-    disabled: props.disabled,
-    dir: props.dir,
-    className: CONTROL,
-    'aria-invalid': issue ? true : undefined,
-    'aria-describedby': issue ? `${id}-issue` : undefined,
-    required: field.required,
-  };
-  return (
-    <span className="flex flex-col gap-1" data-slot="field-input" data-type={field.type}>
-      {props.kind === 'textarea' ? (
-        <textarea {...shared} rows={4} onChange={(e) => edit(e.target.value)} />
-      ) : (
-        <input
-          {...shared}
-          type={props.inputType ?? 'text'}
-          inputMode={props.inputMode}
-          onChange={(e) => edit(e.target.value)}
-        />
-      )}
-      {issue && (
-        <span id={`${id}-issue`} role="alert" className="text-destructive text-xs">
-          {t(`issue.${issue}`)}
-        </span>
-      )}
-    </span>
-  );
-}
-
 const asText = (v: StoredValue | null | undefined) => (typeof v === 'string' ? v : '');
 const asNumber = (v: StoredValue | null | undefined) => (typeof v === 'number' ? String(v) : '');
 const identity: Parse = (s) => s;
 const toNumber: Parse = (s) => (s.trim() === '' ? null : Number(s));
-
-function MoneyControl(props: FieldInputProps) {
-  const current =
-    props.value && typeof props.value === 'object' && !Array.isArray(props.value)
-      ? props.value
-      : null;
-  const currency = props.currency ?? current?.currency ?? DEFAULT_CURRENCY;
-  const format = (v: StoredValue | null | undefined) =>
-    v && typeof v === 'object' && !Array.isArray(v) ? minorToMajor(v.amount, v.currency) : '';
-  const parse: Parse = (s) => {
-    const amount = majorToMinor(s, currency);
-    return amount === null ? null : { amount, currency };
-  };
-  return (
-    <span className="flex items-center gap-2" data-slot="money-input">
-      <DraftControl
-        {...props}
-        kind="input"
-        inputMode="decimal"
-        dir="ltr"
-        format={format}
-        parse={parse}
-      />
-      <span className="text-muted-foreground text-sm">{currency}</span>
-    </span>
-  );
-}
 
 function ChoiceControl(props: FieldInputProps) {
   const { field, value, onChange, onIssue } = props;

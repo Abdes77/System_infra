@@ -9,15 +9,15 @@ import {
 } from '../src/index.ts';
 
 describe('portalLinkMaxDays', () => {
-  it('is 90 by default, takes a positive whole number and ignores anything else', () => {
+  it('is 90 by default, takes a whole number of 0 or more and ignores anything else', () => {
     expect(PORTAL_LINK_MAX_DAYS_KEY).toBe('portal.linkMaxDays');
     expect(PORTAL_LINK_MAX_DAYS_DEFAULT).toBe(90);
     expect(portalLinkMaxDays(undefined)).toBe(90);
     expect(portalLinkMaxDays({ 'portal.links': 7 })).toBe(90);
-    for (const good of [1, 7, 365]) {
+    for (const good of [0, 1, 7, 365]) {
       expect(portalLinkMaxDays({ 'portal.linkMaxDays': good })).toBe(good);
     }
-    for (const bad of [0, -1, 2.5, Number.NaN, Number.POSITIVE_INFINITY, '5' as never]) {
+    for (const bad of [-1, 2.5, Number.NaN, Number.POSITIVE_INFINITY, '5' as never]) {
       expect(portalLinkMaxDays({ 'portal.linkMaxDays': bad })).toBe(90);
     }
   });

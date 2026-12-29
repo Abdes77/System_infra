@@ -18,7 +18,11 @@ import type { JobContext, JobResult } from '@erp/jobs';
 import { extractPage, moneyAmounts, quoteIsOnPage } from '@erp/knowledge';
 import { generateText } from 'ai';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AskModelInput, ModelTurn } from '../../src/adapters/model.ts';
+import {
+  type AskModelInput,
+  type ModelTurn,
+  ModelUnavailableError,
+} from '../../src/adapters/model.ts';
 import {
   type ChangedPage,
   extractHooks,
@@ -29,6 +33,7 @@ import {
 import { archiveItem, createItem, updateItem } from '../../src/knowledge/items.ts';
 import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import { runtimeReader } from '../../src/middleware/tenant-state.ts';
+import { billedBeyond, subscribe } from '../billing/subscribed.ts';
 import { grantFeatures } from '../inbox/support.ts';
 import {
   asMigrator,
@@ -634,6 +639,32 @@ describe('knowledge.extract on the source fixture pages (KK2)', () => {
     }
   });
 
+  // T06D: use beyond the allowance is billed, so every caller of a model lets it through alike.
+  it('reads the pages of a tenant billed beyond its allowance; without a subscription they wait', async () => {
+    const t = await knowledgeTenant('kx');
+    const site = await seedSite(t);
+    const was = setQuotaUsage(quotaUsageCache());
+    try {
+      const day = new Date().toISOString().slice(0, 10);
+      await platformApi().usage_add([
+        { tenantId: t.tenantId, day, metric: 'ai_tokens', value: 500 },
+      ]);
+      extractHooks.runtime = runtimeWith({ limits: billedBeyond(500) });
+      const model = scripted(ANSWERS);
+      useModel(model);
+      const about = pageOf(site, '/about');
+      await extract(t, about);
+      expect(await pageRow(t, about)).toMatchObject({ error_code: 'knowledge_ai_month_limit' });
+      expect(model.asked).toHaveLength(0);
+      await subscribe(t.tenantId);
+      await extract(t, pageOf(await seedSite(t, PAGES, site.sourceId), '/about'));
+      expect(await pageRow(t, about)).toMatchObject({ error_code: null });
+      expect(model.asked).toHaveLength(1);
+    } finally {
+      setQuotaUsage(was);
+    }
+  });
+
   it('a quota that cannot be read is thrown for the queue; the last attempt leaves the page to the next crawl', async () => {
     const t = await knowledgeTenant('kx');
     const site = await seedSite(t);
@@ -800,7 +831,11 @@ describe('knowledge.extract on the source fixture pages (KK2)', () => {
     expect(ms).toBeLessThan(limitMs + 500);
     expect(asked).toHaveLength(1);
     expect(asked[0]?.abortSignal).toBe(controller.signal);
-    expect(usage.flat().map((u) => [u.metric, u.value])).toEqual([['ai_requests', 1]]);
+    // The cut-off call told no tokens: it is counted as such (chain F, repairs 13).
+    expect(usage.flat().map((u) => [u.metric, u.value])).toEqual([
+      ['ai_requests', 1],
+      ['ai_turns_unmetered', 1],
+    ]);
     expect(await pageRow(t, page)).toEqual({
       content_hash: null,
       error_code: 'knowledge_extract_failed',
@@ -827,6 +862,22 @@ describe('knowledge.extract on the source fixture pages (KK2)', () => {
     await expect(extract(t, page)).rejects.toThrow('overloaded');
     expect(usage.flat().map((u) => [u.metric, u.value])).toEqual([['ai_requests', 1]]);
     expect(await pageRow(t, page)).toEqual({ content_hash: page.contentHash, error_code: null });
+  });
+
+  it('writes the tokens of a declined ask whose fallback failed', async () => {
+    const t = await knowledgeTenant('kx');
+    const site = await seedSite(t);
+    const spent = { input: 30, output: 2, cacheRead: 0, cacheWrite: 0 };
+    useModel({
+      ask: async () => {
+        throw new ModelUnavailableError('provider', 'busy', spent);
+      },
+    });
+    await expect(extract(t, pageOf(site, '/'))).rejects.toThrow('busy');
+    expect(usage.flat().map((u) => [u.metric, u.value])).toEqual([
+      ['ai_requests', 1],
+      ['ai_tokens', 32],
+    ]);
   });
 
   it('ends without a call or a write for a superseded page, a missing page or source, a bad payload', async () => {

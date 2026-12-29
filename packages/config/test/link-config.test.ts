@@ -1,4 +1,4 @@
-// The lists of `packages/config/src/link-config.ts` (permissions.md §5.7, "The configuration") as
+// The lists of `packages/config/src/link-config.ts` (permissions.md §5.8, "The configuration") as
 // `linkConfig` applies them: a member no list names goes alone, wherever it stands. The stored format
 // refuses such members today; this is what keeps one closed that a later format lets in. What the
 // lists name is held to the API schema and to the blocks by

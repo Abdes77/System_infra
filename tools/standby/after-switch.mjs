@@ -1,6 +1,8 @@
 // Stage `after` of the switch-over (docs/design/part-31.md 2.7, stage 8): the commands that rebuild
 // disposable state once the hosting points at the standby. STANDBY_AFTER_SWITCH lists them, comma
-// separated (default `jobs:rebuild,feed:reset -- --all`); each entry is a package script and its
+// separated (default `jobs:rebuild,jobs:rebuild --staff,feed:reset -- --all`: the pointers of the
+// tenants' jobs as erp_client, those of the staff jobs as erp_admin with the target admin's
+// variables, the epochs of the change feed); each entry is a package script and its
 // arguments, run as `pnpm <script> <args>` without a shell in the repository, and only when its
 // package.json has the script (`jobs:rebuild` is part 2's, `feed:reset` part 6's), so the list works
 // before and after those tracks merge. They run with the new database settings: every variable of
@@ -14,7 +16,7 @@ import { join } from 'node:path';
 import { runCommand } from './hosting.mjs';
 import { StandbyError } from './secrets.mjs';
 
-export const DEFAULT_AFTER_SWITCH = 'jobs:rebuild,feed:reset -- --all';
+export const DEFAULT_AFTER_SWITCH = 'jobs:rebuild,jobs:rebuild --staff,feed:reset -- --all';
 
 const SCRIPT = /^[a-z0-9][a-z0-9:._-]*$/i;
 

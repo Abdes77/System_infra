@@ -1,8 +1,10 @@
 // Tests of the KJ1 to KJ3 verdicts of `pnpm kpi:jobs` (tools/kpi/jobs.mjs): one lost event, one
 // double effect, a p95 over its target and a measurement with too few samples each fail or
-// throw. The measurement itself (worker processes, the queue) is not run here.
+// throw. Also the wait between KJ1 and KJ2: jobs KJ1 left behind hold KJ2 back, and a queue that
+// never empties fails. The measurement itself (worker processes, the queue) is not run here.
 import { describe, expect, it } from 'vitest';
 import { localDbEnv } from '../../../packages/db/src/env.ts';
+import { psql } from '../../db/lib.mjs';
 import {
   DELAY_EVENTS,
   EVENTS,
@@ -10,11 +12,14 @@ import {
   FLOOD_JOBS,
   jobsDbEnv,
   KILLS,
+  KJ1_EMPTY_MS,
+  KJ1_LEFT_SQL,
   kj1Reading,
   kj2Reading,
   kj3Reading,
   PROBE_JOBS,
   p95,
+  waitForEmptyQueue,
 } from '../jobs.mjs';
 
 type Event = { id: string; processed: boolean; effects: Record<string, number> };
@@ -92,6 +97,85 @@ describe('KJ1 delivery', () => {
     expect(() => kj1Reading({ events: fullEvents(), kills: idle })).toThrow(/fewer than 5/);
     const alive = [...kills(4), { pid: 9, gone: false, effects: 4 }];
     expect(() => kj1Reading({ events: fullEvents(), kills: alive })).toThrow(/fewer than 5/);
+  });
+});
+
+describe('the wait between KJ1 and KJ2', () => {
+  /** A queue that answers with each entry once and then with its last one, and counts the asks. */
+  const queue = (...answers: { pointers: number; jobs: number }[]) => {
+    const state = { asked: 0 };
+    const left = async () => answers[Math.min(state.asked++, answers.length - 1)];
+    return { state, left };
+  };
+
+  it('holds KJ2 back while a pointer or a job of KJ1 is left', async () => {
+    const { state, left } = queue(
+      { pointers: 3, jobs: 1200 },
+      { pointers: 0, jobs: 1 },
+      { pointers: 1, jobs: 0 },
+      { pointers: 0, jobs: 0 },
+    );
+    let askedWhenKj2Began = 0;
+    const waited = await waitForEmptyQueue(left, 5000, 1).then((w) => {
+      askedWhenKj2Began = state.asked;
+      return w;
+    });
+    expect(askedWhenKj2Began).toBe(4);
+    expect(waited.first).toEqual({ pointers: 3, jobs: 1200 });
+  });
+
+  it('does not wait on an empty queue', async () => {
+    const { state, left } = queue({ pointers: 0, jobs: 0 });
+    await waitForEmptyQueue(left, 5000, 1);
+    expect(state.asked).toBe(1);
+  });
+
+  it('fails when the queue never empties, and says what is left', async () => {
+    expect(KJ1_EMPTY_MS).toBe(120_000);
+    const { state, left } = queue({ pointers: 2, jobs: 7 });
+    await expect(waitForEmptyQueue(left, 20, 1)).rejects.toThrow(
+      /not empty 0\.02 s after every run was recorded: 2 pointers and 7 jobs left/,
+    );
+    expect(state.asked).toBeGreaterThan(1);
+  });
+
+  it('counts the pointers of KJ1 and every job that waits, is tried again or runs', () => {
+    // On the real tables, in one snapshot that is rolled back: only the added rows may count.
+    const job = (state: string) =>
+      `insert into pgboss.job (name, state) values ('interactive', '${state}')`;
+    const pointer = (topic: string) =>
+      `insert into jobs.due (tenant_id, outbox_id, topic)
+         values (gen_random_uuid(), gen_random_uuid(), '${topic}')`;
+    const adds = [
+      ...['created', 'retry', 'active', 'completed', 'failed', 'cancelled'].map(job),
+      pointer('kjprobe.delivery'),
+      pointer('kjprobe.other'),
+    ];
+    const counts = psql(
+      [
+        'begin isolation level repeatable read',
+        KJ1_LEFT_SQL,
+        ...adds.flatMap((add) => [add, KJ1_LEFT_SQL]),
+        'rollback',
+      ].join(';\n'),
+      { db: 'erp_test' },
+    )
+      .split('\n')
+      .map((line) => JSON.parse(line) as { pointers: number; jobs: number });
+    const steps = counts.slice(1).map((now, i) => {
+      const before = counts[i] as { pointers: number; jobs: number };
+      return [now.pointers - before.pointers, now.jobs - before.jobs];
+    });
+    expect(steps).toEqual([
+      [0, 1],
+      [0, 1],
+      [0, 1],
+      [0, 0],
+      [0, 0],
+      [0, 0],
+      [1, 0],
+      [0, 0],
+    ]);
   });
 });
 

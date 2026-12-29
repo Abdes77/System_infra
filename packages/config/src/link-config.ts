@@ -1,4 +1,4 @@
-// What a public link's configuration holds (permissions.md §5.7, "No member"; T20DS04d): the portal
+// What a public link's configuration holds (permissions.md §5.8, "No member"; T20DS04d): the portal
 // resolution for the link's role, cut down to the link's page and the record types it reads, by a list
 // of what may stand in it. What stands in no list goes, so a part added to configurations later is
 // closed until somebody puts it on one: the lists are held to the types here (`satisfies`), to the API
@@ -144,6 +144,7 @@ export const LINK_FIELD = {
     pattern: 'left out',
     dateFieldId: 'left out',
     perFieldId: 'left out',
+    at: 'left out',
   } satisfies PartsOf<NonNullable<ResolvedField['autoNumber']>>,
   computed: { formula: 'kept', stored: 'kept' } satisfies PartsOf<
     NonNullable<ResolvedField['computed']>

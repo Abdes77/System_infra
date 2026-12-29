@@ -3,6 +3,7 @@
 export * from './contract.ts';
 export {
   type ChangedConditions,
+  type CoverOptions,
   conditionNames,
   covers,
   coversChangedConditions,

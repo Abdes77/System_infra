@@ -15,11 +15,15 @@
 // One run is finished by one process: the claim is a lease on the row, and each write after it
 // matches only that lease on a `copied` row (as the tick's). Right before the drop the row is
 // marked `dropping`. A process that ends between the drop and its note leaves that mark, so the
-// next one, finding the part gone, ends the run `done` instead of refusing it.
+// next one, finding the part gone, ends the run `done` instead of refusing it. A run whose lease ran
+// out sees that its write matched no row and answers `waits` for the other run, which has the row
+// now; a run that gives up leaves the mark it found, because the run that set it may still drop the
+// part. That the part is gone may be noted by any run while nobody holds the lease.
 import type postgres from 'postgres';
 import { DatedPartsError, type DatedPartsRefusal, dropArchivedPartOn } from './dated-parts.ts';
 import { type Env, loadDbEnv } from './env.ts';
 import { connect } from './migrate.ts';
+import { pausedDeletionSql } from './paused-deletion.ts';
 
 export interface FinishArchiveRunsOptions {
   /** The migrator's URLs: the platform database and the tenant databases of the target. */
@@ -44,15 +48,19 @@ export type ArchiveRunOutcome = { databaseId: string; part: string } & (
 /** How long a claim holds a run: longer than the count of the largest month. */
 const LEASE = '15 minutes';
 
-/** The deletions among the tenants: whether one is open, and which are over. */
+/**
+ * The deletions among the tenants: whether one is open, and which are over. A paused one removes
+ * nothing, perhaps for years, and is waited for no more than none.
+ */
 async function deletionsOf(
   platform: postgres.Sql,
   tenantIds: string[],
 ): Promise<{ open: boolean; gone: Set<string> }> {
   const [open] = await platform.unsafe(
-    `select exists (select 1 from platform.tenant_operations
-                     where kind = 'delete' and state in ('queued', 'running')
-                       and tenant_id = any($1::uuid[])) as open`,
+    `select exists (select 1 from platform.tenant_operations o
+                     where o.kind = 'delete' and o.state in ('queued', 'running')
+                       and not ${pausedDeletionSql('o')}
+                       and o.tenant_id = any($1::uuid[])) as open`,
     [tenantIds],
   );
   const gone = await platform.unsafe(
@@ -90,21 +98,42 @@ async function finishRun(
     [databaseId, part],
   );
   if (!claimed) return { ...about, outcome: 'waits', for: 'other_run' };
-  const write = async (set: string, params: (string | null)[] = []): Promise<void> => {
-    await platform.unsafe(
+  const mine = 'lease_until = $3::timestamptz';
+  /** Whether the row was still this run's and was written. */
+  const write = async (
+    set: string,
+    params: (string | null)[] = [],
+    whose = mine,
+  ): Promise<boolean> => {
+    const written = await platform.unsafe(
       `update platform.archive_runs set ${set}
-        where database_id = $1 and part = $2 and lease_until = $3::timestamptz
-          and state = 'copied'`,
+        where database_id = $1 and part = $2 and state = 'copied' and (${whose})
+        returning part`,
       [databaseId, part, String(claimed.lease), ...params],
     );
+    return written.length === 1;
   };
-  const release = () => write(`lease_until = null, cursor = '{}'`);
-  const end = (state: 'done' | 'failed', code: string | null) =>
+  const release = () =>
+    write(claimed.dropping === true ? 'lease_until = null' : `lease_until = null, cursor = '{}'`);
+  const end = (state: 'done' | 'failed', code: string | null, whose?: string) =>
     write(
       `state = $4, error_code = $5, finished_at = coalesce($6::timestamptz, now()),
        lease_until = null, cursor = '{}'`,
       [state, code, now ? now.toISOString() : null],
+      whose,
     );
+  /** Notes that the part is gone; whether the run is `done`, by this run or by another one. */
+  const endDropped = async (): Promise<boolean> => {
+    if (await end('done', null, `${mine} or lease_until is null or lease_until < now()`)) {
+      return true;
+    }
+    const [row] = await platform.unsafe(
+      'select state from platform.archive_runs where database_id = $1 and part = $2',
+      [databaseId, part],
+    );
+    return row?.state === 'done';
+  };
+  const lost = { ...about, outcome: 'waits', for: 'other_run' } as const;
 
   try {
     const expected = (claimed.expected ?? {}) as Record<string, number>;
@@ -118,7 +147,7 @@ async function finishRun(
     const want = Object.fromEntries(
       Object.entries(expected).filter(([tenant]) => !before.gone.has(tenant)),
     );
-    await write(`cursor = '{"dropping": true}'`);
+    if (!(await write(`cursor = '{"dropping": true}'`))) return lost;
     let rows: number;
     try {
       const owner = connect(url);
@@ -146,13 +175,12 @@ async function finishRun(
         claimed.dropping === true &&
         !(await partExists(url, part));
       if (!droppedBefore) {
-        await end('failed', e.code);
+        if (!(await end('failed', e.code))) return lost;
         return { ...about, outcome: 'refused', code: e.code, detail: e.detail };
       }
       rows = Object.values(want).reduce((sum, n) => sum + n, 0);
     }
-    await end('done', null);
-    return { ...about, outcome: 'dropped', rows };
+    return (await endDropped()) ? { ...about, outcome: 'dropped', rows } : lost;
   } catch (e) {
     // The mark stays: whether the drop was committed may be unknown.
     await write('lease_until = null').catch(() => {});
@@ -163,7 +191,7 @@ async function finishRun(
 /**
  * Drops the part of every `copied` archive run whose database `env` configures (runs of other
  * databases are left alone), the oldest month first, and answers what became of each. A run waits
- * (stays `copied`) while a tenant of its `expected` has an open deletion or a lock is refused; it
+ * (stays `copied`) while a tenant of its `expected` has an open deletion (not a paused one) or a lock is refused; it
  * ends `failed` with the refusal's code when the drop refuses, the part staying attached.
  */
 export async function finishArchiveRuns(

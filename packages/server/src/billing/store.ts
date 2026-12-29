@@ -153,6 +153,23 @@ export async function subscriptionSeats(tenantId: string, given?: AuthDb): Promi
   return row && row.seats !== null && row.seats !== undefined ? Number(row.seats) : null;
 }
 
+/**
+ * The Stripe ids of the tenant's subscriptions, those with a row, whatever Stripe customer they
+ * hang on: at most `limit` (migration 0648).
+ */
+export async function subscriptionIds(
+  tenantId: string,
+  limit: number,
+  given?: AuthDb,
+): Promise<string[]> {
+  recordAuthCall('subscription', 'subscriptionIds', 'reference_id');
+  const rows = await db(given).query(
+    'select platform_api.billing_subscription_ids($1::uuid, $2::integer) as id',
+    [tenantId, limit],
+  );
+  return rows.map((row) => String(row.id));
+}
+
 /** The Stripe customer of the tenant: its organization's, else its newest subscription's. */
 export async function customerOfTenant(tenantId: string, given?: AuthDb): Promise<string | null> {
   recordAuthCall('subscription', 'customerOfTenant', 'reference_id');

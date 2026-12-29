@@ -205,8 +205,33 @@ export interface TenantIds {
   portalLinkId: string;
   /** A `queued` print output of the owner for `recordId` from `printPageId` (`tenant.print_outputs`). */
   printOutputId: string;
+  /**
+   * A kept voice recording of the owner (`tenant.voice_recordings`, TAS3S05) with its file row and
+   * its sound. Each tenant has a second one past its day, which the sweep would remove.
+   */
+  voiceRecordingId: string;
   /** A `running` CSV import of the owner into `sharedTypeId`, with one chunk (`tenant.imports`). */
   importId: string;
+  /**
+   * An open intake project of the owner (`tenant.intake_projects`, part 40), its name holding the
+   * sentinel. `seedIntake` of isolation/world.ts, called with these ids, puts it and everything in
+   * it back as it was seeded.
+   */
+  intakeProjectId: string;
+  /** The `collect` run of `intakeProjectId`, finished (`done`). */
+  intakeRunId: string;
+  /** The uploaded file of `intakeProjectId` (`tenant.intake_sources`, state `uploaded`). */
+  intakeSourceId: string;
+  /**
+   * The `tenant.file_objects` row of `intakeSourceId`: kind `intake_source`, status `scanning`,
+   * uploaded by the owner, its bytes (a small CSV with the sentinel) in the store.
+   */
+  intakeFileId: string;
+  /**
+   * The key of the one table staged in `intakeProjectId` (`object` of the procedures, `source` of
+   * a plan): `<subdomain> contacts`, with one row that holds the sentinel.
+   */
+  intakeObjectKey: string;
   /**
    * A report page of this tenant alone (part 10, T10B): variables `from` and `to` (dates), a
    * `report.params` period, a `report.table` of `sharedTypeId` grouped by `nameFieldId` and ranged
@@ -233,6 +258,16 @@ export interface TenantIds {
   scheduleSettingsVersion: number;
   /** A `calendly` connection of this tenant alone, its token sealed; no link made with it. */
   scheduleCalendlyConnectionId: string;
+  /**
+   * The payment account of the tenant (`platform.payment_accounts`, TWS9S02), state `ready`:
+   * `k1acct_<the tenant id without dashes>`.
+   */
+  paymentAccountId: string;
+  /**
+   * A payment of the tenant that was paid ten days ago (`tenant.payments`, TWS9S07), on
+   * `paymentAccountId`, its reference holding the sentinel; the stand-in for Stripe does not know it.
+   */
+  paymentId: string;
   /** A `google_calendar` connection of this tenant alone, not signed in and not linked. */
   scheduleCalendarConnectionId: string;
   /** The id of a calendar of the tenant's Google account; it carries the sentinel. */

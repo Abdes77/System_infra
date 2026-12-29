@@ -74,19 +74,19 @@ describe('vitest projects', () => {
     });
   }
 
-  it('runs one worker per CPU but one, under `pnpm test:split` too', () => {
+  it('runs one worker per two CPUs, under `pnpm test:split` too', () => {
     // This file runs in `pnpm test` (ERP_TEST_ENV unset) and in `pnpm test:split`
     // (ERP_TEST_ENV=split), so the case pins the worker count of both runs (TVSP close).
     expect(maxWorkers).toBe(workersFor(availableParallelism()));
     expect(project('node-alone')?.maxWorkers).toBe(1);
   });
 
-  it('leaves one CPU to PostgreSQL: one worker on one or two CPUs, three on four', () => {
+  it('leaves half of the CPUs to PostgreSQL: one worker on up to three CPUs, two on four', () => {
     expect(workersFor(1)).toBe(1);
     expect(workersFor(2)).toBe(1);
-    expect(workersFor(3)).toBe(2);
-    expect(workersFor(4)).toBe(3);
-    expect(workersFor(8)).toBe(7);
+    expect(workersFor(3)).toBe(1);
+    expect(workersFor(4)).toBe(2);
+    expect(workersFor(8)).toBe(4);
   });
 
   it('runs tools tests in node and app tests in browser', () => {

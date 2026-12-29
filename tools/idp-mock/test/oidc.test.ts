@@ -140,6 +140,13 @@ describe('registering', () => {
       { issuer: 'x', clientId: 'c', clientSecret: 's', redirectUris: [] },
       { issuer: 'x', clientId: 'c', clientSecret: 's', redirectUris: ['not a url'] },
       { issuer: 'x', clientId: 'c', clientSecret: 's', redirectUris: ['javascript:alert(1)'] },
+      {
+        issuer: 'x',
+        clientId: 'c',
+        clientSecret: 's',
+        redirectUris: [REDIRECT],
+        tokenIssuer: 'not a url',
+      },
     ]) {
       expect((await post('/control/oidc-client', body)).status).toBe(400);
     }
@@ -165,6 +172,14 @@ describe('registering', () => {
       { provider: 'oidc:acme', sub: 's', email: 'a@b.test', groups: 'one' },
       { provider: 'oidc:acme', sub: 's', email: 'a@b.test', name: 7 },
       { provider: 'oidc:acme', sub: 's', email: 'a@b.test', fault: 'wrapped' },
+      { provider: 'oidc:acme', sub: 's', email: 'a@b.test', claims: ['hd'] },
+      { provider: 'oidc:acme', sub: 's', email: 'a@b.test', claims: null },
+      ...['iss', 'aud', 'sub', 'exp', 'iat', 'nonce'].map((name) => ({
+        provider: 'oidc:acme',
+        sub: 's',
+        email: 'a@b.test',
+        claims: { [name]: 'x' },
+      })),
     ]) {
       expect((await post('/control/next', body)).status).toBe(400);
     }
@@ -238,6 +253,27 @@ describe('the code flow', () => {
     const { claims, valid } = decode(body.id_token);
     expect(valid).toBe(true);
     expect(claims).toMatchObject({ sub: 'oidc-user-1', email: 'oidc.user@example.test' });
+  });
+
+  it('puts further claims into the token as they are given, for that sign-in only', async () => {
+    await setNext('acme', {
+      emailVerified: undefined,
+      claims: { hd: 'corp.example.test', email_verified: 'true' },
+    });
+    expect(decode((await signIn('acme')).id_token).claims).toMatchObject({
+      sub: PERSON.sub,
+      hd: 'corp.example.test',
+      email_verified: 'true',
+    });
+    expect(decode((await signIn('acme')).id_token).claims.hd).toBeUndefined();
+  });
+
+  it("a client's tokenIssuer is the iss of its tokens; the metadata keeps its own issuer", async () => {
+    const tokenIssuer = 'https://issuer.example.test';
+    expect((await registerClient('acme', { tokenIssuer })).issuer).toBe(`${mock.url}/oidc/acme`);
+    expect(decode((await signIn('acme')).id_token).claims.iss).toBe(tokenIssuer);
+    await registerClient('acme');
+    expect(decode((await signIn('acme')).id_token).claims.iss).toBe(`${mock.url}/oidc/acme`);
   });
 
   it('uses a next once', async () => {

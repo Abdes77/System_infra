@@ -778,6 +778,21 @@ describe('the failures of several tenant databases in one list (failuresAcross)'
       await expect(failuresAcross(queues, {}, 2, cursor), cursor).rejects.toBeInstanceOf(TypeError);
     }
   });
+
+  it('keeps the position of a known database that is not in the list, and reads the others', async () => {
+    const [one, two] = [listQueue('db0', rowsOf(5)), listQueue('db1', rowsOf(5))];
+    const first = await failuresAcross([one, two], {}, 2);
+    const positions = (cursor: string | null) =>
+      JSON.parse(Buffer.from(cursor as string, 'base64url').toString('utf8')).p;
+    const kept = positions(first.nextCursor);
+    const second = await failuresAcross([one], {}, 2, first.nextCursor as string, ['db1']);
+    expect(second.rows).toHaveLength(2);
+    expect(positions(second.nextCursor).db1).toBe(kept.db1);
+    // With no database left, the page is empty and the positions stay.
+    const none = await failuresAcross([], {}, 2, first.nextCursor as string, ['db0', 'db1']);
+    expect(none.rows).toEqual([]);
+    expect(positions(none.nextCursor)).toEqual(kept);
+  });
 });
 
 describe.skipIf(!split)('several tenant databases (pnpm test:split)', () => {

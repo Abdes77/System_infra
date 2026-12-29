@@ -3,7 +3,8 @@
 // again. Both need the grant `customize` (checked by the request path from the procedure's meta).
 // Both judge a field by the published configuration, loaded here with its version: a state row
 // for a field only a draft marks would keep the reconcile of the later publish from starting its
-// build.
+// build. A field hidden from the caller in that configuration is left out of both, as one that is
+// not unique: the count and the sample say which of its values are the same.
 // The status reads only the state rows of the caller's tenant; its `sample` holds record ids and
 // is cut, through the record store, to the records the caller may read, so it never names a
 // record the caller cannot open and never carries a value. The recheck writes through
@@ -21,7 +22,10 @@ import {
   UNIQUE_SAMPLE_MAX,
   wantsKeys,
 } from '@erp/records';
-import { tenantContext } from '../middleware/context.ts';
+import { effectivePolicy } from '@erp/records/model';
+import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { callerHolder, NOBODY } from '../workflows/caller-holder.ts';
+import { hiddenFor } from '../workflows/publish-check.ts';
 import { impl } from './base.ts';
 import { mapped } from './records.ts';
 
@@ -36,6 +40,16 @@ async function publishedSchema(tenantId: string): Promise<{ schema: SchemaView; 
     }
     throw error;
   }
+}
+
+/** Which fields of `schema` the caller sees, by their published rights: staff in support as the member. */
+async function seenBy(
+  t: TenantContext,
+  schema: SchemaView,
+): Promise<(typeId: string, fieldId: string) => boolean> {
+  const { policy } = (await callerHolder({ ...t, actor: { ...t.actor, staffId: null } })) ?? NOBODY;
+  const hidden = hiddenFor({ policy: effectivePolicy(policy, schema) });
+  return (typeId, fieldId) => !hidden(typeId, fieldId);
 }
 
 /** Thrown inside a recheck when a publish landed after its schema was read: it reads again. */
@@ -55,7 +69,10 @@ export const uniqueProcedures = {
       if (!type) throw new NotFoundError('unknown record type');
       // A type published since the request's access was built is unknown to its store: opens none.
       const opens = ctx.schema.types.some((t) => t.id === type.id);
-      const fields = type.fields.filter(wantsKeys);
+      const unique = type.fields.filter(wantsKeys);
+      if (unique.length === 0) return { fields: [] };
+      const seen = await seenBy(ctx, schema);
+      const fields = unique.filter((f) => seen(type.id, f.id));
       if (fields.length === 0) return { fields: [] };
       const rows = await db.read((tx) =>
         tx.query<Stored>(
@@ -90,7 +107,8 @@ export const uniqueProcedures = {
   ),
   uniqueRecheck: impl.records.uniqueRecheck.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
-      const { db, tenant, actor } = tenantContext(context);
+      const ctx = tenantContext(context);
+      const { db, tenant, actor } = ctx;
       for (let tries = 1; ; tries++) {
         const { schema, version } = await publishedSchema(tenant.id);
         let found: { type: RecordTypeDef; field: FieldDef } | undefined;
@@ -98,6 +116,7 @@ export const uniqueProcedures = {
           const field = type.fields.find((f) => f.id === input.fieldId);
           if (field && wantsKeys(field)) found = { type, field };
         }
+        if (found && !(await seenBy(ctx, schema))(found.type.id, input.fieldId)) found = undefined;
         if (!found) throw new ValidationError([{ path: 'fieldId', code: 'not_unique_field' }]);
         const { type, field } = found;
         const change: Change<null> = {

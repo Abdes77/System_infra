@@ -43,12 +43,8 @@ import { storageOf, toRows } from '../../../config/src/server/convert.ts';
 import { PREVIEW_HEADER, PREVIEW_ROLES_HEADER, ROLE_PREVIEW_FEATURE } from '../../src/context.ts';
 import { registerServerJobs } from '../../src/jobs/index.ts';
 import { runtimeReader } from '../../src/middleware/tenant-state.ts';
-import {
-  featureIssue,
-  forbiddenOp,
-  publishCheck,
-  WORKFLOWS_FEATURE,
-} from '../../src/procedures/builder.ts';
+import { featureIssue, forbiddenOp, WORKFLOWS_FEATURE } from '../../src/procedures/builder.ts';
+import { publishCheck } from '../../src/procedures/publishing.ts';
 import { testApp } from '../../src/testing.ts';
 import { principalOf } from '../../src/workflows/principal.ts';
 import { WORKFLOWS_ACTIVE_KEY } from '../../src/workflows/publish-check.ts';
@@ -1275,7 +1271,7 @@ describe('T08ES18: open points 1 and 2 at publish and rollback', () => {
     );
     expect(await stateOf(g), 'rollback: nothing written').toEqual(before);
     // Staff: `tenantConfig.rollback` runs `builder.rollback` with a staff actor, whose check
-    // (`publishCheck`) meets only the limit (configuration.md §7.14).
+    // (`publishCheck`) judges workflows by the limit only (configuration.md §7.14).
     const staffActor = { userId: null, staffId: newId(), requestId: 'workflows-permissions-staff' };
     const staffBack = await rollback(
       g.ws.db,

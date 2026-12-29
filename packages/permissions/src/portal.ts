@@ -1,7 +1,13 @@
 // The access of a public link (design part 20, 2.19 and 4.5): a policy narrowed to one record and
 // what is tied to it. Pure: no I/O, no clock, the argument is not changed. Safe for the browser.
 import { type Expr, type ExprNode, type Operand, parseExpr } from '@erp/records/expr';
-import type { AccessBranch, AccessPolicy, AccessRule, TypePolicy } from '@erp/records/model';
+import {
+  type AccessBranch,
+  type AccessPolicy,
+  type AccessRule,
+  BRANCH_ACTIONS,
+  type TypePolicy,
+} from '@erp/records/model';
 import { VIA_BRANCHES_MAX } from './contract.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -25,10 +31,24 @@ function parsed(when: unknown): Expr | null {
 function branchesOf(via: unknown): AccessBranch[] | null {
   if (!Array.isArray(via) || via.length > VIA_BRANCHES_MAX) return null;
   const ok = Array.from(via as unknown[]).every(
-    (b) => isObject(b) && typeof b.field === 'string' && b.field !== '',
+    (b) =>
+      isObject(b) &&
+      typeof b.field === 'string' &&
+      b.field !== '' &&
+      (b.action === undefined || (BRANCH_ACTIONS as readonly unknown[]).includes(b.action)),
   );
   return ok ? (via as AccessBranch[]) : null;
 }
+
+/**
+ * A new branch with the field of `from` and what it asks of the target, never dropped: without its
+ * `action` it would ask for `read` alone and admit more.
+ */
+const branchLike = ({ field, action }: AccessBranch, when: Expr | undefined): AccessBranch => ({
+  field,
+  ...(when === undefined ? {} : { when }),
+  ...(action === undefined ? {} : { action }),
+});
 
 /** An allowing rule; its branches are left out when none is left (`when` then says it all). */
 const allowing = (when: Expr, via: AccessBranch[]): AccessRule =>
@@ -61,7 +81,7 @@ function linkedRule(rule: AccessRule, recordId: string): AccessRule {
   for (const branch of branches) {
     const narrowed = andRecord(branch.when, recordId);
     if (narrowed === null) return deny();
-    via.push({ field: branch.field, when: narrowed });
+    via.push(branchLike(branch, narrowed));
   }
   return allowing(when, via);
 }
@@ -103,15 +123,15 @@ function tiedRule(rule: AccessRule, recordId: string): AccessRule {
   const when = throughBranchesOnly ? falseWhen() : parsed(rule.when);
   if (when === null || !isTied(when.root, recordId)) return deny();
   const via: AccessBranch[] = [];
-  for (const { field, when: own } of branches) {
-    if (own === undefined) {
-      via.push({ field });
+  for (const branch of branches) {
+    if (branch.when === undefined) {
+      via.push(branchLike(branch, undefined));
       continue;
     }
-    const copy = parsed(own);
+    const copy = parsed(branch.when);
     // The store refuses a rule with such a branch as a whole.
     if (copy === null) return deny();
-    via.push({ field, when: copy });
+    via.push(branchLike(branch, copy));
   }
   return allowing(when, via);
 }

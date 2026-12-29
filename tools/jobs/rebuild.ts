@@ -5,6 +5,7 @@
 // and the totals; exits 1 on an invalid tenant id or any other error.
 import { fileURLToPath } from 'node:url';
 import { commandEnv, type Env, targetFromArgs } from '../../packages/db/src/env.ts';
+import { endTenantPools } from '../../packages/db/src/tenant-db.ts';
 import { rebuildPointers } from '../../packages/jobs/src/rebuild.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -75,9 +76,12 @@ async function main(argv: string[]): Promise<void> {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     await main(process.argv.slice(2));
+    // The pointers of a dedicated database wake its worker through the touch their writes started.
+    await endTenantPools();
     process.exit(0);
   } catch (e) {
     console.error(`jobs:rebuild: ${(e as Error).message}`);
+    await endTenantPools();
     process.exit(1);
   }
 }

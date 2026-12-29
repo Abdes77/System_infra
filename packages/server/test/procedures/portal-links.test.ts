@@ -1,5 +1,5 @@
 // T20DS03a: `portalLinks.options` and `portalLinks.create` (design part 20, 2.19 to 2.21, 4.4;
-// permissions.md §5.7). Each refusal with its code and path and the order they are judged in; that
+// permissions.md §5.8). Each refusal with its code and path and the order they are judged in; that
 // `options` names what `create` accepts and nothing else; the ends of an expiry; the ceiling
 // `portal.links`; what is judged again under the lock of role assignments; and that the token is in
 // the answer's address, behind `#`, and nowhere else. One tenant.
