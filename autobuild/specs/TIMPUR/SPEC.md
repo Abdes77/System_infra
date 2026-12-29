@@ -6,7 +6,7 @@ everything that can be built without an account: pictures cut in the reader, the
 of its own, the server's side that makes such a machine, a stand-in for the machine, and the live trial as a
 command. It reads no customer's document: `intake.documents` stays off, and the trial itself is not run.
 
-Step ids `TIMPURS01` to `TIMPURS13`. No migration, online step, procedure, job, screen or feature key. Branch
+Step ids `TIMPURS01` to `TIMPURS13`, with `TIMPURS01A`. No migration, online step, procedure, job, screen or feature key. Branch
 `claude/final-build-timpur`. Needs only what is in `main` (TIMPU1, TIMPU2). The rules are `autobuild/CHAIN.md` with
 the differences of `autobuild/CHAIN_D.md` and `autobuild/CHAIN_C.md` 5 to 9. The chain session of this track is
 `session_01Mqro99bdfY6PbkSeyZdbo5`.
@@ -79,7 +79,8 @@ Vendor (its documentation, and its package `@vercel/sandbox` 5.4.1 as published,
     places?: { box: Box; margin?: number }[]; signal?: AbortSignal },                    // at most 20 places
     runner: ReaderRunner): Promise<DrawnCuts>;
   interface DrawnCuts { page: number; turn: Turn; width: number; height: number;  // of the drawn page
-    pieces: Band[]; places: { jpeg: Uint8Array; width: number; height: number }[] }
+    pieces: Band[]; places: { jpeg: Uint8Array; width: number; height: number }[];
+    hiddenText: 'none' | 'some' | 'unknown' }                                    // Q40.715
   ```
 
   `strips` is what TIMPU3 halves a band with. `drawPage` stays: it decodes nothing. The reader draws the page once,
@@ -90,6 +91,23 @@ Vendor (its documentation, and its package `@vercel/sandbox` 5.4.1 as published,
   a picture in the caller's process (the tests make loading the canvas there fail); for every drawable document of
   the package the same sizes and places as today's functions, and a mean difference of at most 4 of 255 for each
   picture (today's have one JPEG round more), so that a shifted cut fails; one case shifted by 8 pixels proves it.
+- **Q40.715 Whether the drawing shows text that a person may not see** (asked for by TIMPU3, 29 December 2026; the
+  ruling of 25 December, that lines perhaps hidden from a person are not sent to the model, holds for pictures too).
+  `hiddenText` says of the drawn page: `none`, when it has no text object that D8 calls hidden or doubtful, or when the
+  page drawn without all of these is the same, pixel for pixel, at the size that was asked; `some`, when the two
+  differ; `unknown` in every other case (too dense, no time left, a font or picture that could not be read, an error).
+  A scan with an invisible text layer so gets `none`, and so does a photo. It is worked out in the reader with the
+  code that `readPage` uses, inside the page's clock, and never makes a page fail. The server refuses any other value;
+  **whoever sends a picture to the model treats all but `none` as "hold back"**. Nothing is left out of the drawing.
+  - *What it does not say:* it is about text objects only. Faint writing inside a scanned picture or drawn as lines
+    is not found by it, and no caller may claim more.
+  - *What a lie costs:* a reader that was taken over can say `none` of any page. It wins nothing by it: the same reader
+    can already send a picture of its own making with any text in it (15.4). What bounds both is the same: the model has
+    no tools, its answer is rows in a preview, and a person confirms. The fact may therefore only hold a picture back or
+    let pass what could be sent without it; it never makes a document "safe".
+  - Target: each form of D8 (switched-off layer, modes 3 and 7, opacity, small, outside, near-white, covered, unseen)
+    has a case; 0 pages with a trace of such text at the drawn size get `none`; each scan and photo of the package's
+    documents that has no such trace gets `none`; a page over the time gets `unknown`.
 - **Q40.701 Nothing of the reader's own words goes on.** A `detail` is kept only when it is one of the package's own
   fixed values; any other is dropped. An attachment's name is cleaned by the server (no path, control or direction
   characters, at most 200 characters) and its stated kind is always replaced by
@@ -211,7 +229,8 @@ as the rules ask for a change to isolation; it runs on Opus at high with a line 
 
 ## What other tracks have to know
 
-- TIMPU3 (Q40.450 to Q40.452) and TIMPU (Q40.476): call `drawCuts`, not `cutBands`, `wholeImage` or `cropPlace`.
+- TIMPU3 (Q40.450 to Q40.452) and TIMPU (Q40.476): call `drawCuts`, not `cutBands`, `wholeImage` or `cropPlace`, and
+  send no picture of a page to the model whose `hiddenText` is not `none`.
 - TIMPU (Q40.482) and TIMPU3 (Q40.457): section 15.9 puts the parsers and the canvas into the reader's image
   (Q40.709 here), no longer into the server's build; their proof from the server's build falls away.
 - TIMPU: no running server calls `processRunner`; without an outside reader a document waits ("not available").
@@ -219,6 +238,7 @@ as the rules ask for a change to isolation; it runs on Opus at high with a line 
 ## Reading of this spec
 
 29 December 2026, one agent on Opus at high that had not written it: 15 findings (8 MUST, 7 SHOULD), all taken in.
+Q40.715 was added later that day; the review of TIMPURS01 reads it.
 
 ## Frozen clauses changed
 
@@ -234,7 +254,8 @@ reading in another region than `fra1`; the browser's own decoding of a page pict
 | Step | Title | Kind | Build | Review | Needs | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | TIMPURS01 | Pictures cut in the reader: job, answer, server's check | build | opus, high | opus, high | - | Q40.700 |
-| TIMPURS02 | The reader's own words | build | opus, high | opus, high | S01 | Q40.701 |
+| TIMPURS01A | Whether the drawing shows hidden text (until then `hiddenText` is `unknown`) | build | opus, high | opus, high | S01 | Q40.715 |
+| TIMPURS02 | The reader's own words | build | opus, high | opus, high | S01A | Q40.701 |
 | TIMPURS03 | Clocks that know a machine | build | opus, high | opus, high | S02 | Q40.714 |
 | TIMPURS04 | The entry for a machine, both ways of answering | build | opus, high | opus, high | S03 | Q40.702, Q40.703 (the entry's half) |
 | TIMPURS05 | The image folder | build | opus, high | opus, medium | S04 | Q40.709 |
