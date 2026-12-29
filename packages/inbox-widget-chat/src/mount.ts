@@ -8,17 +8,15 @@
 //   the panel is opened, after a look whether it still lives;
 // - a chat that was not started makes at most that look: once when the page loads, for the unread
 //   mark, and once at each opening;
-// - the client counts as visible only while the panel is open and the page can be seen;
-// - a chat whose element is taken out of the page, as with its `body`, ends: no call is made after it.
+// - the client counts as visible only while the panel is open and the page can be seen.
 
-import {
-  UNSAFE_CHARS,
-  type WidgetClient,
-  type WidgetClientError,
-  type WidgetFile,
-  type WidgetMessage,
-  type WidgetProfile,
-  type WidgetStatus,
+import type {
+  WidgetClient,
+  WidgetClientError,
+  WidgetFile,
+  WidgetMessage,
+  WidgetProfile,
+  WidgetStatus,
 } from '@erp/inbox-widget-client';
 import { createAnnouncer } from './announce.ts';
 import { themeRules } from './color.ts';
@@ -78,7 +76,7 @@ export function mount({ document, window, client, css, colors, texts, config }: 
   let left = 0;
   let busy = '';
   let timer: unknown;
-  /** As the client told them last; none while the form hides them. */
+  /** As the client told them last. */
   let listed: readonly WidgetMessage[] = [];
 
   // --- What is drawn ---------------------------------------------------------------------------
@@ -115,8 +113,7 @@ export function mount({ document, window, client, css, colors, texts, config }: 
   const again = addButton(notice, 'link', texts.again, () => void start());
   const form = createForm(panel, texts, (profile) => void start(profile));
   const say = (line: string): void => {
-    // A name could turn the writing here too.
-    if (open) announce.say(line.replace(UNSAFE_CHARS, ''));
+    if (open) announce.say(line);
   };
   const messageOf = (id?: string) => listed.find((message) => message.id === id);
   /** Of a file that did not arrive, or of which nobody can know. */
@@ -233,12 +230,9 @@ export function mount({ document, window, client, css, colors, texts, config }: 
       .filter((each) => each !== still)
       .concat(full ? still : []);
   };
-  /** Takes the chat's listeners off what is not its own. */
-  const off = new AbortController();
-  const { signal } = off;
-  small.addEventListener('change', fill, { signal });
-  view?.addEventListener('resize', fill, { signal });
-  view?.addEventListener('scroll', fill, { signal });
+  small.addEventListener('change', fill);
+  view?.addEventListener('resize', fill);
+  view?.addEventListener('scroll', fill);
 
   const draw = (held: Element | null = root.activeElement): void => {
     const connected = status === 'live' || status === 'reconnecting';
@@ -300,7 +294,9 @@ export function mount({ document, window, client, css, colors, texts, config }: 
     failed = false;
     draw();
     try {
-      talk.greet((await client.start(profile)).greeting);
+      const { greeting, resumed } = await client.start(profile);
+      if (!resumed) announce.earlier(false);
+      talk.greet(greeting);
     } catch (error) {
       const { code } = error as WidgetClientError;
       failed = code !== 'limited' && code !== 'invalid_input';
@@ -355,37 +351,22 @@ export function mount({ document, window, client, css, colors, texts, config }: 
   };
 
   see();
-  client.onMessages((messages, now, whole) => {
+  announce.earlier(client.hasStoredSession());
+  client.onMessages((messages, now) => {
     // Read before a row that holds the focus is taken away.
     const held = root.activeElement;
     status = now;
-    const back = now === 'live' && !begun;
-    if (back) begun = true;
+    listed = messages;
+    if (now === 'live') begun = true;
     if (now === 'profile') begun = false;
-    listed = begun ? messages : [];
-    talk.show(listed, announce.take(listed, open, whole));
-    // What became of a file while the form hid the list.
-    if (back) listed.forEach(sayLost);
+    talk.show(messages, announce.take(messages, open));
     draw(held);
     // During a conversation the client answers this from what it holds, without a call.
     if (!open && now === 'live') void glance();
   });
-  document.addEventListener('visibilitychange', see, { signal });
-  window.addEventListener('online', see, { signal });
+  document.addEventListener('visibilitychange', see);
+  window.addEventListener('online', see);
   if (client.hasStoredSession()) void glance();
 
-  const { body, documentElement } = document;
-  body.appendChild(host);
-  // Nobody can reach a chat that is no longer in the page: a page that draws itself anew without
-  // being loaded again would else keep one more of them, with its calls, each time.
-  const watch = new window.MutationObserver(() => {
-    if (host.isConnected) return;
-    watch.disconnect();
-    off.abort();
-    open = false;
-    client.stop();
-    // Ends the countdown, and lets the page behind a full screen panel move again.
-    wait(0);
-  });
-  for (const node of [documentElement, body]) watch.observe(node, { childList: true });
+  document.body.appendChild(host);
 }

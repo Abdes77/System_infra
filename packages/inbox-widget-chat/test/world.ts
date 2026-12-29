@@ -57,7 +57,6 @@ export function openChat(
 
   const own: Record<string | symbol, unknown> = {
     CSSStyleSheet: window.CSSStyleSheet,
-    MutationObserver: window.MutationObserver,
     Date: { now: world.clock.now },
     setTimeout: world.clock.setTimeout,
     clearTimeout: world.clock.clearTimeout,

@@ -12,10 +12,9 @@ const quiet: Partial<WidgetClient> = {
   setVisible: (visible) => void used.push(`setVisible ${visible}`),
   onMessages(listener) {
     used.push('onMessages');
-    listener([], 'idle', false);
+    listener([], 'idle');
     return () => {};
   },
-  stop: () => void used.push('stop'),
 };
 const client = new Proxy(quiet as WidgetClient, {
   get(target, name) {
@@ -40,23 +39,9 @@ function draw(config: MountOptions['config'] = { title: 'Acme' }) {
   return { host, root, bubble: get<HTMLButtonElement>('.bubble'), panel: get('.panel') };
 }
 
-afterEach(async () => {
-  document.body.replaceChildren();
-  // The chat sees that it was taken away.
-  await Promise.resolve();
+afterEach(() => {
   used = [];
-});
-
-describe('a chat taken out of the page', () => {
-  it('stops the client and leaves no listener on the page', async () => {
-    const { host } = draw();
-    host.remove();
-    await Promise.resolve();
-    expect(used).toEqual(['setVisible false', 'onMessages', 'stop']);
-    document.dispatchEvent(new Event('visibilitychange'));
-    window.dispatchEvent(new Event('online'));
-    expect(used).toHaveLength(3);
-  });
+  document.body.replaceChildren();
 });
 
 describe('mount', () => {
