@@ -45,8 +45,9 @@ NOT_IN['memory tenant'] = NOT_IN.tenant;
 const OURS =
   /\/experiments\/propose\/|\/experiment-proposals|\/experiments-propose|\/experiments\/(result-text|results)\.test/;
 const FABLE_CEILING = 70;
-// Against a run that hangs, not a target: full runs on these containers took 2,200 to 3,350 s on 25 December 2026.
-const VERIFY_LIMIT_S = 5400;
+// Against a run that hangs, not a target: full runs on these containers took 2,200 to 3,350 s on 25 December 2026,
+// and 5,148 to 5,265 s on 29 December with the tests of main; a run of TAB4M2 that was still passing was cut off at 5,400 s.
+const VERIFY_LIMIT_S = 10_800;
 /** The process and everything it started, also what sits in a process group of its own (pnpm test does). */
 const familyOf = (root) => {
   const rows = (spawnSync('ps', ['-eo', 'pid=,ppid='], { encoding: 'utf8' }).stdout ?? '')

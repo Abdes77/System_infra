@@ -28,7 +28,7 @@ Everything track TAB4 promises is measured once more on the finished code, one c
 
 1. `git fetch origin`. Is TAB2 or TAB3 in `main` by now with commits that this branch does not have? Say so in the report; merging `main` is the chain's step, not yours.
 2. `node autobuild/steps/tab4-checks.mjs measure TAB4S09a KTB11 KTB11-kills faults K1 K2 eval`, nothing beside it (about 15 minutes, in the background). It runs, one after the other, KTB 11, its part `kills`, `experiment-proposals.mjs --fault all`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` and `pnpm ai:eval --task experiments.propose`, and records how each ended; the gate reads that record and measures nothing again.
-3. Then one full `pnpm verify`, alone: `bash autobuild/steps/tab4-verify.sh start TAB4S09a`, then `… wait TAB4S09a` until it prints `VERIFY-END`. It goes to its end, also past 1,000 s. The 38 stories told to the real homes and all attacks are in it.
+3. Then one full `pnpm verify`, alone. The track session starts it when you have ended and waits for it (autobuild/steps/TAB4-common.md, "Working quickly"): write `Verify: runs, the session records its end here`. It goes to its end, also past 1,000 s. The 38 stories told to the real homes and all attacks are in it.
 4. For each requirement: the test or command that shows it, and what is missing.
 
 ## Done when

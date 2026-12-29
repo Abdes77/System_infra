@@ -97,3 +97,7 @@ Two pairs own different files (TAB4S02a with S03a; S03b with S02b, S05a, S05b, S
 
 - Move only this track's files into autobuild/archive/TAB4, by name (`TAB4*`, `tab4-*`, our plan.json, state.json, SPEC.md, PLAN_REVIEW.md, failed/): files of TAB2 and TAB3 in autobuild/steps and reports are guests and stay for their own closing. When one of those tracks was archived in a head that is merged, look afterwards that our plan.json, state.json, SPEC.md and PLAN_REVIEW.md are byte for byte ours.
 - List 6 after the merge of `main`; `pnpm test:e2e` whole; `minPassed` of the browser suites raised as docs/HOWTO.md says; the lines of TAB4S09b under `For the chain session:`, those for docs/OPEN_QUESTIONS.md and the board among them.
+
+## 11. The full verify of a building step
+
+The builder ends with `Verify: runs, the session records its end here` (TAB4-common.md). Before the gate: start `bash autobuild/steps/tab4-verify.sh start <step>` and wait in **one** background command until the log has `VERIFY-END` (about 90 minutes; not across midnight UTC when it can be helped: `sealed-path.test.ts` 5b fails then). Exit 0: write `Verify: exit 0 in <n> s` in that line of the report, then `gate`. Red: give the failing part of the log to the same builder. Change nothing under autobuild/steps while a step is issued: its files are protected, and the gate counts it as a failed attempt (TAB4M2, attempt 1) and deletes the report. `autobuild/HANDOVER_TAB4.md` is the session's too, and is written only while paused between steps.
