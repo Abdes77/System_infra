@@ -62,11 +62,21 @@ function deploy(region: 'eu' | 'na', more: Record<string, string | undefined> = 
     vi.stubEnv(name, value);
   }
 }
-/** The same without any dispatch URL; without the key ring a deployment that has no database yet. */
-function deployWithoutQueue(region: 'eu' | 'na', more: Record<string, undefined> = {}): void {
+/**
+ * The same without any dispatch URL, or with the one of database `main` alone (`'main'`); without
+ * the key ring a deployment that has no database yet.
+ */
+function deployWithoutQueue(
+  region: 'eu' | 'na',
+  more: Record<string, undefined> = {},
+  kept?: 'main',
+): void {
   deploy(region, more);
   for (const name of Object.keys(db.stubWithHelpers(region))) {
-    if (name.startsWith('DISPATCH_')) vi.stubEnv(name, undefined);
+    if (!name.startsWith('DISPATCH_')) continue;
+    // Every other database has its id behind `_URL`.
+    if (kept === 'main' && name.startsWith('DISPATCH_TENANT_') && name.endsWith('_URL')) continue;
+    vi.stubEnv(name, undefined);
   }
 }
 
@@ -232,11 +242,7 @@ describe('the databases only the registry knows, by their sealed dispatch creden
     expect(await lanes()).toEqual(['ca1', 'na1']);
     expect(await drained()).toEqual({ ran: true, opened: ['ca1', 'na1'] });
     // The EU's environment names its own database, as every deployment does today.
-    deployWithoutQueue('eu');
-    vi.stubEnv(
-      'DISPATCH_TENANT_DATABASE_URL',
-      String(db.stubWithHelpers('eu').DISPATCH_TENANT_DATABASE_URL),
-    );
+    deployWithoutQueue('eu', {}, 'main');
     expect(await lanes()).toEqual(['main']);
     expect(await drained()).toEqual({ ran: true, opened: ['main'] });
     expect(await lanes({ role: 'admin', kind: 'staff', queues: ['staff'] })).toEqual([
