@@ -1,0 +1,174 @@
+{
+  "TAS12S01a": {
+    "run": [
+      "packages/intake-files",
+      "packages/server/test/intake"
+    ],
+    "cases": {
+      "packages/intake-files/test/shown.test.ts": [
+        "hidden sheets, rows and columns are gone and counted",
+        "a width of 0 by default hides a column, a written row under zeroHeight is shown",
+        "the covered cells of a merged range",
+        "a format that shows nothing",
+        "white by rgb, by theme and by index, and near white",
+        "text in the colour of its fill",
+        "a hidden run inside a cell",
+        "a font under 2 points",
+        "everything hidden gives no table and the counts",
+        "readSource reads the same workbook as before, hidden parts included",
+        "a password, another kind of file, a workbook without a value"
+      ],
+      "packages/intake-files/test/shown-count.test.ts": [
+        "500 rows kept of 60,000, and the count of all",
+        "600,000 different shared texts",
+        "a limit that ends the count says at least",
+        "a merged range behind an unfinished count",
+        "three tables kept of five"
+      ],
+      "packages/intake-files/test/attack/shown.test.ts": [
+        "every hostile workbook ends under 2 s"
+      ]
+    }
+  },
+  "TAS12S01b": {
+    "run": [
+      "packages/intake-files",
+      "packages/server/test/intake"
+    ],
+    "cases": {
+      "packages/intake-files/test/ods.test.ts": [
+        "values of each type",
+        "XLSX and ODS of the same table give the same rows",
+        "repeated rows and cells",
+        "prefixes of another name",
+        "hidden sheets, rows, groups and columns are gone and counted",
+        "covered cells, notes and drawings are left out",
+        "text in the colour of its fill, also in a span",
+        "text:display none and a font under 2 points",
+        "500 rows kept, and the count of all",
+        "a password, an ODT, no value"
+      ],
+      "packages/intake-files/test/attack/ods.test.ts": [
+        "every hostile ODS ends under 2 s"
+      ]
+    }
+  },
+  "TAS12S01c": {
+    "run": [
+      "packages/server/test/assistant-files",
+      "packages/api-contract/test/contract.test.ts"
+    ],
+    "cases": {
+      "packages/server/test/assistant-files/sheets.test.ts": [
+        "three sheets as pages: title, header, rows",
+        "500 of 800 rows, and the count of all",
+        "a harmless sheet of 60,000 rows gives its count",
+        "20 of 23 sheets, and how many were left",
+        "three wide sheets that pass the limit of characters say which sheets were cut",
+        "hidden sheets, rows and columns never reach the lines, the notice does",
+        "codes: password, too large, damaged",
+        "XLSX and ODS of the same table give the same lines",
+        "a sheet of a kind that lies is read or a code, never thrown"
+      ],
+      "packages/server/test/assistant-files/sheets-model.test.ts": [
+        "each sheet marks its own header, also in a later slice",
+        "rows is the count of all, the same for an own upload and an attachment",
+        "a stored reading and a fresh one give the same text"
+      ],
+      "packages/server/test/assistant-files/sheets-hostile.test.ts": [
+        "30 hostile workbooks end under 2 s each and 128 MB together"
+      ]
+    }
+  },
+  "TAS12S02": {
+    "run": [
+      "packages/server/test/assistant-files",
+      "packages/server/test/intake/documents",
+      "packages/api-contract/test/contract.test.ts"
+    ],
+    "cases": {
+      "packages/server/test/assistant-files/documents-off.test.ts": [
+        "each document kind is reading_off and no byte is read, own upload and attachment",
+        "a page kept as text is reading_off, by its name and by its first characters",
+        "plain text that only speaks of html stays text",
+        "no source can start the reader"
+      ],
+      "packages/server/test/assistant-files/documents.test.ts": [
+        "off without intake.documents although a reader is registered",
+        "switched off after a read: reading_off, no line",
+        "switched on after reading_off: it is read",
+        "a PDF, a DOCX, an EML and an HTML give their lines",
+        "a table of a document is lines on its page",
+        "white text in a PDF reaches no line, its notice does",
+        "a scan of 1 and of 6 pages: pictures of at most 4, the rest said",
+        "a page as long as a receipt is drawn narrower",
+        "password, damaged, too slow, a reader that rejects",
+        "a DOCX named PDF",
+        "the second call without pictures draws nothing"
+      ]
+    }
+  },
+  "TAS12S03": {
+    "run": [
+      "packages/server/test/files",
+      "packages/server/test/inbox/widget",
+      "packages/server/test/assistant-files",
+      "packages/runtime/test/assistant"
+    ],
+    "cases": {
+      "packages/server/test/files/detect-mail.test.ts": [
+        "mail of three programs, one with 8-bit letters",
+        "a mail that begins with an empty line",
+        "fields without a header of mail are none",
+        "a program, a picture, a ZIP, a PDF and a page are no mail",
+        "MEMBER_TYPES holds two types and ATTACHMENT_TYPES the thirteen of before"
+      ],
+      "packages/server/test/files/member-uploads.test.ts": [
+        "a member uploads a.eml, page.html and PAGE.HTM",
+        "page.html claimed text/html is still refused",
+        "a program named .eml fails and its bytes go",
+        "ODS through start and complete"
+      ],
+      "packages/server/test/files/download-only.test.ts": [
+        "files.download with and without inline",
+        "the local route",
+        "a name that tries to end the header or to look like a picture",
+        "every sender that can carry a member's attachment"
+      ],
+      "packages/server/test/files/no-new-way-in.test.ts": [
+        "the website chat refuses html, htm and eml",
+        "a system file is judged as before"
+      ],
+      "packages/server/test/assistant-files/named-files.test.ts": [
+        "every named file gives what the table says"
+      ],
+      "packages/runtime/test/assistant/member-files.test.ts": [
+        "the three kinds",
+        "a page in windows-1252",
+        "a mail with 8-bit bytes is untouched"
+      ]
+    }
+  },
+  "TAS12S04": {
+    "run": [
+      "packages/server/test/assistant-files",
+      "packages/server/test/files",
+      "packages/intake-files",
+      "packages/runtime/test/assistant"
+    ],
+    "cases": {
+      "packages/server/test/assistant-files/documents-attacks.test.ts": [
+        "TAS12 attack 1:",
+        "TAS12 attack 2:",
+        "TAS12 attack 3:",
+        "TAS12 attack 4:",
+        "TAS12 attack 5:",
+        "TAS12 attack 6:",
+        "TAS12 attack 7:",
+        "TAS12 attack 8:",
+        "TAS12 attack 9:",
+        "TAS12 attack 10:"
+      ]
+    }
+  }
+}
