@@ -12,11 +12,17 @@
 //   3. the delete, in the transaction of 2;
 //   4. the platform transaction is shown to be open still, then the database commits, then the platform.
 // A lost connection undoes the batch, or, at the end, leaves it done; both are right.
+//
+// A pass begins with a look (`look`): one statement, under the same locks and conditions as a
+// batch, names the tables that hold a row of the tenant, and only those get batches. So a table without
+// one costs no round trips, and the last look sees every table empty at one moment, with no write open.
 import { setTimeout as delay } from 'node:timers/promises';
 import type { SqlRunner } from '../contract.ts';
 import type { Env } from '../env.ts';
+import { tablesWithRows } from './bulk.ts';
 import type { HostingState } from './hosting.ts';
 import { openCopySide, openPlatformLane } from './open.ts';
+import type { TableName } from './policies.ts';
 import { readTenant, writeTenant } from './session.ts';
 
 /** The hosting state of a copy that may go: left by a switch, or never switched to. */
@@ -130,15 +136,18 @@ async function whileElsewhere<T>(
   }
 }
 
-/** One batch of one table; answers how many rows it deleted. */
-const deleteBatch = (
+/** What is done in the emptied database while both conditions hold. */
+type Work<T> = (tx: SqlRunner) => Promise<T>;
+
+/** One transaction in the emptied database: reads both conditions under their locks, then does `work`. */
+const whileMayGo = <T>(
   platform: SqlRunner,
   lane: SqlRunner,
   options: EmptyTenantOptions,
-  table: string,
-): Promise<number> =>
+  work: Work<T>,
+): Promise<T> =>
   whileElsewhere(platform, options, (livesIn, stillHeld) => {
-    const { databaseId, tenantId, expect, limit = LIMIT, lockMs = LOCK_MS } = options;
+    const { databaseId, tenantId, expect, lockMs = LOCK_MS } = options;
     return writeTenant(lane, tenantId, async (tx) => {
       await tx.query(`select set_config('lock_timeout', $1, true)`, [`${lockMs}ms`]);
       await tx.query(
@@ -154,27 +163,49 @@ const deleteBatch = (
       const found = { livesIn, ownId: here?.ownId ?? null, state: here?.state ?? null };
       if (found.ownId !== databaseId) throw new MoveSafetyError('own_id_differs', options, found);
       if (found.state !== expect) throw new MoveSafetyError('state_differs', options, found);
-      const [gone] = await tx.query<{ rows: number }>(
-        'select tenant_fn.purge_tenant_batch($1::uuid, $2::text, $3::int4) as rows',
-        [tenantId, table, limit],
-      );
+      const result = await work(tx);
       await stillHeld();
-      return Number(gone?.rows);
+      return result;
     });
   });
 
-/** `deleteBatch`, again and again until it gets its locks or the signal stops it. */
-async function deleteWhenFree(
+/** One batch of one table; answers how many rows it deleted. */
+const deleteBatch =
+  ({ tenantId, limit = LIMIT }: EmptyTenantOptions, table: string): Work<number> =>
+  async (tx) => {
+    const [gone] = await tx.query<{ rows: number }>(
+      'select tenant_fn.purge_tenant_batch($1::uuid, $2::text, $3::int4) as rows',
+      [tenantId, table, limit],
+    );
+    return Number(gone?.rows);
+  };
+
+/** Which of these tables of schema `tenant` hold a row of the tenant, all at one moment. */
+const look =
+  (
+    { tenantId, lockMs = LOCK_MS }: EmptyTenantOptions,
+    tables: readonly string[],
+  ): Work<ReadonlySet<string>> =>
+  (tx) =>
+    tablesWithRows(
+      tx,
+      tenantId,
+      tables.map((name): TableName => `tenant.${name}`),
+      lockMs,
+    );
+
+/** `whileMayGo`, again and again until it gets its locks or the signal stops it. */
+async function whenFree<T>(
   platform: SqlRunner,
   lane: SqlRunner,
   options: EmptyTenantOptions,
-  table: string,
-): Promise<number> {
+  work: Work<T>,
+): Promise<T> {
   const { signal } = options;
   for (;;) {
     signal?.throwIfAborted();
     try {
-      return await deleteBatch(platform, lane, options, table);
+      return await whileMayGo(platform, lane, options, work);
     } catch (error) {
       if ((error as { code?: unknown } | null)?.code !== LOCK_NOT_AVAILABLE) throw error;
     }
@@ -184,13 +215,13 @@ async function deleteWhenFree(
 }
 
 /**
- * Deletes every row of the tenant in schema `tenant` of `databaseId`, until a whole pass over its
- * tables found none; answers how many rows went from each. Throws `MoveSafetyError` as soon as the
+ * Deletes every row of the tenant in schema `tenant` of `databaseId`, until a look at all its tables
+ * found none; answers how many rows went from each. Throws `MoveSafetyError` as soon as the
  * tenant lives there, or its hosting row there is not `expect`. After a stop or any error it can be
  * called again and goes on. Its hosting row, its queue and the ledger of its generated tables stay.
  */
 export async function emptyTenant(options: EmptyTenantOptions): Promise<Record<string, number>> {
-  const { databaseId, tenantId, expect, env, limit = LIMIT, beforeTable } = options;
+  const { databaseId, tenantId, expect, env, limit = LIMIT, beforeTable, signal } = options;
   const { lockMs = LOCK_MS } = options;
   if (!EXPECTED.includes(expect)) {
     throw new TypeError(`emptyTenant: expect is one of ${EXPECTED.join(', ')}`);
@@ -208,22 +239,26 @@ export async function emptyTenant(options: EmptyTenantOptions): Promise<Record<s
     try {
       const lane = side.lanes[0] as SqlRunner;
       const gone: Record<string, number> = {};
-      for (let found = true; found; ) {
-        found = false;
-        const tables = await readTenant(lane, tenantId, (tx) =>
+      for (;;) {
+        // In every pass: the tenant's record types may have got tables of their own meanwhile.
+        const order = await readTenant(lane, tenantId, (tx) =>
           tx.query<{ name: string }>('select t as name from tenant_fn.purge_order() t'),
         );
-        for (const { name } of tables) {
+        const tables = order.map(({ name }) => name);
+        const held = await whenFree(platform.runner, lane, options, look(options, tables));
+        for (const name of tables) {
           await beforeTable?.(name);
+          signal?.throwIfAborted();
+          gone[name] ??= 0;
+          if (!held.has(`tenant.${name}`)) continue;
           let rows: number;
           do {
-            rows = await deleteWhenFree(platform.runner, lane, options, name);
-            gone[name] = (gone[name] ?? 0) + rows;
-            found ||= rows > 0;
+            rows = await whenFree(platform.runner, lane, options, deleteBatch(options, name));
+            gone[name] += rows;
           } while (rows === limit);
         }
+        if (held.size === 0) return gone;
       }
-      return gone;
     } finally {
       await side.close();
     }

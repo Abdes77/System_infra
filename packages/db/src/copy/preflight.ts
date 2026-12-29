@@ -18,7 +18,7 @@ import {
   WHOLE_MAX_ROWS,
 } from './policies.ts';
 import type { MoveRow } from './rows.ts';
-import { type CopySide, readTenant, writeTenant } from './session.ts';
+import { type CopySide, readBoth, readTenant, writeTenant } from './session.ts';
 
 export type RefusalCode =
   | 'replica_refused'
@@ -317,8 +317,10 @@ export async function databaseRefusals(
   tenantId: string,
   { resuming, replayed = resuming }: { resuming: boolean; replayed?: boolean },
 ): Promise<Refusal[]> {
-  const from = await factsOf(source, tenantId, { needsStats: true });
-  const to = await factsOf(target, tenantId, { needsStats: false });
+  const [from, to] = await readBoth(
+    [laneOf(source), () => factsOf(source, tenantId, { needsStats: true })],
+    [laneOf(target), () => factsOf(target, tenantId, { needsStats: false })],
+  );
   const sides = [from, to];
   const refusals: Refusal[] = [];
   const refuse = (code: RefusalCode, detail: readonly string[], message: string): void => {

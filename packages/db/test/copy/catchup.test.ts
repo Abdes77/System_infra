@@ -35,6 +35,7 @@ import {
   copyPair,
   horizonPassed,
   insertRow,
+  recording,
   registerTenant,
   rowsByTable,
   rowsOf,
@@ -724,6 +725,25 @@ describe('whole tables', () => {
     );
     expect((await finalRound(tenantId)).rows).toEqual({});
     expect(await rowsOf(pair.target, tenantId, name)).toEqual([]);
+  });
+});
+
+describe('tables without a row of the tenant', () => {
+  it('are not read one by one; one that only the source or only the target has rows in is', async () => {
+    const tenantId = newTenantId();
+    const [here, there] = ['tenant.user_roles', 'tenant.import_chunks'] as const;
+    await add(pair.source, here, newRow(here, tenantId));
+    await add(pair.target, there, newRow(there, tenantId));
+    const texts: string[] = [];
+    const source = recording(pair.source, texts);
+    expect((await finalRound(tenantId, { source })).rows).toEqual({ [here]: 1 });
+    expect(await sameRows(pair.source, pair.target, tenantId, here)).toBe(1);
+    expect(await sameRows(pair.source, pair.target, tenantId, there)).toBe(0);
+    const read = texts.flatMap((text) => text.match(/^declare copy_batch .* from ("\S+) t /s)?.[1]);
+    expect(read.filter(Boolean).sort()).toEqual([
+      '"tenant"."import_chunks"',
+      '"tenant"."user_roles"',
+    ]);
   });
 });
 

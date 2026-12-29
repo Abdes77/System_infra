@@ -79,3 +79,77 @@ Deviations:
 Existing code (rule 14): no search; the step is platform-specific (permissions, locks, audit).
 
 Skipped: no live check belongs to this step.
+
+## Repair: copy tests near their limit
+
+**Cause, measured.** Each pass of the engine went to each of the 150 copied tables one by one, also to those without a row of the
+tenant. One round trip costs 0.25 to 0.4 ms here, so each new table made every case and every move longer.
+
+| For a tenant without rows | Before | After |
+|---|---|---|
+| the bulk copy (`copyTenant`) | 1,210 statements, 376 to 558 ms | 16 statements, 69 ms |
+| one unit of work of a `ready` move | 1,749 statements, 1,092 ms | 137 statements, 380 ms |
+| the purge | 14 statements per table and pass, 959 to 1,088 ms | 14 per batch and 15 per look, 186 to 244 ms |
+
+A purge of a tenant with a row in every table went from 1.7 to 1.9 s to 1.1 to 1.4 s: only its second, empty pass is saved.
+The rest was in the tests: the sums of the untouched tenants (`tenantSums`, 760 statements, 200 to 490 ms, up to six times a case),
+two or three new connections at every point of a run, and cases that move every table.
+
+**Product (`packages/db/src/copy`).**
+- `tablesWithRows` (bulk.ts) names the tables with a row of the tenant in one statement. The copy, the `whole` and `append` part of a
+  round and the purge go only to those. The copy and the round ask after the horizon was read, so a row that comes later belongs to a
+  later round, as before. A round skips a table only when neither side has a row in it.
+- Purge: the look runs as a batch does (platform row locked, tenant's lock, own id and state read again, replica mode, both proofs before
+  the commits). Batches are unchanged, statement by statement. The end is now one look that finds every table empty at one moment, in
+  place of an empty batch per table. `beforeTable` is still awaited for each table in each pass, and the signal is looked at there.
+- The look holds the locks of all tables at once, so it waits 500 ms at most for one. Then the purge tries again, and a copy or a round
+  reads each table by itself.
+- `readBoth` (session.ts): the preflight, `copiedTables` and the look of a round read source and target at the same time.
+- The verification still reads every table on both sides. I tried the look there and took it out: the check must not rest on the same
+  look as the copy. `tenantSums`, which only tests call, is one statement now.
+
+**Tests.**
+- Cases over every table are split into shares of the table list (`sharesOfTables` in kit.ts, which checks that the shares are the whole list):
+  the copy beside writes and the cut copy (4 each), the abort from each of 5 states (2 each), the move back (3), the cleaning (2), the
+  window beside an open write (3).
+- `keeping` compares the rows themselves in place of their sums. The watch for "active on both sides" keeps two connections per file.
+- psql: `runuser` is looked up once per process, and three calls of one purge case are one.
+- The abort beside an open transaction on the target plants two tables, not all: it is about the lock.
+- Eight new cases: the look (bulk.test.ts, 3), a round (catchup.test.ts, 1), the looks of a purge and a lost connection in the last one, and
+  a refusal for a tenant without rows (purge.test.ts, 4 with their variants).
+
+Assertions that read differently now; no limit was raised and no case removed or skipped:
+- `runner`, copy beside writes: the roles are exactly those written plus the planted one (was: more than written), because only one share
+  plants a role; `rowsCopied` is compared with the tables of the share, each of which must have rows.
+- `runner`, cut in the bulk copy: a table has rows on the target when it is done and was planted; the cut is at the middle of the share.
+- `runner`, cut in a round: the runner is cut at the third reading of the clock, not the fifth. A round of one record reads it less often now.
+- `window`: "every table has rows" is asked of the tables of the share.
+
+**Times** (slowest case of the file run alone, its own hooks counted; the machine's speed changed by about a quarter between runs):
+
+| File | Before | After | Cases over 2.5 s |
+|---|---|---|---|
+| purge.test.ts | over 5 s, failed | 1.7 to 2.6 s | about 36, now 0 or 1 |
+| clean.test.ts | 6.4 s, 6 failed | 2.7 s | 40, now 7 |
+| runner.test.ts | 5.3 s | 3.2 s | 7, now 8 of more cases |
+| window.test.ts | 4.7 s | 1.7 s | 17, now 0 |
+| switch.test.ts | 4.3 s | 2.1 s | 12, now 0 |
+| tools/db/test/move.test.ts | 5.3 s | 3.5 to 3.7 s | 14, now 5 |
+
+Not at the aim of 2.5 s:
+- `runner`: the copy beside writes (2.5 to 3.2 s) and the cut copy (2.6 to 2.8 s) are five to six units of work each; the case that reads
+  the files of the online steps (2.9 s) did not get faster.
+- `move`: the online pass that ends for another window (3.5 s) waits 1.5 s of real time for that window.
+- `clean`: seven cases between 2.5 and 2.7 s.
+
+**Commands.**
+- `pnpm test packages/db/test/copy packages/db/test/write-path packages/db/test/lifecycle/purge packages/server-admin/test/lifecycle
+  packages/server-admin/test/export-delete tools/db/test/move.test.ts packages/server/test/hosting
+  packages/server/test/isolation/hosting-move.test.ts`: exit 0, 60 files, 1,332 tests.
+- `pnpm typecheck`, `pnpm lint`, `pnpm check` at the same time after the last change: exit 0 each.
+- No full verify was run, as told, so the times beside another worker are not known.
+
+**Of TS6DS13c** done: the split of the tight cases of `packages/db/test/copy`. Open there: their times in a full verify (at most 4 s each),
+`pnpm accept:moves` with its test, `docs/acceptance/moves.json`, and its decision line.
+
+For the reviewer: the end of the purge and what a round leaves out are changed product code of the move; no independent review has seen it.

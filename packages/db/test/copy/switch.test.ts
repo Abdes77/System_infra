@@ -25,14 +25,17 @@ import {
   insertRow,
   moveOf,
   newRow,
+  openOnBothSides,
   plantMove,
   plantReady,
   scratchMulti,
   setHosted,
   setMove,
+  tenantOfMove,
 } from './kit.ts';
 
 const multi = scratchMulti('switch');
+const openTwice = openOnBothSides(multi);
 const DAY = 24 * 60 * 60_000;
 type Hosted = HostingState | null;
 
@@ -70,8 +73,7 @@ const turn = (moveId: string, deps: MoveDeps = {}, limits: MoveLimits = {}): Pro
       windowLock: { lockMs: 100, pauseMs: 50, totalMs: 600 },
       ...limits,
       async at(point) {
-        const { tenantId } = await moveOf(multi.env, moveId);
-        if (String(await hosted(tenantId)) === 'active,active') twice.push(point);
+        if (await openTwice(await tenantOfMove(multi.env, moveId))) twice.push(point);
         await limits.at?.(point);
       },
     },

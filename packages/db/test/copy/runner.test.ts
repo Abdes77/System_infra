@@ -49,6 +49,7 @@ import {
   sameTenant,
   scratchMulti,
   seedEveryTable,
+  sharesOfTables,
 } from './kit.ts';
 
 const multi = scratchMulti('runner');
@@ -225,12 +226,15 @@ async function recordWrite(tenantId: string, made: string[]): Promise<void> {
 }
 
 describe('a move from scheduled to ready', () => {
-  describe('with rows in every table', () => {
+  // Every table has rows in one of the cases, which are several because each table takes its time.
+  describe.each(
+    sharesOfTables(4).map((tables) => ({ from: tables[0], to: tables.at(-1), tables })),
+  )('with rows in every table from $from to $to', ({ tables }) => {
     // They are planted ahead, so that the time of the case is for the move.
     let full: Awaited<ReturnType<typeof plantMove>>;
     beforeEach(async () => {
       full = await plantMove(multi.env);
-      await seedEveryTable(lane('main'), full.tenantId);
+      await seedEveryTable(lane('main'), full.tenantId, tables);
     }, 20_000);
 
     it('copies a tenant while it writes; both sides are equal in the end', async () => {
@@ -269,10 +273,12 @@ describe('a move from scheduled to ready', () => {
       expect(await turn(moveId)).toMatchObject({ state: 'ready', next: 'round', error: null });
       await finalRound(moveId);
       const rows = await sameTenant(side('main'), side('b'), tenantId);
-      expect(rows['tenant.user_roles']).toBeGreaterThan(writes);
+      const planted = tables.includes('tenant.user_roles') ? 1 : 0;
+      expect(rows['tenant.user_roles']).toBe(writes + planted);
       const { stats } = await move(moveId);
       expect(stats).toMatchObject({ targetHostingBefore: null, tablesDone: stats.tables });
-      expect(stats.rowsCopied).toBeGreaterThan(Object.keys(rows).length);
+      for (const table of tables) expect(rows[table], table).toBeGreaterThan(0);
+      expect(stats.rowsCopied).toBeGreaterThan(tables.length);
       expect(stats.rounds).toBe(Number(before.stats.rounds) + 1);
     });
   });
@@ -783,18 +789,20 @@ describe('a run that ends anywhere', () => {
     expect((await move(moveId)).stats).toMatchObject({ targetHostingBefore: null });
   });
 
-  describe('cut in the bulk copy', () => {
+  describe.each(
+    sharesOfTables(4).map((tables) => ({ from: tables[0], to: tables.at(-1), tables })),
+  )('cut in the bulk copy of every table from $from to $to', ({ tables }) => {
     // The rows are planted ahead, so that the time of the case is for its two runs.
     let full: Awaited<ReturnType<typeof plantMove>>;
     beforeEach(async () => {
       full = await plantMove(multi.env);
-      await seedEveryTable(lane('main'), full.tenantId);
+      await seedEveryTable(lane('main'), full.tenantId, tables);
     }, 20_000);
 
     it('it writes nothing more, and a second runner takes over', async () => {
       const { moveId, tenantId } = full;
       await turn(moveId);
-      const LAST = 'tenant.config_versions';
+      const LAST = tables[Math.floor(tables.length / 2)] as TableName;
       const first = await turn(moveId, {
         wait: true,
         log: (line) => {
@@ -811,9 +819,14 @@ describe('a run that ends anywhere', () => {
       const { done } = (cursor.copy as { progress: { done: string[] } }).progress;
       expect(done.at(-1)).toBe(LAST);
       expect(stats.tablesDone).toBe(done.length);
-      const there = await rowsByTable(side('b'), tenantId);
+      const [here, there] = [
+        await rowsByTable(side('main'), tenantId),
+        await rowsByTable(side('b'), tenantId),
+      ];
+      for (const table of tables) expect(here[table]?.length, table).toBeGreaterThan(0);
       for (const [table, rows] of Object.entries(there)) {
-        expect(rows.length > 0, table).toBe(done.includes(table));
+        const planted = (here[table]?.length ?? 0) > 0;
+        expect(rows.length > 0, table).toBe(planted && done.includes(table));
       }
       await toReady(moveId);
       await sameTenant(side('main'), side('b'), tenantId);
@@ -827,7 +840,8 @@ describe('a run that ends anywhere', () => {
     let reads = 0;
     const clock = (): number => {
       reads += 1;
-      if (reads === 5) cutRunner(multi.platform, moveId);
+      // The start, the page of the record, and now the rest after it: the tables are still to come.
+      if (reads === 3) cutRunner(multi.platform, moveId);
       return performance.now();
     };
     expect(await turn(moveId, { throttle: { ...FAST, clock } })).toMatchObject({

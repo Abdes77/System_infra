@@ -68,6 +68,20 @@ async function transaction<T>(
   }
 }
 
+/**
+ * Reads the source and the target at once, each on a lane of its own; one after the other where both
+ * are the same lane. It ends when both have ended, so that no lane is still busy then.
+ */
+export async function readBoth<A, B>(
+  [source, fromSource]: readonly [SqlRunner, (lane: SqlRunner) => Promise<A>],
+  [target, fromTarget]: readonly [SqlRunner, (lane: SqlRunner) => Promise<B>],
+): Promise<[A, B]> {
+  if (source === target) return [await fromSource(source), await fromTarget(target)];
+  const both = [fromSource(source), fromTarget(target)] as const;
+  await Promise.allSettled(both);
+  return Promise.all(both);
+}
+
 function assertTenantId(tenantId: string): void {
   if (typeof tenantId !== 'string' || !UUID.test(tenantId)) {
     throw new TypeError('copy session: the tenant id is not a UUID');

@@ -17,6 +17,7 @@ import {
   type TextRow,
   type Throttle,
   tableSql,
+  tablesToRead,
   textColumns,
   typedRows,
   writeRows,
@@ -28,7 +29,7 @@ import {
   type RecordPolicy,
   type TableName,
 } from './policies.ts';
-import { type CopySide, readTenant, writeTenant } from './session.ts';
+import { type CopySide, readBoth, readTenant, writeTenant } from './session.ts';
 
 /**
  * `append` rows are read from this long before the start of the round before: the clocks of the
@@ -419,7 +420,12 @@ export async function catchUpRound(options: RoundOptions): Promise<RoundResult> 
     await readTenant(round.from, tenantId, (tx) => tx.query('close copy_ids')).catch(() => {});
   }
 
+  // A table without a row of the tenant on either side has nothing to copy and nothing to remove. Asked
+  // after the horizon, as the tables themselves are read: what comes later is of the next round.
+  const look = (lane: SqlRunner) => tablesToRead(lane, tenantId, round.tables);
+  const held = await readBoth([round.from, look], [round.to, look]);
   for (const table of round.tables) {
+    if (!held.some((names) => names.has(table.name))) continue;
     const policy = policyOf(table.name);
     if (policy?.policy === 'whole') await catchUpWhole(round, table);
     if (policy?.policy !== 'append' || policy.parent) continue;

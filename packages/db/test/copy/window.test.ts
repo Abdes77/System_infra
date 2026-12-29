@@ -29,6 +29,7 @@ import {
   insertRow,
   moveOf,
   newRow,
+  openOnBothSides,
   plantMove,
   plantReady,
   rowsByTable,
@@ -36,9 +37,12 @@ import {
   seedEveryTable,
   setHosted,
   setMove,
+  sharesOfTables,
+  tenantOfMove,
 } from './kit.ts';
 
 const multi = scratchMulti('window');
+const openTwice = openOnBothSides(multi);
 const MINUTE = 60_000;
 
 let lines: string[] = [];
@@ -78,10 +82,8 @@ const turn = (moveId: string, deps: MoveDeps = {}, limits: MoveLimits = {}): Pro
       ...limits,
       async at(point) {
         // Not at each table, as in clean.test.ts: nothing opens a side between two of them.
-        if (!point.startsWith('table ')) {
-          const { tenantId } = await moveOf(multi.env, moveId);
-          if (String(await hostedAt(multi.env, tenantId)) === 'active,active') twice.push(point);
-        }
+        if (!point.startsWith('table ') && (await openTwice(await tenantOfMove(multi.env, moveId))))
+          twice.push(point);
         await limits.at?.(point);
       },
     },
@@ -141,72 +143,82 @@ async function givenUp(moveId: string, tenantId: string, code: string): Promise<
 // ---------- the tenant and its neighbours meanwhile ----------
 
 describe('a window', () => {
-  it('waits for an open write, refuses a later one, and lets reads and neighbours go on', async () => {
-    const { moveId, tenantId } = await plantReady(multi.env);
-    const { tenantId: neighbour } = await plantMove(multi.env);
-    await withConn('migrator', 'tenant', (c) => seedEveryTable(c, tenantId), multi.env);
-    const held = await heldWrite(tenantId);
-    let refused: unknown;
-    let equal = false;
-    let connections = '';
-    const run = turn(
-      moveId,
-      {
-        hooks: [
-          {
-            name: 'compare',
-            async beforeSwitch() {
-              const sides = await Promise.all(
-                (['main', 'b'] as const).map((id) =>
-                  rowsByTable(
-                    { databaseId: id, lanes: [platformRunner(multi[id].connect())] },
-                    tenantId,
-                  ),
-                ),
-              );
-              expect(sides[1]).toEqual(sides[0]);
-              expect(Object.values(sides[0] ?? {}).every((rows) => rows.length > 0)).toBe(true);
-              equal = true;
+  // Every table has rows in one of the cases, which are several because each table takes its time.
+  it.each(sharesOfTables(3).map((tables) => [tables[0], tables] as const))(
+    'waits for an open write, refuses a later one, and lets reads and neighbours go on, tables from %s on',
+    async (_from, tables) => {
+      const { moveId, tenantId } = await plantReady(multi.env);
+      const { tenantId: neighbour } = await plantMove(multi.env);
+      await withConn('migrator', 'tenant', (c) => seedEveryTable(c, tenantId, tables), multi.env);
+      const held = await heldWrite(tenantId);
+      let refused: unknown;
+      let equal = false;
+      let connections = '';
+      const run = turn(
+        moveId,
+        {
+          hooks: [
+            {
+              name: 'compare',
+              async beforeSwitch() {
+                const sides = await Promise.all(
+                  (['main', 'b'] as const).map(async (databaseId) => {
+                    const sql = multi[databaseId].connect();
+                    const rows = await rowsByTable(
+                      { databaseId, lanes: [platformRunner(sql)] },
+                      tenantId,
+                    );
+                    // The next case counts the connections of its run.
+                    await sql.end();
+                    return rows;
+                  }),
+                );
+                expect(sides[1]).toEqual(sides[0]);
+                for (const table of tables) {
+                  expect(sides[0]?.[table]?.length, table).toBeGreaterThan(0);
+                }
+                equal = true;
+              },
             },
-          },
-        ],
-      },
-      {
-        windowLock: { lockMs: 2_000, pauseMs: 50, totalMs: 4_000 },
-        ...once('verification', async () => {
-          connections = multi.main.psql(
-            `select count(*) from pg_stat_activity
+          ],
+        },
+        {
+          windowLock: { lockMs: 2_000, pauseMs: 50, totalMs: 4_000 },
+          ...once('verification', async () => {
+            connections = multi.main.psql(
+              `select count(*) from pg_stat_activity
               where datname = current_database() and usename = 'erp_migrator'`,
-          );
-          refused = await write(tenantId).catch((error: unknown) => error);
-          expect(await clientRoles(multi.env, tenantId)).toContain(await held.done);
-          await write(neighbour);
-          // Online steps stay out for the whole window.
-          expect(multi.platform.psql(ONLINE_FREE)).toBe('f');
-        }),
-      },
-    );
-    await pollUntil(
-      () =>
-        multi.main.psql(
-          `select count(*) from pg_locks l join pg_database d on d.oid = l.database
+            );
+            refused = await write(tenantId).catch((error: unknown) => error);
+            expect(await clientRoles(multi.env, tenantId)).toContain(await held.done);
+            await write(neighbour);
+            // Online steps stay out for the whole window.
+            expect(multi.platform.psql(ONLINE_FREE)).toBe('f');
+          }),
+        },
+      );
+      await pollUntil(
+        () =>
+          multi.main.psql(
+            `select count(*) from pg_locks l join pg_database d on d.oid = l.database
             where d.datname = current_database() and l.locktype = 'advisory' and not l.granted`,
-        ) !== '0',
-      4_000,
-    );
-    // The state says `read_only` first; the tenant is, once its last write has ended.
-    expect(await move(moveId)).toMatchObject({ state: 'read_only', error: null });
-    expect((await hosted(tenantId))[0]).not.toBe('read_only');
-    await write(neighbour);
-    held.end();
-    expect(await run).toMatchObject(switched);
-    expect(refused).toBeInstanceOf(TenantMovingError);
-    expect(equal).toBe(true);
-    // Four lanes; `withConn` of the case itself has ended.
-    expect(Number(connections)).toBe(4);
-    expect(await clientRoles(multi.env, tenantId)).toContain(await held.done);
-    expect(multi.platform.psql(ONLINE_FREE)).toBe('t');
-  });
+          ) !== '0',
+        4_000,
+      );
+      // The state says `read_only` first; the tenant is, once its last write has ended.
+      expect(await move(moveId)).toMatchObject({ state: 'read_only', error: null });
+      expect((await hosted(tenantId))[0]).not.toBe('read_only');
+      await write(neighbour);
+      held.end();
+      expect(await run).toMatchObject(switched);
+      expect(refused).toBeInstanceOf(TenantMovingError);
+      expect(equal).toBe(true);
+      // Four lanes; `withConn` of the case itself has ended.
+      expect(Number(connections)).toBe(4);
+      expect(await clientRoles(multi.env, tenantId)).toContain(await held.done);
+      expect(multi.platform.psql(ONLINE_FREE)).toBe('t');
+    },
+  );
 
   it('shows that its runner lives', async () => {
     const { moveId } = await plantReady(multi.env);

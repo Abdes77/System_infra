@@ -240,12 +240,21 @@ export async function tenantSums(
   side: CopySide,
   tenantId: string,
 ): Promise<Record<TableName, { rows: number; sum: string }>> {
-  const result: Record<TableName, { rows: number; sum: string }> = {};
-  for (const table of await copiedTables({ source: side, target: side, tenantId })) {
-    const [all] = fold(await sumsOf(laneOf(side), tenantId, table), 1) as [Sum];
-    result[table.name] = { rows: all.rows, sum: String(all.sum) };
-  }
-  return result;
+  const tables = await copiedTables({ source: side, target: side, tenantId });
+  // One statement for all tables, which are many.
+  const sums = tables.map(
+    (table, at) =>
+      `select ${at} as at, count(*)::text as rows, coalesce(sum(${rowHashSql(table)}::numeric), 0)::text as sum
+         from ${tableSql(table)} t where t.tenant_id = $1::uuid`,
+  );
+  const found = await readTenant(laneOf(side), tenantId, (tx) =>
+    tx.query<{ at: number; rows: string; sum: string }>(sums.join(' union all '), [tenantId]),
+  );
+  return Object.fromEntries(
+    found
+      .sort((a, b) => a.at - b.at)
+      .map(({ at, rows, sum }) => [(tables[at] as CatalogTable).name, { rows: Number(rows), sum }]),
+  );
 }
 
 // ---------- the tenant ----------

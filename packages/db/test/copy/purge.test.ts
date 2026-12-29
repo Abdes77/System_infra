@@ -12,7 +12,6 @@ import { type HostingState, readHosting, setHosting } from '../../src/copy/hosti
 import type { TableName } from '../../src/copy/policies.ts';
 import { emptyTenant, MoveSafetyError } from '../../src/copy/purge.ts';
 import { type CopySide, writeTenant } from '../../src/copy/session.ts';
-import { tenantSums } from '../../src/copy/verify.ts';
 import { applyGeneratedMigrations } from '../../src/generated/apply.ts';
 import { fieldColumn, type TypeTablePlan } from '../../src/generated/plan.ts';
 import { newId } from '../../src/id.ts';
@@ -173,18 +172,18 @@ async function keeping(tenantId: string, live: readonly Db[], fn: () => Promise<
     ['b', neighbour],
     ...live.map((db): [Db, string] => [db, tenantId]),
   ];
-  const sums = () => Promise.all(kept.map(([db, id]) => tenantSumsOf(db, id)));
-  const before = await sums();
+  const read = () => Promise.all(kept.map(([db, id]) => rowsIn(db, id)));
+  const before = await read();
   for (const copy of before) {
-    expect(Object.values(copy).reduce((all, { rows }) => all + rows, 0)).toBeGreaterThan(0);
+    expect(Object.values(copy).flat().length).toBeGreaterThan(0);
   }
   await fn();
-  expect(await sums()).toEqual(before);
+  expect(await read()).toEqual(before);
 }
 // One lane per side: one reading of it at a time.
 const reading: Record<Db, Promise<unknown>> = { main: Promise.resolve(), b: Promise.resolve() };
-const tenantSumsOf = (db: Db, tenantId: string): ReturnType<typeof tenantSums> => {
-  const next = reading[db].then(() => tenantSums(sides[db], tenantId));
+const rowsIn = (db: Db, tenantId: string): ReturnType<typeof rowsByTable> => {
+  const next = reading[db].then(() => rowsByTable(sides[db], tenantId));
   reading[db] = next.catch(() => {});
   return next;
 };
@@ -218,6 +217,8 @@ async function countsOf(db: Db, tenantId: string): Promise<Record<string, number
   );
 }
 
+/** The statement that names the tables with rows. */
+const isLook = ({ text }: Statement): boolean => text.includes(' union all (select ');
 const isBatch = ({ text }: Statement): boolean => text.includes('purge_tenant_batch');
 /** Calls `then` once the purge has committed its `n`-th batch of `ROLES` on both sides. */
 function afterBatch(n: number, then: () => Promise<void> | void): void {
@@ -243,10 +244,15 @@ describe('emptyTenant', () => {
       await fiveRows(db, id);
     });
     // As the superuser: the migrator may add to the queue and not read it.
-    const beside = () =>
-      ['jobs.due', 'jobs.failures', 'hosting.tenants'].map((name) =>
+    const beside = (): unknown[][] =>
+      JSON.parse(
         multi.main.psql(
-          `select coalesce(json_agg(t), '[]') from ${name} t where tenant_id = '${tenantId}'`,
+          `select json_build_array(${['jobs.due', 'jobs.failures', 'hosting.tenants']
+            .map(
+              (name) =>
+                `(select coalesce(json_agg(t), '[]') from ${name} t where tenant_id = '${tenantId}')`,
+            )
+            .join(', ')})`,
         ),
       );
     await writeTenant(laneOf('main'), tenantId, async (tx) => {
@@ -261,7 +267,7 @@ describe('emptyTenant', () => {
       );
     });
     const kept = beside();
-    expect(kept.map((rows) => JSON.parse(rows).length)).toEqual([1, 1, 1]);
+    expect(kept.map((rows) => rows.length)).toEqual([1, 1, 1]);
     const before = await countsOf('main', tenantId);
     // Every table has a row, so none is passed over unseen.
     expect(Object.keys(before).sort()).toEqual([...order].sort());
@@ -357,6 +363,68 @@ describe('emptyTenant', () => {
     expect(passes).toBe(3);
     expect(await countsOf('main', tenantId)).toEqual({});
   });
+
+  it('asks once in each pass which tables have rows, and goes to no other with a batch', async () => {
+    const tenantId = await plant(SWITCHED);
+    const sent: Statement[] = [];
+    tap.before = (statement) => void sent.push(statement);
+    await keeping(tenantId, ['b'], async () => {
+      const gone = await purge(tenantId, 'main', 'moved');
+      expect(gone).toEqual({
+        ...Object.fromEntries(order.map((name) => [name, 0])),
+        user_roles: 5,
+      });
+    });
+    expect(sent.filter(isBatch).map(({ params }) => params[1])).toEqual(['user_roles']);
+    const looks = sent.flatMap((statement, at) => (isLook(statement) ? [at] : []));
+    expect(looks).toHaveLength(2);
+    // Under the locks and the conditions of a batch, and shown to have been so until its end.
+    for (const at of looks) {
+      const before = sent.slice(at - 10, at).map(({ text }) => text);
+      expect(before[2]).toMatch(/platform\.tenants .* for share$/s);
+      expect(before[7]).toMatch(/^select pg_advisory_xact_lock\(/);
+      expect(before[8]).toMatch(/hosting\.settings.*hosting\.tenants/s);
+      const after = sent.slice(at + 1, at + 5).map(({ on, text }) => [on, text.slice(0, 22)]);
+      expect(after).toEqual([
+        ['platform', 'select current_setting'],
+        ['database', 'select current_setting'],
+        ['database', 'commit'],
+        ['platform', 'commit'],
+      ]);
+    }
+    // Nothing of the database is asked after the last look but its proof.
+    expect(sent.slice((looks[1] as number) + 5)).toEqual([]);
+  });
+
+  it('refuses a tenant that lives there, or in another state, when it has no row either', async () => {
+    const { tenantId } = await createMultiTenant(multi.env, 'main');
+    await refused(purge(tenantId, 'main', 'moved'), 'lives_here');
+    await place(tenantId, { ...SWITCHED, main: 'active' });
+    await refused(purge(tenantId, 'main', 'moved'), 'state_differs');
+  });
+
+  it.each(['platform', 'database'] as const)(
+    'a connection to the %s lost in the last look is no empty database',
+    async (on) => {
+      const tenantId = await plant(SWITCHED);
+      let looks = 0;
+      tap.after = async (statement) => {
+        if (!isLook(statement)) return;
+        looks += 1;
+        if (looks < 2) return;
+        const [platformPid, databasePid] = tap.pids;
+        const [db, pid] =
+          on === 'platform' ? [multi.platform, platformPid] : [multi.main, databasePid];
+        expect(db.psql(`select pg_terminate_backend(${pid}, 5000)`)).toBe('t');
+      };
+      await expect(purge(tenantId, 'main', 'moved')).rejects.toMatchObject({
+        code: expect.stringMatching(/^(CONNECTION_CLOSED|CONNECTION_ENDED|57P01|ECONNRESET)$/),
+      });
+      expect(looks).toBe(2);
+      tap.after = undefined;
+      expect(await purge(tenantId, 'main', 'moved')).toMatchObject({ user_roles: 0 });
+    },
+  );
 
   it.each([
     ['no expect', { expect: undefined }],

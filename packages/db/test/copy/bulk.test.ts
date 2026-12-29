@@ -15,6 +15,7 @@ import {
   keysetRead,
   type TextRow,
   type Throttle,
+  tablesToRead,
   textColumns,
   writeRows,
 } from '../../src/copy/bulk.ts';
@@ -32,6 +33,7 @@ import {
   COPIED_TABLES,
   copyPair,
   insertRow,
+  recording,
   rowsByTable,
   rowsOf,
   SKIPPED_TENANT_TABLES,
@@ -184,6 +186,65 @@ describe('copyTenant', () => {
     ] as const) {
       expect(Object.values(await rowsByTable(side, id)).flat()).toEqual([]);
     }
+  });
+});
+
+describe('the tables with rows', () => {
+  const held: TableName[] = ['tenant.outbox_v2', 'tenant.user_roles'];
+  const plant = async (): Promise<string> => {
+    const tenantId = newTenantId();
+    for (const name of held) await add(pair.source, name, newRow(name, tenantId));
+    return tenantId;
+  };
+
+  it('are named in one statement, those of the tenant alone, one in parts among them', async () => {
+    const tenantId = await plant();
+    const tables = await copiedTables({ ...pair, tenantId });
+    const texts: string[] = [];
+    const [lane] = recording(pair.source, texts).lanes as [SqlRunner];
+    const found = await tablesToRead(lane, tenantId, tables);
+    expect([...found].sort()).toEqual(held);
+    expect(texts.filter((text) => text.includes('"tenant"."'))).toHaveLength(1);
+    // The neighbours of this file have rows in every table there.
+    expect(await tablesToRead(lane, newTenantId(), tables)).toEqual(new Set());
+    expect(await tablesToRead(lane, tenantId, [])).toEqual(new Set());
+  });
+
+  it('are the only ones a copy reads, and every table is done after it', async () => {
+    const tenantId = await plant();
+    const texts: string[] = [];
+    let last: CopyProgress | undefined;
+    const save = async (progress: CopyProgress) => {
+      last = progress;
+    };
+    const source = recording(pair.source, texts);
+    expect(await copyTenant({ ...pair, source, tenantId, throttle: FAST, save })).toBe(true);
+    const read = texts.flatMap((text) => text.match(/^declare copy_batch .* from ("\S+) t /s)?.[1]);
+    expect(read.filter(Boolean)).toEqual(['"tenant"."outbox_v2"', '"tenant"."user_roles"']);
+    expect(last).toEqual({
+      done: COPIED_TABLES,
+      rows: { 'tenant.outbox_v2': 1, 'tenant.user_roles': 1 },
+    });
+    await sameTenant(pair.source, pair.target, tenantId);
+  });
+
+  it('are all of them while one is locked: it gives way, and leaves each to its own read', async () => {
+    const tenantId = await plant();
+    const tables = await copiedTables({ ...pair, tenantId });
+    const locked = pair.source.db.connect();
+    await locked.unsafe('begin');
+    await locked.unsafe('lock table tenant.files in access exclusive mode');
+    try {
+      const found = await tablesToRead(pair.source.lane, tenantId, tables);
+      expect([...found].sort()).toEqual(COPIED_TABLES);
+    } finally {
+      await locked.unsafe('rollback');
+    }
+    // What it set was for its own transaction.
+    const [left] = await pair.source.lane.query(
+      `select current_setting('lock_timeout') as lock, current_setting('enable_seqscan') as seq`,
+    );
+    expect(left).toEqual({ lock: '0', seq: 'on' });
   });
 });
 

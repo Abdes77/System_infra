@@ -26,7 +26,6 @@ import {
 } from '../../src/copy/index.ts';
 import type { TableName } from '../../src/copy/policies.ts';
 import type { CopySide } from '../../src/copy/session.ts';
-import { tenantSums } from '../../src/copy/verify.ts';
 import type { MovePoint } from '../../src/copy/window.ts';
 import type { Env } from '../../src/env.ts';
 import { platformRunner } from '../../src/move-guard.ts';
@@ -42,6 +41,7 @@ import {
   FAST,
   hostedAt,
   moveOf,
+  openOnBothSides,
   plantMove,
   plantReady,
   rowsByTable,
@@ -49,16 +49,18 @@ import {
   seedEveryTable,
   setHosted,
   setMove,
+  sharesOfTables,
+  tenantOfMove,
 } from './kit.ts';
 
 const multi = scratchMulti('clean');
+const openTwice = openOnBothSides(multi);
 const DAY = 24 * 60 * 60_000;
 type Db = 'main' | 'b';
 type Hosted = HostingState | null;
 
 /** Connections of the test itself. */
 let sides: Record<Db, CopySide>;
-let watching: SqlRunner[];
 let order: string[];
 /** A tenant with rows in both databases that no case names. */
 let neighbour: string;
@@ -70,7 +72,6 @@ beforeAll(async () => {
     lanes: [platformRunner(multi[databaseId].connect())],
   });
   sides = { main: side('main'), b: side('b') };
-  watching = [multi.main, multi.b].map((db) => platformRunner(db.connect()));
   const tables = await laneOf('main').query<{ name: string }>(
     'select t as name from tenant_fn.purge_order() t',
   );
@@ -99,28 +100,11 @@ const eventsOf = (name: string): Record<string, unknown>[] =>
 
 const move = (moveId: string) => moveOf(multi.env, moveId);
 const hosted = (tenantId: string) => hostedAt(multi.env, tenantId);
-const tenants = new Map<string, string>();
-async function tenantOf(moveId: string): Promise<string> {
-  const known = tenants.get(moveId) ?? (await move(moveId)).tenantId;
-  tenants.set(moveId, known);
-  return known;
-}
 const write = (tenantId: string) => clientWrite(multi.env, tenantId);
 /** What staff do to a move that is `copying` or `ready`. */
 const ASK = `cursor = cursor || '{"abort_requested": true}'`;
 
 type Call = typeof runMove;
-/** Whether a tenant is `active` on both sides, asked on connections that nothing else uses. */
-async function openTwice(tenantId: string): Promise<boolean> {
-  const open = await Promise.all(
-    watching.map(async (lane) => {
-      // For the session: the row is hidden from the owner, too, without its tenant.
-      await lane.query(`select set_config('app.tenant_id', $1, false)`, [tenantId]);
-      return lane.query(`select 1 from hosting.tenants where state = 'active'`);
-    }),
-  );
-  return open.every((rows) => rows.length === 1);
-}
 const caller =
   (call: Call) =>
   (moveId: string, deps: MoveDeps = {}, limits: MoveLimits = {}): Promise<MoveRun> =>
@@ -140,7 +124,10 @@ const caller =
         ...limits,
         async at(point) {
           // Not at each table: nothing opens a side between two of them.
-          if (!point.startsWith('table ') && (await openTwice(await tenantOf(moveId))))
+          if (
+            !point.startsWith('table ') &&
+            (await openTwice(await tenantOfMove(multi.env, moveId)))
+          )
             twice.push(point);
           await limits.at?.(point);
         },
@@ -163,22 +150,22 @@ async function countsOf(db: Db, tenantId: string): Promise<Record<string, number
 
 /** Expects `fn` to change no row of the neighbour, nor of the tenant in the databases `live`. */
 async function keeping(tenantId: string, live: readonly Db[], fn: () => Promise<void>) {
-  const sums = async () => {
+  const read = async () => {
     const [main, b] = await Promise.all(
       (['main', 'b'] as const).map(async (db) => {
-        const found = [await tenantSums(sides[db], neighbour)];
-        if (live.includes(db)) found.push(await tenantSums(sides[db], tenantId));
+        const found = [await rowsByTable(sides[db], neighbour)];
+        if (live.includes(db)) found.push(await rowsByTable(sides[db], tenantId));
         return found;
       }),
     );
     return [main, b];
   };
-  const before = await sums();
+  const before = await read();
   for (const copy of before.flatMap((found) => found ?? [])) {
-    expect(Object.values(copy).reduce((all, { rows }) => all + rows, 0)).toBeGreaterThan(0);
+    expect(Object.values(copy).flat().length).toBeGreaterThan(0);
   }
   await fn();
-  expect(await sums()).toEqual(before);
+  expect(await read()).toEqual(before);
 }
 
 /** The tenant works on `main`, `b` has no row of it, and the hosting row there is `there`. */
@@ -198,17 +185,20 @@ async function backOnSource(moveId: string, tenantId: string, there: Hosted = nu
 
 const IN_WINDOW: readonly MoveState[] = ['read_only', 'verifying'];
 
-/** A move in a state before its switch, with rows of the tenant in every table of both databases. */
-async function plantCopied(state: MoveState) {
+/**
+ * A move in a state before its switch, with rows of the tenant in every table, or each of `tables`, of
+ * both databases.
+ */
+async function plantCopied(state: MoveState, tables?: readonly TableName[]) {
   if (state === 'scheduled') {
     const planted = await plantMove(multi.env);
-    await seedEveryTable(laneOf('main'), planted.tenantId);
+    await seedEveryTable(laneOf('main'), planted.tenantId, tables);
     return planted;
   }
   const planted = await plantReady(multi.env, state);
   const { moveId, tenantId } = planted;
-  await seedEveryTable(laneOf('main'), tenantId);
-  await seedEveryTable(laneOf('b'), tenantId);
+  await seedEveryTable(laneOf('main'), tenantId, tables);
+  await seedEveryTable(laneOf('b'), tenantId, tables);
   const window = IN_WINDOW.includes(state);
   if (window) await setHosted(multi.env, tenantId, 'read_only');
   await setMove(
@@ -234,10 +224,15 @@ async function refusedIn(db: Db, tenantId: string): Promise<void> {
 // ---------- the abort ----------
 
 describe('an abort', () => {
-  it.each<MoveState>(['scheduled', 'copying', 'ready', 'read_only', 'verifying'])(
-    'from %s: the tenant works on the source, and the target is as before',
-    async (state) => {
-      const { moveId, tenantId } = await plantCopied(state);
+  // Each state with every table, in two cases, because each table takes its time.
+  it.each(
+    (['scheduled', 'copying', 'ready', 'read_only', 'verifying'] as const).flatMap((state) =>
+      sharesOfTables(2).map((tables) => [state, tables[0], tables] as const),
+    ),
+  )(
+    'from %s: the tenant works on the source, and the target is as before, tables from %s on',
+    async (state, _from, tables) => {
+      const { moveId, tenantId } = await plantCopied(state, tables);
       await keeping(tenantId, ['main'], async () => {
         expect(await giveUp(moveId)).toEqual(aborted);
       });
@@ -295,13 +290,15 @@ describe('an abort', () => {
     },
   );
 
-  describe('of a move back', () => {
+  describe.each(
+    sharesOfTables(3).map((tables) => ({ from: tables[0], to: tables.at(-1), tables })),
+  )('of a move back with rows in every table from $from to $to', ({ tables }) => {
     // The copy is made ahead, so that the time of the case is for the abort.
     let back: Awaited<ReturnType<typeof plantMove>>;
     beforeEach(async () => {
       back = await plantMove(multi.env);
       await setHosted(multi.env, back.tenantId, 'active', 'moved');
-      await seedEveryTable(laneOf('main'), back.tenantId);
+      await seedEveryTable(laneOf('main'), back.tenantId, tables);
       await turn(back.moveId);
       await turn(back.moveId);
     }, 20_000);
@@ -309,7 +306,7 @@ describe('an abort', () => {
     it('leaves the row of the earlier stay, and app roles are refused there', async () => {
       const { moveId, tenantId } = back;
       expect(await hosted(tenantId)).toEqual(['active', 'incoming']);
-      expect(await countsOf('b', tenantId)).not.toEqual({});
+      expect(Object.keys(await countsOf('b', tenantId))).toEqual(expect.arrayContaining(tables));
       lines = [];
       await keeping(tenantId, ['main'], async () => {
         // Killed after the row was put back, too.
@@ -559,7 +556,7 @@ describe('an abort waits for the locks of the tenant', () => {
   });
 
   it('a transaction that is open on the target when its row is put back', async () => {
-    const { moveId, tenantId } = await plantCopied('ready');
+    const { moveId, tenantId } = await plantCopied('ready', ['tenant.files', 'tenant.user_roles']);
     const holder = platformRunner(multi.b.connect());
     const hold = async (): Promise<void> => {
       await holder.query('begin');
@@ -667,11 +664,15 @@ describe('the cleaning', () => {
     expect(await hosted(tenantId)).toEqual(['moved', 'active']);
     return { moveId, tenantId };
   }
-  const everyTable = (tenantId: string) => seedEveryTable(laneOf('main'), tenantId);
+  /** Every table has rows in one of the cases that name a half. */
+  const halves = sharesOfTables(2);
   /** The move of each case is made before it, so that the time of the case is for the cleaning. */
   let ahead: Awaited<ReturnType<typeof moved>>;
   beforeEach(async ({ task }) => {
-    ahead = await moved(task.name.startsWith('begins') ? everyTable : write);
+    const half = halves.find(([from]) => task.name.endsWith(` ${from} on`));
+    ahead = await moved(
+      half ? (tenantId) => seedEveryTable(laneOf('main'), tenantId, half) : write,
+    );
   }, 20_000);
 
   /** The old copy is gone for good and the tenant works on the target. */
@@ -684,28 +685,32 @@ describe('the cleaning', () => {
     expect(await clientRoles(multi.env, tenantId)).toContain(id);
   }
 
-  it('begins at cleanup_after, and empties the source alone', async () => {
-    const { moveId, tenantId } = ahead;
-    const old = await countsOf('main', tenantId);
-    expect(Object.keys(old).length).toBeGreaterThan(50);
-    await keeping(tenantId, ['b'], async () => {
-      const before = await move(moveId);
-      expect(await turn(moveId, { ...later(6.99), wait: true })).toMatchObject({
-        state: 'switched',
-        next: null,
-        error: null,
+  it.each(halves.map((tables) => [tables[0], tables] as const))(
+    'begins at cleanup_after, and empties the source alone, tables from %s on',
+    async (_from, tables) => {
+      const { moveId, tenantId } = ahead;
+      const old = await countsOf('main', tenantId);
+      expect(tables.length).toBeGreaterThan(50);
+      expect(Object.keys(old)).toEqual(expect.arrayContaining(tables));
+      await keeping(tenantId, ['b'], async () => {
+        const before = await move(moveId);
+        expect(await turn(moveId, { ...later(6.99), wait: true })).toMatchObject({
+          state: 'switched',
+          next: null,
+          error: null,
+        });
+        expect(await move(moveId)).toEqual(before);
+        expect(await countsOf('main', tenantId)).toEqual(old);
+        expect(await turn(moveId, { ...later(7.01), wait: true })).toMatchObject(done);
       });
-      expect(await move(moveId)).toEqual(before);
-      expect(await countsOf('main', tenantId)).toEqual(old);
-      expect(await turn(moveId, { ...later(7.01), wait: true })).toMatchObject(done);
-    });
-    await cleaned(moveId, tenantId);
-    const rows = Object.values(old).reduce((sum, n) => sum + n, 0);
-    expect(eventsOf('db.move_copy_removed')).toMatchObject([{ database: 'main', rows }]);
-    lines = [];
-    expect(await turn(moveId, later(8))).toMatchObject(done);
-    expect(lines).toEqual([]);
-  });
+      await cleaned(moveId, tenantId);
+      const rows = Object.values(old).reduce((sum, n) => sum + n, 0);
+      expect(eventsOf('db.move_copy_removed')).toMatchObject([{ database: 'main', rows }]);
+      lines = [];
+      expect(await turn(moveId, later(8))).toMatchObject(done);
+      expect(lines).toEqual([]);
+    },
+  );
 
   it.each(['its points', 'the tables with rows'])(
     'killed at each of %s, it goes on',

@@ -21,14 +21,21 @@ import { createFromScratchTemplate } from '../../src/testing.ts';
 /** A Vitest timeout for a case that creates and migrates a scratch database. */
 export const SCRATCH_TIMEOUT_MS = 180_000;
 
+let runuser: boolean | undefined;
+/** Whether psql is to be started as `postgres`; looked up once, a statement does not change it. */
+function asPostgres(): boolean {
+  runuser ??=
+    process.getuid?.() === 0 &&
+    spawnSync('sh', ['-c', 'command -v runuser'], { stdio: 'ignore' }).status === 0;
+  return runuser;
+}
+
 /** Runs one statement with psql as the local superuser (as `tools/db/lib.mjs` does). */
 export function psql(sql: string, db = 'postgres'): string {
   const args = ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-At', '-d', db, '-c', sql];
-  const asRoot = process.getuid?.() === 0;
-  const hasRunuser =
-    spawnSync('sh', ['-c', 'command -v runuser'], { stdio: 'ignore' }).status === 0;
-  const [cmd, cmdArgs] =
-    asRoot && hasRunuser ? ['runuser', ['-u', 'postgres', '--', 'psql', ...args]] : ['psql', args];
+  const [cmd, cmdArgs] = asPostgres()
+    ? ['runuser', ['-u', 'postgres', '--', 'psql', ...args]]
+    : ['psql', args];
   const r = spawnSync(cmd, cmdArgs, { cwd: '/', encoding: 'utf8' });
   if (r.error || r.status !== 0) {
     throw new Error(`psql failed: ${r.error ? r.error.message : r.stderr.trim()}`);

@@ -13,7 +13,7 @@ import {
   type TableName,
   tenantTables,
 } from './policies.ts';
-import { type CopySide, readTenant, writeTenant } from './session.ts';
+import { type CopySide, readBoth, readTenant, writeTenant } from './session.ts';
 
 /** The most rows of one batch; a table with big rows has a smaller `batchRows` in its policy. */
 export const BATCH_ROWS = 5_000;
@@ -114,10 +114,10 @@ export async function copiedTables({
   target,
   tenantId,
 }: Pick<CopyOptions, 'source' | 'target' | 'tenantId'>): Promise<CatalogTable[]> {
-  const { tables: from } = await readTenant(laneOf(source), tenantId, (tx) =>
-    tenantTables(tx, tenantId),
+  const [{ tables: from }, to] = await readBoth(
+    [laneOf(source), (lane) => readTenant(lane, tenantId, (tx) => tenantTables(tx, tenantId))],
+    [laneOf(target), (lane) => readTenant(lane, tenantId, catalogTables)],
   );
-  const to = await readTenant(laneOf(target), tenantId, catalogTables);
   const targets = new Map(to.map((table) => [table.name, table]));
   const tables = from.flatMap((table) => {
     const policy = policyOf(table.name);
@@ -134,6 +134,60 @@ export async function copiedTables({
     return [{ ...other, columns }];
   });
   return tables.sort((a, b) => (a.name < b.name ? -1 : 1));
+}
+
+// ---------- the tables with rows ----------
+
+/**
+ * The longest a look waits for one table. It holds the locks of all of them at once, so it gives way
+ * to a migration that locks several, before the server calls the two a deadlock (after 1 s).
+ */
+const LOOK_LOCK_MS = 500;
+const LOCK_NOT_AVAILABLE = '55P03';
+
+/**
+ * Which of `tables` hold a row of the tenant, all at one moment and in one statement: a pass over the
+ * tables need not go to each of the many that are empty. Fails with `55P03` where a table stays
+ * locked. What it sets holds until the end of the transaction, so nothing else is read there.
+ */
+export async function tablesWithRows(
+  tx: SqlRunner,
+  tenantId: string,
+  tables: readonly TableName[],
+  lockMs = LOOK_LOCK_MS,
+): Promise<Set<TableName>> {
+  if (tables.length === 0) return new Set();
+  // By the primary key, which starts with the tenant: with old statistics the planner may expect a
+  // row at once, and read a whole table of the neighbours to find none.
+  await tx.query(
+    `select set_config('lock_timeout', $1, true), set_config('enable_seqscan', 'off', true)`,
+    [`${Math.min(lockMs, LOOK_LOCK_MS)}ms`],
+  );
+  const looks = tables.map((name, at) => {
+    const from = name.split('.').map(quoteIdent).join('.');
+    return `(select ${at} as at from ${from} where tenant_id = $1::uuid limit 1)`;
+  });
+  const found = await tx.query<{ at: number }>(looks.join(' union all '), [tenantId]);
+  return new Set(found.map(({ at }) => tables[at] as TableName));
+}
+
+/**
+ * The tables a pass has to go to on this lane: a table that is left out had no row of the tenant at
+ * a moment after the call. While a table is locked it answers all: then each is read, and waited
+ * for, by itself.
+ */
+export async function tablesToRead(
+  lane: SqlRunner,
+  tenantId: string,
+  tables: readonly CatalogTable[],
+): Promise<Set<TableName>> {
+  const names = tables.map(({ name }) => name);
+  try {
+    return await readTenant(lane, tenantId, (tx) => tablesWithRows(tx, tenantId, names));
+  } catch (error) {
+    if ((error as { code?: unknown } | null)?.code !== LOCK_NOT_AVAILABLE) throw error;
+    return new Set(names);
+  }
 }
 
 // ---------- reading ----------
@@ -450,23 +504,30 @@ export async function copyTable(options: CopyTableOptions): Promise<boolean> {
 /**
  * Copies every table that is not `skip`, one after the other in name order, and saves the progress
  * after every batch and every table. True when all are copied, false when `signal` stopped it.
+ *
+ * It first asks once which of them hold a row: an empty one is read then, as it were, and a row that
+ * comes later is the work of the rounds, as in a table that was read before the row came.
  */
 export async function copyTenant(options: CopyTenantOptions): Promise<boolean> {
   const { progress, save, ...copy } = options;
   let done = progress?.done ?? [];
   let rows = progress?.rows ?? {};
-  for (const table of await copiedTables(copy)) {
+  const left = (await copiedTables(copy)).filter(({ name }) => !done.includes(name));
+  const held = await tablesToRead(laneOf(copy.source), copy.tenantId, left);
+  for (const table of left) {
     const { name } = table;
-    if (done.includes(name)) continue;
-    const finished = await copyTable({
-      ...copy,
-      table,
-      after: progress?.table === name ? progress.after : undefined,
-      onBatch: async (batch) => {
-        rows = { ...rows, [name]: (rows[name] ?? 0) + batch.rows };
-        await save({ done, table: name, after: batch.after, rows });
-      },
-    });
+    if (copy.signal?.aborted) return false;
+    const finished =
+      !held.has(name) ||
+      (await copyTable({
+        ...copy,
+        table,
+        after: progress?.table === name ? progress.after : undefined,
+        onBatch: async (batch) => {
+          rows = { ...rows, [name]: (rows[name] ?? 0) + batch.rows };
+          await save({ done, table: name, after: batch.after, rows });
+        },
+      }));
     if (!finished) return false;
     done = [...done, name];
     await save({ done, rows });

@@ -744,6 +744,12 @@ From `cleanup_after` on (seven days after the switch) `runMove` empties the sour
 its `moved` row stays. Rows go only through `emptyTenant`; when it refuses, its code is in `error` and a
 person has to look.
 
+A pass over the tables of a move asks first which of them hold a row of the tenant, in one statement
+(`tablesWithRows` of `packages/db/src/copy/bulk.ts`): the copy, a round and the purge go to no other table one by
+one, so a new table costs a move of a tenant that does not use it next to nothing. The purge asks under the locks
+and conditions of a batch, and ends when that look finds every table empty at one moment. The verification does
+not use it: it reads every table on both sides, so that it would find what a wrong look had left out.
+
 A move and a database that sleeps (TS6C). The engine opens its own connections as the migrator and sends no touch
 while it copies: its rows are no activity of the tenant, so neither side is kept awake by them. A dedicated target
 that sleeps counts as served (`isServed` asks `databaseAsleep`, which `pnpm db:move` hands in), though no worker

@@ -6,8 +6,8 @@
 // package takes `secondTenantDatabase(name)`. The grants the engine needs belong to the whole cluster
 // and come from `pnpm db:setup`: no test changes one.
 import { connect as connectSocket, createServer, type Socket } from 'node:net';
-import type postgres from 'postgres';
-import { beforeAll, expect, onTestFinished } from 'vitest';
+import postgres from 'postgres';
+import { afterAll, beforeAll, expect, onTestFinished } from 'vitest';
 import type { Change, MoveState, Row, SqlRunner } from '../../src/contract.ts';
 import type { Throttle } from '../../src/copy/bulk.ts';
 import { readHorizon } from '../../src/copy/catchup.ts';
@@ -18,9 +18,10 @@ import { type CopySide, readTenant, writeTenant } from '../../src/copy/session.t
 import type { MovePoint } from '../../src/copy/window.ts';
 import { commandEnv, type Env, loadDbEnv, localDbEnv } from '../../src/env.ts';
 import { newId } from '../../src/id.ts';
+import { JSON_TYPES } from '../../src/json-types.ts';
 import { quoteIdent } from '../../src/migrate.ts';
 import { tenantDbFor } from '../../src/tenant-db.ts';
-import { pollUntil, withConn } from '../../src/testing.ts';
+import { LOCAL_SUPERUSER, pollUntil, withConn } from '../../src/testing.ts';
 import { commitChange } from '../../src/write-path.ts';
 import {
   SCRATCH_TIMEOUT_MS,
@@ -237,6 +238,14 @@ export async function moveOf(env: Env, moveId: string): Promise<MoveRow> {
   return move;
 }
 
+const tenantOf = new Map<string, string>();
+/** The tenant of a move, which never changes: read once. */
+export async function tenantOfMove(env: Env, moveId: string): Promise<string> {
+  const known = tenantOf.get(moveId) ?? (await moveOf(env, moveId)).tenantId;
+  tenantOf.set(moveId, known);
+  return known;
+}
+
 /**
  * Ends the backend that holds the lock of a move's runner, before it returns: from then on the run
  * can store nothing, as if its process had been killed at this moment.
@@ -262,6 +271,36 @@ export async function hostedAt(
   const at = (db: 'tenant' | 'tenant:b') =>
     withConn('migrator', db, async (c) => (await readHosting(c, tenantId))?.state ?? null, env);
   return [await at('tenant'), await at('tenant:b')];
+}
+
+/**
+ * Whether the tenant of a move is `active` in `main` and in `b` at once, which a case asks at every
+ * point of a run. Called once at the top level of a file: it keeps one connection to each of the two,
+ * of the local superuser, so that no case counts, ends or waits for them with those of the runs.
+ */
+export function openOnBothSides(multi: ScratchMulti): (tenantId: string) => Promise<boolean> {
+  let watching: postgres.Sql[] | undefined;
+  const connectTo = ({ env }: ScratchDb): postgres.Sql => {
+    const url = new URL(env.MIGRATOR_TENANT_DATABASE_URL as string);
+    url.username = LOCAL_SUPERUSER.name;
+    url.password = LOCAL_SUPERUSER.password;
+    return postgres(url.toString(), { max: 1, onnotice: () => {}, types: JSON_TYPES });
+  };
+  afterAll(async () => {
+    await Promise.all((watching ?? []).map((sql) => sql.end({ timeout: 2 })));
+  });
+  return async (tenantId) => {
+    watching ??= [multi.main, multi.b].map(connectTo);
+    const open = await Promise.all(
+      watching.map((sql) =>
+        sql.unsafe(
+          `select 1 from hosting.tenants where tenant_id = $1::uuid and state = 'active'`,
+          [tenantId],
+        ),
+      ),
+    );
+    return open.every((rows) => rows.length === 1);
+  };
 }
 
 /** Sets them; a state left out stays as it is. */
@@ -523,6 +562,18 @@ export const COPIED_TABLES = (Object.keys(MOVE_POLICIES) as TableName[])
   .filter((name) => MOVE_POLICIES[name]?.policy !== 'skip')
   .sort();
 
+/**
+ * Every table a move copies, in `parts` runs of names of about the same length: for cases that share
+ * a whole move of every table between them, whose time grows with each table that is added.
+ */
+export function sharesOfTables(parts: number): TableName[][] {
+  const from = (part: number): number => Math.round((part * COPIED_TABLES.length) / parts);
+  const shares = Array.from({ length: parts }, (_, i) => COPIED_TABLES.slice(from(i), from(i + 1)));
+  expect(shares.flat()).toEqual(COPIED_TABLES);
+  expect(shares.every((tables) => tables.length > 0)).toBe(true);
+  return shares;
+}
+
 /** The tables of schema `tenant` a move does not copy. */
 export const SKIPPED_TENANT_TABLES = (Object.keys(MOVE_POLICIES) as TableName[]).filter(
   (name) => name.startsWith('tenant.') && MOVE_POLICIES[name]?.policy === 'skip',
@@ -569,12 +620,17 @@ export async function addRows(
 }
 
 /**
- * Gives the tenant at least one row in every copied table, from `tenantRows`, in one transaction.
- * Called again it adds rows, except where the table holds one row per tenant.
+ * Gives the tenant at least one row in every copied table, or in each of `tables` (and those these
+ * depend on), from `tenantRows`, in one transaction. Called again it adds rows, except where the
+ * table holds one row per tenant.
  */
-export async function seedEveryTable(lane: SqlRunner, tenantId: string): Promise<void> {
+export async function seedEveryTable(
+  lane: SqlRunner,
+  tenantId: string,
+  tables: readonly TableName[] = COPIED_TABLES,
+): Promise<void> {
   await writeTenant(lane, tenantId, async (tx) => {
-    for (const table of COPIED_TABLES) {
+    for (const table of tables) {
       const factory = tenantRows[table.slice('tenant.'.length)];
       if (!table.startsWith('tenant.') || !factory) {
         throw new Error(`seedEveryTable: ${table} has no row in tenant-rows.ts`);
