@@ -96,6 +96,17 @@
    "priority": 2
   },
   {
+   "id": "TIMPSB",
+   "part": 40,
+   "name": "Intake core 3, part B: the import page (preview, confirm, progress, report)",
+   "needs": [
+    "TIMPS"
+   ],
+   "steps_estimate": 3,
+   "branch": "claude/final-build-timpsb",
+   "priority": 2
+  },
+  {
    "id": "TIMPCB",
    "part": 40,
    "name": "From a wished set-up to draft operations",
