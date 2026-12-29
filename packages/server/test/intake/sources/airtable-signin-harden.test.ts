@@ -1225,30 +1225,24 @@ describe('H15 direct calls', () => {
     return { run: row ?? {}, calls: dataGets().length };
   }
 
-  // TIMPVH closes it: with `sources: ['import']` on every `import_*` operation the step is refused.
-  // Then: the run fails with `connector_refused`, no row is in its `vars` and nothing is asked.
-  it("known gap: H15 a workflow step reads a page with a colleague's sign-in (turn round when repaired)", async () => {
-    const { run: row, calls } = await run(WF.small);
-    expect(row.status).toBe('done');
-    const { page } = row.vars as { page: { status: number; rows: JsonObject[] } };
-    expect(page.status).toBe(200);
-    expect(page.rows).toHaveLength(3);
-    expect(page.rows[0]?.fields).toHaveProperty(FIELD.boatName);
-    expect(calls).toBe(1);
-  }, 30_000);
+  // Closed by `sources: ['import']` on every `import_*` operation (TIMPVH).
+  it.each([
+    ['a page', WF.small],
+    ['a full page', WF.full],
+  ])(
+    "H15 a workflow step does not read %s with a colleague's sign-in",
+    async (_what, workflowId) => {
+      const { run: row, calls } = await run(workflowId);
+      expect(row).toMatchObject({ status: 'failed', error_code: 'connector_refused' });
+      expect(textOf(row.vars)).not.toContain('recBoat');
+      expect(calls).toBe(0);
+    },
+    30_000,
+  );
 
-  // As above, by TIMPVH: then the run fails with `connector_refused` and nothing is asked.
-  it('known gap: H15 a full page is asked for, and is then too large for the run (turn round when repaired)', async () => {
-    const { run: row, calls } = await run(WF.full);
-    expect(row).toMatchObject({ status: 'failed', error_code: 'too_large' });
-    expect(textOf(row.vars)).not.toContain('recBoat');
-    expect(calls).toBe(1);
-  }, 30_000);
-
-  // Airtable's terms forbid this use without its permission. TIMPVH closes the reading: then the call
-  // of `import_page` by a workflow is refused with no request. That `create` and `test` ask for the
-  // key of the connector only is for the same track to judge.
-  it('known gap: H15 without intake.airtable a pasted token is taken, tested and read (turn round when repaired)', async () => {
+  // Airtable's terms forbid this use without its permission. `create` and `test` ask for the key of the
+  // connector only, as for every connector; only `current_user` can be called then.
+  it('H15 without intake.airtable a pasted token is taken and tested, and read by no workflow', async () => {
     await setFeature(a, SOURCE_KEY, false);
     const id = newId();
     const created = await keeper(a).call('connections.create', {
@@ -1263,8 +1257,8 @@ describe('H15 direct calls', () => {
     expect(await tested(a, id)).toMatchObject({ ok: true, status: 200 });
     const features = ['connectors.core', TOKEN_KEY];
     const got = await call(a, id, 'import_page', PAGE_INPUT, { source: 'workflow', features });
-    expect(got.ok && (got.output.rows as Json[]).length).toBe(100);
-    expect(paths()).toEqual(['/v0/meta/whoami', `/v0/${BOAT_YARD}/${BOATS}`]);
+    expect(got).toMatchObject({ ok: false, code: 'invalid_input', transient: false });
+    expect(paths()).toEqual(['/v0/meta/whoami']);
   });
 
   it.each(ENTRIES)(

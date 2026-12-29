@@ -35,7 +35,8 @@
 // intake project of its owner (`seedIntake`, TIMPS1S03): a finished collect run, an uploaded file
 // with its bytes in the store, a staged table and a ledger.
 // Each tenant has two webhook endpoints with a sealed secret: an active one with a failed delivery
-// and a paused one with a held delivery (T09ES04).
+// and a paused one with a held delivery (T09ES04). Each tenant's owner shared two
+// screens as links nobody was mailed (TAS5S05).
 import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -96,6 +97,7 @@ import { createGroup } from '../../src/scim/groups.ts';
 import { GROUP_SCHEMA } from '../../src/scim/patch.ts';
 import { provisioningHooks } from '../../src/scim/provision.ts';
 import { createScimToken } from '../../src/scim/tokens.ts';
+import { createShare } from '../../src/share/store.ts';
 import { saveSsoConnection } from '../../src/sso/connections.ts';
 import {
   portalSignIn,
@@ -1540,6 +1542,79 @@ async function buildTenant(
   };
   const reportPdfOutputId = await reportOutput('pdf');
   const reportXlsxOutputId = await reportOutput('xlsx');
+  // Two screens the owner shared as links (part 46), nobody mailed: with an address the job would
+  // mail them among A's first runs.
+  const sharedLink = async (name: string): Promise<string> => {
+    const share = await createShare(
+      db,
+      { userId: user(ownerEmail), staffId: null, requestId: actor.requestId },
+      {
+        kind: 'link',
+        title: `${sentinel} ${name}`,
+        note: `${sentinel} ${name} note`,
+        screen: {
+          format: 1,
+          title: `${sentinel} ${name}`,
+          root: { id: newId(), type: 'text', v: 1, settings: { text: en(`${sentinel} ${name}`) } },
+        },
+        typeIds: [],
+        permissionsVersion: null,
+        lang: 'en',
+        timeZone: 'UTC',
+        addresses: [],
+        commandId: newId(),
+      },
+    );
+    return share.id;
+  };
+  const sharedScreenId = await sharedLink('shared screen');
+  const spareSharedScreenId = await sharedLink('spare shared screen');
+  // A link and a copy the owner mails, `queued` as rows without the job's event: the first job case
+  // runs whatever waits, and the case of `screens.share.send` would find them sent.
+  const sharedScreenMailId = newId();
+  const sharedScreenCopyId = newId();
+  const mailedShare = (id: string, kind: 'link' | 'copy') => ({
+    table: 'shared_screens',
+    values: {
+      id,
+      owner_id: user(ownerEmail),
+      kind,
+      title: `${sentinel} mailed ${kind}`,
+      note: `${sentinel} mailed ${kind} note`,
+      screen: {
+        format: 1,
+        title: '',
+        root: {
+          id: newId(),
+          type: 'text',
+          v: 1,
+          settings: { text: en(`${sentinel} mailed ${kind} text`) },
+          children: [
+            {
+              id: newId(),
+              type: 'list',
+              v: 1,
+              settings: {
+                typeId: shared.sharedTypeId,
+                columns: [{ field: shared.nameFieldId }],
+              },
+            },
+          ],
+        },
+      },
+      permissions_version:
+        kind === 'copy'
+          ? permissionsVersion([shared.roleId], Math.max(...versions.map((v) => v.version)))
+          : null,
+      state: 'queued',
+      recipients: [{ n: 1, address: `${kind}.${sentinel}@example.test`, state: 'queued' }],
+      command_id: newId(),
+    },
+  });
+  await seedWorkflowRows(seeded.tenantId, [
+    mailedShare(sharedScreenMailId, 'link'),
+    mailedShare(sharedScreenCopyId, 'copy'),
+  ]);
   // A CSV import of the owner (T06CS05b), `running`, with one chunk whose cell is the sentinel.
   const importId = newId();
   await seedWorkflowRows(seeded.tenantId, [
@@ -1760,6 +1835,10 @@ async function buildTenant(
     reportPageId: own.reportPageId,
     reportPdfOutputId,
     reportXlsxOutputId,
+    sharedScreenId,
+    spareSharedScreenId,
+    sharedScreenMailId,
+    sharedScreenCopyId,
     importId,
     ...intake,
     offlineDeviceId,
@@ -1865,6 +1944,10 @@ async function buildTenant(
       ids.reportPageId,
       ids.reportPdfOutputId,
       ids.reportXlsxOutputId,
+      ids.sharedScreenId,
+      ids.spareSharedScreenId,
+      ids.sharedScreenMailId,
+      ids.sharedScreenCopyId,
       ids.importId,
       ids.intakeProjectId,
       ids.intakeRunId,

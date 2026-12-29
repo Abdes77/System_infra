@@ -204,6 +204,8 @@ describe('registered', () => {
         'labelKey',
         'output',
         'read',
+        // The imports are open to the import alone (TIMPVH).
+        ...(operation.key.startsWith('import_') ? ['sources'] : []),
       ]);
       expect(operation.output).toEqual([]);
     }
