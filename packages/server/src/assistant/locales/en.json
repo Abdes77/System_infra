@@ -104,6 +104,9 @@
         "status": "Show the recalculation status",
         "retry": "Retry a failed recalculation"
       },
+      "hosting": {
+        "notice": "Show announced maintenance"
+      },
       "inbox": {
         "ai": {
           "settings": {
