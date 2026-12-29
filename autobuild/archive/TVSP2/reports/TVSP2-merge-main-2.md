@@ -46,7 +46,7 @@ Tests of ours removed (10), both for code that is gone:
 | --- | --- | --- |
 | `node` | 1,141 | 1,165 |
 | `node-fresh` | 220 | 690 |
-| `node-isolated` | 750 | 251 |
+| `node-isolated` | 750 | 252 |
 | `browser` | 792 | 803 |
 | `browser-isolated` | 317 | 306 |
 
@@ -117,7 +117,7 @@ The check prints 528 accepted differences, each as "main's own". That label is w
 ## Open
 
 1. No run of GitHub is green yet on the last commit; no whole verify ran on this tree.
-2. The new `node-fresh` files have not all run in one single worker.
+2. The new `node-fresh` files have not all run in one single worker: a run of that kind was stopped for time after its first 28 files, all green.
 3. `contractToJson` runs three times each time the server loads (`middleware/rpc.ts`, `api-keys/stage.ts`, `portal/rpc.ts`), 0.13 to 0.2 s each here. Every fresh and every isolated server file pays it. The repair would be in the request path of sign-in, so it was left alone.
 4. The seven files under `tools/seed` could share a worker again if `inbox-demo.mjs` did not set `globalThis.Date`.
 5. `node-fresh` in `browser` does not exist: 42 browser files with module state stay in a process of their own.
