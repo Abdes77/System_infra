@@ -127,6 +127,40 @@ describe.each(HOMES)('earlier tests of the home %s', (scope) => {
     expect(await leadsWith(50, 50)).toMatchObject(lead(0));
   });
 
+  it('show no lead that is made from fewer, when a version got its share later', async () => {
+    const at = (days: number) => new Date(NOW.getTime() - days * DAY).toISOString();
+    const late = {
+      ...endedBefore(NOW, 5),
+      versions: versionsOf('first', 'second', 'third'),
+      stages: [
+        { no: 1, from: at(25), shares: { a: 5000, b: 5000, c: 0 } },
+        { no: 2, from: at(15), shares: { a: 4000, b: 3000, c: 3000 } },
+      ],
+    };
+    // `c` is compared with the `a` of the second stage alone.
+    const amount = newKind(scope, { goals: () => [PAID] });
+    const leadsWith = async (payers: number) => {
+      await plantEnded(where(), amount, late, [
+        ...[...paid('a', 200, 100), ...paid('b', 200, 100)],
+        ...[...paid('a', 200, payers, 2), ...paid('b', 200, 100, 2), ...paid('c', 200, 100, 2)],
+      ]);
+      const [test] = await told(amount);
+      expect(test?.units).toEqual({ a: 400, b: 400, c: 200 });
+      return test?.leads;
+    };
+    expect(await leadsWith(49)).toEqual({});
+    expect(await leadsWith(50)).toMatchObject({ b: expect.anything(), c: expect.anything() });
+
+    const share = newKind(scope);
+    await plantEnded(where(), share, late, [
+      ...[chose('a', 200, 40), chose('b', 200, 40)],
+      ...[chose('a', 49, 10, 2), chose('b', 200, 40, 2), chose('c', 200, 40, 2)],
+    ]);
+    const [test] = await told(share);
+    expect(test).toMatchObject({ units: { a: 249, b: 400, c: 200 } });
+    expect(test?.leads).toEqual({});
+  });
+
   it('of a winner in use are told by the figures that decided', async () => {
     const at = (days: number) => new Date(NOW.getTime() - days * DAY).toISOString();
     const watched = {
@@ -272,7 +306,7 @@ describe('the question to the model', () => {
   it('of a tenant holds its own earlier results and none of another tenant or the platform', async () => {
     const now = new Date(Date.UTC(2011, 1, 3, 12));
     const kind = newKind('tenant');
-    const plant = (where: TestTenant, words: string, hits: number) =>
+    const plant = (where: Where, words: string, hits: number) =>
       plantEnded(
         where,
         kind,
@@ -281,15 +315,19 @@ describe('the question to the model', () => {
       );
     await plant(mine, 'mine', 213);
     await plant(other, 'theirs', 387);
+    await plant(null, 'ours', 459);
     const request = await requestOf(mine, now);
     expect(request).toContain('mine a');
     expect(request).toContain('0.113');
     expect(request).not.toContain('theirs');
     expect(request).not.toContain('0.287');
+    expect(request).not.toContain('ours a');
+    expect(request).not.toContain('0.359');
     expect(request).not.toContain(mine.tenantId);
 
     const theirs = await requestOf(other, now);
     expect(theirs).toContain('0.287');
     expect(theirs).not.toContain('mine');
+    expect(theirs).not.toContain('ours a');
   });
 });

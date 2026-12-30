@@ -1,7 +1,7 @@
 // What earlier tests of a subject taught, as the model reads it (track TAB4). It is read from the
 // report alone, which is summed over sources: no name, no id, no source, no person and no date gets
 // out of here. A figure of a few units would say what one of them did, so it stays here too.
-import type { Json } from '@erp/experiments';
+import type { Json, VersionKey } from '@erp/experiments';
 import {
   type EarlierTest,
   ExperimentError,
@@ -23,28 +23,32 @@ type Shown = Pick<EarlierTest, 'units' | 'leads'>;
 const NO_FIGURE: Shown = { units: {}, leads: {} };
 
 /**
- * Whether version `a` and each version that is compared with it have enough results that are not 0.
- * The report counts units only: the lead of a version with one payer, times its units, is what that
- * one paid.
+ * Whether version `a` and each version that has a lead have enough units, and of an amount enough
+ * results that are not 0, in the stages the lead is made from: those in which both had a share. The
+ * report counts units only and over all stages: the lead of a version with one payer, times its
+ * units, is what that one paid.
  */
-function haveEnoughResults({ test, report, decided, figures }: ResultInput): boolean {
+function mayShowLeads({ test, report, decided, figures }: ResultInput): boolean {
   const goal = test.goals.find(({ role }) => role === 'winner');
-  if (goal?.measure !== 'amount') return true;
+  const counted = goal?.measure === 'amount' ? 'hits' : 'n';
   // `decided` covers what began before the winner came into use, and so do the results that count.
   const until = decided && test.watchFrom ? Date.parse(test.watchFrom) : Number.POSITIVE_INFINITY;
-  const stages = new Set(
-    test.stages.filter(({ from }) => Date.parse(from) < until).map(({ no }) => no),
-  );
-  return ['a', ...Object.keys((decided ?? report).leads)].every(
-    (key) =>
-      figures.reduce(
-        (hits, row) =>
-          row.goal === goal.key && row.version === key && stages.has(row.stage)
-            ? hits + row.hits
-            : hits,
-        0,
-      ) >= LEAST,
-  );
+  const stages = test.stages.filter(({ from }) => Date.parse(from) < until);
+  return (Object.keys((decided ?? report).leads) as VersionKey[]).every((key) => {
+    const compared = new Set(
+      stages.filter(({ shares }) => shares.a && shares[key]).map(({ no }) => no),
+    );
+    return (['a', key] as const).every(
+      (version) =>
+        figures.reduce(
+          (sum, row) =>
+            row.goal === goal?.key && row.version === version && compared.has(row.stage)
+              ? sum + row[counted]
+              : sum,
+          0,
+        ) >= LEAST,
+    );
+  });
 }
 
 /** The figures that may be shown. Of a winner that came into use they are those that decided. */
@@ -53,7 +57,7 @@ function shownOf(input: ResultInput): Shown {
   if (input.test.versions.some(({ key }) => (units[key] ?? 0) < LEAST)) return NO_FIGURE;
   return {
     units: { ...units },
-    leads: haveEnoughResults(input) ? (leads as unknown as Json) : {},
+    leads: mayShowLeads(input) ? (leads as unknown as Json) : {},
   };
 }
 
