@@ -3,13 +3,13 @@
 Reading a spreadsheet or an address book kept at Google, for companies whose system is a sheet.
 
 The design is `docs/design/part-40-sources.md` (called "the design" here), part of `docs/design/part-40.md`. Step ids are
-`TIMPVGS01` to `TIMPVGS06`. No migration, no online step. Branch
+`TIMPVGS01` to `TIMPVGS11`. No migration, no online step. Branch
 `claude/final-build-timpvg`. **Needs in `main`:** TIMPV1. The chain rules are
 `autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_D.md`.
 
 ## Where the track starts
 
-- `packages/server/src/intake/sources/` holds the interface, the runner and the exemplar `pipedrive.ts`; `packages/server/test/intake/sources/` holds the kit. Read them first: this track adds a vendor the same way and changes none of them.
+- `packages/server/src/intake/sources/` holds the interface and the runner; `packages/server/test/intake/sources/` holds the kit. The patterns are its made-up source `fakes/sample.ts` and the connector `packages/server/src/connectors/types/pipedrive.ts` (the Pipedrive source itself comes later, from TIMPV1). Read them first: this track adds a vendor the same way and changes none of them.
 - Connectors: `docs/HOWTO.md`, "Add a connector" and "Add a connector with OAuth". Labels are in the client's catalog, not in the file point 4 names (design section 2).
 - Shared files get added lines only: `connectors/types/index.ts`, `intake/sources/index.ts`, `packages/config/src/features.ts`, the two catalogs, the list in `packages/server/test/connectors/registry.test.ts`. Other vendor tracks run at the same time; a merge keeps both sides.
 - The vendor's npm client may be read for the shape of answers, never used for a call (part 40, M13; builder rule 14). No n8n, no Nango. A copied type file gets its `THIRD_PARTY.md` row.
@@ -26,7 +26,7 @@ The design is `docs/design/part-40-sources.md` (called "the design" here), part 
 - **Q40.249 What changed.** Sheets: `full`. Contacts: `mark` with the sync token; an expired token, as status 400 or 410 on a call with a token, is `cursor_expired` (the note names the reason `EXPIRED_SYNC_TOKEN`; it is read once `readError` can be used, design 6.5); deleted people are listed in `deleted`.
 - **Q40.250 Limits.** 60 reads a minute per person for Sheets; ranges of 1,000 rows. `waitMs` is returned before the limit is hit; a refusal gives the right `SourceErrorCode`.
 - **Q40.251 The fake and the proof.** `packages/server/test/intake/sources/fakes/google.ts` with made-up data (at least three full pages of the largest object at the page size the source asks for, empty values, long text, odd characters, options, references, rows with one time stamp), written from the checked facts and before the source; it checks the sign-in, refuses unknown paths and behaves as the vendor does at its limits. The kit's standard cases and attack cases (design section 5) all pass for every entry.
-- **Q40.252 Live check and documents.** `packages/server/test/live/intake-google.live.test.ts` (skipped without its variables); lines in `docs/HUMAN_TODO.md`: one Google Cloud app with both scopes, verified for sensitive scopes and published (in testing a sign-in ends after 7 days); a test sheet and address book; the screens in `autobuild/UI_DEFERRED.md`; `docs/ARCHITECTURE.md`, `docs/BUILD_REPORT.md`, `.env.example` where a variable is new.
+- **Q40.252 Live check and documents.** `packages/server/test/live/intake-google.live.test.ts` (skipped without its variables); lines in `docs/HUMAN_TODO.md`: one Google Cloud app with both scopes, verified for sensitive scopes and published (in testing a sign-in ends after 7 days); a test sheet and address book; the screens owed in the closing report (order 79); `docs/ARCHITECTURE.md`, `docs/BUILD_REPORT.md`, `.env.example` where a variable is new.
 
 ## KPIs of this track
 
@@ -64,17 +64,6 @@ The field for links to sheets, with help for sharing; both platforms in the pick
 
 ## Step outline
 
-Tier and effort are suggestions. "Independent" means an agent that did not see the work; where the
-house rule asks for Fable, the line goes to `autobuild/FABLE_OWED.md`. The gates follow
-`autobuild/CHAIN_D.md`.
-
-| Step | Title | Kind | Produces | Build | Review | Covers |
-| --- | --- | --- | --- | --- | --- | --- |
-| TIMPVGS01 | What exists; the vendor facts; the fakes | test | Q40.245 in the report; both fakes with their fixtures | opus, high | opus, high | Q40.245, Q40.251 |
-| TIMPVGS02 | The connectors | build | The connector file with both entries, features, labels, shared lines; a case per operation | opus, high | opus, high | Q40.246, Q40.250 |
-| TIMPVGS03 | Google Sheets | build | The source, KIMP20 to KIMP22 pass for it | opus, high | opus, high | Q40.247 to Q40.250 |
-| TIMPVGS04 | Google Contacts | build | The source, KIMP20 to KIMP22 pass for it | opus, high | opus, high | Q40.247 to Q40.250 |
-| TIMPVGS05 | Harden | harden | The review reads both as an attacker with a vendor account and with chosen links and names; repairs with a test each | opus, high | opus, high, independent | Q40.245 to Q40.251 |
-| TIMPVGS06 | Acceptance and documents | accept | `pnpm accept:run --only verify,check:selftest --strict`; the KPIs; Q40.252 | sonnet, medium | sonnet, medium | all |
+The steps, with model, effort and gate, are in `autobuild/plan.json`; each has its brief in `autobuild/steps/`.
 
 Order: as numbered.
