@@ -58,10 +58,10 @@ async function show(node: React.ReactNode) {
 }
 
 describe('legalEntity in the field widgets', () => {
-  it('FieldValue shows the id, left to right, without a name lookup', async () => {
+  it('FieldValue shows a dash, never the id, without a name lookup', async () => {
     const host = await show(<FieldValue field={field} value={ENTITY} />);
-    expect(host.textContent).toBe(ENTITY);
-    expect(host.querySelector('[dir="ltr"]')).not.toBeNull();
+    expect(host.textContent).toBe('—');
+    expect(host.innerHTML).not.toContain(ENTITY);
     expect(lookups).toEqual([]);
   });
 

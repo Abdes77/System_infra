@@ -10,7 +10,7 @@ import {
 import { useId, useState } from 'react';
 import { hasPeople, hasUnits, useLabels, usePageScope, useRecords } from '../hooks.ts';
 import { CONTROL, DraftControl, type Parse } from './DraftControl.tsx';
-import { FieldValue } from './FieldValue.tsx';
+import { FieldValue, referenceText } from './FieldValue.tsx';
 import { instantToLocalInput, localInputToInstant, type WidgetField } from './format.ts';
 import { MoneyControl } from './MoneyControl.tsx';
 import { UnitOff, UnitPicker } from './UnitPicker.tsx';
@@ -140,7 +140,8 @@ function ReferenceControl(props: FieldInputProps) {
   });
   const selected = typeof value === 'string' ? value : null;
   const ids = [...(selected ? [selected] : []), ...records.rows.map((r) => r.id)];
-  const { labels } = useLabels(typeId, ids);
+  const names = useLabels(typeId, ids);
+  const nameOf = (id: string) => referenceText(names, id, t);
   const pick = (next: string | null) => {
     if (report(props, next)) {
       setOpen(false);
@@ -159,7 +160,7 @@ function ReferenceControl(props: FieldInputProps) {
           aria-describedby={props.describedBy}
           className={CONTROL}
           disabled={props.disabled}
-          placeholder={selected ? (labels[selected] ?? selected) : t('field.search')}
+          placeholder={selected ? nameOf(selected) : t('field.search')}
           value={search}
           onFocus={() => setOpen(true)}
           onChange={(e) => {
@@ -180,7 +181,7 @@ function ReferenceControl(props: FieldInputProps) {
       </span>
       {selected && !open && (
         <span className="text-sm" data-slot="reference-selected">
-          {labels[selected] ?? selected}
+          {nameOf(selected)}
         </span>
       )}
       {open && (
@@ -207,7 +208,7 @@ function ReferenceControl(props: FieldInputProps) {
                 if (e.key === 'Enter') pick(r.id);
               }}
             >
-              {labels[r.id] ?? r.id}
+              {nameOf(r.id)}
             </div>
           ))}
         </div>

@@ -535,7 +535,8 @@ describe('QU05.61 the live preview shows the view as it is edited', () => {
     });
     const { edit } = await preview(s, { body: by(ENTITY) });
     expect(table()).toHaveLength(51);
-    expect(table()[50]).toEqual(['key 49', '49']);
+    // A company has no name on screen yet, and its id is never shown: the count says which it is.
+    expect(table()[50]).toEqual(['—', '49']);
     const more = () => host().textContent?.includes(t('views:preview.moreGroups', { count: 50 }));
     expect(more()).toBe(true);
 

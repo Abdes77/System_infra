@@ -694,6 +694,9 @@ importers:
       '@erp/api-contract':
         specifier: workspace:*
         version: link:../../packages/api-contract
+      '@erp/blocks':
+        specifier: workspace:*
+        version: link:../../packages/blocks
       '@erp/config':
         specifier: workspace:*
         version: link:../../packages/config

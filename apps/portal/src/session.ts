@@ -79,8 +79,37 @@ export const meQuery = () =>
     staleTime: FRESH_MS,
   });
 
+/**
+ * The person for the page runtime, which asks on a clock of its own: the answer that is under way or
+ * still fresh, else a new one through the same query. So one call leaves the browser in each period,
+ * a refusal reaches both, and the page and the runtime never know two different people. A failure
+ * counts for a period as well. Nothing is asked while it is not known that the last session ended.
+ */
+export async function sharedMe(): Promise<Person> {
+  if (leaving()) throw new Error('portal.me: nobody is signed in');
+  const last = queryClient.getQueryState(ME_KEY);
+  const failed = last && last.errorUpdatedAt > last.dataUpdatedAt && last.fetchStatus === 'idle';
+  if (failed && Date.now() - last.errorUpdatedAt < FRESH_MS) throw last.error;
+  return queryClient.fetchQuery(meQuery());
+}
+
 /** Whose data the page holds. */
 let holder: string | null = null;
+
+const forgetting = new Set<() => void>();
+
+/**
+ * Registers `fn`, which empties what was read for the person; it runs whenever the person goes, before
+ * the runtime reads again what its blocks on screen lost.
+ */
+export function onForget(fn: () => void): void {
+  forgetting.add(fn);
+}
+
+function forgetRuntime(): void {
+  for (const fn of forgetting) fn();
+  clearRuntimeCache();
+}
 
 // `portal.me` may name somebody else than before: another tab signed them in. In the same tick, and
 // before anything is drawn, all that was read for the one before goes.
@@ -94,7 +123,7 @@ queryClient.getQueryCache().subscribe(({ type, query }) => {
   queryClient.removeQueries({ predicate: (other) => other !== query });
   queryClient.getMutationCache().clear();
   endOwnWork();
-  clearRuntimeCache();
+  forgetRuntime();
 });
 
 // ---------- the end of a session ----------
@@ -110,7 +139,7 @@ export function dropSession(): void {
   // First: what emptying the caches sets off must find its work given up.
   endOwnWork();
   queryClient.clear();
-  clearRuntimeCache();
+  forgetRuntime();
   for (const notify of listeners) notify();
 }
 

@@ -88,7 +88,7 @@ describe('FieldValue: display of a stored value', () => {
     [f('choice', { options }), 'b', 'Beta'],
     [f('multiChoice', { options }), ['a', 'b'], 'AlphaBeta'],
     [f('reference', { targetTypeId: TARGET }), ROW, 'Acme Ltd'],
-    [f('user'), TARGET, TARGET],
+    [f('user'), TARGET, '—'],
     [f('email'), 'a@b.co', 'a@b.co'],
     [f('phone'), '+4912345', '+4912345'],
     [f('url'), 'https://x.test/p', 'https://x.test/p'],

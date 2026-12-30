@@ -30,15 +30,25 @@ describe('the catalog file of the build', () => {
 
   it.each(['en', 'ar-XB'])('%s holds what the list names, and nothing else', (lang) => {
     const texts = files.get(`locales/${lang}.json`) as Texts;
-    expect(Object.keys(texts).sort()).toEqual(['common', 'limits', 'portal', 'shell']);
+    expect(Object.keys(texts).sort()).toEqual([
+      'common',
+      'formula',
+      'limits',
+      'money',
+      'portal',
+      'records',
+      'shell',
+      'workflows',
+    ]);
     for (const other of ['admin', 'builder', 'assistant', 'sharing', 'billing', 'connectors'])
       expect(texts).not.toHaveProperty(other);
     expect(texts.portal).toEqual(full(lang).portal);
-    expect(Object.keys(texts.shell ?? {}).sort()).toEqual(
-      PORTAL_CATALOG.filter((name) => name.startsWith('shell.'))
-        .map((name) => name.slice('shell.'.length))
-        .sort(),
-    );
+    for (const namespace of ['shell', 'records', 'money', 'formula', 'workflows'])
+      expect(Object.keys(texts[namespace] ?? {}).sort()).toEqual(
+        PORTAL_CATALOG.filter((name) => name.startsWith(`${namespace}.`))
+          .map((name) => name.slice(namespace.length + 1))
+          .sort(),
+      );
     expect(texts.shell?.navigation).toEqual(full(lang).shell?.navigation);
   });
 

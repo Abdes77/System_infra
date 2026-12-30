@@ -63,6 +63,11 @@ beforeEach(() => {
   registry = createRegistry();
   registerStandardBlocks(registry);
   rt = formRuntime({ type: type() });
+  // A member: who gets no list of the members is not offered the company at all.
+  rt.runtime.people = {
+    usePeople: () => ({ status: 'success', people: [] }),
+    useNames: () => ({}),
+  };
 });
 afterEach(() => {
   view.unmount();

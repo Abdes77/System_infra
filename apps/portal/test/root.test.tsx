@@ -8,9 +8,11 @@ import {
   answer,
   BOOTSTRAP,
   buttonOf,
+  configOf,
   isBootstrap,
   meOf,
   mountPortal,
+  pathOf,
   press,
   refusal,
   SERVER_TEXT,
@@ -24,7 +26,7 @@ import {
 /** What bootstrap answers; a test changes it. */
 let portal: () => Response | Promise<Response>;
 /** What every other call is answered. */
-let other: () => Response | Promise<Response>;
+let other: (request: Request) => Response | Promise<Response>;
 let requests: Request[] = [];
 const open = (more: object = {}) => Response.json({ ...BOOTSTRAP, ...more });
 const page = (): string => document.body.textContent ?? '';
@@ -36,7 +38,7 @@ const nobody = () => refusal(401, 'UNAUTHENTICATED');
 
 /** Draws the app with the answers of the test, at the page that needs no session. */
 async function mount(path = '/signin', lang?: string) {
-  requests = stubFetch((request) => (isBootstrap(request) ? portal() : other()));
+  requests = stubFetch((request) => (isBootstrap(request) ? portal() : other(request)));
   return mountPortal(path, lang);
 }
 
@@ -167,7 +169,7 @@ describe('no page to show', () => {
 
   it('shows an address without a page as not found, with the way home', async () => {
     portal = () => open();
-    other = () => answer(meOf());
+    other = (request) => answer(pathOf(request) === 'rpc/portal/config' ? configOf() : meOf());
     const { router } = await mount('/no/such/page');
     expect(document.querySelector('h1')?.textContent).toBe('Page not found');
     const home = document.querySelector('a');

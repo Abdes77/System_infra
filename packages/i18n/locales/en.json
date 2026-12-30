@@ -547,6 +547,7 @@
     "newRecord": "New record",
     "field": {
       "empty": "—",
+      "unseen": "A record you cannot see",
       "yes": "Yes",
       "no": "No",
       "files_one": "{{count}} file",
@@ -563,7 +564,8 @@
       "clear": "Clear person",
       "noMatches": "No people match",
       "loading": "Loading…",
-      "unknown": "Former member"
+      "unknown": "Former member",
+      "unnamed": "A member without a name"
     },
     "issue": {
       "invalid_type": "This value has the wrong kind.",
@@ -9447,7 +9449,7 @@
       }
     },
     "home": {
-      "text": "You are signed in to the portal of {{name}}."
+      "text": "Nothing has been shared with you yet. As soon as {{name}} shares something with you, it is here."
     },
     "profile": {
       "title": "Your profile",

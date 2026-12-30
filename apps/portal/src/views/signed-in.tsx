@@ -1,13 +1,14 @@
 // The layout of every page of a signed-in person: who they are is known before anything is drawn,
 // and all of it stands under a key of the company and the person, so nothing of one is ever drawn
 // beside another (QU23.11). When the session is over it draws nothing and leads to the sign-in page.
-import { useTranslation } from '@erp/i18n';
-import { PageHeader } from '@erp/ui';
-import { Link, Outlet, useRouter, useRouterState } from '@tanstack/react-router';
-import { type ReactNode, useEffect } from 'react';
-import { portalTitle } from '../head';
+// Then what the company shares with them (`portal.config`) and the code that draws it are fetched
+// side by side, and the page waits for both.
+import { useQuery } from '@tanstack/react-query';
+import { Outlet, useRouter, useRouterState } from '@tanstack/react-router';
+import { useCallback, useEffect, useState } from 'react';
+import { queryClient } from '../api';
 import { safeNext } from '../next';
-import { usePortal } from '../portal';
+import { configQuery, loadPages, pagesNow } from '../page-data';
 import { leaving, MeContext, personKey, signOutStateNow, useMe, useSession } from '../session';
 import { Waiting } from './root';
 import { Unavailable } from './unavailable';
@@ -37,45 +38,49 @@ export function SignedIn() {
   }
   return (
     <MeContext key={personKey(person)} value={person}>
-      <Frame>
-        <Outlet />
-      </Frame>
+      <Frame />
     </MeContext>
   );
 }
 
-function Frame({ children }: { children: ReactNode }) {
-  const { t, i18n } = useTranslation('portal');
-  const portal = usePortal();
-  const link =
-    'flex min-h-11 items-center rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50';
-  return (
-    <div className="flex min-h-svh flex-col">
-      <header className="flex items-center justify-between gap-4 border-b bg-card px-[max(1.5rem,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))] pt-[env(safe-area-inset-top,0px)]">
-        <Link to="/" className={`${link} min-w-0 py-2 font-semibold wrap-anywhere`}>
-          {portal ? portalTitle(portal, i18n.language) : null}
-        </Link>
-        <Link to="/profile" className={`${link} shrink-0 text-sm font-medium`}>
-          {t('profile.title')}
-        </Link>
-      </header>
-      <main className="flex flex-1 flex-col gap-6 px-[max(1.5rem,env(safe-area-inset-left,0px),env(safe-area-inset-right,0px))] pt-6 pb-[max(1.5rem,env(safe-area-inset-bottom,0px))]">
-        {children}
-      </main>
-    </div>
-  );
+/** The lazy entry with the runtime and the frame, asked for when it is not there yet. */
+function usePages() {
+  const [pages, setPages] = useState(pagesNow);
+  const [failed, setFailed] = useState(false);
+  const ask = useCallback(() => {
+    setFailed(false);
+    loadPages().then(setPages, () => setFailed(true));
+  }, []);
+  useEffect(() => {
+    if (!pages) ask();
+  }, [pages, ask]);
+  return { pages, failed, ask };
 }
 
-/** The first page of a signed-in person. */
-export function Home() {
-  const { t } = useTranslation(['portal', 'common']);
-  const { portalUser, tenant } = useMe();
+function Frame() {
+  const person = useMe();
+  const { pages, failed, ask } = usePages();
+  const { data: held, isError, isFetching, refetch } = useQuery(configQuery(), queryClient);
+
+  // Other rights than the configuration was read with: it is read again, and what is on screen
+  // follows it. A failure is tried again by the query itself.
+  const { permissionsVersion } = person;
+  const isDue = held !== undefined && held.permissionsVersion !== permissionsVersion;
+  useEffect(() => {
+    if (isDue) void refetch();
+  }, [isDue, permissionsVersion, refetch]);
+
+  if (failed || (isError && !held)) {
+    const again = () => {
+      if (failed) ask();
+      if (!held) void refetch();
+    };
+    return <Unavailable why="unreachable" onRetry={again} busy={isFetching} />;
+  }
+  if (!pages || !held) return <Waiting />;
   return (
-    <section className="flex max-w-md flex-col gap-3">
-      <PageHeader title={t('common:greeting', { name: portalUser.name })} />
-      <p className="text-muted-foreground wrap-break-word">
-        {t('portal:home.text', { name: tenant.name })}
-      </p>
-    </section>
+    <pages.PortalPages person={person} config={held.config}>
+      <Outlet />
+    </pages.PortalPages>
   );
 }

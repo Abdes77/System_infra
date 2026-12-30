@@ -168,19 +168,22 @@ describe('FieldValue of a user field', () => {
     );
   });
 
-  it('shows the id of a member without a name, not the former-member text', async () => {
+  it('says that a member has no name, neither the id nor the former-member text', async () => {
     const host = await show(<FieldValue field={field} value={NONAME} />, withPeople());
-    expect(host.textContent).toBe(NONAME);
+    expect(host.textContent).toBe('A member without a name');
     m?.unmount();
     const { host: input } = await edit(NONAME);
-    expect(input.querySelector('[data-slot=user-selected]')?.textContent).toBe(NONAME);
+    expect(input.querySelector('[data-slot=user-selected]')?.textContent).toBe(
+      'A member without a name',
+    );
   });
 });
 
 describe('without a people lookup', () => {
-  it('FieldValue shows the raw id', async () => {
+  it('FieldValue shows a dash, never the id', async () => {
     const host = await show(<FieldValue field={field} value={ANA} />, fakeRuntime([]));
-    expect(host.textContent).toBe(ANA);
+    expect(host.textContent).toBe('—');
+    expect(host.innerHTML).not.toContain(ANA);
   });
   it('FieldInput stays a plain text input', async () => {
     const onChange = vi.fn();

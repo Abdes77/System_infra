@@ -1,0 +1,84 @@
+// @vitest-environment node
+// The list of `catalog.ts` against what the built code asks for (QU23.3): a real build of the
+// portal, and in the source of every module that is left in it each key of the catalog it names. A
+// text the catalog has and the portal's own file has not would stand on the screen as its key.
+import { readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { build } from 'vite';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { cutCatalog } from '../catalog';
+
+const root = join(import.meta.dirname, '..');
+const repo = join(root, '..', '..');
+
+type Texts = { [key: string]: string | Texts };
+const full = JSON.parse(readFileSync(join(repo, 'packages/i18n/locales/en.json'), 'utf8')) as Texts;
+const cut = cutCatalog(full) as Texts;
+
+const PLURALS = ['', '_one', '_other'];
+
+/** What stands under `path`; a path that ends with a dot, of a key made at run time, is a group. */
+function has(texts: Texts, namespace: string, path: string): boolean {
+  const names = [namespace, ...path.replace(/\.$/, '').split('.')];
+  const last = names.pop() as string;
+  let at: string | Texts | undefined = texts;
+  for (const name of names) at = typeof at === 'object' ? at[name] : undefined;
+  return typeof at === 'object' && PLURALS.some((end) => Object.hasOwn(at, last + end));
+}
+
+/** The keys a source names: `t('empty')`, `'files.gone'`, `'money:currency'`, and of a key that is
+ * put together (`t(`list.system.${name}`)`) the group. */
+function keysOf(source: string): { namespaces: string[]; path: string }[] {
+  const own = [...source.matchAll(/useTranslation\(\s*(\[[^\]]*\]|'[^']*')/g)].flatMap((m) =>
+    [...(m[1] ?? '').matchAll(/'([^']+)'/g)].map((n) => n[1] as string),
+  );
+  const named = /(\bt\(\s*)?['"`](?:([a-zA-Z]+):)?([a-zA-Z_]+(?:\.[a-zA-Z_]+)*\.?)(?:['"`]|\$\{)/g;
+  return [...source.matchAll(named)]
+    .filter(([, call, namespace, path]) => call || namespace || path?.includes('.'))
+    .map(([, , namespace, path]) => ({
+      namespaces: namespace ? [namespace] : own,
+      path: path as string,
+    }));
+}
+
+/** What the built modules name and no portal ever shows, with the reason. */
+const NEVER: Readonly<Record<string, string>> = {
+  'offlineQueue:': 'offline use needs a device grant, which only a member has',
+  'offline:': 'offline use needs a device grant, which only a member has',
+  'shell:modules.': "entries of the modules (`me.shell`) are a member's",
+  'shell:settings.': "entries of the settings (`me.shell`) are a member's",
+  'formula:fn.': 'the names of the functions are for who writes a formula',
+};
+
+describe('the texts of the built portal', () => {
+  let modules: string[] = [];
+
+  beforeAll(async () => {
+    const result = await build({
+      root,
+      configFile: join(root, 'vite.config.ts'),
+      logLevel: 'silent',
+      build: { write: false, minify: false },
+    });
+    const { output } = result as { output: { type: string; moduleIds?: string[] }[] };
+    modules = [...new Set(output.flatMap((file) => file.moduleIds ?? []))]
+      .map((id) => id.replace(/^\0/, '').replace(/\?.*$/, ''))
+      .filter((id) => id.startsWith(repo) && !id.includes('/node_modules/'))
+      .filter((id) => /\.tsx?$/.test(id));
+  }, 120_000);
+
+  it('are all in its catalog file', () => {
+    expect(modules.length).toBeGreaterThan(100);
+    const missing = modules.flatMap((id) =>
+      keysOf(readFileSync(id, 'utf8')).flatMap(({ namespaces, path }) =>
+        namespaces
+          .filter((namespace) => has(full, namespace, path) && !has(cut, namespace, path))
+          .map((namespace) => `${namespace}:${path} (${relative(repo, id)})`),
+      ),
+    );
+    const never = Object.keys(NEVER);
+    expect(missing.filter((line) => !never.some((start) => line.startsWith(start)))).toEqual([]);
+    // Each exception is still needed.
+    expect(never.filter((start) => !missing.some((line) => line.startsWith(start)))).toEqual([]);
+  });
+});

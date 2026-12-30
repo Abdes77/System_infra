@@ -1,17 +1,20 @@
 // The portal's addresses: `/signin`, and the pages of a signed-in person under one layout
-// (`views/signed-in.tsx`): `/` and `/profile`, and the company's pages (TUI23S08). Every other
-// address is not found.
+// (`views/signed-in.tsx`): `/`, `/profile`, and the company's pages at `/p/<id>`. Every other address
+// is not found.
 import {
   createRootRoute,
   createRoute,
   createRouter,
   type ErrorComponentProps,
+  redirect,
 } from '@tanstack/react-router';
 import { safeNext } from './next';
+import { pagesNow } from './page-data';
+import { Home } from './views/home';
 import { NotFound } from './views/not-found';
 import { Profile } from './views/profile';
 import { Root } from './views/root';
-import { Home, SignedIn } from './views/signed-in';
+import { SignedIn } from './views/signed-in';
 import { SignIn } from './views/signin';
 import { Unavailable } from './views/unavailable';
 
@@ -41,7 +44,33 @@ const signedInRoute = createRoute({
   id: 'signed-in',
   component: SignedIn,
 });
-const homeRoute = createRoute({ getParentRoute: () => signedInRoute, path: '/', component: Home });
+// The loaders of `/` and `/p/<id>` run before the address is drawn, and until they are done the last
+// page stays on screen. While there is none yet, the layout itself waits for what it needs, and they
+// wait for nothing.
+const homeRoute = createRoute({
+  getParentRoute: () => signedInRoute,
+  path: '/',
+  gcTime: 0,
+  loader: () => {
+    const pages = pagesNow();
+    pages?.dropNavigation();
+    const pageId = pages?.landingPage();
+    if (pageId !== undefined)
+      throw redirect({ to: '/p/$pageId', params: { pageId }, replace: true });
+  },
+  component: Home,
+});
+const pageRoute = createRoute({
+  getParentRoute: () => signedInRoute,
+  path: '/p/$pageId',
+  gcTime: 0,
+  loader: ({ location }) => pagesNow()?.loadPageBehind(location.href),
+  // The layout draws its pages only once the lazy entry is there.
+  component: function CompanyPage() {
+    const pages = pagesNow();
+    return pages ? <pages.RuntimePage /> : null;
+  },
+});
 const profileRoute = createRoute({
   getParentRoute: () => signedInRoute,
   path: '/profile',
@@ -64,7 +93,7 @@ function Failed({ reset }: ErrorComponentProps) {
 export const router = createRouter({
   routeTree: rootRoute.addChildren([
     signInRoute,
-    signedInRoute.addChildren([homeRoute, profileRoute]),
+    signedInRoute.addChildren([homeRoute, pageRoute, profileRoute]),
   ]),
   defaultNotFoundComponent: NotFound,
   defaultErrorComponent: Failed,

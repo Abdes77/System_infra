@@ -8,7 +8,14 @@ import { Button } from '@erp/ui';
 import { type FormEvent, useEffect, useId, useMemo, useState } from 'react';
 import type { BlockProps } from '../../contract.ts';
 import { FieldInput } from '../../fields/index.ts';
-import { type BlockDataError, useAction, usePageScope, useRecord } from '../../hooks.ts';
+import {
+  type BlockDataError,
+  hasPeople,
+  hasUnits,
+  useAction,
+  usePageScope,
+  useRecord,
+} from '../../hooks.ts';
 import { startingValues, useCopied } from './copy.ts';
 import { FieldMessages, FormMessages, LiveField, useFormLogic } from './live.tsx';
 import {
@@ -40,6 +47,30 @@ const IDLE: Status = { kind: 'idle' };
 
 function without<T>(values: Readonly<Record<string, T>>, keys: readonly string[]) {
   return Object.fromEntries(Object.entries(values).filter(([key]) => !keys.includes(key)));
+}
+
+/**
+ * The sections with every field a form has no input for as read-only: nothing is asked for it, it is
+ * not missed when it is empty, and it is not sent. A file is not uploaded in a form. A person, a
+ * unit or a company is chosen by members only: who gets no list of the members, as a customer in
+ * the portal, could but type an id.
+ */
+function withoutInput(
+  sections: readonly SectionView[],
+  offered: { people: boolean; units: boolean },
+): SectionView[] {
+  const closed = new Set<string>([
+    'attachment',
+    ...(offered.people ? [] : ['user', 'legalEntity', ...(offered.units ? [] : ['orgUnit'])]),
+  ]);
+  return sections.map((section) => ({
+    ...section,
+    fields: section.fields.map((shown) =>
+      closed.has(shown.field.type)
+        ? { ...shown, field: { ...shown.field, readonly: true } }
+        : shown,
+    ),
+  }));
 }
 
 /** Refusals of a save that say which field they are about, shown at that field. */
@@ -116,9 +147,11 @@ function FormBody({
   const editing = settings.mode === 'edit';
   const canWrite = editing ? type.access.update.allow : type.access.create.allow;
 
+  const people = hasPeople();
+  const units = hasUnits();
   const sections: SectionView[] = useMemo(
-    () => resolveSections(type, settings.sections, true),
-    [type, settings.sections],
+    () => withoutInput(resolveSections(type, settings.sections, true), { people, units }),
+    [type, settings.sections, people, units],
   );
   const fields = useMemo(() => sections.flatMap((s) => s.fields), [sections]);
 

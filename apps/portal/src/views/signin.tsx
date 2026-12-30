@@ -10,6 +10,7 @@ import { queryClient } from '../api';
 import { TextField } from '../field';
 import { PortalHead } from '../head';
 import { safeNext } from '../next';
+import { loadPages } from '../page-data';
 import { usePortal } from '../portal';
 import {
   endedHere,
@@ -242,6 +243,7 @@ function SignInForm({ email: given, underWay, onBegin, onSignedIn }: SignInFormP
     const answer = await startSignIn(address);
     if ('refused' in answer) return answer.refused;
     setChallenge({ id: answer.challengeId, email: address, sentAt: Date.now(), renewed });
+    loadPages().catch(() => {}); // Ahead of its use: the layout asks again and says when it fails.
     setCode('');
     if (renewed) field.current?.focus();
     return undefined;

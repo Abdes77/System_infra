@@ -13,7 +13,7 @@ export type Names = Readonly<Record<string, string>>;
 
 /**
  * The name of a person: the lookup's, else the one the entry came with. A member without a name
- * shows the id, as in `FieldValue`; who is no member any more is a former member.
+ * shows the id; who is no member any more is a former member.
  */
 function useNameOf(names: Names): (id: string | null, given?: string) => string {
   const { t } = useTranslation('records');

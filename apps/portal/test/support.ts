@@ -1,6 +1,7 @@
 // The portal app in a test: its real modules, loaded afresh, with `fetch` answered by the test. The
 // answers have the form the portal's server writes (`errorResponse` for a refusal).
 import { readFileSync } from 'node:fs';
+import type { ResolvedConfig } from '@erp/config';
 import { act, createElement } from 'react';
 import type { Root } from 'react-dom/client';
 import { vi } from 'vitest';
@@ -46,6 +47,25 @@ export const meOf = (more: { id?: string; name?: string; email?: string } = {}) 
   locked: false,
 });
 
+/** `portal.config` of somebody with whom nothing is shared; `more` adds to it. */
+export const configOf = (more: Partial<ResolvedConfig> = {}): ResolvedConfig => ({
+  recordTypes: [],
+  navigation: [],
+  pages: [],
+  roles: [],
+  heldRoleIds: [],
+  grants: {
+    customize: false,
+    manageMembers: false,
+    'config.edit.pages': false,
+    'config.edit.data': false,
+    'config.edit.workflows': false,
+    'config.edit.roles': false,
+    'config.publish': false,
+  },
+  ...more,
+});
+
 /** The path of a request without `/api/`: `rpc/portal/me`, `portal/signin/start`. */
 export const pathOf = (request: Request): string => new URL(request.url).pathname.slice(5);
 
@@ -55,6 +75,7 @@ type Answer = (request: Request) => Response | Promise<Response>;
 export function stubFetch(reply: Answer): Request[] {
   const requests: Request[] = [];
   vi.stubGlobal('__BUILD_ID__', 'build-test');
+  vi.stubGlobal('__APP_ENV__', 'test');
   vi.stubGlobal('fetch', async (input: string | Request, init?: RequestInit) => {
     const request =
       input instanceof Request ? input : new Request(new URL(input, window.location.origin), init);
@@ -78,8 +99,11 @@ export async function settle(turns = 10): Promise<void> {
 
 let mounted: { root: Root; host: HTMLElement } | null = null;
 
-/** Draws the app at `path`, with modules of its own; the modules a test works with. */
-export async function mountPortal(path = '/', lang = 'en') {
+/**
+ * Draws the app at `path`, with modules of its own; the modules a test works with. `before` runs with
+ * these modules before anything is drawn.
+ */
+export async function mountPortal(path = '/', lang = 'en', before?: () => Promise<void>) {
   vi.resetModules();
   window.history.replaceState(null, '', path);
   const { I18nextProvider, initI18n } = await import('@erp/i18n');
@@ -90,6 +114,9 @@ export async function mountPortal(path = '/', lang = 'en') {
   const { onEmpty } = await import('../src/views/root');
   const session = await import('../src/session');
   const { router } = await import('../src/router');
+  // So that the lazy entry is there at once when the app asks for it.
+  const pages = await import('../src/pages');
+  await before?.();
   const i18n = await initI18n({
     lang,
     fetcher: async (url) => ({
@@ -113,7 +140,7 @@ export async function mountPortal(path = '/', lang = 'en') {
     );
   });
   await settle();
-  return { ...api, ...session, onEmpty, router, i18n, host };
+  return { ...api, ...session, onEmpty, router, pages, i18n, host };
 }
 
 export async function unmountPortal(): Promise<void> {

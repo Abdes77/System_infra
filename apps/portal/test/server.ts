@@ -1,6 +1,15 @@
 // The portal's server as the sign-in tests need it: the cookie nobody can see, and the answers of the
 // routes, each of which a test may replace.
-import { answer, BOOTSTRAP, isBootstrap, meOf, pathOf, refusal, stubFetch } from './support';
+import {
+  answer,
+  BOOTSTRAP,
+  configOf,
+  isBootstrap,
+  meOf,
+  pathOf,
+  refusal,
+  stubFetch,
+} from './support';
 
 type Me = ReturnType<typeof meOf>;
 type Reply = (body: Record<string, unknown>) => Response | Promise<Response>;
@@ -43,6 +52,9 @@ export function portalServer() {
       return Response.json({ ok: true });
     }) as Reply,
     save: (({ json }) => answer({ name: (json as { name: string }).name })) as Reply,
+    config: (() => (server.cookie ? answer(configOf()) : refusal(401, 'UNAUTHENTICATED'))) as Reply,
+    /** Answers `portal.records.*` and `portal.files.*`, by the path without `rpc/portal/`. */
+    data: {} as Record<string, Reply>,
     requests: [] as { path: string; body: Record<string, unknown> }[],
     /** How often a path was asked. */
     count: (path: string): number => server.requests.filter((r) => r.path === path).length,
@@ -54,13 +66,15 @@ export function portalServer() {
     const body = text ? JSON.parse(text) : {};
     server.requests.push({ path, body });
     if (isBootstrap(request)) return server.bootstrap(body);
-    const reply = {
-      'rpc/portal/me': server.me,
-      'rpc/portal/profileSet': server.save,
-      'portal/signin/start': server.start,
-      'portal/signin/verify': server.verify,
-      'portal/signout': server.signout,
-    }[path];
+    const reply =
+      {
+        'rpc/portal/me': server.me,
+        'rpc/portal/config': server.config,
+        'rpc/portal/profileSet': server.save,
+        'portal/signin/start': server.start,
+        'portal/signin/verify': server.verify,
+        'portal/signout': server.signout,
+      }[path] ?? server.data[path.replace('rpc/portal/', '')];
     if (!reply) throw new Error(`the test has no answer for ${path}`);
     return reply(body);
   });

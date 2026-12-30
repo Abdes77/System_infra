@@ -366,7 +366,14 @@ describe('without a unit lookup', () => {
         <FieldInput field={field} value={uid(1)} onChange={onChange} />
         <FieldValue field={field} value={uid(1)} />
       </>,
-      fakeRuntime([]),
+      // A member's runtime; a customer, who gets no list of the members, reads a dash.
+      {
+        ...fakeRuntime([]),
+        people: {
+          usePeople: () => ({ status: 'success', people: [] }),
+          useNames: () => ({}),
+        },
+      },
     );
     const box = host.querySelector('input') as HTMLInputElement;
     expect(box.readOnly).toBe(true);

@@ -1,13 +1,28 @@
 // Signing in to the portal on its page, the end of a session, and the profile (QU23.7 to QU23.12).
-// Every test has a customer of its own.
+// Every test has a customer of its own, with whom nothing is shared: their first page is the greeting.
 import { type BrowserContext, expect, type Page, test } from '@playwright/test';
-import { askingForCode, newCustomer, noRawKeys, portalCall, portalHost } from './helpers';
+import {
+  askingForCode,
+  type Customer,
+  newCustomer as customerWith,
+  type NewCustomer,
+  noRawKeys,
+  portalCall,
+  portalHost,
+} from './helpers';
 
 const NORDIC = `http://${portalHost('nordic')}`;
 /** The name `newCustomer` gives. */
 const NAME = 'Test customer';
 const HELLO = `Hello, ${NAME}`;
 
+const newCustomer = (company: 'nordic', options: NewCustomer = {}): Customer =>
+  customerWith(company, { roles: [], ...options });
+/** To the profile, by the person's menu. */
+const openProfile = async (page: Page) => {
+  await page.locator('[data-slot="user-menu"]').click();
+  await page.getByRole('menuitem', { name: 'Your profile' }).click();
+};
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const title = (page: Page, name: string) => page.getByRole('heading', { level: 1, name });
 const code = (page: Page) => page.getByLabel('Code', { exact: true });
@@ -140,7 +155,7 @@ test('a sign-out, and the back button shows no name', async ({ page }) => {
   await page.goto(`${NORDIC}/signin`);
   await signIn(page, email);
   await expect(title(page, HELLO)).toBeVisible();
-  await page.getByRole('link', { name: 'Your profile' }).click();
+  await openProfile(page);
   await expect(page.getByLabel('Name')).toHaveValue(NAME);
   await button(page, 'Sign out').click();
   await expect(page.getByLabel('Email')).toBeVisible();
@@ -161,7 +176,7 @@ test('a sign-out that is cut off: no way into the pages of the first, and the ne
   const second = newCustomer('nordic', { record: null });
   await page.goto(`${NORDIC}/signin`);
   await signIn(page, first.email);
-  await page.getByRole('link', { name: 'Your profile' }).click();
+  await openProfile(page);
   await expect(page.getByLabel('Name')).toHaveValue(NAME);
 
   await page.route('**/api/portal/signout', (route) => route.abort());
@@ -186,7 +201,7 @@ test('a sign-out that is cut off: no way into the pages of the first, and the ne
 
   await signIn(page, second.email);
   await expect(title(page, HELLO)).toBeVisible();
-  await page.getByRole('link', { name: 'Your profile' }).click();
+  await openProfile(page);
   await expect(page.getByRole('definition')).toHaveText([second.email]);
   await expect(page.getByText(first.email)).toHaveCount(0);
 });

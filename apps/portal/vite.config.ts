@@ -105,6 +105,7 @@ export default defineConfig({
   define: {
     /** `<UTC timestamp>-<short hash>`, the form the server's build check compares. */
     __BUILD_ID__: JSON.stringify(buildId()),
+    __APP_ENV__: JSON.stringify(process.env.APP_ENV ?? 'production'),
   },
   build: { target: 'es2023' },
   // The API finds the company by the address the page was opened on, so the proxy keeps it.
