@@ -47,6 +47,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/ads` | the kernel of advertising: plan format, difference to what runs, spending guard, watchdog, budgets and, for tests only, a simulated platform (track TADK, "The kernel of advertising" below) | pure (no app or package imports it yet) |
 | `packages/units` | the pure rules of a unit: states, identifiers, holdings, readings, costs and margin, the side-field map and the interface `UnitsApi`, with a stand-in and a shared suite (track TIP9, "The pure rules of a unit" below) | pure (browser and server; no app or package imports it yet) |
 | `packages/posts-wire-google` | requests to Google Business Profile for a post (accounts, places, post, look, change, removal) and the reading of their answers; opens no connection and holds no token (track TPO12, section "Posts on channels: the wire for Google Business Profile") | pure (no app or package imports it yet) |
+| `packages/module-registry` | the views and operations a module names, once and in data, for pages to use by name: `defineView`, `defineOperation`, `defineModuleParts` and the list `MODULE_PARTS` (track TBLK1, design part 60, 4.1); those of the staff app stand in `packages/api-contract-admin/src/modules/` | pure (browser and server; no module uses it yet) |
 
 ## 2. Dependency rules
 
@@ -95,9 +96,11 @@ server        -> db, records, permissions, config, api-contract, workflow, print
               + tax (T15T), einvoice (T15X), ads-text (TADW)
               + experiments (track TAB1; also `server-admin`, `apps/client` and `apps/admin`)
               + intake (TIMPL1; the format of learned import profiles)
-api-contract-admin -> api-contract, config
+api-contract-admin -> api-contract, config, module-registry
 server-admin  -> server, db, records, permissions, config, api-contract, api-contract-admin
 settings-registry -> money, workflow (only /canonical)   (track TSET; server, server-admin and the apps import it)
+module-registry -> settings-registry, records (/expr, /model)   (track TBLK1; api-contract, api-contract-admin, runtime,
+                 builder, server, server-admin, apps/client and apps/admin may import it; `blocks` may not)
 site          -> blocks (/blocks/text/markdown only), config (/design), i18n (/text), workflow (/canonical)
                  (track TWS7; `server` may import it, no browser app may)
 blocks-staff  -> blocks
@@ -232,6 +235,10 @@ Further rules, each enforced by a check in `pnpm verify`:
   (plus `zod` and `@noble/hashes`); it is browser-safe (no database, network or `node:` module), and
   `server`, `server-admin`, `apps/client` and `apps/admin` may import it (`.dependency-cruiser.cjs`,
   `packages/settings-registry/test/entry.test.ts`, track TSET).
+- `packages/module-registry` imports only `@erp/settings-registry`, `@erp/records/model`, `@erp/records/expr` and `zod`,
+  not even the types of the script SDK (rules `not-allowed:module-registry`, `subpath:module-registry->records` and
+  `module-registry-pure` in `.dependency-cruiser.cjs`, `packages/module-registry/test/entry.test.ts`). `packages/blocks`
+  may not import it: blocks know no module (track TBLK1, design part 60, 4.1).
 
 ## 3. Databases, schemas and roles
 

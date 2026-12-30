@@ -32,6 +32,7 @@ const expected = {
     'server',
     'server-admin',
     'settings-registry',
+    'module-registry',
     'egress',
     'formula',
     'money',
