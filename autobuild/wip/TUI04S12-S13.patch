@@ -38,12 +38,659 @@ index a528332a17..4e105c808d 100644
 +  feature: 'workflows.core',
 +  grant: 'config.edit.workflows',
 +};
+diff --git a/apps/client/src/views/workflows/Addresses.tsx b/apps/client/src/views/workflows/Addresses.tsx
+new file mode 100644
+index 0000000000..1a465321c4
+--- /dev/null
++++ b/apps/client/src/views/workflows/Addresses.tsx
+@@ -0,0 +1,530 @@
++// The incoming addresses of one workflow (autobuild/steps/TUI04S13.md): a drawer over Settings,
++// Workflows, named by `?addresses=<workflow id>`. It lists them, makes one, gives one a new secret
++// and removes one. A secret lives only in the answer of the mutation that made it, which is kept no
++// longer than the dialog that shows it (`SECRET_MUTATION`, `reset()`): never in a query, an address,
++// a log or a toast.
++//
++// NOT FROM BLOCKS: module data and operations reach blocks with part 60, and a secret shown once
++// must not pass through a block's cache.
++import { newId } from '@erp/db/id';
++import { useTranslation } from '@erp/i18n';
++import {
++  Alert,
++  AlertDescription,
++  Badge,
++  Button,
++  Dialog,
++  DialogContent,
++  DialogDescription,
++  DialogFooter,
++  DialogHeader,
++  DialogTitle,
++  Sheet,
++  SheetContent,
++  SheetDescription,
++  SheetHeader,
++  SheetTitle,
++  toast,
++} from '@erp/ui';
++import { useMutation, useQuery } from '@tanstack/react-query';
++import { useRouter, useRouterState } from '@tanstack/react-router';
++import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
++import { api, errorCode, queryClient } from '../../api';
++import type { OwnWork } from '../../own-api';
++import { SECRET_MUTATION } from '../settings/connections';
++import { CopyButton } from '../settings/email/common';
++import { type PageState, PageStateView } from '../settings/parts/PageFrame';
++import { issuesOf } from '../settings/parts/problem';
++import { useReturnFocus } from '../settings/parts/return-focus';
++import { type WorkflowProblem, workflowProblem } from './errors';
++import { When } from './parts';
++import { SecretDialog } from './SecretDialog';
++
++type Hook = Awaited<ReturnType<typeof api.workflowHooks.list>>['items'][number];
++
++/** The workflow whose addresses are asked for, as the list of the page names it. */
++interface Workflow {
++  id: string;
++  key: string;
++  name: string;
++  triggerKind: string;
++}
++
++/** The address of the page with the drawer of `workflowId` open. */
++export const addressesHref = (workflowId: string) =>
++  `/settings/workflows?addresses=${encodeURIComponent(workflowId)}`;
++
++/** A refused call, and where it is said: at an address, or at "New address". */
++type Refused = { at: string; problem: WorkflowProblem };
++const NEW = 'new';
++
++const BUTTON = 'h-11 sm:h-9 aria-disabled:opacity-50';
++
++function idTaken(error: unknown): boolean {
++  return issuesOf(error).some((issue) => issue.code === 'id_taken');
++}
++
++/** Why something was refused, brought into sight; `held` when what was pressed is gone. */
++function Refusal({ problem, held }: { problem: WorkflowProblem; held?: boolean }) {
++  const { t } = useTranslation('workflows');
++  const box = useRef<HTMLDivElement>(null);
++  useEffect(() => {
++    box.current?.scrollIntoView({ block: 'nearest' });
++    if (held) box.current?.focus();
++  }, [held]);
++  return (
++    <div ref={box} tabIndex={-1} data-slot="problem" className="scroll-mt-4 outline-none">
++      <Alert variant="destructive">
++        <AlertDescription>{t(`callErrors.${problem}`)}</AlertDescription>
++      </Alert>
++    </div>
++  );
++}
++
++/** The buttons of an address. When they go and one had the focus, `lost` is told. */
++function Actions({
++  url,
++  describedBy,
++  busy,
++  onRotate,
++  onRemove,
++  lost,
++}: {
++  url: string;
++  describedBy: string;
++  busy: boolean;
++  onRotate: () => void;
++  onRemove: () => void;
++  lost: () => void;
++}) {
++  const { t } = useTranslation('workflows');
++  const box = useRef<HTMLDivElement>(null);
++  const tell = useRef(lost);
++  tell.current = lost;
++  useLayoutEffect(() => {
++    const own = box.current;
++    return () => {
++      if (own?.contains(document.activeElement)) tell.current();
++    };
++  }, []);
++  const button = (name: 'rotate' | 'remove', press: () => void) => (
++    <Button
++      type="button"
++      variant="outline"
++      data-action={name}
++      className={BUTTON}
++      aria-describedby={describedBy}
++      aria-disabled={busy || undefined}
++      onClick={() => {
++        if (!busy) press();
++      }}
++    >
++      {t(`addresses.${name}.action`)}
++    </Button>
++  );
++  return (
++    <div ref={box} className="flex flex-wrap items-center gap-2">
++      <span className="max-sm:[&_button]:h-11">
++        <CopyButton text={url} label={t('addresses.copyAddress')} />
++      </span>
++      {button('rotate', onRotate)}
++      {button('remove', onRemove)}
++    </div>
++  );
++}
++
++function Address({
++  hook,
++  busy,
++  problem,
++  onRotate,
++  onRemove,
++}: {
++  hook: Hook;
++  busy: boolean;
++  problem: WorkflowProblem | undefined;
++  onRotate: () => void;
++  onRemove: () => void;
++}) {
++  const { t } = useTranslation('workflows');
++  const url = useId();
++  const card = useRef<HTMLLIElement>(null);
++  const lostFocus = useRef(false);
++  // After the rows have been put in their order: a removed one moves to the end.
++  useEffect(() => {
++    if (!lostFocus.current) return;
++    lostFocus.current = false;
++    card.current?.focus();
++  });
++  return (
++    <li
++      ref={card}
++      tabIndex={-1}
++      data-hook={hook.id}
++      aria-labelledby={url}
++      className="flex min-w-0 flex-col gap-2 rounded-xl border bg-card p-4 text-card-foreground"
++    >
++      <div className="flex items-start justify-between gap-3">
++        <code id={url} dir="ltr" data-slot="url" className="min-w-0 text-sm break-all">
++          {hook.url}
++        </code>
++        {hook.disabled ? <Badge variant="outline">{t('addresses.removedMark')}</Badge> : null}
++      </div>
++      <p className="m-0 text-[13px] text-muted-foreground">
++        {t('addresses.made')} <When iso={hook.createdAt} />
++      </p>
++      {hook.rotatedAt ? (
++        <p className="m-0 text-[13px] text-muted-foreground">
++          {t('addresses.changed')} <When iso={hook.rotatedAt} />
++        </p>
++      ) : null}
++      {hook.disabled ? null : (
++        <Actions
++          url={hook.url}
++          describedBy={url}
++          busy={busy}
++          onRotate={onRotate}
++          onRemove={onRemove}
++          lost={() => {
++            lostFocus.current = true;
++          }}
++        />
++      )}
++      {problem ? <Refusal problem={problem} /> : null}
++    </li>
++  );
++}
++
++type Asked = { what: 'rotate' | 'remove'; id: string };
++
++function Question({
++  asked,
++  url,
++  onClose,
++  onConfirm,
++}: {
++  asked: Asked;
++  url: string;
++  onClose: () => void;
++  onConfirm: () => void;
++}) {
++  const { t } = useTranslation(['workflows', 'common']);
++  const focus = useReturnFocus();
++  const button = 'h-11 sm:h-9';
++  return (
++    <Dialog
++      open
++      onOpenChange={(open) => {
++        if (!open) onClose();
++      }}
++    >
++      <DialogContent
++        closeLabel={t('common:close')}
++        className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto bg-card"
++        {...focus}
++      >
++        <DialogHeader>
++          <DialogTitle>{t(`addresses.${asked.what}.title`)}</DialogTitle>
++          <DialogDescription className="break-all">
++            {t(`addresses.${asked.what}.text`, { url })}
++          </DialogDescription>
++        </DialogHeader>
++        <DialogFooter>
++          <Button type="button" variant="outline" className={button} onClick={onClose}>
++            {t('common:cancel')}
++          </Button>
++          <Button
++            type="button"
++            variant="destructive"
++            data-action="confirm"
++            className={button}
++            onClick={onConfirm}
++          >
++            {t(`addresses.${asked.what}.action`)}
++          </Button>
++        </DialogFooter>
++      </DialogContent>
++    </Dialog>
++  );
++}
++
++type Send = { at: string; url: string };
++
++/**
++ * What the drawer sends. One thing at a time, until the list has been read again; after an answer
++ * nothing is said, read or shown once another person is signed in.
++ */
++function useSends(work: OwnWork, workflowId: string) {
++  const { t } = useTranslation('workflows');
++  const running = useRef(false);
++  const [busy, setBusy] = useState(false);
++  const [refused, setRefused] = useState<Refused | null>(null);
++  // False once the drawer is gone: nobody is left to be shown a secret.
++  const open = useRef(true);
++  useEffect(() => {
++    open.current = true;
++    return () => {
++      open.current = false;
++    };
++  }, []);
++
++  const start = (): boolean => {
++    if (running.current) return false;
++    running.current = true;
++    setBusy(true);
++    setRefused(null);
++    return true;
++  };
++  const release = () => {
++    running.current = false;
++    setBusy(false);
++  };
++  /** The addresses, and the workflows: one that was unpublished is gone from them. */
++  const readAgain = () =>
++    Promise.all([
++      work.cache.invalidateQueries({ queryKey: ['workflowHooks', workflowId], exact: true }),
++      work.cache.invalidateQueries({ queryKey: ['workflows'], exact: true }),
++    ]);
++
++  const create = async () => {
++    const make = () => work.api.workflowHooks.create({ id: newId(), workflowId });
++    try {
++      return await make();
++    } catch (error) {
++      if (!idTaken(error) || !open.current) throw error;
++      return await make();
++    }
++  };
++
++  const secret = useMutation(
++    {
++      ...SECRET_MUTATION,
++      mutationFn: async ({ at, url }: Send) => {
++        const answer =
++          at === NEW
++            ? await create()
++            : { url, ...(await work.api.workflowHooks.rotate({ id: at })) };
++        // A secret for a drawer that was closed, or for somebody who has left, is not kept at all.
++        if (!open.current || !work.cache.mine()) return null;
++        return { url: answer.url, secret: answer.secret };
++      },
++      onError: (error, { at }) => {
++        if (work.cache.mine()) setRefused({ at, problem: workflowProblem(error) });
++      },
++      onSettled: () => {
++        if (work.cache.mine()) void readAgain().finally(release);
++      },
++    },
++    queryClient,
++  );
++
++  const send = (what: Send) => {
++    if (start()) secret.mutate(what);
++  };
++
++  const remove = async (id: string) => {
++    if (!start()) return;
++    try {
++      await work.api.workflowHooks.remove({ id });
++      if (!work.cache.mine()) return;
++      toast.success(t('addresses.removed'));
++    } catch (error) {
++      if (!work.cache.mine()) return;
++      setRefused({ at: id, problem: workflowProblem(error) });
++    }
++    await readAgain();
++    release();
++  };
++
++  return {
++    create: () => send({ at: NEW, url: '' }),
++    rotate: (hook: Hook) => send({ at: hook.id, url: hook.url }),
++    remove,
++    busy,
++    refused,
++    made: secret.data ?? null,
++    forget: () => secret.reset(),
++  };
++}
++
++function Hooks({
++  workflowId,
++  workflow,
++  work,
++}: {
++  workflowId: string;
++  workflow: Workflow | undefined;
++  work: OwnWork;
++}) {
++  const { t } = useTranslation('workflows');
++  const hooks = useQuery(
++    {
++      queryKey: ['workflowHooks', workflowId],
++      queryFn: () => api.workflowHooks.list({ workflowId }),
++      enabled: workflow !== undefined,
++      refetchOnMount: 'always',
++      refetchOnWindowFocus: 'always',
++    },
++    queryClient,
++  );
++  const { create, rotate, remove, busy, refused, made, forget } = useSends(work, workflowId);
++  const [asked, setAsked] = useState<Asked | null>(null);
++  const items = hooks.data?.items ?? [];
++  const question = items.find((hook) => hook.id === asked?.id && !hook.disabled);
++  // Removed meanwhile by somebody else: the question is not asked again.
++  useEffect(() => {
++    if (asked && !question) setAsked(null);
++  }, [asked, question]);
++
++  const code = errorCode(hooks.error);
++  const closed = code === 'NOT_FOUND' || code === 'FORBIDDEN';
++  const state: PageState = hooks.isError
++    ? {
++        kind: 'error',
++        onRetry: () => void hooks.refetch(),
++        ...(hooks.data ? { text: t('addresses.stale') } : {}),
++      }
++    : !hooks.data
++      ? { kind: 'loading' }
++      : items.length === 0
++        ? { kind: 'empty', text: t('addresses.none') }
++        : { kind: 'ready' };
++  // Removed ones last; the server's order, oldest first, stays within each.
++  const sorted = [...items].sort((a, b) => Number(a.disabled) - Number(b.disabled));
++  // A refusal of an address that is shown stands there; any other stands at the top.
++  const shown = state.kind === 'ready' && items.some((hook) => hook.id === refused?.at);
++
++  let body = null;
++  if (!workflow) {
++    body = <p className="m-0 text-sm text-muted-foreground">{t('addresses.gone')}</p>;
++  } else if (closed) {
++    body = <Refusal problem={workflowProblem(hooks.error)} />;
++  } else {
++    body = (
++      <>
++        {hooks.data ? (
++          <div className="flex flex-col items-start gap-2">
++            <p className="m-0 text-sm text-muted-foreground">{t('addresses.once')}</p>
++            <Button
++              type="button"
++              data-action="new-address"
++              className={BUTTON}
++              aria-disabled={busy || undefined}
++              onClick={() => {
++                if (!busy) create();
++              }}
++            >
++              {t('addresses.new')}
++            </Button>
++          </div>
++        ) : null}
++        <span role="status" className="text-[13px] text-muted-foreground">
++          {busy ? t('addresses.working') : ''}
++        </span>
++      </>
++    );
++  }
++
++  return (
++    <>
++      {body}
++      {refused && !shown ? <Refusal problem={refused.problem} held={!workflow} /> : null}
++      {workflow && !closed ? (
++        <PageStateView state={state}>
++          <ul className="flex flex-col gap-3">
++            {sorted.map((hook) => (
++              <Address
++                key={hook.id}
++                hook={hook}
++                busy={busy}
++                problem={refused?.at === hook.id ? refused.problem : undefined}
++                onRotate={() => setAsked({ what: 'rotate', id: hook.id })}
++                onRemove={() => setAsked({ what: 'remove', id: hook.id })}
++              />
++            ))}
++          </ul>
++        </PageStateView>
++      ) : null}
++      {asked && question ? (
++        <Question
++          asked={asked}
++          url={question.url}
++          onClose={() => setAsked(null)}
++          onConfirm={() => {
++            setAsked(null);
++            if (asked.what === 'rotate') rotate(question);
++            else void remove(question.id);
++          }}
++        />
++      ) : null}
++      {made && work.cache.mine() ? (
++        <SecretDialog url={made.url} secret={made.secret} onDone={forget} />
++      ) : null}
++    </>
++  );
++}
++
++/** The button of the workflow's row that opened the drawer, else the page's title. */
++function focusOpener(workflowId: string): void {
++  const row = [...document.querySelectorAll('[data-workflow]')].find(
++    (found) => found.getAttribute('data-workflow') === workflowId,
++  );
++  const menu = row?.querySelector<HTMLElement>('[data-slot="workflow-menu"]');
++  (menu ?? document.querySelector<HTMLElement>('[data-slot="workflows-title"]'))?.focus();
++}
++
++/** The drawer of the workflow the address names, when it names one. */
++export function Addresses({
++  workflows,
++  enabled,
++  work,
++}: {
++  workflows: Workflow[];
++  /** Whether the workspace has the feature `workflows.incoming`. */
++  enabled: boolean;
++  work: OwnWork;
++}) {
++  const { t } = useTranslation(['workflows', 'common']);
++  const router = useRouter();
++  const asked = useRouterState({
++    select: (state) => (state.location.search as { addresses?: unknown }).addresses,
++  });
++  if (typeof asked !== 'string' || asked === '') return null;
++  const workflow = workflows.find((w) => w.id === asked && w.triggerKind === 'webhook');
++  return (
++    <Sheet
++      key={asked}
++      open
++      onOpenChange={(open) => {
++        if (!open) router.history.replace('/settings/workflows');
++      }}
++    >
++      <SheetContent
++        side="end"
++        closeLabel={t('common:close')}
++        data-slot="addresses"
++        className="w-full gap-0 sm:max-w-[480px]"
++        onCloseAutoFocus={(event) => {
++          event.preventDefault();
++          focusOpener(asked);
++        }}
++      >
++        <SheetHeader className="border-b p-6 pe-12">
++          <SheetTitle className="wrap-anywhere">
++            {workflow
++              ? t('addresses.title', { name: workflow.name || workflow.key })
++              : t('addresses.action')}
++          </SheetTitle>
++          <SheetDescription>{t('addresses.help')}</SheetDescription>
++        </SheetHeader>
++        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto p-6">
++          {enabled ? (
++            <Hooks workflowId={asked} workflow={workflow} work={work} />
++          ) : (
++            <p className="m-0 text-sm text-muted-foreground">{t('addresses.off')}</p>
++          )}
++        </div>
++      </SheetContent>
++    </Sheet>
++  );
++}
+diff --git a/apps/client/src/views/workflows/SecretDialog.tsx b/apps/client/src/views/workflows/SecretDialog.tsx
+new file mode 100644
+index 0000000000..2222ad245b
+--- /dev/null
++++ b/apps/client/src/views/workflows/SecretDialog.tsx
+@@ -0,0 +1,105 @@
++// The secret of an incoming address, the one time it can be read (autobuild/steps/TUI04S13.md). It
++// holds nothing of its own: the secret is a prop from the answer that made it, and it is gone with
++// this dialog. Only "I have copied it" closes it.
++import { useTranslation } from '@erp/i18n';
++import {
++  Button,
++  Dialog,
++  DialogContent,
++  DialogDescription,
++  DialogFooter,
++  DialogHeader,
++  DialogTitle,
++  Label,
++  Textarea,
++} from '@erp/ui';
++import { useId } from 'react';
++import { CopyButton } from '../settings/email/common';
++import { useReturnFocus } from '../settings/parts/return-focus';
++import { SignatureRecipe } from './SignatureRecipe';
++
++/** A value to take along: read-only, selected by a keyboard that reaches it, with a button. */
++function Value({
++  label,
++  value,
++  copy,
++  slot,
++}: {
++  label: string;
++  value: string;
++  copy: string;
++  slot: string;
++}) {
++  const id = useId();
++  return (
++    <div className="flex min-w-0 flex-col items-start gap-1.5">
++      <Label htmlFor={id} className="text-sm font-semibold">
++        {label}
++      </Label>
++      <Textarea
++        id={id}
++        data-slot={slot}
++        readOnly
++        dir="ltr"
++        rows={2}
++        spellCheck={false}
++        autoComplete="off"
++        className="min-w-0 resize-none font-mono text-sm break-all"
++        value={value}
++        onFocus={(event) => event.currentTarget.select()}
++      />
++      <span className="max-sm:[&_button]:h-11">
++        <CopyButton text={value} label={copy} />
++      </span>
++    </div>
++  );
++}
++
++export function SecretDialog({
++  url,
++  secret,
++  onDone,
++}: {
++  url: string;
++  secret: string;
++  onDone: () => void;
++}) {
++  const { t } = useTranslation('workflows');
++  const focus = useReturnFocus();
++  const stay = (event: Event) => event.preventDefault();
++  return (
++    <Dialog open>
++      <DialogContent
++        showCloseButton={false}
++        data-secret-dialog=""
++        className="max-h-[calc(100dvh-2rem)] grid-cols-[minmax(0,1fr)] overflow-y-auto bg-card"
++        onEscapeKeyDown={stay}
++        onInteractOutside={stay}
++        {...focus}
++      >
++        <DialogHeader>
++          <DialogTitle>{t('addresses.secret.title')}</DialogTitle>
++          <DialogDescription>{t('addresses.secret.warning')}</DialogDescription>
++        </DialogHeader>
++        <Value
++          label={t('addresses.secret.address')}
++          value={url}
++          copy={t('addresses.copyAddress')}
++          slot="address-value"
++        />
++        <Value
++          label={t('addresses.secret.value')}
++          value={secret}
++          copy={t('addresses.secret.copy')}
++          slot="secret-value"
++        />
++        <SignatureRecipe url={url} />
++        <DialogFooter>
++          <Button type="button" data-action="copied" className="h-11 sm:h-9" onClick={onDone}>
++            {t('addresses.secret.done')}
++          </Button>
++        </DialogFooter>
++      </DialogContent>
++    </Dialog>
++  );
++}
 diff --git a/apps/client/src/views/workflows/SettingsPage.tsx b/apps/client/src/views/workflows/SettingsPage.tsx
 new file mode 100644
-index 0000000000..1c6ba25e3e
+index 0000000000..58666556ca
 --- /dev/null
 +++ b/apps/client/src/views/workflows/SettingsPage.tsx
-@@ -0,0 +1,531 @@
+@@ -0,0 +1,551 @@
 +// `/settings/workflows`: the published workflows, how often they ran and failed in seven days, what
 +// is used of the plan's limits, and "cancel all open runs" of one workflow
 +// (autobuild/steps/TUI04S12.md). Who may open it stands in `data-in-access.ts`; everyone else gets
@@ -74,6 +721,7 @@ index 0000000000..1c6ba25e3e
 +  toast,
 +} from '@erp/ui';
 +import { type QueryClient, useQuery } from '@tanstack/react-query';
++import { useRouter } from '@tanstack/react-router';
 +import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 +import { api, errorCode, meQuery, queryClient } from '../../api';
 +import { type OwnWork, ownWork } from '../../own-api';
@@ -84,6 +732,7 @@ index 0000000000..1c6ba25e3e
 +import { pageAllowed, workflowsPage } from '../settings/data-in-access';
 +import { usePhone } from '../settings/parts/controls';
 +import { PageFrame, PageStateView } from '../settings/parts/PageFrame';
++import { Addresses, addressesHref } from './Addresses';
 +import { type WorkflowProblem, workflowProblem } from './errors';
 +import { AppLink } from './parts';
 +import { Usage } from './Usage';
@@ -179,7 +828,8 @@ index 0000000000..1c6ba25e3e
 +function RowMenu({ workflow, busy, menu, onAsk }: Omit<RowProps, 'problem'>) {
 +  const { t } = useTranslation('workflows');
 +  const off = busy || workflow.open === 0;
-+  // The question takes the focus: the menu must not take it back while it opens.
++  const router = useRouter();
++  // The question, or the drawer, takes the focus: the menu must not take it back while it opens.
 +  const asking = useRef(false);
 +  return (
 +    <DropdownMenu>
@@ -203,6 +853,18 @@ index 0000000000..1c6ba25e3e
 +          asking.current = false;
 +        }}
 +      >
++        {workflow.triggerKind === 'webhook' ? (
++          <DropdownMenuItem
++            data-action="addresses"
++            className="max-sm:min-h-11"
++            onSelect={() => {
++              asking.current = true;
++              router.history.push(addressesHref(workflow.id));
++            }}
++          >
++            {t('addresses.action')}
++          </DropdownMenuItem>
++        ) : null}
 +        <DropdownMenuItem
 +          data-action="cancel-all"
 +          className="max-sm:min-h-11"
@@ -562,6 +1224,11 @@ index 0000000000..1c6ba25e3e
 +            ) : null}
 +            <Usage usage={data.usage} enabled={data.items.filter((w) => w.enabled).length} />
 +            <List workflows={data.items} work={work} />
++            <Addresses
++              workflows={data.items}
++              enabled={me.features.includes('workflows.incoming')}
++              work={work}
++            />
 +          </div>
 +        ) : null}
 +      </PageFrame>
@@ -574,6 +1241,53 @@ index 0000000000..1c6ba25e3e
 +  if (!me.data) return null;
 +  if (!pageAllowed(workflowsPage, me.data)) return <NotFound />;
 +  return <Workflows me={me.data} />;
++}
+diff --git a/apps/client/src/views/workflows/SignatureRecipe.tsx b/apps/client/src/views/workflows/SignatureRecipe.tsx
+new file mode 100644
+index 0000000000..e7c19f9e7a
+--- /dev/null
++++ b/apps/client/src/views/workflows/SignatureRecipe.tsx
+@@ -0,0 +1,41 @@
++// How another system signs a call to an incoming address (docs/HOWTO.md "Call a workflow from
++// outside"): the rules in words, the header and one example with `curl`. The example's secret is the
++// word `<secret>`: nothing here ever takes the real one.
++import { useTranslation } from '@erp/i18n';
++import { useId } from 'react';
++
++/** The header of a signed call, as `hook-signature.ts` of the server reads it. */
++const HEADER = 'x-erp-signature: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<raw body>")>';
++
++const curlExample = (url: string) => `t=$(date +%s)
++body='{"example":true}'
++v1=$(printf '%s.%s' "$t" "$body" | openssl dgst -sha256 -hmac '<secret>' | sed 's/^.* //')
++curl -X POST '${url}' \\
++  -H 'content-type: application/json' \\
++  -H "x-erp-signature: t=$t,v1=$v1" \\
++  --data-binary "$body"`;
++
++const CODE = 'm-0 rounded-md border bg-muted p-3 font-mono text-xs whitespace-pre-wrap break-all';
++
++export function SignatureRecipe({ url }: { url: string }) {
++  const { t } = useTranslation('workflows');
++  const title = useId();
++  return (
++    <section aria-labelledby={title} data-slot="recipe" className="flex min-w-0 flex-col gap-2">
++      <h3 id={title} className="text-sm font-bold">
++        {t('addresses.recipe.title')}
++      </h3>
++      <p className="m-0 text-sm">{t('addresses.recipe.send')}</p>
++      <p className="m-0 text-sm">{t('addresses.recipe.header')}</p>
++      <pre dir="ltr" className={CODE}>
++        {HEADER}
++      </pre>
++      <p className="m-0 text-sm">{t('addresses.recipe.time')}</p>
++      <p className="m-0 text-sm">{t('addresses.recipe.answers')}</p>
++      <p className="m-0 text-sm">{t('addresses.recipe.example')}</p>
++      <pre dir="ltr" data-slot="example" className={CODE}>
++        {curlExample(url)}
++      </pre>
++    </section>
++  );
 +}
 diff --git a/apps/client/src/views/workflows/Usage.tsx b/apps/client/src/views/workflows/Usage.tsx
 new file mode 100644
@@ -715,6 +1429,788 @@ index 46822597a2..de44ef1a7f 100644
    ['voice', 'assistant:voice.page.menu', '/settings/voice', 'assistant.voice', null],
    ['shared', 'sharing:own.title', '/settings/shared', 'assistant.share', null],
    ['device', 'device:menu', '/settings/device', 'device.copy', 'customize'],
+diff --git a/apps/client/test/workflow-hooks.test.tsx b/apps/client/test/workflow-hooks.test.tsx
+new file mode 100644
+index 0000000000..2656202b08
+--- /dev/null
++++ b/apps/client/test/workflow-hooks.test.tsx
+@@ -0,0 +1,776 @@
++// Incoming addresses (autobuild/steps/TUI04S13.md): the drawer `?addresses=` over Settings,
++// Workflows, and the secret that is shown once; rendered by the real client router inside the real
++// shell against a fake API (set up as in workflow-settings.test.tsx). A secret is only ever compared
++// as a boolean, so no failing expectation prints it.
++import { readFileSync } from 'node:fs';
++import { act, createElement } from 'react';
++import type { Root } from 'react-dom/client';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import { compileAppFirst } from './compile-app.ts';
++import { withShell } from './shell-of.ts';
++
++(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
++
++const fake = vi.hoisted(() => ({
++  me: null as unknown,
++  /** What each call answers, by `group.procedure`; throws to refuse. */
++  answers: {} as Record<string, (input: never) => unknown>,
++  /** Calls held until the test lets them go, by name. */
++  held: {} as Record<string, Promise<void> | undefined>,
++  calls: [] as { name: string; input: unknown }[],
++}));
++
++function fakeApi(): unknown {
++  const answer = async (name: string, input: unknown): Promise<unknown> => {
++    fake.calls.push({ name, input });
++    await new Promise((resolve) => setTimeout(resolve, 0));
++    await fake.held[name];
++    if (name === 'me.get') return structuredClone(fake.me);
++    if (name === 'config.resolved') {
++      const config = { recordTypes: [], navigation: [], roles: [], heldRoleIds: [], grants: {} };
++      return { version: 1, config: { ...config, pages: [] } };
++    }
++    if (name === 'branding.get') return { name: 'Acme', logoUrl: null };
++    if (name === 'tenants.mine') return [];
++    const found = fake.answers[name];
++    if (!found) throw Object.assign(new Error('NOT_FOUND'), { code: 'NOT_FOUND' });
++    return structuredClone(found(input as never));
++  };
++  const at = (path: string[]): unknown =>
++    new Proxy(() => {}, {
++      apply: (_t, _this, args) => answer(path.join('.'), args[0]),
++      get: (_t, key) =>
++        typeof key === 'string' && key !== 'then' ? at([...path, key]) : undefined,
++    });
++  return at([]);
++}
++
++vi.mock('@orpc/client', () => ({ createORPCClient: () => fakeApi() }));
++vi.mock('../src/host.ts', async (original) => ({
++  ...(await original<typeof import('../src/host.ts')>()),
++  isAppHost: () => false,
++}));
++
++const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8'));
++const text = en.workflows.addresses;
++const errors = en.workflows.callErrors;
++
++type Hook = {
++  id: string;
++  url: string;
++  createdAt: string;
++  rotatedAt: string | null;
++  disabled: boolean;
++};
++
++const urlOf = (id: string) => `https://acme.example.com/api/hooks/${id}`;
++const hook = (id: string, over: Partial<Hook> = {}): Hook => ({
++  id,
++  url: urlOf(id),
++  createdAt: '2026-12-01T10:00:00.000Z',
++  rotatedAt: null,
++  disabled: false,
++  ...over,
++});
++
++const workflow = (id: string, name: string, triggerKind: string) => ({
++  id,
++  key: `key_${id}`,
++  name,
++  triggerKind,
++  enabled: true,
++  runs7d: 0,
++  failed7d: 0,
++  open: 0,
++});
++
++/** The fake server: the workflows, the addresses of `w1`, and the secrets it has made. */
++const server = {
++  items: [] as ReturnType<typeof workflow>[],
++  hooks: [] as Hook[],
++  secrets: [] as string[],
++};
++
++const newSecret = () => {
++  const secret = `whsec_${Math.random().toString(36).slice(2)}${server.secrets.length}`;
++  server.secrets.push(secret);
++  return secret;
++};
++
++const meOf = (over: Record<string, unknown> = {}) =>
++  withShell({
++    user: { id: 'u1', email: 'a@b.c', name: 'Ada' },
++    tenant: { id: 't1', name: 'Acme', subdomain: 'acme' },
++    roles: [],
++    grants: { 'config.edit.workflows': true } as Record<string, boolean>,
++    features: ['core', 'workflows.core', 'workflows.incoming'],
++    permissionsVersion: 1,
++    configVersion: 1,
++    billingAlert: null,
++    locked: false,
++    support: null,
++    ...over,
++  });
++
++const refusal = (code: string, issue?: string) =>
++  Object.assign(new Error('server words'), {
++    code,
++    ...(issue ? { data: { issues: [{ path: 'id', code: issue }] } } : {}),
++  });
++
++function serve(): void {
++  fake.answers = {
++    'workflows.list': () => ({
++      items: server.items,
++      usage: {
++        month: { runs: 0, calls: 0, skippedLimit: 0, skippedChain: 0 },
++        today: { emails: 0 },
++        limits: { runsPerMonth: 2000, callsPerMonth: 5000, emailsPerDay: 200, active: 50 },
++      },
++    }),
++    'workflowHooks.list': () => ({ items: server.hooks }),
++    'workflowHooks.create': ({ id }: { id: string }) => {
++      server.hooks.push(hook(id));
++      return { id, url: urlOf(id), secret: newSecret() };
++    },
++    'workflowHooks.rotate': ({ id }: { id: string }) => {
++      const found = server.hooks.find((h) => h.id === id) as Hook;
++      found.rotatedAt = '2026-12-02T10:00:00.000Z';
++      return { secret: newSecret() };
++    },
++    'workflowHooks.remove': ({ id }: { id: string }) => {
++      (server.hooks.find((h) => h.id === id) as Hook).disabled = true;
++      return { ok: true };
++    },
++  };
++}
++
++compileAppFirst(() => import('../src/screens/settings.workflows.tsx'));
++
++let mounted: { root: Root; host: HTMLElement } | null = null;
++let host: HTMLElement;
++
++beforeEach(() => {
++  vi.resetModules();
++  vi.stubGlobal('__BUILD_ID__', 'test');
++  vi.stubGlobal('__APP_ENV__', 'test');
++  // The workspace's colours are read without the API client: none here, and no server to ask.
++  vi.stubGlobal('fetch', async () => ({ ok: false, json: async () => ({}) }));
++  server.items = [workflow('w1', 'Orders in', 'webhook'), workflow('w2', 'Nightly', 'schedule')];
++  server.hooks = [];
++  server.secrets = [];
++  fake.me = meOf();
++  fake.held = {};
++  fake.calls = [];
++  serve();
++});
++
++afterEach(async () => {
++  if (mounted) {
++    const { root, host: at } = mounted;
++    await act(async () => root.unmount());
++    at.remove();
++    mounted = null;
++  }
++  document.body.innerHTML = '';
++  vi.restoreAllMocks();
++  vi.unstubAllGlobals();
++});
++
++/** What `find` finds, once it is there; each look has an `act` of its own. */
++async function appears<T>(find: () => T | null | undefined | false, what: string): Promise<T> {
++  return vi.waitFor(
++    async () => {
++      await act(() => new Promise((r) => setTimeout(r, 5)));
++      const found = find();
++      if (found === null || found === undefined || found === false) throw new Error(what);
++      return found;
++    },
++    { timeout: 4_000 },
++  );
++}
++
++/** Lets what was started go on, where a test then asks that nothing has happened. */
++async function settle(n = 10): Promise<void> {
++  for (let i = 0; i < n; i++) await act(() => new Promise((r) => setTimeout(r, 5)));
++}
++
++async function mountApp(path = '/settings/workflows?addresses=w1') {
++  window.history.replaceState(null, '', path);
++  const { I18nextProvider, initI18n } = await import('@erp/i18n');
++  const { QueryClientProvider } = await import('@tanstack/react-query');
++  const { RouterProvider } = await import('@tanstack/react-router');
++  const { createRoot } = await import('react-dom/client');
++  const { queryClient } = await import('../src/api.ts');
++  const { router } = await import('../src/router.tsx');
++  queryClient.setDefaultOptions({
++    ...queryClient.getDefaultOptions(),
++    queries: { ...queryClient.getDefaultOptions().queries, retry: false },
++  });
++  const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
++  host = document.createElement('div');
++  document.body.append(host);
++  const root = createRoot(host);
++  mounted = { root, host };
++  await act(async () => {
++    root.render(
++      createElement(
++        I18nextProvider,
++        { i18n },
++        createElement(
++          QueryClientProvider,
++          { client: queryClient },
++          createElement(RouterProvider, { router }),
++        ),
++      ),
++    );
++  });
++  return { queryClient, router, i18n };
++}
++
++const q = <T extends HTMLElement = HTMLElement>(selector: string) =>
++  document.querySelector<T>(selector);
++const drawer = () => q('[data-slot="addresses"]');
++const card = (id: string) => q(`[data-hook="${id}"]`);
++const inCard = (id: string, action: string) =>
++  card(id)?.querySelector<HTMLButtonElement>(`[data-action="${action}"]`) ?? null;
++const newButton = () => q<HTMLButtonElement>('[data-action="new-address"]');
++const secretDialog = () => q('[data-secret-dialog]');
++const copied = () => q('[data-action="copied"]');
++const confirm = () => q('[data-action="confirm"]');
++const question = () => confirm()?.closest<HTMLElement>('[role="dialog"]') ?? null;
++const problem = () => q('[data-slot="problem"]');
++const secretField = () => q<HTMLTextAreaElement>('[data-slot="secret-value"]');
++const menuOf = (id: string) => q(`[data-workflow="${id}"] [data-slot="workflow-menu"]`);
++const made = (name: string) => fake.calls.filter((c) => c.name === name).map((c) => c.input);
++const hookCalls = () => fake.calls.filter((c) => c.name.startsWith('workflowHooks.'));
++const said = (words: string) => document.body.textContent?.includes(words) === true;
++const button = (name: string, within: ParentNode = document) =>
++  [...within.querySelectorAll('button')].find((b) => b.textContent === name);
++const stateOf = () =>
++  drawer()?.querySelector('[data-slot="page-state"]')?.getAttribute('data-state');
++
++async function click(element: HTMLElement | null | undefined) {
++  if (!element) throw new Error('nothing to click');
++  element.focus();
++  await act(async () => element.click());
++}
++
++async function press(element: Element | null | undefined, key: string) {
++  if (!element) throw new Error('nothing to press a key on');
++  await act(async () => {
++    element.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
++  });
++}
++
++const seenAgain = () =>
++  act(async () => {
++    document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
++  });
++
++function gate(name: string): () => void {
++  let release: () => void = () => {};
++  fake.held[name] = new Promise<void>((resolve) => {
++    release = resolve;
++  });
++  return () => release();
++}
++
++/** The drawer of `w1`, once its addresses (or that there is none) stand in it. */
++async function opened() {
++  const app = await mountApp();
++  await appears(() => newButton(), 'no drawer');
++  return app;
++}
++
++/** Makes an address and answers its secret, once the dialog shows it. */
++async function makeOne(): Promise<string> {
++  await click(newButton());
++  await appears(secretDialog, 'no dialog');
++  return server.secrets.at(-1) as string;
++}
++
++type App = Awaited<ReturnType<typeof mountApp>>;
++
++/** Where the secret is: elements and their values, caches, the address, storage, the console. */
++function placesWith(app: App, secret: string, console_: unknown[]): string[] {
++  const has = (value: unknown) => String(value).includes(secret);
++  const json = (value: unknown) => has(JSON.stringify(value));
++  const fields = [...document.querySelectorAll<HTMLTextAreaElement>('textarea, input')];
++  const storage = [window.localStorage, window.sessionStorage].flatMap((s) =>
++    Array.from({ length: s.length }, (_, i) => s.getItem(s.key(i) as string)),
++  );
++  return [
++    has(document.documentElement.innerHTML) && 'element',
++    fields.some((f) => has(f.value)) && 'field',
++    json(
++      app.queryClient
++        .getQueryCache()
++        .getAll()
++        .map((entry) => entry.state),
++    ) && 'query',
++    json(
++      app.queryClient
++        .getMutationCache()
++        .getAll()
++        .map((entry) => entry.state),
++    ) && 'mutation',
++    (has(window.location.href) || json(window.history.state)) && 'address',
++    storage.some(has) && 'storage',
++    console_.some(json) && 'console',
++  ].filter((place): place is string => typeof place === 'string');
++}
++
++/** Everything written to the console from now on. */
++function listen(): unknown[] {
++  const lines: unknown[] = [];
++  for (const level of ['log', 'info', 'warn', 'error', 'debug'] as const) {
++    vi.spyOn(console, level).mockImplementation((...args) => {
++      lines.push(args.map((a) => (a instanceof Error ? `${a.message} ${a.stack}` : a)));
++    });
++  }
++  return lines;
++}
++
++const signInAnother = async (app: App) => {
++  fake.me = meOf({ user: { id: 'u2', email: 'b@b.c', name: 'Bo' } });
++  await act(async () => {
++    app.queryClient.setQueryData(['me'], fake.me);
++  });
++};
++
++describe('the drawer', () => {
++  it('opens from the row of an incoming-call workflow only, by keyboard, and goes back there', async () => {
++    await mountApp('/settings/workflows');
++    const trigger = await appears(() => menuOf('w1'), 'no rows');
++    await act(async () => (menuOf('w2') as HTMLElement).focus());
++    await press(menuOf('w2'), 'Enter');
++    await appears(() => q('[data-action="cancel-all"]'), 'no menu');
++    expect(q('[data-action="addresses"]')).toBeNull();
++    await press(document.activeElement, 'Escape');
++    await appears(() => !q('[data-action="cancel-all"]'), 'menu stays');
++    await act(async () => trigger.focus());
++    await press(trigger, 'Enter');
++    await click(await appears(() => q('[data-action="addresses"]'), 'no item'));
++    await appears(newButton, 'no drawer');
++    expect(window.location.search).toBe('?addresses=w1');
++    expect(drawer()?.contains(document.activeElement)).toBe(true);
++    expect(drawer()?.textContent).toContain('Incoming addresses of Orders in');
++    expect(made('workflowHooks.list')).toEqual([{ workflowId: 'w1' }]);
++    await press(document.activeElement, 'Escape');
++    await appears(() => !drawer(), 'the drawer stays');
++    expect(window.location.search).toBe('');
++    await appears(() => document.activeElement === menuOf('w1'), 'focus not given back');
++  });
++
++  it('says that there is none yet, with the button, and that a secret is shown once', async () => {
++    await opened();
++    expect(stateOf()).toBe('empty');
++    expect(drawer()?.textContent).toContain(text.none);
++    expect(drawer()?.textContent).toContain(text.once);
++  });
++
++  it('lists several, left to right, a removed one last, marked and without buttons', async () => {
++    server.hooks = [
++      hook('h1', { disabled: true }),
++      hook('h2', { rotatedAt: '2026-12-02T10:00:00.000Z' }),
++      hook('h3'),
++    ];
++    await opened();
++    await appears(() => card('h3'), 'no cards');
++    const ids = [...document.querySelectorAll('[data-hook]')].map((c) =>
++      c.getAttribute('data-hook'),
++    );
++    expect(ids).toEqual(['h2', 'h3', 'h1']);
++    const url = card('h2')?.querySelector('[data-slot="url"]');
++    expect(url?.textContent).toBe(urlOf('h2'));
++    expect(url?.getAttribute('dir')).toBe('ltr');
++    expect(url?.className.split(' ')).toContain('break-all');
++    expect(card('h2')?.textContent).toContain(text.changed);
++    expect(card('h3')?.textContent).not.toContain(text.changed);
++    expect(card('h3')?.textContent).toContain(text.made);
++    expect(card('h1')?.textContent).toContain(text.removedMark);
++    expect(card('h1')?.querySelectorAll('button')).toHaveLength(0);
++    expect(card('h3')?.textContent).not.toContain(text.removedMark);
++    for (const b of card('h3')?.querySelectorAll('button[data-action]') ?? []) {
++      expect(b.className.split(' ')).toContain('h-11');
++    }
++  });
++
++  it('shows that it loads, that it failed, and tries again', async () => {
++    fake.answers['workflowHooks.list'] = () => {
++      throw refusal('INTERNAL_SERVER_ERROR');
++    };
++    await mountApp();
++    await appears(() => stateOf() === 'error', 'no error');
++    expect(drawer()?.textContent).not.toContain('server words');
++    expect(newButton()).toBeNull();
++    serve();
++    const release = gate('workflowHooks.list');
++    await click(button(en.common.tryAgain, drawer() as HTMLElement));
++    await appears(() => drawer()?.textContent?.includes(en.common.loading), 'not loading');
++    release();
++    await appears(newButton, 'not read');
++    expect(stateOf()).toBe('empty');
++  });
++
++  it('hides addresses that could not be read again, and says so', async () => {
++    server.hooks = [hook('h1')];
++    await opened();
++    await appears(() => card('h1'), 'no card');
++    fake.answers['workflowHooks.list'] = () => {
++      throw refusal('INTERNAL_SERVER_ERROR');
++    };
++    await seenAgain();
++    await appears(() => said(text.stale), 'nothing is said');
++    expect(card('h1')).toBeNull();
++    serve();
++    await click(button(en.common.tryAgain, drawer() as HTMLElement));
++    await appears(() => card('h1'), 'not read again');
++  });
++
++  it.each([
++    ['FORBIDDEN', errors.forbidden],
++    ['NOT_FOUND', errors.not_found],
++  ])('names no address once the server answers the list with %s', async (code, words) => {
++    server.hooks = [hook('h1')];
++    await opened();
++    await appears(() => card('h1'), 'no card');
++    fake.answers['workflowHooks.list'] = () => {
++      throw refusal(code);
++    };
++    await seenAgain();
++    await appears(() => said(words), 'nothing is said');
++    expect(card('h1')).toBeNull();
++    expect(newButton()).toBeNull();
++  });
++
++  it('says in one sentence that the feature is off, and asks nothing', async () => {
++    fake.me = meOf({ features: ['core', 'workflows.core'] });
++    await mountApp();
++    await appears(() => said(text.off), 'no sentence');
++    await settle();
++    expect(hookCalls()).toEqual([]);
++    expect(newButton()).toBeNull();
++  });
++
++  it.each(['w2', 'nothing"]'])('asks nothing for %s, which takes no incoming call', async (id) => {
++    await mountApp(`/settings/workflows?addresses=${encodeURIComponent(id)}`);
++    await appears(() => said(text.gone), 'no sentence');
++    await settle();
++    expect(hookCalls()).toEqual([]);
++    await press(document.activeElement, 'Escape');
++    await appears(() => !drawer(), 'the drawer stays');
++  });
++});
++
++describe('the secret of an address', () => {
++  it('is shown with the address and the recipe, in a dialog only its button closes', async () => {
++    await opened();
++    const secret = await makeOne();
++    const id = (made('workflowHooks.create')[0] as { id: string }).id;
++    expect(id).toMatch(/^[0-9a-f-]{36}$/);
++    expect(made('workflowHooks.create')).toEqual([{ id, workflowId: 'w1' }]);
++    const dialog = secretDialog() as HTMLElement;
++    const named = (attribute: string) =>
++      document.getElementById(dialog.getAttribute(attribute) as string)?.textContent;
++    expect(dialog.getAttribute('role')).toBe('dialog');
++    expect(named('aria-labelledby')).toBe(text.secret.title);
++    expect(named('aria-describedby')).toBe(text.secret.warning);
++    expect(secretField()?.value === secret).toBe(true);
++    expect(secretField()?.readOnly).toBe(true);
++    expect(q<HTMLTextAreaElement>('[data-slot="address-value"]')?.value).toBe(urlOf(id));
++    const example = q('[data-slot="example"]')?.textContent ?? '';
++    expect(example).toContain(`curl -X POST '${urlOf(id)}'`);
++    expect(example).toContain("-hmac '<secret>'");
++    expect(example.includes(secret)).toBe(false);
++    expect(q('[data-slot="recipe"]')?.textContent).toContain('x-erp-signature: t=<unix seconds>');
++    expect(dialog.querySelector('[data-slot="dialog-close"]')).toBeNull();
++    expect(dialog.contains(document.activeElement)).toBe(true);
++    await press(document.activeElement, 'Escape');
++    await act(async () => {
++      document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
++      document.body.click();
++    });
++    await settle();
++    expect(secretDialog()).not.toBeNull();
++    expect(drawer()).not.toBeNull();
++    expect(dialog.className.split(' ')).toContain('overflow-y-auto');
++  });
++
++  it('is nowhere after "I have copied it", and the focus is back on its button', async () => {
++    const lines = listen();
++    const app = await opened();
++    await click(newButton());
++    await appears(secretDialog, 'no dialog');
++    const secret = server.secrets[0] as string;
++    // The check finds it while it is there.
++    expect(placesWith(app, secret, lines)).toEqual(['element', 'field', 'mutation']);
++    await click(copied());
++    await appears(() => !secretDialog(), 'the dialog stays');
++    await settle();
++    expect(placesWith(app, secret, lines)).toEqual([]);
++    expect(app.queryClient.getMutationCache().getAll()).toHaveLength(0);
++    await appears(() => document.activeElement === newButton(), 'focus not given back');
++  });
++
++  it('is nowhere once the page is left with the dialog open', async () => {
++    const lines = listen();
++    const app = await opened();
++    const secret = await makeOne();
++    await act(async () => app.router.history.push('/settings'));
++    await appears(() => !secretDialog() && !drawer(), 'still there');
++    await settle();
++    expect(placesWith(app, secret, lines)).toEqual([]);
++    await act(async () => app.router.history.push('/settings/workflows?addresses=w1'));
++    await appears(newButton, 'not back');
++    await settle();
++    expect(secretDialog()).toBeNull();
++  });
++
++  it('is nowhere once another person has signed in', async () => {
++    const lines = listen();
++    const app = await opened();
++    const secret = await makeOne();
++    await signInAnother(app);
++    await appears(() => !secretDialog(), 'the dialog stays');
++    await settle();
++    expect(placesWith(app, secret, lines)).toEqual([]);
++  });
++
++  it('is not kept when the page is left before the answer', async () => {
++    const lines = listen();
++    const app = await opened();
++    const release = gate('workflowHooks.create');
++    await click(newButton());
++    await appears(() => made('workflowHooks.create').length === 1, 'not sent');
++    await act(async () => app.router.history.push('/settings'));
++    await appears(() => !drawer(), 'still there');
++    release();
++    await settle(20);
++    expect(server.secrets).toHaveLength(1);
++    expect(secretDialog()).toBeNull();
++    expect(placesWith(app, server.secrets[0] as string, lines)).toEqual([]);
++  });
++
++  it.each([
++    ['New address', 'create', false],
++    ['New address, whose id is taken', 'create', true],
++    ['New secret', 'rotate', false],
++  ] as const)('never opens for a second person while %s is pending', async (_name, what, taken) => {
++    server.hooks = [hook('h1')];
++    const lines = listen();
++    const app = await opened();
++    await appears(() => card('h1'), 'no card');
++    if (taken) {
++      fake.answers['workflowHooks.create'] = () => {
++        throw refusal('VALIDATION', 'id_taken');
++      };
++    }
++    const release = gate(`workflowHooks.${what}`);
++    if (what === 'create') await click(newButton());
++    else {
++      await click(inCard('h1', 'rotate'));
++      await click(await appears(confirm, 'no question'));
++    }
++    await appears(() => made(`workflowHooks.${what}`).length === 1, 'not sent');
++    await signInAnother(app);
++    await appears(() => newButton() && !said(text.working), 'old drawer');
++    await settle();
++    const before = fake.calls.length;
++    release();
++    await settle(20);
++    expect(fake.calls.slice(before).map((c) => c.name)).toEqual([]);
++    expect(made(`workflowHooks.${what}`)).toHaveLength(1);
++    expect(secretDialog()).toBeNull();
++    expect(problem()).toBeNull();
++    for (const secret of server.secrets) expect(placesWith(app, secret, lines)).toEqual([]);
++  });
++
++  it('can be copied, and a failed copy says so and leaves the text selectable', async () => {
++    const written: string[] = [];
++    const clipboard = { writeText: async (value: string) => void written.push(value) };
++    vi.spyOn(navigator, 'clipboard', 'get').mockReturnValue(clipboard as never);
++    await opened();
++    const secret = await makeOne();
++    const copy = () => q(`[aria-label="${text.secret.copy}"]`);
++    await click(copy());
++    await appears(() => said(en.email.copy.done), 'not said');
++    expect(written.length === 1 && written[0] === secret).toBe(true);
++    clipboard.writeText = async () => {
++      throw new Error('denied');
++    };
++    await click(copy());
++    await appears(() => said(en.email.copy.failed), 'failure not said');
++    const field = secretField() as HTMLTextAreaElement;
++    await act(async () => field.focus());
++    expect(field.disabled).toBe(false);
++    expect(field.selectionStart).toBe(0);
++    expect(field.selectionEnd === secret.length).toBe(true);
++  });
++});
++
++describe('what is sent', () => {
++  it('makes one address on two presses, and no other until the list is read', async () => {
++    await opened();
++    const release = gate('workflowHooks.create');
++    const make = newButton() as HTMLButtonElement;
++    await act(async () => {
++      make.click();
++      make.click();
++    });
++    await appears(() => make.getAttribute('aria-disabled') === 'true', 'not busy');
++    await click(make);
++    const list = gate('workflowHooks.list');
++    release();
++    await appears(secretDialog, 'no dialog');
++    await click(copied());
++    await appears(() => !secretDialog(), 'the dialog stays');
++    // The answer is there, the new list is not.
++    expect(newButton()?.getAttribute('aria-disabled')).toBe('true');
++    await click(newButton());
++    await settle();
++    expect(made('workflowHooks.create')).toHaveLength(1);
++    list();
++    await appears(() => !newButton()?.getAttribute('aria-disabled'), 'still busy');
++    expect(document.querySelectorAll('[data-hook]')).toHaveLength(1);
++  });
++
++  it('takes a new id once when the id is taken, and says when that is taken too', async () => {
++    await opened();
++    let left = 1;
++    const create = fake.answers['workflowHooks.create'] as (input: never) => unknown;
++    fake.answers['workflowHooks.create'] = (input) => {
++      if (left-- > 0) throw refusal('VALIDATION', 'id_taken');
++      return create(input);
++    };
++    await makeOne();
++    const [first, second] = made('workflowHooks.create') as { id: string }[];
++    expect(made('workflowHooks.create')).toHaveLength(2);
++    expect(second?.id).not.toBe(first?.id);
++    await click(copied());
++    await appears(() => newButton() && !newButton()?.getAttribute('aria-disabled'), 'busy');
++    fake.calls = [];
++    left = 5;
++    await click(newButton());
++    await appears(() => problem()?.textContent === errors.id_taken, 'nothing is said');
++    await settle();
++    expect(made('workflowHooks.create')).toHaveLength(2);
++    expect(secretDialog()).toBeNull();
++  });
++
++  it('asks before a new secret, shows it once and goes back to the button', async () => {
++    server.hooks = [hook('h1')];
++    await opened();
++    await appears(() => card('h1'), 'no card');
++    await click(inCard('h1', 'rotate'));
++    await appears(confirm, 'no question');
++    expect(question()?.textContent).toContain(`The old secret of ${urlOf('h1')} stops at once.`);
++    await click(button(en.common.cancel, question() as HTMLElement));
++    await appears(() => !confirm(), 'the question stays');
++    await appears(() => document.activeElement === inCard('h1', 'rotate'), 'focus lost');
++    expect(made('workflowHooks.rotate')).toEqual([]);
++    await click(inCard('h1', 'rotate'));
++    await click(await appears(confirm, 'no question'));
++    await appears(secretDialog, 'no dialog');
++    expect(made('workflowHooks.rotate')).toEqual([{ id: 'h1' }]);
++    expect(secretField()?.value === server.secrets[0]).toBe(true);
++    expect(q<HTMLTextAreaElement>('[data-slot="address-value"]')?.value).toBe(urlOf('h1'));
++    await click(copied());
++    await appears(() => !secretDialog(), 'the dialog stays');
++    await appears(() => document.activeElement === inCard('h1', 'rotate'), 'focus not given back');
++    await appears(() => card('h1')?.textContent?.includes(text.changed), 'list not read');
++  });
++
++  it('asks before removing, then marks the address and keeps the focus on it', async () => {
++    server.hooks = [hook('h1'), hook('h2')];
++    await opened();
++    await appears(() => card('h1'), 'no card');
++    await click(inCard('h1', 'remove'));
++    await appears(confirm, 'no question');
++    expect(question()?.textContent).toContain(`Every call to ${urlOf('h1')} is refused`);
++    await press(document.activeElement, 'Escape');
++    await appears(() => !confirm(), 'the question stays');
++    expect(drawer()).not.toBeNull();
++    expect(made('workflowHooks.remove')).toEqual([]);
++    await click(inCard('h1', 'remove'));
++    await click(await appears(confirm, 'no question'));
++    await appears(() => said(text.removed), 'not said');
++    await appears(() => card('h1')?.textContent?.includes(text.removedMark), 'not marked');
++    expect(made('workflowHooks.remove')).toEqual([{ id: 'h1' }]);
++    await appears(() => document.activeElement === card('h1'), 'the focus is lost');
++    expect([...document.querySelectorAll('[data-hook]')].at(-1)).toBe(card('h1'));
++  });
++
++  it.each(
++    (['create', 'rotate', 'remove'] as const).flatMap((what) =>
++      (
++        [
++          ['FORBIDDEN', undefined, errors.forbidden],
++          ['TENANT_READ_ONLY', undefined, errors.tenant_read_only],
++          ...(what === 'remove'
++            ? []
++            : [['VALIDATION', 'secrets_unavailable', errors.secrets_unavailable] as const]),
++        ] as const
++      ).map(([code, issue, words]) => [what, issue ?? code, code, issue, words] as const),
++    ),
++  )(
++    'says why %s was refused (%s), in sight and where it was pressed',
++    async (what, _why, code, issue, words) => {
++      server.hooks = [hook('h1')];
++      const shown = vi.spyOn(Element.prototype, 'scrollIntoView');
++      await opened();
++      await appears(() => card('h1'), 'no card');
++      fake.answers[`workflowHooks.${what}`] = () => {
++        throw refusal(code, issue);
++      };
++      const pressed = () => (what === 'create' ? newButton() : inCard('h1', what));
++      const run = async () => {
++        await click(pressed());
++        if (what !== 'create') await click(await appears(confirm, 'no question'));
++      };
++      await run();
++      const at = await appears(problem, 'nothing is said');
++      expect(at.textContent).toBe(words);
++      expect(shown.mock.contexts).toContain(at);
++      expect(card('h1')?.contains(at)).toBe(what !== 'create');
++      expect(drawer()?.textContent).not.toContain('server words');
++      expect(secretDialog()).toBeNull();
++      expect(q('[data-sonner-toast]')).toBeNull();
++      await appears(() => !pressed()?.getAttribute('aria-disabled'), 'still busy');
++      expect(document.activeElement).toBe(pressed());
++      // The words go with the next try.
++      serve();
++      await run();
++      await appears(() => !problem(), 'the words stay');
++    },
++  );
++
++  it('says that the workflow is gone when it was unpublished, and puts the focus there', async () => {
++    await opened();
++    server.items = [server.items[1] as ReturnType<typeof workflow>];
++    fake.answers['workflowHooks.create'] = () => {
++      throw refusal('NOT_FOUND');
++    };
++    await click(newButton());
++    await appears(() => said(text.gone), 'not said');
++    expect(problem()?.textContent).toBe(errors.not_found);
++    expect(newButton()).toBeNull();
++    await appears(() => document.activeElement === problem(), 'the focus is lost');
++  });
++
++  it('marks an address that somebody else removed, and keeps the words and the focus', async () => {
++    server.hooks = [hook('h1')];
++    await opened();
++    await appears(() => card('h1'), 'no card');
++    (server.hooks[0] as Hook).disabled = true;
++    fake.answers['workflowHooks.rotate'] = () => {
++      throw refusal('NOT_FOUND');
++    };
++    await click(inCard('h1', 'rotate'));
++    await click(await appears(confirm, 'no question'));
++    await appears(() => card('h1')?.textContent?.includes(text.removedMark), 'not marked');
++    expect(problem()?.textContent).toBe(errors.not_found);
++    await appears(() => document.activeElement === card('h1'), 'the focus is lost');
++  });
++});
 diff --git a/apps/client/test/workflow-settings.test.tsx b/apps/client/test/workflow-settings.test.tsx
 new file mode 100644
 index 0000000000..0f34464353
@@ -1559,11 +3055,84 @@ index 0000000000..6d3a294060
 +- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` -> `verify: ok` each
 +
 +The full verify was not run, nor `pnpm test:e2e` or `pnpm test:a11y`.
+diff --git a/autobuild/reports/TUI04S13.md b/autobuild/reports/TUI04S13.md
+new file mode 100644
+index 0000000000..b7dce4800a
+--- /dev/null
++++ b/autobuild/reports/TUI04S13.md
+@@ -0,0 +1,67 @@
++STATUS: DONE
++# TUI04S13: Incoming addresses, with a secret that is shown once
++
++Verify: to run
++
++Settings, Workflows: a workflow started by an incoming call has "Addresses" in its row's menu and at
++`?addresses=<workflow id>`. The drawer lists the addresses, makes one, replaces its secret and removes
++it; the secret is shown in a dialog with the recipe of the signature.
++
++NOT FROM BLOCKS: Incoming addresses: module data and operations reach blocks with part 60, and a secret shown once must not pass through a block's cache
++
++Files: `apps/client/src/views/workflows/{Addresses,SecretDialog,SignatureRecipe}.tsx` (new),
++`SettingsPage.tsx` (the menu entry and one `<Addresses/>`), `apps/client/test/workflow-hooks.test.tsx`
++(new, 33 tests), `packages/i18n/locales/{en,ar-XB}.json` (`workflows.addresses.*`), `docs/DECISIONS.md`.
++Nothing under "Do not change" was touched.
++
++## Done when
++
++Command for the tests: `node autobuild/steps/tui04-checks.mjs tests apps/client/test packages/i18n -- apps/client/test/workflow-hooks.test.tsx=14`
++-> `tui04-checks tests: apps/client/test/workflow-hooks.test.tsx 33`, exit 0. Test names below are of that file.
++
++1. States. None yet: "says that there is none yet, with the button, and that a secret is shown once".
++   Several and removed: "lists several, left to right, a removed one last, marked and without buttons".
++   Loading, failed and again: "shows that it loads, that it failed, and tries again", "hides addresses
++   that could not be read again, and says so". Feature off: "says in one sentence that the feature is
++   off, and asks nothing". No permission: "names no address once the server answers the list with
++   FORBIDDEN / NOT_FOUND". Read-only, `FORBIDDEN` for each of the three, `secrets_unavailable` for the
++   two that make a secret: "says why <what> was refused (<why>), in sight and where it was pressed".
++   `NOT_FOUND` after unpublishing: "says that the workflow is gone when it was unpublished, and puts
++   the focus there". Removed by somebody else: "marks an address that somebody else removed, ...".
++2. The secret leaves no trace (elements, field values, query and mutation caches, address, history
++   state, storages, console): "is nowhere after "I have copied it", ..." (also shows that the same check
++   finds it while the dialog is open), "is nowhere once the page is left with the dialog open", "is
++   nowhere once another person has signed in", "is not kept when the page is left before the answer".
++3. Second person: "never opens for a second person while New address / New address, whose id is taken /
++   New secret is pending".
++4. "makes one address on two presses, and no other until the list is read"; "can be copied, and a
++   failed copy says so and leaves the text selectable".
++5. Keyboard and focus: "opens from the row of an incoming-call workflow only, by keyboard, and goes back
++   there", "is shown with the address and the recipe, in a dialog only its button closes" (title and
++   warning are the dialog's name and description), "asks before a new secret, ... goes back to the
++   button", "asks before removing, then marks the address and keeps the focus on it".
++6. 390 px and `ar-XB`: a scratch Playwright spec on `flows` (deleted afterwards), Chromium, `en` and
++   `ar-XB` at 390 x 844, dialog of the secret, drawer, question, removed and closed: page
++   `scrollWidth 390` of 390, nothing outside the window, addresses and `pre` compute `direction: ltr`
++   under `dir=rtl`, axe found nothing serious, focus on the card after removing and on the row's menu
++   after closing. The only target under 40 px is the known 16 px "Close" cross of `packages/ui`.
++7. Full verify: not run, as ordered (`Verify: to run`).
++
++Other checks on the final code, all exit 0: `node tools/verify.mjs --only typecheck` -> `verify: ok`,
++`--only lint` -> `verify: ok`, `--only check` -> `verify: ok`; `pnpm bundle:report` ->
++`Client shell (entry and static imports), gzip: 341.87 kB (target <= 350 kB)`. The server started by the
++scratch spec has stopped. `pnpm test:e2e` and `pnpm test:a11y` were not run.
++
++Form (spec section 6): the drawer has no form; `create` sends a new id and the workflow's id, `rotate`
++and `remove` the address's id, each only after a press; nothing stored is edited.
++
++Existing code: no search (screen code of this product). Used: `CopyButton` of the Email page,
++`SECRET_MUTATION`, `PageStateView`, `useReturnFocus`, `ownWork`, `workflowProblem`, `When`.
++
++Deviations:
++- The drawer gives the focus back to the row's menu button by hand, not by `useReturnFocus()`: it is
++  opened from a menu entry, which is gone by then, and by the address. The dialogs use the hook.
++- The drawer may be closed while a secret is on its way; the secret is then dropped unseen
++  (`docs/DECISIONS.md`).
++
++Skipped: none.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index e8103b6742..333cfa3578 100644
+index e8103b6742..936dcd39a0 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18391,3 +18391,10 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+@@ -18391,3 +18391,14 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - TUI04S11: the pages draw the settings pages' `PageFrame` and states and `formatWhen` of the connections page, as the brief names them; the screens are two chunks of their own, not in the first load.
  - TUI04S11 review: a person asked for an approval whom the server gives no name (a member without one, or one who has left: it answers `''` for both) is "Someone", as in the drawn titles; the reader without a name is called by the e-mail, as in the user menu. "Someone who has left" was wrong for every member without a name.
  - TUI04S11 review: after an accepted decision the buttons stay busy until the list has replaced the page; a refusal is said right above the form and is scrolled to, and takes the focus when the form goes with a conflict.
@@ -1574,11 +3143,15 @@ index e8103b6742..333cfa3578 100644
 +- TUI04S12: the list is read again when the tab is seen again and after "Cancel all"; when that fails the old list stays with a line that says it may be old.
 +- TUI04S12 review: with more enabled workflows than the limit (staff lowered it) the page says that nothing can be published until enough are turned off: `workflowPublishIssues` then refuses every publish, not only that of one more.
 +- TUI04S12 review: when "Try again" under "may be old" goes with the list that was read, the title takes the focus.
++- TUI04S13: the menu of a row of Settings, Workflows has "Addresses" for a workflow started by an incoming call; it writes `?addresses=<id>` and the drawer is drawn from the address alone. Closing replaces it, and the focus goes to that row's menu button (by hand, not `useReturnFocus()`: the menu item that opened it is gone by then); the dialogs inside use `useReturnFocus()`.
++- TUI04S13: the drawer can be closed while "New address" or "New secret" is on its way, so a slow answer traps nobody; that secret is then dropped unseen and "New secret" makes another. Nothing else is sent until the answer is there and the list is read again.
++- TUI04S13: `?addresses=` with an id that is not a published incoming-call workflow opens the drawer with one sentence and asks nothing. Addresses that could not be read again are hidden behind "Try again", so a removed one does not look alive.
++- TUI04S13: the recipe of the signature stands in the dialog of the secret, with the header and one `curl` example as fixed text (never translated, the secret is the word `<secret>`); the address and the secret are read-only text areas, which wrap and can be selected by keyboard.
 diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
-index 67477c33f2..7a5b5e3e5e 100644
+index 67477c33f2..756fbbb3c3 100644
 --- a/packages/i18n/locales/ar-XB.json
 +++ b/packages/i18n/locales/ar-XB.json
-@@ -5614,6 +5614,86 @@
+@@ -5614,6 +5614,129 @@
          "approve": "⟦Ýöü áþþŕöṽéð íţ.⟧",
          "reject": "⟦Ýöü ŕéĵéçţéð íţ.⟧"
        }
@@ -1662,14 +3235,57 @@ index 67477c33f2..7a5b5e3e5e 100644
 +        "done_other": "⟦{{number}} ŕüñš öƒ {{name}} çáñçéļļéð.⟧",
 +        "none": "⟦Ñö ŕüñ öƒ {{name}} ŵáš ļéƒţ ţö çáñçéļ: ţĥéý ĥáð éñðéð ɱéáñŵĥíļé.⟧"
 +      }
++    },
++    "addresses": {
++      "action": "⟦Åððŕéššéš⟧",
++      "title": "⟦Íñçöɱíñĝ áððŕéššéš öƒ {{name}}⟧",
++      "help": "⟦Åñöţĥéŕ šýšţéɱ šţáŕţš ţĥíš ŵöŕķƒļöŵ ƀý á šíĝñéð çáļļ ţö öñé öƒ íţš áððŕéššéš.⟧",
++      "once": "⟦Ţĥé šéçŕéţ öƒ áñ áððŕéšš íš šĥöŵñ öñçé, ŕíĝĥţ áƒţéŕ íţ íš ɱáðé öŕ ŕéþļáçéð. Íƒ ýöü ŕéļöáð ţĥé þáĝé ƀéƒöŕé ýöü ĥáṽé çöþíéð íţ, íţ íš ļöšţ.⟧",
++      "off": "⟦Íñçöɱíñĝ çáļļš áŕé ñöţ šŵíţçĥéð öñ ƒöŕ ţĥíš ŵöŕķšþáçé.⟧",
++      "gone": "⟦Ţĥíš ŵöŕķƒļöŵ íš ñöţ þüƀļíšĥéð, öŕ íţ íš ñöţ šţáŕţéð ƀý áñ íñçöɱíñĝ çáļļ.⟧",
++      "none": "⟦Ţĥíš ŵöŕķƒļöŵ ĥáš ñö áððŕéšš ýéţ.⟧",
++      "stale": "⟦Ţĥé áððŕéššéš çöüļð ñöţ ƀé ŕéáð áĝáíñ, šö ţĥéý áŕé ñöţ šĥöŵñ.⟧",
++      "new": "⟦Ñéŵ áððŕéšš⟧",
++      "working": "⟦Ŵöŕķíñĝ…⟧",
++      "made": "⟦Ṁáðé:⟧",
++      "changed": "⟦Šéçŕéţ çĥáñĝéð:⟧",
++      "removedMark": "⟦Ŕéɱöṽéð⟧",
++      "removed": "⟦Åððŕéšš ŕéɱöṽéð.⟧",
++      "copyAddress": "⟦Çöþý ţĥé áððŕéšš⟧",
++      "rotate": {
++        "action": "⟦Ñéŵ šéçŕéţ⟧",
++        "title": "⟦Ṁáķé á ñéŵ šéçŕéţ?⟧",
++        "text": "⟦Ţĥé öļð šéçŕéţ öƒ {{url}} šţöþš áţ öñçé. Çáļļš šíĝñéð ŵíţĥ íţ áŕé ŕéƒüšéð üñţíļ ţĥé öţĥéŕ šýšţéɱ ĥáš ţĥé ñéŵ öñé.⟧"
++      },
++      "remove": {
++        "action": "⟦Ŕéɱöṽé⟧",
++        "title": "⟦Ŕéɱöṽé ţĥíš áððŕéšš?⟧",
++        "text": "⟦Éṽéŕý çáļļ ţö {{url}} íš ŕéƒüšéð ƒŕöɱ ñöŵ öñ. Ţĥíš çáññöţ ƀé üñðöñé.⟧"
++      },
++      "secret": {
++        "title": "⟦Çöþý ţĥé šéçŕéţ ñöŵ⟧",
++        "warning": "⟦Ţĥíš íš ţĥé öñļý ţíɱé ţĥé šéçŕéţ íš šĥöŵñ. Íƒ ýöü ŕéļöáð öŕ ļéáṽé ţĥé þáĝé ƀéƒöŕé ýöü ĥáṽé çöþíéð íţ, íţ íš ļöšţ áñð ýöü ñééð á ñéŵ öñé.⟧",
++        "address": "⟦Åððŕéšš⟧",
++        "value": "⟦Šéçŕéţ⟧",
++        "copy": "⟦Çöþý ţĥé šéçŕéţ⟧",
++        "done": "⟦Í ĥáṽé çöþíéð íţ⟧"
++      },
++      "recipe": {
++        "title": "⟦Ĥöŵ ţĥé öţĥéŕ šýšţéɱ šíĝñš á çáļļ⟧",
++        "send": "⟦Šéñð á ÞÖŠŢ ŵíţĥ á ĴŠÖÑ öƀĵéçţ öƒ áţ ɱöšţ 64 ķƁ.⟧",
++        "header": "⟦Šíĝñ éáçĥ çáļļ ŵíţĥ ţĥíš ĥéáðéŕ, ţĥé ĤṀÅÇ ķéýéð ŵíţĥ ţĥé šéçŕéţ:⟧",
++        "time": "⟦Ţĥé ţíɱé ɱáý ðíƒƒéŕ ƒŕöɱ ţĥé šéŕṽéŕ'š ƀý 300 šéçöñðš áţ ɱöšţ, áñð éáçĥ šíĝñáţüŕé íš áççéþţéð öñçé.⟧",
++        "answers": "⟦Å šţáŕţéð ŕüñ íš áñšŵéŕéð ŵíţĥ 202 áñð íţš ŕüñÍð. Å ŕéƒüšéð çáļļ íš áñšŵéŕéð ŵíţĥ 404, ŵíţĥöüţ á ŕéášöñ; á ƀöðý öṽéŕ 64 ķƁ ŵíţĥ 413, áñð ɱöŕé ţĥáñ 120 çáļļš á ɱíñüţé ţö ţĥé áððŕéšš ŵíţĥ 429.⟧",
++        "example": "⟦Åñ éẋáɱþļé ŵíţĥ çüŕļ. Þüţ ţĥé šéçŕéţ ŵĥéŕé íţ šáýš <secret>.⟧"
++      }
      }
    },
    "print": {
 diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
-index 70c7313170..19bc69462f 100644
+index 70c7313170..613336c325 100644
 --- a/packages/i18n/locales/en.json
 +++ b/packages/i18n/locales/en.json
-@@ -5614,6 +5614,86 @@
+@@ -5614,6 +5614,129 @@
          "approve": "You approved it.",
          "reject": "You rejected it."
        }
@@ -1752,6 +3368,49 @@ index 70c7313170..19bc69462f 100644
 +        "done_one": "{{number}} run of {{name}} cancelled.",
 +        "done_other": "{{number}} runs of {{name}} cancelled.",
 +        "none": "No run of {{name}} was left to cancel: they had ended meanwhile."
++      }
++    },
++    "addresses": {
++      "action": "Addresses",
++      "title": "Incoming addresses of {{name}}",
++      "help": "Another system starts this workflow by a signed call to one of its addresses.",
++      "once": "The secret of an address is shown once, right after it is made or replaced. If you reload the page before you have copied it, it is lost.",
++      "off": "Incoming calls are not switched on for this workspace.",
++      "gone": "This workflow is not published, or it is not started by an incoming call.",
++      "none": "This workflow has no address yet.",
++      "stale": "The addresses could not be read again, so they are not shown.",
++      "new": "New address",
++      "working": "Working…",
++      "made": "Made:",
++      "changed": "Secret changed:",
++      "removedMark": "Removed",
++      "removed": "Address removed.",
++      "copyAddress": "Copy the address",
++      "rotate": {
++        "action": "New secret",
++        "title": "Make a new secret?",
++        "text": "The old secret of {{url}} stops at once. Calls signed with it are refused until the other system has the new one."
++      },
++      "remove": {
++        "action": "Remove",
++        "title": "Remove this address?",
++        "text": "Every call to {{url}} is refused from now on. This cannot be undone."
++      },
++      "secret": {
++        "title": "Copy the secret now",
++        "warning": "This is the only time the secret is shown. If you reload or leave the page before you have copied it, it is lost and you need a new one.",
++        "address": "Address",
++        "value": "Secret",
++        "copy": "Copy the secret",
++        "done": "I have copied it"
++      },
++      "recipe": {
++        "title": "How the other system signs a call",
++        "send": "Send a POST with a JSON object of at most 64 kB.",
++        "header": "Sign each call with this header, the HMAC keyed with the secret:",
++        "time": "The time may differ from the server's by 300 seconds at most, and each signature is accepted once.",
++        "answers": "A started run is answered with 202 and its runId. A refused call is answered with 404, without a reason; a body over 64 kB with 413, and more than 120 calls a minute to the address with 429.",
++        "example": "An example with curl. Put the secret where it says <secret>."
 +      }
      }
    },
