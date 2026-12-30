@@ -102,6 +102,14 @@ const issue = (path: string, code: string): Expected => ({
 });
 const FORBIDDEN: Expected = { ok: false, status: 403, code: 'FORBIDDEN' };
 const NOT_FOUND: Expected = { ok: false, status: 404, code: 'NOT_FOUND' };
+const STALE: Expected = {
+  ok: false,
+  status: 409,
+  code: 'CONFLICT',
+  data: { reason: 'stale_version' },
+};
+/** What a refusal says that rests on what the caller may not see. */
+const HIDDEN = issue('id', 'hidden_field');
 
 // ---------- case 2 ----------
 
@@ -701,13 +709,6 @@ describe('part 17 K2: what a caller is not told, and what they do not make', () 
   // a posted receipt and a reversed one answer alike, and closing a line that is none says the same of
   // an order in any state.
   it('part 17 K2 case 4: a wrong version tells who may not see the state a draft from the rest, and nothing tells the rest apart', async () => {
-    const STALE: Expected = {
-      ok: false,
-      status: 409,
-      code: 'CONFLICT',
-      data: { reason: 'stale_version' },
-    };
-    const HIDDEN = issue('id', 'hidden_field');
     const [draft, placed, cancelled] = [
       await m.take('draft', 'ok'),
       await m.take('placed', 'ok'),
@@ -814,8 +815,14 @@ describe('part 17 K2: what a caller is not told, and what they do not make', () 
     }
     await hold(blind);
     for (const doc of [ofOpen, ofClosed]) {
-      expect(await post(doc)).toEqual(issue('id', 'hidden_field'));
+      expect(await post(doc)).toEqual(HIDDEN);
     }
+    // The accepted rest of it: lines that are not the ones they saw. Of a closed order they are told
+    // no more than for the right ones; that the lines are wrong is said of an open one alone.
+    await hold('no state');
+    expect(refusal(await send('receipts.post', ofClosed, 'wrong'))).toEqual(HIDDEN);
+    expect(refusal(await send('receipts.post', ofClosed, 'right'))).toEqual(HIDDEN);
+    expect(refusal(await send('receipts.post', ofOpen, 'wrong'))).toEqual(STALE);
     // The control: who sees the state is told it.
     await hold('admin');
     for (const doc of [draft, closed, cancelled]) {
