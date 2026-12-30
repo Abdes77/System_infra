@@ -3,12 +3,14 @@
 **Chain A has the track.** Track session: `session_016VpDmn2FvkGBbGRfhoNY2v`, check-in `trig_01HG4jWWwPiMqYxxPVew4LHx` (minute 16); it reports to its parent, chain A's session.
 Branch: `claude/final-build-tui04-d-e-f-a`, a copy of chain F's `claude/final-build-tui04-d-e-f`, which stays untouched, as do the older ones. Push only to the first.
 
-**Where it stands, 30 December 2026, 07:30 UTC:** 17 of 28 steps closed and reviewed (S07, S08, S09a and S09b with S09c since 29 December); S10 is being built. `node autobuild/ab.mjs status` says it exactly. Main `b7b7de539b` is merged (TUI05, TUI08 and bundle 12 inside).
+**Where it stands, 30 December 2026, 16:40 UTC:** 23 of 28 steps closed and reviewed (S15 the last); S16 is being built in a second worktree and is not in the branch yet. `node autobuild/ab.mjs status` says it exactly. Main `44b7b2e62c` is merged. Then S16b, S17, S18, S19 and the closing of `autobuild/CHAIN.md` step 6.
 
 **How a step goes now** (order 1031, `autobuild/SPEC.md` section 6 "Who runs the full verify"):
 1. The builder ends with `Verify: to run`. First run the step's quick checks, only then the whole run.
 2. Commit the code, push it to the draft pull request **308**; when main conflicts merge it first, a conflicting pull request gets no run. All jobs green: `Verify: GitHub <sha>` in the report, `tui04-checks.mjs github <sha>` proves it, then the gate. No machine in 20 minutes: the local run of section 6.
 3. While GitHub runs, the review or the next step is worked on in a second worktree of the same commit (only one agent uses the database, the ports and the browser); its changes come over as a patch after the gate.
+- Commits that need no run carry `[skip ci]`; the gate's own pushes start runs: cancel them.
+- Merge main while no step is issued (`current` is null). After a merge inside a step arm the guard again: `ab.mjs takeover --lean`, `watchdog <id>`, `next`, and take the report back; then look by hand that the step's own commits touch none of its `protect` pathspecs.
 - A failed gate deletes the report of the step: commit it before, take it back with `git checkout HEAD -- <report>`.
 - Main holds run files of other tracks at `autobuild/SPEC.md`, `plan.json`, `state.json`, `steps/`, `reports/`: at a merge keep ours of the first three; the gate then counts one attempt for nothing.
 
