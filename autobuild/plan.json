@@ -77,7 +77,7 @@
     {
       "id": "K3-K7",
       "name": "K3, K5, K6, K7",
-      "target": "not worse than before this track (main at b069e2035), nor than main at 5067f0a71 or at 13d894911, both joined",
+      "target": "not worse than before this track (main at b069e2035), nor than main at 5067f0a71, which is joined",
       "how": "pnpm accept:run --only kpi:k3,kpi:k5,kpi:k6,kpi:k7, once, by the builder",
       "step": "TS6BS15"
     },

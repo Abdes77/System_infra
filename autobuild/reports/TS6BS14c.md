@@ -2,7 +2,11 @@ STATUS: DONE
 
 `ts6b-checks.mjs frozen` exits 0, but only because `autobuild/reports/TS6BS14c.review.md` holds a copy of the contract review, which read the text before its repair (hash `2462014b…`). The full review still has to read the repaired clauses. Everything else holds; the full verify is the orchestrator's.
 
-Verify: started by the orchestrator on the step's commit, result added below
+Verify: exit 0 by GitHub's run 52673042810 in place of the local run (order 1031): every job green on head ff09caad0 of draft pull request 303 (static, 8 test parts, second-factor, browser, verify, e2e), joined with main 287ac68c8. `browser (3)` was red once on main's own case e2e/a11y/template-assist.spec.ts:85 and green at its one re-run.
+
+Two whole local runs before it do not count: on 97e5b484de red in four cases (one was this track's expectation, repaired in a5024994a; three of other tracks: TS6B-F19, F20, F21), and on b0f352d5b5 stopped with F19 and F20 red again.
+
+The second gate stopped because main was merged while the step was open and brought corrected plan files; the orchestrator closes the step on the files it was issued with and puts the corrected ones back between the steps. No code changed for it.
 
 `git merge-base --is-ancestor 25691b4a5 HEAD` exits 0.
 

@@ -52,3 +52,6 @@ Repair: count finite times only for the age (`filter (where pg_catalog.isfinite(
 ## Conclusion
 
 The functions, grants and callers keep tenants apart. The contract text should not be recorded as it stands: repair M1, take S1 with it, and record the file once more. M2 is needed for a green verify.
+
+Added by the orchestrator, after the repairs of this review and of the early review (TS6BS14c.early-review.md):
+Verify: exit 0 by GitHub's run 52673042810 in place of the local run (order 1031): every job green on head ff09caad0 of draft pull request 303 (static, 8 test parts, second-factor, browser, verify, e2e), joined with main 287ac68c8. `browser (3)` was red once on main's own case e2e/a11y/template-assist.spec.ts:85 and green at its one re-run.
