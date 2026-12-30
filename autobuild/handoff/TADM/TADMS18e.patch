@@ -217,10 +217,10 @@ index 0000000000..59ddd39f19
 +}
 diff --git a/packages/server/test/advertising/managed/deposit-need.test.ts b/packages/server/test/advertising/managed/deposit-need.test.ts
 new file mode 100644
-index 0000000000..f5519e3b42
+index 0000000000..7f32d2b3ed
 --- /dev/null
 +++ b/packages/server/test/advertising/managed/deposit-need.test.ts
-@@ -0,0 +1,621 @@
+@@ -0,0 +1,686 @@
 +// What a week and an account can cost (Q41.1240): cases worked out by hand, broken and foreign data, the
 +// agreement with the guard's own funds, and seeded properties. TikTok where nothing else is said: a day can
 +// cost 1.25 budgets, a week from Sunday to Saturday 7, and a day is settled 48 hours after its end.
@@ -397,6 +397,34 @@ index 0000000000..f5519e3b42
 +    expect(need).toBe(7750);
 +    // before the 1st 50, settled 7 x 900 = 6,300, and the 9,850
 +    expect(cost).toBe(16_200);
++  });
++
++  it('a Friday night in Amsterdam, with an end day moved and a campaign made in flight', () => {
++    // 23:30 on Friday the 15th there, read at 21:00: open from the 13th, the 7 days end on Thursday the 21st.
++    // c: the week of the 10th has 7,000 less the settled 3,300 = 3,700 for the 13th to the 16th, and the 17th
++    // to the 21st can cost 6,250. n, 600 a day: the 15th and 16th 1,500, the 17th to the 21st 3,750.
++    const ran = [10, 11, 12, 13, 14, 15];
++    const read = [1000, 1200, 1100, 900, 1250, 400];
++    const account = accountOf({
++      timeZone: 'Europe/Amsterdam',
++      figuresReadAt: '2027-01-15T20:00:00Z',
++      spentBeforeMinor: 70,
++      items: [
++        campaign({ endDay: jan(18), days: ran.map((n) => ({ day: jan(n), maxMinor: 1000 })) }),
++      ],
++      spend: ran.map((n, at) => ({ itemId: 'c', day: jan(n), minor: read[at] as number })),
++    });
++    const inFlight = [endTo('2027-02-10', jan(18)), createOf('n', 600, '2027-03-01'), startOf('n')];
++    const input = inputOf(
++      [account],
++      inFlight.map((action) => flight(action)),
++      { now: '2027-01-15T22:30:00Z' },
++    );
++    // less the 900 + 1,250 + 400 read since the 13th
++    expect(needOf(input, 'a')).toBe(3700 + 6250 + 1500 + 3750 - 2550);
++    // up to 10 February and 1 March: c 3,700, three weeks of 7,000 and four days; n 1,500, six weeks of 4,200
++    // and two days; and what was spent for good, 70 and the 3,300
++    expect(costOf(input, 'a', 0)).toBe(70 + 3300 + (3700 + 21_000 + 5000) + (1500 + 25_200 + 1500));
 +  });
 +
 +  it('the turn of a month inside the 7 days', () => {
@@ -632,6 +660,29 @@ index 0000000000..f5519e3b42
 +    expect(answers(changes)).toEqual([7500, 7500, 8 * FULL]);
 +  });
 +
++  it('a day is settled by the platform and the reading of its own account, whichever comes first', () => {
++    // 100 read on the 11th: on the 13th that day is open at TikTok and settled at Google, after 24 hours
++    const tiktok = accountOf({
++      items: [campaign({ endDay: jan(19) })],
++      spend: [{ itemId: 'c', day: jan(11), minor: 100 }],
++    });
++    const google = accountOf({
++      id: 'b',
++      platform: 'google',
++      items: [campaign({ id: 'd', endDay: jan(19) })],
++      spend: [{ itemId: 'd', day: jan(11), minor: 100 }],
++    });
++    for (const accounts of [
++      [tiktok, google],
++      [google, tiktok],
++    ]) {
++      const input = inputOf(accounts);
++      expect([needOf(input, 'a'), costOf(input, 'a', 0)]).toEqual([FULL - 100, FULL]);
++      // seven days of two budgets each
++      expect([needOf(input, 'b'), costOf(input, 'b', 0)]).toEqual([14_000, 14_100]);
++    }
++  });
++
 +  it('with the ids of the two swapped in flight no change reaches the campaign of the other', () => {
 +    const mine: Action[] = [budgetTo(9000), endTo(FAR)];
 +    const theirs: Action = { kind: 'set_budget', objectId: 'd', fromMinor: 7000, toMinor: 9000 };
@@ -830,6 +881,20 @@ index 0000000000..f5519e3b42
 +        expect(then === null).toBe(sooner === null);
 +        if (sooner != null && then != null) expect(then).toBeGreaterThanOrEqual(sooner);
 +      }
++    });
++  });
++
++  it('a campaign without an end day needs what one that ends far away needs', async () => {
++    await check(1806, (input) => {
++      const ending = (endDay: string | null): CostInput =>
++        freeze({
++          ...input,
++          accounts: input.accounts.map((account) => ({
++            ...account,
++            items: account.items.map((item) => ({ ...item, endDay })),
++          })),
++        });
++      expect(needOf(ending(null), 'a')).toBe(needOf(ending('2029-12-31'), 'a'));
 +    });
 +  });
 +

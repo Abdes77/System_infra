@@ -188,7 +188,7 @@ index 0000000000..43f5e342eb
 +- `managed/{details,tasks,links,members}.ts` whole, `managed/request.ts` and `managed/identity-rules.ts` in part, `locales/en.json` in part, `platform/4122_ads_tasks.sql`, and the two tables in `tenant/4120_ads_managed.sql`.
 +- Callers and readers: `tenant-admins.ts`, `notifications/people.ts`, `procedures/people.ts`, `procedures/connections.ts`, `middleware/context.ts`, `staff-access.ts`, the support session, and in part the K1 world and its case `ads_watch_next`.
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index 08042d4b35..d5a4248744 100644
+index 80fd053d44..26d723b37e 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
 @@ -2966,6 +2966,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):

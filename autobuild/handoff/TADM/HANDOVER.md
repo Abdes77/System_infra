@@ -1,11 +1,10 @@
-# TADM: hand-over (last change 30 December 2026, 03:45 UTC)
+# TADM: hand-over (last change 30 December 2026, 04:50 UTC)
 
-Chain C builds on the copy `claude/final-build-tadm-e-c`. 31 steps are closed, the last TADMS06b; the plan has 77 since TADMS06b holds 23c and 24a. What follows can be built without TADS; everything else waits for TADS in `main`.
+Chain C builds on the copy `claude/final-build-tadm-e-c`. 32 steps are closed, the last TADMS26b; the plan has 77 since TADMS06b holds 23c and 24a. What follows can be built without TADS; everything else waits for TADS in `main`.
 
 | Step | State | Where |
 | --- | --- | --- |
-| TADMS26b | built and reviewed, waits for its full run and join | lane 6, `TADMS26b.patch` |
-| TADMS11b | built and reviewed, waits for its full run and join | lane 5, `TADMS11b.patch` |
+| TADMS11b | issued; built and reviewed, its full run is next | lane 5, `TADMS11b.patch` |
 | TADMS18e | built, money review under way | lane 1, `TADMS18e.patch` |
 | TADMS25a | built, money review under way | lane 3, `TADMS25a.patch` |
 | TADMS25b, 26c, 06c | not begun, in this order | |

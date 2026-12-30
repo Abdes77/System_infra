@@ -129,7 +129,7 @@ index b6a3b2059d..912be66052 100644
        "title": "A platform made two advertising accounts for one request",
        "body": "One customer's request led to two accounts at an advertising platform (task {{taskId}}). The second one uses up a place and nobody advertises in it. Open the task in the admin app, make sure that no campaign runs in the second account, and close it at the platform if that is possible."
 diff --git a/packages/server-admin/test/fleet/ads-task-rules.test.ts b/packages/server-admin/test/fleet/ads-task-rules.test.ts
-index f6d371edf2..8dad3be243 100644
+index f6d371edf2..705d440140 100644
 --- a/packages/server-admin/test/fleet/ads-task-rules.test.ts
 +++ b/packages/server-admin/test/fleet/ads-task-rules.test.ts
 @@ -1,4 +1,4 @@
@@ -215,8 +215,15 @@ index f6d371edf2..8dad3be243 100644
    it('have a text of their own, whole also for a task without a tenant', () => {
      const params = { count: 1, taskId: newId() };
      for (const { code } of ADS_TASK_RULES) {
-@@ -182,5 +204,10 @@ describe('the alerts', () => {
+@@ -180,7 +202,17 @@ describe('the alerts', () => {
+       expect(title, code).not.toContain(code);
+       expect(`${title} ${body}`, code).not.toMatch(/[{}]/);
      }
++    // The title is the subject of the mail: none is empty, and no two alerts share one.
++    const titles = ADS_TASK_RULES.map(({ code }) => alertText(code, params).title.trim());
++    expect(titles.filter((title) => title.length > 0)).toHaveLength(ADS_TASK_RULES.length);
++    expect(new Set(titles).size).toBe(titles.length);
++    expect(alertText('ads_invoice_mismatch', params).title).toContain('invoice');
      expect(alertText('ads_task_old', params).body).toContain('3 days: 1.');
      expect(alertText('ads_deposit_unclear', params).body).toContain(params.taskId);
 +    const invoice = alertText('ads_invoice_mismatch', params).body;
@@ -264,17 +271,21 @@ index 7636e4be71..4ceb3d5c92 100644
      await evaluateRules({ rules: [DELETION_DUE_RULE], now: NOW, tenantIds, deps });
 diff --git a/packages/server/src/advertising/managed/invoice-rules.ts b/packages/server/src/advertising/managed/invoice-rules.ts
 new file mode 100644
-index 0000000000..966f63da7e
+index 0000000000..99c355db3a
 --- /dev/null
 +++ b/packages/server/src/advertising/managed/invoice-rules.ts
-@@ -0,0 +1,156 @@
+@@ -0,0 +1,181 @@
 +// Whether one line of a platform's monthly invoice fits what we counted and what we booked (Q41.1262, TADM
 +// contract section 6, point 30, and section 7). Pure: the caller reads the figures, stores the verdict and
 +// puts the task. A line has three parts that are never added up here: media, which is the customer's
 +// spending; the country fee of some platforms; tax. Fee and tax are our cost. Only media is compared with
 +// what was counted, so that neither a fee nor tax can cover a difference. Whatever is not known counts as a
 +// difference. Sums run in BigInt; an amount that is no safe whole number throws.
-+import { abs, big, max, num } from './deposit-amount.ts';
++//
++// Three comparisons, each at 1 %, and none of them widens another: media with what was counted, the ledger
++// with what was counted, and media with the ledger. Without the third, an invoice 1 % above the figures and
++// a ledger 1 % below them would fit, and we would pay 2 % more than the customer was booked.
++import { abs, big, max, min, num } from './deposit-amount.ts';
 +
 +/** Amounts are whole minor units of the line's currency; `counted` and `ledger` name their own. */
 +export interface InvoiceInput {
@@ -334,8 +345,15 @@ index 0000000000..966f63da7e
 +  return value;
 +}
 +
-+/** 1 % of what was counted, rounded down; 0 when nothing was, or less than nothing. */
-+const toleranceOf = (counted: bigint) => max(0n, counted) / 100n;
++/** 1 % of an amount, rounded down; 0 of nothing and of less than nothing. */
++const percentOf = (amount: bigint) => max(0n, amount) / 100n;
++
++/**
++ * Whether media and what was counted lie more than 1 % apart: 1 % of the smaller of the two, so that no
++ * line fits here that the rule of `funds.compare` (1 % of the invoice) or 1 % of our own count calls wrong.
++ */
++const apart = (media: bigint, counted: bigint) =>
++  abs(media - counted) > percentOf(min(media, counted));
 +
 +/**
 + * The rate of the accepted line, give or take 1 % of the invoiced amount. Tax is a whole number of units, so
@@ -379,25 +397,41 @@ index 0000000000..966f63da7e
 +  if (counted === null) found.add('not_counted');
 +  else if (!counted.complete) found.add('incomplete');
 +
-+  // Media. A fee that is named is exact; else it may be anything that was expected.
++  // Media. A fee that is named is exact; else it may be anything that was expected. With the lowest fee
++  // the most of the line is media, with the highest the least. When nothing is known of the fee, the most
++  // is the line without one, and the least cannot be told.
 +  const fee = named === null ? expected : { low: named, high: named };
++  const mediaMost = invoiced - (fee?.low ?? 0n);
++  const mediaLeast = fee && invoiced - fee.high;
 +  let unexplained: bigint | null = null;
-+  let open = fee === null;
++  let open = fee === null || fee.low !== fee.high;
 +  if (spent !== null && lineCompares) {
-+    const tolerance = toleranceOf(spent);
-+    // With the lowest fee the most is left, with the highest the least. When nothing is known of the fee,
-+    // the most is what a line without one leaves, and the least cannot be told.
-+    const most = invoiced - (fee?.low ?? 0n) - spent;
-+    const least = fee && invoiced - fee.high - spent;
-+    if (least !== null && least > tolerance) found.add('more');
-+    if (most < -tolerance) found.add('less');
-+    if (least !== null) {
++    // More only when even the highest fee leaves too much, less only when even the lowest leaves too little.
++    if (mediaLeast !== null && mediaLeast > spent && apart(mediaLeast, spent)) found.add('more');
++    if (mediaMost < spent && apart(mediaMost, spent)) found.add('less');
++    if (mediaLeast !== null) {
++      const [least, most] = [mediaLeast - spent, mediaMost - spent];
 +      // As far one way as the other: what we may have paid too much.
 +      unexplained = abs(least) > abs(most) ? least : most;
-+      open = least !== most && abs(unexplained) > tolerance;
++      // What fits lies in one piece around what was counted: two ends that fit leave nothing open between them.
++      open = least !== most && (apart(mediaLeast, spent) || apart(mediaMost, spent));
 +    }
-+  } else if (fee !== null) {
-+    open = fee.low !== fee.high;
++  }
++
++  // The ledger, against the figures and against the line.
++  let ledgerDiffers = false;
++  if (booked !== null && spent !== null && counted?.currency === ledger?.currency) {
++    if (abs(booked - spent) > percentOf(spent)) ledgerDiffers = true;
++    else if (lineCompares && mediaLeast !== null && !found.has('more') && !found.has('less')) {
++      // Invoice and ledger each fit the figures, one above and one below them. What we are asked to pay
++      // and what the customer was booked are compared by the rule of `funds.compare`: 1 % of the invoice's
++      // media. With a ledger that equals the figures this never says more than `more` and `less` do.
++      const paidMore = (media: bigint) => media - booked > percentOf(media);
++      const bookedMore = (media: bigint) => booked - media > percentOf(media);
++      if (paidMore(mediaLeast) || bookedMore(mediaMost)) ledgerDiffers = true;
++      // Only some fee of the range sets the two apart: the fee has to be named before the line can fit.
++      else if (paidMore(mediaMost) || bookedMore(mediaLeast)) open = true;
++    }
 +  }
 +
 +  // The fee by itself: no tolerance, because it is not the customer's and nobody else looks at it.
@@ -409,15 +443,13 @@ index 0000000000..966f63da7e
 +  }
 +
 +  if (booked === null) found.add('not_booked');
-+  else if (spent !== null && counted?.currency === ledger?.currency) {
-+    if (abs(booked - spent) > toleranceOf(spent)) found.add('ledger');
-+  }
++  else if (ledgerDiffers) found.add('ledger');
 +  if (!taxFits(tax, invoiced, knownBp)) found.add('tax_unusual');
 +
 +  // An expected fee that is more than the whole line is certainly not in it.
 +  const certain = fee && fee.low === fee.high && fee.low <= invoiced ? fee.low : null;
 +  return {
-+    ok: found.size === 0,
++    ok: found.size === 0 || (found.size === 1 && found.has('surcharge_unsure')),
 +    why: [...found],
 +    mediaMinor: certain === null ? null : num(invoiced - certain),
 +    unexplainedMinor: unexplained === null || found.has('currency') ? null : num(unexplained),
@@ -538,10 +570,10 @@ index 5bef5312af..b65b1fc061 100644
  }
 diff --git a/packages/server/test/advertising/managed/invoice-rules.test.ts b/packages/server/test/advertising/managed/invoice-rules.test.ts
 new file mode 100644
-index 0000000000..b4bab22576
+index 0000000000..795b377b05
 --- /dev/null
 +++ b/packages/server/test/advertising/managed/invoice-rules.test.ts
-@@ -0,0 +1,484 @@
+@@ -0,0 +1,583 @@
 +// A line of a platform's invoice against what was counted and booked (Q41.1262, TADM contract section 6,
 +// point 30): the amounts of the brief, each part by itself, and seeded lines with the truth beside them.
 +import * as fc from 'fast-check';
@@ -596,13 +628,16 @@ index 0000000000..b4bab22576
 +  ['a named fee that was expected', { invoiced: 10_500, fee: 500, expected: 500 }, [], 0, 10_000],
 +  ['no name for the fee expected', { invoiced: 10_500, expected: 500 }, [], 0, 10_000],
 +  ['5.00 more, nothing expected', { invoiced: 10_500 }, ['more'], 500, 10_500],
-+  ['1.00 less than with the fee', { invoiced: 10_400, expected: 500 }, [], -100, 9_900],
++  // 1 % of the media that is left, 99.00, and not of the 100.00 counted: the smaller of the two.
++  ['0.99 less than with the fee', { invoiced: 10_401, expected: 500 }, [], -99, 9_901],
++  ['1.00 less than with the fee', { invoiced: 10_400, expected: 500 }, ['less'], -100, 9_900],
 +  ['1.01 less than with the fee', { invoiced: 10_399, expected: 500 }, ['less'], -101, 9_899],
 +  ['3.00 behind the fee', { invoiced: 10_800, expected: 500 }, ['more'], 300, 10_300],
 +  ['the fee is missing', { expected: 500 }, ['less'], -500, 9_500],
 +  ['1 % more', { invoiced: 10_100 }, [], 100, 10_100],
 +  ['1 % and one unit more', { invoiced: 10_101 }, ['more'], 101, 10_101],
-+  ['1 % less', { invoiced: 9_900 }, [], -100, 9_900],
++  ['1 % of the line less', { invoiced: 9_901 }, [], -99, 9_901],
++  ['1 % of what was counted less', { invoiced: 9_900 }, ['less'], -100, 9_900],
 +  ['1 % and one unit less', { invoiced: 9_899 }, ['less'], -101, 9_899],
 +  // The fee does not widen the tolerance: 1 % of 100.00, not of 120.00.
 +  [
@@ -650,6 +685,14 @@ index 0000000000..b4bab22576
 +  ],
 +  ['up to 5.00 open', { invoiced: 10_000, expected: [0, 500] }, ['surcharge_unsure'], -500, null],
 +  ['a range within 1 %', { invoiced: 10_100, expected: [0, 100] }, [], 100, null],
++  // Its lowest end, 99.00 of media, is 1.00 below: more than 1 % of 99.00.
++  [
++    'a range that ends below 1 %',
++    { invoiced: 10_100, expected: [0, 200] },
++    ['surcharge_unsure'],
++    100,
++    null,
++  ],
 +  ['the named fee settles it', { invoiced: 10_500, fee: 500, expected: [200, 500] }, [], 0, 10_000],
 +  ['the lowest fee, named', { invoiced: 10_200, fee: 200, expected: [200, 500] }, [], 0, 10_000],
 +  [
@@ -756,6 +799,10 @@ index 0000000000..b4bab22576
 +      why: ['more'],
 +      unexplainedMinor: 5,
 +    });
++    // Nor on a ledger that is half a unit in a hundred away from it.
++    expect(
++      why({ countedMinor: -10_000, invoiced: 0, ledger: { minor: -10_050, currency: EUR } }),
++    ).toEqual(['more', 'ledger']);
 +  });
 +
 +  it('a currency without decimals: whole units, the tolerance rounded down', () => {
@@ -815,6 +862,41 @@ index 0000000000..b4bab22576
 +    const fee = { invoiced: 10_500, fee: 500, expected: 500 };
 +    expect(why({ ...fee, ledger: { minor: 10_500, currency: EUR } })).toEqual(['ledger']);
 +  });
++
++  it('an invoice above the figures and a ledger below them do not add up to 2 %', () => {
++    const booked = (invoiced: number, minor: number, over: Over = {}) =>
++      why({ invoiced, ledger: { minor, currency: EUR }, ...over });
++    // Each is within 1 % of the 100.00 counted; we would pay 101.00 for what was booked as 99.00.
++    expect(booked(10_100, 9_900)).toEqual(['ledger']);
++    // 1 % of the 101.00 invoiced is 1.01: at it, and one unit above.
++    expect([booked(10_100, 9_999), booked(10_100, 9_998)]).toEqual([[], ['ledger']]);
++    // The other way: the customer was booked more than the platform asks for.
++    expect([booked(9_901, 10_000), booked(9_901, 10_001), booked(9_901, 10_100)]).toEqual([
++      [],
++      ['ledger'],
++      ['ledger'],
++    ]);
++    // Neither a fee nor tax widens it, and no fee of a range makes it good.
++    const named = { fee: 2_000, expected: 2_000, tax: 2_299, knownTaxBp: 1_900 };
++    expect([booked(12_100, 9_999, named), booked(12_100, 9_998, named)]).toEqual([[], ['ledger']]);
++    // A range: with every fee of it, with some fee of it (the fee has to be named), with none.
++    const range = { expected: [50, 100] } as const;
++    expect([
++      booked(10_150, 9_949, range),
++      booked(10_150, 9_998, range),
++      booked(10_150, 9_999, range),
++    ]).toEqual([['ledger'], ['surcharge_unsure'], []]);
++    // 2 % behind a range that fits the figures at both ends: a fee of 1.00 makes it good, none does not.
++    const narrow = { expected: [0, 100] } as const;
++    expect([
++      booked(10_100, 9_900, narrow),
++      booked(10_100, 9_900, { ...narrow, fee: 100 }),
++      booked(10_100, 9_900, { ...narrow, fee: 0 }),
++    ]).toEqual([['surcharge_unsure'], [], ['ledger']]);
++    // A line that differs from the figures says so, and not that the ledger does.
++    expect(booked(10_800, 10_000)).toEqual(['more']);
++    expect(booked(9_000, 10_000)).toEqual(['less']);
++  });
 +});
 +
 +describe('tax', () => {
@@ -830,6 +912,8 @@ index 0000000000..b4bab22576
 +      [],
 +      ['tax_unusual'],
 +    ]);
++    // An accepted rate of 0 is a rate as any other: 1 % of what is invoiced, and no more.
++    expect(taxed(100, 0)).toEqual([]);
 +    expect(why({ countedMinor: 0, invoiced: 0, tax: 1, knownTaxBp: 1_900 })).toEqual([
 +      'tax_unusual',
 +    ]);
@@ -903,8 +987,8 @@ index 0000000000..b4bab22576
 +    });
 +    const fees = Array.from({ length: 501 }, (_, fee) => fee);
 +    const fits = fees.filter((fee) => judge({ ...third, fee }).ok);
-+    // 3.00, give or take the 1 % of media.
-+    expect([fits[0], fits.at(-1)]).toEqual([200, 400]);
++    // 3.00, give or take 1 %: of the 100.00 counted where the media is more, of the media where it is less.
++    expect([fits[0], fits.at(-1)]).toEqual([200, 399]);
 +    expect(judge({ ...third, fee: 300 })).toMatchObject({ ok: true, unexplainedMinor: 0 });
 +  });
 +
@@ -1025,9 +1109,56 @@ index 0000000000..b4bab22576
 +    );
 +    expect(lines).toBe(5_000);
 +  });
++
++  it('no line fits that 1 % of the invoice or 1 % of the count calls wrong', () => {
++    const near = (of: number, by: number) => Math.max(0, of + by);
++    /** By hand, in numbers: the three comparisons, each with its own 1 %. */
++    const farApart = (first: number, second: number, of: number) =>
++      Math.abs(first - second) > Math.floor(Math.max(0, of) / 100);
++    const figures = fc
++      .record({
++        counted: fc.oneof(fc.integer({ min: 0, max: 400 }), fc.integer({ min: 0, max: 10 ** 9 })),
++        fee: fc.constantFrom(0, 0, 37, 5_000),
++        // Around 1 % and 2 % of what was counted, both ways.
++        mediaBp: fc.integer({ min: -220, max: 220 }),
++        ledgerBp: fc.integer({ min: -220, max: 220 }),
++        mediaBy: fc.integer({ min: -2, max: 2 }),
++        ledgerBy: fc.integer({ min: -2, max: 2 }),
++      })
++      .map((f) => ({
++        ...f,
++        media: near(f.counted, Math.trunc((f.counted * f.mediaBp) / 10_000) + f.mediaBy),
++        booked: near(f.counted, Math.trunc((f.counted * f.ledgerBp) / 10_000) + f.ledgerBy),
++      }));
++    let fitting = 0;
++    let wrong = 0;
++    fc.assert(
++      fc.property(figures, ({ counted, fee, media, booked }) => {
++        const verdict = judgeInvoice({
++          counted: { minor: counted, currency: EUR, complete: true },
++          line: { invoicedMinor: media + fee, surchargeMinor: fee, taxMinor: 0, currency: EUR },
++          expected: { lowMinor: fee, highMinor: fee },
++          ledger: { minor: booked, currency: EUR },
++          knownTaxBp: null,
++        });
++        const fits =
++          !farApart(media, counted, Math.min(media, counted)) &&
++          !farApart(booked, counted, counted) &&
++          // The rule of the customer's ledger: 1 % of the invoice.
++          !farApart(media, booked, media);
++        expect(verdict.ok).toBe(fits);
++        expect(verdict.unexplainedMinor).toBe(media - counted);
++        if (fits) fitting += 1;
++        else wrong += 1;
++      }),
++      { seed: 411_291, numRuns: 3_000 },
++    );
++    // Both kinds were met, or the test said nothing.
++    expect(Math.min(fitting, wrong)).toBeGreaterThan(300);
++  });
 +});
 diff --git a/packages/server/test/advertising/managed/tasks.test.ts b/packages/server/test/advertising/managed/tasks.test.ts
-index c9d0cf6c1d..451793f0e4 100644
+index c9d0cf6c1d..50fdd7a65b 100644
 --- a/packages/server/test/advertising/managed/tasks.test.ts
 +++ b/packages/server/test/advertising/managed/tasks.test.ts
 @@ -108,6 +108,7 @@ describe('the list', () => {
@@ -1063,20 +1194,21 @@ index c9d0cf6c1d..451793f0e4 100644
    it('puts and ends a task without a tenant', async () => {
      const task = at('account_unknown', { tenantId: null, subject: orphan });
      await putAdsTask({ ...task, params: null });
-@@ -275,6 +294,12 @@ describe('what a task refuses to hold', () => {
+@@ -275,6 +294,13 @@ describe('what a task refuses to hold', () => {
      ['a member twice', 'advertiser_data', { missing: ['city', 'city'] }],
      ['no member', 'advertiser_data', { missing: [] }],
      ['a member outside a list', 'advertiser_data', { missing: 'city' }],
 +    ['a month that is none', 'invoice_mismatch', { month: '2027-13' }],
 +    ['a day for a month', 'invoice_mismatch', { month: '2027-02-01' }],
 +    ['more than a month', 'invoice_mismatch', { month: '2027-02\nBakery' }],
++    ['a name before a month', 'invoice_mismatch', { month: 'Bakery 2027-02' }],
 +    ['a month as a number', 'invoice_mismatch', { month: 202702 }],
 +    ['the amount of the invoice', 'invoice_mismatch', { month: '2027-02', invoicedMinor: 7654321 }],
 +    ['a month for another task', 'compare_invoices', { month: '2027-02' }],
      ['text for the params', 'refused', 'Your account was disabled'],
      ['a list for the params', 'refused', [uuid]],
    ])('%s', async (_what, code, params) => {
-@@ -288,6 +313,7 @@ describe('what a task refuses to hold', () => {
+@@ -288,6 +314,7 @@ describe('what a task refuses to hold', () => {
    it.each<[string, string, Partial<TaskAddress>]>([
      ['a name as subject', 'money_left', { subject: 'Bakery GmbH' }],
      ['no subject where one is needed', 'money_left', { subject: '' }],
