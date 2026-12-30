@@ -219,6 +219,17 @@ describe('many people of one workspace', () => {
     try {
       const one = app();
       const people = [me, ws.members.admin, ws.members.viewer];
+      // All three are with the provider before the first is answered: a call that starts after two
+      // were counted is refused, rightly.
+      let release = () => {};
+      const together = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      provider = async () => {
+        if (calls === people.length) release();
+        await together;
+        return measures();
+      };
       const sent = await Promise.all(people.map((m) => send(lying, { app: one }, m)));
       expect(sent.map((r) => r.status)).toEqual([200, 200, 200]);
       const next = await send(honest(1), { app: one }, ws.members.limited);
