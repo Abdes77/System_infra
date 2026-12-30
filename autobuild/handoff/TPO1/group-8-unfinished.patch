@@ -1,7 +1,7 @@
 From 472f668c40e363caebdcd2ec5ac7a2550bd6839b Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 15:18:49 +0000
-Subject: [PATCH 1/9] TPO1S07g: build
+Subject: [PATCH 01/10] TPO1S07g: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -2340,7 +2340,7 @@ index aff7205ab2..e1e819dc17 100644
 From 6a4e1f81ff2f9de7cf24c578a5cb82310efe6c78 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 15:28:07 +0000
-Subject: [PATCH 2/9] TPO1S07g: review
+Subject: [PATCH 02/10] TPO1S07g: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -2668,7 +2668,7 @@ index dc0e4c7507..faef82d2a1 100644
 From 0cf0a7ae55c1dcc4c9f267e36920ddaad8423523 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 15:43:32 +0000
-Subject: [PATCH 3/9] TPO1S09: build
+Subject: [PATCH 03/10] TPO1S09: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -6459,7 +6459,7 @@ index 2823f4a1e9..4e806b96fd 100644
 From 9dd01f4a8ec785865579df271384c6523fffa1fa Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 15:43:32 +0000
-Subject: [PATCH 4/9] TPO1S09: review
+Subject: [PATCH 04/10] TPO1S09: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -6937,7 +6937,7 @@ index 9f82bd84e3..6d592ff86d 100644
 From b2151a68799443cf85339ae6fd2776cb79145ff6 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 15:26:42 +0000
-Subject: [PATCH 5/9] TPO1S09d: build
+Subject: [PATCH 05/10] TPO1S09d: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -10028,7 +10028,7 @@ index 0000000000..1b247b75e1
 From 0b76f74eb547cad8b41c4ab300438dbcbdbb4dbe Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 15:39:07 +0000
-Subject: [PATCH 6/9] TPO1S09d: review
+Subject: [PATCH 06/10] TPO1S09d: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -10292,7 +10292,7 @@ index 1b247b75e1..2ccc41854a 100644
 From d010e6ae7e499bc57b795365d981299051343c93 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 16:03:14 +0000
-Subject: [PATCH 7/9] TPO1S11: build
+Subject: [PATCH 07/10] TPO1S11: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -12743,7 +12743,7 @@ index 8abacbcbee..afd6366c29 100644
 From 5366604cf0d56f607f8fbf523512150cf252ee7d Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 16:12:42 +0000
-Subject: [PATCH 8/9] TPO1S11: review
+Subject: [PATCH 08/10] TPO1S11: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -13000,7 +13000,7 @@ index e4befb0f05..264ac7c1b8 100644
 From ca67d09be154e0e856ccb166922b1467df72b923 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 16:28:48 +0000
-Subject: [PATCH 9/9] TPO1S13: build
+Subject: [PATCH 09/10] TPO1S13: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -15731,6 +15731,337 @@ index 0000000000..c8a84d3041
 +    expect(types.find((one) => one.key === 'google_social')).toMatchObject({ enabled: true });
 +  });
 +});
+-- 
+2.43.0
+
+
+From 4d5ebf6f167b50e4d30a20b776ca58ba2ae60534 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 16:38:07 +0000
+Subject: [PATCH 10/10] TPO1S13: review
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
+---
+ autobuild/reports/TPO1S13.review.md           | 63 +++++++++++++++++
+ docs/ARCHITECTURE.md                          |  2 +-
+ docs/DECISIONS.md                             |  1 +
+ .../api-contract/src/contract/connections.ts  |  3 +-
+ packages/server/src/procedures/connections.ts | 23 +++++--
+ .../test/procedures/posts-channels.test.ts    |  8 +--
+ .../test/procedures/posts-connections.test.ts | 67 ++++++++++++++++---
+ 7 files changed, 145 insertions(+), 22 deletions(-)
+ create mode 100644 autobuild/reports/TPO1S13.review.md
+
+diff --git a/autobuild/reports/TPO1S13.review.md b/autobuild/reports/TPO1S13.review.md
+new file mode 100644
+index 0000000000..2b26e230ab
+--- /dev/null
++++ b/autobuild/reports/TPO1S13.review.md
+@@ -0,0 +1,63 @@
++Waiting for the database
++
++Verify: not run, I ran what is listed under "Commands run"
++
++First half of the review, without a database: the change read whole against the brief, repaired and tested as far as that goes. No answer of the ten procedures has been seen through the API yet.
++
++## Findings
++
++| # | Found | Weight | What I did |
++|---|---|---|---|
++| 1 | The side door stood open to a support sign-in and to a preview. Of a member who holds `customize`, both are refused every change in `posts.channels.*`, but `connections.remove` let them stop every channel of the company and `connections.oauth.start` let a member of the staff put an own account under them. Design part 58, 14.1 ("In a support sign-in (and a preview) all are false") and 14.4 ("No button that changes anything") are against it; Q58.104 says that `customize` is needed, not that it is enough. | high | Repaired in `packages/server/src/procedures/connections.ts`: one question, `managesChannels`, for `create`, `update`, `remove`, `oauth.start`; it takes `blocked` from `channelCan`, so both doors judge the kind of session by the same function. Other connections are as before, for staff too. Two cases in `posts-connections.test.ts`; a line in `docs/DECISIONS.md` |
++| 2 | The test "no API key reaches one" asserted nothing: it looked for `public` in the meta, and the member is called `publicApi`. | middle | The meta of each of the ten is now compared whole (feature, scope, right, effect, nothing else). Red with `publicApi: true` planted on `found`, green without |
++| 3 | `docs/ARCHITECTURE.md` did not say in the row of `connections` what the four now ask, nor `offered`. | low | Added to the row |
++
++## Looked at, nothing to repair
++
++- **The ten procedures**: feature, right and effect as in the brief. The change asks `mustChange` first, so a support sign-in, a preview and somebody without the right get `FORBIDDEN` before an id is looked up; an id of another company, in capitals, malformed or empty is `NOT_FOUND` before a network is asked. `connect` asks for the network's own feature after the channel was found, and a network that is not built or not set up says that first. Stopping, `remove` and `removePreview` go through no door.
++- **Who else reaches them**: an API key needs `publicApi`, which none has, and `tenantContext` throws for a key; a portal visitor has a contract and a router of his own, without `posts`; the assistant does nothing in a support sign-in or a preview.
++- **The question in `connections.*`**: for other connections nothing changes, and an id that is not there is still `NOT_FOUND`. It cannot be passed round: ids are compared by the database (capitals too), a paused channel counts, the connector of a connection never changes, and no other procedure changes, signs in or removes a connection of posting or advertising (every caller of the store and of `startOAuthFlow` looked up).
++- **The gap between question and write**: no real harm for `update` and `remove`. Whoever presses began when no channel used the connection; a channel that takes it within those milliseconds goes down in the same change, with its audit row, as if the press had come a moment earlier. The connection of a posting connector has no gap, because its connector cannot change. For `oauth.start` the brief accepts the minutes a state lives.
++- **Inputs and answers**: strict in both directions. No token, no address but that of `connect` and the fixed one of Google's settings, no text of an error of a network. The codes the database and the revocation can hold fit the schema, so none makes the list fail.
++- **The assistant**: by itself it may read (`list`, `usable`, `found`). `removePreview` as `always` is right: the check refuses `read` for such a name, and an exception would cost more than one question. `connect` and `add` are never offered. A channel of another company hides the card, because the name comes from `posts.channels.list`.
++- **Isolation inputs and matrix**: whole, and written from the design, not from the code. The matrix takes `NOT_FOUND` as "may", which holds because the right is asked first.
++- **Texts**: every code of an answer and every code a return can carry has its sentence, unknown ones the general one; short and without jargon of ours; ar-XB is made.
++- **Existing tests**: only additions (`offered` in fixtures, new ids, new lines in pinned lists). No expectation was weakened, no limit raised, no check changed. Rule 14 and 15: nothing copied, no `THIRD_PARTY.md` row needed.
++- **Frozen files changed**: none.
++
++## Commands run
++
++- vitest, file by file, every database address at a dead port: `posts-channels.test.ts` (8 passed, 5 with a database not run), `posts-connections.test.ts` (loads, its cases wait), `assistant/{rules,texts}.test.ts`, `api-contract/test/{contract,json}.test.ts`, `i18n.test.ts`, `apps/client/test/{connections,page-data-warm-start,shell-entries,oauth-accounts}.test.tsx`, `tools/test/vitest-projects.test.ts`: passed.
++- A throw-away test, deleted again: the handlers of `connections.*` and of the ten, called with a made-up context as a member, with the workflow right alone, as support, in both previews and with a header that is no preview. The answers are those of the table above.
++- biome on the changed files, a type check of the changed sources and new tests, 18 single checks of `tools/checks`: ok.
++
++## The second half, with the database
++
++- `packages/server/test/procedures/posts-connections.test.ts` (first: it has the new cases), `posts-channels.test.ts`, `connections.test.ts`, `connections-oauth.test.ts` in the same folder
++- `packages/permissions/test/matrix/part-58.test.ts`, then the whole folder `packages/permissions/test/matrix`
++- `packages/server/test/billing-stage/matrix.test.ts`
++- `packages/server/test/isolation` (whole)
++- `packages/server/test/assistant` (whole)
++- `packages/server/test/posts/{connect,channels,channels-people,remove,reuse,fake}.test.ts`, `packages/server/test/connectors/social-connectors.test.ts`
++- `pnpm kpi:k2 --gate`, `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`
++
++Faults to plant then, each must turn a case red:
++- `managesChannels` without `channelCan(t).blocked` (support, preview); `managesChannels` always true (workflow right alone)
++- `mayTouch` without `isUnderChannel`; with `status = 'active'` in its query (paused channel); after the write instead of before; out of `oauth.start` alone
++- `isPostingConnector` out of `create`
++- `mustChange` out of `connect`, of `add` and of `test` (matrix)
++- the feature question out of `connectWith` (network off)
++- `postChannel` reading the table instead of the list (card of another company); `setCard` without `used`
++- the grant off `found` and `usable` in the contract (matrix)
++
++Open points: a support sign-in can no longer repair a `meta_ads` connection while a channel for posts uses it, only see its state; the customer has to do it. That follows from the design, and staff may notice it.
++
++Open points: `found`, `add` and `test` can take most of a minute for 200 pages; nobody has measured it against the time limit of the host.
++
++For Fable: finding 1 again, with the page of the connections in view: its buttons still stand there for staff in a support sign-in and answer the general sentence.
++
++For Fable: whoever holds only `config.edit.workflows` can start a sign-in on a free `meta_ads` connection, wait, and finish it within ten minutes after a channel took it. The brief accepts that; a question at the finish would close it (`connectors/oauth/callback.ts`, under `protect`).
++
++Plan changes needed: none beyond those of the builder's report.
++
++Deviations: the brief names `customize` alone for the four of `connections.*`; they now also refuse a support sign-in and a preview, for connections of posting only (finding 1).
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 509ec4b422..2c8262749c 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -3160,7 +3160,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+ | `billing` (lock-exempt) | `status`, `portal`, `checkout` |
+ | `billing` (lock-exempt, feature `billing.self_service`) | `plans`, `preview`, `change` |
+ | `changes` (feature `changes.feed`, no grant) | `since` (track T06A, docs/design/part-06.md 2.2, 2.5, 4.1: `{ cursor }`, at most 120 characters; answers `cursor`, `reset`, `all`, `types` (per record type the caller may read, the changed ids `getMany` of the caller's own store returned, at most 200, with `partial`), `subjects`, `permissionsVersion`, `configVersion` and `pollSeconds`; `packages/server/src/feed/`) |
+-| `connections` (feature `connectors.core`, grant `config.edit.workflows`) | `types`, `list`, `create`, `update`, `remove`, `test`, `calls` |
++| `connections` (feature `connectors.core`, grant `config.edit.workflows`) | `types`, `list`, `create`, `update`, `remove`, `test`, `calls` (track TPO1: `types` says with `offered` whether the page of the connections adds one, false for the sign-ins of posting; `create` of one of those, and `update`, `remove` and `oauth.start` of one or of any connection a channel for posts names, need the grant `customize` besides and are `FORBIDDEN` for a support session and a preview) |
+ | `connections` (feature `connectors.oauth`, grant `config.edit.workflows`) | `oauth.start`, `oauth.status` (track TOAU, TOAUS04: `oauth.start` takes `connectionId` and answers `{ url }`, the vendor's authorize URL with PKCE S256 and a one-time state whose SHA-256 alone is stored in `platform.oauth_states` with the verifier, the starter and the request's host sealed for that hash; `NOT_FOUND` for no connection of the tenant, `VALIDATION` at `connectionId`: `oauth_off`, `oauth_flow`, `connector_off` (also `connectors.core` or the connector's own key off), `connection_disabled`, `oauth_not_configured`, `secrets_unavailable`, `oauth_state_limit`; `oauth.status` answers `oauth`, `flow`, `connected`, `expiresAt`, `scopes`, `connectedAt`, `refreshedAt`, `refreshFailedAt`, `refreshFailedCode`, never a token) |
+ | `intake.projects` (feature `intake.core`, no grant) | `create`, `list`, `get`, `update`, `remove` (track TIMPS1, `docs/design/part-40-core.md` §4.3, `packages/server/src/intake/store.ts`: the import projects of the caller and nobody else's: every other id, an administrator's question about a colleague's project included, is `NOT_FOUND` as an unknown one; `create` is refused at the limit `intake.projects` of open projects in the workspace (`too_many_projects`); `list` answers `{ projects, nextCursor }`, last touched first, 1 to 100 a page, default 25, without those being removed; `get` answers sources, tables and the newest 50 runs; `update` renames, merges options or closes, and an option other than `setsOff` that changes clears the preview; `remove` sets `removing` and queues `intake.sweep`, the imported records stay; `run_active` while a run is queued, running or paused; every change is `FORBIDDEN` from a preview, one `commitChange` whose audit entry and event hold ids and codes, never the name) |
+ | `intake.runs` (feature `intake.core`, no grant) | `get`, `cancel` (TIMPS1: a run is read through a project of the caller and answered without its `cursor` and `progress`; `cancel` asks a queued or running one to end and queues its own topic again (`RUN_JOBS`), ends a paused one at once and answers a finished one as it is) |
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index abe85636ea..2ee8794167 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -18375,6 +18375,7 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+ - TPO1S13: `pause({ paused: true })`, `remove` and `removePreview` need `posts.core` alone, not the network's own feature, and ask no network. This departs from the table of design part 58, section 8. Else a company whose network was switched off could not stop or take away what is still connected.
+ - TPO1S13: `posts.channels.usable` is an addition to the design: the sign-ins of advertising that could post for a network as they are, for the page to offer. It is an offer alone; `add` asks the network again.
+ - TPO1S13: `connections.update`, `.remove` and `.oauth.start` on a connection of a posting connector or on any connection a channel names, and `connections.create` for a posting connector, ask for `customize` besides `config.edit.workflows`, before anything is written or revoked. They are a side door: removing or changing that connection stops channels, and a new sign-in puts another person under them. Every other connection is as before. The callback of a sign-in that was started before a channel took the connection does not ask again.
++- TPO1S13 (review): the same question refuses a support sign-in and a preview, also of a member who holds `customize`. Design part 58, 14.1 and 14.4, and the brief let neither change a channel; `connections.remove` would have stopped every channel of the company, and `connections.oauth.start` would have put the account of a member of the staff under them. On every other connection staff help as before.
+ - TPO1S13: the name of the connector `google_social` is "Google Business Profile (posts)", for advertising will have a connector of the same product on the same page. The page of the channels says the bare name, from `posts:networks`.
+ - TPO1S13: `connections.types` has the member `offered`, false for the three connectors of posting; *Add* lists what is enabled and offered. The types stay in the answer, so an existing one keeps its name in the table. `connections.create` for one stays possible with `customize`, and what is made that way counts among the unfinished sign-ins.
+ - TPO1S13: in the assistant, `connect` and `add` are `never`: the answer of the first is a link that works by itself, and the id of an account at a network tells the person who confirms nothing. Their `page` comes with TPO1S15, which builds it. `pause`, `set`, `test` and `remove` are `always`.
+diff --git a/packages/api-contract/src/contract/connections.ts b/packages/api-contract/src/contract/connections.ts
+index c91953272a..3d2d6105ea 100644
+--- a/packages/api-contract/src/contract/connections.ts
++++ b/packages/api-contract/src/contract/connections.ts
+@@ -5,7 +5,8 @@
+ // grant `config.edit.workflows` (design 2.16: the grant that edits workflows; `customize`
+ // implies it), so who may make the platform call outside sits in one grant. A sign-in of posting, and any
+ // connection a channel of posting names, asks for `customize` besides before it is made, changed, signed
+-// in or removed (`FORBIDDEN`): it stops channels, or puts another person under them.
++// in or removed (`FORBIDDEN`, also to a support sign-in and a preview): it stops channels, or puts another
++// person under them.
+ import { z } from 'zod';
+ import { procedure } from '../meta.ts';
+ import { jsonObjectSchema } from '../schemas/config.ts';
+diff --git a/packages/server/src/procedures/connections.ts b/packages/server/src/procedures/connections.ts
+index e64364e51e..fa0a61a02f 100644
+--- a/packages/server/src/procedures/connections.ts
++++ b/packages/server/src/procedures/connections.ts
+@@ -5,8 +5,8 @@
+ // calls the gate with no transaction open. No answer holds a secret value. `oauth.*` needs the
+ // feature `connectors.oauth` and the same grant; `oauth.start` answers only the vendor's URL
+ // (../connectors/oauth/start.ts) and `oauth.status` never a token. A sign-in of posting, and any
+-// connection a channel of posting names, asks for `customize` besides (`mayTouch`): these procedures are a
+-// side door to what `posts.channels.*` does.
++// connection a channel of posting names, asks besides for what `posts.channels.*` asks (`mayTouch`): the
++// right `customize`, and neither a support sign-in nor a preview. These procedures are a side door to it.
+ import {
+   ConnectionConflictError,
+   ConnectionInputError,
+@@ -32,6 +32,7 @@ import {
+ import { grantHeld } from '../context.ts';
+ import { takeHourlySlot } from '../limits/hourly-slots.ts';
+ import { type TenantContext, tenantContext } from '../middleware/context.ts';
++import { channelCan } from '../posts/channels/can.ts';
+ import { isPostingConnector } from '../posts/channels/networks.ts';
+ import { registerShellEntries } from '../shell/registry.ts';
+ import { impl } from './base.ts';
+@@ -71,6 +72,14 @@ async function guarded<T>(errors: unknown, fn: () => Promise<T>): Promise<T> {
+   }
+ }
+ 
++/**
++ * Whether the caller manages the channels of posting, as `posts.channels.*` judges it but for the features: a
++ * sign-in of posting can be taken away after posting was switched off. Staff in a support sign-in and a
++ * preview change none, whatever the member they stand for may do.
++ */
++const managesChannels = (t: TenantContext): boolean =>
++  grantHeld(t, 'customize') && channelCan(t).blocked !== 'support';
++
+ /** Whether a channel of posting stands on the connection, whatever its status; a removed one names none. */
+ async function isUnderChannel({ db }: TenantContext, connectionId: string): Promise<boolean> {
+   const rows = await db.read((tx) =>
+@@ -82,12 +91,12 @@ async function isUnderChannel({ db }: TenantContext, connectionId: string): Prom
+ }
+ 
+ /**
+- * Whether the caller may change, sign in or remove a connection. One of posting asks for `customize`, before
+- * anything is written or revoked: else who may only edit workflows stops every channel, or puts his own
+- * sign-in under them. One this company does not have is left to the store, which says so.
++ * Whether the caller may change, sign in or remove a connection. One of posting is for who manages the
++ * channels, asked before anything is written or revoked: else who may only edit workflows stops every
++ * channel, or puts his own sign-in under them. One this company does not have is left to the store, which says so.
+  */
+ async function mayTouch(t: TenantContext, connectionId: string): Promise<boolean> {
+-  if (grantHeld(t, 'customize')) return true;
++  if (managesChannels(t)) return true;
+   const connection = await readConnection(t.db, connectionId);
+   if (connection === null) return true;
+   return !isPostingConnector(connection.connector) && !(await isUnderChannel(t, connection.id));
+@@ -130,7 +139,7 @@ export const connections = {
+   create: impl.connections.create.handler(async ({ context, input, errors }) => {
+     const t = tenantContext(context);
+     // It would go round the limit of the sign-ins without a channel.
+-    if (isPostingConnector(input.connector) && !grantHeld(t, 'customize')) throw errors.FORBIDDEN();
++    if (isPostingConnector(input.connector) && !managesChannels(t)) throw errors.FORBIDDEN();
+     return guarded(errors, () => createConnection(t.db, t.actor, input, { features: t.features }));
+   }),
+ 
+diff --git a/packages/server/test/procedures/posts-channels.test.ts b/packages/server/test/procedures/posts-channels.test.ts
+index f14da163f7..01843718aa 100644
+--- a/packages/server/test/procedures/posts-channels.test.ts
++++ b/packages/server/test/procedures/posts-channels.test.ts
+@@ -86,12 +86,10 @@ describe('the ten procedures', () => {
+       ...{ pause: 'change', remove: 'change' },
+     });
+     for (const [name, { meta }] of TEN) {
+-      expect(meta, name).toMatchObject({
+-        ...{ feature: 'posts.core', scope: 'tenant', grant: 'customize' },
++      // And nothing else: `publicApi` would let an API key reach one, `lockExempt` a company that is shut.
++      expect(meta, name).toEqual({
++        ...{ feature: 'posts.core', scope: 'tenant', grant: 'customize', effect: meta.effect },
+       });
+-      // No API key reaches one.
+-      expect(meta, name).not.toHaveProperty('public');
+-      expect(meta, name).not.toHaveProperty('lockExempt');
+     }
+   });
+ 
+diff --git a/packages/server/test/procedures/posts-connections.test.ts b/packages/server/test/procedures/posts-connections.test.ts
+index c8a84d3041..4b27a0f53a 100644
+--- a/packages/server/test/procedures/posts-connections.test.ts
++++ b/packages/server/test/procedures/posts-connections.test.ts
+@@ -1,18 +1,23 @@
+ // `connections.*` as a side door to the channels for posts (step TPO1S13, design part 58, section 8). Whoever
+ // may edit workflows but not channels neither makes, changes, signs in nor removes a sign-in of posting, or
+-// any connection a channel uses: `FORBIDDEN`, before a row is written and before a vendor is asked. For
+-// every other connection nothing has changed, and who holds `customize` passes everywhere.
++// any connection a channel uses: `FORBIDDEN`, before a row is written and before a vendor is asked. No more
++// does staff in a support sign-in, or a preview, of somebody who may. For every other connection nothing has
++// changed, and a member who holds `customize` passes everywhere.
+ import { newId } from '@erp/db/id';
+ import { closeConnections } from '@erp/db/testing';
+ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+ import { setEgressForTests } from '../../src/adapters/egress.ts';
+ import { readConnection } from '../../src/connectors/index.ts';
+ import { type AdsTenant, ALL_ON } from '../advertising/transport/support.ts';
++import { supportSession } from '../device/support.ts';
+ import { type GrantWorkspace, grantWorkspace } from '../permissions/support.ts';
+ import { inTenant, PAGE, plantChannel, rowsOf, signInTo, stubPosts } from '../posts/support.ts';
++import { removeSupportStaff } from '../support/staff-member.ts';
+ 
+ // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+ vi.hoisted(() => vi.resetModules());
++// One place removes the staff member `supportSession` made for this file.
++afterAll(removeSupportStaff);
+ afterAll(async () => {
+   vi.restoreAllMocks();
+   vi.unstubAllEnvs();
+@@ -22,6 +27,8 @@ afterAll(async () => {
+ 
+ const ON = [
+   ...Object.keys(ALL_ON),
++  // A preview is one with this feature alone.
++  'builder',
+   ...['core', 'facebook', 'instagram', 'linkedin', 'google_business'].map((key) => `posts.${key}`),
+ ];
+ const POSTING = ['google_social', 'linkedin_social', 'meta_social'];
+@@ -61,8 +68,15 @@ afterEach(() => {
+   vi.unstubAllEnvs();
+ });
+ 
+-const call = async (name: string, input: unknown) => {
+-  const { status, data } = await g.call(g.ws.mover, `connections.${name}`, input);
++/** Another session or header than the member's own. */
++interface As {
++  cookie?: string;
++  headers?: Record<string, string>;
++}
++const call = async (name: string, input: unknown, { cookie, headers }: As = {}) => {
++  const { mover } = g.ws;
++  const who = cookie === undefined ? mover : { ...mover, session: { ...mover.session, cookie } };
++  const { status, data } = await g.call(who, `connections.${name}`, input, headers);
+   return status === 200 ? 'ok' : (data as { code?: string }).code;
+ };
+ const creating = (connector: string) => {
+@@ -72,11 +86,15 @@ const creating = (connector: string) => {
+   return { id, key, name: 'Made', connector, settings: connector === 'http' ? http : {} };
+ };
+ /** The answers to a change, a sign-in and a removal of one connection, in this order. */
+-const threeOf = async (id: string) => {
++const threeOf = async (id: string, as: As = {}) => {
+   const version = async () => (await readConnection(company.db, id))?.version ?? 1;
+-  const renamed = await call('update', { id, expectedVersion: await version(), name: 'Renamed' });
+-  const started = await call('oauth.start', { connectionId: id });
+-  return [renamed, started, await call('remove', { id })];
++  const renamed = await call(
++    'update',
++    { id, expectedVersion: await version(), name: 'Renamed' },
++    as,
++  );
++  const started = await call('oauth.start', { connectionId: id }, as);
++  return [renamed, started, await call('remove', { id }, as)];
+ };
+ const statusOf = async (channelId: string) =>
+   (
+@@ -147,6 +165,39 @@ describe('who holds `customize`', () => {
+   }, 60_000);
+ });
+ 
++describe('who stands for somebody who holds `customize`', () => {
++  beforeAll(() => g.hold('customize'));
++
++  it.each(['a support sign-in', 'a preview'])(
++    '%s changes nothing of posting',
++    async (kind) => {
++      const as: As =
++        kind === 'a preview'
++          ? { headers: { 'x-config-preview': '1' } }
++          : await supportSession(g.app, g.ws.mover.userId, g.ws);
++      const social = await signInTo(company, 'google_social');
++      const used = await signInTo(company, 'meta_ads');
++      const channelId = await plantChannel(company, PAGE, used.connectionId);
++      const before = await rowsOf(company);
++      for (const connector of POSTING) {
++        expect(await call('create', creating(connector), as), connector).toBe('FORBIDDEN');
++      }
++      for (const { connectionId } of [social, used]) {
++        expect(await threeOf(connectionId, as)).toEqual(['FORBIDDEN', 'FORBIDDEN', 'FORBIDDEN']);
++      }
++      expect(await rowsOf(company)).toEqual(before);
++      expect(await statusOf(channelId)).toBe('active');
++      expect(asked).toEqual([]);
++
++      // Staff help with every other connection, as before.
++      const unused = await signInTo(company, 'meta_ads', 'never');
++      expect(await threeOf(unused.connectionId, as)).toEqual(['ok', 'ok', 'ok']);
++      expect(await threeOf(newId(), as)).toEqual(['NOT_FOUND', 'NOT_FOUND', 'NOT_FOUND']);
++    },
++    60_000,
++  );
++});
++
+ describe('connections.types', () => {
+   it('offers every connector on the page but the three of posting, and lists them all', async () => {
+     const { status, data } = await g.call(g.ws.mover, 'connections.types', undefined);
 -- 
 2.43.0
 
