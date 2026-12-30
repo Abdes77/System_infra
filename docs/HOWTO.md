@@ -4493,6 +4493,7 @@ the local file store signs relative addresses. The chat alone, on a stand-in ser
   `packages/inbox-widget-client/src/wire.ts`; `client-contract.test.ts` compares the two.
 - The size of the script is checked by `pnpm build:widget`; its limit is not raised.
 
+
 ## Add a part of the personal layer
 
 For TUP1 to TUP4. How the layer works: `docs/ARCHITECTURE.md`, "The personal layer (track TUP5)". A member's rows are
@@ -4560,6 +4561,7 @@ K10R1).
   (`packages/server/test/personal/sweep-support.ts`).
 - A measure is a file `tools/kpi/personal/<id in lower case>.mjs` that exports `id`, `target` and `measure`.
 
+
 ## Work on advertising funds
 
 Read `docs/ARCHITECTURE.md`, "Advertising funds (track TADY)", first. The code is
@@ -4604,6 +4606,7 @@ control routes: `/mock/events` `{ mode }` (`deliver`, `hold`, `drop`, `repeat`, 
 (made outside); `GET /mock/ledger?customer=` (what Stripe holds). The routes are described at the head of
 `server.mjs` and in `money-back.mjs`.
 
+
 ## Move the posting wire of LinkedIn to a new API version
 
 The package is `packages/posts-wire-linkedin` (what it does: `docs/ARCHITECTURE.md`, "Posts on channels: the wire for
@@ -4628,3 +4631,47 @@ is moved apart ("Move the LinkedIn wire to a new monthly version"). `packages/po
 (the fact, its `Confirmed`, the day, and that the live check showed it), then the recorded file of the request, then the
 code, then the tests. Where the fact is a number or a switch that `@erp/posts` holds (lengths, counts, hours),
 change `packages/posts/src/rules/linkedin.json` too, with its row under `sources`, and raise its `rev`.
+
+## Read a code with the camera
+
+(Track TIP10; `docs/ARCHITECTURE.md`, "The code reader (track TIP10)".) No setting is needed: `apps/client` already
+sends `camera=(self)`.
+
+1. **Import it lazily, by name**, since there is no default export, and never from the index of `@erp/ui`
+   (`pnpm bundle:report` fails when it is in the start):
+
+   ```tsx
+   const CodeReader = lazy(async () => ({ default: (await import('@erp/ui/code-reader')).CodeReader }));
+   ```
+
+2. **Give it its props**, inside a `Suspense`:
+
+   ```tsx
+   <CodeReader
+     label={t('serialNumber')}              // from your catalog
+     onCode={(text, format) => find(text, format)}  // yours; format: 'qr', ..., or 'typed'
+     formats={['code_128', 'qr']}           // optional; default all seven (SUPPORTED_FORMATS)
+     continuous                             // optional; default false
+   />
+   ```
+
+   Without `continuous` the first code closes the camera. With it the dialog stays open and each new code reaches
+   `onCode`, and the 60 s of the camera start anew at each code. A code that stays in view counts once, but a label shown
+   again later counts again, and with three or more codes in view one of them can too: where a second time would do harm
+   (a count, a booking), your screen has to notice it.
+3. **What to do with the text:** it is foreign. Look it up through a procedure. Never put it into an address, HTML or a
+   log. It can hold characters that nobody sees or that turn the direction of a line: your screen must show it safely.
+4. **GS1 codes:** the text is what is printed, with each separator as U+001D, without the `]C1` of a Code 128 and without a
+   leading U+001D; nothing in it says that it is a GS1 code. **Splitting at U+001D alone is not enough:** GS1 wants a separator
+   only behind a field of variable length. A field of fixed length, such as the article number (01) or the expiry date (17),
+   is followed by the next one at once: `0104012345678901` `17271231` `10ABC` come as one text without a U+001D. So read
+   the fields from the start by their numbers and lengths; the reader does not do it. A separator printed at the very end
+   of a Code 128 is left out, a QR code or a Data Matrix keeps it: ignore one at the end. What the browser's own reader
+   gives for GS1 codes is not known. A typed or hand-scanned text is handed on as it arrived, apart from white space at its
+   ends, so also with a `]C1` that the scanner sends.
+5. **A hand scanner must be set to end with Enter, not Tab**: Tab only leaves the field and no code is given. It may
+   send U+001D as Ctrl+], which the field takes as U+001D (not tried with a real scanner).
+6. **A browser test:** `const camera = await pretendCamera(page, codePicture('SN-0001', 'code_128'))` of
+   `e2e/camera.ts`, before `page.goto`; more in `e2e/README.md`, "A camera".
+7. **A frame in the client** of our own address or with `srcdoc` that shows foreign content needs `sandbox` without
+   `allow-same-origin`, or it has our origin and may use the camera.
