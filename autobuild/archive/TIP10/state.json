@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "status": "finished",
+  "started_at": "2026-12-24T23:50:05Z",
+  "runner": "01Mqro95h5DyKhWk1rccZrkk",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TIP10S01": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T01:42:04Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIP10S02": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T03:45:23Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIP10S03": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T10:42:57Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIP10S04": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T12:55:59Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIP10S05": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T15:24:19Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TIP10S07": {
+      "status": "done",
+      "attempts": 3,
+      "merge_settled_protected": [
+        "pnpm-workspace.yaml",
+        "tools/bundle/report.mjs"
+      ],
+      "done_at": "2026-12-30T07:08:01Z",
+      "model": "fable",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIP10S06": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T07:18:52Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIP10S08": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T11:33:26Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
+    },
+    "TIP10S09": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-25T19:44:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIP10S10": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-29T21:34:32Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    }
+  },
+  "known": [
+    "TIP10S01",
+    "TIP10S02",
+    "TIP10S03",
+    "TIP10S04",
+    "TIP10S05",
+    "TIP10S09",
+    "TIP10S10",
+    "TIP10S07",
+    "TIP10S06",
+    "TIP10S08"
+  ],
+  "watchdog": "trig_01ENGEzZbvbihcncQ9WjNW1V",
+  "runner_started_at": "2026-12-24T23:50:09Z",
+  "taken_over_at": "2026-12-30T08:57:30Z",
+  "finished_at": "2026-12-30T11:33:47Z"
+}

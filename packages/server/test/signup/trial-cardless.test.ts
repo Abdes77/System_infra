@@ -5,7 +5,7 @@
 // signup through the Checkout `signup.status` gives. The plan and its offer are this file's own,
 // so no signup of another file gets the card-less trial; every call carries its own client address
 // so the 3-a-day rule per network address of `signup_mark_trial` never mixes test runs.
-import { createHash, randomInt } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,6 +16,7 @@ import { readFakeInboxSince } from '../../src/adapters/email.ts';
 import { findOrCreateUser, SIGNUP_CODE_ATTEMPTS, sendSignupCode } from '../../src/auth/index.ts';
 import { signInAs, type TestSession, testApp } from '../../src/testing.ts';
 import { fencingRelay } from '../request-path/fencing-relay.ts';
+import { clientAddresses } from '../support/client-address.ts';
 import {
   APP_HOST,
   DOMAIN,
@@ -92,6 +93,8 @@ afterAll(async () => {
   await rig?.close();
 });
 
+const freshAddress = clientAddresses('others');
+
 interface Visitor {
   email: string;
   userId: string;
@@ -104,7 +107,7 @@ interface Visitor {
 async function visitor(): Promise<Visitor> {
   const email = `${unique('cardless')}@example.test`;
   const userId = await findOrCreateUser(email);
-  const ip = `198.18.${randomInt(0, 256)}.${randomInt(1, 255)}`;
+  const ip = freshAddress();
   return { email, userId, session: await signInAs(email, APP_HOST), ip };
 }
 

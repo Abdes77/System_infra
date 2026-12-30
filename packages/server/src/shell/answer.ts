@@ -64,18 +64,24 @@ async function numbersOf(
 
 /**
  * What the shell shows this member; undefined while the workspace is shut for non-payment, where
- * nothing but the plan page opens. `known`: the counts the caller has read already.
+ * nothing but the plan page opens. `known`: the counts the caller has read already. `told`: the
+ * features as the browser is told them (`buildMe`), without what staff stopped for everyone; they
+ * decide which entries are open. The locks read `ctx.features`, which stay whole: what staff stopped
+ * must never look like something to buy.
  */
 export async function shellOf(
   ctx: TenantContext,
   known: KnownCounts,
   entries: readonly ShellEntry[] = shellEntries(),
+  told: readonly string[] = ctx.features,
 ): Promise<MeShell | undefined> {
   if (ctx.runtime.billing.stage === 'shut') return undefined;
   const held = entries
     .filter(
       (entry) =>
-        featuresOf(entry).some((key) => ctx.features.includes(key)) && holds(ctx, entry.right),
+        featuresOf(entry).some((key) => told.includes(key)) &&
+        (entry.needs === undefined || told.includes(entry.needs)) &&
+        holds(ctx, entry.right),
     )
     .sort(byOrder);
   const locks = new Map(
@@ -103,6 +109,6 @@ export async function shellOf(
     settings: at('settings'),
     menu: at('menu'),
     numbers: await numbersOf(ctx, known, open),
-    ask: ctx.features.includes('ai.chat'),
+    ask: told.includes('ai.chat'),
   };
 }

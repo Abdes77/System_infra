@@ -1,0 +1,1147 @@
+{
+  "version": 1,
+  "project": "erp-final-TPO11",
+  "branch": "claude/final-build-tpo11-c",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016RdqYiekRyqCdXyACGjXB7",
+  "requirements": {
+    "Q58.1101": "Facts first: docs/research/posting-linkedin.md, from LinkedIn's own pages, with the terms L9 to L12 word for word",
+    "Q58.1102": "Accounts: the organisations a person administers, by the access-control finder, and which roles may post",
+    "Q58.1103": "Posts: text, one or several pictures, an article with our own title and picture, video in parts; escaped, hashtags as hashtags, no mention",
+    "Q58.1104": "Look: posts of the author, newest first; PUBLISH_REQUESTED is not_yet, PUBLISH_FAILED is refused",
+    "Q58.1105": "Change and delete: commentary by partial update; delete, 204 again when gone",
+    "Q58.1106": "Comments: list, one, nested answer, webhook notices and the list of 60 days; the author's name asked for apart",
+    "Q58.1107": "Figures: share statistics by post; a post missing from the answer has 0",
+    "Q58.1108": "Whose account and errors: accountOf from author or organisation; classes of 401, 403, 409, 422, 429; every 5xx unclear; upload addresses and parts"
+  },
+  "kpis": [
+    {
+      "id": "TPO11-K1",
+      "name": "Recorded answers: every request against a recorded or documented answer, unknown members ignored, a missing id or an unreadable 4xx is unclear",
+      "target": "100 %",
+      "how": "pnpm test packages/posts-wire-linkedin (counted by node autobuild/steps/tpo11-checks.mjs kpi)",
+      "step": "TPO11S13"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Facts"
+    },
+    {
+      "id": "M2",
+      "title": "The packages, their judge and the errors"
+    },
+    {
+      "id": "M3",
+      "title": "Accounts, figures and posts"
+    },
+    {
+      "id": "M4",
+      "title": "Finding a lost post, comments"
+    },
+    {
+      "id": "M5",
+      "title": "The wire as a whole"
+    },
+    {
+      "id": "M6",
+      "title": "Live tool, pretended network, documents and acceptance"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TPO11S01a",
+      "title": "Facts: the pages and the requests",
+      "milestone": "M1",
+      "kind": "design",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Collecting and quoting some thirty pages, which COORDINATION section 13 gives to Sonnet; a command asks for page, day and form of each of the 29 sections, and opus compares them with the pages.",
+      "depends_on": [],
+      "covers": [
+        "Q58.1101"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs facts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo11-checks.mjs",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/posts",
+        "packages/ads-signals",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "packages/ads-wire-linkedin",
+        "packages",
+        "tools",
+        "apps"
+      ]
+    },
+    {
+      "id": "TPO11S01b",
+      "title": "Facts: errors, contradictions, the live check",
+      "milestone": "M1",
+      "kind": "design",
+      "model": "opus",
+      "effort": "high",
+      "why": "Design work by the table: which answer proves that nothing was done decides whether a public post is sent twice, and pages that contradict each other need judgment.",
+      "depends_on": [
+        "TPO11S01a"
+      ],
+      "covers": [
+        "Q58.1101",
+        "Q58.1108"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs judged",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo11-checks.mjs",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/posts",
+        "packages/ads-signals",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "packages/ads-wire-linkedin",
+        "packages",
+        "tools",
+        "apps"
+      ]
+    },
+    {
+      "id": "TPO11S02a",
+      "title": "The packages, requests and reading",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Across packages: it touches three of them and the shared lists, must leave advertising's wire as it is, and sets the frame every later step builds in.",
+      "depends_on": [
+        "TPO11S01b"
+      ],
+      "covers": [
+        "Q58.1101",
+        "Q58.1108"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S02a",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm install --frozen-lockfile",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test packages/ads-wire-linkedin",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs verified TPO11S02a",
+          "timeout_s": 60
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo11-checks.mjs",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/posts",
+        "packages/ads-signals",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "tools/checks/run.mjs",
+        "tools/checks/imports.mjs",
+        "tools/checks/no-crm-code.mjs",
+        "tools/checks/index.json",
+        "packages/ads-wire-linkedin/src",
+        "packages/ads-wire-linkedin/test"
+      ]
+    },
+    {
+      "id": "TPO11S02b",
+      "title": "The run over recorded answers",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Dearer than the table: it writes the judge of every later reader and of the KPI, the tests a stronger model writes before cheaper ones build (PLANNING section 5, point 2). The reviewed example of TPO10 let a wrong answer pass at first.",
+      "depends_on": [
+        "TPO11S02a"
+      ],
+      "covers": [
+        "Q58.1101",
+        "Q58.1108"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S02b",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo11-checks.mjs",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/posts",
+        "packages/ads-signals",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "packages/ads-wire-linkedin",
+        "packages/linkedin-restli",
+        "packages/posts-wire-linkedin/test/pure.test.ts"
+      ]
+    },
+    {
+      "id": "TPO11S03",
+      "title": "Errors",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One file in one package; every cell by status and kind of request is written down and held by a case; opus follows every class through what the caller does with it.",
+      "depends_on": [
+        "TPO11S02b"
+      ],
+      "covers": [
+        "Q58.1108"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs closed TPO11S02b",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S03",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs judged",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo11-checks.mjs",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/posts",
+        "packages/ads-signals",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "packages/ads-wire-linkedin",
+        "packages/linkedin-restli",
+        "packages/posts-wire-linkedin/test/pure.test.ts",
+        "packages/posts-wire-linkedin/test/recorded.test.ts",
+        "packages/posts-wire-linkedin/test/recorded/run.ts",
+        "packages/posts-wire-linkedin/test/recorded/run.test.ts",
+        "packages/posts-wire-linkedin/test/recorded/keys.ts"
+      ]
+    },
+    {
+      "id": "TPO11S14",
+      "title": "Accounts and figures, and whose account a request names",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Three files and countOf, on which the look and the comments rest: the merge of roles over pages, accountOf as the guard against a foreign organisation, and when an account may be called gone are each a quiet mistake when read wrongly.",
+      "depends_on": [
+        "TPO11S03"
+      ],
+      "covers": [
+        "Q58.1102",
+        "Q58.1107",
+        "Q58.1108"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs closed TPO11S03",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S14",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs judged",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo11-checks.mjs",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/posts",
+        "packages/ads-signals",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "packages/ads-wire-linkedin",
+        "packages/linkedin-restli",
+        "packages/posts-wire-linkedin/test/pure.test.ts",
+        "packages/posts-wire-linkedin/test/recorded.test.ts",
+        "packages/posts-wire-linkedin/test/recorded/run.ts",
+        "packages/posts-wire-linkedin/test/recorded/run.test.ts",
+        "packages/posts-wire-linkedin/test/recorded/keys.ts"
+      ]
+    },
+    {
+      "id": "TPO11S05",
+      "title": "Words, an article with our own picture, pictures",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package, every decision of the little format settled in the brief; 2,000 hostile texts, a reader written from the grammar, the review and TPO11S12a catch a wrong sign.",
+      "depends_on": [
+        "TPO11S14"
+      ],
+      "covers": [
+        "Q58.1103"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs closed TPO11S14",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S05",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs judged",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo11-checks.mjs",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/posts",
+        "packages/ads-signals",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "packages/ads-wire-linkedin",
+        "packages/linkedin-restli",
+        "packages/posts-wire-linkedin/test/pure.test.ts",
+        "packages/posts-wire-linkedin/test/recorded.test.ts",
+        "packages/posts-wire-linkedin/test/recorded/run.ts",
+        "packages/posts-wire-linkedin/test/recorded/run.test.ts",
+        "packages/posts-wire-linkedin/test/recorded/keys.ts"
+      ]
+    },
+    {
+      "id": "TPO11S06",
+      "title": "Video, in parts",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One file with written order, borders and states, in the form TPO11S05 laid down; the test puts the parts together byte for byte.",
+      "depends_on": [
+        "TPO11S05"
+      ],
+      "covers": [
+        "Q58.1103",
+        "Q58.1108"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs closed TPO11S05",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S06",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs judged",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo11-checks.mjs",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/posts",
+        "packages/ads-signals",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "packages/ads-wire-linkedin",
+        "packages/linkedin-restli",
+        "packages/posts-wire-linkedin/test/pure.test.ts",
+        "packages/posts-wire-linkedin/test/recorded.test.ts",
+        "packages/posts-wire-linkedin/test/recorded/run.ts",
+        "packages/posts-wire-linkedin/test/recorded/run.test.ts",
+        "packages/posts-wire-linkedin/test/recorded/keys.ts"
+      ]
+    },
+    {
+      "id": "TPO11S07",
+      "title": "Look, change, delete; the wire exists",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Dearer than the table: the builder has to keep all of design section 6 in mind and model in test/lost.ts what the caller does after each lost sending; every post is settled by this look, and a wrong one doubles a public post or gives up one that stands there.",
+      "depends_on": [
+        "TPO11S06"
+      ],
+      "covers": [
+        "Q58.1104",
+        "Q58.1105"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs closed TPO11S06",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S07",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs judged",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo11-checks.mjs",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/posts",
+        "packages/ads-signals",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "packages/ads-wire-linkedin",
+        "packages/linkedin-restli",
+        "packages/posts-wire-linkedin/test/pure.test.ts",
+        "packages/posts-wire-linkedin/test/recorded.test.ts",
+        "packages/posts-wire-linkedin/test/recorded/run.ts",
+        "packages/posts-wire-linkedin/test/recorded/run.test.ts",
+        "packages/posts-wire-linkedin/test/recorded/keys.ts"
+      ]
+    },
+    {
+      "id": "TPO11S15",
+      "title": "Comments: notices, list, one, answer, and the names of authors",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package and one CommentWire; every address, body, form of a URN and status is written out, the signature has a pattern and the tests are named. An own answer taken for a stranger's is one comparison, held by tests, the review, TPO11S10 and TPO11S12a; opus forges bodies in the review.",
+      "depends_on": [
+        "TPO11S07"
+      ],
+      "covers": [
+        "Q58.1106"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs closed TPO11S07",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S15",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs judged",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo11-checks.mjs",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/posts",
+        "packages/ads-signals",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "packages/ads-wire-linkedin",
+        "packages/linkedin-restli",
+        "packages/posts-wire-linkedin/test/pure.test.ts",
+        "packages/posts-wire-linkedin/test/recorded.test.ts",
+        "packages/posts-wire-linkedin/test/recorded/run.ts",
+        "packages/posts-wire-linkedin/test/recorded/run.test.ts",
+        "packages/posts-wire-linkedin/test/recorded/keys.ts"
+      ]
+    },
+    {
+      "id": "TPO11S10",
+      "title": "The whole wire: every request, foreign ids, hostile answers",
+      "milestone": "M5",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Attacks what six steps built and mends the seams; finding the request nobody thought of is judgment, and a second opus attacks again.",
+      "depends_on": [
+        "TPO11S15"
+      ],
+      "covers": [
+        "Q58.1103",
+        "Q58.1106",
+        "Q58.1108"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs closed TPO11S15",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S10",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs kpi",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs judged",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo11-checks.mjs",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/posts",
+        "packages/ads-signals",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "packages/ads-wire-linkedin",
+        "packages/linkedin-restli"
+      ]
+    },
+    {
+      "id": "TPO11S12a",
+      "title": "A small LinkedIn in front of the pretended network, and the shared cases",
+      "milestone": "M6",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "A second, independent reading of the pages in front of a network that loses and repeats answers, joined to a contract with ids and faults of its own; mistakes shared by code and test show only here.",
+      "depends_on": [
+        "TPO11S10"
+      ],
+      "covers": [
+        "Q58.1103",
+        "Q58.1104",
+        "Q58.1105",
+        "Q58.1106",
+        "Q58.1107"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs closed TPO11S10",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S12a",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs kpi",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo11-checks.mjs",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/posts",
+        "packages/ads-signals",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "packages/ads-wire-linkedin",
+        "packages/linkedin-restli",
+        "packages/posts-wire-linkedin/test/pure.test.ts",
+        "packages/posts-wire-linkedin/test/recorded.test.ts",
+        "packages/posts-wire-linkedin/test/recorded/run.ts",
+        "packages/posts-wire-linkedin/test/recorded/run.test.ts",
+        "packages/posts-wire-linkedin/test/recorded/keys.ts",
+        "docs/research/posting-linkedin.md"
+      ]
+    },
+    {
+      "id": "TPO11S12b",
+      "title": "Histories: faults, kills, refusals nobody can read",
+      "milestone": "M6",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Concurrent endings of a sending over the whole wire: when a history ends wrong, telling a fault of the wire from one of the front or of the model is judgment, and the measure is 0 doubled posts.",
+      "depends_on": [
+        "TPO11S12a"
+      ],
+      "covers": [
+        "Q58.1103",
+        "Q58.1104",
+        "Q58.1105",
+        "Q58.1106",
+        "Q58.1107"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs closed TPO11S12a",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S12b",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs kpi",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo11-checks.mjs",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/posts",
+        "packages/ads-signals",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "packages/ads-wire-linkedin",
+        "packages/linkedin-restli",
+        "packages/posts-wire-linkedin/test/pure.test.ts",
+        "packages/posts-wire-linkedin/test/recorded.test.ts",
+        "packages/posts-wire-linkedin/test/recorded/run.ts",
+        "packages/posts-wire-linkedin/test/recorded/run.test.ts",
+        "packages/posts-wire-linkedin/test/recorded/keys.ts",
+        "docs/research/posting-linkedin.md"
+      ]
+    },
+    {
+      "id": "TPO11S11b",
+      "title": "The live tool: nothing stays on the page, every form, the open questions",
+      "milestone": "M6",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Two briefs in one sitting (one review, one closing run): the guards of a tool that posts in public, then 42 questions on top of them; more than one sitting on sonnet.",
+      "depends_on": [
+        "TPO11S12b"
+      ],
+      "covers": [
+        "Q58.1101",
+        "Q58.1105"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs closed TPO11S12b",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && node autobuild/steps/tpo11-checks.mjs live",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S10",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo11-checks.mjs",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/posts",
+        "packages/ads-signals",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "tools/checks",
+        ".dependency-cruiser.cjs",
+        "packages/ads-wire-linkedin",
+        "packages/linkedin-restli",
+        "packages/posts-wire-linkedin/test/pure.test.ts",
+        "packages/posts-wire-linkedin/test/recorded.test.ts",
+        "packages/posts-wire-linkedin/test/recorded/run.ts",
+        "packages/posts-wire-linkedin/test/recorded/run.test.ts",
+        "packages/posts-wire-linkedin/test/recorded/keys.ts",
+        "docs/research/posting-linkedin.md"
+      ]
+    },
+    {
+      "id": "TPO11S13",
+      "title": "Documents and acceptance",
+      "milestone": "M6",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Documents from the code and the reports, then commands and records; opus compares both with the code, because other tracks build from them.",
+      "depends_on": [
+        "TPO11S11b",
+        "TPO11S12b"
+      ],
+      "covers": [
+        "Q58.1101",
+        "Q58.1102",
+        "Q58.1103",
+        "Q58.1104",
+        "Q58.1105",
+        "Q58.1106",
+        "Q58.1107",
+        "Q58.1108"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs closed TPO11S11b",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs docs",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs judged",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs step TPO11S12b",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs kpi",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/db/ensure.mjs && node autobuild/steps/tpo11-checks.mjs live",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/ads-wire-linkedin",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/checks/kpi-log.mjs TPO11-K1",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node tools/checks/frozen.mjs --reviewed",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/checks/e2e-gate.mjs --reviewed",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tpo11-checks.mjs verified TPO11S13",
+          "timeout_s": 60
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/tpo11-checks.mjs",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/REQUIREMENTS.md",
+        "docs/plan",
+        "vitest.config.ts",
+        "biome.json",
+        "tsconfig.base.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "packages/posts",
+        "packages/ads-signals",
+        "packages/ads-wire-meta",
+        "packages/ads-wire-tiktok",
+        "packages/server/src/inbox/meta",
+        "tools/checks",
+        "packages/ads-wire-linkedin",
+        "packages/linkedin-restli",
+        "packages/posts-wire-linkedin/test/pure.test.ts",
+        "packages/posts-wire-linkedin/test/recorded.test.ts",
+        "packages/posts-wire-linkedin/test/recorded/run.ts",
+        "packages/posts-wire-linkedin/test/recorded/run.test.ts",
+        "packages/posts-wire-linkedin/test/recorded/keys.ts",
+        "docs/research/posting-linkedin.md"
+      ]
+    }
+  ]
+}
