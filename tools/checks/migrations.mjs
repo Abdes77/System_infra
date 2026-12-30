@@ -137,6 +137,9 @@ const namedStaffRole = new Set([
   '4532_payment_events.sql',
   // tenant.payment_refunds: delete
   '4533_payment_refunds.sql',
+  // The same, merged later (track TADY); 4580_ads_funds_narrowed.sql takes it in state B.
+  // tenant.ads_funds: update, delete
+  '4105_ads_funds.sql',
 ]);
 const staffRole = /\berp_(?:admin|ops)\b/i;
 const askedRole = /\bstaff_role\b/i;

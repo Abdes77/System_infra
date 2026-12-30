@@ -3,7 +3,10 @@
 // engine settles it (`settleFundsForDeletion` of `@erp/server`): it ends collection, reads what Stripe
 // knows and pays back what is left, a slice at a time. The deletion calls it in `check`, before anything
 // is cancelled at Stripe, and again right before its line; `fundsUnsettled` asks the database alone, in
-// the transaction that ends the tenant's writes.
+// the transaction that ends the tenant's writes. A `TenantReachOffError` goes through (track T12H): this
+// process does not open the tenant's database, so nothing is known of the money; the tick leaves the
+// operation to a host that does, no attempt used and no hour waited.
+import { TenantReachOffError } from '@erp/db';
 import {
   FundsNotSettledError,
   type FundsNotSettledReason,
@@ -38,6 +41,7 @@ export async function mayHaveFunds(tenantId: string): Promise<boolean> {
   try {
     return await hasFunds(tenantId);
   } catch (error) {
+    if (error instanceof TenantReachOffError) throw error;
     console.error(`lifecycle: funds.unread tenant ${tenantId} ${scrubError(error)}`);
     return true;
   }
@@ -45,14 +49,15 @@ export async function mayHaveFunds(tenantId: string): Promise<boolean> {
 
 /**
  * One slice of settling: null when nothing of the money is left, else why the deletion has to wait. It
- * never throws: whatever goes wrong here, the money is not known to be settled, and that is a reason to
- * wait and to be asked again, never one to fail or to go on.
+ * throws a `TenantReachOffError` alone: whatever else goes wrong here, the money is not known to be
+ * settled, and that is a reason to wait and to be asked again, never one to fail or to go on.
  */
 export async function settleFunds(tenantId: string, sliceMs: number): Promise<FundsHold | null> {
   try {
     await settleFundsForDeletion(tenantId, {}, { sliceMs });
     return null;
   } catch (error) {
+    if (error instanceof TenantReachOffError) throw error;
     if (error instanceof FundsNotSettledError) {
       const unanswered = error.cause !== undefined;
       if (unanswered) {
