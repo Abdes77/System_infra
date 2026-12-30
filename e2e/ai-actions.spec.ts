@@ -111,7 +111,7 @@ test('a person confirms, dismisses and is refused what the AI proposes', async (
   const dealType = await typeOf(user, 'deal');
   deal = dealType;
   const workflowId = await workflowNamed(user, CLOSE_TASK);
-  const priority = type.field('priority');
+  const [priority, done] = [type.field('priority'), type.field('done')];
   const make = async (title: string, values: Record<string, unknown> = {}) => {
     const row = await makeRecord(user, type, { title, priority: 'low', ...values });
     tasks.push(row);
@@ -121,6 +121,12 @@ test('a person confirms, dismisses and is refused what the AI proposes', async (
   /** Nothing of the record changed since `row` was read. */
   const isAsBefore = async (row: Row) => {
     expect(await now(row)).toMatchObject({ version: row.version, values: row.values });
+  };
+  /** A second Confirm that reaches the server, as from another tab: the card never sends one. */
+  const confirmTwice = async (proposalId: string) => {
+    const { status, data } = await user.call('ai.actionConfirm', { proposalId });
+    expect(status).toBe(200);
+    return data as { recordId?: string; version?: number; runId?: string };
   };
   const chat = chatOn(page);
   const sent = confirmsOf(page);
@@ -213,8 +219,10 @@ test('a person confirms, dismisses and is refused what the AI proposes', async (
     await expect(buttons).toHaveCount(0);
     await expect(cells).toHaveText(['Due', day('2027-04-15'), 'Priority', 'High']);
     expect(sent).toEqual([{ json: { proposalId } }]);
+    const version = update.version + 1;
+    expect(await confirmTwice(proposalId)).toMatchObject({ recordId: update.id, version });
     expect(await now(update)).toMatchObject({
-      version: update.version + 1,
+      version,
       values: { ...update.values, ...byField(type, changes) },
     });
     expect(await auditOfProposal('fjord', proposalId)).toEqual(CONFIRMED);
@@ -241,6 +249,7 @@ test('a person confirms, dismisses and is refused what the AI proposes', async (
   await test.step('starts the workflow once', async () => {
     const { card, button, buttons, state } = cardIn(answer, `Start ${CLOSE_TASK}`, names.close);
     const proposalId = await openFor(close);
+    expect((await now(close)).values[done]).not.toBe(true);
     await button('Confirm').click();
     await expect(state).toHaveText('Confirmed.');
     await expect(card).toContainText('Started');
@@ -248,7 +257,8 @@ test('a person confirms, dismisses and is refused what the AI proposes', async (
     const runs = await runsOfProposal('fjord', proposalId);
     expect(runs).toHaveLength(1);
     await expect(card).toHaveAttribute('data-run-id', runs[0] ?? '');
-    await expect.poll(async () => (await now(close)).values[type.field('done')], WORKER).toBe(true);
+    expect(await confirmTwice(proposalId)).toMatchObject({ runId: runs[0] });
+    await expect.poll(async () => (await now(close)).values[done], WORKER).toBe(true);
     expect(await runsOnRecord('fjord', close.id)).toBe(1);
   });
 
@@ -383,13 +393,20 @@ test('a person confirms, dismisses and is refused what the AI proposes', async (
       amount: { amount: 73_194_625, currency: 'EUR' },
     });
     deals.push(crane);
+    // The person reads both records, and the deal without its amount: no other reason is left.
+    await expect(readRecord(viewer, type.id, tabs.id)).resolves.toMatchObject({
+      version: tabs.version,
+    });
+    const theirs = await readRecord(viewer, dealType.id, crane.id);
+    const [name, amount] = [dealType.field('name'), dealType.field('amount')];
+    expect(crane.values).toHaveProperty([amount]);
+    expect(theirs.values).not.toHaveProperty([amount]);
     const context = await browser.newContext();
     const read = await context.newPage();
     await signIn(read, 'viewer@fjord.test', FJORD);
     await read.goto(`http://${FJORD}/chat`);
     const question = unique('Is the pier done?');
     asked.push({ user: viewer, title: question });
-    const [name, amount] = [dealType.field('name'), dealType.field('amount')];
     const table = (fieldIds: string[]) => ({
       name: 'show_table',
       input: { typeId: dealType.id, ids: [crane.id], fieldIds },

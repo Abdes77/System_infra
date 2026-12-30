@@ -207,6 +207,8 @@ test('the cards of proposed changes in each state', async () => {
   await expect(chat.log.getByRole('button', { name: 'Confirm', exact: true })).toHaveCount(3);
   await expect(chat.log.getByRole('button', { name: 'Ask again', exact: true })).toHaveCount(2);
   await scanWidths('proposals');
+  // A change of width or language did not close the conversation: the scans had the cards.
+  await expect(cards).toHaveCount(STATES.length);
 });
 
 test('from the question to a confirmed change by keyboard', async () => {
