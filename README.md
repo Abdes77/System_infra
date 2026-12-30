@@ -1176,6 +1176,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 ## Lane into main
 
 1. Pull request 316, TSHO18, chain c. Deploy: nothing
+2. Pull request 319, bundle 15 (TUP5, TSHO18, repairs 21 and 22), chain a. Deploy: tenant migration 4700 and platform migration 4701 before the new code, both additive; no variable, no start-up check, no online step
 
 ## Who builds what
 
