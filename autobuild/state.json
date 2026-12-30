@@ -9,7 +9,7 @@
     "phase": "review",
     "attempt": 2,
     "base": "40aa504c5e1229b38d0b3ebc1bc9a1a4ffb90d23",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-30T10:58:50Z",
     "idle": 0,
     "review_try": 1,
@@ -174,9 +174,9 @@
     "T15US15",
     "T15US16"
   ],
-  "watchdog": "trig_01ScCHFgwMJkfN3RfVWLBpCZ",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T02:45:14Z",
-  "taken_over_at": "2026-12-30T10:13:37Z",
+  "taken_over_at": "2026-12-30T15:51:59Z",
   "last_failure": {
     "id": "T15US08",
     "phase": "build",
