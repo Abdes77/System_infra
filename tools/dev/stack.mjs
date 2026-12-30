@@ -8,7 +8,8 @@
 //   the identity provider stand-in 12112 (tools/idp-mock: Google and Microsoft sign-in, target dev
 //   only), and the two workers that run the jobs: `pnpm worker` (apps/worker/src/main.ts, client role)
 //   and `pnpm worker:staff` (apps/admin/server/worker.ts, admin role), started as
-//   `node --import tsx <file>` so a signal reaches the worker itself.
+//   `node --import tsx <file>` so a signal reaches the worker itself. The stack is ready only after the
+//   first heartbeat of each (tools/dev/heartbeats.mjs).
 // Without --no-seed it first migrates and seeds the database of the target (default erp_dev).
 // With `--client preview` the client app is a production build (tools/build/preview-client.mjs).
 // Open http://acme.ws.localhost:3000 (users admin@acme.test, sales@acme.test, ...; the sign-in code
@@ -39,13 +40,15 @@ try {
   console.error(error.message);
   process.exit(1);
 }
+// `regions-stack.mjs` and `heartbeats.mjs` import TypeScript files of packages/db; the rest here is
+// plain JavaScript.
+const { register } = await import('tsx/esm/api');
+register();
 if (options.regions) {
-  // It imports TypeScript files of packages/db; everything below is plain JavaScript.
-  const { register } = await import('tsx/esm/api');
-  register();
   const { runRegionsStack } = await import('./regions-stack.mjs');
   process.exit(await runRegionsStack(options));
 }
+const { firstHeartbeats } = await import('./heartbeats.mjs');
 
 // `preview` (`--client preview`): serve a production build of the client app (service worker
 // included) instead of the development server; `pnpm test:pwa` runs on it.
@@ -185,20 +188,27 @@ try {
   );
   await Promise.all([ready(PORTS.clientApi, '/api/health'), ready(PORTS.portalApi, '/api/health')]);
   // The workers, after the APIs: the process itself, not a `tsx` wrapper, gets the signals.
-  const worker = (name, file, extra = {}) =>
+  // `kind` is that of its heartbeats.
+  const workers = [];
+  const worker = (name, kind, file, extra = {}) => {
+    workers.push({ name, kind, since: Date.now() });
     start(name, process.execPath, ['--import', 'tsx', file], {
       TSX_TSCONFIG_PATH: join(root, 'tools/dev/tsconfig.json'),
       ...extra,
     });
-  worker('worker', 'apps/worker/src/main.ts');
-  worker('staff worker', 'apps/admin/server/worker.ts', { ...NO_CLIENT_KEYS, ...opsUrls });
+  };
+  worker('worker', 'worker', 'apps/worker/src/main.ts');
+  worker('staff worker', 'staff', 'apps/admin/server/worker.ts', { ...NO_CLIENT_KEYS, ...opsUrls });
   start('admin app', 'node', [
     'tools/dev/vite-app.mjs',
     'admin',
     String(PORTS.adminApp),
     String(PORTS.adminApi),
   ]);
-  await ready(PORTS.adminApp, '/');
+  await Promise.all([
+    ready(PORTS.adminApp, '/'),
+    firstHeartbeats(env.DISPATCH_TENANT_DATABASE_URL, workers),
+  ]);
   start(
     'client app',
     'node',

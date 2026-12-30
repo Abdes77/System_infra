@@ -4,7 +4,7 @@
 // - The source guard: no `.ts` file of `src/` names a tenant opener (`getTenantDb`,
 //   `snapshotTenantDb`, `purgeTenantData`), nor a function of another package that opens a tenant
 //   database itself (`loadConfigInput`, `openQueue`), outside `tenant-access.ts` and the entries
-//   below, each a file and the exact expression with its reason; the seven moved files name none of
+//   below, each a file and the exact expression with its reason; the six moved files name none of
 //   the tenant openers at all.
 // - Each moved procedure, called through the staff app, leaves its `staff_access.<access>` row in
 //   its tenant's log (read through `AUDIT_LOG_SOURCE`) and none in a second tenant's, opened with
@@ -19,26 +19,15 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { gzipSync } from 'node:zlib';
-import type { TenantWriteTx, TestTenant } from '@erp/db';
-import {
-  AUDIT_LOG_SOURCE,
-  commitChange,
-  getTenantDb,
-  OUTBOX_SOURCE,
-  type Row,
-  setDbRole,
-  writeEvent,
-} from '@erp/db';
+import type { TestTenant } from '@erp/db';
+import { AUDIT_LOG_SOURCE, getTenantDb, OUTBOX_SOURCE, type Row, setDbRole } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { dispatchDatabaseIds } from '@erp/db/queue';
 import {
   closeConnections,
   createTestTenant,
   grantTenantFeature,
   purgeTenant,
   restoreProcessEnv,
-  type ScratchQueue,
-  scratchQueue,
   withConn,
 } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
@@ -49,7 +38,6 @@ import { deleteTenant } from '../../src/lifecycle/delete.ts';
 import { DELETION_RUNNING_SQL } from '../../src/lifecycle/operations.ts';
 import { retainedKey } from '../../src/lifecycle/ops-store.ts';
 import type { AdminContext } from '../../src/procedures/base.ts';
-import { setJobsQueueOpener } from '../../src/procedures/jobs.ts';
 import { cancelRun, requestRun } from '../../src/restore/engine.ts';
 import { type RestoreSource, RestoreSourceError } from '../../src/restore/source.ts';
 import {
@@ -391,7 +379,7 @@ const ENTRIES: readonly Entry[] = [
     expression: 'const productOpener: JobsQueueOpener = (databaseId) => openQueue({ databaseId });',
     kind: 'exempt',
     reason:
-      "the job queue of a whole tenant database as erp_dispatch, which reaches the queue's tables and no tenant row; jobs.retry and jobs.discard open the tenant itself through staffTenantDb",
+      "the job queue of a whole tenant database as erp_dispatch, which reaches the queue's tables and no tenant row; what jobs.retry and jobs.discard change in the tenant is a staff task (staff-tasks/kinds/jobs.ts)",
   },
   {
     file: 'procedures/jobs.ts',
@@ -418,6 +406,13 @@ const ENTRIES: readonly Entry[] = [
     kind: 'logged',
     reason:
       'the runner of the staff tasks (T12HS07a): it writes the log row of a task itself, before the work begins (test/staff-tasks/runner.test.ts)',
+  },
+  {
+    file: 'staff-tasks/kinds/jobs.ts',
+    expression: 'const open = (tenantId: string): TenantDb => getTenantDb(tenantId);',
+    kind: 'logged',
+    reason:
+      'the work of the staff tasks jobs.retry and jobs.discard (T12HS07b), run by the runner alone, after the log row (test/staff-tasks/kinds.test.ts)',
   },
   {
     file: 'experiments/close.ts',
@@ -450,11 +445,13 @@ const MOVED = [
   'procedures/export.ts',
   'procedures/audit.ts',
   'procedures/tenant-config.ts',
-  'procedures/jobs.ts',
   'procedures/record-storage.ts',
   'procedures/totals-rollups.ts',
   'procedures/experiments.ts',
 ];
+
+/** The files whose tenant work is staff tasks: they open no tenant at all. */
+const BY_TASK = ['procedures/jobs.ts'];
 
 /**
  * Staff request paths that pass through background folders or other packages, each with its
@@ -701,7 +698,7 @@ describe('the source guard', () => {
     }
   });
 
-  it('the seven moved files name no tenant opener at all, comments and imports included', () => {
+  it('the six moved files name no tenant opener at all, comments and imports included', () => {
     for (const rel of MOVED) {
       const file = files.find((f) => f.rel === rel);
       expect(file, rel).toBeDefined();
@@ -709,6 +706,15 @@ describe('the source guard', () => {
       expect(file?.text, rel).toContain('staffTenantDb');
     }
     expect(files.find((f) => f.rel === 'tenant-access.ts')?.text).toContain('getTenantDb(');
+  });
+
+  it('the files whose tenant work is staff tasks name no opener, not staffTenantDb either (T12HS07b)', () => {
+    for (const rel of BY_TASK) {
+      const text = files.find((f) => f.rel === rel)?.text ?? '';
+      expect(text, rel).toMatch(/\brunStaffTask\b/);
+      expect(DIRECT.test(text), rel).toBe(false);
+      expect(text, rel).not.toMatch(/staffTenantDb|tenantReach/);
+    }
   });
 
   it('tenants.ts and templates.ts open no tenant database, not through staffTenantDb either (T12HS06)', () => {
@@ -777,7 +783,6 @@ let c: TestTenant;
 let r: TestTenant;
 let templateId: string;
 const tenants: TestTenant[] = [];
-const scratch: ScratchQueue[] = [];
 const opened: StaffTenantAccessEntry[] = [];
 
 interface LogRow extends Row {
@@ -812,38 +817,6 @@ const accessRows = (tenantId: string): Promise<LogRow[]> =>
       [tenantId],
     ),
   );
-
-/** A `commitChange` that writes one outbox event in `t`; resolves to its id. */
-const writeTestEvent = (t: TestTenant): Promise<string> =>
-  commitChange(getTenantDb(t.tenantId), {
-    actor: { userId: null, staffId: null, requestId: newId() },
-    action: 'loggedtest.write',
-    object: { kind: 'test', id: newId() },
-    authorize: async () => {},
-    validate: async () => {},
-    apply: (tx: TenantWriteTx) =>
-      writeEvent(tx, { topic: `loggedtest.${newId().slice(-8)}.made`, payload: {} }),
-    audit: () => ({}),
-    events: () => [{ topic: 'loggedtest.noise', payload: {} }],
-  });
-
-/** A failure row of `jobs.failures` for an event of `t`; resolves to its id. */
-async function addFailure(t: TestTenant): Promise<string> {
-  const id = newId();
-  const queue = scratch[0]?.queue;
-  if (!queue) throw new Error('no scratch queue');
-  await queue.failures.add({
-    id,
-    queue: 'interactive',
-    job: 'loggedtest.made',
-    tenantId: t.tenantId,
-    outboxId: await writeTestEvent(t),
-    attempts: 5,
-    code: 'internal',
-    message: 'it failed',
-  });
-  return id;
-}
 
 /** The folders of the object store and the ops store, the file's own. */
 let stores: ReturnType<typeof stubStores>;
@@ -945,14 +918,6 @@ beforeAll(async () => {
       [r.tenantId],
     ),
   );
-  for (const databaseId of dispatchDatabaseIds()) {
-    if (databaseId === 'main') scratch.push(await scratchQueue({ databaseId }));
-  }
-  setJobsQueueOpener(async () => {
-    const queue = scratch[0]?.queue;
-    if (!queue) throw new Error('no scratch queue');
-    return queue;
-  });
   // A published template version, the target of `upgrades.*`.
   const key = `lg_${newId().replaceAll('-', '').slice(-12)}`;
   const made = await staff.call('templates.create', { key, name: `Template ${key}` }, owner.cookie);
@@ -986,14 +951,11 @@ beforeAll(async () => {
 afterAll(async () => {
   setDbRole('client');
   setStaffTenantAccessForTests(null);
-  setJobsQueueOpener(null);
   for (const t of tenants) {
     await withConn('dispatch', t.target, async (conn) => {
-      await conn.query('delete from jobs.failures where tenant_id = $1::uuid', [t.tenantId]);
       await conn.query('delete from jobs.due where tenant_id = $1::uuid', [t.tenantId]);
     });
   }
-  for (const s of scratch) await s.drop();
   await withConn('migrator', 'platform', async (conn) => {
     await conn.query(
       `delete from platform.rollout_targets where rollout_id in
@@ -1169,18 +1131,6 @@ const CASES: Case[] = [
     access: 'upgrade',
     role: 'client',
     input: async () => ({ rolloutId: await doneRollout() }),
-  },
-  {
-    procedure: 'jobs.retry',
-    access: 'job_retry',
-    role: 'admin',
-    input: async () => ({ id: await addFailure(a) }),
-  },
-  {
-    procedure: 'jobs.discard',
-    access: 'job_discard',
-    role: 'admin',
-    input: async () => ({ id: await addFailure(a) }),
   },
   {
     procedure: 'experiments.list',

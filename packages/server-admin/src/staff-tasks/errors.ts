@@ -49,6 +49,17 @@ export function contractError(
   return new ORPCError(code, { defined: true, status, message, data });
 }
 
+/** `contractError` in the shape of the `errors` a handler gets, for a body that moved to a kind unchanged. */
+export const contractErrors = Object.fromEntries(
+  (Object.keys(ADMIN_ERRORS) as (keyof typeof ADMIN_ERRORS)[]).map((code) => [
+    code,
+    (options?: { data?: unknown }) => contractError(code, options?.data),
+  ]),
+) as Record<
+  keyof typeof ADMIN_ERRORS,
+  (options?: { data?: unknown }) => ORPCError<string, unknown>
+>;
+
 /** What the row keeps of `error`, and whether it is a failure somebody must hear of. */
 export function storedError(error: unknown): { stored: StoredError; report: boolean } {
   const refusal = hostingRefusal(error);

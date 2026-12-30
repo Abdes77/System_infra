@@ -4256,6 +4256,16 @@ tenant's data does not open the database: it writes a row in `platform.staff_ten
 - **Rights and clearing.** `erp_admin` inserts, reads and updates state, lease, result, error and times.
   `platform_api.staff_tasks_clean()` alone clears and deletes, in every pass: tasks that waited 10 minutes
   are `expired`; the input goes when a task ends, the result 10 minutes later, the row after 24 hours.
+- **The product's kinds** (T12HS07b) are one module for each procedure file in `staff-tasks/kinds/`, which
+  registers them when `kinds/index.ts` loads. The first are `jobs.retry` and `jobs.discard`: the procedure
+  reads the failure, refuses what needs no tenant (`not_open`, `scheduled`, `tenant_gone`) and asks for the
+  task; the kind reads the failure again, changes the tenant and then resolves the failure row, so a run
+  that died between the two leaves the failure open for a second try. A failure without a tenant or an
+  event, or of a tenant that is gone, is discarded by the request itself. Every kind has a row in
+  `packages/server-admin/test/staff-tasks/kind-inputs.ts`.
+- **The admin app** (`apps/admin/src/api.ts`, the link) repeats a call answered `task_pending` with the
+  header after a pause of 1 second until it is answered; no repeat begins later than 2 minutes after the
+  first call, then the page gets the error.
 
 ### The tenant's own audit log (track T12G)
 

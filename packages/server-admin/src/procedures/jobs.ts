@@ -5,21 +5,10 @@
 // opened on first use. The databases are those a worker serves (`queueDatabases`, TS6CS10). The
 // queue of a shared database is kept for the process; that of a dedicated one is closed after
 // `JOBS_QUEUE_IDLE_MS` without a use (and every one once its database is not served any more), so that the staff process does not keep it awake, and the
-// overview does not open one that sleeps. Tenant rows are written as the admin role, through
-// `commitChange` (retry) and `markEventDone` (discard), on the database `staffTenantDb` hands out
-// after the tenant's own log row (`staff_access.job_retry`, `staff_access.job_discard`); the
-// tenant and the outbox id always come from the failure row, never from the input.
-import {
-  type Actor,
-  authDb,
-  commitChange,
-  listDatabases,
-  markEventDone,
-  TenantNotFoundError,
-  type TenantWriteTx,
-  updateOutboxRow,
-  writePointer,
-} from '@erp/db';
+// overview does not open one that sleeps. A retry or discard writes in the tenant of the failure: a
+// staff task does that (`../staff-tasks/kinds/jobs.ts`, T12H), and no request here opens a tenant
+// database. The tenant and the outbox id always come from the failure row, never from the input.
+import { authDb, listDatabases, TenantNotFoundError } from '@erp/db';
 import {
   dispatchConfigured,
   dispatchDatabaseIds,
@@ -35,7 +24,7 @@ import {
 } from '@erp/db/queue';
 import { isAsleep, readSleepNote } from '@erp/jobs';
 import { mapLimit } from '../fleet/health.ts';
-import { staffTenantDb } from '../tenant-access.ts';
+import { runStaffTask } from '../staff-tasks/request.ts';
 import { type AdminContext, impl } from './base.ts';
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
@@ -563,7 +552,7 @@ export const jobsFailures = impl.jobs.failures.handler(async ({ input, errors })
  * The failure `id` and the queue of the database that holds it; `NOT_FOUND` when none does,
  * `VALIDATION` when `id` is not a failure id at all.
  */
-async function findFailure(
+export async function findFailure(
   id: string,
   errors: unknown,
 ): Promise<{ queue: Queue; failure: FailureDetail }> {
@@ -593,89 +582,89 @@ function assertOpen(failure: FailureDetail, errors: unknown): void {
   }
 }
 
-/**
- * Resolves the failure and writes the staff audit row of the request. `resolve` changes only an
- * `open` row: when it changed none, somebody else resolved the failure since it was read, and
- * this request answers `not_open` like any later one, with no audit row.
- */
-async function resolveOpen(
-  queue: Queue,
+/** The event that a retry of `failure` runs again; refused when there is none. */
+export function eventToRetry(
   failure: FailureDetail,
-  state: 'retried' | 'discarded',
-  context: AdminContext,
   errors: unknown,
-): Promise<void> {
-  if (!(await queue.failures.resolve(failure.id, state, context.staff.staffId))) {
-    throw (errors as Raise).CONFLICT?.({ data: { reason: 'not_open' } });
-  }
-  await context.audit.record(undefined, { target: `job_failure:${failure.id}` });
-}
-
-const actorOf = (context: AdminContext): Actor => ({
-  userId: null,
-  staffId: context.staff.staffId,
-  requestId: context.requestId,
-});
-
-const isTenantGone = (error: unknown): boolean =>
-  error instanceof TenantNotFoundError ||
-  (error as { code?: unknown } | null)?.code === 'TENANT_NOT_FOUND';
-
-/** Thrown inside the retry's transaction when the event row is not there (it rolls back). */
-class EventGoneError extends Error {}
-
-export const jobsRetry = impl.jobs.retry.handler(async ({ input, context, errors }) => {
-  const raise = errors as unknown as Raise;
-  const { queue, failure } = await findFailure(input.id, errors);
+): { tenantId: string; outboxId: string } {
+  const raise = errors as Raise;
   assertOpen(failure, errors);
   // A scheduled job has no event: its next run comes by itself.
   if (failure.outboxId === null) throw raise.CONFLICT?.({ data: { reason: 'scheduled' } });
   if (failure.tenantId === null) throw raise.CONFLICT?.({ data: { reason: 'tenant_gone' } });
-  const { tenantId, outboxId, job } = failure;
+  return { tenantId: failure.tenantId, outboxId: failure.outboxId };
+}
+
+/** The event whose job a discard of `failure` marks as done; null when no tenant has one. */
+export function eventToDiscard(
+  failure: FailureDetail,
+  errors: unknown,
+): { tenantId: string; outboxId: string } | null {
+  assertOpen(failure, errors);
+  const { tenantId, outboxId } = failure;
+  return tenantId === null || outboxId === null ? null : { tenantId, outboxId };
+}
+
+/**
+ * Resolves the failure and answers what the staff audit row of the request says. `resolve` changes
+ * only an `open` row: when it changed none, somebody else resolved the failure since it was read, and
+ * this request answers `not_open` like any later one, with no audit row.
+ */
+export async function resolveOpen(
+  queue: Queue,
+  failure: FailureDetail,
+  state: 'retried' | 'discarded',
+  staffId: string,
+  errors: unknown,
+): Promise<{ target: string }> {
+  if (!(await queue.failures.resolve(failure.id, state, staffId))) {
+    throw (errors as Raise).CONFLICT?.({ data: { reason: 'not_open' } });
+  }
+  return { target: `job_failure:${failure.id}` };
+}
+
+/** Whether `error` says that the tenant is gone: the database's own error, or the answer of a task. */
+export const isTenantGone = (error: unknown): boolean => {
+  const { code, data } = (error ?? {}) as { code?: unknown; data?: { reason?: unknown } };
+  return (
+    error instanceof TenantNotFoundError ||
+    code === 'TENANT_NOT_FOUND' ||
+    (code === 'CONFLICT' && data?.reason === 'tenant_gone')
+  );
+};
+
+/** What both kinds of task (`../staff-tasks/kinds/jobs.ts`) are asked: the failure, nothing else. */
+const askTask = (context: AdminContext, name: string, failure: FailureDetail) =>
+  runStaffTask<{ ok: true }>(context, name, failure.tenantId, { id: failure.id });
+
+// A repeated call (`context.staffTask`) waits for its task, which may have resolved the failure by
+// now: what is refused before a task is made is not asked again.
+
+export const jobsRetry = impl.jobs.retry.handler(async ({ input, context, errors }) => {
+  const { failure } = await findFailure(input.id, errors);
+  if (context.staffTask === undefined) eventToRetry(failure, errors);
   try {
-    const db = await staffTenantDb(context, tenantId, 'job_retry', 'admin');
-    await commitChange(db, {
-      actor: actorOf(context),
-      action: 'job.retry',
-      object: { kind: 'job', id: outboxId },
-      authorize: async () => {},
-      validate: async () => {},
-      apply: async (tx: TenantWriteTx) => {
-        // The row is reset in the outbox table that holds it (part 11, 2.3); in neither, its day
-        // was dropped or the id is not of this tenant.
-        const found = await updateOutboxRow(tx, outboxId, { attempts: 0, availableAt: 'now' });
-        if (!found) throw new EventGoneError();
-        await writePointer(tx, { outboxId, topic: `job.${job}` });
-        return null;
-      },
-      audit: () => ({ failureId: failure.id, job }),
-      // Not `job.*`: that prefix names a job to run.
-      events: () => [{ topic: 'jobs.failure.retried', payload: { failureId: failure.id, job } }],
-    });
+    return await askTask(context, 'jobs.retry', failure);
   } catch (error) {
-    if (isTenantGone(error)) throw raise.CONFLICT?.({ data: { reason: 'tenant_gone' } });
-    if (error instanceof EventGoneError) {
-      throw raise.CONFLICT?.({ data: { reason: 'event_gone' } });
+    if (isTenantGone(error)) {
+      throw (errors as unknown as Raise).CONFLICT?.({ data: { reason: 'tenant_gone' } });
     }
     throw error;
   }
-  await resolveOpen(queue, failure, 'retried', context, errors);
-  return { ok: true as const };
 });
 
 export const jobsDiscard = impl.jobs.discard.handler(async ({ input, context, errors }) => {
   const { queue, failure } = await findFailure(input.id, errors);
-  assertOpen(failure, errors);
-  if (failure.outboxId !== null && failure.tenantId !== null) {
+  if (context.staffTask !== undefined || eventToDiscard(failure, errors) !== null) {
     try {
-      // This job only, and never `processed_at`: other jobs of the event may still be open.
-      const db = await staffTenantDb(context, failure.tenantId, 'job_discard', 'admin');
-      await markEventDone(db, failure.outboxId, failure.job, null);
+      return await askTask(context, 'jobs.discard', failure);
     } catch (error) {
       // A tenant that is gone has nothing left to mark; the failure is still given up.
       if (!isTenantGone(error)) throw error;
     }
   }
-  await resolveOpen(queue, failure, 'discarded', context, errors);
+  const { staffId } = context.staff;
+  const audit = await resolveOpen(queue, failure, 'discarded', staffId, errors);
+  await context.audit.record(undefined, audit);
   return { ok: true as const };
 });

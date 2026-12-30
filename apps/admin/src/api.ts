@@ -1,6 +1,8 @@
 // The client of the staff API (`/api/rpc`) with TanStack Query, and the calls of the staff sign-in
 // (`/api/auth`): the email code, then the authenticator code; a first sign-in enrols an
-// authenticator. An answer of `UNAUTHENTICATED` becomes an app event that the shell listens to.
+// authenticator. An answer of `UNAUTHENTICATED` becomes an app event that the shell listens to. A call
+// whose work a staff task still does (track T12H) is repeated here until it is answered: a page just
+// stays loading.
 import type { AdminContract } from '@erp/api-contract-admin';
 import { createORPCClient } from '@orpc/client';
 import { RPCLink } from '@orpc/client/fetch';
@@ -33,12 +35,49 @@ export function issuesOf(error: unknown): { path: string; code: string }[] {
   return Array.isArray(data?.issues) ? (data.issues as { path: string; code: string }[]) : [];
 }
 
-const link = new RPCLink({
+/** The staff task a repeated call waits for. Only the link sets it. */
+type CallContext = { staffTask?: string };
+
+/** How long a call goes on waiting for the answer of its staff task, and the pause between two calls. */
+const TASK_WAIT_MS = 120_000;
+const TASK_PAUSE_MS = 1_000;
+
+/** The staff task whose answer an error says to wait for (`CONFLICT` `task_pending`). */
+function pendingTask(error: unknown): string | undefined {
+  if (errorCode(error) !== 'CONFLICT') return undefined;
+  const { data } = error as { data?: { reason?: unknown; fields?: unknown } };
+  const id = data?.reason === 'task_pending' && Array.isArray(data.fields) ? data.fields[0] : null;
+  return typeof id === 'string' ? id : undefined;
+}
+
+/**
+ * Asks until the staff API has the answer. Work in a tenant's data is a staff task; while it is not
+ * done the API answers `task_pending`, and the same call with the id of the task goes on waiting for
+ * it without doing anything twice. No repeat begins later than `TASK_WAIT_MS` after the first call:
+ * then the page gets that `CONFLICT`.
+ */
+async function untilAnswered<T>(ask: (context: CallContext) => Promise<T>): Promise<T> {
+  const until = performance.now() + TASK_WAIT_MS;
+  let context: CallContext = {};
+  for (;;) {
+    try {
+      return await ask(context);
+    } catch (error) {
+      const staffTask = pendingTask(error);
+      if (staffTask === undefined || performance.now() + TASK_PAUSE_MS > until) throw error;
+      context = { staffTask };
+      await new Promise((done) => setTimeout(done, TASK_PAUSE_MS));
+    }
+  }
+}
+
+const link = new RPCLink<CallContext>({
   url: () => `${window.location.origin}/api/rpc`,
+  headers: ({ context }) => (context.staffTask ? { 'x-staff-task': context.staffTask } : {}),
   interceptors: [
-    async ({ next }) => {
+    async ({ next, ...call }) => {
       try {
-        return await next();
+        return await untilAnswered((context) => next({ ...call, context }));
       } catch (error) {
         if (errorCode(error) === 'UNAUTHENTICATED') emitUnauthenticated();
         throw error;

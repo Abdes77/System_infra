@@ -1,5 +1,7 @@
 // Staff tasks (track T12H): how a staff request has work done in a tenant's data without opening its
 // database. `runStaffTask` asks, `runStaffTasks` does, `kinds.ts` is the closed list of what can be done.
+import './kinds/index.ts';
+
 export { contractError, reportedByRunner } from './errors.ts';
 export {
   registerStaffTaskKind,
