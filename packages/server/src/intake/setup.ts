@@ -4,18 +4,33 @@
 // configuration of the workspace.
 //
 // What the person sees and may write (`seenOf`) is all a proposal is made of. The whole published
-// configuration is asked for problems only, and only codes and keys of items leave that.
-import { ID_PATTERN, LANGUAGE_PATTERN, type LiveObject } from '@erp/config';
-import { loadConfigInput } from '@erp/config/server';
+// configuration is asked for problems, of which only codes and keys of items leave, and for the
+// operations (`opsOf`), which only a person who may make them is given.
+import { isDeepStrictEqual } from 'node:util';
+import {
+  type ConfigObject,
+  configLimitsOf,
+  type DraftOp,
+  type FeatureKey,
+  GRANT_KEYS,
+  type GrantKey,
+  ID_PATTERN,
+  LANGUAGE_PATTERN,
+  type LiveObject,
+  materialize,
+} from '@erp/config';
+import { type DraftView, getDraft, type LoadedConfig, loadConfigInput } from '@erp/config/server';
 import { commitChange, type JsonObject, type TenantDb, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { IntakePlan } from '@erp/intake';
+import { CONFIG_GRANT_KEYS } from '@erp/permissions';
 import { QueryLimitError } from '@erp/records';
 import { readFile } from '../adapters/files.ts';
 import {
   proposeSetup,
   reviseSetup,
   type SetupItem,
+  type SetupOps,
   type SetupProblem,
   setupOps,
   type TemplateHints,
@@ -26,6 +41,7 @@ import { cleanLabel } from '../intake-setup/names.ts';
 import type { TenantContext } from '../middleware/context.ts';
 import { localeOf } from '../procedures/approvals.ts';
 import { policyOf } from '../procedures/csv-import.ts';
+import { readOnlyPreview } from '../procedures/preview-guard.ts';
 import { publishedConfig } from '../role-access.ts';
 import { needsOf } from './plan.ts';
 import { placesOf, type SourceInfoPage, wishesOf, withLook } from './setup-wishes.ts';
@@ -82,14 +98,20 @@ const readInfo = (db: TenantDb, projectId: string): Promise<SourceInfoPage[]> =>
 
 // ---------- the workspace ----------
 
-/** Every object that is published, whoever may see it, and what the pinned templates say of theirs. */
-async function publishedOf(
-  t: TenantContext,
-): Promise<{ whole: LiveObject[]; hints: TemplateHints }> {
+interface Published {
+  /** Every object that is published, whoever may see it. */
+  whole: LiveObject[];
+  /** What the pinned templates say of theirs. */
+  hints: TemplateHints;
+  /** The version of `whole`, and its stack; null in a workspace without a configuration. */
+  at: { version: number; stack: LoadedConfig } | null;
+}
+async function publishedOf(t: TenantContext): Promise<Published> {
   const published = await publishedConfig(t.tenant.id);
-  if (published === null) return { whole: [], hints: { types: {} } };
-  const { pins } = await loadConfigInput(t.tenant.id);
-  return { whole: published.effective.objects, hints: templateHintsOf(pins) };
+  if (published === null) return { whole: [], hints: { types: {} }, at: null };
+  const stack = await loadConfigInput(t.tenant.id);
+  const { version, effective } = published;
+  return { whole: effective.objects, hints: templateHintsOf(stack.pins), at: { version, stack } };
 }
 
 /**
@@ -580,10 +602,11 @@ function problemsOf(
   { items, wishes }: SetupRow,
   whole: LiveObject[],
   seen: LiveObject[],
+  /** What `setupOps` says of the items on `whole`. */
+  { problems }: Pick<SetupOps, 'problems'> = setupOps(items, wishes, whole),
 ): SetupProblem[] {
-  const codes = (live: LiveObject[]) =>
-    new Map(setupOps(items, wishes, live).problems.map(({ key, code }) => [key, code]));
-  const [own, all] = [codes(seen), codes(whole)];
+  const codes = (of: readonly SetupProblem[]) => new Map(of.map(({ key, code }) => [key, code]));
+  const [own, all] = [codes(setupOps(items, wishes, seen).problems), codes(problems)];
   const visible = new Set(seen.map(({ id }) => id));
   const hidden = new Set(whole.map(({ id }) => id).filter((id) => !visible.has(id)));
   return items.flatMap(({ key, objectId }) => {
@@ -620,4 +643,145 @@ export async function getSetup(t: TenantContext, projectId: string) {
   if (row === null) return null;
   const { whole } = await publishedOf(t);
   return viewOf(t, row, { planVersion, whole, seen: seenOf(t, whole) });
+}
+
+// ---------- the operations ----------
+
+type Needs = Pick<SetupOps, 'features' | 'grants'>;
+
+/**
+ * What a person needs for the items that are to make or add something, whatever is published (D34):
+ * for a set-up with a problem `setupOps` names the needs of nothing, or of a part.
+ */
+function needsOfItems(items: readonly SetupItem[]): Needs {
+  const features = new Set<FeatureKey>();
+  const grants = new Set<GrantKey>();
+  for (const { kind, choice, order } of items) {
+    // A look that is mapped changes the theme there is.
+    const isLook = kind === 'look' && choice !== 'leave';
+    if (!isLook && choice !== 'create' && !(choice === 'map' && order !== undefined)) continue;
+    features.add('builder');
+    grants.add('config.publish').add(isLook ? 'config.edit.pages' : 'config.edit.data');
+    if (isLook) features.add('builder.theme');
+    if (kind === 'type') grants.add('customize');
+  }
+  return { features: [...features], grants: [...grants] };
+}
+
+/** What of `needs` the person lacks, by the features of the workspace and the grants they hold. */
+function lacking(t: TenantContext, ...needs: Needs[]) {
+  const features = new Set(needs.flatMap((n) => n.features));
+  const grants = new Set(needs.flatMap((n) => n.grants));
+  return {
+    features: [...features].filter((key) => !t.features.includes(key)).sort(),
+    grants: GRANT_KEYS.filter((key) => grants.has(key) && t.grants[key] !== true),
+  };
+}
+
+/** An object without the count of its changes. */
+const contentOf = (o: ConfigObject | undefined) => {
+  if (o === undefined) return undefined;
+  const { rev: _, ...content } = o;
+  return content;
+};
+
+/**
+ * Whether an open draft holds the published configuration with some first part of `ops` and nothing
+ * else (D16). A set-up that was cut off between two batches is one; with one other change it is not.
+ */
+function isFirstPart(
+  draft: DraftView,
+  { stack }: NonNullable<Published['at']>,
+  whole: readonly LiveObject[],
+  ops: readonly DraftOp[],
+): boolean {
+  const byId = (objects: readonly ConfigObject[]) => new Map(objects.map((o) => [o.id, o]));
+  const [was, now] = [byId(materialize(stack.layers, stack.doc).objects), byId(draft.doc.objects)];
+  /** The objects that are not what the operations so far make of them. */
+  const others = new Set(
+    [...was.keys(), ...now.keys()].filter(
+      (id) => !isDeepStrictEqual(contentOf(was.get(id)), contentOf(now.get(id))),
+    ),
+  );
+  if (others.size === 0) return true;
+  const named = new Map(whole.map(({ id, kind, key }) => [id, { kind, key }]));
+  return ops.some((op) => {
+    if (op.op !== 'add' && op.op !== 'update') return false;
+    const { id, body } = op.op === 'add' ? op.object : op;
+    if (op.op === 'add') named.set(id, { kind: op.object.kind, key: op.object.key });
+    const { kind, key, body: held } = now.get(id) ?? {};
+    // As the draft keeps it: a member that is undefined is none.
+    const made = JSON.parse(JSON.stringify({ ...named.get(id), body }));
+    if (isDeepStrictEqual({ kind, key, body: held }, made)) others.delete(id);
+    else others.add(id);
+    return others.size === 0;
+  });
+}
+
+/**
+ * The problems that stand in the way. Whoever may open the builder is shown the whole configuration
+ * there, so it judges alone. Anybody else is told what the view says: that an item is mapped to
+ * something hidden from them must look as if that were gone.
+ */
+function blockedBy(
+  t: TenantContext,
+  row: SetupRow,
+  whole: LiveObject[],
+  made: SetupOps,
+): SetupProblem[] {
+  const mayOpen = t.features.includes('builder') && CONFIG_GRANT_KEYS.some((key) => t.grants[key]);
+  const shown = mayOpen ? [] : problemsOf(row, whole, seenOf(t, whole), made);
+  return shown.length > 0 ? shown : made.problems;
+}
+
+/** The set-up with this revision, for the plan as it is now. */
+async function currentSetup(
+  t: TenantContext,
+  projectId: string,
+  expectedRevision: string,
+): Promise<SetupRow> {
+  const { id, planVersion } = await ownProject(t.db, t.user.id, projectId);
+  const row = await readSetup(t.db, id);
+  if (row?.revision !== expectedRevision || row.planVersion !== planVersion) {
+    throw new IntakeConflictError('version');
+  }
+  if (row.state === 'settled') throw new IntakeConflictError('already_settled');
+  return row;
+}
+
+/**
+ * The draft operations that make what the set-up asks for. It writes nothing and holds no lock. The
+ * order is what keeps a secret: who lacks a right is told so before a problem is told and before the
+ * draft is read, so nothing they are answered depends on either.
+ */
+export async function opsOf(t: TenantContext, projectId: string, expectedRevision: string) {
+  const row = await currentSetup(t, projectId, expectedRevision);
+  const { items, wishes } = row;
+  // Once more when a version was published between the reading of the configuration and of the draft.
+  for (let left = 2; left > 0; left--) {
+    const { whole, at } = await publishedOf(t);
+    // Only a new entry is refused for want of room, so a workspace over its limit has none.
+    const entries = at === null ? 0 : (at.stack.doc as DraftView['doc']).objects.length;
+    const room = Math.max(0, configLimitsOf(t.limits).objects - entries);
+    const made = setupOps(items, wishes, whole, room);
+    const problems = blockedBy(t, row, whole, made);
+
+    const missing = lacking(t, made, ...(problems.length > 0 ? [needsOfItems(items)] : []));
+    if (readOnlyPreview(t) || missing.features.length > 0 || missing.grants.length > 0) {
+      return { state: 'not_allowed' as const, missing };
+    }
+    if (problems.length > 0) return { state: 'not_ready' as const, problems };
+    const { batches } = made;
+    if (batches.length === 0) return { state: 'nothing' as const };
+
+    const draft = await getDraft(t.db);
+    if (at === null || draft?.baseVersion !== at.version) continue;
+    const { rev: expectedRev, baseVersion } = draft;
+    if (!draft.open) return { state: 'ready' as const, baseVersion, expectedRev, batches };
+    const own = draft.updatedBy === t.user.id && isFirstPart(draft, at, whole, batches.flat());
+    return own
+      ? { state: 'draft_open' as const, own, expectedRev }
+      : { state: 'draft_open' as const, own };
+  }
+  throw new IntakeConflictError('version');
 }

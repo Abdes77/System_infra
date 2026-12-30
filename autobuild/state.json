@@ -4,7 +4,16 @@
   "started_at": "2026-12-29T22:05:53Z",
   "runner": "01Mqro96Lnrfpbmp6mnL7drF",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPCS05",
+    "phase": "review",
+    "attempt": 2,
+    "base": "9d5f7d827712239d7c1e5b2cd2ac3ee3a02b5f12",
+    "issued": false,
+    "issued_at": "2026-12-30T10:29:08Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPCS01": {
       "status": "done",
@@ -56,7 +65,7 @@
     },
     "TIMPCS05": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TIMPCS06": {
       "status": "todo",
@@ -99,5 +108,13 @@
   ],
   "watchdog": "trig_01GMj2dGKbaWUKkcwg8hSepx",
   "runner_started_at": "2026-12-29T22:05:56Z",
-  "taken_over_at": "2026-12-30T08:33:01Z"
+  "taken_over_at": "2026-12-30T08:33:01Z",
+  "last_failure": {
+    "id": "TIMPCS05",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"node autobuild/steps/timpc-checks.mjs tests packages/server/test/intake/setup-ops.test.ts 22 'ready:>=2' 'nothing:' 'rights:>=7' 'draft:>=3' 'half applied:' 'not_ready:' 'keys:' 'changes nothing:'\" exited with code 1 (twice in a row). Last output:\ntimpc-checks tests failed:\n  20 tests passed, at least 22 expected\n  6 passed tests named \"rights:\", at least 7 expected",
+    "log": "autobuild/logs/TIMPCS05.build.1.log",
+    "at": "2026-12-30T10:29:08Z"
+  }
 }

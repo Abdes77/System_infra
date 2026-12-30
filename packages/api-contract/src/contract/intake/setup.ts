@@ -1,9 +1,11 @@
 // `intake.setup.*`: what the workspace lacks for a plan, item by item, each with a proposal
-// (docs/design/part-40-settings.md sections 4.3 and 5.1; autobuild/SPEC.md Q40.518). A set-up belongs
+// (docs/design/part-40-settings.md sections 4.3 and 5.1; autobuild/SPEC.md Q40.518, Q40.519). A set-up belongs
 // to the person who made the project, as the project does. Nothing here changes the configuration of
 // the workspace. The labels are names of the customer's old system: text, cleaned and cut.
+import { DRAFT_OPS_MAX } from '@erp/config';
 import { z } from 'zod';
 import { procedure } from '../../meta.ts';
+import { draftOpSchema } from '../../schemas/config.ts';
 import { member } from './projects.ts';
 
 /** The most items of a set-up, as the table holds them; a further round brings the rest. */
@@ -115,6 +117,36 @@ export const intakeSetupChoiceSchema = z.object({
   order: z.enum(['first', 'last']).optional(),
 });
 
+/** What `ops` answers; its procedure says when. */
+export const intakeSetupOpsSchema = z.union([
+  z.object({
+    state: z.literal('ready'),
+    /** What `builder.publish` takes. */
+    baseVersion: count,
+    /** What the first `builder.draftApply` takes; each answer has the `rev` of the next. */
+    expectedRev: count,
+    /** Each the `ops` of one `builder.draftApply`, in this order. */
+    batches: z.array(z.array(draftOpSchema).min(1).max(DRAFT_OPS_MAX)).min(1),
+  }),
+  z.object({ state: z.literal('nothing') }),
+  z.object({
+    state: z.literal('not_allowed'),
+    /** The keys that are lacking; both lists are empty where only a preview stands in the way. */
+    missing: z.object({ features: z.array(z.string()), grants: z.array(z.string()) }),
+  }),
+  z.object({
+    state: z.literal('not_ready'),
+    problems: z.array(intakeSetupProblemSchema).min(1).max(INTAKE_SETUP_ITEMS_MAX),
+  }),
+  z.object({ state: z.literal('draft_open'), own: z.literal(false) }),
+  z.object({
+    state: z.literal('draft_open'),
+    own: z.literal(true),
+    /** What `builder.draftDiscard` takes. */
+    expectedRev: count,
+  }),
+]);
+
 const byProject = z.object({ projectId: z.string() });
 
 export const setup = {
@@ -171,4 +203,30 @@ export const setup = {
       }),
     )
     .output(intakeSetupViewSchema),
+  /**
+   * The operations of the builder that make what the set-up with the revision `expectedRevision` asks
+   * for. It changes nothing, and the same call gives equal batches. The client applies them with the
+   * builder's own procedures, which check every right again:
+   *
+   * 1. `builder.draftApply` batch by batch, the first with `expectedRev`, each next one with the `rev` of
+   *    the answer before;
+   * 2. `builder.publish` with `baseVersion` and the last `rev`;
+   * 3. then settle the set-up. When publishing is refused, show the issues and offer
+   *    `builder.draftDiscard`: the import has changed nothing.
+   *
+   * The other states, the first that holds:
+   * - `not_allowed`: the features or grants in `missing` are lacking, or the call is a preview. Nothing in
+   *   it tells of the draft.
+   * - `not_ready`: items have problems; propose again or choose otherwise.
+   * - `nothing`: all of it is published, mapped or left out.
+   * - `draft_open`: the workspace's one draft is open; it is never touched here. `own`: it is this person's
+   *   and holds nothing but a first part of these operations, as after a cut; it can be discarded with
+   *   `builder.draftDiscard` and `expectedRev`, then ask again. Of any other draft no more is told.
+   *
+   * `CONFLICT`: `version` when the set-up has another revision or the plan changed since, or when
+   * versions are being published meanwhile; `already_settled`.
+   */
+  ops: procedure({ ...member, effect: 'read' })
+    .input(byProject.extend({ expectedRevision: z.string() }))
+    .output(intakeSetupOpsSchema),
 };

@@ -30,4 +30,5 @@ defineRules('intake', {
   'setup.get': { class: 'never', why: PRIVATE },
   'setup.propose': { class: 'never', why: WRITES },
   'setup.save': { class: 'never', why: WRITES },
+  'setup.ops': { class: 'never', why: PRIVATE },
 });

@@ -16663,6 +16663,11 @@ The corrections of the payment events after their required review (R14c), decide
 - TIMPCS04a: what the person chose, and the new record types it needs, have room first when a set-up is cut to 500 things (`fitted` in `setup-wishes.ts`), in a new proposal too: else the next proposal would drop a chosen item for one the look had pushed out.
 - TIMPCS04a: a key named twice in `choices` is refused by the contract (`BAD_REQUEST`, `repeated`), like every input of a wrong form.
 - TIMPCS04a review: an item whose new options were put first by itself (P8) stands in `chosen`, so it also keeps its place when a look needs room: the row cannot tell it from one the person set, and an item without a choice waits instead.
+- TIMPCS05: problems in `ops` are those `setupOps` finds on the whole published configuration, as the frozen case 53 needs, for whoever may open the builder: `builder.draftGet` shows them that configuration. Anybody else gets the problems of the view, so that a target hidden from them is told as a deleted one, not as a good one.
+- TIMPCS05: a set-up with a problem that only maps or leaves out needs no right, so its problem is told to its owner without the builder too, as `intake.setup.get` tells it: `not_allowed` would send them to ask for a right that changes nothing.
+- TIMPCS05: `own` needs one first part of the operations for the whole draft, not one for each object: an operation left out in the middle is a change by hand. The count of an object's changes (`rev`) is passed over. The published document is compared with its patches applied (`materialize`).
+- TIMPCS05: a workspace over its limit of objects has room 0, not less: the builder refuses only new entries, so options in a field of its own can still be added.
+- TIMPCS05: a read-only preview is `not_allowed` for every set-up, also one that needs nothing; both lists of `missing` can then be empty.
 
 ## Final build, track T15D
 

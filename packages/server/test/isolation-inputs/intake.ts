@@ -164,6 +164,13 @@ export const procedures: ProcedureInputs = {
     ),
     prepare: proposed,
   },
+  'intake.setup.ops': {
+    ...entry(
+      (t) => ({ projectId: t.intakeProjectId, expectedRevision: t.intakeProjectId }),
+      PROJECT,
+    ),
+    prepare: proposed,
+  },
   // Last: it leaves the project on its way out.
   'intake.projects.remove': entry((t) => ({ projectId: t.intakeProjectId }), PROJECT),
 };

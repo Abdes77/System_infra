@@ -20,7 +20,7 @@ import type { Cases, SetupWorld } from './intake-setup-cases/support.ts';
 import { createWorld, leaksOf, seedIntake } from './world.ts';
 
 /** The files whose procedures are built. The step that builds one puts its cases here. */
-const BUILT: Cases[] = [propose, save];
+const BUILT: Cases[] = [propose, save, ops];
 const ALL: Cases[] = [propose, save, ops, settle];
 
 let world: SetupWorld;
