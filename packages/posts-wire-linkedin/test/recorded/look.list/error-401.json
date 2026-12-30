@@ -1,0 +1,20 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/shared/api-guide/concepts/error-handling",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "answer": {
+    "status": 401,
+    "headers": {},
+    "body": {
+      "message": "Invalid access token",
+      "serviceErrorCode": 65600,
+      "status": 401
+    }
+  },
+  "error": {
+    "class": "sign_in",
+    "code": "signed_out",
+    "retryAfterMs": null
+  }
+}

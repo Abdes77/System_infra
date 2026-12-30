@@ -1,0 +1,86 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/videos-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The page shows one part and an empty token.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "value": {
+        "uploadUrlsExpireAt": 1800000000000,
+        "video": "urn:li:video:EXAMPLE7",
+        "uploadInstructions": [
+          {
+            "uploadUrl": "https://www.linkedin.com/dms-uploads/EXAMPLE7/uploadedVideo?sau=EXAMPLE0",
+            "firstByte": 0,
+            "lastByte": 4194303
+          },
+          {
+            "uploadUrl": "https://www.linkedin.com/dms-uploads/EXAMPLE7/uploadedVideo?sau=EXAMPLE1",
+            "firstByte": 4194304,
+            "lastByte": 8388607
+          },
+          {
+            "uploadUrl": "https://www.linkedin.com/dms-uploads/EXAMPLE7/uploadedVideo?sau=EXAMPLE2",
+            "firstByte": 8388608,
+            "lastByte": 12582911
+          },
+          {
+            "uploadUrl": "https://www.linkedin.com/dms-uploads/EXAMPLE7/uploadedVideo?sau=EXAMPLE3",
+            "firstByte": 12582912,
+            "lastByte": 16777215
+          },
+          {
+            "uploadUrl": "https://www.linkedin.com/dms-uploads/EXAMPLE7/uploadedVideo?sau=EXAMPLE4",
+            "firstByte": 16777216,
+            "lastByte": 20971519
+          },
+          {
+            "uploadUrl": "https://www.linkedin.com/dms-uploads/EXAMPLE7/uploadedVideo?sau=EXAMPLE5",
+            "firstByte": 20971520,
+            "lastByte": 25165823
+          },
+          {
+            "uploadUrl": "https://www.linkedin.com/dms-uploads/EXAMPLE7/uploadedVideo?sau=EXAMPLE6",
+            "firstByte": 25165824,
+            "lastByte": 26214399
+          }
+        ],
+        "uploadToken": "EXAMPLE-TOKEN"
+      }
+    }
+  },
+  "value": {
+    "kind": "prepared",
+    "values": {
+      "video": "urn:li:video:EXAMPLE7",
+      "token": "EXAMPLE-TOKEN",
+      "from.0": "0",
+      "to.0": "4194304",
+      "from.1": "4194304",
+      "to.1": "8388608",
+      "from.2": "8388608",
+      "to.2": "12582912",
+      "from.3": "12582912",
+      "to.3": "16777216",
+      "from.4": "16777216",
+      "to.4": "20971520",
+      "from.5": "20971520",
+      "to.5": "25165824",
+      "from.6": "25165824",
+      "to.6": "26214400"
+    },
+    "draftId": null,
+    "addresses": {
+      "part.0": "https://www.linkedin.com/dms-uploads/EXAMPLE7/uploadedVideo?sau=EXAMPLE0",
+      "part.1": "https://www.linkedin.com/dms-uploads/EXAMPLE7/uploadedVideo?sau=EXAMPLE1",
+      "part.2": "https://www.linkedin.com/dms-uploads/EXAMPLE7/uploadedVideo?sau=EXAMPLE2",
+      "part.3": "https://www.linkedin.com/dms-uploads/EXAMPLE7/uploadedVideo?sau=EXAMPLE3",
+      "part.4": "https://www.linkedin.com/dms-uploads/EXAMPLE7/uploadedVideo?sau=EXAMPLE4",
+      "part.5": "https://www.linkedin.com/dms-uploads/EXAMPLE7/uploadedVideo?sau=EXAMPLE5",
+      "part.6": "https://www.linkedin.com/dms-uploads/EXAMPLE7/uploadedVideo?sau=EXAMPLE6"
+    },
+    "keptUntil": "2027-01-15T08:00:00.000Z"
+  }
+}

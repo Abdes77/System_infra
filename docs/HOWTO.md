@@ -4621,3 +4621,28 @@ control routes: `/mock/events` `{ mode }` (`deliver`, `hold`, `drop`, `repeat`, 
 `/mock/customers/<id>/next-payment` (refuse a card, or ask for the customer); `/mock/refunds` and `/mock/disputes`
 (made outside); `GET /mock/ledger?customer=` (what Stripe holds). The routes are described at the head of
 `server.mjs` and in `money-back.mjs`.
+
+## Move the posting wire of LinkedIn to a new API version
+
+The package is `packages/posts-wire-linkedin` (what it does: `docs/ARCHITECTURE.md`, "Posts on channels: the wire for
+LinkedIn"). It is on version `202611`. The advertising wire, `packages/ads-wire-linkedin`, has a constant of its own and
+is moved apart ("Move the LinkedIn wire to a new monthly version"). `packages/posts/src/wire.ts` does not change.
+
+1. **Pages.** Read `https://learn.microsoft.com/en-us/linkedin/marketing/versioning` for the new version and the day the
+   old one ends, then the migration documentation it names, for every version from ours to the new one, and the pages of what
+   we call ("Pages read" of `docs/research/posting-linkedin.md`). Note what touches a request, an answer or an error.
+2. **Research page.** Update `docs/research/posting-linkedin.md` first: each changed fact with page, day and `Confirmed`.
+3. **Constant.** `API_VERSION` in `packages/posts-wire-linkedin/src/constants.ts`.
+4. **Recorded files first.** Change the version in the headers of the `request.json` files of
+   `packages/posts-wire-linkedin/test/recorded/`, and write each changed shape from the new page with the new `page`,
+   `read` day and `confirmed`; see it fail. Tests that name `202611` themselves change with it (among them the small
+   LinkedIn, `test/rest/asked.ts`). No recorded file is deleted.
+5. **Code**, until `pnpm test packages/posts-wire-linkedin` passes and prints `TPO11-K1 recorded answers: 30 of 30`; then
+   `pnpm verify`.
+6. **Live check.** `node tools/posts/live-linkedin.mjs` against a page of our own (`docs/HUMAN_TODO.md`, 12.TPO-8) before
+   the new version serves customers. Add a line to `docs/DECISIONS.md`.
+
+**To correct one fact after the live check** (a question answered other than the page assumed): the research page first
+(the fact, its `Confirmed`, the day, and that the live check showed it), then the recorded file of the request, then the
+code, then the tests. Where the fact is a number or a switch that `@erp/posts` holds (lengths, counts, hours),
+change `packages/posts/src/rules/linkedin.json` too, with its row under `sources`, and raise its `rev`.
