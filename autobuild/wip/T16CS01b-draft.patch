@@ -1,9 +1,9 @@
 diff --git a/autobuild/reports/T16CS01b.md b/autobuild/reports/T16CS01b.md
 new file mode 100644
-index 0000000000..d13216fdf3
+index 0000000000..39d4681eb6
 --- /dev/null
 +++ b/autobuild/reports/T16CS01b.md
-@@ -0,0 +1,64 @@
+@@ -0,0 +1,77 @@
 +STATUS: DONE
 +
 +T16CS01b: system rows by key. `lockSystemRowsByKey`, `lockSystemRowByKey` (the same with one key, one code path) and `readSystemRows` in
@@ -30,8 +30,21 @@ index 0000000000..d13216fdf3
 +| 500 | 49 / 52 / 56 | 10 / 10 / 14 | 49 / 52 / 56 | 8 / 9 / 11 |
 +| 1,000 | 84 / 100 / 104 | 18 / 22 / 34 | 89 / 92 / 102 | 16 / 18 / 19 |
 +
-+Of the 5 s of a transaction T16CS07a spends about 0.1 s here for 1,000 lines on new balances. The statements do not grow with the keys: 3 for keys that all
-+exist, and for 1,000 new keys no more than for one (one lock statement, one insert); a test counts them.
++**The limit is 2,000 keys** (added while T16CS07a was built; before, 1,000 as for the other lists): a transfer of 1,000 lines touches 2,000 balances, and one call has to
++name them all. `KEYS_MAX` is a constant of this function alone; `readChildren`, `readSystemRows` and `writeSystemRows` still take 1,000. The insert of 2,000 new balances
++with a value in every column has 28,003 bound parameters (measured; 14 a row), of the 65,535 the database takes. Measured again in the same way, with every column given (load
++average 4 to 6, `fsync=off`), one `lockSystemRowsByKey` in milliseconds, five runs, lowest / median / highest:
++
++| Keys | new | existing |
++|---|---|---|
++| 1,000 | 116 / 130 / 139 | 23 / 25 / 42 |
++| 2,000 | 235 / 253 / 256 | 43 / 45 / 49 |
++
++After this change: `stock-keys.test.ts` 34 passed (more than 2,000 keys refused before anything is read; as many statements for 2,000 keys as for one, and fewer than 30,000
++parameters); `pnpm test packages/records/test/documents` 14 files, 365 passed. The whole of `packages/records` was not run again.
++
++Of the 5 s of a transaction T16CS07a spends about 0.1 s here for 1,000 lines on new balances, and 0.25 s for the 2,000 of a transfer. The statements do not grow with the keys: 3
++for keys that all exist, and for 1,000 or 2,000 new keys no more than for one (one lock statement, one insert); a test counts them.
 +
 +**Planted faults**, one at a time, each taken out again; `stock-keys.test.ts` caught all 19: no `on conflict` (the clause broken; the clause gone); no new start; the
 +second look while the locks are held; no savepoint; the look finds deleted rows; stored rows locked in key order; stored rows not locked; missing rows in the
@@ -69,23 +82,23 @@ index 0000000000..d13216fdf3
 +
 +Existing code searched (rule 14): none; the step is about our own record store.
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index 3480437a17..fb70377eb5 100644
+index 3480437a17..ef00f66953 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
 @@ -13170,6 +13170,8 @@ A sent value of a system column is dropped (`dropSystem`, like a computed value)
  
  Lock order, everywhere: the document (`lockDocument`), then its lines, all in id order, then the company, then the number counter. The store takes the document before a line too. A change that writes several documents locks all of them first, in id order.
  
-+Rows by key (T16CS01b): `lockSystemRowsByKey` answers the live row of each of up to 1,000 keys the registry declares (`keys`; a stock balance by warehouse and product), locked, and makes the missing ones, in a number of statements that does not grow with the keys; `lockSystemRowByKey` is the same for one key. The stored rows are locked by one statement in id order, the order of the index fill and the recalculation; the missing ones are inserted by one more in the order of their key, `on conflict do nothing`. When an insert finds a key taken, a savepoint gives every lock back and it starts again, so two changes at once get one row and never a deadlock. `created` tells the caller to emit `record.created`. `readSystemRows` reads rows of any registered table by equal column values, without a policy, 1,000 at a time in id order (`after`). In the lock order rows by key stand after the company and before the number counter, and a change names all it needs in one call. A type whose rows are written once (`history: false`) is refused by `writeSystemColumns`, `writeSystemRows`, `replaceSystemRows`, `readChildren` and `forUpdate`: the app roles hold no `UPDATE` there, so even a lock would fail. The number fill leaves such rows too, and counts those without a number in `unnumbered`.
++Rows by key (T16CS01b): `lockSystemRowsByKey` answers the live row of each of up to 2,000 keys (its own limit, both balances of a transfer of 1,000 products; every other list stays at 1,000) the registry declares (`keys`; a stock balance by warehouse and product), locked, and makes the missing ones, in a number of statements that does not grow with the keys; `lockSystemRowByKey` is the same for one key. The stored rows are locked by one statement in id order, the order of the index fill and the recalculation; the missing ones are inserted by one more in the order of their key, `on conflict do nothing`. When an insert finds a key taken, a savepoint gives every lock back and it starts again, so two changes at once get one row and never a deadlock. `created` tells the caller to emit `record.created`. `readSystemRows` reads rows of any registered table by equal column values, without a policy, 1,000 at a time in id order (`after`). In the lock order rows by key stand after the company and before the number counter, and a change names all it needs in one call. A type whose rows are written once (`history: false`) is refused by `writeSystemColumns`, `writeSystemRows`, `replaceSystemRows`, `readChildren` and `forUpdate`: the app roles hold no `UPDATE` there, so even a lock would fail. The number fill leaves such rows too, and counts those without a number in `unnumbered`.
 +
  `countPostedDocuments(tx)` of `@erp/records` counts the posted and reversed documents of a tenant over every document table; `anyPostedDocuments(tx)` says whether there is one. The automatic deletion of an account asks the second (section 13, "Financial documents"). Every deletion writes the documents of all document tables to the ops store before it removes anything (`packages/server-admin/src/lifecycle/documents.ts`, by the registry), and compares their number and versions, and the number of stored files, in the transaction that ends the tenant's writes: unequal, that closing is undone and they are written anew. `RETAINED_ON_DELETION` needs no entry for them. `tenants.delete` tells staff the number and asks them to confirm it.
  
  ### Numbers at posting
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 3d4b72efc5..d7bc871f6d 100644
+index 3d4b72efc5..75659d75b8 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -16801,3 +16801,14 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+@@ -16801,3 +16801,15 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - T16CS15: `warehouse` names `user.orgUnitsBelow`, so every tenant on the new template version reads a member's attributes once per 30 s and process, whichever roles they hold. The tests of a tenant without a variable role (`access-attributes.test.ts`) keep their statement lists and now hide that role in their tenant; a new case pins the one extra read on the template as it is.
  - T16CS15: beside the key `post` the oracle of named actions got one shape with `post` and `approve` on records that do not overlap, so an answer given for the wrong key fails.
  - T16CS15: least privilege wins over the wording of the brief on the lines of a move. The brief gives `warehouse` four line rules `via: [{ field: <move> }]`; `create`, `update` and `delete` have `action: 'update'` beside it (only `read` is as written), as `sales` has on `quote_line` and `docs/HOWTO.md` asks for lines of a parent that keeps a total. Reason: rules of several roles join, so with the brief's form a member who holds `warehouse` and also `viewer`, which reads every move, could add, change and remove the lines of any draft of any warehouse (measured). Now writing a line needs the right to change its move, so the wide read of another role opens nothing. Consequence: `warehouse` gets `FORBIDDEN`, not `document_posted`, for a change or removal of a line of a posted move; a new line on one still gets `document_posted`, and so does every role that may change the move.
@@ -100,8 +113,9 @@ index 3d4b72efc5..d7bc871f6d 100644
 +- T16CS01b: when the insert finds a key taken, the row is not looked at once more on top of the locks held, as the brief says, but after all of them were given back: another change that has that row and waits for one of ours would never end (a test shows it).
 +- T16CS01b: a change names all its rows by key in one call of `lockSystemRowsByKey`. A second call, or `lockSystemRowByKey` key by key, is out of order whatever the order of the keys: a missing lower key is made after a stored higher one is locked. Part 17, when it posts several moves in one change, has to know this.
 +- T16CS01b: two ways to write one key (an id in capitals) are one key: keys are compared in stored form, before the first statement. An `init` list has one entry per key, else it is refused.
++- T16CS01b: `lockSystemRowsByKey` takes up to 2,000 keys (`KEYS_MAX`, for this function alone; before, 1,000 as every other list): a transfer of 1,000 lines touches 2,000 balances and one call has to name them all. 2,000 new balances with every column given are 28,003 bound parameters of the 65,535 a statement may have; a test counts them.
 diff --git a/packages/records/src/store/documents.ts b/packages/records/src/store/documents.ts
-index d8ec59c75f..dd23340a09 100644
+index d8ec59c75f..41f7b39b2d 100644
 --- a/packages/records/src/store/documents.ts
 +++ b/packages/records/src/store/documents.ts
 @@ -8,7 +8,11 @@
@@ -147,19 +161,22 @@ index d8ec59c75f..dd23340a09 100644
  import { rowColumns, tableOf, toRow, UUID } from './get.ts';
  import type { VersionRow } from './history.ts';
  import { sameValue } from './merge.ts';
-@@ -83,7 +94,10 @@ export interface SystemCtx {
+@@ -83,8 +94,13 @@ export interface SystemCtx {
  type StoredValues = Record<string, FieldValue | null>;
  type RawRow = Parameters<typeof toRow>[1];
  
 -/** The most rows `readChildren` answers and `writeSystemRows` takes. */
-+/**
-+ * The most rows `readChildren` and `readSystemRows` answer, `writeSystemRows` takes and
-+ * `lockSystemRowsByKey` has keys for.
-+ */
++/** The most rows `readChildren` and `readSystemRows` answer and `writeSystemRows` takes. */
  const CHILDREN_MAX = 1_000;
++/**
++ * The most keys of one `lockSystemRowsByKey`: a transfer of 1,000 products touches two balances of
++ * each, and one call must name them all.
++ */
++const KEYS_MAX = 2_000;
  /** Rows of one insert: a statement takes at most 65,535 parameters, an invoice about 65. */
  const INSERT_ROWS = 500;
-@@ -96,10 +110,16 @@ const fieldIn = (type: RecordTypeDef, id: string): FieldDef | undefined =>
+ 
+@@ -96,10 +112,16 @@ const fieldIn = (type: RecordTypeDef, id: string): FieldDef | undefined =>
  const isComputed = (field: FieldDef): boolean =>
    field.computed !== undefined && field.computed !== null;
  
@@ -178,7 +195,7 @@ index d8ec59c75f..dd23340a09 100644
    const table = typedTableOf(type);
    if (!table || !(table.document || table.parent || table.rows === 'system')) {
      throw invalid(`${type.key} is on no table of documents`);
-@@ -107,6 +127,14 @@ function typeOn(c: SystemCtx, typeId: string): { type: RecordTypeDef; table: Typ
+@@ -107,6 +129,14 @@ function typeOn(c: SystemCtx, typeId: string): { type: RecordTypeDef; table: Typ
    return { type, table };
  }
  
@@ -193,7 +210,7 @@ index d8ec59c75f..dd23340a09 100644
  /** The parent field of a line table, which `fieldId` must name. */
  function parentFieldOf(type: RecordTypeDef, table: TypedTableDef, fieldId: string): FieldDef {
    const field = table.parent ? fieldOfColumn(type, table.parent.column) : null;
-@@ -116,28 +144,70 @@ function parentFieldOf(type: RecordTypeDef, table: TypedTableDef, fieldId: strin
+@@ -116,28 +146,70 @@ function parentFieldOf(type: RecordTypeDef, table: TypedTableDef, fieldId: strin
  }
  
  /**
@@ -280,7 +297,7 @@ index d8ec59c75f..dd23340a09 100644
  /** The documents each transaction took a number for (`takePostingNumber`). */
  const numbered = new WeakMap<TenantWriteTx, Set<string>>();
  
-@@ -328,17 +398,23 @@ async function newRows(
+@@ -328,17 +400,24 @@ async function newRows(
    return out;
  }
  
@@ -288,7 +305,8 @@ index d8ec59c75f..dd23340a09 100644
 +/**
 + * Inserts `rows`, `INSERT_ROWS` in a statement. With `liveKey`, the columns of a declared key, a row
 + * whose key a live row has already is left out (`insertRows`), and all rows go in one statement: at
-+ * most `CHILDREN_MAX`, and a stock balance, the one table with a key, takes about 15 parameters.
++ * most `KEYS_MAX`, and a stock balance, the one table with a key, takes at most 14 parameters, so
++ * 28,000 of the 65,535 a statement may have (a test counts them).
 + */
  async function insertAll(
    c: SystemCtx,
@@ -301,14 +319,14 @@ index d8ec59c75f..dd23340a09 100644
 -  for (let from = 0; from < rows.length; from += INSERT_ROWS) {
 -    const page = rows.slice(from, from + INSERT_ROWS);
 -    out.push(...(await insertRows(c.tx, type, c.actor.userId, page, at)));
-+  const size = liveKey === null ? INSERT_ROWS : CHILDREN_MAX;
++  const size = liveKey === null ? INSERT_ROWS : KEYS_MAX;
 +  for (let from = 0; from < rows.length; from += size) {
 +    const page = rows.slice(from, from + size);
 +    out.push(...(await insertRows(c.tx, type, c.actor.userId, page, at, liveKey)));
    }
    return out;
  }
-@@ -410,7 +486,8 @@ export async function lockDocument(
+@@ -410,7 +489,8 @@ export async function lockDocument(
   *
   * All of them are locked `for update`, in id order and after their document, so the caller may write
   * them in any order (the head of this file). Call `lockDocument` first: without it another change
@@ -318,7 +336,7 @@ index d8ec59c75f..dd23340a09 100644
   */
  export async function readChildren(
    c: SystemCtx,
-@@ -420,6 +497,7 @@ export async function readChildren(
+@@ -420,6 +500,7 @@ export async function readChildren(
    limit: number = CHILDREN_MAX,
  ): Promise<RecordRow[]> {
    const { type, table } = typeOn(c, childTypeId);
@@ -326,7 +344,7 @@ index d8ec59c75f..dd23340a09 100644
    const parent = parentFieldOf(type, table, parentFieldId);
    if (!Number.isInteger(limit) || limit < 1 || limit > CHILDREN_MAX) {
      throw invalid(`the limit is a whole number, 1 to ${CHILDREN_MAX}`);
-@@ -719,9 +797,9 @@ async function writeRows(
+@@ -719,9 +800,9 @@ async function writeRows(
   * null for none), the stored formulas of a row that is not fixed yet, `version` + 1 and the actor, in
   * one statement and one history row; answers the row as it is then. Nothing changed: nothing is
   * written, and the row comes back with the version it had. No live row: `NotFoundError`. Another
@@ -339,7 +357,7 @@ index d8ec59c75f..dd23340a09 100644
   *
   * `fillEmpty` is the one exception, for the posting: `values` may then name fields of a person too,
   * as long as the row is a draft, or a line of one, and each such field is empty. Never the document's
-@@ -739,6 +817,7 @@ export async function writeSystemColumns(
+@@ -739,6 +820,7 @@ export async function writeSystemColumns(
  ): Promise<RecordRow> {
    return alone(c, async () => {
      const { type, table } = typeOn(c, typeId);
@@ -347,7 +365,7 @@ index d8ec59c75f..dd23340a09 100644
      const row = { id, values, expectedVersion: opts.expectedVersion };
      const [written] = await writeRows(c, type, table, [row], opts.fillEmpty === true, false);
      if (!written) throw new NotFoundError('record not found');
-@@ -755,7 +834,8 @@ export async function writeSystemColumns(
+@@ -755,7 +837,8 @@ export async function writeSystemColumns(
   *
   * One refused row refuses the call, and nothing of it is written, also when the caller goes on after
   * the refusal; what the database itself refused fails the whole change at its commit. No rows: `[]`.
@@ -357,7 +375,7 @@ index d8ec59c75f..dd23340a09 100644
   *
   * WHICH ROW: the refusal of one row is the error of `writeSystemColumns` (the database's own for a
   * number too large for its column, SQLSTATE 22003) with one property more, `rowId`, the id as the
-@@ -774,6 +854,7 @@ export async function writeSystemRows(
+@@ -774,6 +857,7 @@ export async function writeSystemRows(
  ): Promise<RecordRow[]> {
    return alone(c, async () => {
      const { type, table } = typeOn(c, typeId);
@@ -365,7 +383,7 @@ index d8ec59c75f..dd23340a09 100644
      if (rows.length === 0) return [];
      const most = table.document ? 1 : CHILDREN_MAX;
      if (rows.length > most) throw invalid(`more than ${most} rows of ${type.key} in one call`);
-@@ -833,14 +914,280 @@ export async function insertSystemRows(
+@@ -833,14 +917,280 @@ export async function insertSystemRows(
    });
  }
  
@@ -478,7 +496,7 @@ index d8ec59c75f..dd23340a09 100644
 + * only the system makes. A key (field id to stored value) names exactly the fields of one entry of
 + * the table's `keys`; `init`, one for all or one per key, names other fields only, and between them
 + * they give every column the registry marks `required`. Else, and for a key named twice or more than
-+ * 1,000 keys, `InvalidChangeError`, before anything is read, also when the rows exist. A row that
++ * 2,000 keys, `InvalidChangeError`, before anything is read, also when the rows exist. A row that
 + * exists comes back as it is stored: nothing of `init` is written to it. No keys: `[]`.
 + *
 + * A new row is written as `insertSystemRows` writes one, with its stored formulas, search row, index
@@ -513,7 +531,7 @@ index d8ec59c75f..dd23340a09 100644
 +      throw invalid(`the rows of ${type.key} are not the system's, or lines of a document`);
 +    }
 +    refuseWrittenOnce(type);
-+    if (keys.length > CHILDREN_MAX) throw invalid(`more than ${CHILDREN_MAX} keys in one call`);
++    if (keys.length > KEYS_MAX) throw invalid(`more than ${KEYS_MAX} keys in one call`);
 +    const { wanted, columns } = wantedKeys(type, table, keys, init);
 +    if (wanted.length === 0) return [];
 +    /** The places of the keys in ascending order of the keys. */
@@ -648,7 +666,7 @@ index d8ec59c75f..dd23340a09 100644
   *
   * The caller must emit `record.created`, `record.updated` or `record.deleted` with
   * `{ typeId, id, version }` for each row written, and audit the writes as record writes (the head of
-@@ -856,6 +1203,7 @@ export async function replaceSystemRows(
+@@ -856,6 +1206,7 @@ export async function replaceSystemRows(
  ): Promise<{ changed: boolean }> {
    return alone(c, async () => {
      const { type, table } = typeOn(c, typeId);
@@ -838,13 +856,13 @@ index 112b5f1db4..b50a373dc9 100644
    takePostingNumber,
 diff --git a/packages/records/test/documents/stock-keys.test.ts b/packages/records/test/documents/stock-keys.test.ts
 new file mode 100644
-index 0000000000..a1661fe5e8
+index 0000000000..13d8aef5ad
 --- /dev/null
 +++ b/packages/records/test/documents/stock-keys.test.ts
-@@ -0,0 +1,1083 @@
+@@ -0,0 +1,1096 @@
 +// System rows by key (step T16CS01b; docs/design/part-16.md 4.2; store/documents.ts):
 +// `lockSystemRowByKey` locks the one live row of a declared key, making it when there is none,
-+// `lockSystemRowsByKey` does so for up to 1,000 keys at once, and
++// `lockSystemRowsByKey` does so for up to 2,000 keys at once, and
 +// `readSystemRows` reads rows of a registered table in the caller's transaction. On the stock
 +// balances, whose key is the warehouse with the product, and the stock entries, whose rows are written
 +// once (`history: false`). Last, what else meets the rows of such a table: the other system writes and
@@ -1173,17 +1191,17 @@ index 0000000000..a1661fe5e8
 +  });
 +});
 +
-+/** `tx`, with `before` run on the text of each statement and `after` once it has its rows. */
++/** `tx`, with `before` run on the text and parameters of each statement and `after` once it has its rows. */
 +function watched(
 +  tx: TenantWriteTx,
-+  before: (text: string) => Promise<void>,
++  before: (text: string, params: readonly unknown[]) => Promise<void>,
 +  after: (text: string, rows: readonly unknown[]) => Promise<void> = async () => {},
 +): TenantWriteTx {
 +  return {
 +    tenantId: tx.tenantId,
 +    storage: tx.storage,
 +    query: (async (text: string, params?: unknown[]) => {
-+      await before(text);
++      await before(text, params ?? []);
 +      const rows = await tx.query(text, params as never);
 +      await after(text, rows);
 +      return rows;
@@ -1407,7 +1425,7 @@ index 0000000000..a1661fe5e8
 +      ['a key twice', [a, b, { ...a }], FIRST, /named twice/],
 +      // Two ways to write one key are one key.
 +      ['a key twice in two forms', [a, b, upper], FIRST, /named twice/],
-+      ['too many', Array(1_001).fill(a), FIRST, /more than 1000 keys/],
++      ['too many', Array(2_001).fill(a), FIRST, /more than 2000 keys/],
 +      ['an `init` too few', [a, b], [FIRST], /one per key/],
 +      ['an `init` too many', [a], [FIRST, FIRST], /one per key/],
 +      ['no key', [], [FIRST], /one per key/],
@@ -1463,15 +1481,18 @@ index 0000000000..a1661fe5e8
 +    expect(await w.idsIn(w.balance)).toEqual([]);
 +  });
 +
-+  it('stock keys: as many statements for 1,000 keys as for one', async () => {
++  it('stock keys: as many statements for 1,000 and 2,000 keys as for one', async () => {
 +    const w = await world();
-+    const count = async (keys: Key[]) => {
++    let params = 0;
++    const count = async (keys: Key[], init: Sent = FIRST) => {
 +      const texts: string[] = [];
++      params = 0;
 +      const got = await asSystem(w, (c) => {
-+        const tx = watched(c.tx, async (text) => {
++        const tx = watched(c.tx, async (text, values) => {
 +          texts.push(text);
++          params = Math.max(params, values.length);
 +        });
-+        return lockAll(w, { ...c, tx }, keys);
++        return lockAll(w, { ...c, tx }, keys, init);
 +      });
 +      expect(got.map(({ row }) => keyOfRow(w, row))).toEqual(keys);
 +      return {
@@ -1494,6 +1515,16 @@ index 0000000000..a1661fe5e8
 +    expect(await count(many)).toEqual(oneFound);
 +    const half = await count([...mixed, ...many.slice(0, 500)]);
 +    expect(half).toEqual({ ...manyNew, created: 500 });
++    // The most keys, with a value in every column: far from the 65,535 parameters of a statement.
++    const most = newKeys(2_000);
++    const mostNew = await count(most, {
++      ...{ ...FIRST, on_hand: 1, average_cost: eur(1), cost_rate: `1.${'0'.repeat(12)}` },
++      ...{ min_quantity: 1, below_minimum: true, last_entry_at: '2026-03-15T10:00:00.000Z' },
++    });
++    expect(mostNew).toEqual({ ...manyNew, created: 2_000 });
++    expect(params).toBeGreaterThan(2_000);
++    expect(params).toBeLessThan(30_000);
++    expect(await count(most)).toEqual(oneFound);
 +  });
 +});
 +
