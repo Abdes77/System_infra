@@ -6558,16 +6558,16 @@ index c776c99105..1052dc1ecc 100644
 2.43.0
 
 
-From c73cb1ee4b101bf73c3df2c777cb98c299c3ad23 Mon Sep 17 00:00:00 2001
+From fc41290047a404d24083204b7ccba08a677a5a2b Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Wed, 30 Dec 2026 08:55:43 +0000
+Date: Wed, 30 Dec 2026 09:58:19 +0000
 Subject: [PATCH 5/6] TPO1S07f: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
 ---
  .dependency-cruiser.cjs                       |   1 +
- autobuild/reports/TPO1S07f.md                 |  79 ++
+ autobuild/reports/TPO1S07f.md                 |  80 ++
  docs/DECISIONS.md                             |  13 +
  packages/posts-wire-meta/src/accounts.ts      |  16 +-
  .../posts-wire-meta/test/accounts.test.ts     |  31 +-
@@ -6589,10 +6589,10 @@ Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
  packages/server/test/posts/fake.test.ts       |  23 +-
  packages/server/test/posts/meta.test.ts       | 878 ++++++++++++++++++
  packages/server/test/posts/requests.test.ts   |  22 +-
- packages/server/test/posts/transport.test.ts  | 216 ++++-
- packages/server/test/posts/uploads.test.ts    |  97 +-
+ packages/server/test/posts/transport.test.ts  | 220 ++++-
+ packages/server/test/posts/uploads.test.ts    | 100 +-
  pnpm-lock.yaml                                |   3 +
- 26 files changed, 2163 insertions(+), 243 deletions(-)
+ 26 files changed, 2170 insertions(+), 244 deletions(-)
  create mode 100644 autobuild/reports/TPO1S07f.md
  create mode 100644 packages/server/test/posts/meta.test.ts
 
@@ -6610,15 +6610,16 @@ index 74bd6ca140..942e8ae282 100644
      T('automations'),
 diff --git a/autobuild/reports/TPO1S07f.md b/autobuild/reports/TPO1S07f.md
 new file mode 100644
-index 0000000000..8ce3f12909
+index 0000000000..6f2861d536
 --- /dev/null
 +++ b/autobuild/reports/TPO1S07f.md
-@@ -0,0 +1,79 @@
-+STATUS: BLOCKED
+@@ -0,0 +1,80 @@
++STATUS: DONE
++
++The database runs this report calls owed were made in the review (TPO1S07f.review.md): all green. The four wrong expectations of transport.test.ts and one missing name in uploads.test.ts, found there, are put right in this commit; so is the word in the protected file (last paragraph).
 +
 +Verify: shared, not run by the builder
 +
-+Waiting for the database
 +
 +First half: all code and all tests are written; what needs no database has run. Two things keep this from `DONE`: the runs owed below, and one word in a protected file.
 +
@@ -9639,7 +9640,7 @@ index b51adc7935..0c9f71a71b 100644
  });
  
 diff --git a/packages/server/test/posts/transport.test.ts b/packages/server/test/posts/transport.test.ts
-index 20f3ad50e5..b0ce1e52ca 100644
+index 20f3ad50e5..4d9ce7acf9 100644
 --- a/packages/server/test/posts/transport.test.ts
 +++ b/packages/server/test/posts/transport.test.ts
 @@ -21,6 +21,7 @@ import {
@@ -9688,7 +9689,7 @@ index 20f3ad50e5..b0ce1e52ca 100644
      ['200 without the field', reply(200, { id: PAGE.externalId }), no('no_account'), missing],
      ['code 200', reply(403, said(200)), no('no_account'), right],
      ['code 10', reply(403, said(10)), no('no_account'), right],
-@@ -1474,3 +1495,194 @@ describe('how long a request may take', () => {
+@@ -1474,3 +1495,198 @@ describe('how long a request may take', () => {
      expect(posted.ms).toBeGreaterThan(14_900);
    }, 40_000);
  });
@@ -9703,7 +9704,11 @@ index 20f3ad50e5..b0ce1e52ca 100644
 +
 +  it.each([PAGE, PROFILE])('$network: goes with the token of the Page', async (account) => {
 +    const { channelId } = await channel(a, account, 'meta_social');
-+    expect(await send(a, channelId)).toMatchObject({ kind: 'answered', status: 200, error: null });
++    expect(await send(a, channelId)).toMatchObject({
++      kind: 'answered',
++      response: { status: 200 },
++      error: null,
++    });
 +    const [read, facts] = world.api;
 +    expect(read?.path).toBe(`/v27.0/${PAGE.externalId}`);
 +    expect(facts?.path.startsWith(`/v27.0/${account.externalId}`)).toBe(true);
@@ -9729,7 +9734,7 @@ index 20f3ad50e5..b0ce1e52ca 100644
 +  it('a thing goes by the id asked for, and a post of another number stays here', async () => {
 +    const { channelId } = await page(a);
 +    const comment: ChannelAsk = { op: 'comments', part: 'one', comment: '9001_9101' };
-+    expect(await send(a, channelId, comment)).toMatchObject({ kind: 'answered', status: 200 });
++    expect(await send(a, channelId, comment)).toMatchObject({ kind: 'answered', error: null });
 +    expect(world.api.at(-1)?.path).toBe('/v27.0/9001_9101');
 +    const foreign: ChannelAsk[] = [
 +      { op: 'remove', externalId: '990013_9001' },
@@ -9838,7 +9843,7 @@ index 20f3ad50e5..b0ce1e52ca 100644
 +        world.api.length = 0;
 +        expect(await send(tenant, channelId, what)).toMatchObject({
 +          kind: 'answered',
-+          status: 200,
++          response: { status: 200 },
 +        });
 +        expect(world.api.at(-1)).toMatchObject({
 +          method,
@@ -9859,7 +9864,7 @@ index 20f3ad50e5..b0ce1e52ca 100644
 +      for (const what of [READ, WRITE]) {
 +        await isRefused(tenant, 'feature_off', () => send(tenant, off.channelId, what));
 +        staff.isOff = (network) => network === 'instagram';
-+        await isRefused(a, 'platform_stopped', () => send(a, on.channelId, what));
++        await isRefused(a, 'switched_off', () => send(a, on.channelId, what));
 +        staff.isOff = () => false;
 +      }
 +    });
@@ -9884,7 +9889,7 @@ index 20f3ad50e5..b0ce1e52ca 100644
 +  });
 +});
 diff --git a/packages/server/test/posts/uploads.test.ts b/packages/server/test/posts/uploads.test.ts
-index 03c1e22ce7..223a548bb0 100644
+index 03c1e22ce7..7fc7319d5f 100644
 --- a/packages/server/test/posts/uploads.test.ts
 +++ b/packages/server/test/posts/uploads.test.ts
 @@ -32,9 +32,9 @@ import {
@@ -10019,6 +10024,16 @@ index 03c1e22ce7..223a548bb0 100644
    });
  });
  
+@@ -1608,7 +1675,8 @@ describe('an error of the gate', () => {
+ 
+ describe('the box of upload addresses', () => {
+   it('is handed on by neither door', () => {
+-    expect(Object.keys(uploads).sort()).toEqual(['boundsOf', 'readStep', 'takeBytes']);
++    // `namesFile` says yes or no of an answer, by the files of the plan it is handed: no address leaves it.
++    expect(Object.keys(uploads).sort()).toEqual(['boundsOf', 'namesFile', 'readStep', 'takeBytes']);
+     expect(Object.keys(door).sort()).toEqual([
+       'registerFeaturesForRemoval',
+       'sendForChannel',
 diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
 index 368bb7b446..83ed1d7768 100644
 --- a/pnpm-lock.yaml
@@ -10037,41 +10052,44 @@ index 368bb7b446..83ed1d7768 100644
 2.43.0
 
 
-From 5ad0df644b4c310bda9fb2f85f3ac020585b9635 Mon Sep 17 00:00:00 2001
+From 2eb2c8069c52ff585eda08ee58a58b78e02be0fe Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Wed, 30 Dec 2026 09:07:36 +0000
+Date: Wed, 30 Dec 2026 09:58:19 +0000
 Subject: [PATCH 6/6] TPO1S07f: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
 ---
- autobuild/reports/TPO1S07f.review.md         | 52 ++++++++++++++++++++
+ autobuild/reports/TPO1S07f.review.md         | 45 ++++++++++++++++++++
+ docs/ARCHITECTURE.md                         |  8 ++--
  packages/server/test/posts/answers.test.ts   |  7 +++
- packages/server/test/posts/transport.test.ts | 47 ++++++++++++++++--
- 3 files changed, 102 insertions(+), 4 deletions(-)
+ packages/server/test/posts/transport.test.ts | 35 +++++++++++++++
+ 4 files changed, 91 insertions(+), 4 deletions(-)
  create mode 100644 autobuild/reports/TPO1S07f.review.md
 
 diff --git a/autobuild/reports/TPO1S07f.review.md b/autobuild/reports/TPO1S07f.review.md
 new file mode 100644
-index 0000000000..00e24a3906
+index 0000000000..781551c175
 --- /dev/null
 +++ b/autobuild/reports/TPO1S07f.review.md
-@@ -0,0 +1,52 @@
+@@ -0,0 +1,45 @@
 +# TPO1S07f, review
 +
-+Waiting for the database
++Verify: not run, `pnpm test packages/server/test/posts packages/server/test/connectors/send packages/server/test/advertising packages/server/test/isolation/advertising-transport.test.ts packages/posts-wire-meta`, `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, `pnpm test packages/server/test/adapters/max-request-bytes.test.ts tools/test/vitest-projects.test.ts`: all exit 0.
 +
-+Verify: not run, the commands of the first half are under "Commands run"; those of the second half are owed.
-+
-+First half: read, attacked and repaired without a database. No fault was found in the product code. In the tests, expectations that could not hold stood in cases that had never run, and two things had no case. All three are repaired; nothing but tests was changed.
++No fault was found in the product code. Changed were tests and four lines of `docs/ARCHITECTURE.md`.
 +
 +## Found and changed
 +
-+1. **Four expectations of the new cases in `packages/server/test/posts/transport.test.ts` could not hold** (serious for the gate, harmless for the product; found by reading, still to be run).
++1. **Four expectations of the new cases in `packages/server/test/posts/transport.test.ts` could not hold** (serious for the gate, harmless for the product). Run on the file of the build: 5 cases red, all by these four.
 +   - "goes with the token of the Page", "a thing goes by the id asked for" and "are those of its Page, also where Facebook is off" expected `status: 200` at the top of the answer. Only the answer to `prepare` and `publish` has it there; every other one has `response.status`. Now `response: { status: 200 }` or `error: null`.
 +   - "stop with Instagram" expected `platform_stopped`. The staff switch answers `switched_off`, as the older cases of the same file have it. `platform_stopped` is the seal of the vendor.
 +2. **A 401 without a code that says it passes had no test** (small). Taking `if (isTransient) return false;` out of `deadSignIn` left all four suites green, and with it gone such an answer would turn a sign-in. A case in `answers.test.ts` catches it now.
-+3. **"Done when" names the lost Page and the failure that passes at a request and a removal; through the door only the read of the token was tested** (small). New in `transport.test.ts`, "a request that is refused with %s, by a 400 or a 401": 190/492, 102/492, 190, and the first and third with `is_transient`, each for a removal, a figure and a post, with the real wire. Not run yet.
++3. **"Done when" names the lost Page and the failure that passes at a request and a removal; through the door only the read of the token was tested** (small). New in `transport.test.ts`, "a request that is refused with %s, by a 400 or a 401": 190/492, 102/492, 190, and the first and third with `is_transient`, each for a removal, a figure and a post, with the real wire. All pass.
++4. **The closed list of what `uploads.ts` exports did not know `namesFile`** (small, but the gate was red by it): `uploads.test.ts`, "is handed on by neither door". The list is there so that nobody hands on the box or an address. `namesFile` answers yes or no and is no function of the box, which the same case still checks, so the list names it now; it is as closed as before.
++5. **`docs/ARCHITECTURE.md` said that no package imports the two wires** (small): the rows and the dependency rules of `posts-wire-google` and `posts-wire-meta` say now that only `packages/server/src/posts/wires.ts` does.
++
++**What the commit of the build needs to pass the gate alone**: points 1 and 4, nothing else. With these two alone, on the build's own `transport.test.ts`, `uploads.test.ts` and `answers.test.ts`, 287 of 287 pass.
 +
 +## Checked, nothing to change
 +
@@ -10088,27 +10106,45 @@ index 0000000000..00e24a3906
 +
 +## Commands run
 +
-+With `nice -n 19`, a throw-away vitest config outside the repository, one worker, every database address at a dead port, files named one by one:
-+
-+- every test file of `packages/posts-wire-meta`; `packages/server/test/posts/{meta,accounts,answers,requests,upload-box}.test.ts`; `packages/server/test/connectors/send/{importers,rules}.test.ts`; `tools/test/vitest-projects.test.ts`: 5552 passed, 1 failed. The one is "opens after a round through a `jsonb` column" of `upload-box.test.ts`, which needs the database.
-+- `tsc --noEmit` in `packages/server` and `packages/posts-wire-meta` (also `tsconfig.test.json`), before my changes, which touch tests alone: exit 0. The tests of posting with a private tsconfig, after them: no error in them.
-+- `biome check` on every file of the step, and again on the two I changed: exit 0.
-+- `node tools/checks/no-crm-code.mjs`, `node tools/checks/imports.mjs`: ok.
-+
-+## Owed (the second half)
-+
-+- `pnpm test packages/server/test/posts packages/server/test/connectors/send packages/server/test/advertising packages/server/test/isolation/advertising-transport.test.ts packages/posts-wire-meta`. Never run so far by anybody: the new cases of `transport.test.ts` (mine too), `uploads.test.ts` and `repairs.test.ts`, "with the database" of `fake.test.ts`, and advertising with `moved-golden.json`.
-+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`.
++- The step's gate, twice. First run: 9257 of 9258 passed, red was point 4 alone. After it: 68 test files, 9258 passed; typecheck, lint and check exit 0. Advertising's tests and `moved-golden.json` are unchanged and pass.
++- `max-request-bytes.test.ts` and `vitest-projects.test.ts`: 99 passed.
++- Before, without a database: every test file of `packages/posts-wire-meta`, the attacks and the planted faults above, `tsc` of the tests of posting with a private tsconfig, `biome check` on the changed files.
 +
 +Open points: a lying wire still gets out what begins with the row's own number, as the brief has it ("as today"): `DELETE /<own>_<other post>` for a removal of another post, `POST /<own>` for a change, `POST /<own>/feed` for an answer to a comment. No other account is touched, but the wrong post of the right Page could be removed. Holding `<own>_<n>` against the id asked for would close the first; the sample wire of `test/posts/support.ts` builds such addresses from a short id and would change with it.
 +Open points: the file of a Reel is held against the plan, the address of a picture or an Instagram video (`url`, `image_url`, `video_url` in a body) is not: a lying wire could have Meta fetch another one. The brief asks it of the Reel alone.
 +Open points: members of a body that name a thing and stand on no list (`crossposted_video_id`, `object_attachment`) are not looked at. No wire of ours writes them.
-+Open points: where a token of Meta has an end, any 401 sends the sender to a renewal, and `connectors/oauth/refresh.ts` marks a sign-in without a refresh token as dead (`oauth_no_refresh_token`), also when the 401 says it passes. Read in the code, not run. Our setting at Meta asks for tokens that never end, and those are not renewed; with another setting one passing 401 would end the sign-in. That code is not this step's, and advertising shares it.
-+Open points: docs/ARCHITECTURE.md still says "no app or package imports it yet" of `posts-wire-meta` and `posts-wire-google` (the table of packages and the dependency rules); for the step of this track that writes that document.
++Open points: where a token of Meta has an end, any 401 sends the sender to a renewal, and `connectors/oauth/refresh.ts` marks a sign-in without a refresh token as dead (`oauth_no_refresh_token`), also when the 401 says it passes. Shown with a throw-away case through the door (a 401 with 190 and `is_transient` at the read of the Page's token): `sign_in_again` without `error`, and the mark stands in the connection's row. Our setting at Meta asks for tokens that never end, and those are not renewed; with another setting one passing 401 would end the sign-in. That code is not this step's, and advertising shares it.
 +
 +For Fable: decide whether an address `<own>_<n>` is held against the id asked for (first open point).
 +For Fable: decide whether the addresses of pictures and videos in a body are held against the plan (second open point).
 +For Fable: read `tokenAfter` in `connectors/send/token.ts` with `refreshConnection` for a Meta token that has an end (fourth open point).
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index 00fde0c4a3..7f2bc02b9f 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -47,9 +47,9 @@ details of §3–§8 and win over this file where they are more precise.
+ | `packages/site` | a website of a tenant as data: the document and its limits, the parts, `checkSite`, `renderPage`, `siteCss`, structured data, changes, the browser script (track TWS7, last section) | server; `src/client` and the browser places of parts in the browser |
+ | `packages/ads` | the kernel of advertising: plan format, difference to what runs, spending guard, watchdog, budgets and, for tests only, a simulated platform (track TADK, "The kernel of advertising" below) | pure (no app or package imports it yet) |
+ | `packages/units` | the pure rules of a unit: states, identifiers, holdings, readings, costs and margin, the side-field map and the interface `UnitsApi`, with a stand-in and a shared suite (track TIP9, "The pure rules of a unit" below) | pure (browser and server; no app or package imports it yet) |
+-| `packages/posts-wire-google` | requests to Google Business Profile for a post (accounts, places, post, look, change, removal) and the reading of their answers; opens no connection and holds no token (track TPO12, section "Posts on channels: the wire for Google Business Profile") | pure (no app or package imports it yet) |
++| `packages/posts-wire-google` | requests to Google Business Profile for a post (accounts, places, post, look, change, removal) and the reading of their answers; opens no connection and holds no token (track TPO12, section "Posts on channels: the wire for Google Business Profile") | pure (imported only by `packages/server/src/posts/wires.ts`) |
+ | `packages/industry-packs` | industry packs: data that gives a company its industry's words, classes and fields; their format, check, registry and three packs (track TIP1, "Industry packs: the format" below) | pure (no app or package imports it yet) |
+-| `packages/posts-wire-meta` | the two wires for posts on a Facebook Page and an Instagram account through Meta's Graph API (accounts, posts, look, change, removal, comments, notices, figures) and the reading of their answers; opens no connection and holds no token (track TPO10, section "Posts on channels: the wire for Facebook and Instagram") | pure (no app or package imports it yet) |
++| `packages/posts-wire-meta` | the two wires for posts on a Facebook Page and an Instagram account through Meta's Graph API (accounts, posts, look, change, removal, comments, notices, figures) and the reading of their answers; opens no connection and holds no token (track TPO10, section "Posts on channels: the wire for Facebook and Instagram") | pure (imported only by `packages/server/src/posts/wires.ts`) |
+ 
+ ### Regions (track TS7B)
+ 
+@@ -88,8 +88,8 @@ experiments   -> (none)
+ ads-wire-microsoft -> (none)
+ ads-wire-google -> (none)
+ industry-packs -> (none)          (track TIP1; imports only `zod`; no package may import it yet)
+-posts-wire-google -> posts         (track TPO12; no app or package imports it yet)
+-posts-wire-meta -> posts           (track TPO10; no app or package imports it yet)
++posts-wire-google -> posts         (track TPO12; only server imports it, in posts/wires.ts)
++posts-wire-meta -> posts           (track TPO10; only server imports it, in posts/wires.ts)
+ ledger        -> (none)
+ purchasing    -> (none)
+ posts         -> (none)
 diff --git a/packages/server/test/posts/answers.test.ts b/packages/server/test/posts/answers.test.ts
 index d637573001..661da046b9 100644
 --- a/packages/server/test/posts/answers.test.ts
@@ -10128,32 +10164,10 @@ index d637573001..661da046b9 100644
        expect(errorIn(network, passing(190, null, true), later, true)).toEqual(later);
        const rate = error('later', 'rate', 5_000) as WireError;
 diff --git a/packages/server/test/posts/transport.test.ts b/packages/server/test/posts/transport.test.ts
-index b0ce1e52ca..9e06225259 100644
+index 4d9ce7acf9..9e06225259 100644
 --- a/packages/server/test/posts/transport.test.ts
 +++ b/packages/server/test/posts/transport.test.ts
-@@ -1506,7 +1506,11 @@ describe('the real wires of Facebook and Instagram', () => {
- 
-   it.each([PAGE, PROFILE])('$network: goes with the token of the Page', async (account) => {
-     const { channelId } = await channel(a, account, 'meta_social');
--    expect(await send(a, channelId)).toMatchObject({ kind: 'answered', status: 200, error: null });
-+    expect(await send(a, channelId)).toMatchObject({
-+      kind: 'answered',
-+      response: { status: 200 },
-+      error: null,
-+    });
-     const [read, facts] = world.api;
-     expect(read?.path).toBe(`/v27.0/${PAGE.externalId}`);
-     expect(facts?.path.startsWith(`/v27.0/${account.externalId}`)).toBe(true);
-@@ -1532,7 +1536,7 @@ describe('the real wires of Facebook and Instagram', () => {
-   it('a thing goes by the id asked for, and a post of another number stays here', async () => {
-     const { channelId } = await page(a);
-     const comment: ChannelAsk = { op: 'comments', part: 'one', comment: '9001_9101' };
--    expect(await send(a, channelId, comment)).toMatchObject({ kind: 'answered', status: 200 });
-+    expect(await send(a, channelId, comment)).toMatchObject({ kind: 'answered', error: null });
-     expect(world.api.at(-1)?.path).toBe('/v27.0/9001_9101');
-     const foreign: ChannelAsk[] = [
-       { op: 'remove', externalId: '990013_9001' },
-@@ -1553,6 +1557,41 @@ describe('the real wires of Facebook and Instagram', () => {
+@@ -1557,6 +1557,41 @@ describe('the real wires of Facebook and Instagram', () => {
      await isRefused(a, 'wrong_account', () => send(a, channelId, comment));
    });
  
@@ -10195,24 +10209,6 @@ index b0ce1e52ca..9e06225259 100644
    it('the id of our app is ours in every plan, whatever a caller put there', async () => {
      const seen: [op: string, appId: string | null][] = [];
      const wire = graphWire('facebook');
-@@ -1641,7 +1680,7 @@ describe('the real wires of Facebook and Instagram', () => {
-         world.api.length = 0;
-         expect(await send(tenant, channelId, what)).toMatchObject({
-           kind: 'answered',
--          status: 200,
-+          response: { status: 200 },
-         });
-         expect(world.api.at(-1)).toMatchObject({
-           method,
-@@ -1662,7 +1701,7 @@ describe('the real wires of Facebook and Instagram', () => {
-       for (const what of [READ, WRITE]) {
-         await isRefused(tenant, 'feature_off', () => send(tenant, off.channelId, what));
-         staff.isOff = (network) => network === 'instagram';
--        await isRefused(a, 'platform_stopped', () => send(a, on.channelId, what));
-+        await isRefused(a, 'switched_off', () => send(a, on.channelId, what));
-         staff.isOff = () => false;
-       }
-     });
 -- 
 2.43.0
 
