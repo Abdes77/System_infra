@@ -1,17 +1,19 @@
 // The module settings pages (TUI08, QU08.12), `/settings/modules` and `/settings/modules/$module`:
 // for a user who holds `customize`, in a workspace with `settings.module`; everyone else gets the
 // not-found page and no call is made. Who could buy the module gets the shell's page of it
-// (`/module/modules`) in their place (`screens.tsx`).
+// (`/module/modules`) in their place (`screens.tsx`). A module with a page of its own is not listed,
+// and its address leads to that page (`own-pages.ts`).
 import { useTranslation } from '@erp/i18n';
 import { Alert, AlertDescription, Button, Card, CardContent } from '@erp/ui';
 import { type QueryClient, useQuery } from '@tanstack/react-query';
-import { Link, useRouterState } from '@tanstack/react-router';
+import { Link, Navigate, useRouterState } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { api, meQuery, queryClient } from '../../../api';
 import type { PageMe } from '../../../page-chunk';
 import { loadFresh } from '../../../page-data';
 import { PlanPage, Refused } from '../../plan-pages/parts';
 import { LIST_KEY, ModuleForm, moduleQuery, ONCE, useRetry } from './form';
+import { ownPageOf } from './own-pages';
 
 const listQuery = () => ({ queryKey: LIST_KEY, queryFn: () => api.settings.module.list() });
 
@@ -20,7 +22,7 @@ const mayOpen = (me: Pick<PageMe, 'features' | 'grants'>): boolean =>
 
 /** Fresh data before the page shows, for the user the page lets in: the list, or one module. */
 export async function loadData(me: PageMe, client: QueryClient, module?: string): Promise<void> {
-  if (!mayOpen(me)) return;
+  if (!mayOpen(me) || (module !== undefined && ownPageOf(module))) return;
   const query = module === undefined ? listQuery() : moduleQuery(module);
   await loadFresh(query.queryKey, () => client.prefetchQuery(query as never));
 }
@@ -32,6 +34,7 @@ function ModuleList() {
   const gone = useRouterState({
     select: (s) => (s.location.state as { moduleGone?: boolean }).moduleGone === true,
   });
+  const modules = list.data?.modules.filter((m) => ownPageOf(m.module) === undefined);
   return (
     <>
       <p role="status" data-slot="modules-gone" className="m-0 text-sm">
@@ -60,12 +63,12 @@ function ModuleList() {
           {t('moduleSettings.loading')}
         </p>
       ) : null}
-      {list.data?.modules.length === 0 ? (
+      {modules?.length === 0 ? (
         <p className="m-0 text-sm text-muted-foreground">{t('moduleSettings.empty')}</p>
       ) : null}
-      {list.data && list.data.modules.length > 0 ? (
+      {modules && modules.length > 0 ? (
         <ul className="m-0 grid list-none gap-4 p-0 md:grid-cols-2">
-          {list.data.modules.map((m) => (
+          {modules.map((m) => (
             <li key={m.module} data-module={m.module} className="min-w-0">
               <Card className="h-full gap-0 py-4">
                 <CardContent className="flex flex-col items-start gap-1 px-4">
@@ -123,11 +126,15 @@ function ModulesFrame({
 export const ModulesPage = () => <ModulesFrame>{() => <ModuleList />}</ModulesFrame>;
 
 /** `/settings/modules/<module>` (`screens/settings.modules.$module.tsx`). */
-export const ModulePage = ({ module }: { module: string }) => (
-  <ModulesFrame>
-    {/* What is typed belongs to one person and one module: another one starts anew. */}
-    {(readOnly, userId) => (
-      <ModuleForm key={`${userId} ${module}`} module={module} readOnly={readOnly} />
-    )}
-  </ModulesFrame>
-);
+export function ModulePage({ module }: { module: string }) {
+  const ownPage = ownPageOf(module);
+  if (ownPage) return <Navigate to={ownPage} replace />;
+  return (
+    <ModulesFrame>
+      {/* What is typed belongs to one person and one module: another one starts anew. */}
+      {(readOnly, userId) => (
+        <ModuleForm key={`${userId} ${module}`} module={module} readOnly={readOnly} />
+      )}
+    </ModulesFrame>
+  );
+}

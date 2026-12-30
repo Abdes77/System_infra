@@ -111,6 +111,9 @@ const ENTRY_FUNCTIONS = [
   'fieldColumn',
   'generatedTableName',
   'getTenantDb',
+  // TUP5S09 (Q47.14): a constant condition as text, for the readers of the log that leave out what
+  // members made for themselves; it reaches no database.
+  'hiddenFromTenant',
   // T06CS11a (KL1): the count of hostname changes of this process and its increment, numbers in
   // memory only, for the hostname cache of the request path; they reach no database.
   // TS6BS14d: a pure look at a text for the `user:password@` of a URL.
@@ -140,6 +143,9 @@ const ENTRY_FUNCTIONS = [
   // transaction; opens nothing.
   'logTables',
   'markEventDone',
+  // TUP5S02 (part 47, 4): one fixed upsert of the row of the given user in the given transaction;
+  // opens nothing.
+  'markPersonal',
   // T01AS08: a pure normalisation of a hostname (lower case, no port, no trailing dot), the one
   // `resolveTenant` uses; the session host is stored with it. It reaches no database.
   'normaliseHost',
@@ -148,12 +154,16 @@ const ENTRY_FUNCTIONS = [
   'openSecret',
   // T11AS03: one fixed select of the given transaction's tenant on both outbox tables.
   'outboxRow',
+  // TUP5S01 (part 47, 4): these two and `personalUser` are pure builders; they reach no database.
+  'ownColumns',
+  'ownRows',
   'parseKeyRing',
   // TS10AS04: the input gate of a generated table's plan (zod); a pure check, no database.
   'parseTypeTablePlan',
   // The SQL text of one condition on `platform.tenant_operations` (a paused automatic deletion),
   // for a caller's own read; reaches no database.
   'pausedDeletionSql',
+  'personalUser',
   'pingDb',
   'planHash',
   'platformApi',
