@@ -740,8 +740,8 @@ project gets the variable.
 
 1. If `DISPATCH_TENANT_DATABASE_URL` is missing in a project, nothing runs the jobs of that
    project at all: invitation emails are not sent and Operations shows waiting jobs growing.
-   Set the variable (the pooled address of `erp_dispatch`) and redeploy. This holds only while no
-   worker runs. With workers the variable is missing on purpose: then look at the workers, and set
+   Set the variable (the pooled address of `erp_dispatch`) and redeploy.
+   This holds only while no worker runs. With workers the variable is missing on purpose: then look at the workers, and set
    it again only in an emergency (item 5 of "Run the job workers"). Operations itself shows the
    queues and the failed jobs with and without it.
 2. Run the call by hand once for each project:
