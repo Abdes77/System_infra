@@ -1,0 +1,19 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/error-responses?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "Whether LinkedIn takes both lists is not known; the words are invented.",
+  "answer": {
+    "status": 400,
+    "headers": {},
+    "body": {
+      "message": "Invalid query parameters passed to request",
+      "status": 400
+    }
+  },
+  "error": {
+    "class": "refused",
+    "code": "invalid",
+    "retryAfterMs": null
+  }
+}
