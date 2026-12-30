@@ -148,6 +148,18 @@ const QUOTA_SHOWN_BY_CALLER: readonly string[] = ['dataSources.rows', 'importSch
 let hadSession = false;
 /** The id of the last person `me` named here; undefined once they signed out. */
 let lastPerson: string | undefined;
+/** Grows with each sign-out of this address: an answer of `me` asked for before it names nobody. */
+let signOuts = 0;
+
+/**
+ * Somebody signed out of this address, here or in another tab that said so: no page is kept for
+ * them (`keepWanted`), also when an answer of `me` from before the sign-out arrives after it. It
+ * only ever takes a kept page away: who is signed in is what the server says next.
+ */
+export function personLeft(): void {
+  lastPerson = undefined;
+  signOuts += 1;
+}
 
 /**
  * The state of the `/login` entry that a page asked for without a session leads to: it keeps that
@@ -177,12 +189,13 @@ const interceptorsFor = (window: boolean) => [
     const began = Date.now();
     const mark = restMark();
     const pressed = !readsByItself();
+    const round = signOuts;
     try {
       const answer = await next();
       watcher?.answered(Date.now() - began);
       // Every procedure but this one asks for a session. (A start from the device copy asks none.)
       if (path?.[0] !== 'branding') hadSession = true;
-      if (path?.join('.') === 'me.get') {
+      if (path?.join('.') === 'me.get' && round === signOuts) {
         lastPerson = (answer as { user?: { id?: string } }).user?.id;
       }
       return answer;
@@ -563,7 +576,7 @@ export async function signOut({ before }: { before?: () => Promise<void> } = {})
   const held = view.held ?? (await bounded(view.onDevice()));
   if (held && !(await held.maySignOut())) return false;
   hadSession = true;
-  lastPerson = undefined;
+  personLeft();
   await before?.();
   if (held) await bounded(api.offline.deviceRevoke({ deviceId: held.deviceId }));
   const late = new AbortController();
@@ -575,6 +588,8 @@ export async function signOut({ before }: { before?: () => Promise<void> } = {})
     announce(null);
   } finally {
     clearTimeout(limit);
+    // What was asked while the sign-out ran may still name the person.
+    personLeft();
     queryClient.clear();
     emitAppEvent('signed-out');
     // The binding first: what it is still writing would land after the wipe.

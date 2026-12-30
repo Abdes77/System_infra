@@ -9,6 +9,7 @@ import { act, createElement } from 'react';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { compileAppFirst } from './compile-app.ts';
+import { otherTab } from './session-channel.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -23,6 +24,8 @@ const fake = vi.hoisted(() => ({
   signsIn: 'full' as 'pending' | 'full',
   /** While set, the server has not answered the sign-out yet. */
   signOutHold: null as Promise<void> | null,
+  /** While set, an answer of `me.get` the server has given is still on its way. */
+  meHold: null as Promise<void> | null,
   /** The id `screens.sharedGet` was asked for, one entry per call. */
   asked: [] as string[],
 }));
@@ -104,7 +107,10 @@ async function fetchFake(input: unknown): Promise<Response> {
   const path = new URL(request?.url ?? String(input), 'http://localhost').pathname;
   if (path.startsWith('/api/rpc/')) {
     const text = await request?.clone().text();
-    return procedure(path.slice('/api/rpc/'.length), text ? JSON.parse(text).json : undefined);
+    const name = path.slice('/api/rpc/'.length);
+    const answer = procedure(name, text ? JSON.parse(text).json : undefined);
+    if (name === 'me/get') await fake.meHold;
+    return answer;
   }
   switch (path) {
     case '/api/auth/sign-in/email-otp':
@@ -124,6 +130,13 @@ async function fetchFake(input: unknown): Promise<Response> {
       return reply({ colors: {} });
   }
 }
+
+/** How often the server was asked who is signed in. */
+const meReads = (): number =>
+  vi
+    .mocked(fetch)
+    .mock.calls.filter(([input]) => input instanceof Request && input.url.endsWith('/me/get'))
+    .length;
 
 let mounted: { root: Root; host: HTMLElement; destroy: () => void } | null = null;
 
@@ -224,7 +237,14 @@ async function open(path: string, state: unknown = null) {
     await act(async () => item.click());
     await settle();
   };
-  return { host, visited, type, signIn, at, kept, h1, go, readMe, signOut };
+  /** Presses the button of the page that says `label`. */
+  const press = async (label: string) => {
+    const button = [...host.querySelectorAll('button')].find((b) => b.textContent === label);
+    if (!button) throw new Error(`no button "${label}" in: ${host.textContent}`);
+    await act(async () => button.click());
+    await settle();
+  };
+  return { host, visited, type, signIn, at, kept, h1, go, readMe, signOut, press };
 }
 
 type App = Awaited<ReturnType<typeof open>>;
@@ -262,6 +282,7 @@ beforeEach(() => {
     challenge: false,
     signsIn: 'full',
     signOutHold: null,
+    meHold: null,
     asked: [],
   });
 });
@@ -347,9 +368,12 @@ describe('back to the shared screen after sign-in', () => {
     ['one with braces', `/shared/{${ID}}`],
     ['one under another path', `/p${SHARED}`],
   ])('signed out at a shared address with %s: the sign-in page alone', async (_, path) => {
+    // Kept like any other page that was asked for, as the browser writes it.
+    const asked = new URL(path, window.location.origin).pathname;
     const app = await open(path);
-    expect(app.at()).toBe('/login');
+    atSignIn(app, asked);
     await app.signIn();
+    await until(() => expect(app.at()).toBe(asked));
     // Whatever is there, it is no share.
     expect(app.h1()).not.toBe(TITLE);
     expect(fake.asked).toEqual([]);
@@ -398,6 +422,20 @@ describe('back to the shared screen after sign-in', () => {
     fake.me = OTHER;
     await app.signIn();
     await until(() => expect(app.at()).toBe('/'));
+    expect(app.visited.filter((href) => href === SHARED)).toEqual([]);
+    expect(fake.asked).toEqual([ID]);
+  });
+
+  it('nor does the browser\'s "Back" lead them from there to the page', async () => {
+    const app = await ended();
+    fake.me = OTHER;
+    await app.signIn();
+    await until(() => expect(app.at()).toBe('/'));
+    // Back to the entry of the sign-in page, which still keeps the page for its person.
+    await act(async () => window.history.back());
+    await until(() => expect(app.visited.length).toBeGreaterThan(1));
+    await settle();
+    expect(app.at()).toBe('/');
     expect(app.visited.filter((href) => href === SHARED)).toEqual([]);
     expect(fake.asked).toEqual([ID]);
   });
@@ -551,5 +589,111 @@ describe('back to the shared screen after sign-in', () => {
     await until(() => atSignIn(app));
     await app.signIn();
     expect(app.at()).toBe('/');
+  });
+
+  it('nor when an answer of before the sign-out names the person after it', async () => {
+    fake.session = 'full';
+    const app = await open(SHARED);
+    await opened(app);
+    let arrive = () => {};
+    fake.meHold = new Promise((resolve) => {
+      arrive = resolve;
+    });
+    // Asked while the session lasts: the server names the person, the answer is on its way.
+    const { queryClient, meQuery } = await import('../src/api.ts');
+    const asked = queryClient.refetchQueries({ queryKey: meQuery().queryKey }).catch(() => {});
+    await settle(2);
+    fake.meHold = null;
+    await app.signOut();
+    await until(() => atSignIn(app));
+    await act(async () => {
+      arrive();
+      await asked;
+    });
+    await settle();
+    // The browser's "Back" asks for the shared page again.
+    await app.go(SHARED);
+    await until(() => atSignIn(app));
+    await settle();
+    atSignIn(app);
+    await app.signIn();
+    expect(app.at()).toBe('/');
+  });
+
+  it('a sign-out in another tab of the browser: the sign-in page alone, here too', async () => {
+    const tabs = otherTab();
+    fake.session = 'full';
+    const app = await open(SHARED);
+    await opened(app);
+    fake.session = 'none';
+    await act(async () => tabs.tell(null));
+    await until(() => atSignIn(app));
+    await settle();
+    atSignIn(app);
+    await app.signIn();
+    expect(app.at()).toBe('/');
+    expect(fake.asked).toEqual([ID]);
+  });
+
+  it('another tab that only says so, while the session lasts, takes nothing away', async () => {
+    const tabs = otherTab();
+    fake.session = 'full';
+    const app = await open(SHARED);
+    await opened(app);
+    const reads = meReads();
+    await act(async () => tabs.tell(null));
+    // The tab asks the server, which names the person as before.
+    await until(() => expect(meReads()).toBe(reads + 1));
+    await settle();
+    await opened(app);
+    fake.session = 'none';
+    await app.readMe();
+    atSignIn(app, SHARED, 'u1');
+  });
+
+  it.each([
+    ['its person', () => ME, SHARED],
+    ['somebody else', () => OTHER, '/'],
+  ])('"Start again" at the second factor keeps the page for its person: %s', async (_, who, to) => {
+    const app = await ended();
+    fake.challenge = true;
+    await app.signIn();
+    await until(() => expect(app.host.querySelector('input')).not.toBeNull());
+    await app.press(en.auth.secondFactor.startAgain);
+    await until(() => atSignIn(app, SHARED, 'u1'));
+    fake.challenge = false;
+    fake.me = who();
+    await app.signIn();
+    await until(() => expect(app.at()).toBe(to));
+    expect(fake.asked).toEqual(to === SHARED ? [ID, ID] : [ID]);
+  });
+
+  it.each([
+    ['its person', () => ME, SHARED],
+    ['somebody else', () => OTHER, '/'],
+  ])('the way over the password page keeps the page for its person: %s', async (_, who, to) => {
+    const app = await ended();
+    const { router } = await import('../src/router.tsx');
+    const { keptOf } = await import('../src/next-path.ts');
+    // As "Forgotten or no password yet?" of the sign-in page leads there.
+    await act(async () =>
+      router.history.push('/login/password', {
+        ...keptOf(router.state.location.state),
+        signinEmail: 'a@b.c',
+      }),
+    );
+    await until(() => expect(app.at()).toBe('/login/password'));
+    expect(app.kept()).toEqual({ signinNext: SHARED, signinFor: 'u1' });
+    await until(() =>
+      expect([...app.host.querySelectorAll('button')].map((b) => b.textContent)).toContain(
+        en.auth.reset.back,
+      ),
+    );
+    await app.press(en.auth.reset.back);
+    await until(() => atSignIn(app, SHARED, 'u1'));
+    fake.me = who();
+    await app.signIn();
+    await until(() => expect(app.at()).toBe(to));
+    expect(fake.asked).toEqual(to === SHARED ? [ID, ID] : [ID]);
   });
 });

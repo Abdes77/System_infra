@@ -20,7 +20,7 @@ import { toast } from '@erp/ui';
 import { queryOptions } from '@tanstack/react-query';
 import type { RegisteredRouter } from '@tanstack/react-router';
 import { createElement, type ReactNode } from 'react';
-import { emitAppEvent, errorCode, onAppEvent, queryClient } from './api';
+import { emitAppEvent, errorCode, onAppEvent, personLeft, queryClient } from './api';
 import type { SigninWanted } from './sign-in-again';
 
 // ---------- between the tabs ----------
@@ -55,6 +55,8 @@ function opened(): BroadcastChannel | undefined {
     // Any other kind of message is not a sign-in or sign-out.
     if (data != null && typeof data !== 'string') return;
     const user = data as string | null | undefined;
+    // A sign-out: no page is kept for its person here either. The message lets nobody in.
+    if (user === null) personLeft();
     if (listeners.size === 0) unheard.add(user);
     for (const listener of [...listeners]) listener(user);
   };
