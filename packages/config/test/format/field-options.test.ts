@@ -251,9 +251,10 @@ describe('existing documents', () => {
       // The lines of a purchase order and of a goods receipt go with it (step T17OS04).
       '01a2c54f-6f86-7489-99ad-b52f55f80799': 'cascade',
       '01a2c54f-6f88-7446-8e66-b7c7fdcc0568': 'cascade',
-      // An order, or a line of it, that a goods receipt names is not deleted (T17OS04).
+      // An order that a goods receipt names is not deleted; a line of a draft receipt goes with the
+      // order line it names (T17OS04).
       '01a2c54f-6f87-732a-a28d-bb0e360c9970': 'block',
-      '01a2c54f-6f88-7448-ae70-cd2c52ace044': 'block',
+      '01a2c54f-6f88-7448-ae70-cd2c52ace044': 'cascade',
     },
   };
   // The number patterns a document sets on purpose: the CRM quote's number (step T10DS01)

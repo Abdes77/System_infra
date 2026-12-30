@@ -1772,7 +1772,7 @@ describe('purchasing types', () => {
       'status choice',
       // Required for the period in the number's pattern; the system writes it when it posts.
       'legal_entity legalEntity legal_entity_id required',
-      // `block`: a receipt cannot outlive its order, nor its line the line it receives.
+      // `block`: a draft receipt cannot outlive its order.
       'order reference order_id required indexed purchase_order block',
       'supplier reference supplier_id company',
       'receipt_date date TODAY()',
@@ -1788,7 +1788,7 @@ describe('purchasing types', () => {
     expect(shape('purchase_receipt_line')).toEqual([
       'receipt reference receipt_id required indexed purchase_receipt cascade',
       'position number',
-      'order_line reference order_line_id required indexed purchase_order_line block',
+      'order_line reference order_line_id required indexed purchase_order_line cascade',
       'quantity number required',
       'note text',
       'product reference product_id product',
@@ -2278,9 +2278,12 @@ describe('purchasing roles', () => {
   const STATES = ['draft', 'posted', 'reversed'] as const;
   /**
    * An order and a receipt of another user, each with a line, both in `state`, with a value in every
-   * money column; `sys` is also how they are read back.
+   * money column; `sys` is also how they are read back. With `order` the order stays that draft.
    */
-  async function planted(state: (typeof STATES)[number]): Promise<Record<PurchaseKey, string>> {
+  async function planted(
+    state: (typeof STATES)[number],
+    order: 'draft' | null = null,
+  ): Promise<Record<PurchaseKey, string>> {
     const ids = {} as Record<PurchaseKey, string>;
     const at = { order: '', line: '', receipt: '' };
     for (const key of PURCHASE_KEYS) {
@@ -2297,6 +2300,7 @@ describe('purchasing roles', () => {
     }
     if (state !== 'draft') {
       for (const key of ['purchase_order', 'purchase_receipt'] as const) {
+        if (key === 'purchase_order' && order === 'draft') continue;
         const posting = {
           status: 'posted',
           number: `N-${ids[key]}`,
@@ -2474,7 +2478,7 @@ describe('purchasing roles', () => {
           if (updated === 'done') expect(after.values[mark]).toBe(`${who} was here`);
           else expect(after, at(`${key} unchanged`)).toEqual(before);
         }
-        // What was added above goes first: a receipt keeps its order and the line it receives.
+        // What was added above goes first: a receipt keeps its order.
         for (const [key, id] of more.reverse()) {
           await sys().remove(typeIdOf(key), id, { expectedVersion: 1 });
         }
@@ -2507,67 +2511,134 @@ describe('purchasing roles', () => {
   /** What the job `records.links.apply` does after a delete. */
   const rulesAfter = (key: PurchaseKey, recordId: string) =>
     applyDeleteRules({ db, schema }, { typeId: typeIdOf(key), recordId, limit: 100 });
-  /** A buyer deletes the record, and the job runs. */
-  const removed = async (key: PurchaseKey, id: string) => {
+  /** A buyer deletes the record; no job has run yet. */
+  const remove = async (key: PurchaseKey, id: string) => {
     const row = await sys().get(typeIdOf(key), id);
     await as('purchasing').remove(typeIdOf(key), id, { expectedVersion: row?.version ?? 0 });
-    await rulesAfter(key, id);
   };
+  /** The jobs of the deleted `keys` of `ids`, in this order, each with those of what it deletes. */
+  const jobsOf = async (ids: Record<PurchaseKey, string>, keys: readonly PurchaseKey[]) => {
+    const queue = [...keys];
+    for (let key = queue.shift(); key !== undefined; key = queue.shift()) {
+      const before = await there(ids);
+      await rulesAfter(key, ids[key]);
+      const after = await there(ids);
+      queue.push(...PURCHASE_KEYS.filter((k) => before[k] && !after[k]));
+    }
+  };
+  const [ORDER, LINE, RECEIPT, RECEIPT_LINE] = PURCHASE_KEYS as [
+    PurchaseKey,
+    PurchaseKey,
+    PurchaseKey,
+    PurchaseKey,
+  ];
+  const NOTHING = Object.fromEntries(PURCHASE_KEYS.map((key) => [key, false]));
 
-  it('a draft receipt keeps its order and the line it receives; without it both go', async () => {
+  it('a draft receipt keeps its order; without it the order goes with its lines', async () => {
     const ids = await planted('draft');
-    const { purchase_order, purchase_order_line, purchase_receipt } = ids;
     const all = () => Promise.all(PURCHASE_KEYS.map((key) => sys().get(typeIdOf(key), ids[key])));
     const before = await all();
     // Not a buyer nor an admin leaves a receipt behind without the order it is of.
     for (const who of ['purchasing', 'admin'] as const) {
-      for (const [i, key] of (['purchase_order', 'purchase_order_line'] as const).entries()) {
-        const expectedVersion = before[i]?.version ?? 0;
-        const removed = as(who).remove(typeIdOf(key), ids[key], { expectedVersion });
-        await expect(removed, `${who} deletes the ${key}`).rejects.toBeInstanceOf(ReferencedError);
-      }
+      const expectedVersion = before[0]?.version ?? 0;
+      const refused = as(who).remove(typeIdOf(ORDER), ids[ORDER], { expectedVersion });
+      await expect(refused, `${who} deletes the order`).rejects.toBeInstanceOf(ReferencedError);
     }
     expect(await all()).toEqual(before);
 
-    // The receipt takes its line along, though that names a line of the order, and lets both go.
-    await removed('purchase_receipt', purchase_receipt);
+    // The receipt takes its line along, and lets go of the order.
+    await remove(RECEIPT, ids[RECEIPT]);
+    await jobsOf(ids, [RECEIPT]);
     expect(await there(ids)).toEqual({
-      purchase_order: true,
-      purchase_order_line: true,
-      purchase_receipt: false,
-      purchase_receipt_line: false,
+      [ORDER]: true,
+      [LINE]: true,
+      [RECEIPT]: false,
+      [RECEIPT_LINE]: false,
     });
-    await removed('purchase_order', purchase_order);
-    expect(await there({ purchase_order, purchase_order_line })).toEqual({
-      purchase_order: false,
-      purchase_order_line: false,
-    });
+    await remove(ORDER, ids[ORDER]);
+    await jobsOf(ids, [ORDER]);
+    expect(await there(ids)).toEqual(NOTHING);
   }, 30_000);
 
-  it('receipt and order deleted at once: the jobs, in the order of the deletions, leave nothing', async () => {
+  it.each([
+    ['the receipt’s', [RECEIPT, ORDER]],
+    ['the order’s', [ORDER, RECEIPT]],
+  ] as const)(
+    'receipt and order deleted at once leave nothing, %s job first',
+    async (_which, order) => {
+      const ids = await planted('draft');
+      await remove(RECEIPT, ids[RECEIPT]);
+      await remove(ORDER, ids[ORDER]);
+      await jobsOf(ids, order);
+      expect(await there(ids)).toEqual(NOTHING);
+    },
+    30_000,
+  );
+
+  it('a draft receipt moved to another order, its line not: the first order leaves nothing', async () => {
     const ids = await planted('draft');
-    const [receipt, order] = ['purchase_receipt', 'purchase_order'] as const;
-    for (const key of [receipt, order]) {
-      const row = await sys().get(typeIdOf(key), ids[key]);
-      await as('purchasing').remove(typeIdOf(key), ids[key], {
-        expectedVersion: row?.version ?? 0,
-      });
-    }
-    for (const key of [receipt, order]) await rulesAfter(key, ids[key]);
-    expect(Object.values(await there(ids))).toEqual([false, false, false, false]);
+    const other = await planted('draft');
+    const row = await sys().get(typeIdOf(RECEIPT), ids[RECEIPT]);
+    await as('purchasing').update(typeIdOf(RECEIPT), ids[RECEIPT], {
+      expectedVersion: row?.version ?? 0,
+      values: { [f(RECEIPT, 'order')]: other[ORDER] },
+    });
+    await remove(ORDER, ids[ORDER]);
+    await jobsOf(ids, [ORDER]);
+    // The line that received something of the first order goes with it; the receipt is the other's.
+    expect(await there(ids)).toEqual({ ...NOTHING, [RECEIPT]: true });
+    expect(Object.values(await there(other))).toEqual([true, true, true, true]);
+  }, 30_000);
+
+  it('a line of a draft order takes the draft receipt line that names it, and no other', async () => {
+    const ids = await planted('draft');
+    const at = { order: ids[ORDER], line: '', receipt: ids[RECEIPT] };
+    const make = async (key: PurchaseKey) =>
+      (await as('purchasing').create(typeIdOf(key), { values: valuesFor(key, 'second', at) })).id;
+    at.line = await make(LINE);
+    const second = { [LINE]: at.line, [RECEIPT_LINE]: await make(RECEIPT_LINE) };
+    await remove(LINE, ids[LINE]);
+    await jobsOf(ids, [LINE]);
+    expect(await there(ids)).toEqual({
+      [ORDER]: true,
+      [LINE]: false,
+      [RECEIPT]: true,
+      [RECEIPT_LINE]: false,
+    });
+    expect(await there(second)).toEqual({ [LINE]: true, [RECEIPT_LINE]: true });
+  }, 30_000);
+
+  it('a line of a posted receipt never goes with the order line it names', async () => {
+    // As it is in life: the order is placed, and the store refuses to delete its line.
+    const placed = await planted('posted');
+    const before = await sys().get(typeIdOf(RECEIPT_LINE), placed[RECEIPT_LINE]);
+    expect(await answer(() => remove(LINE, placed[LINE]))).toBe('document_posted');
+    await rulesAfter(LINE, placed[LINE]);
+    expect(Object.values(await there(placed))).toEqual([true, true, true, true]);
+    expect(await sys().get(typeIdOf(RECEIPT_LINE), placed[RECEIPT_LINE])).toEqual(before);
+
+    // Were the order a draft all the same: its line goes, and the posted one is left untouched.
+    const ids = await planted('posted', 'draft');
+    const line = await sys().get(typeIdOf(RECEIPT_LINE), ids[RECEIPT_LINE]);
+    expect(line?.values[f(RECEIPT_LINE, 'order_line')]).toBe(ids[LINE]);
+    await remove(LINE, ids[LINE]);
+    await jobsOf(ids, [LINE]);
+    expect(await there(ids)).toMatchObject({ [LINE]: false, [RECEIPT_LINE]: true });
+    expect(await sys().get(typeIdOf(RECEIPT_LINE), ids[RECEIPT_LINE])).toEqual(line);
   }, 30_000);
 
   it('a draft order that nothing was received on goes with its lines', async () => {
     const at = { order: '', line: '', receipt: '' };
     const make = async (key: PurchaseKey) =>
       (await as('purchasing').create(typeIdOf(key), { values: valuesFor(key, 'alone', at) })).id;
-    at.order = await make('purchase_order');
-    const lines = [await make('purchase_order_line'), await make('purchase_order_line')];
-    await removed('purchase_order', at.order);
-    for (const purchase_order_line of lines) {
-      expect(await there({ purchase_order: at.order, purchase_order_line })).toEqual({
-        purchase_order: false,
-        purchase_order_line: false,
+    at.order = await make(ORDER);
+    const lines = [await make(LINE), await make(LINE)];
+    await remove(ORDER, at.order);
+    await rulesAfter(ORDER, at.order);
+    for (const line of lines) {
+      expect(await there({ [ORDER]: at.order, [LINE]: line })).toEqual({
+        [ORDER]: false,
+        [LINE]: false,
       });
     }
   }, 30_000);

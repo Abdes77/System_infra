@@ -66,7 +66,7 @@
         "required": true,
         "indexed": true,
         "targetTypeId": "01a2c54f-6f86-7475-827e-fb836f0fc36a",
-        "onDelete": "block",
+        "onDelete": "cascade",
         "column": "order_line_id"
       }
     },
