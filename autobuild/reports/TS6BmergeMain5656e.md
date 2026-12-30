@@ -5,7 +5,7 @@ Merge commit a5a38465ad, parents a9432f8343 and 5656e4d24a; the commits after it
 ## Joined
 
 - **Two text conflicts.** docs/DECISIONS.md: both sides, ours first. `packages/server-admin/test/export-delete/export-delete.test.ts`: main's split into one case per region, with this track's stricter counts put into it (operations of either kind, counted again after the refused export).
-- **autobuild/.** plan.json, state.json, SPEC.md and PLAN_REVIEW.md are this track's. Main moved TUI08 into its archive, and git had joined this track's plan into two of those archive files; autobuild/archive is now exactly main's.
+- **autobuild/.** plan.json, state.json, SPEC.md and PLAN_REVIEW.md are this track's. Main moved TUI08 into its archive, and git had joined this track's plan into four of those archive files; autobuild/archive is now exactly main's.
 - **Readings.** autobuild/kpi.json and docs/acceptance/suites.json are main's. tools/accept/suites.json has main's floors (`test:e2e` 260, `test:a11y` 61) and this track's six lower limits: core 12,545 s, all 15,800 s.
 - docs/contracts/permissions.md changed on main's side only, so no record line was needed.
 - Tenant migration 2001 (`portal_links`) is applied to the local databases.
