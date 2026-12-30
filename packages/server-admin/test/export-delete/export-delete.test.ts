@@ -1631,6 +1631,144 @@ describe('tenant export and deletion', () => {
     expect(await rowsOf(next)).toBe(0);
   });
 
+  it('deletes the automation units, totals and switches of the tenant (TSI1S03, TSI1S07) and keeps those of B and of no tenant', async () => {
+    const { tenantId } = await seedTenant({
+      subdomain: unique('xa'),
+      plan: 'standard',
+      users: [`${unique('a')}@example.test`],
+    });
+    // A made-up key of this case: the tables are shared by every test file.
+    const letters = [...unique('')].map((c) => String.fromCharCode(97 + Number.parseInt(c, 16)));
+    const key = `t${letters.join('')}.unit`;
+    const ZERO = '00000000-0000-0000-0000-000000000000';
+    const plant = (text: string, params: unknown[]) =>
+      withConn('migrator', 'platform', (c) => c.query(text, params));
+    const total = (owner: string, day: string) =>
+      plant(
+        `insert into platform.automation_totals
+           (key, number, trial_id, stage, tenant_id, day, seq, units, counted, runs, failures,
+            touches, mosts, quiet, figures)
+         values ($1, 1, $2::uuid, 0, $3::uuid, $4::text::date, 1, 1, 1, 1, 0, 0, 0, '{}', '{}')`,
+        [key, ZERO, owner, day],
+      );
+    const flag = (scope: string, k: string, owner: string) =>
+      plant(
+        `insert into platform.automation_switches (scope, key, tenant_id, "freeze")
+         values ($1, $2, $3::uuid, true)`,
+        [scope, k, owner],
+      );
+    await total(tenantId, '2026-12-01');
+    await total(tenantId, '2026-12-02');
+    await total(b.tenantId, '2026-12-01');
+    await flag('tenant', '', tenantId);
+    await flag('tenant', key, tenantId);
+    await flag('tenant', key, b.tenantId);
+    await flag('automation', key, ZERO);
+    const unitsOf = (owner: string, insert = false) =>
+      withConn('migrator', TARGET, async (c) => {
+        await c.query(`select set_config('app.tenant_id', $1, false)`, [owner]);
+        if (insert) {
+          await c.query(
+            `insert into tenant.automation_units (tenant_id, key, unit, number)
+             values ($1::uuid, $2, 'one', 1), ($1::uuid, $2, 'two', 1)`,
+            [owner, key],
+          );
+        }
+        return c.query(
+          'select x::text as r from tenant.automation_units x where tenant_id = $1::uuid and key = $2 order by 1',
+          [owner, key],
+        );
+      });
+    expect(await unitsOf(tenantId, true)).toHaveLength(2);
+    const unitsOfB = await unitsOf(b.tenantId, true);
+    const others = () =>
+      plant(
+        `select x::text as r from platform.automation_totals x
+          where x.key = $1 and x.tenant_id <> $2::uuid
+         union all
+         select x::text from platform.automation_switches x
+          where x.key = $1 and x.tenant_id <> $2::uuid
+          order by 1`,
+        [key, tenantId],
+      );
+    const before = await others();
+    expect(before).toHaveLength(3);
+    await deleteTenant(tenantId);
+    for (const table of ['automation_totals', 'automation_switches']) {
+      expect(await platformCount(`platform.${table} where tenant_id = $1::uuid`, tenantId)).toBe(0);
+    }
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    expect(await others()).toEqual(before);
+    expect(await unitsOf(tenantId)).toEqual([]);
+    expect(await unitsOf(b.tenantId)).toEqual(unitsOfB);
+  });
+
+  it('leaves no automation totals that were being written while the tenant was deleted (TSI1S03)', async () => {
+    const { tenantId } = await seedTenant({
+      subdomain: unique('xt'),
+      plan: 'standard',
+      users: [`${unique('t')}@example.test`],
+    });
+    const letters = [...unique('')].map((c) => String.fromCharCode(97 + Number.parseInt(c, 16)));
+    const key = `t${letters.join('')}.unit`;
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query('insert into platform.automations (key, in_use) values ($1, 1)', [key]);
+      await c.query(
+        `insert into platform.automation_versions
+           (key, number, origin, format, content, sha256, state)
+         values ($1, 1, 'code', 1, '{}', $2, 'in_use')`,
+        [key, createHash('sha256').update(key).digest('hex')],
+      );
+    });
+    const totals = {
+      units: 1,
+      counted: 1,
+      runs: 1,
+      failures: 0,
+      touches: 0,
+      mosts: 0,
+      quiet: {},
+      dueAt: null,
+      pairs: 0,
+      figures: {},
+    };
+    let deleting: Promise<unknown> = Promise.resolve();
+    await withConn('client', 'platform', async (c) => {
+      const [me] = await c.query<{ pid: number }>('select pg_backend_pid() as pid');
+      await c.query('begin');
+      const [put] = await c.query<{ written: boolean }>(
+        `select platform_api.automation_totals_put($1::uuid, $2, 1,
+                  '00000000-0000-0000-0000-000000000000', 0, (timezone('UTC', now()))::date, 1,
+                  $3::jsonb) as written`,
+        [tenantId, key, JSON.stringify(totals)],
+      );
+      expect(put?.written).toBe(true);
+      deleting = deleteTenant(tenantId);
+      // Handled here too, so that a failure below does not leave it unhandled.
+      deleting.catch(() => {});
+      // The deletion has come to the tenant's row, which the call holds.
+      await vi.waitFor(
+        async () => {
+          const [waiting] = await withConn('migrator', 'platform', (w) =>
+            w.query<{ n: number }>(
+              `select count(*)::int as n from pg_locks l
+                where not l.granted and $1::int = any (pg_blocking_pids(l.pid))`,
+              [me?.pid],
+            ),
+          );
+          expect(waiting?.n).toBeGreaterThan(0);
+        },
+        { timeout: 10_000, interval: 50 },
+      );
+      await c.query('commit');
+    });
+    await deleting;
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    expect(
+      await platformCount('platform.automation_totals where tenant_id = $1::uuid', tenantId),
+    ).toBe(0);
+  });
+
   it('deletes the due runs of advertising of the tenant (TADSS05a) and keeps those of B', async () => {
     const { tenantId } = await seedTenant({
       subdomain: unique('xa'),

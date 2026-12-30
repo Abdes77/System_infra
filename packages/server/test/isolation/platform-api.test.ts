@@ -19,7 +19,15 @@ import { testApp } from '../../src/testing.ts';
 import { ACROSS_TENANTS } from '../isolation-inputs/platform-api.ts';
 import type { PlatformArg } from '../isolation-inputs/types.ts';
 import { platformInputs } from './registry.ts';
-import { changed, createWorld, fingerprint, leaksOf, PLAN, type World } from './world.ts';
+import {
+  changed,
+  createWorld,
+  fingerprint,
+  leaksOf,
+  PLAN,
+  SIGNUP_PLAN,
+  type World,
+} from './world.ts';
 
 const signatures = await withConn('migrator', 'platform', (c) =>
   c.query<{ name: string; nargs: number }>(
@@ -31,20 +39,28 @@ const signatures = await withConn('migrator', 'platform', (c) =>
 );
 const catalog = signatures.map((r) => String(r.name));
 
+/** The UTC day `ago` days before today. */
+const dayOf = (ago: number): string =>
+  new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+
 /**
  * The world asked the model for A and B: that use is from before their plans billed it and is never
- * owed. Taken out of the open transaction, so that the amounts below are the cases' own.
+ * owed. Taken out of the open transaction, so that the amounts below are the cases' own. Yesterday's
+ * too: a world made before midnight asked on the day before, and a subscription that began a day ago
+ * bills that day.
  */
-const noAiUseToday = (c: SqlRunner, tenantIds: string[]) =>
+const noAiUseSoFar = (c: SqlRunner, tenantIds: string[]) =>
   c.query('select platform_api.usage_add($1::jsonb)', [
     JSON.stringify(
-      tenantIds.map((tenantId) => ({
-        tenantId,
-        day: new Date().toISOString().slice(0, 10),
-        metric: 'ai_tokens',
-        value: 0,
-        set: true,
-      })),
+      tenantIds.flatMap((tenantId) =>
+        [0, 1].map((ago) => ({
+          tenantId,
+          day: dayOf(ago),
+          metric: 'ai_tokens',
+          value: 0,
+          set: true,
+        })),
+      ),
     ),
   ]);
 
@@ -483,7 +499,13 @@ describe('the platform functions, as erp_client', () => {
           `select to_char(now() at time zone 'utc', 'YYYY-MM-DD') as day`,
         );
         const day = String(now?.day);
-        await noAiUseToday(c, [w.a.ids.tenantId]);
+        // As in a run over midnight: the world of A asked the model on the day before.
+        await c.query('select platform_api.usage_add($1::jsonb)', [
+          JSON.stringify([
+            { tenantId: w.a.ids.tenantId, day: dayOf(1), metric: 'ai_tokens', value: 7_803 },
+          ]),
+        ]);
+        await noAiUseSoFar(c, [w.a.ids.tenantId]);
         // The change of the plan notes A at once (the triggers of 0670): its row is there from now on.
         const first = await writesOf(c);
         await c.query('select platform_api.tenant_set_plan($1::uuid, $2::text)', [
@@ -567,7 +589,7 @@ describe('the platform functions, as erp_client', () => {
     try {
       await rolledBack('migrator', async (c) => {
         const both = [w.a.ids.tenantId, w.b.ids.tenantId];
-        await noAiUseToday(c, both);
+        await noAiUseSoFar(c, both);
         for (const id of both) {
           await c.query('select platform_api.tenant_set_plan($1::uuid, $2::text)', [id, plan]);
         }
@@ -830,7 +852,7 @@ describe('the platform functions, as erp_client', () => {
         c.query(
           `insert into platform.trial_offers (id, scope, code, plan_key, days, card_required, created_by)
            values ($1::uuid, 'campaign', $2, $3, 14, false, $4::uuid)`,
-          [offerId, `k1offer-${offerId.slice(-12)}`, PLAN, newId()],
+          [offerId, `k1offer-${offerId.slice(-12)}`, SIGNUP_PLAN, newId()],
         ),
       );
       try {
@@ -853,11 +875,50 @@ describe('the platform functions, as erp_client', () => {
             w.b.ids.signupId,
           ]);
           expect(signup, 'signup_get reveals the same signup').toBeDefined();
+          // Of that signup's plan `signup_plan_by_offer` (migration 5986) says the key and the bounds.
+          expect(
+            await c.query('select * from platform_api.signup_plan_by_offer($1::uuid)', [
+              w.b.ids.signupId,
+            ]),
+          ).toEqual([{ key: SIGNUP_PLAN, seat_min: 1, seat_max: null }]);
         });
       } finally {
         await withConn('migrator', 'platform', (c) =>
           c.query('delete from platform.trial_offers where id = $1::uuid', [offerId]),
         );
+      }
+      await bUnchanged();
+    });
+
+    // Neither table names a tenant in a column the catalog check knows (whole.ts): the entries of
+    // `readFingerprint` (world.ts) are made by hand.
+    it("a payment alert about B, and a payment page of B's signup, are changes of B", async () => {
+      const sub = `sub_k1_${newId()}`;
+      const before = await fingerprint(w.b);
+      try {
+        await withConn('client', 'platform', async (c) => {
+          await c.query(
+            `select platform_api.billing_unattached_open($1::uuid, $2::text, null, 'other_customer')`,
+            [w.b.ids.tenantId, sub],
+          );
+          await c.query(
+            'select platform_api.signup_checkout_store($1::uuid, 0, $2::text, $3::text)',
+            [w.b.ids.signupId, 'cs_k1_page', '0'.repeat(64)],
+          );
+        });
+        expect(changed(before, await fingerprint(w.b)).sort()).toEqual([
+          'platform.alerts',
+          'platform.signup_checkouts',
+        ]);
+      } finally {
+        await withConn('migrator', 'platform', async (c) => {
+          await c.query('delete from platform.alerts where key = $1', [
+            `billing_unattached:${sub}`,
+          ]);
+          await c.query('delete from platform.signup_checkouts where signup_id = $1::uuid', [
+            w.b.ids.signupId,
+          ]);
+        });
       }
       await bUnchanged();
     });

@@ -1,8 +1,7 @@
 // The field type `orgUnit` in the existing field widgets, the form defaults, the list filter and the
-// print text (step T12CS03): the plain-id path of `user`, without the people lookup. The unit
-// picker and the unit's name on screen come later (part 12).
+// print text (step T12CS03): without the unit lookup and without the people lookup. The picker and
+// the unit's name are in ../unit-picker.test.tsx.
 import type { ResolvedRecordType } from '@erp/config';
-import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   type BlockRuntime,
@@ -60,25 +59,23 @@ async function show(node: React.ReactNode) {
 }
 
 describe('orgUnit in the field widgets', () => {
-  it('FieldValue shows the id, left to right, without a name lookup', async () => {
+  // Without a unit lookup; with one, see ../unit-picker.test.tsx.
+  it('FieldValue says that units are switched off, never the id, without a name lookup', async () => {
     const host = await show(<FieldValue field={field} value={UNIT} />);
-    expect(host.textContent).toBe(UNIT);
-    expect(host.querySelector('[dir="ltr"]')).not.toBeNull();
+    expect(host.textContent).toBe('A unit (units are switched off)');
+    expect(host.innerHTML).not.toContain(UNIT);
     expect(lookups).toEqual([]);
   });
 
-  it('FieldInput is a plain text input that stores the lower-case id', async () => {
+  it('FieldInput is read-only with the same words and reports no change', async () => {
     const onChange = vi.fn();
-    const host = await show(<FieldInput field={field} value={null} onChange={onChange} />);
+    const host = await show(<FieldInput field={field} value={UNIT} onChange={onChange} />);
     const box = host.querySelector('input') as HTMLInputElement;
     expect(box.getAttribute('role')).not.toBe('combobox');
-    expect(box.getAttribute('dir')).toBe('ltr');
-    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
-    act(() => {
-      set?.call(box, UNIT.toUpperCase());
-      box.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-    expect(onChange).toHaveBeenLastCalledWith(UNIT);
+    expect(box.readOnly).toBe(true);
+    expect(box.value).toBe('A unit (units are switched off)');
+    expect(host.innerHTML).not.toContain(UNIT);
+    expect(onChange).not.toHaveBeenCalled();
     expect(lookups).toEqual([]);
   });
 });

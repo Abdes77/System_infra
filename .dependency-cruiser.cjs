@@ -32,6 +32,7 @@ const folders = [
   'packages/experiment-rules',
   'packages/formula',
   'packages/i18n',
+  'packages/industry-packs',
   'packages/intake-docs',
   'packages/intake-files',
   'packages/inbox-widget-client',
@@ -104,6 +105,8 @@ const allowed = {
   'packages/knowledge': [T('money')],
   'packages/formula': [],
   'packages/i18n': [],
+  // The industry-pack format (part 48): pure, `zod` only.
+  'packages/industry-packs': [],
   // Server-only reading of documents (TIMPU1): only the table types of intake (Q40.430).
   'packages/intake-docs': [T('intake')],
   'packages/money': [],
@@ -166,7 +169,8 @@ const allowed = {
     T('formula', browserFormula),
     T('ui'),
     T('i18n'),
-    T('records', { subs: exprModel }),
+    // `/formula` is the browser-safe half; `blocks-formula-server` below keeps the rest out.
+    T('records', { subs: [...exprModel, 'formula'] }),
     T('config'),
     T('print'),
     T('db', { subs: idOnly }),
@@ -241,6 +245,7 @@ const allowed = {
     T('units'),
     // Types only (`import type`): the package loads pdf.js and a canvas.
     T('intake-docs'),
+    T('automations'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
@@ -258,6 +263,7 @@ const allowed = {
     T('regions'),
     T('experiments'),
     T('knowledge'),
+    T('automations'),
   ],
   'packages/blocks-staff': [T('blocks')],
   // Browser-safe settings declarations (design part 37, M6): money, and only the canonical JSON
@@ -324,6 +330,8 @@ for (const f of folders) {
   if (f === 'packages/script-sdk') continue;
   // @erp/stock imports nothing at all (Q16.1), not even the script SDK's types.
   if (f === 'packages/stock') continue;
+  // @erp/industry-packs imports nothing of the workspace (Q48.101).
+  if (f === 'packages/industry-packs') continue;
   // @erp/intake-docs reads documents and imports no workspace package (Q40.400) but the table
   // types of @erp/intake (Q40.430).
   if (f === 'packages/intake-docs') continue;
@@ -473,6 +481,19 @@ forbidden.push({
   from: { path: '^packages/blocks(-staff)?/' },
   to: {
     path: `^(${inFolder('packages/api-contract')}|${inFolder('packages/runtime')}|@orpc/|axios(/|$)|ky(/|$)|ofetch(/|$)|node-fetch(/|$)|cross-fetch(/|$)|undici(/|$)|got(/|$)|superagent(/|$)|swr(/|$)|@tanstack/(react-)?query(/|$))`,
+  },
+});
+
+// Blocks evaluate plans, they never make them (design part 7, 2.12 and 4.4): of the formula adapter
+// of records only the browser-safe entry, not the half with the parser and `@erp/db`, which the
+// subpath rule `subpath:blocks->records` would let through.
+forbidden.push({
+  name: 'blocks-formula-server',
+  comment: 'blocks and blocks-staff reach @erp/records/formula, never its server half',
+  severity: 'error',
+  from: { path: '^packages/blocks(-staff)?/src/' },
+  to: {
+    path: '^(@erp/records/formula/server(/|$)|packages/records/src/formula/(server|load|plans|issues)\\.ts$)',
   },
 });
 
