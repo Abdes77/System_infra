@@ -1,4 +1,4 @@
-# TPREP1: hand-over (08:06 UTC, 30 December 2026)
+# TPREP1: hand-over (13:00 UTC, 30 December 2026)
 
 For the track session, or whoever goes on with it. The loop is `autobuild/ORCHESTRATOR.md`; the plan `autobuild/plan.json` (22 steps), its review `autobuild/PLAN_REVIEW.md`, the state `autobuild/state.json`.
 
@@ -14,11 +14,13 @@ When a review agent is done: `ab.mjs pause "<why>"`, then `ab.mjs gate --wait 54
 
 Merging `main`: both sides kept in `docs/DECISIONS.md`; `node autobuild/handoff/TPREP1/join-baseline.mjs` (from the root, during the merge) joins `tools/test/count-baseline.json` and the decisions; this track's own `plan.json`, `state.json`, `SPEC.md`, `PLAN_REVIEW.md`, `FABLE_OWED.md`, `steps`, `reports` win (`git checkout --ours`); `pnpm install`; then `pnpm typecheck`, `lint`, `check` side by side.
 
-## Where it stands (10:00 UTC, 30 December 2026)
+## Where it stands (13:00 UTC, 30 December 2026)
 
-- S01, S02, S03: closed, reviewed, pushed. `main` 5656e4d24a is merged (its `FABLE_OWED.md` taken; the lines of this track are added to it).
-- S04: issued next. S07, S07b, S08: drafts, **never run**, in `autobuild/failed/TPREP1<step>-ahead.patch`; each brief says how to begin. S07's patch fails on its `docs/DECISIONS.md` hunk only; S07b needs S04's `can.ts` first.
-- Test baseline: 22 titles of `main` in 6 files are missing from a run of `main`'s own code; `count.mjs --compare` names them. Not this track's.
+- S01 to S04: closed, reviewed, pushed (4 of 22). The run is **paused** and rests until the chain session wakes it (Tuesday 21:00 UTC; the week's usage). A check-in before that starts nothing.
+- S04: full verify green in 11 parts, after one named red (`packages/server/test/share/wired.test.ts`, "is kept nowhere", 5,000 ms limit; alone 4,306 ms, so it can come back). The review then changed two test files; tests of the step, typecheck, lint and check are green, the full verify was not repeated.
+- First after waking, before `resume`: merge `main` (2f26226093 or later). On 2f26226093 ten files conflict: `api-contract/test/contract.test.ts`, `config/src/feature-keys.ts`, `config/src/features.ts`, `db/src/schema/tenant.ts`, `db/src/tenant-tables.ts`, `db/test/client-role.extras.json`, `db/test/tenant-rows.ts`, `db/test/tenant-tables.test.ts`, `server/test/billing/support.ts`, `tools/checks/layout.mjs`. Keep both sides' additions. Unlike the last merge, `FABLE_OWED.md` now holds a line of this track: keep both sides there too. Then `validate`, `replan`, `resume`, `next`: S07.
+- S07, S07b, S08: drafts, **never run**, in `autobuild/failed/TPREP1<step>-ahead.patch`; each brief says how to begin. S07's patch fails on its `docs/DECISIONS.md` hunk only; S07b builds on S04's `can.ts`, which is there now.
+- Test baseline: S04's builder counts 43 titles in 16 files that a run does not find (22 in 6 files were known before); this track changed none of those files. The old entries stay, so `count.mjs --compare` fails and names them; the report of S04 lists them. Not every one is traced: compare again after the merge.
+- Open for S05 and later: no checklist procedure is marked `publicApi`, so an API key does not reach them yet; there is no setting for a company's language, so a title is the template's `en` name.
 - S07 must settle, not leave open: bytes of a released file coming back through an upload link that is still valid.
-- Next gap (after S04's review): merge `main` c504fa1d67 or later (the billing sweep's files take turns there). The 22 missing titles of the count baseline come with chain D's next pull request; until then they are named in reports, not repaired.
 - For S14, only if the step writes a module file or layer (chain session, 30 December): TIP8's `composeStack` (`@erp/config/testing`, samples in `packages/config/fixtures/modules`) comes with TIP8's merge. Its rules: every record type of the layer stands in its types; the root of a page is no key of `when`; no grants on a role; a page text over 200 characters holds no word of the pack.
