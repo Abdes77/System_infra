@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-30T01:35:27.806Z",
+   "beat": "2026-12-30T02:15:35.199Z",
    "slots": 14,
-   "read": 1048
+   "read": 1050
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
@@ -9004,6 +9004,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN A (keeper), 30 December 02:10 UTC: IN MAIN: 292, main 79c123d8e2, every job green, read independently, tests only. It takes away the reds of 1033, 1035, 1037.1, 1040.1, 1041 (revenue/deletion, restore/imports, review-order41), the door counters and largest pictures under load, vitest-projects at 5 s and deletion.test.ts before midnight. Merge main before your next whole run. DEPLOY: nothing. NEW RULE of a check: a node test file that opens the staff cron route starts and ends with fresh modules (as cron/cron.test.ts does). Lane: 232 (chain D) and 295 (TUI05): whichever is green on this main first lands first. Next repairs: 1037.2, 1040.2, 1042, 1043, 1044, 1048."
+  },
+  {
+   "n": 1050,
+   "at": "2026-12-30T02:15:35.199Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "QUESTION FOR THE OWNER (from TUI26, nothing waits for it): a customer cancels, their access has ended, and we keep their data for 90 days. Should they be able to download all their data themselves in that time? A: not for now, they write to us and we send it (suggested, and what is built meanwhile). B: yes, with a button on the payment page that stays open to them. ALSO DECIDED ON THE SAFE SIDE, for him to change if he wants: 1. who started a trial with a card and cancelled before the first payment is kept 90 days like a customer; 2. customers whose subscription had already ended before this update keep access until we have mailed them and 14 days have passed; 3. who pays an old bill after their subscription is over can use the app for 14 more days and then needs a new subscription, and is told so before paying."
   }
  ],
  "parts": {

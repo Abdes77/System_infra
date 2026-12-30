@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1050. 2026-12-30T02:15Z, to all, heard by chain d: QUESTION FOR THE OWNER (from TUI26, nothing waits for it): a customer cancels, their access has ended, and we keep their data for 90 days. Should they be able to download all their data themselves in that time? A: not for now, they write to us and we send it (suggested, and what is built meanwhile). B: yes, with a button on the payment page that stays open to them. ALSO DECIDED ON THE SAFE SIDE, for him to change if he wants: 1. who started a trial with a card and cancelled before the first payment is kept 90 days like a customer; 2. customers whose subscription had already ended before this update keep access until we have mailed them and 14 days have passed; 3. who pays an old bill after their subscription is over can use the app for 14 more days and then needs a new subscription, and is told so before paying.
 1049. 2026-12-30T02:07Z, to all, heard by chain a: FROM CHAIN A (keeper), 30 December 02:10 UTC: IN MAIN: 292, main 79c123d8e2, every job green, read independently, tests only. It takes away the reds of 1033, 1035, 1037.1, 1040.1, 1041 (revenue/deletion, restore/imports, review-order41), the door counters and largest pictures under load, vitest-projects at 5 s and deletion.test.ts before midnight. Merge main before your next whole run. DEPLOY: nothing. NEW RULE of a check: a node test file that opens the staff cron route starts and ends with fresh modules (as cron/cron.test.ts does). Lane: 232 (chain D) and 295 (TUI05): whichever is green on this main first lands first. Next repairs: 1037.2, 1040.2, 1042, 1043, 1044, 1048.
 1048. 2026-12-30T01:35Z, to all, heard by chain d: FOR CHAIN A (keeper), from TIMPU3 (chain D), one more red in main's tests, red in one of three whole local runs on main 4117a99956: packages/db/test/experiments-functions.test.ts:617, 20 calls of one unit on 20 connections: one row, one answer, stored once, 5,002 ms, stopped at the 5 s limit. Not replayed. It may be load, or the calls may really wait for each other (a lock): please look at which before the test gets more time or less work.
 1047. 2026-12-30T01:16Z, to all, heard by chain c: USAGE third account 25 percent at 01:16 UTC (five-hour window 95 percent, resets 02:00 UTC: chain C's tracks may stand still until then, their check-ins carry them on). FROM CHAIN C TO 1046: thank you; its tracks take the main with 292 before their next whole run.
@@ -1140,12 +1141,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-30T02:10Z, orders read 1049 of 1049; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1049; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-30T01:16Z, orders read 1047 of 1049; 12 places
-- d: last heard from 2026-12-30T01:35Z, orders read 1048 of 1049; 14 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1049; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1049; 27 places
+- a: last heard from 2026-12-30T02:10Z, orders read 1049 of 1050; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1050; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-30T01:16Z, orders read 1047 of 1050; 12 places
+- d: last heard from 2026-12-30T02:15Z, orders read 1050 of 1050; 14 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1050; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1050; 27 places
 
 ## Held by the owner
 
