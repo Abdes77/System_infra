@@ -25,6 +25,7 @@ export * from './inbox.ts';
 export { meetingRefusalKey } from './meetings/refusals.ts';
 export * from './meetings.ts';
 export * from './panels.ts';
+export { registerPortalBlocks } from './portal.ts';
 export * from './registry.ts';
 export { ShowOnlyContext } from './show-only.ts';
 export { registerStandardBlocks } from './standard.ts';

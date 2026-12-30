@@ -1,6 +1,8 @@
 // Verifies that each staff-only package has src/marker.ts with its marker string, re-exported
-// from its entry file; builds apps/client; fails when a marker string is in apps/client/dist.
-// Creates nothing but the client build output. Fixtures pass `--no-build` and `--dist=<folder>`.
+// from its entry file; builds apps/client and apps/portal; fails when a marker string is in the
+// `dist` folder of one of them. Creates nothing but the two build outputs. Fixtures pass
+// `--no-build` and `--dist=<folder>`, the client's; their folder `portal-dist`, when it is there,
+// is searched as the portal's.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -45,36 +47,46 @@ for (const dir of staff) {
   }
 }
 
+const apps = [
+  { name: 'client', dist: distArg ?? 'apps/client/dist', files: 0 },
+  { name: 'portal', dist: distArg ? 'portal-dist' : 'apps/portal/dist', files: 0 },
+];
+
 if (!noBuild) {
-  const r = spawnSync('pnpm', ['--filter', '@erp/client', 'build'], {
-    cwd: root,
-    encoding: 'utf8',
-  });
-  if (r.status !== 0) {
-    process.stderr.write(`${r.stdout}${r.stderr}`);
-    errors.push('apps/client does not build');
+  for (const { name } of apps) {
+    const r = spawnSync('pnpm', ['--filter', `@erp/${name}`, 'build'], {
+      cwd: root,
+      encoding: 'utf8',
+    });
+    if (r.status !== 0) {
+      process.stderr.write(`${r.stdout}${r.stderr}`);
+      errors.push(`apps/${name} does not build`);
+    }
   }
 }
 
-const dist = join(root, distArg ?? 'apps/client/dist');
-let scanned = 0;
-if (existsSync(dist)) {
+for (const app of apps) {
+  const dist = join(root, app.dist);
+  if (!existsSync(dist)) {
+    // Only a fixture may leave the portal's folder out.
+    if (!(distArg && app.name === 'portal')) errors.push(`${app.dist} does not exist`);
+    continue;
+  }
   const walk = (d) => {
     for (const n of readdirSync(d)) {
       const p = join(d, n);
       if (statSync(p).isDirectory()) walk(p);
       else {
-        scanned++;
+        app.files++;
         const text = readFileSync(p, 'latin1');
         for (const m of [...markers, 'STAFF_ONLY::']) {
           if (text.includes(m))
-            errors.push(
-              `${distArg ?? 'apps/client/dist'}/${p.slice(dist.length + 1)} contains ${m}`,
-            );
+            errors.push(`${app.dist}/${p.slice(dist.length + 1)} contains ${m}`);
         }
       }
     }
   };
   walk(dist);
-} else errors.push(`${distArg ?? 'apps/client/dist'} does not exist`);
-finish('markers', errors, `${staff.length} markers, ${scanned} client files clean`);
+}
+const searched = apps.map((a) => `${a.files} ${a.name} files`).join(' and ');
+finish('markers', errors, `${staff.length} markers, ${searched} clean`);
