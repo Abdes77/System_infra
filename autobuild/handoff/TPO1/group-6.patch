@@ -1,12 +1,12 @@
-From ed8cbe073ef092ba147fef07e6a8ffe836d97078 Mon Sep 17 00:00:00 2001
+From f32cd7a359ce3ac52fb1337c55c21ddfcf94242c Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Wed, 30 Dec 2026 10:32:49 +0000
+Date: Wed, 30 Dec 2026 13:01:33 +0000
 Subject: [PATCH 1/4] TPO1S08: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
 ---
- autobuild/reports/TPO1S08.md                  |  81 ++
+ autobuild/reports/TPO1S08.md                  |  82 +++
  docs/DECISIONS.md                             |   5 +
  packages/server/src/app.ts                    |   3 +
  packages/server/src/connectors/down.ts        | 100 +++
@@ -17,11 +17,11 @@ Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
  packages/server/src/posts/channels/set.ts     |  14 +-
  packages/server/src/posts/register.ts         |  74 ++
  packages/server/src/posts/seams.ts            |  11 +-
- .../test/connectors/connection-down.test.ts   | 484 ++++++++++++
+ .../test/connectors/connection-down.test.ts   | 490 +++++++++++++
  .../server/test/posts/channels-people.test.ts |  30 +-
  packages/server/test/posts/down.test.ts       | 693 ++++++++++++++++++
  .../test/request-path/one-reporter.test.ts    |  14 +
- 15 files changed, 1650 insertions(+), 28 deletions(-)
+ 15 files changed, 1657 insertions(+), 28 deletions(-)
  create mode 100644 autobuild/reports/TPO1S08.md
  create mode 100644 packages/server/src/connectors/down.ts
  create mode 100644 packages/server/src/posts/channels/down.ts
@@ -31,13 +31,14 @@ Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
 
 diff --git a/autobuild/reports/TPO1S08.md b/autobuild/reports/TPO1S08.md
 new file mode 100644
-index 0000000000..b016901983
+index 0000000000..210f5cceec
 --- /dev/null
 +++ b/autobuild/reports/TPO1S08.md
-@@ -0,0 +1,81 @@
-+STATUS: BLOCKED
+@@ -0,0 +1,82 @@
++STATUS: DONE
 +
-+Waiting for the database
++The database runs this report calls owed were made in the review (TPO1S08.review.md): all green. The two client variables connection-down.test.ts needs, found there, are set in this commit.
++
 +
 +Verify: shared, not run by the builder
 +
@@ -727,10 +728,10 @@ index 69e63b5718..41f05322f2 100644
  /** What tests put in place of a point; empty in the product. */
 diff --git a/packages/server/test/connectors/connection-down.test.ts b/packages/server/test/connectors/connection-down.test.ts
 new file mode 100644
-index 0000000000..2466828277
+index 0000000000..3cd319c385
 --- /dev/null
 +++ b/packages/server/test/connectors/connection-down.test.ts
-@@ -0,0 +1,484 @@
+@@ -0,0 +1,490 @@
 +// What hangs on a connection hears that it goes down (TPO1S08, design part 58, 7.3): when it is removed,
 +// disabled, or its renewal is marked as refused; in that very change, prepared before it, and once.
 +//
@@ -1011,10 +1012,16 @@ index 0000000000..2466828277
 +    actor = { userId: users[owner] ?? null, staffId: null, requestId: `req-${tag}` };
 +  }, 60_000);
 +  beforeEach(() => {
++    // The platform's client of the connector: without one no vendor is asked.
++    vi.stubEnv(`OAUTH_FAKE_${def.key.toUpperCase()}_CLIENT_ID`, 'our-client');
++    vi.stubEnv(`OAUTH_FAKE_${def.key.toUpperCase()}_CLIENT_SECRET`, 'not-the-real-one');
 +    setEgressForTests(gate);
 +    refusedWith('invalid_grant');
 +  });
-+  afterEach(() => setEgressForTests(null));
++  afterEach(() => {
++    setEgressForTests(null);
++    vi.unstubAllEnvs();
++  });
 +
 +  const inTenant = (sql: string, params: unknown[]) =>
 +    withConn('migrator', 'tenant', async (c) => {
@@ -2025,39 +2032,38 @@ index 52c8509677..0003f67f6c 100644
 2.43.0
 
 
-From 597c59f2378eb7a1da58d910e5123172814275f1 Mon Sep 17 00:00:00 2001
+From a50eeea6b27e07d2dde018957a19836e7a2d067b Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Wed, 30 Dec 2026 10:40:50 +0000
+Date: Wed, 30 Dec 2026 13:01:33 +0000
 Subject: [PATCH 2/4] TPO1S08: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
 ---
- autobuild/reports/TPO1S08.review.md     |  47 +++++++++
+ autobuild/reports/TPO1S08.review.md     |  46 ++++++++
  packages/server/src/connectors/down.ts  |   5 +-
  packages/server/test/posts/down.test.ts | 133 +++++++++++++++++++++++-
- 3 files changed, 181 insertions(+), 4 deletions(-)
+ 3 files changed, 180 insertions(+), 4 deletions(-)
  create mode 100644 autobuild/reports/TPO1S08.review.md
 
 diff --git a/autobuild/reports/TPO1S08.review.md b/autobuild/reports/TPO1S08.review.md
 new file mode 100644
-index 0000000000..36a916f50f
+index 0000000000..26e5420541
 --- /dev/null
 +++ b/autobuild/reports/TPO1S08.review.md
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,46 @@
 +# TPO1S08, review
 +
-+Waiting for the database
++Everything of this step that needs the database has run and ends green: the gate's seven commands without the line of the full verify (typecheck, lint, check, and the suites of posting, the connectors and advertising: 127 files, 8,360 passed).
 +
-+Verify: not run, the parts without a database of `down.test.ts` and `connection-down.test.ts` (12 passed, 54 left out) and of `one-reporter.test.ts` (7 passed, 3 left out), `connectors/send/importers.test.ts`, `posts/expiry-writers.test.ts` and `tools/test/vitest-projects.test.ts` (464 passed), `tsc --noEmit` in `packages/server`, `biome check` on the changed files, `no-crm-code.mjs`, `imports.mjs`, `literal-text.mjs`, `db-access.mjs`
-+
-+First half: read, and attacked without a database. No SQL of this step has met PostgreSQL, so what is said of rows and locks below is from reading alone.
++Verify: not run, `pnpm test` with the folders and files of the gate, `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and before them `down.test.ts` and `connection-down.test.ts` alone
 +
 +## Found and changed
 +
-+No fault found in the code so far. Under `src` only a comment changed. The changed and added cases in `packages/server/test/posts/down.test.ts` have **not run**; all need the database.
++No fault found in the code; every statement ran as written. Under `src` only a comment changed.
 +
-+- Small: nothing proved the lock order against an answer that is being written. Added, for each of the three ways: "... while an answer brings a channel back: turned too, and nothing is written twice". The change of the answer is open with the locks of `answer.ts`; the channel becomes `active` after `before` has looked. Both channels have to go down, with one audit row and one event of the connection's own change, so a restart from `before` repeats nothing.
++- Medium, in a test: four cases of `connection-down.test.ts` failed at their first run. The file's own connector had no client in the environment, so a renewal answered `oauth_not_configured` and asked no vendor. The two variables are set before each case and taken back after it; no expectation changed. **The build commit needs this to pass alone**, and nothing else of the review: with it, the four test files of the step pass on the tree of the build commit (131 passed).
++- Small: nothing proved the lock order against an answer that is being written. Added to `down.test.ts`, for each of the three ways: "... while an answer brings a channel back: turned too, and nothing is written twice". The change of the answer is open with the locks of `answer.ts`; the channel becomes `active` after `before` has looked. Both channels have to go down, with one audit row and one event of the connection's own change, so a restart from `before` repeats nothing.
 +- Small: nothing proved a pause that is open while the connection goes. Added, for each way: "... while a channel is being paused: the pause holds".
 +- Small: "back by an answer" was an `update` of the test itself. It is the real `test` now, with Google's list.
 +- Small: "nothing that was written or logged holds a text of a network" looked for texts in the old log tables alone, so it would prove nothing for the audit and the events in a database that writes to the new ones. It reads both now, and that there are rows.
@@ -2082,13 +2088,13 @@ index 0000000000..36a916f50f
 +
 +Frozen files changed: none. Files of the `protect` list changed: none. Copied files: none.
 +
-+## Owed (the second half)
++## Run against the database
 +
-+- The commands of the gate, the full verify left out. First `down.test.ts`, `connection-down.test.ts`, `channels-people.test.ts` and `one-reporter.test.ts` whole, then the suites of the connectors and of advertising unedited.
-+- The builder's list of planted faults, and three more: `named` read without its lock, no `StartAgain`, `connection_id` cleared for a removal before the turn.
-+- A throw-away run of an answer, a pause and each of the three ways at once, many times: no 40P01, and no active channel on a dead connection.
++- **Faults planted one at a time, 14, each caught**: the hook called for a mark that is not new; the hook in `pauseRefresh`; one channel of two; `connection_id` left; a paused channel turned by a loss; no lock of the channels (only the new pause case and "two at once" see it); no `StartAgain`; a missed channel left `active`; a read on a second connection inside the change; a disabling nobody hears; a hook's error swallowed; the vendor's code passed on; `registerPosts` left out of `createApp`, and of `registerServerJobs`.
++- **At once**: an answer, a pause and a loss on one sign-in, started at random moments, the three ways in turn, 210 rounds (throw-away). No deadlock, every loss went through, and no channel was left `active`; in 58 rounds the loss came before the answer, which then wrote nothing.
++- `erp_test` was made anew first (`dropdb erp_test`, `pnpm db:setup`, as `autobuild/RUN.md` says): see the open point on 4173.
 +
-+Open points: everything under "Owed".
++Open points: `4173_ads_funds_alarms.sql`, new from `main`, fails in a database that already has this track's `5801_vendor_keys.sql`: it drops `ads_alarms_platform_check` without `if exists`, and 5801 has dropped that. A new database, and one that gets `main` first, are fine; a local one that ran this track before the merge (`erp_test` did, others were not looked at) has to be made anew. Both files are frozen for this step.
 +Open points: `connections.remove` asks the vendor to revoke before the change. When a hook then throws, the connection and its active channels stay on a revoked sign-in until a renewal or a call meets it. TPO1S08b revokes after the commit for a channel's removal only.
 +Open points: a hook that fails every time keeps a refused renewal from being marked, so each later run asks the vendor again. The brief wants the change to fail; the notice could do the same before.
 +For Fable: each turned channel costs three statements more in a change that may last 5 s. With the usual limit of 10 channels that is nothing; look at it for a company whose limit was raised far.
@@ -2277,7 +2283,7 @@ index 35573b6719..3c9ee87219 100644
 2.43.0
 
 
-From 723df9930abee5a4d4e1aa038d44c114ffdab770 Mon Sep 17 00:00:00 2001
+From c462c8fb6f72bfa36c194145e83d0082a368abb6 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 11:01:22 +0000
 Subject: [PATCH 3/4] TPO1S12b: build
@@ -4766,7 +4772,7 @@ index 0000000000..f7f57656a1
 2.43.0
 
 
-From 60bc5bea921d40376c5bff88219cc21202532396 Mon Sep 17 00:00:00 2001
+From 4c0bdb5395354f077326378e4d56e4a6baa8c644 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 11:13:05 +0000
 Subject: [PATCH 4/4] TPO1S12b: review
