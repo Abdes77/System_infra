@@ -700,7 +700,9 @@ revoke all on function platform.billing_end_paid(pg_catalog.uuid) from public;
 -- The body of 5981, plus: a clock that is told to stop while none runs. Only an invoice that was paid does
 -- that (`changeClock` of packages/server/src/billing/events.ts), so whatever debt we had heard of without a
 -- clock (D15) is paid: a workspace that is over by it has 14 days from now, as after every debt that is paid
--- after the end; one that can go on has a new debt the next time.
+-- after the end; one that can go on has a new debt the next time. A debt from before an end that was asked
+-- for has no say: the workspace went on beside it and is over by that end, whose last invoice may be the one
+-- that was paid.
 create or replace function platform_api.billing_clock_save(
   p_tenant_id pg_catalog.uuid,
   p_since pg_catalog.timestamptz,
@@ -736,6 +738,13 @@ begin
       select 1 from auth.subscription s
         join platform.billing_end_checks c on c.stripe_subscription_id = s.stripe_subscription_id
        where s.reference_id = p_tenant_id and c.debt_heard_at is not null and not c.end_asked
+         and not exists (
+           select 1 from auth.subscription x
+             left join platform.billing_end_checks n on n.stripe_subscription_id = x.stripe_subscription_id
+            where x.reference_id = p_tenant_id and x.status = 'canceled'
+              and (coalesce(n.end_asked, false) or coalesce(x.cancel_at_period_end, false)
+                   or x.cancel_at is not null)
+              and coalesce(x.ended_at, x.cancel_at, x.period_end) > c.debt_heard_at)
     ) then
       perform platform.billing_end_paid(p_tenant_id);
     end if;

@@ -802,6 +802,91 @@ describe('told by the end itself, or before it; once per debt (D15, TUI26S02d)',
     });
   });
 
+  it('given up beside another that was then cancelled as asked: the last invoice of that one opens nothing', async () => {
+    await rolledBack(async (c) => {
+      const paid = (w: World) =>
+        c.query(
+          `select platform_api.billing_clock_save($1::uuid, null, platform_api.billing_clock_at($1::uuid), now())`,
+          [w.id],
+        );
+      for (const became of ['unpaid', 'paused', 'canceled']) {
+        for (const mark of [{ atPeriodEnd: true }, { cancelAt: 0 }]) {
+          const label = `${became}, ${JSON.stringify(mark)}`;
+          const [a, b] = [sub('active', { periodEnd: days(-1) }), sub('active')];
+          const w = await put(c, [a]);
+          await save(c, [[w, turned(a, 'unpaid')]]);
+          await pass(c, [[w, days(3)]]);
+          // Another one is bought, runs, and is cancelled by its customer; the first is left behind.
+          await save(c, [[w, { ...b, periodEnd: days(20) }]]);
+          if (became !== 'unpaid') {
+            await save(c, [[w, became === 'canceled' ? over(a) : turned(a, became)]]);
+          }
+          await pass(c, [[w, days(20)]]);
+          await save(c, [[w, { ...over(b), ...mark, periodEnd: 0 }]]);
+          const shut = { stage: 'shut', shut: 0, endedAt: 0, goneAt: 0, cancelled: true };
+          expect(await about(c, w), label).toMatchObject(shut);
+          await paid(w);
+          expect(await heldOf(c, w), label).toBeNull();
+          expect(await about(c, w), label).toMatchObject(shut);
+        }
+      }
+      // Given up after such an end, the debt is of the one the workspace ran on: its payment opens it.
+      for (const status of [...LEFT, 'canceled']) {
+        const s = sub('active', { periodEnd: days(-1) });
+        const w = await put(c, [{ ...old(), asked: true, atPeriodEnd: true }, s]);
+        await save(c, [[w, status === 'canceled' ? over(s) : turned(s, status)]]);
+        await pass(c, [[w, days(20)]]);
+        expect(await about(c, w), status).toMatchObject({ stage: 'shut' });
+        await paid(w);
+        expect(await about(c, w), status).toMatchObject(OPEN14);
+      }
+    });
+  });
+
+  it('a payment that does not settle the debt: 14 days from it, and `unpaid` again adds none', async () => {
+    await rolledBack(async (c) => {
+      const paid = (w: World) =>
+        c.query(
+          `select platform_api.billing_clock_save($1::uuid, null, platform_api.billing_clock_at($1::uuid), now())`,
+          [w.id],
+        );
+      const s = sub('active', { periodEnd: days(-1) });
+      const w = await put(c, [old(), s]);
+      await save(c, [[w, turned(s, 'unpaid')]]);
+      await pass(c, [[w, days(10)]]);
+      await paid(w);
+      expect(await about(c, w)).toMatchObject(OPEN14);
+      for (const [left, status] of [
+        [13, 'unpaid'],
+        [12, 'paused'],
+        [11, 'past_due'],
+        [10, 'unpaid'],
+        [9, 'canceled'],
+      ] as const) {
+        await pass(c, [[w, days(1)]]);
+        await save(c, [[w, status === 'canceled' ? over(s) : turned(s, status)]]);
+        const openUntil = status === 'past_due' ? null : days(left);
+        expect(await about(c, w), status).toMatchObject({ stage: 'ok', openUntil });
+      }
+      await pass(c, [[w, days(9)]]);
+      expect(await about(c, w)).toMatchObject({ stage: 'shut', shut: 0 });
+      // Alone it is open while it is `unpaid`; the days come once, with the end.
+      const t = sub('active', { periodEnd: days(-1) });
+      const v = await put(c, [t]);
+      await save(c, [[v, turned(t, 'unpaid')]]);
+      await pass(c, [[v, days(10)]]);
+      await paid(v);
+      for (const _ of [1, 2, 3]) {
+        await save(c, [[v, turned(t, 'unpaid')]]);
+        await pass(c, [[v, days(2)]]);
+      }
+      for (const _ of [1, 2]) await save(c, [[v, over(t)]]);
+      expect(await about(c, v)).toMatchObject({ stage: 'ok', openUntil: days(8) });
+      await pass(c, [[v, days(8)]]);
+      expect(await about(c, v)).toMatchObject({ stage: 'shut', shut: 0 });
+    });
+  });
+
   it('two subscriptions: from the last one that was given up; an end that was asked for is prolonged by none', async () => {
     await rolledBack(async (c) => {
       const pair = () => [

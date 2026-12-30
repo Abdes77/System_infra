@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-30T02:27:50Z",
   "runner": "01Mqro98wq4veWER5seYkyRG",
   "lean": true,
-  "current": {
-    "id": "TUI26S02d",
-    "phase": "review",
-    "attempt": 1,
-    "base": "2ae02c2110eac3272e427ba55d1c2918963e1b9e",
-    "issued": false,
-    "issued_at": "2026-12-30T14:51:29Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI26S01a": {
       "status": "done",
@@ -88,8 +79,12 @@
       "review": "applied"
     },
     "TUI26S02d": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T16:19:17Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUI26S04c": {
       "status": "todo",
@@ -113,5 +108,6 @@
     "TUI26S08"
   ],
   "watchdog": "trig_01TfPSPxBm5wshDPuT3y1XLq",
-  "runner_started_at": "2026-12-30T02:27:51Z"
+  "runner_started_at": "2026-12-30T02:27:51Z",
+  "reason": "after S02d: step S02e by the ruling of 15:39"
 }
