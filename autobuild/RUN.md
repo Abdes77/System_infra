@@ -28,32 +28,23 @@ The timeouts of `kpi:k1` and `kpi:k2` (1,800 s), of the full verify (14,400 s) a
 
 ## One full verify for a group
 
-A full verify takes 111 minutes. By the coordinator's order 159, steps that own different files, each reviewed, share one on the commit that holds them all. `ab.mjs` holds one step and wants the line of the run before it goes on, so a group is built beside it on a branch of its own and then handed through the gate step by step. Every step keeps its brief, its builder, its commands and its independent review.
+A full verify takes 111 minutes. By the coordinator's order 1214 (30 December 2026), built steps of this track that stand on each other share one, exit 0, on the last commit that holds them all, when each of them has:
 
-| Group | Steps, in this order | A file that divides it from the groups before |
+- its own independent review, and
+- its own checks (every command of its gate but the `Verify:` line) green on its own review commit. A result on other content does not count.
+
+Every step's gate stays unchanged and is passed after that run, one step after another. No step is reported before it. A red belongs to the whole stack until its step is found; the repair goes into that step's commit, with a test and its reviewer, and the whole run is made again. Shared lists (`docs/DECISIONS.md`, `docs/ARCHITECTURE.md`, the text catalogs, FINDINGS, KPI_LOG) do not divide steps; TPO1S10 needs no run of its own.
+
+| Stack | Steps, in this order | Full verify |
 | --- | --- | --- |
-| 1 | S14, S10, S01b | handed through; what they shared stands in their reports |
-| 2 | S07d, S17 |  |
-| 3 | S07, S07e | posts/seams.ts, accounts.ts (S07d) |
-| 4 | S12, S12b | posts/seams.ts (S07) |
-| 5 | S07b | posts/seams.ts (S12), accounts.ts (S07) |
-| 6 | S07c | accounts.ts (S07b) |
-| 7 | S07f, S06 | accounts.ts, wires.ts (S07c); posts/seams.ts (S07b) |
-| 8 | S06c, S06b | posts/limits.ts, channels/read.ts (S06 and before) |
-| 9 | S08 | channels/set.ts (S06b) |
-| 10 | S08c | posts/seams.ts, channels/down.ts (S08) |
-| 11 | S08b | channels/answer.ts, connectors/down.ts (S08c) |
-| 12 | S07g | test/posts/channels.test.ts (S08b) |
-| 13 | S09 | channels/networks.ts (S07g) |
-| 14 | S09d, S11, S13, S09b | channels/networks.ts, posts/seams.ts (S09) |
-| 15 | S15 | the texts en.json and ar-XB.json, procedures/posts.ts (S13) |
-| 16 | S18b | procedures/posts.ts (S15) |
-| 17 | S18 |  |
-| 18 | S20 | its gate's own run |
+| 1 | S14, S10, S01b | made, handed through |
+| 2 | S07d, S17, S07, S07e, S12, S12b, S07b, S07c, S07f, S06, S06c, S06b, S08, S08c, S08b, S07g, S09, S09d, S11, S13, S09b, S15, S18b | one, on the review commit of S18b |
+| 3 | S18 | one |
+| 4 | S20 | its gate's |
 
-Drawn anew on 30 December 2026 from what each built step really changed (git, not the briefs): a group holds only steps that change no file together. `docs/DECISIONS.md` is left out, since no step owns it and every step adds its line; every other shared file counts. The table before this one was looser. Each group has one full verify.
+The order is the plan's. Stack 2 is saved in pieces (`group-2.patch` to `group-13.patch`, then the files the hand-over note names), each on the one before; where the points below say "group 3", read "the stack", and "its patch" is all pieces in order.
 
-S19b and S21 have none, as before. Groups 17 and 18 hold one step and run by `ab.mjs` alone: when the builder is done, run the verify on its working tree, put the line in the place of `Verify: shared, not run by the builder`, then the gate.
+S19b and S21 have none, as before. Stacks 3 and 4 hold one step and run by `ab.mjs` alone: when the builder is done, run the verify on its working tree, put the line in the place of `Verify: shared, not run by the builder`, then the gate.
 
 The group's branch is **local and never pushed**: this session pushes `claude/final-build-tpo1-c` only. What it holds is saved there as one file of patches, `autobuild/handoff/TPO1/group-<n>.patch`. Below, group 3 is the example, and `<W>` is `<scratchpad>/tpo1-track`, a second worktree. The shell keeps no variables between calls, so write the paths out.
 
@@ -76,7 +67,7 @@ The group's branch is **local and never pushed**: this session pushes `claude/fi
    ```
    The file is written anew each time and always holds the whole group. Its line `base-commit:` names the commit the group starts at.
 3. The independent reviewer, on the step's model for reviews, gets the reviewer's prompt with that commit. Afterwards the same commands again, a commit of its own (`TPO1S07: review`), also when only the report is new, and the group is saved again. Then the next step.
-4. After the last review, first **the count baseline**, committed with that review (`git commit --amend`): the test files that are new or changed since it was last written are run with vitest's JSON report, and their entries written anew. Group 2 is in it with group 3; after group 17 write it once more, in a commit before TPO1S20 is issued. No test reads this file, and a brief leaves it to you (the two files of `isolation` get their cases from the list of tables, so a new table changes them without a change of the file; after a merge of `main` compare with that commit of `main`):
+4. After the last review, first **the count baseline**, committed with that review (`git commit --amend`): the test files that are new or changed since it was last written are run with vitest's JSON report, and their entries written anew. Group 2 is in it with group 3; after TPO1S18 write it once more, in a commit before TPO1S20 is issued. No test reads this file, and a brief leaves it to you (the two files of `isolation` get their cases from the list of tables, so a new table changes them without a change of the file; after a merge of `main` compare with that commit of `main`):
    ```sh
    F=$(git diff --name-only --diff-filter=AMR $(git log -1 --format=%h -- tools/test/count-baseline.json) -- '*.test.ts' '*.test.tsx'); F="$F packages/server/test/isolation/tables.test.ts packages/server/test/isolation/sign-in-tables.test.ts"; mkdir -p .tmp/count
    pnpm test $F --reporter=json --outputFile.json=.tmp/count/run.json && node tools/test/count.mjs --write .tmp/count/new.json .tmp/count/run.json
