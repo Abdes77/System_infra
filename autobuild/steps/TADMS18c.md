@@ -42,6 +42,11 @@ said to be unknown.
 - The guard's input comes from TADS's builder and is not built a second time. One missing figure is null, never 0.
 - The kernel's `hardLimit: 'cap'` for Google is no limit of ours without invoicing (contract section 6, point 23): no figure here counts on it.
 
+- From the review of TADMS18e (its report, "What TADMS18c must know"): a running campaign without an end day in a managed account has a known
+  `needOf` and a `costOf` of null: nothing is sent to it, tested. A start in flight carries the campaign's id as `items` has it, and a change
+  counts only for the account its row names: both tested with TADS's builder. The balance is read not before the figures (`figuresReadAt`).
+  `needOf` and `costOf` go through every account of the input: ask once for each tenant, never in a loop over many inside one transaction.
+
 ## Done when
 
 - `deposit-facts.test.ts`: a month's turn inside the seven days; a change in flight; an account without figures makes `free` 0; two

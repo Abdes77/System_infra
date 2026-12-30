@@ -1,11 +1,10 @@
-# TADM: hand-over (last change 30 December 2026, 06:20 UTC)
+# TADM: hand-over (last change 30 December 2026, 07:45 UTC)
 
-Chain C builds on the copy `claude/final-build-tadm-e-c`. 32 steps are closed, the last TADMS26b; the plan has 77 since TADMS06b holds 23c and 24a. What follows can be built without TADS; everything else waits for TADS in `main`.
+Chain C builds on the copy `claude/final-build-tadm-e-c`. 33 steps are closed, the last TADMS11b; the plan has 76 since TADMS06b holds 23c and 24a, and TADMS25a holds 18e. What follows can be built without TADS; everything else waits for TADS in `main`.
 
 | Step | State | Where |
 | --- | --- | --- |
-| TADMS11b | issued; built and reviewed; first full run red on one test of ours (mended), the second goes | lane 5, `TADMS11b.patch` |
-| TADMS18e with TADMS25a | both built and reviewed on Fable; become one step TADMS25a (`tools/merge-18e.py` changes plan and briefs, while no step is issued) | lane 3, `TADMS25a.patch` holds both |
+| TADMS25a (with 18e) | both built and reviewed on Fable; full run and join are next | lane 3, `TADMS25a.patch` |
 | TADMS25b | WORK IN PROGRESS, not reviewed: being built on 25a | lane 2, `TADMS25b.patch` (over 25a) |
 | TADMS26c, 06c | not begun, in this order | |
 | merge of `main` (e7da8fba17) | WORK IN PROGRESS, not reviewed: committed in lane 4 on 4a74ed7da6, being repaired | `merge-main.remerge.diff` (how conflicts were resolved, over the automatic merge), then `merge-main.after.patch` |
@@ -17,3 +16,5 @@ Chain C builds on the copy `claude/final-build-tadm-e-c`. 32 steps are closed, t
   start it), `lane.sh up <n>`, then in the lane `git apply --3way autobuild/handoff/TADM/<step>.patch` and `git reset -q` (the patches hold the reports too).
 - `phases.sh` in one lane at a time: `flock /var/tmp/tadm-lanes/lock/phases ...`; two at once run out of memory.
 - Money steps (18d, 20d, 18e, 25a, 25b): one review each on Fable at high, before the join, while the week is under 70 %.
+- The gate runs K1: give it the machine alone, `lane.sh full .tmp/close-alone.sh <n> <step>`. When `ads_watch_next` goes over its 5 s, the main checkout's test database has grown (finding F70, mended by TADMS06c): `lane.sh full .tmp/regate.sh <n> <step>` makes it anew first.
+- Before the full run of the merge of `main`: chain A's six test repairs (order 1092), only between two steps, or a `main` that holds pull request 312 (order 1105).

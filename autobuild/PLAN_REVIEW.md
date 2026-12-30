@@ -409,3 +409,6 @@ whose review is not there yet. "s" is a section of the contract. The code as bui
 - `packages/server-admin/test/cron/parts.test.ts`: `main` has the same mistake until 06b lands there: to be told to the chain session.
 - No requirement of `autobuild/SPEC.md` is changed. Two of its sentences are narrower than what is built: Q41.1202 on the subject of a task
   (s6 point 16) and Q41.1210 on the number of names (s6 point 22).
+
+Later the same day: TADMS18e and TADMS25a, both built and reviewed on their own, are one step, TADMS25a (order 1031, point 2): plan (76 steps), both briefs.
+The review of 25a made the tolerance 1 % of the smaller of two amounts and holds media against the ledger: its brief says so.

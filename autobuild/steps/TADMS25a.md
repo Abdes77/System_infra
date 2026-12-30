@@ -1,10 +1,13 @@
-# TADMS25a · Invoices: what differs, and the alarm
+# TADMS25a · Invoices: what differs, and the alarm; what a week and an account can cost (TADMS18e)
 
-- Mark: second free half (contract section 6, point 29). It uses TADH, which is in `main`, and nothing of TADS or TADY: no name,
+- Mark: second free half (contract section 6, point 29). It uses TADK and TADH, which are in `main`, and nothing of TADS or TADY: no name,
   table, function, port, job or simulator of theirs is used, copied, stubbed or guessed. A step that finds it needs one:
   `STATUS: BLOCKED` with the name.
-- Requirements: Q41.1262, Q41.1260, Q41.1202. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1262 Q41.1260
-  Q41.1202`.
+- **One step in two parts** (contract section 1), closed with one report, one full run and one gate. What the part TADMS18e is stands in its
+  own brief, `autobuild/steps/TADMS18e.md`: outcome, reading, rules, "Done when" and review hold as written there, but the checks of the
+  plan, `scope`, `save` and the report carry the id TADMS25a. The rest of this brief is the part TADMS25a.
+- Requirements: Q41.1240, Q41.1262, Q41.1260, Q41.1202. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1240 Q41.1262
+  Q41.1260 Q41.1202`.
 - Beside: wave 4 (contract section 6, point 29)
 
 ## Outcome
@@ -30,6 +33,8 @@ difference is never hidden behind such a fee or behind tax, and every difference
   `packages/server-admin/test/fleet/{ads-task-rules,alert-rules}.test.ts`,
   `packages/server-admin/test/lifecycle/alert-rules.test.ts` (the count of units, 15 today)
 - `packages/server/test/advertising/managed/attacks/lying-platform.json` (added cases with this step's id)
+- part TADMS18e: `packages/server/src/advertising/managed/deposit-need.ts`,
+  `packages/server/test/advertising/managed/deposit-need.test.ts`
 
 ## Do not change
 
@@ -53,7 +58,8 @@ difference is never hidden behind such a fee or behind tax, and every difference
   farther away. So neither a fee that is there nor one that is missing hides anything: expected exactly 5.00 and invoiced what
   we counted is -5.00, and an expectation from 0 to 5.00 leaves up to 5.00 open (`surcharge_unsure`: staff look for the fee on
   the invoice and enter it).
-- **The tolerance is 1 % of media** (as `funds.compare` of TADY), rounded against us, and is never widened by the fee, by tax or
+- **The tolerance is 1 % of the smaller of the two amounts compared** (as `funds.compare` of TADY; the review of 30 December), rounded against us; media is held
+  against the ledger too, not only each against `counted`, and is never widened by the fee, by tax or
   by an unknown expectation. Another currency, nothing counted, or figures that are not complete: never `ok`, whatever the
   amounts.
 - **The alarm**: `invoice_mismatch` gets the external id as `subject`, so that two accounts are two tasks, and the month
@@ -64,12 +70,13 @@ difference is never hidden behind such a fee or behind tax, and every difference
 - **What we booked is compared as well.** `ledger`: the amount in the customer's ledger for the month. It differs from `counted`
   by more than 1 %: `ledger`, never `ok`, though the invoice fits: 100.00 invoiced and counted, 90.00 booked leaves the customer
   10.00 to spend twice. No ledger known: `not_booked`.
-- **Tax is compared too.** `knownTaxBp` is the rate of the account's last line that was `ok` or that staff accepted. Another
+- **Tax is compared too.** `knownTaxBp` is the rate of the account's last line that staff accepted. Another
   rate, by more than 1 % of the invoiced amount, or tax on a line of an account whose rate nobody has accepted yet:
   `tax_unusual`, once, until staff accept the line.
 
 ## Done when
 
+- everything under "Done when" of the brief TADMS18e
 - `invoice-rules.test.ts`: 100.00 counted, invoiced 105.00: with a named fee of 5.00 and 5.00 expected `ok`; without a name and
   5.00 expected `ok`; with nothing expected a difference; 104.00 with 5.00 expected: -1.00; 108.00 with 5.00 expected: 3.00
   **not hidden**; at 1 % and one unit above it; expected from 2.00 to 5.00 and no name: `surcharge_unsure`, and `ok` once the
@@ -83,11 +90,11 @@ difference is never hidden behind such a fee or behind tax, and every difference
   task, for a line without a tenant too, and ends with the task
 - `attacks --step TADMS25a` passes with at least three new cases: a fee that covers a wrong line, tax typed as media, one
   mismatch that hides the next account's
-- the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tadh`, `node
+- the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tadk tadh`, `node
   autobuild/steps/tadm-checks.mjs apart`, `node autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs
   tests packages/server/test/advertising/managed/invoice-rules.test.ts packages/server/test/advertising/managed/tasks.test.ts
   packages/server-admin/test/fleet/ads-task-rules.test.ts packages/server-admin/test/fleet/alert-rules.test.ts
-  packages/server-admin/test/lifecycle/alert-rules.test.ts`, `node autobuild/steps/tadm-checks.mjs attacks --step TADMS25a`
+  packages/server-admin/test/lifecycle/alert-rules.test.ts packages/server/test/advertising/managed/deposit-need.test.ts`, `node autobuild/steps/tadm-checks.mjs attacks --step TADMS25a`
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tadm-checks.mjs scope
   TADMS25a` exit 0; the report has the lines `Rule 14:`, `Provides:`. **In a lane (contract section 3) you do not run `save`**:
   the orchestrator runs `node autobuild/steps/tadm-checks.mjs save TADMS25a --report` when your work is joined. Only when you

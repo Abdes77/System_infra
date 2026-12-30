@@ -2308,83 +2308,24 @@
    ]
   },
   {
-   "id": "TADMS18e",
-   "title": "[free since 25 December] What a week and an account can cost",
-   "milestone": "M1b",
-   "kind": "build",
-   "model": "opus",
-   "effort": "high",
-   "why": "It says how much money a week needs from an input with changes in flight: a money step stays on opus, Fable reviews.",
-   "depends_on": [
-    "TADMS20d"
-   ],
-   "covers": [
-    "Q41.1240"
-   ],
-   "checks": [
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs needs tadk",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs apart",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs contract",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/deposit-need.test.ts",
-     "timeout_s": 1800
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs scope TADMS18e",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs report TADMS18e 'Rule 14:' 'Provides:'",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "node autobuild/steps/tadm-checks.mjs verified TADMS18e",
-     "timeout_s": 120
-    },
-    {
-     "cmd": "autobuild/steps/phases.sh",
-     "timeout_s": 900
-    }
-   ],
-   "review": {
-    "model": "opus",
-    "effort": "high"
-   },
-   "skip_verify": true,
-   "protect": [
-    "autobuild/steps/tadm-checks.mjs",
-    "autobuild/specs",
-    "autobuild/SPEC.md",
-    "packages/server/test/advertising/managed/expected"
-   ]
-  },
-  {
    "id": "TADMS25a",
-   "title": "[free since 25 December] Invoices: what differs, and the alarm",
+   "title": "[free since 25 December] TADMS18e: what a week and an account can cost; TADMS25a: invoices, what differs, and the alarm",
    "milestone": "M1b",
    "kind": "build",
    "model": "opus",
    "effort": "high",
-   "why": "The one rule that finds money a platform charged and we did not count; a tolerance in the wrong place hides it for good: opus, reviewed, then TADMS31.",
+   "why": "Two small money steps of one package, built and reviewed one by one on Fable, closed as one with one full run (order 1031, point 2): the need of a week, and the one rule that finds money a platform charged and we did not count.",
    "depends_on": [
     "TADMS20d"
    ],
    "covers": [
+    "Q41.1240",
     "Q41.1262",
     "Q41.1260"
    ],
    "checks": [
     {
-     "cmd": "node autobuild/steps/tadm-checks.mjs needs tadh",
+     "cmd": "node autobuild/steps/tadm-checks.mjs needs tadk tadh",
      "timeout_s": 120
     },
     {
@@ -2396,7 +2337,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/invoice-rules.test.ts packages/server/test/advertising/managed/tasks.test.ts packages/server-admin/test/fleet/ads-task-rules.test.ts packages/server-admin/test/fleet/alert-rules.test.ts packages/server-admin/test/lifecycle/alert-rules.test.ts",
+     "cmd": "node autobuild/steps/tadm-checks.mjs tests packages/server/test/advertising/managed/invoice-rules.test.ts packages/server/test/advertising/managed/tasks.test.ts packages/server-admin/test/fleet/ads-task-rules.test.ts packages/server-admin/test/fleet/alert-rules.test.ts packages/server-admin/test/lifecycle/alert-rules.test.ts packages/server/test/advertising/managed/deposit-need.test.ts",
      "timeout_s": 1800
     },
     {
@@ -2582,7 +2523,6 @@
     "TADMS11b",
     "TADMS26b",
     "TADMS20d",
-    "TADMS18e",
     "TADMS25a",
     "TADMS25b",
     "TADMS26c"
@@ -3681,7 +3621,7 @@
    "depends_on": [
     "TADMS08b",
     "TADMS18d",
-    "TADMS18e"
+    "TADMS25a"
    ],
    "covers": [
     "Q41.1240"

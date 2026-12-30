@@ -1,5 +1,6 @@
 # TADMS18e · What a week and an account can cost
 
+- **Built as a part of the step TADMS25a** (contract section 1): every command, `scope`, `save` and the report carry that id.
 - Mark: second free half (contract section 6, point 29). It uses TADK, which is in `main`, and nothing of TADS or TADY: no name,
   table, function, port, job or simulator of theirs is used, copied, stubbed or guessed. A step that finds it needs one:
   `STATUS: BLOCKED` with the name.

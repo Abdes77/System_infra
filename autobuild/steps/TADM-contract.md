@@ -770,7 +770,7 @@ export function insertRow(tx: TenantWriteTx, input: {
  *  proven tax, which lower both. Money that moved in the month of the base or later leaves the base; after the last reading, `out_minor` too. */
 export function lowerBase(tx: TenantWriteTx, input: { accountId: string; byMinor: number; moved: { month: string; at: string } | null }): Promise<void>;
 
-// deposit-need.ts (TADMS18e). The types are the kernel's.
+// deposit-need.ts (TADMS25a, part TADMS18e). The types are the kernel's.
 type CostInput = Omit<GuardInput, 'changes' | 'approved'>;
 export function needOf(input: CostInput, accountId: string): number | null;
 export function costOf(input: CostInput, accountId: string, bookedMinor: number): number | null;
