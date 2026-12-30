@@ -10,6 +10,7 @@ export type WidgetKind =
   | 'select'
   | 'localizedText'
   | 'markdown'
+  | 'longText'
   | 'recordType'
   | 'dataSource'
   | 'field'
@@ -79,6 +80,8 @@ export function widgetOf(schema: Schema): WidgetKind {
   if (hint === 'action') return 'action';
   if (hint === 'operand' && operandBranches(schema)) return 'operand';
   if (hint === 'markdown' && isLanguageMap(schema)) return 'markdown';
+  // Markdown in one language: a text of several lines.
+  if (hint === 'markdown' && type === 'string') return 'longText';
   if (
     Array.isArray(schema.enum) &&
     (schema.enum.every((v) => typeof v === 'string') ||

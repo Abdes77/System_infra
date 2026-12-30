@@ -133,6 +133,7 @@
     "billing:revenue": "tsx tools/billing/revenue.mjs",
     "credits:run": "tsx tools/credits/run.mjs",
     "dev:stack": "node tools/dev/stack.mjs",
+    "dev:workspace": "node tools/dev/workspace.mjs",
     "worker": "node --import tsx apps/worker/src/main.ts",
     "worker:staff": "node --import tsx apps/admin/server/worker.ts",
     "portal:end-links": "tsx tools/portal/end-links.mjs",

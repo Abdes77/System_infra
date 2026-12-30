@@ -185,9 +185,13 @@ describe('StaffPage', () => {
 
 describe('PageState', () => {
   type Rows = { rows: string[] };
-  const draw = (query: Partial<Parameters<typeof PageState<Rows>>[0]['query']>) =>
+  const draw = (
+    query: Partial<Parameters<typeof PageState<Rows>>[0]['query']>,
+    ownNotice?: boolean,
+  ) =>
     mount(
       <PageState<Rows>
+        {...(ownNotice === undefined ? {} : { ownNotice })}
         query={{ data: undefined, error: null, isError: false, refetch: () => {}, ...query }}
         loading="Loading the things"
         failed="The things could not be loaded."
@@ -252,6 +256,22 @@ describe('PageState', () => {
 
   it('takes the old data away when the server now refuses the reading', async () => {
     page = await draw({ data: { rows: ['one'] }, isError: true, error: refusal('FORBIDDEN') });
+    expect(page.host.textContent).toBe(tx('pageParts.notAllowed'));
+  });
+
+  it('leaves the words to children that say it themselves, not to an empty state', async () => {
+    const failed = { isError: true, error: refusal('X') };
+    page = await draw({ ...failed, data: { rows: ['one'] } }, true);
+    expect(page.host.textContent).toBe('one');
+    await page.unmount();
+    page = await draw({ ...failed, data: { rows: [] } }, true);
+    expect(page.host.textContent).toContain('No thing yet');
+    expect(page.host.textContent).toContain(tx('pageParts.refreshFailed'));
+    await page.unmount();
+    page = await draw(
+      { data: { rows: ['one'] }, isError: true, error: refusal('FORBIDDEN') },
+      true,
+    );
     expect(page.host.textContent).toBe(tx('pageParts.notAllowed'));
   });
 
