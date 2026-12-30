@@ -6,7 +6,7 @@ After a batch each row is known as written, refused with its reason, or still to
 
 ## Read
 
-- autobuild/steps/_common.md; autobuild/SPEC.md, the lines Q40.136 and Q40.137; the design C4, C9, C11, 5.4 step 1 and "One end for every run"; reports/TIMPSS01.md (`## Ends of an import`), reports/TIMPSS03.md, TIMPSS06.md
+- autobuild/steps/_common.md; autobuild/SPEC.md, the lines Q40.136 and Q40.137; the design C4, C9, C11, 5.4 step 1 and "One end for every run"; reports/TIMPSS01.md (`## Ends of an import`), reports/TIMPSS03.md, TIMPSS06.md, TIMPSS07a.md
 - autobuild/FINDINGS.md, the line TIMPS1-F5; packages/server/src/intake/settle.ts, rows.ts, store.ts; jobs/records-import.ts (`endFailed`, `deleteChunks`); jobs/intake-sweep.ts; packages/records/src/store/written.ts
 
 ## Owns
@@ -23,6 +23,7 @@ After a batch each row is known as written, refused with its reason, or still to
   An `expired` import with 100 entries has **no ending entry: `code: null`**, and no row's error is taken for it. `restored` may be entry 101. The list holds entries, not rows: collect every code of a row, and 100 entries may name fewer rows.
 - `settleImport(db, actor, runId, importId, …)` for a **running** load (`settleBatch` is a private name there already), one commit, leaves `batch_import_id`: a command id `writtenBy` knows → `written` with `action`, `written_version`, the row's `result`, the link; a row error → `refused`, the row `skipped` with the first code, all codes in `issues`; anything else → back to `open` with the command id it has.
   **The history is asked before the errors**: a row named `id_taken` whose command id the history knows is `written` (the command log had forgotten it). One the history does not know is `refused` as `id_taken`, without a link, and is not handed over again; the next preview gives the row a new id.
+- **Only the import's own write counts.** `writtenBy` does not look at the user: a colleague's write made with the command id of a row that was never written would be linked as the import's, here and in `settleRun`. Take a version for the import's by the same rule as the mark does since S07a (`intake/mark.ts`: first of its record by the project's owner with that command id, version 1 for a row of a `create` batch); one rule, not a copy of it. Tested for a running load and for `settleRun`; the reviewer plants the fault. If a protected case says otherwise, the case holds: report it.
 - **C9's rule, word for word**: a batch that ended `done` and settled nothing closes its open rows as `refused` **in that same commit**, reason `not_written`. There is no counter and no second round.
 - **`settleRun` gets the errors too**: `setRefused` takes reason and issues of each row from its import's errors; only a row nobody named is `not_reached`.
 - **`known.ts`**: `loadMark(tx, projectId)` → `{ options, collectRunId }`: the options that change a cell (default country, currency, zone) and the newest collect run. A load keeps it in its cursor, prepares every row with these options, not the project's of now, and takes the run's own plan.

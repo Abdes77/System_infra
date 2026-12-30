@@ -6,7 +6,7 @@ The records are written, table by table in the order references need, one batch 
 
 ## Read
 
-- autobuild/steps/_common.md; autobuild/SPEC.md, the lines Q40.135 to Q40.139; the design C1, C2, C9, 4.5, 5.4 "One turn"; reports/TIMPSS06.md, TIMPSS07.md, TIMPSS08a.md, TIMPSS08b.md, TIMPSS09.md
+- autobuild/steps/_common.md; autobuild/SPEC.md, the lines Q40.135 to Q40.139; the design C1, C2, C9, 4.5, 5.4 "One turn"; reports/TIMPSS03.md ("What the next steps call": a level is handed over only once every row of the levels before it has its `result`), TIMPSS06.md, TIMPSS07.md, TIMPSS08a.md, TIMPSS08b.md, TIMPSS09.md
 - packages/server/src/intake/load-start.ts, load-end.ts, hand-over.ts, settle.ts, known.ts, report.ts; jobs/intake-run.ts, jobs/intake-preview.ts, jobs/records-import.ts
 
 ## Owns
