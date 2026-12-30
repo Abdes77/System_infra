@@ -1,7 +1,7 @@
 /** The branch of Stripe's webhook for advertising invoices (Q41.513), through the whole app. */
 
 import { platformApi } from '@erp/db';
-import { closeConnections } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import type Stripe from 'stripe';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildEvent } from '../../../../../tools/stripe-mock/server.mjs';
@@ -541,5 +541,12 @@ describe('funds events: the subscription stays untouched', () => {
     ).toBe('run');
     expect(await rig.deliver(paid)).toBe(200);
     expect(await ledgerRows(db)).toEqual([received]);
+
+    // The other runs never end here: left open, they are the alert `billing_event_open` an hour later.
+    await withConn('migrator', 'platform', (c) =>
+      c.query('delete from platform.billing_event_claims where event_id = any($1::text[])', [
+        [event.id, paid.id],
+      ]),
+    );
   });
 });

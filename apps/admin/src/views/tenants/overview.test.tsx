@@ -130,14 +130,17 @@ describe('the deletion dialog', () => {
     expect(mismatch.textContent).toBe('The subdomain does not match.');
   });
 
-  it('says only that nothing was deleted for a conflict it has no text for', async () => {
-    const alert = await refused(conflict('restore_open'));
-    expect(alert.textContent).toBe('The tenant was not deleted.');
+  it('never says that nothing was deleted for a conflict it has no text for', async () => {
+    const alert = await refused(conflict('something_new'));
+    expect(alert.textContent).toBe(
+      'It is not certain what was deleted. Close this and look at the state of the tenant.',
+    );
   });
 
   it.each([
     ['no_store', 'the storage that keeps its audit log is not set up'],
     ['posted_unreadable', 'did not say whether it has posted financial documents'],
+    ['restore_open', 'its data is being restored'],
   ])('keeps the text for %s', async (reason, text) => {
     expect((await refused(conflict(reason))).textContent).toContain(text);
   });
