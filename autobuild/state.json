@@ -2,14 +2,14 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-23T02:54:13Z",
-  "runner": "016VpDmkZGRnev3nM9EGQeC9",
+  "runner": "01Mqro98W6W82ytb12MzeM3A",
   "lean": true,
   "current": {
     "id": "T15IS17b",
     "phase": "build",
     "attempt": 1,
     "base": "5b5a65e84dd146adc2558af4eaa8604646cbbe61",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-30T16:55:38Z"
   },
   "steps": {
@@ -282,8 +282,8 @@
     "T15IS19",
     "T15IS20"
   ],
-  "watchdog": "trig_01S5yfpTDxTsPCtm1A34QzPb",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T02:54:16Z",
-  "taken_over_at": "2026-12-30T08:41:04Z",
+  "taken_over_at": "2026-12-30T18:11:40Z",
   "reason": "chain A stops by the owner's 80 percent rule (board 1206) until 5 January 2027, 16:00 UTC; released to the chains that build on"
 }
