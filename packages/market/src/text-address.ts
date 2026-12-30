@@ -59,7 +59,7 @@ export function emails(text: string): Span[] {
   const out: Span[] = [];
   for (let at = text.indexOf('@'); at >= 0; at = text.indexOf('@', at + 1)) {
     let start = back(text, at, LOCAL);
-    while (start < at && text[start] === '.') start += 1;
+    while (start < at && (text[start] === '.' || text[start] === "'")) start += 1;
     if (start === at) continue;
     let limit = at + 1;
     while (limit - at <= REACH) {
@@ -75,14 +75,17 @@ export function emails(text: string): Span[] {
       length += label.length + 1;
       if (i > 0 && /^(\p{L}{2}|xn--)/u.test(label)) end = at + 1 + length;
     }
+    while (text[end - 1] === '-') end -= 1;
     if (end > 0) out.push([start, end]);
   }
   return out;
 }
 
+// Quotation marks of every language end a name as `"` does, and so does the `@` of an `(at)` that
+// `spelledOut` has joined to it: an address that is one is an e-mail hit and leaves the web hit out.
 const ENDING =
-  /^(com|net|org|info|biz|eu|shop|store|online|site|app|io|se|no|dk|fi|de|nl|be|fr|es|it|pt|at|ch|pl|uk|ie)(?=$|[\s/.,;:!?)\]"'])/;
-const TRAILING = /[.,;:!?)\]"']/;
+  /^(com|net|org|info|biz|eu|shop|store|online|site|app|io|se|no|dk|fi|de|nl|be|fr|es|it|pt|at|ch|pl|uk|ie)(?=$|[\s/.,;:!?)\]"'“”„‘’‚«»‹›@])/;
+const TRAILING = /[.,;:!?)\]"'“”„‘’‚«»‹›]/;
 
 /** The web addresses of `text`, which has been through `spelledOut`. */
 export function webs(text: string): Span[] {

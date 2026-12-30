@@ -20,7 +20,7 @@ function digit(c: string): string {
 
 /** What one given character is searched as: nothing, one character or several. */
 function foldCharacter(c: string): string {
-  if (c < '\u0080') return c < ' ' && !/\s/.test(c) ? '' : c.toLowerCase();
+  if (c >= ' ' && c < '\u007f') return c.toLowerCase();
   if (UNSEEN.test(c)) return '';
   let out = '';
   for (const part of c.normalize('NFKD')) {
@@ -36,17 +36,21 @@ export function fold(given: string): Folded {
   const from: number[] = [];
   const to: number[] = [];
   let at = 0;
+  // Where the last character that is searched for begins in the searched form.
+  let last = 0;
   for (const c of given) {
     const end = at + c.length;
     const folded = foldCharacter(c);
+    if (folded !== '') last = from.length;
     for (let i = 0; i < folded.length; i += 1) {
       from.push(at);
       to.push(end);
     }
     text += folded;
-    // A mark belongs to the letter before it, so a hit that ends in that letter holds the mark.
-    if (folded === '' && MARK.test(c) && !UNSEEN.test(c)) {
-      for (let i = to.length - 1; i >= 0 && to[i] === at; i -= 1) to[i] = end;
+    // A mark belongs to the letter before it, so a hit that ends in that letter holds the mark, also
+    // when an unseen character stands between the two.
+    if (folded === '' && !UNSEEN.test(c)) {
+      for (let i = last; i < to.length; i += 1) to[i] = end;
     }
     at = end;
   }

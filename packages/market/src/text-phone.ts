@@ -94,6 +94,22 @@ function whole(text: string, run: Group[], min: number): Span[] {
   return enough && digits <= 15 && !isExcused(text, run) ? [span(run)] : [];
 }
 
+/**
+ * A run of 15 digits or fewer that does not itself begin with `+`, `00` or `0`, from the first group
+ * that does and is no part of what stands before it: two signs or more lie between them, as after
+ * the end of a sentence (`2015. 070 - 123 45 67`), or it has three digits or more and follows a group
+ * too long for a price (`2015 070 - 123 45 67`, not `1 050 000 - 1 250 000`).
+ */
+function later(text: string, run: Group[]): Span[] {
+  const i = run.findIndex((group, at) => {
+    const before = run[at - 1];
+    if (!before || !dials(group)) return false;
+    const apart = [...text.slice(before.end, group.first)].length > 1;
+    return apart || (group.digits.length >= 3 && before.digits.length > 3);
+  });
+  return i < 0 ? [] : whole(text, run.slice(i), Number.POSITIVE_INFINITY);
+}
+
 /** The numbers within a run of more than 15 digits: each starts with `+`, `00` or `0`. */
 function parts(text: string, run: Group[]): Span[] {
   const out: Span[] = [];
@@ -109,7 +125,8 @@ function parts(text: string, run: Group[]): Span[] {
     if (dials(first)) {
       for (; end < run.length; end += 1) {
         const next = (run[end] as Group).digits.length;
-        if (digits + next > 15 || (end > i && isDate(text, run, end))) break;
+        // What stands before a date is a number of its own only when it is long enough for one.
+        if (digits + next > 15 || (digits >= 7 && isDate(text, run, end))) break;
         digits += next;
       }
     }
@@ -128,9 +145,9 @@ export function phones(text: string): Span[] {
   const found: Span[] = [];
   // With three signs in a gap, a number begins with `+`, `00` or `0`.
   for (const run of runs(text, all, 3)) {
-    found.push(
-      ...(total(run) > 15 ? parts(text, run) : whole(text, run, Number.POSITIVE_INFINITY)),
-    );
+    if (total(run) > 15) found.push(...parts(text, run));
+    else if (dials(run[0] as Group)) found.push(...whole(text, run, Number.POSITIVE_INFINITY));
+    else found.push(...later(text, run));
   }
   // With two, nine digits are enough.
   for (const run of runs(text, all, 2)) {

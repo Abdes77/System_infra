@@ -4,16 +4,7 @@
   "started_at": "2026-12-30T04:30:57Z",
   "runner": "01Mqro98s5a1N9DgoDNLMbEV",
   "lean": true,
-  "current": {
-    "id": "TSHO18S02",
-    "phase": "review",
-    "attempt": 1,
-    "base": "fdb191540f113886a77bc9b39543c11757b3c28e",
-    "issued": false,
-    "issued_at": "2026-12-30T04:53:55Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TSHO18S01": {
       "status": "done",
@@ -24,8 +15,12 @@
       "review": "applied"
     },
     "TSHO18S02": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T05:13:03Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TSHO18S03": {
       "status": "todo",
