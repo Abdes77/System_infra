@@ -35,7 +35,7 @@ applies.
 | `layout` | Own layout | yes / no | `true` | preset, tenant | yes |
 | `off_for` | Members this is off for | list (up to 400) of: text, up to 36 characters | `[]` | tenant | yes |
 | `pages` | Own pages | yes / no | `true` | preset, tenant | yes |
-| `share` | Showing own pages to others | one of: `off`, `users`, `users_and_teams` | `"off"` | preset, tenant | yes |
+| `share` | Showing own pages to others | one of: `off`, `users`, `users_and_teams` | `"off"` | tenant | yes |
 
 ## shell
 

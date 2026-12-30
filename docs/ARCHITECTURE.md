@@ -15940,3 +15940,5 @@ list of all tables; its head lists the rest.
 Two screens: `/settings/personal` (client; `apps/client/src/screens/settings.personal.tsx`, its menu entry in
 `procedures/settings.ts`; for whoever holds `customize`, with `settings.module` and one of `personal.layout`,
 `.fields`, `.pages`; it shows no control for `share`) and the staff's `/personal-switch` (admin app, `jobs.manage`).
+The general pages of module settings leave the module out: `/settings/modules/personal` leads to `/settings/personal`
+(`views/settings/module-settings/own-pages.ts`), and `share` takes no preset.

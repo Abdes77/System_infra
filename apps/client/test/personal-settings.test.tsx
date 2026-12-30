@@ -111,6 +111,13 @@ function answerOf(path: string, input: Record<string, unknown> | undefined): unk
       return { name: 'Acme', logoUrl: null };
     case 'members/list':
       return { members: server.members, invitations: [], seats: { used: 3, limit: null } };
+    case 'settings/module/list':
+      return {
+        modules: [
+          { module: 'shell', settings: 3, editable: 3 },
+          { module: 'personal', settings: 6, editable: 6 },
+        ],
+      };
     case 'settings/module/get':
       return {
         module: 'personal',
@@ -575,6 +582,55 @@ describe('the company’s page of the personal layer', () => {
     expect(page(host)).toBeNull();
     expect(server.sent.filter((s) => /^(settings|members)\//.test(s.path))).toEqual([]);
   });
+
+  it('personal settings page: the general list of module settings leaves the module out', async () => {
+    server.me = meOf({ features: [...FEATURES, 'personal.share'] });
+    const { host } = await open('/settings/modules');
+    await until(() => expect(host.querySelector('[data-module="shell"]')).not.toBeNull());
+    expect(host.querySelector('[data-module="personal"]')).toBeNull();
+    const main = host.querySelector('section[aria-labelledby="modules-title"]');
+    expect(main?.textContent).not.toContain('Personal changes');
+    expect(calls('settings/module/get')).toEqual([]);
+  });
+
+  it.each(['/settings/modules/personal', '/settings/modules/%70ersonal/'])(
+    'personal settings page: %s opens it in its place, without sharing and without bare ids',
+    async (address) => {
+      server.me = meOf({ features: [...FEATURES, 'personal.share'] });
+      server.settings.share = { value: 'users', version: 2 };
+      server.settings.off_for = { value: [MIA, GONE], version: 2, maxItems: 400 };
+      const { host, router } = await open('/settings');
+      await act(async () => router.history.push(address));
+      await until(() => expect(page(host)).not.toBeNull());
+      expect(router.state.location.pathname).toBe('/settings/personal');
+      expect(host.querySelector('[data-setting="share"], [data-setting="off_for"]')).toBeNull();
+      const text = page(host)?.textContent ?? '';
+      for (const word of [TEXT.share, TEXT.shareHelp, MIA, GONE]) expect(text).not.toContain(word);
+      expect(text).toContain('Mia');
+      expect(sets()).toEqual([]);
+      // The address that led here is not in the history: "back" does not lead here again.
+      await act(async () => router.history.back());
+      await until(() => expect(router.state.location.pathname).toBe('/settings'));
+    },
+  );
+
+  it.each([
+    ['every personal feature off, or stopped', { features: ['core', 'settings.module'] }],
+    ['only personal.share on', { features: ['core', 'settings.module', 'personal.share'] }],
+    ['no grant customize', { grants: { customize: false, manageMembers: true } }],
+    ['settings.module off', { features: without('settings.module') }],
+  ])(
+    'personal settings page: /settings/modules/personal with %s: not found, no call, no word of it',
+    async (_name, over) => {
+      server.me = meOf(over);
+      const { host } = await open('/settings/modules/personal');
+      await until(() => expect(title(host)).toBe('Page not found'));
+      await settle();
+      expect(title(host)).toBe('Page not found');
+      expect(server.sent.filter((s) => /^(settings|members)\//.test(s.path))).toEqual([]);
+      expect(host.textContent).not.toMatch(/personal|sharing|own page/i);
+    },
+  );
 
   it('personal settings page: the menu has the entry, and each part stands only with its own feature', async () => {
     server.me = meOf({ features: ['core', 'settings.module', 'personal.fields'] });

@@ -51,6 +51,8 @@ export const personalSettings = defineModule(PERSONAL_MODULE, [
       { value: 'users_and_teams', labelKey: 'shell:personal.shareModes.usersAndTeams' },
     ]),
     default: 'off',
+    // No preset holds it: whether sharing may be offered at all is open (C47-6).
+    scopes: ['tenant'],
     tenantEditable: true,
     labelKey: 'shell:personal.share',
     helpKey: 'shell:personal.shareHelp',

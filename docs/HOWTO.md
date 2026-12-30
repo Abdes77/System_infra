@@ -3741,7 +3741,7 @@ A failure of the independent proof is played again with
 
 ## Show a module's settings
 
-The pages `/settings/modules` and `/settings/modules/<module>` draw every registered module from its declarations. A new module needs no screen.
+The pages `/settings/modules` and `/settings/modules/<module>` draw every registered module from its declarations. A new module needs no screen. A module that has a page of its own names it in `apps/client/src/views/settings/module-settings/own-pages.ts`: the list then leaves it out, and `/settings/modules/<module>` leads to that page.
 
 1. Declare the settings ("Declare a module setting", above) and add the module to `MODULE_SETTINGS`. A setting with the scope `tenant` and `tenantEditable: true` can be changed on the page.
 2. Catalog, in `packages/i18n/locales/en.json` (then `pnpm i18n:test-language`):

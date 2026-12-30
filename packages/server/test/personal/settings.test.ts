@@ -93,7 +93,7 @@ describe('module personal', () => {
     expect(codes(PERSONAL_SHARE, 'everybody')).toHaveLength(1);
   });
 
-  it('personal settings of a preset hold the parts and sharing, never the two lists', () => {
+  it('personal settings of a preset hold the parts, never sharing (C47-6) nor the two lists', () => {
     const row = (key: string, value: unknown) => ({ key, value, version: null, updatedAt: null });
     const resolved = resolveModule(personalSettings, {
       preset: [
@@ -107,10 +107,11 @@ describe('module personal', () => {
     expect(Object.fromEntries(values)).toEqual({
       ...DEFAULTS,
       [PERSONAL_PAGES]: false,
-      [PERSONAL_SHARE]: 'users',
     });
-    expect(resolved.issues.map((i) => [i.layer, i.key, i.reason])).toEqual(
-      LISTS.map(([key]) => ['preset', key, 'scope_not_allowed']),
+    expect(resolved.issues.map((i) => [i.layer, i.key, i.reason]).sort()).toEqual(
+      [PERSONAL_SHARE, ...LISTS.map(([key]) => key)]
+        .map((key) => ['preset', key, 'scope_not_allowed'])
+        .sort(),
     );
   });
 
