@@ -4489,6 +4489,69 @@
    ]
   },
   {
+   "id": "TADSS22f",
+   "title": "[needs TADY in main] Our percentage is on the ads only: what lies on a country fee comes back",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "It gives money back out of a fee that was paid, by charge, through refunds and disputes, in TADY's ledger; too much, too little or twice are the faults to exclude: opus at high, read on fable.",
+   "depends_on": [
+    "TADSS22e"
+   ],
+   "covers": [
+    "Q41.1173"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs needs tadk tadh",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/funds/fee-back.test.ts packages/server/test/advertising/funds/country-fee.test.ts packages/server/test/advertising/funds/dispute.test.ts packages/server/test/advertising/funds/refund.test.ts packages/server/test/advertising/funds/ledger.test.ts packages/server/test/advertising/funds/ledger.selftest.test.ts packages/server/test/advertising/platform-fees",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "pnpm test packages/server/test/advertising/funds",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS22f",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS22f 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs owed TADSS22f",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS22f",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/phases.mjs pnpm kpi:k1 --gate",
+     "timeout_s": 1800
+    }
+   ],
+   "review": {
+    "model": "fable",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tads-checks.mjs",
+    "autobuild/steps/phases.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
    "id": "TADSS25c",
    "title": "[needs TADK and TADH] Tenant procedures",
    "milestone": "M3",
@@ -4642,6 +4705,7 @@
    "why": "Added members of a published form, filled from the ledger; a sum that hides the fee, or a customer who reads our cost, are the faults: opus and an independent review.",
    "depends_on": [
     "TADSS22e",
+    "TADSS22f",
     "TADSS25c",
     "TADSS26a"
    ],

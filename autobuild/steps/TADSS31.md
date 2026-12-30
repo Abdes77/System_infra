@@ -39,7 +39,7 @@ named.
 **Replan of 25 December 2026** (it wins over the lines above):
 
 - Beside NOTES section 8: the 25 points of TADK (autobuild/PLAN_REVIEW.md, the table of the replan), each with its test; contract
-  section 11, number by number and rule by rule (CF1 to CF12), in the code, with the switch as it stands (`TERMS_COUNTRY_FEES`); the six points of TADT2 in the same file.
+  section 11, number by number and rule by rule (CF1 to CF15), in the code, with the switch and the setting as they stand (`TERMS_COUNTRY_FEES`, `OUR_PERCENT_ON`); the six points of TADT2 in the same file.
 - `Notes:` also has the lines "Chain E (25 December 2026" of docs/DECISIONS.md.
 - Every job of ours has its `account` as in contract section 8 (`jobs-account.test.ts` is strict), the two that settle have their reason in `main`'s list, and `every-stage.test.ts` passes on the merged tree. Read what a closed workspace still sends, and that a database without live advertising sleeps with our schedules registered.
 

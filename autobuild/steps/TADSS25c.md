@@ -68,7 +68,7 @@ right it needs, and nothing by an API key.
 
 - `contract/advertising/core.ts` exists since TADSS25a: mount it in `contract/index.ts` with the handlers. Each answer is filled whole: `mayOrder` from `tenantAdmins`, `because` per platform and
   `accounts` of `status` from the rows, `total` of `results` from `convertedTotal`.
-- No answer to a tenant has a platform's fee (`platformFee…`) or the reserve held back for it. The country fees a customer pays itself are lines of their own, `countryFee…`, and come with TADSS25d.
+- No answer to a tenant has a platform's fee (`platformFee…`) or the reserve held back for it. The country fees a customer pays itself are lines of their own, `countryFee…`, and come with TADSS25d, with what our percentage does with them: `feeMinor` and `feePercent` of `budget.*` stay what is charged at the order.
 - **`advertising.running`** answers `runningNow` (TADSS19d); it needs the grant of `stop`, else `FORBIDDEN`. Feature `core`, `lockExempt`; its row in the billing-stage matrix.
 - **`start`** hands terms, amount and `maxTotalMinor` to `startAdvertising`, **`budget.set`** to `setBudget`; no handler asks the port. `notKnown` is passed on as the engine gives it.
 - The states of platforms without an account come from `registerPlatformStates` (TADSS07d); a need whose `accountId` is no row of ours is passed on as it is.

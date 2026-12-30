@@ -166,6 +166,7 @@ const ALLOWED = [
 /** Files of another track that one step may touch, and nobody of ours before it: the kind `country_fee` of TADY's ledger (contract section 11). */
 const FROM_STEP = {
   TADSS22e: /^packages\/server\/(src\/advertising\/funds\/(country-fee|ledger|types|book|index|staff)|test\/advertising\/funds\/((country-fee|shared|ledger|ledger\.selftest)\.test|ledger\.(cases|properties|reference)))\.ts$/,
+  TADSS22f: /^packages\/server\/(src\/advertising\/funds\/(fee-back|refund|sync)|test\/advertising\/funds\/(fee-back|dispute|refund)\.test)\.ts$/,
 };
 /** The step is under way, or has a commit. */
 const begun = (step) => (existsSync('autobuild/state.json') && json('autobuild/state.json')?.current?.id === step)

@@ -809,9 +809,8 @@ Found on the way:
 - **Weighed:** charging it on top as a payment of its own (a second charge every month, for cents, that can fail) against taking it from the prepaid money (rule 1): the second. The day of the last acceptance (`terms_at`) against a mark of its own: `terms_at` moves with every new fee, and a corrected day would change sides. A row on each fee day saying who pays, against the ledger alone: both, compared by a test.
 - **A correction of an older line, for the reader of this replan**: section 14 refused a renewal as soon as the terms or our fee had a new version. Then every customer who had not said yes to the new sentence would have stopped at its next renewal, against rule 4 of the session; and with a raised fee it contradicted A22. Now the table "Which terms are enough" decides.
 - **What it can cost us** although the customer agreed: the fee is booked some days after the ad; when the money ends in those days, that part is ours. Closing the gap would need the fee not yet booked in `shareLeft`: a change of what 13b holds back, so not made here.
-- **Suggested sentence, for the owner to decide** (the text a customer accepts is his; he asked for written suggestions): "Some platforms add a fee for ads shown in certain countries. We pay it for you and take it from your prepaid advertising money, at the rate the platform publishes for that day and country, and show it as a line of its own. This holds from the day after you accept. Where a platform does not name the country, we pay the fee." With it go two things he should know: our own fee in per cent is worked out on the prepaid
-  amount, so also on the part that goes to country fees; and the paragraph `limit` ("You never pay more than your budget and the fee") stays true.
-- **Before the switch is set**: 22e and 25d in `main`, the line on TADU1's screen, and for each platform the live check of both halves of CF4.
+- **The proposed paragraph of the terms** stands in the brief of 19d, with both sentences on our percentage, and goes from there into HUMAN_TODO. (The first suggestion that stood here is replaced by it.) Our percentage on the part that goes to country fees: not taken, until the owner answers order 1108; see "Our percentage is on the ads only" below. The paragraph `limit` ("You never pay more than your budget and the fee") stays true.
+- **Before the switch is set**: 22e, 22f and 25d in `main`, the line on TADU1's screen, and for each platform the live check of both halves of CF4.
 
 **30 December 2026: review of this replan** (independent; `9264a44514` and `6ae7196fec`, read against `fbbadb9285`). **Verdict: it holds after the changes below; no step has to be planned anew.**
 
@@ -829,15 +828,31 @@ Found on the way:
 - **Checked and right:** the names, signatures, thrown errors, events, tables and the kinds of TADY as section 17 has them; the days of `lastDayOfStop`, 7, 14 and 35; the renewal, which only fills up to the wanted budget; 4173, which writes both checks anew; the ten files in conflict; the counts of tables. 4177 (platform) and 4118 (tenant) are free in `main` and in every branch of the remote that was fetched here.
 - **4177 is last only in a database that is built anew or has TADY's first.** A local one that got 4177 before 4173 loses our codes: it is rebuilt after the merge (section 17, 6).
 - **Nothing was lowered:** no "Done when" item, attack case, check, dependency or model of a review; `tenants.delete` asking after the operation follows TADY's own order. Section 12, 15c and 20b are word for word as before; 13b has one bullet and one case more.
-- **The three doubts.** A fee booked late that finds no money: our cost, safe for the customer, written in CF8; no question. Our percentage also on the part that ends as country fees: allowed by the present text ("of the advertising amount"), but the owner has to say it with the sentence (19d puts the question into HUMAN_TODO). Whether Meta's figure holds the fee: unknown until the first bill; until then `known` stays false and nothing is charged.
+- **The three doubts.** A fee booked late that finds no money: our cost, safe for the customer, written in CF8; no question. Our percentage also on the part that ends as country fees: allowed by the present text ("of the advertising amount"), but the owner has to say it with the sentence (19d puts the question into HUMAN_TODO). (Ruled since by the chain session: not taken, order 1108; 22f.) Whether Meta's figure holds the fee: unknown until the first bill; until then `known` stays false and nothing is charged.
 - **Left as it is, a choice between two reasonable ways:** `known` for both halves instead of a list of platforms whose figure was checked; the refund after a late return made by staff instead of by a job.
 - **Order and size:** every step up to 13b can be built without TADY. 22e is the largest; its cut is named.
+
+**30 December 2026: our percentage is on the ads only, one setting (order 1108), 80 steps.** Contract section 11, CF13 to CF15.
+
+| Step | What changes |
+| --- | --- |
+| 04b | one column more: `ads_settings.percent_on_all_at` |
+| 19d | `OUR_PERCENT_ON`, `ads` or `all`; what is accepted is stored with the acceptance; the finished paragraph for the owner and the lawyer |
+| 22e | 4118 also makes the kind `fee_back` and the column `percent_on` ready |
+| **22f, new** | which charge paid a country fee, and our percentage on it back into the prepaid money. After 22e, needs TADY in `main`, read on Fable. Not in 22e, which is the largest already |
+| 25d | `ourPercentOn`, `ourFeeBack`, the staff's month; waits for 22f. The bound of what a budget can lose becomes 47.92 of 1,000.00 at 5 % and our 15 % (47.62 before), because what comes back is used again |
+| 25c, 31, 33 | they point to it |
+
+- **Weighed.** (1) A credit note at Stripe for each country fee: right for the books, but cents by card, a call to Stripe in every booking, and tax to be split. (2) A discount on the next charge: nothing comes back when there is none, and the next percentage can be another. (3) Taking less country fee instead: the line would no longer be the platform's rate. (4) **A shift from the fee to the media of the same charge**: chosen. Total and tax of the invoice stay, the customer has it at once, and TADY's refund pays it out without knowing of it.
+- **Why `b × p ÷ (1 + p)`.** What comes back is advertising money whose percentage is paid. Spent on ads it needs none; refunded, TADY gives its percentage back with it. With `b × p` we would give our percentage back on it twice. Tried out in a small calculation beside the plan, 30,000 random histories with refunds and corrections: never more back than charged, and the customer never pays more than the percentage on the ads but for TADY's own rounding.
+- **Why a constant and no switch in the staff app** (CLAUDE.md wants settings in the registry): the value is a sentence the customer accepts. Where staff could change it by itself, the terms would say something else than is charged. The owner's answer changes one value and picks one of two prepared sentences.
+- **Not perfect:** see the brief of 22f, "What is not perfect". For the accountant (TADY-4): the invoice shows the fee as charged, the shift stands in the ledger alone.
 
 **For the orchestrator, before it issues a step:**
 
 - Section 12 (board order 1011): give its readers the event "a country fee is booked" (contract section 11).
 
-- 22e: only once TADY is in `main`.
+- 22e and 22f: only once TADY is in `main`.
 - 05d: the chain session names the number 4177 on the board first. Better after TADY is in `main`; before it works too, with both lists in the file.
 - 22c and 24b: only once TADY is in `main`. 12b and 13 can stand before it, with a fake that behaves as contract section 17, 4 says.
 - 13b, 15c, 20b: not before the report of TADF2 (branch `claude/final-build-tadf2-a`) is taken into contract section 12 by a reviewed replan.
