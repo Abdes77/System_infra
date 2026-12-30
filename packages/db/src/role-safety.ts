@@ -26,14 +26,16 @@ const ORDER: UnsafeDbRoleReason[] = [
 // share it, so a burst of health requests opens one set of connections, not one per request.
 const running = new Map<string, Promise<void>>();
 
-/** `limitMs`: how long each URL may take; default only the driver's 30 s to connect. */
+/**
+ * Checks every URL, side by side. An unsafe role is told although another database cannot be reached,
+ * in whatever order; only when none is unsafe is the first error (in the order of `urls`) told.
+ * `limitMs`: how long each URL may take; default only the driver's 30 s to connect.
+ */
 async function check(kind: 'client' | 'admin', urls: string[], limitMs?: number): Promise<void> {
-  const found = new Set<UnsafeDbRoleReason>();
-  for (const url of urls) {
-    const reason = await unsafeReason(url, kind, limitMs);
-    if (reason) found.add(reason);
-  }
-  refuse(found);
+  const answers = await Promise.allSettled(urls.map((url) => unsafeReason(url, kind, limitMs)));
+  refuse(new Set(answers.flatMap((a) => (a.status === 'fulfilled' && a.value ? [a.value] : []))));
+  const failed = answers.find((a) => a.status === 'rejected');
+  if (failed) throw failed.reason;
 }
 
 /** The same reason whichever database is checked first: the most serious one wins. */
@@ -65,8 +67,17 @@ async function checkClient({ platformUrl, tenantUrls }: DbEnv, env: Env): Promis
   const own = Object.entries(tenantUrls)
     .filter(([id]) => local.includes(id) || appRegionProblem(env) !== null)
     .map(([, url]) => url);
-  await check('client', [...new Set([platformUrl, ...own])]);
   const found = new Set<UnsafeDbRoleReason>();
+  // An error here waits for the databases of the registry: one of them may have an unsafe role.
+  let failed: { error: unknown } | undefined;
+  const checkNamed = async (): Promise<void> => {
+    try {
+      await check('client', [...new Set([platformUrl, ...own])]);
+    } catch (error) {
+      if (error instanceof UnsafeDbRoleError) found.add(error.reason);
+      else failed = { error };
+    }
+  };
   const checkListed = async (id: string): Promise<void> => {
     let url = '';
     try {
@@ -82,8 +93,9 @@ async function checkClient({ platformUrl, tenantUrls }: DbEnv, env: Env): Promis
       );
     }
   };
-  await Promise.all(local.filter((id) => !named.includes(id)).map(checkListed));
+  await Promise.all([checkNamed(), ...local.filter((id) => !named.includes(id)).map(checkListed)]);
   refuse(found);
+  if (failed) throw failed.error;
 }
 
 /**
