@@ -1,0 +1,20 @@
+{
+  "page": "https://developers.facebook.com/documentation/instagram-platform/content-publishing/resumable-uploads.md",
+  "read": "2026-12-25",
+  "confirmed": true,
+  "note": "",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "id": "17889455560000002",
+      "status": "Published: Media has been successfully published.",
+      "status_code": "PUBLISHED"
+    }
+  },
+  "error": {
+    "class": "unclear",
+    "code": "already_public",
+    "retryAfterMs": null
+  }
+}

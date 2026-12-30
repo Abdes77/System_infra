@@ -100,7 +100,8 @@ test('QU05.66: the Views tab of a template says what a workspace needs, and a ne
   await form.getByLabel('Text in en').fill('All things');
   await form.getByLabel('Record type').selectOption(TYPE);
   await form.getByRole('button', { name: 'Create view' }).press('Enter');
-  await expect(editor.getByRole('heading', { name: 'All things' })).toBeFocused();
+  // Level 3: the preview beside it shows the view's name in a heading of its own once it is drawn.
+  await expect(editor.getByRole('heading', { name: 'All things', level: 3 })).toBeFocused();
   before = await stored();
   const views = before.doc.objects.filter((o) => o.kind === 'view');
   expect(views.map((v) => v.body?.typeId)).toEqual([TYPE]);
