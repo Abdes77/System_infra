@@ -199,7 +199,7 @@ it('the functions of one row say so to the planner, which reckons with 1,000 row
         where p.oid in ('platform_api.billing_state(uuid)'::regprocedure,
                         'platform_api.workspace_end(uuid)'::regprocedure,
                         'platform.subscription_end(uuid)'::regprocedure)
-        order by 1`,
+        order by p.oid::regprocedure::text collate "C"`,
     ),
   );
   expect(functions).toEqual([
