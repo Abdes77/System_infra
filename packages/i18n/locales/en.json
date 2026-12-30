@@ -6801,5 +6801,33 @@
       "more": "Show more",
       "moreFailed": "More could not be loaded."
     }
+  },
+  "portal": {
+    "unavailable": {
+      "none": {
+        "title": "There is no portal at this address",
+        "text": "Check the address, or ask the company that gave it to you."
+      },
+      "locked": {
+        "title": "The portal is not available at the moment",
+        "text": "The portal of {{name}} is closed for now. Try again later, or ask {{name}} directly."
+      },
+      "unreachable": {
+        "title": "The portal could not be loaded",
+        "text": "Check your connection, then try again in a moment."
+      }
+    },
+    "notFound": {
+      "home": "Go to the start page"
+    },
+    "refused": {
+      "readOnly": "Nothing can be changed at the moment. Your change was not saved.",
+      "full": "Nothing more can be added at the moment. Your change was not saved."
+    },
+    "slow": "This takes a moment, trying again",
+    "newVersion": {
+      "text": "A new version is there. Load the page again to go on.",
+      "load": "Load again"
+    }
   }
 }

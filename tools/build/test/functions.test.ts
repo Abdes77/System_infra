@@ -53,7 +53,7 @@ const put = (rel: string, text: string) => {
 
 /**
  * A hosting project `apps/demo`: vercel.json, a hosted entry importing a second `.ts` file, a
- * `vite.config.ts` (an app with screens; `vite: false` makes it API-only like the portal).
+ * `vite.config.ts` (an app with screens; `vite: false` makes it API-only).
  */
 function demoApp({ cron = true, dist = true, vite = true } = {}) {
   put('apps/demo/vercel.json', JSON.stringify({ regions: ['fra1'] }));
@@ -287,7 +287,7 @@ describe('the real hosting projects', () => {
           routes.indexOf(api[0] as Route),
         );
         expect(vercel.functions).toBeUndefined();
-        // An app without vite.config.ts (the portal) has no `pnpm build`.
+        // An app without vite.config.ts has no `pnpm build`; the portal has one since TUI23S01.
         expect(vercel.buildCommand).toBe(
           `${existsSync(join(repoRoot, 'apps', app, 'vite.config.ts')) ? 'pnpm build && ' : ''}node ../../tools/build/functions.mjs ${app}`,
         );

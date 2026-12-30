@@ -1,7 +1,15 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "types": ["node"]
+    "allowJs": true,
+    "types": ["node", "vite/client"]
   },
-  "include": ["server"]
+  "include": [
+    "src",
+    "server",
+    "vite.config.ts",
+    "tailwind.ts",
+    "catalog.ts",
+    "../../tools/build/build-id.mjs"
+  ]
 }

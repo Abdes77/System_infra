@@ -301,11 +301,13 @@ for (const f of folders) {
       .filter((x) => x !== f && !serverOnly.includes(x) && !staff.includes(x))
       .map((x) => [x, any]);
   } else if (f === 'apps/portal') {
-    // The portal API entry (design part 20, 4.7): contract, blocks and runtime for its screens to
-    // come, the database package, the server and the UI kit; no builder, no staff package.
+    // The portal's server and its screens (design part 20, 4.7): contract, blocks and runtime, the
+    // configuration's types and design packs (`portal-config-types` below), the database package,
+    // the server and the UI kit; no builder, no staff package.
     allowed[f] = [
       'packages/api-contract',
       'packages/blocks',
+      'packages/config',
       'packages/db',
       'packages/i18n',
       'packages/runtime',
@@ -566,6 +568,21 @@ forbidden.push({
   severity: 'error',
   from: { path: '^apps/portal/' },
   to: { path: `^(${[...staff, 'packages/builder'].map(inFolder).join('|')})` },
+});
+
+// The rest of `@erp/config` holds the format's schemas and every feature key with its description,
+// which are no business of a portal's visitor (TUI23, QU23.3).
+forbidden.push({
+  name: 'portal-config-types',
+  comment:
+    'apps/portal takes values of packages/config only from its design entry; everything else as types (import type)',
+  severity: 'error',
+  from: { path: '^apps/portal/' },
+  to: {
+    path: `^${inFolder('packages/config')}`,
+    pathNot: `^${subpaths('packages/config', ['design'])}`,
+    dependencyTypesNot: ['type-only'],
+  },
 });
 
 // Which version a unit gets is asked through the guard (design part 43, 7.3): only `arm.ts` draws
