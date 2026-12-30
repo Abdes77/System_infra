@@ -72,8 +72,9 @@ export const invoicing = {
      * Records money paid, or with a negative amount paid back, on a posted invoice. The action `pay`
      * of the invoice's type decides (else `FORBIDDEN`). `VALIDATION` when it is more than is open or
      * owed back, in another currency, on a day in the future or in a closed period; `hidden_field`
-     * alone when that rests on something hidden from the caller. The same `commandId` sent again
-     * records nothing and answers the first payment.
+     * alone when that rests on something hidden from the caller, and to who may not see the status
+     * also when `pay` does not hold on this invoice. The same `commandId` sent again records
+     * nothing and answers the first payment.
      */
     record: procedure({ ...core, effect: 'change' })
       .input(invoicingPaymentRecordInputSchema)
@@ -82,6 +83,8 @@ export const invoicing = {
      * Voids a payment, once and with a reason: the row stays and no longer counts. The action `pay`
      * decides, and the paid amount must be visible (else `FORBIDDEN`). `VALIDATION`:
      * `already_voided`, `period_locked`, or `refund_exceeds` when money was paid back because of it.
+     * Who may not see the status gets `hidden_field` at `id` instead, also when `pay` does not hold
+     * on this invoice; `already_voided` they are told unless their `pay` goes by a hidden field.
      */
     void: procedure({ ...core, effect: 'change' })
       .input(invoicingPaymentVoidInputSchema)

@@ -8,9 +8,12 @@
 // lock order is that of `post.ts`: document, company (`assertPeriodOpen`), then the payment's row.
 //
 // WHO. The action `pay` of the invoice's type decides, asked of the row under its lock. A refusal
-// that rests on a value of the invoice hidden from the caller says only `hidden_field`; what the
-// caller sent themselves, and that a payment they may list is voided, they are told as it is.
+// that rests on a value of the invoice hidden from the caller says only `hidden_field`, and from
+// whom the status is hidden, so does a right missing on this invoice alone. What the caller sent
+// themselves they are told as it is; that a payment they may list is voided too, unless their right
+// to pay goes by a hidden field (`forPayer`).
 import { isDeepStrictEqual } from 'node:util';
+import { conditionFields } from '@erp/config';
 import {
   COMMAND_ID,
   claimCommand,
@@ -24,7 +27,8 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { localDay } from '@erp/money';
-import type { RecordRow } from '@erp/records';
+import { namedRule } from '@erp/permissions';
+import type { AccessRule, RecordRow, RecordTypeDef } from '@erp/records';
 import { effectivePolicy } from '@erp/records/model';
 import { lockDocument, type SystemCtx, writeSystemColumns } from '@erp/records/system';
 import { assertPeriodOpen } from '../finance/periods.ts';
@@ -149,12 +153,50 @@ async function readable(ctx: Reader, types: InvoicingTypes, id: string) {
   return row;
 }
 
-/** What the caller is told in place of `error`, raised inside the change. */
+/**
+ * Whether the caller's right to pay goes by a field hidden from them: one its condition names, or
+ * one the rule of the record names that a link of it leads to. A number, a time or a formula may
+ * follow the state, so any hidden field counts.
+ */
+function payTells(ctx: InvoicingContext, { invoice }: InvoicingTypes): boolean {
+  const policy = effectivePolicy(ctx.policy, ctx.schema);
+  const policyOf = (type: RecordTypeDef) => policy.types[type.id] ?? policy.all;
+  const own = policyOf(invoice);
+  if (own === undefined) return false;
+  const byHidden = (type: RecordTypeDef, rule: Pick<AccessRule, 'when'> | undefined): boolean => {
+    const hidden = hiddenOf(policy, type);
+    return rule?.when !== undefined && conditionFields(rule.when).some((id) => hidden.has(id));
+  };
+  const right = namedRule(own, 'pay');
+  const links = right.via ?? [];
+  return (
+    [right, ...links].some((rule) => byHidden(invoice, rule)) ||
+    links.some(({ field, action }) => {
+      const targetId = invoice.fields.find((f) => f.id === field)?.targetTypeId;
+      const target = ctx.schema.types.find((type) => type.id === targetId);
+      if (target === undefined) return false;
+      const of = policyOf(target);
+      return byHidden(target, of?.read) || (action === 'update' && byHidden(target, of?.update));
+    })
+  );
+}
+
+/**
+ * What the caller is told in place of `error`, raised inside the change. From whom the status is
+ * hidden, the right that is missing on this invoice and a change made meanwhile are the refusal of
+ * every other cause: some are reached by a draft alone and others by the rest. The command id is
+ * judged before the invoice, so it is told as it is.
+ */
 function forPayer(ctx: InvoicingContext, types: InvoicingTypes, path: string, error: unknown) {
+  const blind = hides(ctx, types, ['status']);
+  if (error instanceof ForbiddenError || error instanceof InvoicingConflict) {
+    return blind ? refused(path, 'hidden_field') : error;
+  }
   if (!(error instanceof ValidationError)) return error;
-  // Neither rests on a value of the invoice.
+  // Neither rests on a value of the invoice. The second is said only once the right holds, so where
+  // that goes by something hidden it would tell it.
   const beside = ({ path: at, code }: { path: string; code: string }) =>
-    at === 'commandId' || code === 'already_voided';
+    at === 'commandId' || (code === 'already_voided' && !(blind && payTells(ctx, types)));
   if (error.issues.every(beside)) return error;
   // An issue at a field of the invoice says what would be written there.
   const read = [...READ, ...error.issues.map((issue) => issue.path)];
@@ -296,7 +338,8 @@ class Replay extends Error {
 
 /**
  * Records a payment, or with a negative amount money paid back, on a posted or reversed invoice.
- * `InvoicingNotFound` for one the caller may not read, `ForbiddenError` without the action `pay`.
+ * `InvoicingNotFound` for one the caller may not read, `ForbiddenError` without the action `pay`
+ * (missing on this invoice alone it is `hidden_field` to who may not see the status).
  * Refusals: `not_posted` and `not_payable` (a credit note: its money moves on the invoice it
  * credits) at `documentId`; `currency_mix`, `amount_zero`, `overpayment` and `refund_exceeds` at
  * `amount`; `invalid_day`, `in_future` and `period_locked` at `paidOn`. A repeated command answers
@@ -397,7 +440,8 @@ export async function recordPayment(
 /**
  * Voids a payment, once and with a reason; the row stays. `InvoicingNotFound` for a payment of an
  * invoice the caller may not read, `ForbiddenError` without the action `pay` or when the paid
- * amount is hidden from them: the answer shows the payment. Refusals: `already_voided` at `id`,
+ * amount is hidden from them: the answer shows the payment; `hidden_field` as in `recordPayment`.
+ * Refusals: `already_voided` at `id`,
  * `period_locked` at `id` (the day of the payment is closed), and `refund_exceeds` at `id` when
  * money was paid back that is owed back only because of this payment.
  */
