@@ -234,7 +234,6 @@ test('reads a code from the camera under the hosted headers', async ({ page, con
     await button(page, said.choosePicture).click();
     const buffer = codePicture('96385074', 'ean_8');
     await (await choosing).setFiles({ name: 'code.png', mimeType: 'image/png', buffer });
-    // The whole list, once more: nothing came late and nothing twice.
     codes.push(['96385074', 'ean_8']);
     // The whole list, once more: nothing came late and nothing twice.
     await expectCodes(page, codes);

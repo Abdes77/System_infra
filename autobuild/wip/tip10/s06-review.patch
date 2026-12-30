@@ -1,0 +1,111 @@
+diff --git a/autobuild/reports/TIP10S06.review.md b/autobuild/reports/TIP10S06.review.md
+new file mode 100644
+index 000000000..d04d48f92
+--- /dev/null
++++ b/autobuild/reports/TIP10S06.review.md
+@@ -0,0 +1,43 @@
++# Review of TIP10S06
++
++One wrong reading found and repaired. Nothing wrong in the measurement or the guard. No frozen contract file and no path under "Do not change" was changed.
++
++## Found and changed
++
++1. **Medium: a wrong text the second repair of texts did not see.** A QR code that does not name its letters and holds `l’école` or
++   `l’équipement` in windows-1252 still came out as `l帝cole`. The rule asks for an ASCII byte behind the sign, and `é` is none. Such a text is
++   now no reading (`hasElision` in `package/decode.ts`), as `don’t` is. Four rows in "a text in ... is right or not there": the two wrong
++   ones were red without the repair; `5帝5` and `A帝国` stay readable. The price: `A低` in real Shift-JIS, one kanji that begins with 0x92 right behind
++   a Latin letter, is refused. This goes beyond the words of the brief; the line is in `docs/DECISIONS.md`.
++
++`package/decode.ts` changed, so the stored reading was taken again as the last measurement, and the older row of this step was taken out of `docs/KPI_LOG.md`:
++59 of 60, 0 wrong, 0 bytes, target met, 2 min 13 s. All figures are those of the builder; `data_matrix-08` is the one not read.
++
++## The build that was not repeated
++
++The component imported statically in `apps/client/src/views/builder.tsx`, then both builds through `measure` and `judge` (counts of the pictures as
++stand-ins): the start has 1,163,515 and 1,163,518 bytes, `startBytes` is 75,377, the verdict "target missed: bytes added to the start 75377 (exactly 0)", and the
++detail names the file `assets/ui-*.js`. The real addition is about 22,600 bytes, so 75,377 is the upper limit it is said to be. The fault is taken out.
++
++## Checked, nothing to change
++
++- **The measurement can fail.** The real `read.ts` with a decoder that always answers one EAN-8 gives 0 read, 100 wrong and 40 codes standing still. Wrong text,
++  wrong format, a second code, a left-out format and builds without their proof have their tests, which assert the numbers and the reasons.
++- **A file is read as the product reads it:** same decoder, formats, size and choice of the code as `readPicture`; only the 3 s clock is left out, as the brief says.
++- **A standing camera** goes through `createTurns` and `createConfirm` in the order of the worker, with the repeated frame.
++- **The three repairs:** old and new rule compared on 27 texts in windows-1252 and 18 in Shift-JIS, before my change: no right reading became a wrong one. Some became none:
++  `稚`, `ア5`, `LOT 表`, the known limit. PDF417 and Data Matrix get the same bytes as before.
++- `readerInShell`, its message and its exit code, by reading and by its tests; I did not run `report.mjs` with the fault again.
++
++## Still open
++
++- `“I’m` without named letters still comes out as two kanji (known, in `docs/DECISIONS.md`).
++- `ｱ 5`, one half-width Japanese sign alone, comes out as `± 5`, as before this step.
++- A wrong code in a camera frame of the 60 pictures is printed by the command, but stands neither in `wrong` nor in the detail. The brief asks for this; today there is none.
++
++## Commands
++
++- The tests of "Proving it", with a copy of `vitest.config.ts` without the database setup (deleted again): 22 files, 603 tests passed.
++- `node tools/verify.mjs --only typecheck`, `lint`, `check`: exit 0 each, after the last change of code. `tsc` over the files of KIP10: no fault.
++- `INDUSTRY_STEP=TIP10S06 node tools/kpi/industry.mjs --only KIP10`: exit not recorded (the output went through a filter), "target met", written to both files.
++- The full `pnpm verify` was not run; the orchestrator runs it.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 4e475b11b..fb0b12f84 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -16762,3 +16762,4 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+ - TIP10S06: this corrects the line of the TIP10S03 review that says "the share read stayed the same" for the rule that `lifted` and `sharp` must agree from both sides. It held for the small, very grainy pictures tried there; the rule costs about 6 % of small, slightly blurred EAN-8 and 2.5 % of such Code 39. The rule stays: a wrong code is worse than none.
+ - TIP10S06: KIP10 counts as wrong every code of an answer that is not the picture's, also behind the right one. What a camera would let count from the 40 pictures without a code stands in the detail, as the brief says, not in `wrong`; the scene goes on until the frame after attempt 23, so that a bar code seen there first is still looked at twice.
+ - TIP10S06: when the reader is in the start of the client, both builds of KIP10 hold it and their difference says nothing (tried: 3 bytes for about 22,600). `startBytes` is then the size of the file that holds it, as an upper limit, and the detail names the file.
++- TIP10S06 (review): a QR code that does not name its letters is also no reading when it holds the `l’é` of `l’école` in windows-1252 (a letter, 0x92, an accented letter, then ASCII): the rule above did not see it, since `é` is beyond ASCII too, and it came out as `l帝cole`. Known limit: in real Shift-JIS a kanji that begins with 0x92 and stands alone right behind a Latin letter (`A低`) is refused too.
+diff --git a/packages/ui/src/components/code-reader/package/decode.ts b/packages/ui/src/components/code-reader/package/decode.ts
+index 4cc6eb63a..16372834d 100644
+--- a/packages/ui/src/components/code-reader/package/decode.ts
++++ b/packages/ui/src/components/code-reader/package/decode.ts
+@@ -597,7 +597,7 @@ function textOfBytes(bytes: Uint8Array, letters: string): string {
+   const guess = StringUtils.guessEncoding(bytes, new Map());
+   // For the package a single `°` or `½` is half of a Japanese word.
+   const latin = guess === LATIN || (guess === StringUtils.SHIFT_JIS && standAlone(bytes));
+-  if (!latin && guess === StringUtils.SHIFT_JIS && standApart(bytes)) {
++  if (!latin && guess === StringUtils.SHIFT_JIS && (standApart(bytes) || hasElision(bytes))) {
+     throw new Error('code reader: Japanese or windows-1252');
+   }
+   return new TextDecoder(latin ? LATIN : guess, { fatal: true }).decode(bytes);
+@@ -617,6 +617,18 @@ const standApart = (bytes: Uint8Array) =>
+     (byte, i) => byte < 0x80 || ((bytes[i + 1] ?? 0) < 0x80 && (bytes[i + 2] ?? 0) < 0x80),
+   );
+ 
++/**
++ * Whether it has the `l’é` of `l’école` in windows-1252, whose apostrophe and `é` are the bytes of
++ * a kanji too. In Japanese that is a Latin letter, one kanji of a few and no other behind it.
++ */
++const hasElision = (bytes: Uint8Array) =>
++  bytes.some((byte, i) => {
++    const isAscii = (at: number) => (bytes[at] ?? 0) < 0x80;
++    const isLetter = /[a-z]/i.test(String.fromCharCode(bytes[i - 1] ?? 0));
++    const isAccented = (bytes[i + 1] ?? 0) >= 0xc0;
++    return byte === 0x92 && isLetter && isAscii(i - 2) && isAccented && isAscii(i + 2);
++  });
++
+ /**
+  * A code other than a QR code is written in Latin letters, says its norm, but most printers send
+  * UTF-8. A text of Latin letters that is UTF-8 all through is no word in any language.
+diff --git a/packages/ui/test/code-reader/package-decode.test.ts b/packages/ui/test/code-reader/package-decode.test.ts
+index d3ef86185..00c5bba30 100644
+--- a/packages/ui/test/code-reader/package-decode.test.ts
++++ b/packages/ui/test/code-reader/package-decode.test.ts
+@@ -200,6 +200,16 @@ describe('the answer', () => {
+     ['a windows-1252 sign alone', bytes([0x64, 0x6f, 0x6e, 0x92, 0x74]), null, ['qr']],
+     ['two of them apart', `${bytes([0x93])}OK${bytes([0x94, 0x73, 0x20, 0xb0])}`, null, ['qr']],
+     ['one kanji alone, which looks the same', bytes([0x92, 0x74]), null, ['qr']],
++    // `l’école` and `l’élève`: there the letter behind the sign is beyond ASCII too.
++    ['a sign before an accent', bytes([0x6c, 0x92, 0xe9, 0x63, 0x6f, 0x6c, 0x65]), null, ['qr']],
++    [
++      'a sign before an accent, and another accent',
++      bytes([0x6c, 0x92, 0xe9, 0x6c, 0xe8, 0x76, 0x65]),
++      null,
++      ['qr'],
++    ],
++    ['a kanji of that sign, not behind a letter', bytes([0x35, 0x92, 0xe9, 0x35]), '5帝5', ['qr']],
++    ['one with more behind it', bytes([0x41, 0x92, 0xe9, 0x8d, 0x91]), 'A帝国', ['qr']],
+     ['two kanji of that kind', bytes([0x92, 0x74, 0x83, 0x65]), '稚テ', ['qr']],
+     // These look like UTF-8 on the way, but are not.
+     ['Chinese that says so', `^ECI000029${bytes([0xc4, 0xa3, 0xd6, 0xd0])}`, '模中', ['qr']],
