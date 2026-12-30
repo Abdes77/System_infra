@@ -24,6 +24,7 @@ One test goes the way a person goes, only through the API and the real jobs: fil
 - **Silence**: a published workflow and a webhook subscription on every record write; 0 runs and 0 deliveries from the import; both for one ordinary save beside it.
 - **The person's choice**: a second, smaller load with `setsOff: ['workflows', 'webhooks']`: exactly one run and one delivery for each record. The option is changed back after the start; the run keeps its copy.
 - **Both modes**: the second load brings new rows and changed ones of the same table; the test reads from `tenant.imports` that the new went as `create`, the changed as `upsert`.
+- **The notice of an end the job does not see** (S08b's review): a load the sweep ends as `stalled`, or one found ended by a restore, sends `loadNotice` too, once, in the commit that ends the run. S08b's files had no place for it. The change goes into `jobs/intake-sweep.ts` (and only what it needs), on a line `Outside Owns:`, with a test in `load-path.test.ts` or beside the sweep's tests, for each of the two ends. If a restore ends the run by itself with no job of ours, say so and leave it.
 - What S11 needs to go the same way (the workbook, the people, the fingerprint of the workspace) stands in `path-support.ts`; S11 imports it and changes nothing there.
 
 ## Done when

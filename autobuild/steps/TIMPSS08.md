@@ -6,7 +6,7 @@ The records are written, table by table in the order references need, one batch 
 
 ## Read
 
-- autobuild/steps/_common.md; autobuild/SPEC.md, the lines Q40.135 to Q40.139; the design C1, C2, C9, 4.5, 5.4 "One turn"; reports/TIMPSS03.md ("What the next steps call": a level is handed over only once every row of the levels before it has its `result`), TIMPSS06.md, TIMPSS07.md, TIMPSS08a.md, TIMPSS08b.md, TIMPSS09.md
+- autobuild/steps/_common.md; autobuild/SPEC.md, the lines Q40.135 to Q40.139; the design C1, C2, C9, 4.5, 5.4 "One turn"; reports/TIMPSS08b.review.md ("For S08"), reports/TIMPSS03.md ("What the next steps call": a level is handed over only once every row of the levels before it has its `result`), TIMPSS06.md, TIMPSS07.md, TIMPSS08a.md, TIMPSS08b.md, TIMPSS09.md
 - packages/server/src/intake/load-start.ts, load-end.ts, hand-over.ts, settle.ts, known.ts, report.ts; jobs/intake-run.ts, jobs/intake-preview.ts, jobs/records-import.ts
 
 ## Owns
@@ -21,6 +21,7 @@ The records are written, table by table in the order references need, one batch 
 ## Interfaces
 
 - **Job `intake.load`**, `bulk`, `account: 'drops'` with `noteDropped('load')`, on `workOnRun` with `beforeEnd: finishLoad`, started by its own topic or by `records.import.done|fail|cancel`. How the import ended is read from its row, never from the topic. Every ordinary import wakes the job too: no run by `batch_import_id`, no write. Nothing wakes it after `cancelImport`, `expired` or `restored`: `again` or the sweep does.
+- **From S08b's review.** The end that was decided stands in the cursor under `ENDING`: every `saveCursor` carries it along (it replaces the whole cursor), and the commit that hands over a batch refuses once `endingOf(cursor)` is set; read it again after `finishLoad`, which only answers `'end'`. End only through `finishLoad`: `settleRun` says `done: true` while an import is still at work. A cancel tells nobody; an end by `no_access` or `internal` sends `loadNotice` in its last commit. The sweep's ends (`stalled`) are S10b's.
 - **Older runs first**: the first turn calls `settleEarlier`. `wait`: `again`. `settled`: the run ends `outdated`, for the preview decided without those rows.
 - **Two commits a turn**, each locks the run and checks `batch_import_id`: settle (`settleImport`, leaves it), then stop, prepare, hand over (`ctx.commit`, replaces or clears it). A move of the run that goes neither through `moveRun` nor `saveCursor` **clears `asked_at`**.
 - **Batches** are split by action and by columns left out (S06): the new rows of a table as `create`, its updates and all of pass 2 as `upsert`. A turn hands over one batch.
@@ -36,7 +37,7 @@ The records are written, table by table in the order references need, one batch 
   an option changed during the load changes no cell; the role loses a field, then the right to create, between two batches; the person leaves; two members, one type; a forged event of each topic; every end of S08b followed by a new preview and load that bring the rest: **0 twice, 0 lost**
 - `pnpm test packages/server/test/intake packages/server/test/isolation/jobs.test.ts packages/server/test/jobs/accounts.test.ts` passes
 - typecheck, lint and check pass; `node autobuild/steps/timps-gate.mjs owns TIMPSS08` passes
-- Reviewer's faults, each red: one commit for the whole turn; an open row given a new command id; new rows handed over as `upsert`; the import's end read from the topic; `asked_at` kept; `settleEarlier` not asked; the plan of the project instead of the run's copy; access read once at the start of the run. A reviewer never runs the full verify
+- Reviewer's faults, each red: `ENDING` lost in a `saveCursor`; a batch handed over after the end was decided; one commit for the whole turn; an open row given a new command id; new rows handed over as `upsert`; the import's end read from the topic; `asked_at` kept; `settleEarlier` not asked; the plan of the project instead of the run's copy; access read once at the start of the run. A reviewer never runs the full verify
 
 ## Out of scope
 
