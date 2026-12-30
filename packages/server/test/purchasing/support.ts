@@ -206,8 +206,9 @@ export function orderDifferences(tenantId: string): Promise<Difference[]> {
             };
       for (const column of COUNTERS) {
         const expected = want[column];
+        if (expected === undefined || expected === row[column]) continue;
         // Nothing can be asked of an open quantity that a cancelled one of `NaN` leaves.
-        if (expected === undefined || expected === row[column] || expected === 'NaN') continue;
+        if (column === 'open_quantity' && expected === 'NaN') continue;
         differences.push({
           table: 'rt_purchase_order_line',
           id: row.id,
@@ -896,7 +897,11 @@ export async function expectEventPerVersion(tenantId: string, id: string): Promi
   for (const { record, history, events } of rows) expect(events, record).toEqual(history);
 }
 
-/** What a command could leave in the logs of a workspace: how many rows, and the numbers taken. */
+/**
+ * What a command could leave in the logs of a workspace: how many rows, and the numbers taken. Not
+ * the pointers of `jobs.due`: only the dispatcher reads them, another file's cron may take them
+ * meanwhile, and the write path writes one with each event, which is counted.
+ */
 export async function leftIn(tenantId: string): Promise<unknown> {
   const [left] = await asOwner(tenantId, (c) =>
     c.query(
@@ -905,6 +910,7 @@ export async function leftIn(tenantId: string): Promise<unknown> {
                 + (select count(*) from tenant.audit_log_v2 where tenant_id = $1::uuid)::int as audit,
               (select count(*) from tenant.outbox where tenant_id = $1::uuid)::int
                 + (select count(*) from tenant.outbox_v2 where tenant_id = $1::uuid)::int as events,
+              (select count(*) from tenant.change_log where tenant_id = $1::uuid)::int as changes,
               (select count(*) from tenant.record_versions
                 where tenant_id = $1::uuid)::int as versions,
               (select coalesce(sum(next_value), 0) from tenant.record_counter_scopes

@@ -197,10 +197,18 @@ afterAll(async () => {
 
 /** What a run may end with: `skipped` is a job whose feature is off, `again` one that goes on. */
 const WELL = ['done', 'skipped', 'again'];
-/** Runs the jobs of the workspace, those of every part; none may fail, and purchasing's are done. */
-async function settle(): Promise<void> {
+/**
+ * Runs the jobs of the workspace, those of every part; none may fail. Called after each few saves:
+ * one run takes one job of a workspace at a time, 200 at most (finding T17O-F5).
+ */
+async function drain() {
   const ran = await runJobsUntilIdle({ tenantIds: [tenantId] });
   expect(ran.filter(({ outcome }) => !WELL.includes(outcome))).toEqual([]);
+  return ran;
+}
+/** The same after saves of orders or receipts: purchasing's jobs ran, and are done. */
+async function settle(): Promise<void> {
+  const ran = await drain();
   const own = ran.filter(({ job }) => job.startsWith('purchasing.'));
   expect(own.length).toBeGreaterThan(0);
   expect(own.filter(({ outcome }) => outcome !== 'done')).toEqual([]);
@@ -332,6 +340,7 @@ describe('purchasing, from a supplier to a closed and a cancelled order', () => 
       purchase_price: SEK(33_333),
       default_supplier: supplier,
     });
+    await drain();
 
     // ---------- What everybody sees, asked after every stage ----------
     /** The names of the records of the walk, in the order they were made. */
@@ -511,10 +520,12 @@ describe('purchasing, from a supplier to a closed and a cancelled order', () => 
       return id;
     };
     const summer = await drafted('summer', { legal_entity: july, order_date: '2026-07-01' });
-    const unwanted = await drafted('unwanted', {});
     // Each comes to its total by the job first: a line's net is the system's.
     await settle();
+    const unwanted = await drafted('unwanted', {});
+    await settle();
     await buyer.place(summer);
+    await drain();
     await buyer.place(unwanted);
     const beside = {
       summer: 'PO-2027-000001 posted 100 none',
@@ -546,6 +557,7 @@ describe('purchasing, from a supplier to a closed and a cancelled order', () => 
     });
     await buyer.change('receipt', receipt, { receipt_date: DAY, delivery_note: 'DN 17' });
     await buyer.change('receiptLine', firstLines.get(goodsLine) ?? '', { quantity: 6 });
+    await drain();
     expect(await finance.no('purchasing.receipts.post', await finance.posting(receipt))).toEqual(
       FORBIDDEN,
     );
@@ -572,6 +584,7 @@ describe('purchasing, from a supplier to a closed and a cancelled order', () => 
     // Only what is still open.
     expect([...secondLines.keys()]).toEqual([goodsLine]);
     const more = secondLines.get(goodsLine) ?? '';
+    await drain();
     await buyer.change('receipt', second, { receipt_date: DAY });
     await buyer.change('receiptLine', more, { quantity: 5 });
     expect(await buyer.no('purchasing.receipts.post', await buyer.posting(second))).toEqual([
@@ -580,8 +593,9 @@ describe('purchasing, from a supplier to a closed and a cancelled order', () => 
       [{ path: `lines.${more}.quantity`, code: 'over_receipt', available: '4' }],
     ]);
     await buyer.change('receiptLine', more, { quantity: 4 });
+    await drain();
     await buyer.ok('purchasing.receipts.post', await buyer.posting(second));
-    // The refused posting used no number up.
+    // The number after the first receipt's: the refused posting never asked for one.
     const secondPosted = { 'second receipt': 'GR-2026-000002 posted', 'second goods': '4' };
     await stage({
       ...beside,
@@ -614,6 +628,15 @@ describe('purchasing, from a supplier to a closed and a cancelled order', () => 
       free: '5397 0 0 3',
     });
 
+    // The other company's goods, in its own series and by its own year.
+    const elsewhere = await buyer.receive(summer);
+    names.set(elsewhere, 'summer receipt');
+    await nameLines(elsewhere, 'received');
+    await buyer.change('receipt', elsewhere, { receipt_date: '2026-07-02' });
+    await drain();
+    await buyer.ok('purchasing.receipts.post', await buyer.posting(elsewhere));
+    await drain();
+
     // ---------- 8. No more is expected; and an order nobody wants ----------
     for (const [path, id] of [
       ['purchasing.orders.close', order],
@@ -627,6 +650,7 @@ describe('purchasing, from a supplier to a closed and a cancelled order', () => 
       invalid('id', 'has_receipts'),
     );
     await buyer.ok('purchasing.orders.close', { id: order, commandId: newId() });
+    await drain();
     await buyer.ok('purchasing.orders.cancel', { id: unwanted, commandId: newId() });
     expect(
       await buyer.no('purchasing.receipts.fromOrder', { orderId: order, commandId: newId() }),
@@ -638,8 +662,10 @@ describe('purchasing, from a supplier to a closed and a cancelled order', () => 
       goods: '60000 4 6 0',
       service: '83333 0 2.5 0',
       free: '5397 0 3 0',
-      summer: beside.summer,
-      'summer line': beside['summer line'],
+      summer: 'PO-2027-000001 posted 100 full',
+      'summer line': '100 1 0 0',
+      'summer receipt': 'GR-2027-000001 posted',
+      'received summer line': '1',
       unwanted: 'PO-2026-000002 reversed 100 none ended',
       'unwanted line': '100 0 1 0',
     });
@@ -669,6 +695,8 @@ describe('purchasing, from a supplier to a closed and a cancelled order', () => 
       'purchasing.receipt.create order',
       'purchasing.receipt.post second receipt',
       'purchasing.receipt.reverse first receipt',
+      'purchasing.receipt.create summer',
+      'purchasing.receipt.post summer receipt',
       'purchasing.order.close order',
       'purchasing.order.cancel unwanted',
     ]);
@@ -698,6 +726,7 @@ describe('purchasing, from a supplier to a closed and a cancelled order', () => 
       'purchasing.receipt.reversed',
     ]);
     expect(await told(second, 'receipt')).toEqual(['purchasing.receipt.posted']);
+    expect(await told(elsewhere, 'receipt')).toEqual(['purchasing.receipt.posted']);
 
     // The changes of the status, each by the person who asked for it and by nobody twice.
     const steps = async (type: 'order' | 'receipt', id: string) => {
