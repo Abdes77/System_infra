@@ -11,9 +11,9 @@
 //
 // LOCKS: the order, then its lines (`@erp/records/system`, the head of `store/documents.ts`). A
 // member's save of a line locks its order first too, so the two never deadlock.
-import type { Actor, OutboxEvent, TenantDb, TenantWriteTx } from '@erp/db';
+import type { Actor, OutboxEvent, TenantDb, TenantReadTx, TenantWriteTx } from '@erp/db';
 import type { JobContext } from '@erp/jobs';
-import type { RecordRow, RecordTypeDef, SchemaView } from '@erp/records';
+import type { Money, RecordRow, RecordTypeDef, SchemaView } from '@erp/records';
 import { isSystemField } from '@erp/records/model';
 import {
   lockDocument,
@@ -26,11 +26,11 @@ import {
 import { registerRecordReaction } from '../assistant/reactions.ts';
 import { columns } from '../invoicing/context.ts';
 import { recordDetail, rowEvents } from '../invoicing/events.ts';
-import { holds, valuesByField } from '../invoicing/rows.ts';
+import { everyRow, holds, type ReadAs, storeOn, valuesByField } from '../invoicing/rows.ts';
 import { publishedSchemaIn } from '../packs/index.ts';
 import { defaultSchemaOf } from '../usage-sweep.ts';
 import { type PurchasingTypes, purchasingTypes } from './context.ts';
-import { countLines, draftFigures, MAX_LINES, type OrderFigures } from './orders.ts';
+import { countLines, draftFigures, MAX_LINES } from './orders.ts';
 import { purchasingReact } from './reaction.ts';
 
 registerRecordReaction('purchasing.recalc', purchasingReact);
@@ -125,6 +125,47 @@ interface Outcome {
   events: OutboxEvent[];
 }
 
+/** `rows` in parts of `MAX_LINES`, the most one system write takes and one computation judges. */
+function* parts(rows: readonly RecordRow[]): Generator<RecordRow[]> {
+  for (let at = 0; at < rows.length; at += MAX_LINES) yield rows.slice(at, at + MAX_LINES);
+}
+
+/**
+ * The lines of the draft `header`, by id, whose net goes while it has more than `MAX_LINES` lines.
+ * No net is given above that number, so one that is stored was right when the order was last within
+ * it. Whatever the event, each is held against its line and the header as they stand: a changed line
+ * loses its own, another currency takes all of them. The job writes nets only within the limit, and
+ * a line made later has none, so by every way of the product these are `MAX_LINES` at most; rows
+ * written past it may be more. A net that goes comes back with the first event that finds the order
+ * within the limit again.
+ */
+async function untrueNets(
+  tx: TenantReadTx,
+  as: ReadAs,
+  types: PurchasingTypes,
+  header: RecordRow,
+): Promise<RecordRow[]> {
+  const { orderLine } = types;
+  const { order_id, net_amount } = columns(orderLine) as Record<string, string>;
+  const rows = await everyRow(storeOn(tx, as), orderLine, {
+    v: 1,
+    root: {
+      op: 'and',
+      args: [
+        { op: 'eq', left: { field: order_id as string }, right: { value: header.id } },
+        { op: 'not', arg: { op: 'empty', arg: { field: net_amount as string } } },
+      ],
+    },
+  });
+  return [...parts(rows)].flatMap((some) => {
+    const { lines } = draftFigures(as.schema, types, header, some);
+    const nets = new Map(lines.map(({ id, net }) => [id, net]));
+    return some.filter(
+      (row) => !holds(row, valuesByField(orderLine, { net_amount: nets.get(row.id) ?? null })),
+    );
+  });
+}
+
 /** Writes the figures of the order `id` as it stands under its lock, or throws `Settled`. */
 async function write(tx: TenantWriteTx, actor: Actor, id: string): Promise<Outcome> {
   const schema = await publishedSchemaIn(tx);
@@ -135,25 +176,31 @@ async function write(tx: TenantWriteTx, actor: Actor, id: string): Promise<Outco
   const before = await lockDocument(c, order.id, id);
   if (before?.status !== 'draft') throw new Settled();
 
-  // Above the most an order may have, the lines are left as they are and the order has no total.
-  let lines: RecordRow[] = [];
-  let figures: OrderFigures | null = null;
+  // Above the most an order may have there is no total, and no net that is known to be wrong.
+  let lines: RecordRow[];
+  let nets = new Map<string, Money | null>();
+  let netTotal: Money | null = null;
   // Counted first: `readChildren` throws above that number.
   const as = { schema, policy: systemPolicy(), actor };
   if ((await countLines(tx, as, types, id)) <= MAX_LINES) {
     lines = await readChildren(c, orderLine.id, columns(orderLine).order_id as string, id);
-    figures = draftFigures(schema, types, before, lines);
+    const figures = draftFigures(schema, types, before, lines);
+    nets = new Map(figures.lines.map((l) => [l.id, l.net]));
+    netTotal = figures.netTotal;
+  } else {
+    lines = await untrueNets(tx, as, types, before);
   }
-  // One call for all lines: a row that already holds its net is not written.
-  const written = await writeSystemRows(
-    c,
-    orderLine.id,
-    (figures?.lines ?? []).map((line) => ({
-      id: line.id,
-      values: valuesByField(orderLine, { net_amount: line.net }),
-    })),
-  );
-  const total = valuesByField(order, { net_total: figures?.netTotal ?? null });
+  // One call for all lines of an order within the limit: a row that already holds its net is not
+  // written.
+  const written: RecordRow[] = [];
+  for (const some of parts(lines)) {
+    const rows = some.map((row) => ({
+      id: row.id,
+      values: valuesByField(orderLine, { net_amount: nets.get(row.id) ?? null }),
+    }));
+    written.push(...(await writeSystemRows(c, orderLine.id, rows)));
+  }
+  const total = valuesByField(order, { net_total: netTotal });
   const after = holds(before, total) ? before : await writeSystemColumns(c, order.id, id, total);
   const events = [...rowEvents(lines, written), ...rowEvents([before], [after])];
   if (events.length === 0) throw new Settled();

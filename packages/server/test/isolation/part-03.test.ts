@@ -817,9 +817,9 @@ describe('part 03 attacks: the record store', () => {
     }
     const before = await fingerprint(w.b);
 
-    // What the world and the cases above left for A's jobs, run first: several jobs a record, one
-    // at a time, which together with this case are more than one call of the harness runs. It is
-    // judged with the rest below.
+    // What the world and the cases above left for A's jobs, run first: since each record event also
+    // starts `purchasing.recalc`, one job at a time, it is together with this case more than one call
+    // of the harness runs. It is judged with the rest below.
     const left = await runJobsUntilIdle({ tenantIds: [tenantA] });
 
     // Events of A naming B's deleted record (with the shared type, with B's own type, in the
@@ -893,7 +893,8 @@ describe('part 03 attacks: the record store', () => {
     await runJobsUntilIdle({ tenantIds: [w.a.ids.tenantId] });
     const before = await fingerprint(w.a);
 
-    // What was left for B's jobs until here, in a call of its own as in attack 7.
+    // What was left for B's jobs until here, `purchasing.recalc` for each record event among it, in
+    // a call of its own as in attack 7.
     const left = await runJobsUntilIdle({ tenantIds: [tenantB] });
     ok(await remove(asB(), x));
     const ran = [...left, ...(await runJobsUntilIdle({ tenantIds: [tenantB] }))];

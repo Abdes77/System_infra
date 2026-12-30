@@ -143,6 +143,32 @@ const updated = async (id: string) =>
 /** A run asked for by name: it is of no version, so none is skipped as the system's own. */
 const asked = (id: string) =>
   delivery(`job.${PURCHASING_RECALC_JOB}`, { typeId: w.types.order.id, id });
+/** The delivery of the event of a line's removal, by the version the removal made. */
+const removed = async (id: string) => {
+  const [row] = await asOwner(tenantId, (c) =>
+    c.query<{ version: number }>(
+      `select version from tenant.rt_purchase_order_line
+        where tenant_id = $1::uuid and id = $2::uuid and deleted_at is not null`,
+      [tenantId, id],
+    ),
+  );
+  const version = Number(row?.version);
+  return delivery('record.deleted', { typeId: w.types.orderLine.id, id, version });
+};
+/** The same delivery, whose change tells of one line it wrote at most: a change needs an event. */
+const quiet = (ctx: JobContext): JobContext => ({
+  ...ctx,
+  commit: (change) =>
+    ctx.commit({
+      ...change,
+      events: (result) =>
+        change
+          .events(result)
+          .filter(
+            ({ payload }, i) => i === 0 || (payload as JsonObject).typeId !== w.types.orderLine.id,
+          ),
+    }),
+});
 interface Audited {
   action: string;
   object_id: string;
@@ -262,7 +288,7 @@ describe('the figures of a draft order', () => {
     await expectEventPerVersion(tenantId, id);
   }, 30_000);
 
-  it('are empty above 1,000 lines, the lines left as they are, and the job is done', async () => {
+  it('above 1,000 lines the total is empty, a net that is still true stays, and the job is done', async () => {
     const { id } = await to.order();
     await settle();
     const [line] = await storedLines(tenantId, id);
@@ -273,22 +299,115 @@ describe('the figures of a draft order', () => {
     await settle();
   }, 30_000);
 
+  it('above 1,000 lines every event takes each net that is wrong and no other; all are back at 1,000', async () => {
+    const { id, lines } = await to.order({}, [{}, { quantity: 2 }, {}]);
+    await settle();
+    await plantLines(w, id, 998);
+    const [first = '', second = '', third = ''] = lines;
+    const known = async () => (await figures(id)).nets.slice(0, 3);
+    const paper = kronor(60_000);
+    // Saves that say nothing about an amount, of the header and of a line: every net stays.
+    await to.change('order', id, { note: 'x' });
+    await to.change('orderLine', first, { description: 'Other words' });
+    await settle();
+    expect((await figures(id)).total).toBeNull();
+    expect(await known()).toEqual([paper, kronor(12_000), paper]);
+    await to.change('orderLine', first, { unit_price: SEK(100) });
+    expect(await settle()).toBeGreaterThan(0);
+    expect(await known()).toEqual([null, kronor(12_000), paper]);
+    // With an event for the version the job made, and nothing to do after it.
+    await expectEventPerVersion(tenantId, id);
+    const stood = await versions(id);
+    // The line's versions: made, its net, the words, the price. The last one is told again.
+    const again = { typeId: w.types.orderLine.id, id: first, version: 4 };
+    await recalcOrders(delivery('record.updated', again));
+    await recalcOrders(asked(id));
+    expect(await settle()).toBe(0);
+    expect(await versions(id)).toEqual(stood);
+
+    // A price saved while the feature is off starts no run; the event of another line heals it.
+    await overrideFeatures(tenantId, { 'purchasing.orders': false });
+    try {
+      await to.change('orderLine', second, { unit_price: SEK(50) });
+      await drain();
+    } finally {
+      await overrideFeatures(tenantId, { 'purchasing.orders': true });
+    }
+    expect(await known()).toEqual([null, kronor(12_000), paper]);
+    await to.change('orderLine', third, { description: 'Other words' });
+    await settle();
+    expect(await known()).toEqual([null, null, paper]);
+
+    // Within the limit again: the event of the removed line brings every net and the total. By hand
+    // and without the events of all lines: the queue would start a run for each of 1,000.
+    await to.remove('orderLine', third);
+    await recalcOrders(quiet(await removed(third)));
+    const back = await figures(id);
+    expect(back.total).toEqual(kronor(1_000 + 100 + 99_800));
+    expect(back.nets).toHaveLength(1000);
+    expect(back.nets.filter((net) => net === null)).toEqual([]);
+    expect(back.nets.slice(0, 2)).toEqual([kronor(1_000), kronor(100)]);
+    await settle();
+  }, 60_000);
+
+  it('more than 1,000 stored nets, written past the product: the right ones stay, and all go with the currency in one change', async () => {
+    const { id } = await to.order();
+    await settle();
+    await plantLines(w, id, 1001);
+    await asOwner(
+      tenantId,
+      (c) =>
+        c.query(
+          `update tenant.rt_purchase_order_line
+              set net_amount = 100, net_amount_currency = 'SEK'
+            where tenant_id = $1::uuid and order_id = $2::uuid and net_amount is null`,
+          [tenantId, id],
+        ),
+      true,
+    );
+    const nets = async () => (await figures(id)).nets.filter((net) => net !== null).length;
+    expect(await nets()).toBe(1002);
+    await recalcOrders(quiet(asked(id)));
+    expect((await figures(id)).total).toBeNull();
+    expect(await nets()).toBe(1002);
+    await to.change('order', id, { currency: 'EUR' });
+    const ctx = await updated(id);
+    await recalcOrders(quiet(ctx));
+    expect(await nets()).toBe(0);
+    expect((await figures(id)).total).toBeNull();
+    expect(await audits(ctx.idempotencyKey)).toHaveLength(1);
+    await settle();
+  }, 60_000);
+
+  it('above 1,000 lines another currency of the order, or none, takes every net that is wrong by it', async () => {
+    const { id, lines } = await to.order({}, [{}, { unit_price: EUR(100) }, {}]);
+    await settle();
+    await plantLines(w, id, 998);
+    const known = async () => (await figures(id)).nets.slice(0, 3);
+    expect(await known()).toEqual([kronor(60_000), null, kronor(60_000)]);
+    await to.change('order', id, { currency: 'EUR' });
+    await settle();
+    expect((await figures(id)).total).toBeNull();
+    // None is given above the limit either, not even to the line that has the currency now.
+    expect(await known()).toEqual([null, null, null]);
+
+    // Within the limit for one run, and above it again: a net is there to be taken.
+    await to.remove('orderLine', lines[2] as string);
+    await recalcOrders(quiet(await removed(lines[2] as string)));
+    expect((await known()).slice(0, 2)).toEqual([null, [1_000, 'EUR']]);
+    await to.make('orderLine', { order: id, position: 2000, ...EXTRA, quantity: 1 });
+    await to.change('order', id, { currency: null });
+    await settle();
+    expect((await figures(id)).total).toBeNull();
+    expect((await figures(id)).nets.filter((net) => net !== null)).toEqual([]);
+  }, 60_000);
+
   it('are written for 1,000 lines in one change', async () => {
     const { id } = await to.order({}, []);
     await plantLines(w, id, 1000);
-    // By hand and without the events of its lines: the queue would start a run for each of 1,000.
+    // By hand and without the events of all its lines: the queue would start a run for each of 1,000.
     const ctx = await updated(id);
-    await recalcOrders({
-      ...ctx,
-      commit: (change) =>
-        ctx.commit({
-          ...change,
-          events: (result) =>
-            change
-              .events(result)
-              .filter(({ payload }) => (payload as JsonObject).typeId !== w.types.orderLine.id),
-        }),
-    });
+    await recalcOrders(quiet(ctx));
     const got = await figures(id);
     expect(got.total).toEqual(kronor(100_000));
     expect(got.nets.filter((net) => net?.[0] === 100)).toHaveLength(1000);

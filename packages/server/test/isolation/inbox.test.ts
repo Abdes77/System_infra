@@ -386,9 +386,10 @@ beforeAll(async () => {
   });
   await setUserRoles(a.db, seedActor, a.ids.memberId, [PARTIAL_ROLE]);
   await setUserRoles(a.db, seedActor, a.ids.spareId, [CRM_VIEWER_ROLE]);
-  // The jobs the world left for A: several a record, one at a time, which together with those of
-  // the cases are more than one call of the harness runs. After the roles are set: a job that reads
-  // a member's roles keeps them for 30 seconds (`ROLE_CACHE_TTL_MS`), as every process does.
+  // The jobs the world left for A: since each record event also starts `purchasing.recalc`, one job
+  // at a time, they are together with those of the cases more than one call of the harness runs.
+  // After the roles are set: a job that reads a member's roles keeps them for 30 seconds
+  // (`ROLE_CACHE_TTL_MS`), as every process does.
   const ofB = await fingerprint(w.b);
   ranOfWorld = await runJobsUntilIdle({ tenantIds: [a.ids.tenantId] });
   changedByWorld = changed(ofB, await fingerprint(w.b));
@@ -662,7 +663,8 @@ describe('the unified inbox across tenants (design part 36, 6 and 13 L7)', () =>
     const { a, b } = w;
     const tenantA = a.ids.tenantId;
     const before = { b: await fingerprint(b), c: await fingerprint(asTenant(c.tenantId)) };
-    // What was left for A's jobs since the world was built, run first and judged with the rest.
+    // What was left for A's jobs since the world was built (`purchasing.recalc` for each record event
+    // among it), run first and judged with the rest.
     expect(changedByWorld, 'what the jobs of the world changed of tenant B').toEqual([]);
     const left = await runJobsUntilIdle({ tenantIds: [tenantA] });
     // Real work in A: a sender who gives B's customer's address and C's customer's phone, and a
