@@ -1,17 +1,16 @@
 # TADM: hand-over (last change 30 December 2026, 03:45 UTC)
 
-Chain C builds on the copy `claude/final-build-tadm-e-c`. 30 steps are closed, the last TADMS20d; the plan has 77 since TADMS06b holds 23c and 24a. What follows can be built without TADS; everything else waits for TADS in `main`.
+Chain C builds on the copy `claude/final-build-tadm-e-c`. 31 steps are closed, the last TADMS06b; the plan has 77 since TADMS06b holds 23c and 24a. What follows can be built without TADS; everything else waits for TADS in `main`.
 
 | Step | State | Where |
 | --- | --- | --- |
-| TADMS06b with 23c and 24a in it (one step, one run) | built and reviewed, full run green (record in the patch) | lane 2, `TADMS06b.patch` |
 | TADMS26b | built and reviewed, waits for its full run and join | lane 6, `TADMS26b.patch` |
 | TADMS11b | built and reviewed, waits for its full run and join | lane 5, `TADMS11b.patch` |
-| TADMS18e | being built on 20d | lane 1 |
+| TADMS18e | built, money review under way | lane 1, `TADMS18e.patch` |
 | TADMS25a | built, money review under way | lane 3, `TADMS25a.patch` |
 | TADMS25b, 26c, 06c | not begun, in this order | |
 
-- `tools/`: `rebase-lane.sh <n> <step>` moves a lane's work to the current commit; `lane-save.sh <n> <step>` makes a step's one full run in its lane; `safe.sh` makes the patches here.
+- `tools/`: `join-rec.sh <n> <step>` joins with the record of a lane, `close.sh <n> <step>` makes both gates; `rebase-lane.sh <n> <step>` moves a lane's work to the current commit; `lane-save.sh <n> <step>` makes a step's one full run in its lane; `safe.sh` makes the patches here.
   Copy them to `.tmp/`. With the record of that run (`autobuild/reports/<step>.verify.json`) a join needs no second run.
 - Join: when `ab.mjs next` has issued the step, apply its patch, copy report, record and lines, then the gate, then the review report back in place and the gate again.
 - After a restart of the machine: `pg_ctlcluster 16 main start`, `lane.sh up <n>`. On a new machine: a seed (stop the cluster, copy `/var/lib/postgresql/16` to `16.seed`,
