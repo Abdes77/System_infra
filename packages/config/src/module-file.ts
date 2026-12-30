@@ -89,11 +89,11 @@ const MEMBERS = {
 };
 type Members = { [K in keyof typeof MEMBERS]: z.infer<(typeof MEMBERS)[K]> };
 
-/** The faults of one answer: each pair of path and code once, sorted. */
+/** The faults of one answer: each path, code and message once, sorted. */
 class Faults {
   private readonly all = new Map<string, ModuleFault>();
   add(path: string, code: ModuleFaultCode, message?: string): void {
-    const key = JSON.stringify([path, code]);
+    const key = JSON.stringify([path, code, message]);
     if (!this.all.has(key)) {
       this.all.set(key, message === undefined ? { path, code } : { path, code, message });
     }
@@ -103,13 +103,23 @@ class Faults {
   }
   list(): ModuleFault[] {
     return [...this.all.values()].sort(
-      (a, b) => byCodeUnit(a.path, b.path) || byCodeUnit(a.code, b.code),
+      (a, b) =>
+        byCodeUnit(a.path, b.path) ||
+        byCodeUnit(a.code, b.code) ||
+        byCodeUnit(a.message ?? '', b.message ?? ''),
     );
   }
 }
 
 const own = (o: unknown, key: string): unknown =>
   isPlain(o) && Object.hasOwn(o, key) ? o[key] : undefined;
+
+/** `z.record` drops a member `__proto__` without a word; it names nothing, so it is a fault. */
+function protoFault(value: unknown, path: string, faults: Faults): void {
+  if (isPlain(value) && Object.hasOwn(value, '__proto__')) {
+    faults.add(`${path}.__proto__`, 'invalid_shape');
+  }
+}
 
 function zodFaults(error: z.ZodError, prefix: string, faults: Faults): void {
   for (const issue of error.issues) {
@@ -142,7 +152,7 @@ function nodesIn(body: unknown): Record<string, unknown>[] {
     out.push(node);
     const lists: unknown[] = [own(node, 'children')];
     const slots = own(node, 'slots');
-    if (isPlain(slots)) lists.push(...Object.values(slots));
+    if (isPlain(slots)) for (const list of Object.values(slots)) lists.push(list);
     for (const list of lists) if (Array.isArray(list)) for (const child of list) stack.push(child);
   }
   return out;
@@ -502,7 +512,9 @@ function readMembers(file: unknown, faults: Faults): Partial<Members> {
   }
   const out: Record<string, unknown> = {};
   for (const [name, schema] of Object.entries(MEMBERS)) {
-    const parsed = schema.safeParse(own(file, name));
+    const value = own(file, name);
+    protoFault(value, `file.${name}`, faults);
+    const parsed = schema.safeParse(value);
     if (parsed.success) out[name] = parsed.data;
     else zodFaults(parsed.error, `file.${name}`, faults);
   }
@@ -737,6 +749,7 @@ export function parseBaseManifest(
   const faults = new Faults();
   if (!isPlain(file)) faults.add('file', 'invalid_shape');
   const raw = isPlain(file) && Object.hasOwn(file, 'when') ? file.when : {};
+  protoFault(raw, 'file.when', faults);
   const parsed = whenSchema.safeParse(raw);
   if (!parsed.success) zodFaults(parsed.error, 'file.when', faults);
   const objects = own(doc, 'objects');

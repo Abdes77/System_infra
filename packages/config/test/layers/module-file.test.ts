@@ -401,6 +401,57 @@ describe('refusals', () => {
     ]);
     expect(faults.map((f) => f.path)).toEqual(faults.map((f) => f.path).sort());
   });
+
+  it('answers every code parseConfigDoc refuses one object with', () => {
+    const sample = change('alpha', (s) => {
+      byKey(s, 'alpha_title').rev = 0;
+      byKey(s, 'alpha_title').key = 'Not a key';
+    });
+    const path = `objects.${(sample.objects.find((o) => o.key === 'Not a key') as Json).id}`;
+    expect(faultsOf(sample)).toEqual([
+      { path, code: 'invalid_object', message: 'invalid_key' },
+      { path, code: 'invalid_object', message: 'invalid_shape' },
+    ]);
+  });
+
+  it('a member __proto__ of a map is refused, not dropped', () => {
+    const proto = (value: unknown) => JSON.parse(`{"__proto__":${JSON.stringify(value)}}`);
+    for (const [member, value] of Object.entries({
+      requires: 1,
+      when: ['beta'],
+      types: 'other',
+      options: 'unit.classes',
+      extensible: { class: null },
+    })) {
+      const sample = change('alpha', (s) => {
+        const map = proto(value);
+        for (const [k, v] of Object.entries(fileOf(s)[member])) map[k] = v;
+        fileOf(s)[member] = map;
+      });
+      expect(faultsOf(sample)).toEqual([
+        { path: `file.${member}.__proto__`, code: 'invalid_shape' },
+      ]);
+    }
+    expect(parseBaseManifest({ when: proto(['beta']) }, baseDoc)).toEqual({
+      faults: [{ path: 'file.when.__proto__', code: 'invalid_shape' }],
+    });
+  });
+
+  it('a module that requires itself, and a choice without options of its own', () => {
+    const itself = change('alpha', (s) => {
+      fileOf(s).requires = { alpha: 1 };
+    });
+    expect(faultsOf(itself)).toEqual([{ path: 'file.requires', code: 'circular' }]);
+    for (const options of [undefined, []]) {
+      const bare = change('alpha', (s) => {
+        bodyOf(s, 'alpha_class').options = options;
+        if (!options) delete bodyOf(s, 'alpha_class').options;
+      });
+      expect(faultsOf(bare)).toEqual([
+        { path: `file.options.${idOf(bare, 'alpha_class')}`, code: 'invalid_options' },
+      ]);
+    }
+  });
 });
 
 describe('portal rules', () => {
@@ -449,6 +500,25 @@ describe('portal rules', () => {
       path: `objects.${idOf(sample, 'beta_portal')}.body.rules.${idOf(sample, 'beta_note')}.read`,
       code: 'portal_rule_open',
     });
+  });
+  it('portal: an entry of via with an action asks for the rule of that action', () => {
+    const linked = (update: unknown) =>
+      change('beta', (s) => {
+        const [entry] = rulesOf(s)[idOf(s, 'beta_note')].read.via;
+        entry.action = 'update';
+        if (update) rulesOf(s)[idOf(s, 'beta_job')].update = update;
+      });
+    expect(faultsOf(linked(when(eq())))).toEqual([]);
+    // The job's read rule is tied, but the link asks for its update rule, which is not there.
+    expect(open(linked(undefined))).toHaveLength(1);
+  });
+  it('portal: a condition beside via is open, also a tied one', () => {
+    const sample = change('beta', (s) => {
+      const rule = rulesOf(s)[idOf(s, 'beta_note')].read;
+      const ref = { field: idOf(s, 'beta_note_job') };
+      rule.when = { v: 1, root: { op: 'eq', left: ref, right: record } };
+    });
+    expect(open(sample)).toHaveLength(1);
   });
   it('portal: a circle of via ties nothing', () => {
     const sample = change('beta', (s) => {
@@ -685,7 +755,7 @@ describe('any input', () => {
           if ('faults' in result) {
             for (const f of result.faults) expect(MODULE_FAULT_CODES).toContain(f.code);
           }
-          parseBaseManifest(sample.file, sample.objects);
+          parseBaseManifest(sample.file, { objects: sample.objects });
           adminsRoleFaults(put, { ownTypeIds: [], taggedTypes: new Map() });
         },
       ),

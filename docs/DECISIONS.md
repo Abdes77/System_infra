@@ -15483,6 +15483,7 @@ A person from whom a field is hidden could publish a default, a rule or a role c
 - TIP8S03: `adminsRoleFaults` takes a role body, lets `grants: {}` and `false` grants pass (an effective role always has the member; the file's `grants` is refused by `parseModule`), and refuses what is no object (`invalid_shape`).
 - TIP8S03: portal link rules are tied as the least fixed point (a chain of `via` that ends in a tied rule counts, a circle never does); `eq` counts with the portal record on either side.
 - TIP8S03: the sample `beta` has its own admins' role beside the portal role; `alpha` alone names missing references at its page (the node under `when: ["beta"]`) and at its choose role (the rule for beta's type, which composing leaves out), `beta` alone `invalid_target` at its reference to alpha's type.
+- TIP8S03: (review, 30 December 2026) an object that `parseConfigDoc` refuses with several codes gives one `invalid_object` for each of them; a member `__proto__` of a map in `module.json` or in a base's `when` is `invalid_shape`; a neutral key given to two types in `types` is `invalid_shape` too.
 
 ## TIMPS1S12 (25 December 2026)
 
