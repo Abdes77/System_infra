@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-29T23:12:35Z",
   "runner": "01Mqro99JDQmjVuR8Bdjs5Vh",
   "lean": true,
-  "current": {
-    "id": "TIMPSCS02",
-    "phase": "review",
-    "attempt": 1,
-    "base": "9af888e315cf8cba597d20458e1d18d43eb9b241",
-    "issued": false,
-    "issued_at": "2026-12-30T09:05:18Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPSCS01": {
       "status": "done",
@@ -25,8 +16,12 @@
       "review": "applied"
     },
     "TIMPSCS02": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T13:00:24Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPSCS03": {
       "status": "todo",
@@ -79,5 +74,6 @@
     "TIMPSCS10"
   ],
   "watchdog": "trig_01Qadw6WCmjiHeHEJJJ8STwS",
-  "runner_started_at": "2026-12-29T23:12:45Z"
+  "runner_started_at": "2026-12-29T23:12:45Z",
+  "reason": "usage limit of the week: rest until the chain session wakes this track; merge of main between S02 and S03"
 }
