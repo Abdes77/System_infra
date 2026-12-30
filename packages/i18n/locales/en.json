@@ -7763,6 +7763,56 @@
     "newVersion": {
       "text": "A new version is there. Load the page again to go on.",
       "load": "Load again"
+    },
+    "signin": {
+      "title": "Sign in",
+      "email": "Email",
+      "sendCode": "Send code",
+      "sending": "Sending…",
+      "sent": "If {{email}} may sign in here, a code is on its way. It works for 10 minutes.",
+      "code": "Code",
+      "remember": "Stay signed in",
+      "submit": "Sign in",
+      "checking": "Checking…",
+      "sendNew": "Send a new code",
+      "sentNew": "If {{email}} may sign in here, a new code is on its way. Only the newest code works. If none arrives, look among your unwanted mail.",
+      "wait_one": "You can ask for a new code in {{count}} second.",
+      "wait_other": "You can ask for a new code in {{count}} seconds.",
+      "otherEmail": "Use another email",
+      "problem": {
+        "emailMissing": "Enter your email address.",
+        "address": "Enter a whole email address, such as name@example.com.",
+        "codeMissing": "Enter the 6 digits of the code from the email.",
+        "code": "The code is wrong or could not be checked just now. Try it again, or ask for a new one.",
+        "busy": "Too many tries. Wait a moment, then try again.",
+        "unavailable": "Signing in is not possible for a moment. Try again in a minute.",
+        "unreachable": "That did not work just now. Check your connection, then try again.",
+        "notKept": "Your browser did not keep the sign-in. Allow cookies for this page, then ask for a new code."
+      },
+      "other": {
+        "text": "You are signed in as {{email}}",
+        "signOut": "Sign out and go on as {{email}}",
+        "stay": "Stay"
+      },
+      "left": {
+        "asking": "Signing you out",
+        "title": "This device may still be signed in",
+        "text": "It is not certain that the last sign-out worked. Sign out again before somebody else uses this device, or sign in below.",
+        "again": "Sign out again"
+      }
+    },
+    "home": {
+      "text": "You are signed in to the portal of {{name}}."
+    },
+    "profile": {
+      "title": "Your profile",
+      "name": "Name",
+      "email": "Email",
+      "record": "On behalf of",
+      "saved": "Your name is saved.",
+      "nameMissing": "Enter your name.",
+      "refused": "Your name was not saved. Try again in a moment.",
+      "signOut": "Sign out"
     }
   }
 }

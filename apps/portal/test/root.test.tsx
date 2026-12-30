@@ -3,12 +3,13 @@
 // toast however many calls are refused, the quiet line, the line for a new build, an address without
 // a page; in English and in the test language, from the cut catalog alone.
 import { act } from 'react';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   answer,
   BOOTSTRAP,
   buttonOf,
   isBootstrap,
+  meOf,
   mountPortal,
   press,
   refusal,
@@ -30,8 +31,11 @@ const page = (): string => document.body.textContent ?? '';
 const asked = (): number => requests.filter(isBootstrap).length;
 const el = document.documentElement;
 
-/** Draws the app with the answers of the test. */
-async function mount(path?: string, lang?: string) {
+/** Nobody is signed in. */
+const nobody = () => refusal(401, 'UNAUTHENTICATED');
+
+/** Draws the app with the answers of the test, at the page that needs no session. */
+async function mount(path = '/signin', lang?: string) {
   requests = stubFetch((request) => (isBootstrap(request) ? portal() : other()));
   return mountPortal(path, lang);
 }
@@ -42,6 +46,10 @@ beforeAll(async () => {
   await import('../src/router');
   vi.unstubAllGlobals();
 }, 120_000);
+
+beforeEach(() => {
+  other = nobody;
+});
 
 afterEach(async () => {
   // No text of the server is ever shown, whatever the test did.
@@ -159,6 +167,7 @@ describe('no page to show', () => {
 
   it('shows an address without a page as not found, with the way home', async () => {
     portal = () => open();
+    other = () => answer(meOf());
     const { router } = await mount('/no/such/page');
     expect(document.querySelector('h1')?.textContent).toBe('Page not found');
     const home = document.querySelector('a');
@@ -167,7 +176,7 @@ describe('no page to show', () => {
     await act(async () => home?.click());
     await settle();
     expect(router.state.location.pathname).toBe('/');
-    expect(document.querySelector('h1')).toBeNull();
+    expect(document.querySelector('h1')?.textContent).toBe('Hello, Anna Alpha');
   });
 });
 
@@ -178,8 +187,8 @@ describe('the portal goes while its page is open', () => {
     ['a portal', () => open(), 'The portal could not be loaded'],
   ])('bootstrap answers %s', async (_name, now, title) => {
     portal = () => open();
-    other = () => refusal(404, 'NOT_FOUND');
     const { portalApi, onEmpty } = await mount();
+    other = () => refusal(404, 'NOT_FOUND');
     const emptied: string[] = [];
     onEmpty(() => {
       emptied.push('session');
@@ -209,13 +218,14 @@ describe('the portal goes while its page is open', () => {
 
   it('comes back with "Try again" when the portal is there after all', async () => {
     portal = () => open();
-    other = () => refusal(402, 'TENANT_LOCKED');
     const { portalApi } = await mount();
+    other = () => refusal(402, 'TENANT_LOCKED');
     await act(async () => {
       await Promise.allSettled([portalApi.portal.me()]);
     });
     await settle();
     expect(document.querySelector('h1')?.textContent).toBe('The portal could not be loaded');
+    other = nobody;
     await press('Try again');
     await settle();
     expect(document.querySelector('[data-slot="auth-layout"]')).not.toBeNull();
@@ -295,7 +305,7 @@ describe('what is said about the whole page', () => {
 
   it('is in the test language, from the end to the start', async () => {
     portal = () => refusal(404, 'NOT_FOUND');
-    await mount('/', 'ar-XB');
+    await mount('/signin', 'ar-XB');
     expect(el.dir).toBe('rtl');
     // Every text of the test language stands in these brackets; a missing one would be its key.
     expect(document.querySelector('h1')?.textContent).toMatch(/^⟦.+⟧$/);

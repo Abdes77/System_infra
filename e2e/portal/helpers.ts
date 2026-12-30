@@ -84,9 +84,30 @@ async function portalCode(email: string, before: number): Promise<string> {
 }
 
 /**
+ * Counts the code a test is about to ask for, and stops before one too many, so a test that asks too
+ * often says so instead of timing out. Call it before every press of "Send code"; what it answers
+ * reads that code from the fake inbox.
+ */
+export function askingForCode(company: Company, email: string): () => Promise<string> {
+  const address = email.trim().toLowerCase();
+  takePlace(
+    join(RUN_FOLDER, 'codes', company, 'people', address),
+    PERSON_CODES,
+    `this would be the third code of ${address} in this run; use portalSession, or a customer of your own (newCustomer)`,
+  );
+  takePlace(
+    join(RUN_FOLDER, 'codes', company, 'all'),
+    COMPANY_CODES,
+    `this would be the 26th code of ${company} in this run; sign in less often (portalSession)`,
+  );
+  const before = messagesTo(address).length;
+  return () => portalCode(address, before);
+}
+
+/**
  * Signs `email` in on the portal the page is on, through its own origin, with the code from the
- * fake inbox; the session cookie stays in the page's context. Counts the codes of the run and
- * stops before one too many, so a test that asks too often says so instead of timing out.
+ * fake inbox; the session cookie stays in the page's context. Counts the codes of the run
+ * (`askingForCode`).
  */
 export async function portalSignIn(page: Page, email: string): Promise<void> {
   const { host } = new URL(page.url());
@@ -95,22 +116,14 @@ export async function portalSignIn(page: Page, email: string): Promise<void> {
     throw new Error(`portalSignIn: open a page of a portal first, not ${page.url()}`);
   }
   const address = email.trim().toLowerCase();
-  takePlace(
-    join(RUN_FOLDER, 'codes', company, 'people', address),
-    PERSON_CODES,
-    `portalSignIn: this would be the third code of ${address} in this run; use portalSession, or a customer of your own (newCustomer)`,
-  );
-  takePlace(
-    join(RUN_FOLDER, 'codes', company, 'all'),
-    COMPANY_CODES,
-    `portalSignIn: this would be the 26th code of ${company} in this run; sign in less often (portalSession)`,
-  );
-  const before = messagesTo(address).length;
+  const code = askingForCode(company, address);
   const start = await browserFetch(page, host, '/api/portal/signin/start', { email: address });
   expect(start.status, 'signin/start').toBe(200);
   const { challengeId } = start.body as { challengeId: string };
-  const code = await portalCode(address, before);
-  const verify = await browserFetch(page, host, '/api/portal/signin/verify', { challengeId, code });
+  const verify = await browserFetch(page, host, '/api/portal/signin/verify', {
+    challengeId,
+    code: await code(),
+  });
   expect(verify.status, 'signin/verify').toBe(200);
 }
 

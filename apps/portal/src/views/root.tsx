@@ -55,7 +55,7 @@ const REFUSED: Readonly<Record<RefusalKind, string>> = {
 };
 
 /** Nothing for a moment, so that a quick start does not flash; then that the page is loading. */
-function Waiting() {
+export function Waiting() {
   const { t } = useTranslation('common');
   const [shown, setShown] = useState(false);
   useEffect(() => {
