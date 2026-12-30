@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto';
 import { type AuthDb, authDb, platformApi, type Row, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import type { DueUnit, Goal } from '@erp/experiments';
 import { settleReports } from '@erp/jobs';
 import { resetReportThrottle } from '@erp/jobs/testing';
@@ -36,6 +36,15 @@ import {
   stage,
 } from './figure-stories/home.ts';
 import { dbWith, deleteFigures, meeting, plantUnits, totalsOf } from './figures-platform-home.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Measure = NonNullable<TestKind['measure']>;
 

@@ -3,12 +3,19 @@
 // no route at all in production or with a bucket.
 
 import { newId } from '@erp/db/id';
-import { createTestTenant, type TestTenant } from '@erp/db/testing';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections, createTestTenant, type TestTenant } from '@erp/db/testing';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type ObjectStore, objectStore } from '../../src/adapters/index.ts';
 import { signLocalToken } from '../../src/adapters/object-store.ts';
 import { testApp } from '../../src/testing.ts';
 import { bytesOf, sha256Hex, useLocalStore, useS3Store } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 let a: TestTenant;
 let b: TestTenant;

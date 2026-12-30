@@ -31,6 +31,8 @@ const MAP_NAME = /^STANDBY_(?:[A-Z0-9_]+_)?URLS$/;
 const DB_URL_NAME = /(?:^|_)DATABASE_URL(?:_[A-Z0-9_]+)?$/;
 /** The new values of a switch (design 2.8): `SWITCH_<TARGET>_<VARIABLE>`. */
 const SWITCH_NAME = /^SWITCH_[A-Z0-9_]+$/;
+/** The keys of the sealed database credentials: a switch needs them once region `na` has tenants. */
+const KEY_RING = 'DATABASE_SECRET_KEYS';
 /**
  * A `SWITCH_` value that is not a URL counts as a secret from this length on. Shorter plain values
  * (a flag such as `1` or `true`) would blank out every digit or word of the output that equals them.
@@ -49,11 +51,18 @@ function mapSecrets(text) {
   return out;
 }
 
+/** The secrets of a key ring `<kid>:<key>,...`: the whole text and each entry's key. */
+function ringSecrets(text) {
+  const keys = text.split(',').map((entry) => entry.slice(entry.indexOf(':') + 1).trim());
+  return [text, ...keys].filter((secret) => secret.length >= MIN_PLAIN_SECRET);
+}
+
 /** Whether the variable `name` holds a secret of the standby or of a switch (`standbySecrets`). */
 const isSecretName = (name) =>
   MAP_NAME.test(name) ||
   DB_URL_NAME.test(name) ||
   SWITCH_NAME.test(name) ||
+  name === KEY_RING ||
   name === 'VERCEL_TOKEN' ||
   name === 'STANDBY_HEARTBEAT_URL';
 
@@ -83,7 +92,8 @@ export function standbySecrets(env = process.env) {
     else if (SWITCH_NAME.test(name)) {
       if (isUrl(value)) out.push(...secretsOf(value));
       else if (value.length >= MIN_PLAIN_SECRET) out.push(value);
-    } else if (name === 'VERCEL_TOKEN') out.push(value);
+    } else if (name === KEY_RING) out.push(...ringSecrets(value));
+    else if (name === 'VERCEL_TOKEN') out.push(value);
     else if (name === 'STANDBY_HEARTBEAT_URL') out.push(...secretsOf(value, { address: true }));
   }
   return out;
@@ -91,7 +101,8 @@ export function standbySecrets(env = process.env) {
 
 /**
  * A `cleaner` over every value of `STANDBY_*_URLS`, `SWITCH_*`, the database URL variables,
- * `VERCEL_TOKEN` and `STANDBY_HEARTBEAT_URL` (host and path included) of `env`.
+ * `DATABASE_SECRET_KEYS`, `VERCEL_TOKEN` and `STANDBY_HEARTBEAT_URL` (host and path included) of
+ * `env`.
  */
 export function standbyCleaner(env = process.env) {
   return cleaner(standbySecrets(env));

@@ -8,12 +8,12 @@
 // one queued before); a start word lifts it and is answered; members can still write.
 import { commitChange, type Json } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import type { JobContext } from '@erp/jobs';
 import { setUserRoles } from '@erp/permissions/server';
 import type { RecordStore } from '@erp/records';
 import { MockLanguageModelV4 } from 'ai/test';
-import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { modelHooks } from '../../../src/adapters/model.ts';
 import { addOrganizationMember, findOrCreateUser } from '../../../src/auth/index.ts';
 import { inboxModelHooks } from '../../../src/inbox/ai/model.ts';
@@ -45,6 +45,13 @@ import {
   unique,
 } from '../support.ts';
 import { TEST_BUSINESS } from './fixtures.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 type GenerateResult = Awaited<ReturnType<MockLanguageModelV4['doGenerate']>>;
 

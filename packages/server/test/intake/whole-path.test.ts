@@ -3,6 +3,8 @@
 // a corrected file, a cancelled and a repeated collect, and the removal, after which nothing of the
 // project is left. Only through the API and the real jobs, as a salesperson of a workspace on the CRM
 // template; the model alone is a stand-in. Each test goes on where the one before ended.
+
+import { closeConnections } from '@erp/db/testing';
 import type { IntakePlan, PlanField } from '@erp/intake';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -24,6 +26,14 @@ import {
   sql,
   upload,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const PEOPLE = ['First name', 'Last name', 'Email', 'Joined', 'Company', 'Weight'];
 const people = [

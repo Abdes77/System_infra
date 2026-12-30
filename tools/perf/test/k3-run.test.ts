@@ -5,9 +5,23 @@
 // starts `not measured:`, before it warms or calls the store. The database, the store and the
 // marker are stand-ins here; the test records the order of the checks, the warm-up and the store
 // calls.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { newId } from '../../../packages/db/src/id.ts';
+import { closeConnections, restoreProcessEnv } from '../../../packages/db/src/testing.ts';
 import type { IndexReadiness, PerfState } from '../model.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const calls: string[] = [];
 class Stop extends Error {}

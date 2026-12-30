@@ -11,12 +11,20 @@
 // what Stripe says was given back with the refunds it lists.
 import { writeSync } from 'node:fs';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { egressFromEnv } from '@erp/egress';
 import Stripe from 'stripe';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { type PaymentProvider, paymentProvider } from '../../src/tenant-payments/provider/index.ts';
 import { GateHttpClient, PLACEHOLDER_KEY } from '../../src/tenant-payments/provider/transport.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const key = process.env.STRIPE_CONNECT_SECRET_KEY ?? '';
 const accountId = process.env.LIVE_STRIPE_CONNECT_ACCOUNT ?? '';

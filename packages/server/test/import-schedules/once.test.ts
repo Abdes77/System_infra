@@ -5,6 +5,7 @@
 // by module mocks here only (as in ../workflows/exactly-once.test.ts); the queue then runs the job
 // again. The imports create without a match field, so a row written twice would be two records.
 import type { TenantDb } from '@erp/db';
+import { closeConnections } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { registerRecordsImportJob } from '../../src/jobs/records-import.ts';
 import {
@@ -17,6 +18,13 @@ import {
   type Scheduled,
   tag,
 } from './fire-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The place of the crash still to come, and how many came. */
 const faults = vi.hoisted(() => ({
