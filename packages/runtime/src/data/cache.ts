@@ -18,7 +18,7 @@ import {
 import type { Connection } from '../offline/connection.ts';
 import type { OfflineRuntime } from '../offline-app/runtime.ts';
 import { errorCodeOf, isInvalidCursor, isOutsideFailure } from './errors.ts';
-import { IMPORT_JOBS_KEY, ME_KEY, sameSubject, typeKey } from './keys.ts';
+import { computedPrefix, IMPORT_JOBS_KEY, ME_KEY, sameSubject, typeKey } from './keys.ts';
 
 /** Refresh period of visible data and of `me.get`. */
 export const POLL_MS = 30_000;
@@ -543,8 +543,8 @@ export function markFresh(client: QueryClient, tenantId: string, typeId: string)
 }
 
 /**
- * Reads the type's lists, records and totals again after an own write. Its totals are asked fresh
- * for 5 seconds from here (`markFresh`).
+ * Reads the type's lists, records, totals and what is computed from them again after an own write
+ * (`readAfterWrite`), unless somebody else is signed in by now.
  */
 export function rereadType(
   client: QueryClient,
@@ -552,15 +552,23 @@ export function rereadType(
   tenantId: string,
   typeId: string,
 ): void {
-  if (!cache.mine()) return;
-  markFresh(client, tenantId, typeId);
-  void client.invalidateQueries({ queryKey: typeKey(tenantId, typeId) });
+  if (cache.mine()) readAfterWrite(client, tenantId, typeId);
 }
 
 /** True within `FRESH_MS` after an own write settled on the type. */
 export function isFresh(client: QueryClient, tenantId: string, typeId: string): boolean {
   const until = freshUntil.get(client)?.get(freshKey(tenantId, typeId));
   return until !== undefined && Date.now() < until;
+}
+
+/**
+ * After a write settled on the type: its totals are asked fresh, its rows are read again, and so
+ * are the computed values of every type, because a formula may read records of another one.
+ */
+export function readAfterWrite(client: QueryClient, tenantId: string, typeId: string): void {
+  markFresh(client, tenantId, typeId);
+  void client.invalidateQueries({ queryKey: typeKey(tenantId, typeId) });
+  void client.invalidateQueries({ queryKey: computedPrefix(tenantId) });
 }
 
 const live = new Set<QueryClient>();

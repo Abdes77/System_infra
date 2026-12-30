@@ -50,6 +50,11 @@ export const boardSettings = z.object({
     .boolean()
     .optional()
     .meta(label('convertMoney', 'Convert amounts to the base currency')),
+  viewId: z
+    .string()
+    .regex(UUID)
+    .optional()
+    .meta(label('viewId', 'Saved view', { 'x-widget': 'view' })),
 });
 
 export type BoardSettings = z.infer<typeof boardSettings>;

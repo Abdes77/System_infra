@@ -10,7 +10,7 @@
 // itself when the view changes nothing in it.
 import type { RecordsQuery } from '@erp/blocks';
 import type { Scope } from '@erp/records/expr';
-import type { RecordRow, RecordTypeDef, Values, ValuesPatch } from '@erp/records/model';
+import type { RecordRow, RecordTypeDef, ValuesPatch } from '@erp/records/model';
 import { applyPatch, type ListData, placeRow } from '../data/optimistic.ts';
 import { filterHolds } from './local.ts';
 import type { QueueItem } from './types.ts';
@@ -62,10 +62,10 @@ export function pendingView(items: readonly QueueItem[]): PendingView {
         updatedAt: item.madeAt,
         updatedBy: item.userId,
         version: 0,
-        values: structuredClone((item.values ?? {}) as Values),
+        values: applyPatch({}, structuredClone(item.values ?? {})),
       });
     } else if (item.kind === 'update') {
-      const patch = structuredClone((item.values ?? {}) as ValuesPatch);
+      const patch = structuredClone(item.values ?? {});
       type.patches.set(id, { ...type.patches.get(id), ...patch });
       const created = type.created.get(id);
       if (created) type.created.set(id, { ...created, values: applyPatch(created.values, patch) });
