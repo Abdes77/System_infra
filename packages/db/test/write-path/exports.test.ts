@@ -236,6 +236,9 @@ const ENTRY_FUNCTIONS = [
   'snapshotTenantDb',
   // T12GS06b: the limit of a wait on the lock of staff changes, a number; reaches no database.
   'staffChangeWaitMs',
+  // TUI08 (migration 5984): a pure reading of a jsonb map that an old server stored as text; it
+  // reaches no database.
+  'storedMap',
   'sweepCommands',
   // TS7BS04 (part 31, 2.19): one page of tenant ids through a `platform_api` function; no tenant data.
   'sweepLocalTenants',
@@ -508,6 +511,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         'platform-api.ts',
         // T11FS01: the two owner-function calls of the batch deletion on the admin pool.
         'purge.ts',
+        // TUI08: `pnpm db:repair-5984` runs the file of that migration once more, as the migrator, on
+        // two platform tables; not exported from the entry.
+        'repair-5984.ts',
         // TRST1S01: the two owner-function calls of the restore stage on the admin pool.
         'restore.ts',
         // The one read of a connection's own role; in role-safety.ts until TS7B's merge of main.

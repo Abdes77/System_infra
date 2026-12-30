@@ -78,7 +78,7 @@ export function majorToMinor(text: string, currency: string, lang: string): numb
 
 /** A rule tree of a filter or condition editor, as far as `moneyWithTwoReadings` reads it. */
 interface RuleTree {
-  rules: ReadonlyArray<{ field: string; value?: unknown } | RuleTree | string>;
+  rules: ReadonlyArray<{ field: string; operator?: string; value?: unknown } | RuleTree | string>;
 }
 
 /** Whether a rule on a money field holds an amount with two readings: the editor leaves it out. */
@@ -92,7 +92,9 @@ export function moneyWithTwoReadings(
     t.rules.some((r) => {
       if (typeof r === 'string') return false;
       if ('rules' in r) return found(r);
-      return money.has(r.field) && typeof r.value === 'string' && hasTwoReadings(r.value, lang);
+      // "Is empty" reads no value, whatever the rule still holds; "is one of" reads several.
+      if (!money.has(r.field) || r.operator === 'empty' || r.operator === 'notEmpty') return false;
+      return [r.value].flat().some((v) => typeof v === 'string' && hasTwoReadings(v, lang));
     });
   return found(tree);
 }

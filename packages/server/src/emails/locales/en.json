@@ -224,6 +224,22 @@
       "deadline": "It ends on {{date}} (UTC). After that the workspace becomes read-only.",
       "action": "To keep working without a break, choose a plan and add a payment method on the billing page."
     },
+    "trial_card": {
+      "subject": "The trial of {{workspace}} ends soon",
+      "preview": "The paid subscription of {{workspace}} starts soon",
+      "heading": "Your trial ends soon",
+      "intro": "The trial of {{workspace}} is coming to an end.",
+      "deadline": "It ends on {{date}} (UTC). The paid subscription starts then, and the card is charged.",
+      "action": "You do not need to do anything. Whoever manages billing can change how you pay on the billing page of the workspace."
+    },
+    "trial_cancelled": {
+      "subject": "The trial of {{workspace}} ends soon",
+      "preview": "The trial of {{workspace}} is cancelled, and nothing is charged",
+      "heading": "Your trial ends soon",
+      "intro": "The free trial of {{workspace}} is cancelled.",
+      "deadline": "It ends on {{date}} (UTC), and nothing is charged.",
+      "action": "You do not need to do anything."
+    },
     "restricted": {
       "subject": "{{workspace}} is now read-only",
       "preview": "{{workspace}} can be read but not changed",
