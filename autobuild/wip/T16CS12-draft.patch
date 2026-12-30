@@ -1,0 +1,761 @@
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 2ddabcb2e6..917ea4d13f 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -18457,3 +18457,9 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+ - T16CS10: a product that was made a service while it had stock gets its line, because the brief says every product with stock; the posting then refuses the line with `not_stock_item`. A deleted product gets none. A warehouse that is archived or not set up is not judged here but by the posting.
+ - T16CS10: the lines stand in the order in which their balances were first made; the brief names no order.
+ - T16CS10: the assistant row is `always`, because `write` is a closed list, with `not_shown` explained as in the rows of posting.
++- T16CS12: the cases of stock run on the shared world of `isolation/world.ts` as it is: `world.ts`, `isolation-inputs/{inventory,types}.ts` were not changed. The helpers of `packages/server/test/inventory/support.ts` (drafts, products, balances, postings) take a tenant of the world, so no second set of them was written.
++- T16CS12: case 3 sends each of the four procedures all three moves of B (draft, posted, count), and `post` and `reverse` carry a command id that B used before. A command id belongs to its tenant: A's own call under it is carried out, and does not answer B's move.
++- T16CS12: case 5 also covers `lockSystemRowsByKey` (posting uses only that), `writeSystemRows`, and a reorder rule of B under A's warehouse and product. The server functions that take ids and have no procedure, `createStockMove`, `insertDraftLines` and `lockForPosting`, have cases of their own under case 4.
++- T16CS12: "waits for nobody in B" is proven with B's change open around A's, and a `lock_timeout` of 2 s in A only: a wait fails as 55P03 and not as a test that ran out of time.
++- T16CS12: case 7 calls the handler `syncReorderOf` as the runner does; the generated case `tenant job inventory.reorder.sync` of `isolation/jobs.test.ts` runs the same job through the dispatcher and the runner. So `part-16.test.ts` keeps no registry of jobs to empty.
++- T16CS12: the planted faults of the tenant boundary take out both layers, the row security of the table (a policy for `erp_client` that allows all) and the condition in the statement. With only the condition gone the cases stay green, because row security still holds; that is the design, not a gap.
+diff --git a/packages/server/test/isolation/part-16.test.ts b/packages/server/test/isolation/part-16.test.ts
+index 1836d99e12..5f5340f5e3 100644
+--- a/packages/server/test/isolation/part-16.test.ts
++++ b/packages/server/test/isolation/part-16.test.ts
+@@ -5,15 +5,79 @@
+ // holds, and B's rows stay as they were; `inventory.warehouses.list` in A names no unit of B. The
+ // inputs of the generated suite are in packages/server/test/isolation-inputs/inventory.ts; later
+ // steps of part 16 add their cases here, on the same world.
++//
++// Cases 3 to 8 (T16CS12) are about the moves. Case 3: the four procedures of moves with B's ids, and
++// a command id B has used. Case 4: ids of B on a draft of A, and in the server functions that take
++// ids (`createStockMove`, `insertDraftLines`, `lockForPosting`). Case 5: rows of B under A's own
++// warehouse and product id, and the system reads and locks by key. Case 6: the guards and grants of
++// the tables, as the client role. Case 7: the job of the reorder levels; the generated case of
++// jobs.test.ts runs it through the runner. Case 8: the number series.
++//
++// A and B have the same record types under the same ids, as two tenants on one template have, so
++// only the tenant tells their rows apart. Cases 3 to 8 add rows to the world, never a tenant, and
++// each makes what it needs, so they pass in any order.
+ import './faults.ts';
++import { commitChange, type JsonObject, type TenantWriteTx, ValidationError } from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { withConn } from '@erp/db/testing';
++import type { JobContext } from '@erp/jobs';
++import type { RecordTypeDef } from '@erp/records';
++import { getEntity } from '@erp/records/entities';
++import {
++  lockSystemRowByKey,
++  lockSystemRowsByKey,
++  readSystemRows,
++  writeSystemRows,
++} from '@erp/records/system';
+ import { beforeAll, describe, expect, it, vi } from 'vitest';
++import { DENIED, inTenant } from '../../../db/test/contract/support.ts';
++import { stockRow } from '../../../db/test/documents/stock-support.ts';
++import { must, OK, outcome, put, putOutcome } from '../../../db/test/documents/support.ts';
++import {
++  fields,
++  InventoryNotFound,
++  installedTypes,
++  STOCK_TABLES as TABLE_OF,
++} from '../../src/inventory/context.ts';
++import { fillCount } from '../../src/inventory/count.ts';
++import {
++  createStockMove,
++  insertDraftLines,
++  lockForPosting,
++  type NewMove,
++  postMoveInChange,
++  postStockMove,
++  type StockChangeCtx,
++} from '../../src/inventory/post.ts';
++import { type MovePreview, previewMove } from '../../src/inventory/preview.ts';
++import { REORDER_SYNC_JOB, syncReorder, syncReorderOf } from '../../src/inventory/reorder.ts';
+ import { listWarehouses, type Warehouse } from '../../src/inventory/warehouses.ts';
+ import { testApp } from '../../src/testing.ts';
++import { defaultSchemaOf } from '../../src/usage-sweep.ts';
++import {
++  addBalance,
++  addDraft,
++  addProduct,
++  addStock,
++  type InventoryWorkspace,
++  postDraft,
++  systemCtx,
++} from '../inventory/support.ts';
++import { procedures } from '../isolation-inputs/inventory.ts';
++import type { TenantIds } from '../isolation-inputs/types.ts';
+ import { callAs } from './api.ts';
+ import { tenantRows } from './registry.ts';
+-import { changed, createWorld, fingerprint, leaksOf, refresh, type World } from './world.ts';
++import {
++  addDraftReceipt,
++  addPostedReceipt,
++  changed,
++  createWorld,
++  fingerprint,
++  leaksOf,
++  refresh,
++  type Tenant,
++  type World,
++} from './world.ts';
+ 
+ vi.mock('../../src/middleware/session.ts', async (importOriginal) =>
+   (await import('./faults.ts')).sessionModule(await importOriginal()),
+@@ -123,3 +187,661 @@ describe('part 16: the warehouse procedures with ids of another tenant', () => {
+     expect(warehouses[0]?.name).toEqual({ en: `${w.a.sentinel} warehouse` });
+   });
+ });
++
++// ---------- the moves ----------
++
++/**
++ * A tenant of the world as the helpers of the stock tests take a workspace. Of its members only
++ * those `stockOf` gives are there.
++ */
++type Stock = InventoryWorkspace & { t: Tenant };
++
++async function stockOf(t: Tenant): Promise<Stock> {
++  const { tenantId, entityId, warehouseUnitId } = t.ids;
++  const [schema, main] = await Promise.all([defaultSchemaOf(tenantId), getEntity(t.db, entityId)]);
++  if (!main) throw new Error('the tenant has no legal entity');
++  const types = installedTypes(schema);
++  const actor = { userId: null, staffId: null, requestId: 'isolation.part-16' };
++  const own = { t, ws: { tenantId, db: t.db }, schema, types, f: fields(types), actor };
++  return { ...own, main, north: warehouseUnitId } as unknown as Stock;
++}
++
++/** Rows of one tenant, read as the administrator of the database. */
++const rowsOf = <T extends Record<string, unknown>>(
++  s: Stock,
++  text: string,
++  params: unknown[] = [],
++): Promise<T[]> =>
++  inTenant('admin', 'tenant', s.t.ids.tenantId, (c) => c.query<T>(text, params as never));
++
++/** Writes a raw row into one tenant: it starts no job. */
++const plant = (s: Stock, table: string, row: JsonObject): Promise<void> =>
++  inTenant('admin', 'tenant', s.t.ids.tenantId, (c) => put(c, table, row), true);
++
++/** The product and the line of a move of the tenant with one line. */
++async function lineOf(s: Stock, moveId: string): Promise<{ id: string; product: string }> {
++  const [row] = await rowsOf<{ id: string; product: string }>(
++    s,
++    `select id::text as id, product_id::text as product from tenant.rt_stock_move_line
++      where move_id = $1::uuid`,
++    [moveId],
++  );
++  if (!row) throw new Error('the move has no line');
++  return row;
++}
++
++/** The balances of a pair in one tenant, all columns that count. */
++const balancesOf = (s: Stock, warehouse: string, product: string) =>
++  rowsOf<{ id: string }>(
++    s,
++    `select id::text as id, on_hand::float8 as on_hand, value::int as value,
++            min_quantity::float8 as minimum, below_minimum as below
++       from tenant.rt_stock_balance
++      where warehouse_id = $1::uuid and product_id = $2::uuid and deleted_at is null`,
++    [warehouse, product],
++  );
++
++const ROLLED_BACK = new Error('rolled back');
++/** What `fn` answers in a change of the tenant that is taken back whole. */
++async function takenBack<T>(s: Stock, fn: (c: StockChangeCtx) => Promise<T>): Promise<T> {
++  let answer: { value: T } | undefined;
++  await commitChange(s.t.db, {
++    actor: s.actor,
++    action: 'test.part-16',
++    object: { kind: 'test', id: newId() },
++    authorize: async () => {},
++    validate: async () => {},
++    apply: async (tx) => {
++      answer = { value: await fn({ ...systemCtx(s), tx }) };
++      throw ROLLED_BACK;
++    },
++    audit: () => ({}),
++    events: () => [],
++  }).catch((error: unknown) => {
++    if (error !== ROLLED_BACK) throw error;
++  });
++  if (!answer) throw new Error('the change was not run');
++  return answer.value;
++}
++/** From here on a wait for a lock ends the statement with 55P03, not the test. */
++const noWaiting = (tx: TenantWriteTx) => tx.query(`select set_config('lock_timeout', '2s', true)`);
++
++/** What a caller sees of a refusal. */
++const refusalOf = (p: Promise<unknown>): Promise<unknown> =>
++  p.then(
++    (value) => ({ value }),
++    (e: Error) => ({
++      error: e.name,
++      message: e.message,
++      ...(e instanceof ValidationError ? { issues: e.issues } : {}),
++    }),
++  );
++
++describe('part 16: the moves of another tenant', () => {
++  let w: World;
++  let a: Stock;
++  let b: Stock;
++  beforeAll(async () => {
++    w = await theWorld();
++    [a, b] = await Promise.all([stockOf(w.a), stockOf(w.b)]);
++  }, 180_000);
++
++  /** A call as the tenant's owner on its own host. */
++  const callIn = (t: Tenant, path: string, input?: unknown) =>
++    callAs(app, { host: t.ids.host, cookie: t.owner.cookie }, path, input);
++  /** Runs `attack` and expects that nothing at all of tenant `t` changed. */
++  const unchanged = async (t: Tenant, attack: () => Promise<void>): Promise<void> => {
++    const before = await fingerprint(t);
++    await attack();
++    expect(changed(before, await fingerprint(t)), 'what of the tenant changed').toEqual([]);
++  };
++  const post = (s: Stock, id: string) => postDraft(s, { id });
++  /** One line of a product, with a cost, by its columns. */
++  const line = (product: string, quantity = 2): JsonObject => ({
++    ...{ product_id: product, quantity },
++    ...{ unit_cost: 100, unit_cost_currency: a.main.baseCurrency },
++  });
++
++  /** Brings goods into A's warehouse with a posted receipt. */
++  const stocked = (product: string, quantity: string) =>
++    addStock(a, {
++      ...{ product, quantity, cost: 100 },
++      currency: a.main.baseCurrency,
++    });
++
++  it.each(['preview', 'post', 'reverse', 'fillCount'])(
++    "part 16 case 3: inventory.moves.%s in A with B's ids is the NOT_FOUND of a random id and B is unchanged",
++    async (name) => {
++      const path = `inventory.moves.${name}`;
++      const entry = procedures[path];
++      if (!entry) throw new Error(`no inputs for ${path}`);
++      const command = newId();
++      const inputOf = (t: TenantIds): Record<string, unknown> => {
++        const input = entry.input(t) as Record<string, unknown>;
++        return 'commandId' in input ? { ...input, commandId: command } : input;
++      };
++      // Stock for the count and a draft with one line, whatever ran before; then for each tenant a
++      // move the call can use up.
++      await addPostedReceipt(w.a.ids);
++      await addDraftReceipt(w.a.ids);
++      for (const t of [w.b, w.a]) {
++        await entry.prepare?.({} as never, t.ids);
++        await refresh(t);
++      }
++      if (name === 'post' || name === 'reverse') {
++        // B carries the command out first: the one A sends below under the same id is A's own.
++        const theirs = await callIn(w.b, path, inputOf(w.b.ids));
++        expect(theirs.status, JSON.stringify(theirs.data)).toBe(200);
++        await entry.prepare?.({} as never, w.b.ids);
++        await refresh(w.b);
++      }
++      const sent = inputOf(w.a.ids);
++      const { moveDraftId, movePostedId, moveCountId } = w.b.ids;
++
++      await unchanged(w.b, async () => {
++        await unchanged(w.a, async () => {
++          const nobody = await callIn(w.a, path, { ...sent, id: newId() });
++          expect(nobody).toMatchObject({ status: 404, data: { code: 'NOT_FOUND' } });
++          for (const id of [moveDraftId, movePostedId, moveCountId]) {
++            const answer = await callIn(w.a, path, { ...sent, id });
++            expect(answer, id).toEqual(nobody);
++            expect(leaksOf(answer.data, w.b), 'B in the answer').toEqual([]);
++          }
++        });
++        // The control: the same call with A's own id is answered, and about A's own move.
++        const own = await callIn(w.a, path, sent);
++        expect(own.status, JSON.stringify(own.data)).toBe(200);
++        expect(leaksOf(own.data, w.b), 'B in the answer').toEqual([]);
++        const data = own.data as { id: string; added: number } & MovePreview;
++        if (name === 'post') expect(data.id).toBe(sent.id);
++        if (name === 'preview') expect(data).toMatchObject({ lines: [{ delta: '2' }], issues: [] });
++        if (name === 'fillCount') expect(data.added).toBeGreaterThan(0);
++        if (name === 'reverse') {
++          const found = `select reverses_id::text as reverses from tenant.rt_stock_move where id = $1`;
++          expect(await rowsOf(a, found, [data.id])).toEqual([{ reverses: sent.id }]);
++        }
++      });
++    },
++  );
++
++  it.each([
++    ['a line names the product of B', 'product', 'unknown_product'],
++    ['the warehouse is the unit of B', 'warehouse', 'not_warehouse'],
++    ['the goods of a transfer go to the unit of B', 'to_warehouse', 'not_warehouse'],
++  ] as const)(
++    'part 16 case 4: a draft in A where %s is refused as with a random id',
++    async (_name, at, code) => {
++      const mine = await addProduct(a);
++      const theirs = {
++        product: (await lineOf(b, w.b.ids.movePostedId)).product,
++        warehouse: b.north,
++        to_warehouse: b.north,
++      }[at];
++      /** A draft of A that names `id`, and what its preview and its posting answer. */
++      const answersTo = async (id: string) => {
++        const header: JsonObject = {
++          product: {},
++          warehouse: { warehouse_id: id },
++          to_warehouse: { kind: 'transfer', to_warehouse_id: id },
++        }[at];
++        const draft = await addDraft(a, header, [line(at === 'product' ? id : mine)]);
++        const posting = { id: draft.id, expectedVersion: 1, commandId: newId() };
++        const answers = [
++          await callIn(w.a, 'inventory.moves.preview', { id: draft.id }),
++          await callIn(w.a, 'inventory.moves.post', posting),
++          // The system posts it as little as a person does.
++          await refusalOf(postStockMove(systemCtx(a), posting)),
++          // Nor is a balance made for it when several moves are posted at once.
++          at === 'product' && (await takenBack(a, (c) => lockForPosting(c, [draft.id]))),
++        ];
++        expect(leaksOf(answers, w.b, [id]), 'B in an answer').toEqual([]);
++        const text = JSON.stringify(answers).replaceAll(draft.lines[0] ?? '', 'LINE');
++        return JSON.parse(text.replaceAll(draft.id, 'MOVE'));
++      };
++
++      await unchanged(w.b, async () => {
++        const answers = await answersTo(theirs);
++        expect(answers).toEqual(await answersTo(newId()));
++        const issue = { path: at === 'product' ? 'lines.LINE.product' : at, code };
++        const [preview, posted, bySystem, locked] = answers;
++        expect(preview.status).toBe(200);
++        expect(preview.data.issues).toContainEqual(expect.objectContaining(issue));
++        expect(posted).toMatchObject({ status: 422, data: { data: { issues: [issue] } } });
++        expect(bySystem).toMatchObject({ error: 'ValidationError', issues: [issue] });
++        expect(locked).toEqual(at === 'product' ? [] : false);
++
++        // The control: the same draft with ids of A alone is posted.
++        const own = await addDraft(a, {}, [line(mine)]);
++        const input = { id: own.id, expectedVersion: 1, commandId: newId() };
++        const answer = await callIn(w.a, 'inventory.moves.post', input);
++        expect(answer.status, JSON.stringify(answer.data)).toBe(200);
++      });
++    },
++  );
++
++  it("part 16 case 4: createStockMove in A takes no warehouse of B, and neither B's source nor B's command stands in its way", async () => {
++    const product = await addProduct(a);
++    const [source, commandId] = [{ typeId: newId(), id: newId() }, newId()];
++    const move = (s: Stock, over: Partial<NewMove> = {}): NewMove => ({
++      ...{ kind: 'receipt', warehouseId: s.north, moveDate: '2026-01-15' },
++      lines: [{ productId: product, quantity: '1' }],
++      ...over,
++    });
++    const inB = await createStockMove(systemCtx(b), { ...move(b, { source }), commandId });
++
++    await unchanged(w.b, async () => {
++      for (const id of [b.north, newId()]) {
++        for (const [path, over] of [
++          ['warehouse', { warehouseId: id }],
++          ['to_warehouse', { kind: 'transfer', toWarehouseId: id }],
++        ] as const) {
++          const made = createStockMove(systemCtx(a), { ...move(a, over), commandId: newId() });
++          expect(await refusalOf(made)).toMatchObject({
++            issues: [{ path, code: 'not_warehouse' }],
++          });
++        }
++      }
++      // The control: the command id and the source B has used are free in A.
++      const own = await createStockMove(systemCtx(a), { ...move(a, { source }), commandId });
++      expect(own.id).not.toBe(inB.id);
++      const status = 'select status from tenant.rt_stock_move where id = $1';
++      expect(await rowsOf(a, status, [own.id])).toEqual([{ status: 'draft' }]);
++      expect(await rowsOf(a, status, [inB.id])).toEqual([]);
++      // In A they are taken from now on.
++      expect(await createStockMove(systemCtx(a), { ...move(a, { source }), commandId })).toEqual(
++        own,
++      );
++      const again = createStockMove(systemCtx(a), { ...move(a, { source }), commandId: newId() });
++      expect(await refusalOf(again)).toMatchObject({
++        issues: [{ path: 'source', code: 'already_exists' }],
++      });
++    });
++  });
++
++  it("part 16 case 4: insertDraftLines and lockForPosting in A find no draft of B, and do not wait for B's", async () => {
++    await addDraftReceipt(w.b.ids);
++    await refresh(w.b);
++    const theirs = w.b.ids.moveDraftId;
++    const product = await addProduct(a);
++    const mine = await addDraft(a, {}, [line(product)]);
++    const NOTHING = { error: 'InventoryNotFound', message: new InventoryNotFound().message };
++
++    await unchanged(w.b, () =>
++      unchanged(w.a, async () => {
++        const got = await takenBack(b, async (inB) => {
++          // B holds everything a posting of its draft locks, and what the postings of one tenant
++          // wait for each other with.
++          const madeInB = await lockForPosting(inB, [theirs]);
++          expect(madeInB, 'the draft is one B can post').toHaveLength(1);
++          return takenBack(a, async (c) => {
++            await noWaiting(c.tx);
++            return {
++              theirs: await lockForPosting(c, [theirs, newId()]),
++              // The control: A's own draft beside B's gets its balance.
++              both: await lockForPosting(c, [theirs, mine.id]),
++              lines: [
++                await refusalOf(insertDraftLines(c, theirs, [{ productId: product }])),
++                await refusalOf(insertDraftLines(c, newId(), [{ productId: product }])),
++              ],
++              own: (await insertDraftLines(c, mine.id, [{ productId: product }])).ids.length,
++              balances: (
++                await readSystemRows(c, a.types.balance.id, {
++                  [a.f.balance.product_id]: product,
++                })
++              ).map((row) => row.values[a.f.balance.warehouse_id]),
++            };
++          });
++        });
++        expect(got).toEqual({
++          theirs: [],
++          both: [expect.objectContaining({ topic: 'record.created' })],
++          lines: [NOTHING, NOTHING],
++          own: 1,
++          balances: [a.north],
++        });
++      }),
++    );
++  });
++
++  /** In B, under A's warehouse and the product id `product`: a balance, an entry and a rule. */
++  async function plantTwins(product: string): Promise<void> {
++    const pair = { warehouse_id: a.north, product_id: product };
++    await addBalance(
++      b,
++      { warehouse: a.north, product, entity: b.main },
++      { onHand: '700', value: 7_000_000, rate: 10_000 },
++    );
++    await plant(
++      b,
++      TABLE_OF.entry,
++      stockRow(TABLE_OF.entry, w.b.ids.tenantId, {
++        ...{ ...pair, type_id: b.types.entry.id, move_id: w.b.ids.movePostedId },
++        ...{ legal_entity_id: b.main.id, quantity: '700', quantity_after: '700' },
++      }),
++    );
++    await plant(
++      b,
++      TABLE_OF.reorder,
++      stockRow(TABLE_OF.reorder, w.b.ids.tenantId, {
++        ...{ ...pair, type_id: b.types.reorder.id, min_quantity: '900' },
++      }),
++    );
++  }
++
++  it("part 16 case 5: B's balance, entry and reorder rule under A's warehouse and product id do not reach what A sees, counts and posts", async () => {
++    const [product, onlyInB] = [await addProduct(a), await addProduct(a)];
++    await plantTwins(product);
++    await plantTwins(onlyInB);
++    // Case 2 may have let A's warehouse go below zero, and then nothing would be short.
++    await refresh(w.a);
++    const settings = { orgUnitId: a.north, legalEntityId: a.main.id, allowNegative: false };
++    const expectedVersion = w.a.ids.warehouseVersion;
++    const set = await callIn(w.a, 'inventory.warehouses.set', { ...settings, expectedVersion });
++    expect(set.status, JSON.stringify(set.data)).toBe(200);
++
++    await unchanged(w.b, async () => {
++      // Before A has any: what B has there is not told, and an issue of A finds nothing to take.
++      const issue = await addDraft(a, { kind: 'issue' }, [{ product_id: product, quantity: 5 }]);
++      expect((await previewMove(systemCtx(a), issue.id)).lines).toMatchObject([{ onHand: '0' }]);
++      expect(await refusalOf(post(a, issue.id))).toMatchObject({ error: 'ValidationError' });
++      expect(await balancesOf(a, a.north, product), 'nothing is kept of a refusal').toEqual([]);
++
++      // A's receipt makes A's own balance, from nothing and without B's minimum.
++      const receipt = await addDraft(a, {}, [line(product)]);
++      await post(a, receipt.id);
++      const [balance, ...more] = await balancesOf(a, a.north, product);
++      expect(more).toEqual([]);
++      expect(balance).toMatchObject({ on_hand: 2, value: 200, minimum: null, below: false });
++      const [theirs] = await balancesOf(b, a.north, product);
++      expect(theirs?.id).not.toBe(balance?.id);
++      const entries = `select quantity_after::float8 as after, value_after::int as value
++                         from tenant.rt_stock_entry where product_id = $1::uuid`;
++      expect(await rowsOf(a, entries, [product])).toEqual([{ after: 2, value: 200 }]);
++
++      // With 2 of its own A cannot give out 5: B's 700 are not counted. The control: it can give 1.
++      const short = { path: `lines.${issue.lines[0]}.quantity`, code: 'insufficient_stock' };
++      expect((await previewMove(systemCtx(a), issue.id)).lines).toMatchObject([
++        { onHand: '2', issue: short.code },
++      ]);
++      expect(await refusalOf(post(a, issue.id))).toMatchObject({
++        issues: [{ ...short, available: '2' }],
++      });
++      const few = await addDraft(a, { kind: 'issue' }, [{ product_id: product, quantity: 1 }]);
++      await post(a, few.id);
++      expect(await balancesOf(a, a.north, product)).toMatchObject([{ on_hand: 1, value: 100 }]);
++
++      // A count of that warehouse holds what A has there, and not what B has.
++      const count = await addDraft(a, { kind: 'count' }, []);
++      await fillCount(systemCtx(a), count.id);
++      const lines = await rowsOf<{ product: string }>(
++        a,
++        `select product_id::text as product from tenant.rt_stock_move_line
++          where move_id = $1::uuid`,
++        [count.id],
++      );
++      const counted = lines.map((x) => x.product);
++      expect(counted).toContain(product);
++      expect(counted).not.toContain(onlyInB);
++    });
++  });
++
++  it("part 16 case 5: lockSystemRowByKey, lockSystemRowsByKey and readSystemRows in A with B's ids find nothing, and do not wait for B", async () => {
++    const shared = await addProduct(a);
++    await plantTwins(shared);
++    // A pair of A alone, for the controls.
++    const mine = await addProduct(a);
++    await stocked(mine, '3');
++    const theirMove = w.b.ids.movePostedId;
++    const theirLine = await lineOf(b, theirMove);
++    const { balance, reorder, entry, line: lineType, move } = a.types;
++    const f = a.f;
++    const pairOf = (warehouse: string, product: string) => ({
++      [f.balance.warehouse_id]: warehouse,
++      [f.balance.product_id]: product,
++    });
++    /** The pairs under which B has a balance: its own, and the one with A's ids. */
++    const theirs = [pairOf(b.north, theirLine.product), pairOf(a.north, shared)];
++    const init = {
++      ...{ [f.balance.legal_entity_id]: a.main.id, [f.balance.on_hand]: 0 },
++      ...{ [f.balance.value]: { amount: 0, currency: a.main.baseCurrency } },
++    };
++    const reads: [RecordTypeDef, Record<string, string>][] = [
++      ...theirs.map((pair) => [balance, pair] as [RecordTypeDef, Record<string, string>]),
++      [balance, { [f.balance.legal_entity_id]: b.main.id }],
++      [reorder, { [f.reorder.product_id]: shared }],
++      [entry, { [f.entry.move_id]: theirMove }],
++      [entry, { [f.entry.product_id]: shared }],
++      [lineType, { [f.line.move_id]: theirMove }],
++      [move, { [f.move.legal_entity_id]: b.main.id }],
++    ];
++
++    await unchanged(w.b, () =>
++      unchanged(w.a, () =>
++        takenBack(b, async (inB) => {
++          // The control: in B the same reads find B's rows, and B locks those it may.
++          const ofB = new Set<string>();
++          for (const [type, where] of reads) {
++            const found = await readSystemRows(inB, type.id, where, { forUpdate: type !== entry });
++            expect(found.length, `${type.key} in B`).toBeGreaterThan(0);
++            for (const row of found) ofB.add(row.id);
++          }
++          const held = await lockSystemRowsByKey(inB, balance.id, theirs, init);
++          expect(held.map((x) => x.created)).toEqual([false, false]);
++
++          await takenBack(a, async (c) => {
++            await noWaiting(c.tx);
++            for (const [type, where] of reads) {
++              for (const forUpdate of type === entry ? [false] : [false, true]) {
++                expect(await readSystemRows(c, type.id, where, { forUpdate })).toEqual([]);
++              }
++            }
++            // Without a condition it is A's rows, never one of B.
++            for (const type of [balance, entry, lineType, move]) {
++              const all = await readSystemRows(c, type.id, {}, { includeDeleted: true });
++              expect(all.length, `${type.key} in A`).toBeGreaterThan(0);
++              expect(all.filter((row) => ofB.has(row.id))).toEqual([]);
++            }
++            // Under B's keys A gets new rows of its own, empty ones; under its own key its own.
++            const [one] = theirs as [Record<string, string>, ...unknown[]];
++            const single = await lockSystemRowByKey(c, balance.id, one, init);
++            const many = await lockSystemRowsByKey(
++              c,
++              balance.id,
++              [...theirs, pairOf(a.north, mine)],
++              init,
++            );
++            expect(single.created).toBe(true);
++            expect(many.map((x) => [x.created, x.row.values[f.balance.on_hand]])).toEqual([
++              // The first of them is the one just made.
++              [false, 0],
++              [true, 0],
++              [false, 3],
++            ]);
++            expect(many[0]?.row.id).toBe(single.row.id);
++            expect(many.filter((x) => ofB.has(x.row.id))).toEqual([]);
++            // The rows of B by their id: not there to be written either.
++            for (const { row } of held) {
++              const write = { id: row.id, values: { [f.balance.on_hand]: 1 } };
++              await expect(writeSystemRows(c, balance.id, [write])).rejects.toMatchObject({
++                name: 'NotFoundError',
++              });
++            }
++          });
++        }),
++      ),
++    );
++  });
++
++  it("part 16 case 6: as the client role in A a line naming B's move is DOCUMENT_PARENT, and no entry is updated or deleted, A's own neither", async () => {
++    await addDraftReceipt(w.b.ids);
++    await refresh(w.b);
++    const own = await addDraft(a, {}, []);
++    const entryOf = async (s: Stock) => {
++      const found = 'select id::text as id from tenant.rt_stock_entry where move_id = $1::uuid';
++      const [row] = await rowsOf<{ id: string }>(s, found, [s.t.ids.movePostedId]);
++      if (!row) throw new Error('the posted move has no entry');
++      return row.id;
++    };
++    const [mine, theirs] = [await entryOf(a), await entryOf(b)];
++
++    await unchanged(w.b, async () => {
++      const got = await inTenant('client', 'tenant', w.a.ids.tenantId, async (c) => {
++        const row = (move: string) =>
++          stockRow(TABLE_OF.line, w.a.ids.tenantId, { move_id: move, type_id: a.types.line.id });
++        const kept = row(own.id);
++        const inserts = [await putOutcome(c, TABLE_OF.line, kept)];
++        const moves: string[] = [];
++        const move = `update tenant.rt_stock_move_line set move_id = $2 where id = $1`;
++        for (const parent of [w.b.ids.moveDraftId, w.b.ids.movePostedId, newId()]) {
++          inserts.push(await putOutcome(c, TABLE_OF.line, row(parent)));
++          moves.push(await outcome(c, move, [kept.id, parent]));
++        }
++        // The control: the line that is asked to move is there and may be written.
++        await must(c, move, [kept.id, own.id]);
++        const entries: string[] = [];
++        for (const id of [mine, theirs, newId()]) {
++          entries.push(
++            await outcome(c, 'update tenant.rt_stock_entry set value = 1 where id = $1', [id]),
++            await outcome(c, 'delete from tenant.rt_stock_entry where id = $1', [id]),
++          );
++        }
++        // The control: A's own entry is one the role reads, and it may write a new one.
++        const read = await c.query(
++          'select id::text as id from tenant.rt_stock_entry where id = any($1)',
++          [[mine, theirs]],
++        );
++        const fresh = stockRow(TABLE_OF.entry, w.a.ids.tenantId, {
++          ...{ type_id: a.types.entry.id, move_id: w.a.ids.movePostedId },
++        });
++        return {
++          inserts,
++          moves,
++          entries,
++          read,
++          insert: await putOutcome(c, TABLE_OF.entry, fresh),
++        };
++      });
++      const refused = ['DOCUMENT_PARENT', 'DOCUMENT_PARENT', 'DOCUMENT_PARENT'];
++      expect(got).toEqual({
++        ...{ inserts: [OK, ...refused], moves: refused },
++        ...{ entries: Array(6).fill(DENIED), read: [{ id: mine }], insert: OK },
++      });
++    });
++  });
++
++  it(`part 16 case 7: ${REORDER_SYNC_JOB} with A's event naming B's rule or balance reads and writes nothing of B`, async () => {
++    const product = await addProduct(a);
++    await stocked(product, '2');
++    // B's rule names A's pair with a minimum of 900. A's own rule is not on its balance yet, so a run
++    // that took B's rule for one of A, or read its minimum, would change that balance.
++    await plantTwins(product);
++    const rule = stockRow(TABLE_OF.reorder, w.a.ids.tenantId, {
++      ...{ type_id: a.types.reorder.id, warehouse_id: a.north, product_id: product },
++      min_quantity: '5',
++    });
++    await plant(a, TABLE_OF.reorder, rule);
++    const idIn = async (table: string) => {
++      const text = `select id::text as id from tenant.${table} where product_id = $1::uuid`;
++      const [row] = await rowsOf<{ id: string }>(b, text, [product]);
++      return row?.id as string;
++    };
++    const [theirRule, theirBalance] = [await idIn(TABLE_OF.reorder), await idIn(TABLE_OF.balance)];
++
++    /** The run of the job in A for an event of A, as the runner calls the handler. */
++    const run = (topic: string, type: RecordTypeDef, id: string) => {
++      const event = newId();
++      const payload = { typeId: type.id, id, version: 1, tenantId: w.b.ids.tenantId };
++      const ctx = {
++        ...{ job: REORDER_SYNC_JOB, tenantId: w.a.ids.tenantId, db: w.a.db, actor: a.actor },
++        event: { id: event, topic, payload, createdAt: new Date() },
++        idempotencyKey: `${REORDER_SYNC_JOB}:${event}`,
++        commit: ((change) => commitChange(w.a.db, change)) as JobContext['commit'],
++      };
++      return syncReorderOf(ctx as JobContext, { schemaOf: async () => a.schema });
++    };
++    await unchanged(w.b, () =>
++      unchanged(w.a, async () => {
++        for (const topic of ['record.created', 'record.updated', 'record.deleted']) {
++          await run(topic, a.types.reorder, theirRule);
++        }
++        await run('record.created', a.types.balance, theirBalance);
++        // Nor does the function under it find B's own balance.
++        const theirs = {
++          warehouse: b.north,
++          product: (await lineOf(b, w.b.ids.movePostedId)).product,
++        };
++        expect(await takenBack(a, (c) => syncReorder(c, [theirs]))).toEqual([]);
++      }),
++    );
++    // The control: A's own rule in the event sets A's balance, by A's minimum, and nothing of B.
++    await unchanged(w.b, async () => {
++      await run('record.created', a.types.reorder, String(rule.id));
++      expect(await balancesOf(a, a.north, product)).toMatchObject([
++        { on_hand: 2, minimum: 5, below: true },
++      ]);
++    });
++  });
++
++  it("part 16 case 8: with one number pattern postings in A do not advance B's series, nor wait for it", async () => {
++    const number = a.f.move.number;
++    const series = (s: Stock) => {
++      const field = s.types.move.fields.find((x) => x.id === s.f.move.number);
++      return field?.autoNumber;
++    };
++    expect(series(a)?.pattern, 'the pattern').toMatch(/\{seq/);
++    expect(series(b), 'the pattern of both').toEqual(series(a));
++    const countersOf = async (s: Stock) => {
++      const text = `select scope, next_value::int as next from tenant.record_counter_scopes
++                     where field_id = $1::uuid`;
++      const rows = await rowsOf<{ scope: string; next: number }>(s, text, [number]);
++      return Object.fromEntries(rows.map((row) => [row.scope, row.next]));
++    };
++    const drafts = async (s: Stock) => {
++      const product = await addProduct(s);
++      const cost = { unit_cost: 100, unit_cost_currency: s.main.baseCurrency };
++      const one = { product_id: product, quantity: 1, ...cost };
++      return [(await addDraft(s, {}, [one])).id, (await addDraft(s, {}, [one])).id] as const;
++    };
++    /** Posts the draft and answers the count in its number. */
++    const seqOf = async (s: Stock, id: string) => {
++      const text = String((await post(s, id)).values[number]);
++      return Number(/(\d+)$/.exec(text)?.[1]);
++    };
++    const [ofA, ofB] = [await drafts(a), await drafts(b)];
++    const lastOfB = await seqOf(b, ofB[0]);
++    const before = await countersOf(a);
++    // The scope of A's next numbers, under the very same key in B, far from every number A has.
++    const scope = Object.keys(before).find((key) => key.endsWith(`|${a.main.id}`)) as string;
++    expect(scope).toBeDefined();
++    await inTenant(
++      'admin',
++      'tenant',
++      w.b.ids.tenantId,
++      (c) =>
++        c.query(
++          `insert into tenant.record_counter_scopes (tenant_id, field_id, scope, type_id, next_value)
++           values ($1::uuid, $2::uuid, $3, $4::uuid, 7331)`,
++          [w.b.ids.tenantId, number, scope, b.types.move.id],
++        ),
++      true,
++    );
++    const next = before[scope] as number;
++
++    await unchanged(w.b, async () => {
++      // While a posting of B holds B's counter, one in A gets its number.
++      const beside = await takenBack(b, async (inB) => {
++        await postMoveInChange(inB, { id: ofB[1] });
++        return takenBack(a, async (c) => {
++          await noWaiting(c.tx);
++          return (await postMoveInChange(c, { id: ofA[0] })).row.values[number];
++        });
++      });
++      expect(String(beside)).toMatch(new RegExp(`0*${next}$`));
++      expect([await seqOf(a, ofA[0]), await seqOf(a, ofA[1])]).toEqual([next, next + 1]);
++      expect(await countersOf(a)).toEqual({ ...before, [scope]: next + 2 });
++    });
++    // The control: B's next posting gets the number after its own last one.
++    expect(await seqOf(b, ofB[1])).toBe(lastOfB + 1);
++    expect((await countersOf(b))[scope]).toBe(7331);
++  });
++});

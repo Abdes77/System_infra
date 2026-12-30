@@ -103,6 +103,81 @@ index 0000000000..348ff93790
 +
 +Existing code searched (rule 14): none; the step is platform-specific.
 +NOT FROM BLOCKS: no screen in this step.
+diff --git a/autobuild/reports/T16CS07a.review.md b/autobuild/reports/T16CS07a.review.md
+new file mode 100644
+index 0000000000..60786ff6b6
+--- /dev/null
++++ b/autobuild/reports/T16CS07a.review.md
+@@ -0,0 +1,69 @@
++# T16CS07a: independent review
++
++Verdict: accepted with the repairs below. The reviewer did not see the work being made. No frozen file was changed by the review.
++
++## Problems found and repaired
++
++1. **Serious, a small window: a move could be booked at the rate of another currency or day** (`packages/server/src/inventory/post.ts`). The rate is read before the transaction, for the currency and day the move has
++   then. Inside, only the caller's `expectedVersion` was compared. A client that saves the currency and posts with the next version at once could have the save land between the two: a move in dollars was
++   then posted at the rate of the franc, and nothing refused it (seen with the test below). Now the version that was read ahead must be the locked one too, else `CONFLICT`.
++   Test: "a move in another currency by then is a conflict, also at the version the caller names".
++2. **Medium: a refusal told hidden fields of the move by its code** (`withoutHidden`). An issue was cut by the field its path names, not by what its code says:
++   - `same_warehouse` at the visible `to_warehouse` says exactly which the hidden `warehouse` is; `entity_mismatch` tells its company is another;
++   - `currency_mix` at a visible cost says what the hidden currency is not;
++   - with the `kind` hidden, `to_warehouse_required`, `cost_required`, `counted_required` and the like say what kind it is.
++   These are now `not_shown` (at `''`, or at the line). The preview already left them out for the same callers. The comment of the contract says it. Test: "is not told a hidden field of the move by the code of an issue at another one".
++3. **Tests that were missing** (each fault below went unnoticed, or had no case, before):
++   - the rate type of the entity changes between the read and the locks: a case added;
++   - the result of the command in `tenant.command_log`: leaving `completeCommand` out passed every test; asserted now;
++   - the order of the locks: asserted on the statements (move, lines, settings, entity, period, balances, counter);
++   - `expectConsistent` compared balances and totals with the entries, not the lines. It now compares each posted line's quantity and value too, after every case.
++
++Two lines `- T16CS07a: (review)` were added to `docs/DECISIONS.md`.
++
++## Judged by name
++
++- **`packages/server/src/inventory/events.ts` in `NEVER_REACTS`** (`tools/checks/assistant-actions.mjs`): right. The file has two pure functions that build events; it takes none, polls nothing and has no topic, so `[]` is exact.
++  docs/HOWTO.md, "Tell the assistant that something reacts to a save", asks it to register (point 1: it names `record.created`) and accepts "it takes no event of a save" as a reason (point 3). A reader added there later fails the check, since the list of topics is empty.
++- **`packages/server/test/isolation-jobs/records.ts`**: as strict as before. Each index entry must still have a record of the same tenant, type and id; only the tables searched are more, and a type has its rows in one table. The check on
++  the tenant of each entry is unchanged. Proven: an entry of a stock move pointed at a record that does not exist makes the case fail ("A's index holds an entry of a record that is not A's").
++- **Frozen files** (each compared with its CONTRACT line: sha256, clause and reason agree; all three name this report):
++  - `docs/contracts/permissions.md`: §6.1 gains the one importer, §6.2 says ten and why. What it claims of `post.ts` is true of the code, also after the repairs.
++  - `packages/permissions/test/contract/system-importers.allow.json`: the one entry, an exact path, no pattern.
++  - `packages/permissions/test/contract/system-importers.test.ts`: the same entry in the spelled-out list, and "ten" in the title. Nothing loosened. The brief named two files; this third one had to follow.
++
++## Looked at and found right
++
++- **One change:** the claim, all writes, the audit row and the events are in one `commitChange`; every refusal, and a failure after the number was taken, leaves nothing (`footprint`).
++- **Locks:** against a second posting, the save of a warehouse (settings, unit, entity), the archiving and the lock of a period (entity `for update`), the index fill (id order) and the counter. No cycle found. All balances in one call.
++- **Repeated command:** claimed before anything is judged; after a refusal the claim is gone and the same command can post; another move's command is `key_reused`.
++- **Rights:** `post` is asked on the locked row, before its status or version is told. A transfer into a warehouse the person cannot see is allowed, as design 4.6 and the decision of T16CS15's review have it.
++- **Amounts:** computed with the rate as stored; the zero rule, negative stock, the bounds and `cost_rate` as the plan gives them.
++- **Audit and events:** nothing outside `changes`; payloads hold ids, versions, the kind and the company. One event for each written row: the move, whose version may rise by two, has one event with the last version.
++- **Tenant isolation:** every statement is on the tenant's transaction or handle; the procedure passes the generated isolation suite.
++
++## Open findings (none stops the step)
++
++- `packages/db/src/write-path.ts` inserts events one statement at a time. A transfer of 1,000 lines has about 6,000; with a network to the database it can pass the 5 s. The builder says so too; `packages/db` is not this step's. It should be repaired before large transfers are used.
++- `postMoveInChange` twice in one change can deadlock with another posting. Its comment says so; part 17 must heed it.
++- Someone who may read drafts only gets `NOT_FOUND` for a repeated command: the move is no longer theirs to read. Left so, since any other answer would tell of it.
++- A refusal still tells that something hidden stands in the way, and `insufficient_stock` that less is on hand than was asked. A refused posting cannot avoid that.
++
++## What I ran
++
++All with the database of the second namespace, one worker, one command at a time.
++- `post.test.ts` on the final content: 78 passed. The folder `test/inventory` with `procedures/inventory.test.ts` and `crm-template.test.ts`: 6 files, 247 passed.
++- `isolation/procedures.test.ts`, `isolation/jobs.test.ts`, `billing-stage`, `packages/api-contract`, `assistant`, `i18n.test.ts`: 55 files, 2,735 passed.
++- `ERP_CONTRACT=1 pnpm test packages/permissions/test/contract`: 831 passed. `pnpm seed:templates`: exit 0. `node tools/checks/frozen.mjs`: 54 files match.
++- `--only typecheck`: exit 0. It ran before the formatter rewrapped one of the changed files in the inventory folders; nothing else changed after it.
++- `--only lint`: first exit 1, the formatting of a test I had added, repaired; then exit 137 (the process was killed, no finding of lint); then exit 0 on the final content. `--only check`: exit 0 on the final content.
++- Not run: the rest of `packages/server/test/isolation`, `packages/records`, a full `pnpm verify` (the orchestrator's; needed once more, product code changed).
++- Eleven planted faults, one at a time, all taken out (`git diff` searched for them). In `post.ts`: version read ahead not compared; codes of the header not cut; kind not asked at a line; kind not asked at `to_warehouse`; rate type not
++  compared; command not completed (passed at first, caught since the new assertion); unreadable product accepted; line value off by one; entry dated today; period asked before the entity is locked. In the isolation case: an index entry without a record. All are caught now.
++
++## What I read
++
++- The brief, `autobuild/steps/T16CS01b.md`, `docs/design/part-16.md` (the lines named), the builder's report, the whole diff.
++- `packages/server/src/inventory/{post,events,context,preview,plan-input,warehouses}.ts`, `packages/server/src/procedures/inventory.ts`, `assertPeriodOpen` in `finance/periods.ts`.
++- `packages/records/src/store/documents.ts` (without `replaceSystemRows`), parts of `document-locks.ts`, `links.ts`, `system-fields.ts`, `actions.ts`, `entities.ts`; `packages/stock/src/plan.ts` (`planMove`); `claimCommand` in `packages/db/src/command-log.ts`.
++- `packages/server/test/inventory/{post.test,support}.ts`, `isolation-jobs/records.ts`, `tools/checks/assistant-actions.mjs` (its head), the section of docs/HOWTO.md. Callers of the three functions: the procedure and tests only.
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
 index 37fc710ed7..384bf3c39b 100644
 --- a/docs/ARCHITECTURE.md
@@ -116,10 +191,10 @@ index 37fc710ed7..384bf3c39b 100644
  | `signin` (feature `signin.policy`, grant `manageMembers`) | `policySet` (saves the tenant's sign-in policy, `tenant.signin_policy`, docs/design/part-05.md 4.6: it needs a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`, the stored `version`, else `CONFLICT`, and a policy nobody is locked out by, else `VALIDATION` `no_method`, `method_unavailable`, `needs_second_factor`, `second_factor_unavailable`, `limits` or `own_session`; `dryRun` counts the sessions it would end; otherwise one `commitChange`, event `signin.policy_changed`, then `applyPolicy` ends the tenant's sessions that fail it and shortens the others, the caller's kept, and the outbox handler applies it again. T12ES09: `policyGet` and `policySet` also carry `ssoRequired` and `breakGlassUserId` (docs/design/part-12.md 2.20, docs/contracts/tenancy.md §6.5; absent in `policySet`: false and null), `policyGet` `available.ssoRequired`, and `policySet` refuses with `VALIDATION` `sso_unavailable` (no `signin.sso`, active connection or verified domain), `unknown_member`, or `no_method` on `policy.breakGlassUserId` (a break-glass member while `sso` is the only method). While it holds, `mustUseSso` (`packages/server/src/auth/signin-policy.ts`) says of whom: the people of the verified domains, the break-glass member excepted. The session hook refuses them any session without `sso` (`sso_required`), a hand-off is refused with `policy`, and `signin_sessions_sso_required` ends their other sessions, after `policySet` and on the events `sso.domain.verify` and `sso.connection.activated` (`applySsoRequired`)) |
  | `signin` (grant `manageMembers`; T12ES05) | `domainAdd`, `domainCheck`, `domainRemove` (the verified email domains of company sign-on and SCIM, `tenant.sso_domains`, docs/design/part-12.md 2.17: `meta.feature` is `core` and the handler answers `NOT_FOUND` unless the tenant holds `signin.sso` or `signin.scim`; a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`; `domainAdd` gives the TXT record `_vanyre-verify.<domain>` to create, else `VALIDATION` `invalid_domain`, `platform_domain`, `tenant_domain`, `too_many_domains` or `duplicate`; `domainCheck` looks the record up and sets `verifiedAt`; the job `sso.domains.recheck` looks again daily and unverifies a domain whose record was not found for 7 days, with an email to the tenant's admins) |
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index b698b0df88..d03351fffa 100644
+index b698b0df88..5e7edfc061 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18395,3 +18395,21 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+@@ -18395,3 +18395,23 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - T16CS15 (review): a transfer needs the right on the warehouse it leaves alone, for its draft and for `post` (design 4.6), so a member with `warehouse` can send stock into a warehouse that is not theirs and does not see what arrives there. The rule stays as the design has it; tests pin both directions.
  - T16CS15 (review): a tenant that gave a role of the template its own rule on a stock type before the upgrade keeps that rule, costs shown among it, and the plan of the upgrade lists it as a choice (`both`). It is the tenant's own earlier decision, nobody sees more than before, and staff can take the template's rule there.
  - T16CS06b: (review) a line planned at cost 0 because a cost of its balance is not told keeps the refusal of its own negative unit cost (`out_of_range`) when the caller sees that cost: posting refuses it, and the answer tells only what they see.
@@ -141,6 +216,8 @@ index b698b0df88..d03351fffa 100644
 +- T16CS07a: `available` is told only when the poster may also read the product and the quantity of the line, the warehouse of the move and every line of it: the figure would name a hidden product, or tell what a hidden line before it took.
 +- T16CS07a: the line of `inventory/events.ts` in `NEVER_REACTS` stays: docs/HOWTO.md ("Tell the assistant that something reacts to a save", 1 and 3) asks any code that names `record.created` or `record.updated` to register, and gives "it takes no event of a save" as a good reason for a constant no.
 +- T16CS07a: the isolation case of `records.index.fill` (`isolation-jobs/records.ts`) looks for the record of an index entry in every record table of the tenant, not only in that of the `json` types: the world now holds a posted stock move, whose rows have tables of their own. What it asks of each entry is the same.
++- T16CS07a: (review) the rate read before the transaction is that of one version of the move: when the locked move has another one the answer is a conflict, also when it is the version the caller named. Else a save of the currency or the day that lands between the two would be booked at the rate of the old one.
++- T16CS07a: (review) `not_shown` also stands for an issue at a visible field whose code tells of a hidden one of the move: `same_warehouse` and `entity_mismatch` with a hidden warehouse, `currency_mix` with a hidden currency, and with a hidden kind every issue of `to_warehouse` and of a line but `unknown_product` and `not_stock_item`. The preview leaves these out for the same callers.
 diff --git a/docs/contracts/permissions.md b/docs/contracts/permissions.md
 index 1c80236503..44968a9100 100644
 --- a/docs/contracts/permissions.md
@@ -171,7 +248,7 @@ index 9c31d4a80c..56e6b383ae 100644
                    "type": "string"
                  },
 diff --git a/packages/api-contract/src/contract/inventory.ts b/packages/api-contract/src/contract/inventory.ts
-index e8ea6c135f..80c06767f4 100644
+index e8ea6c135f..c7b33071e7 100644
 --- a/packages/api-contract/src/contract/inventory.ts
 +++ b/packages/api-contract/src/contract/inventory.ts
 @@ -3,12 +3,14 @@
@@ -200,7 +277,7 @@ index e8ea6c135f..80c06767f4 100644
 +     * move is not at `expectedVersion` or something it rests on changed meanwhile. Every issue is
 +     * told at once in `VALIDATION`, at the paths of `preview`; `insufficient_stock` says what is
 +     * `available` to a caller who may read that quantity. An issue at a field that is hidden from the
-+     * caller names neither the field nor the reason: `not_shown` at `''` (the move), at
++     * caller, or whose code would tell of one, names neither: `not_shown` at `''` (the move), at
 +     * `lines.<line id>`, or at `lines` when they may not read the line.
 +     */
 +    post: procedure({ ...member, effect: 'change' })
@@ -547,10 +624,10 @@ index 0000000000..17a609a9c8
 +}
 diff --git a/packages/server/src/inventory/post.ts b/packages/server/src/inventory/post.ts
 new file mode 100644
-index 0000000000..effa5c5264
+index 0000000000..057abb4476
 --- /dev/null
 +++ b/packages/server/src/inventory/post.ts
-@@ -0,0 +1,951 @@
+@@ -0,0 +1,976 @@
 +// Posting a stock move (design part 16, 4.5): the one path on which stock and its value change. A
 +// draft becomes `posted`: it gets its number, its entries are written, the balances they touch and
 +// the lines say what happened. `planMove` of `@erp/stock` decides the figures, as in the preview;
@@ -742,11 +819,25 @@ index 0000000000..effa5c5264
 +]);
 +
 +/**
++ * The columns of the header a code tells of beside the field its path names: `same_warehouse` gives
++ * a hidden warehouse away by the one that is shown, `currency_mix` what the move's currency is not.
++ */
++const HEADER_CODES: ReadonlyMap<string, keyof StockFields['move']> = new Map([
++  ['same_warehouse', 'warehouse_id'],
++  ['entity_mismatch', 'warehouse_id'],
++  ['currency_mix', 'currency'],
++]);
++/** The codes of a line that are the same whatever kind of move it is. */
++const PRODUCT_CODES: ReadonlySet<string> = new Set(['unknown_product', 'not_stock_item']);
++
++/**
 + * `error` without what the caller of `ctx` may not see. The code of an issue says what its field
 + * holds (`cost_required`: it is empty), so an issue at a hidden field loses the name of the field and
-+ * its code: `not_shown` at `''` for the header, at `lines.<line id>` for a line. A line they may not
-+ * read is not named either: `not_shown` at `lines`. That a product is a service is told to those who
-+ * see its kind. Issues that have become the same are told once.
++ * its code: `not_shown` at `''` for the header, at `lines.<line id>` for a line. So does one whose
++ * code tells of a hidden field of the header (`HEADER_CODES`), and, when the kind of the move is
++ * hidden, every one that only some kinds have. A line they may not read is not named either:
++ * `not_shown` at `lines`. That a product is a service is told to those who see its kind. Issues that
++ * have become the same are told once.
 + */
 +async function withoutHidden(
 +  ctx: InventoryCtx,
@@ -762,21 +853,28 @@ index 0000000000..effa5c5264
 +    error.issues.map(({ path }) => lineOf(path)).filter((id) => id !== undefined),
 +  );
 +  const readable = await readableLines(ctx, types, named);
-+  const kindSeen = types.productKind === null || sight.sees(types.product, types.productKind.id);
++  const serviceSeen = types.productKind === null || sight.sees(types.product, types.productKind.id);
++  const seen = (column: keyof StockFields['move']) => sight.sees(types.move, f.move[column]);
 +  const cut = (issue: ValidationIssue): ValidationIssue => {
 +    const { path, code } = issue;
++    const about = HEADER_CODES.get(code);
++    const codeSeen = about === undefined || seen(about);
 +    const header = HEADER_PATHS.get(path);
-+    if (header)
-+      return sight.sees(types.move, f.move[header]) ? issue : { path: '', code: NOT_SHOWN };
++    if (header) {
++      // Only a transfer has another warehouse.
++      const kindSeen = path !== 'to_warehouse' || seen('kind');
++      return seen(header) && codeSeen && kindSeen ? issue : { path: '', code: NOT_SHOWN };
++    }
 +    if (path === 'lines') return linesRead ? issue : { path, code: NOT_SHOWN };
 +    const line = lineOf(path);
 +    if (line === undefined) return issue;
 +    if (!readable.has(line)) return { path: 'lines', code: NOT_SHOWN };
 +    const column = LINE_PATHS.get(path.split('.')[2] ?? '');
-+    if (!column || !sight.sees(types.line, f.line[column])) {
++    const told = codeSeen && (PRODUCT_CODES.has(code) || seen('kind'));
++    if (!column || !told || !sight.sees(types.line, f.line[column])) {
 +      return { path: `lines.${line}`, code: NOT_SHOWN };
 +    }
-+    return code === 'not_stock_item' && !kindSeen ? { path, code: NOT_SHOWN } : issue;
++    return code === 'not_stock_item' && !serviceSeen ? { path, code: NOT_SHOWN } : issue;
 +  };
 +  const told = new Map(error.issues.map(cut).map((issue) => [JSON.stringify(issue), issue]));
 +  return new ValidationError([...told.values()]);
@@ -865,6 +963,8 @@ index 0000000000..effa5c5264
 +/** What `postStockMove` read before its transaction, and what it read it for. */
 +interface Known {
 +  expectedVersion?: number;
++  /** The version of the move all of this was read for: the rate is that of its currency and day. */
++  version?: number;
 +  /** The entity of the move's warehouse; null when it had none. Absent: nothing was read. */
 +  entity?: { id: string; base: string; rateType: string } | null;
 +  /** From the move's currency to `entity.base`; null when it was not needed or there is none. */
@@ -1004,7 +1104,7 @@ index 0000000000..effa5c5264
 +    for (const row of await ctx.store.getMany(types.product.id, page)) readable.add(row.id);
 +  }
 +  const unreadable = new Set([...products].filter((product) => !readable.has(product)));
-+  return { entity, rate, readable, unreadable };
++  return { version: move.version, entity, rate, readable, unreadable };
 +}
 +
 +// ---------- posting inside a change ----------
@@ -1052,7 +1152,7 @@ index 0000000000..effa5c5264
 +): Promise<PostedMove & { before: RecordRow }> {
 +  const types = installedTypes(c.schema);
 +  const call: Call = { c, types, f: fields(types) };
-+  const move = await lockedDraft(call, input.id, known.expectedVersion);
++  const move = await lockedDraft(call, input.id, known);
 +  const lines = await lockedLines(call, move.id);
 +  const header = await headerOf(call, move, lines.length, input.exchangeRate, known);
 +  const work = await workOf(call, header, lines, known);
@@ -1064,7 +1164,7 @@ index 0000000000..effa5c5264
 +async function lockedDraft(
 +  { c, types }: Call,
 +  id: string,
-+  expectedVersion: number | undefined,
++  { expectedVersion, version }: Known,
 +): Promise<RecordRow> {
 +  const move = await lockDocument(c, types.move.id, id);
 +  if (move === null) throw new InventoryNotFound();
@@ -1078,7 +1178,9 @@ index 0000000000..effa5c5264
 +  }
 +  const { status, ...row } = move;
 +  if (status !== 'draft') throw refused({ path: 'id', code: 'not_draft' });
-+  if (expectedVersion !== undefined && row.version !== expectedVersion) throw new StockConflict();
++  for (const read of [expectedVersion, version]) {
++    if (read !== undefined && row.version !== read) throw new StockConflict();
++  }
 +  // A workspace may change the field; without a series the posting could not number the move.
 +  const number = fieldOfColumn(types.move, 'number');
 +  if (number?.autoNumber?.at !== 'post') {
@@ -1727,10 +1829,10 @@ index c557ddc2a4..b79f8db8a7 100644
  
 diff --git a/packages/server/test/inventory/post.test.ts b/packages/server/test/inventory/post.test.ts
 new file mode 100644
-index 0000000000..2e1839af2d
+index 0000000000..baead95e11
 --- /dev/null
 +++ b/packages/server/test/inventory/post.test.ts
-@@ -0,0 +1,1406 @@
+@@ -0,0 +1,1505 @@
 +// Posting a stock move (`src/inventory/post.ts`, docs/design/part-16.md 4.5): what each kind books
 +// on entries, balances, lines and the move, to the minor unit; every refusal with its path and its
 +// code, and that it writes nothing, no number, no command and no event either; the rate of a move
@@ -2456,11 +2558,25 @@ index 0000000000..2e1839af2d
 +        return postMoveInChange({ ...c, tx: { tenantId, storage, query } }, { id: transfer.id });
 +      });
 +      const locks = texts.filter((t) => t.includes('rt_stock_balance') && t.includes('key_place'));
-+      return { all: texts.length, balanceLocks: locks.length };
++      return { all: texts.length, balanceLocks: locks.length, texts };
 +    };
-+    const few = await statementsOf(2);
++    const { texts, ...few } = await statementsOf(2);
 +    expect(few.balanceLocks).toBe(1);
-+    expect(await statementsOf(60)).toEqual(few);
++    expect(await statementsOf(60)).toMatchObject(few);
++    // The order everybody keeps (the head of post.ts): another one can end in a deadlock.
++    const first = (...parts: string[]) =>
++      texts.findIndex((text) => parts.every((part) => text.includes(part)));
++    const order = [
++      first('"rt_stock_move"', 'for update'),
++      first('"rt_stock_move_line"', 'for update'),
++      first('inventory_warehouses', 'for share'),
++      first('update tenant.legal_entities'),
++      first('legal_entities', 'for key share'),
++      first('rt_stock_balance', 'key_place'),
++      first('record_counter_scopes'),
++    ];
++    expect(order).not.toContain(-1);
++    expect(order).toEqual([...order].sort((a, b) => a - b));
 +  }, 30_000);
 +});
 +
@@ -2629,6 +2745,9 @@ index 0000000000..2e1839af2d
 +    const draft = await receiptOf(await addProduct(w));
 +    const commandId = newId();
 +    const first = await postDraft(w, draft, { commandId });
++    const { typeId, id, version } = first;
++    const log = 'select result from tenant.command_log where command_id = $1::uuid';
++    expect(await sql(log, [commandId])).toEqual([{ result: { typeId, id, version } }]);
 +    const before = await footprint();
 +    expect(await postDraft(w, draft, { commandId })).toEqual(first);
 +    expect(await footprint()).toEqual(before);
@@ -2849,6 +2968,61 @@ index 0000000000..2e1839af2d
 +    expect(await entriesOf(draft.id)).toEqual([]);
 +  });
 +
++  it('a move in another currency by then is a conflict, also at the version the caller names', async () => {
++    const entity = await addEntity(w);
++    await setRate(w.money, { base: 'CHF', quote: 'EUR', day: DAY, rate: '1.1' });
++    const draft = await addDraft(
++      w,
++      { warehouse_id: await addWarehouse(w, entity.id), currency: 'CHF' },
++      [{ product_id: await addProduct(w), quantity: '1', ...cost(1000, 'CHF') }],
++    );
++    // The rate of the franc was read; the save of the caller's own that makes it dollars lands now.
++    const ctx = interrupted(() =>
++      inTenant(
++        'admin',
++        'tenant',
++        w.ws.tenantId,
++        async (c) => {
++          await c.query(
++            `update tenant.rt_stock_move_line set unit_cost_currency = 'USD' where id = $1::uuid`,
++            [draft.lines[0]],
++          );
++          await c.query(
++            `update tenant.rt_stock_move set currency = 'USD', version = 2 where id = $1::uuid`,
++            [draft.id],
++          );
++        },
++        true,
++      ),
++    );
++    expect(await refusalOf(postDraft(w, draft, { ctx, expectedVersion: 2 }))).toEqual(CONFLICT);
++    expect(await entriesOf(draft.id)).toEqual([]);
++  });
++
++  it('another type of rate of the entity by then is a conflict', async () => {
++    const entity = await addEntity(w);
++    await setRate(w.money, { base: 'DKK', quote: 'EUR', day: DAY, rate: '0.13' });
++    const draft = await addDraft(
++      w,
++      { warehouse_id: await addWarehouse(w, entity.id), currency: 'DKK' },
++      [{ product_id: await addProduct(w), quantity: '1', ...cost(1000, 'DKK') }],
++    );
++    const ctx = interrupted(() =>
++      inTenant(
++        'admin',
++        'tenant',
++        w.ws.tenantId,
++        (c) =>
++          c.query(`update tenant.legal_entities set rate_type = 'average' where id = $1::uuid`, [
++            entity.id,
++          ]),
++        true,
++      ),
++    );
++    expect(await refusalOf(postDraft(w, draft, { ctx }))).toEqual(CONFLICT);
++    expect(await entriesOf(draft.id)).toEqual([]);
++  });
++
 +  it('a warehouse of another entity by then is a conflict', async () => {
 +    const warehouse = await addWarehouse(w, w.main.id);
 +    const draft = await receiptOf(await addProduct(w), '1', { warehouse_id: warehouse });
@@ -3040,6 +3214,33 @@ index 0000000000..2e1839af2d
 +    expect(await refusedTo(foreign, blind)).toEqual([{ path: '', code: 'not_shown' }]);
 +  });
 +
++  it('is not told a hidden field of the move by the code of an issue at another one', async () => {
++    const { move } = w.f;
++    const hiding = (id: string): ReaderLimits => ({
++      move: { post: { allow: true }, hidden: [id] },
++    });
++    const product = await stocked();
++    // `same_warehouse` would say which one the hidden warehouse is.
++    for (const to_warehouse_id of [w.north, w.west]) {
++      const draft = await issueOf(product, '1', { kind: 'transfer', to_warehouse_id });
++      for (const id of [move.warehouse_id, move.kind]) {
++        expect(await refusedTo(draft, hiding(id))).toEqual([{ path: '', code: 'not_shown' }]);
++      }
++    }
++    const mixed = await addDraft(w, {}, [
++      { product_id: w.goods, quantity: '1', ...cost(1, 'SEK') },
++      { product_id: w.goods, quantity: '1' },
++      { product_id: w.service, quantity: '1' },
++    ]);
++    const at = (i: number) => `lines.${mixed.lines[i]}`;
++    const hidden = (i: number) => ({ path: at(i), code: 'not_shown' });
++    const required = { path: `${at(1)}.unit_cost`, code: 'cost_required' };
++    const service = { path: `${at(2)}.product`, code: 'not_stock_item' };
++    expect(await refusedTo(mixed, hiding(move.currency))).toEqual([hidden(0), required, service]);
++    // Only a receipt needs a cost.
++    expect(await refusedTo(mixed, hiding(move.kind))).toEqual([hidden(0), hidden(1), service]);
++  });
++
 +  it('is not told what is available when it would name a hidden product or a hidden line', async () => {
 +    const product = await stocked();
 +    const { line } = w.f;
@@ -3138,7 +3339,7 @@ index 0000000000..2e1839af2d
 +  });
 +});
 diff --git a/packages/server/test/inventory/support.ts b/packages/server/test/inventory/support.ts
-index 5091724569..ffdc5a2c38 100644
+index 5091724569..6f658397cb 100644
 --- a/packages/server/test/inventory/support.ts
 +++ b/packages/server/test/inventory/support.ts
 @@ -11,12 +11,15 @@ import {
@@ -3278,7 +3479,7 @@ index 5091724569..ffdc5a2c38 100644
    };
    return { types: Object.fromEntries(names.map((name) => [types[name].id, of(name)])) };
  }
-@@ -300,3 +338,82 @@ export function readerCtx(w: InventoryWorkspace, limits: ReaderLimits = {}): Inv
+@@ -300,3 +338,97 @@ export function readerCtx(w: InventoryWorkspace, limits: ReaderLimits = {}): Inv
      person: true,
    };
  }
@@ -3322,7 +3523,8 @@ index 5091724569..ffdc5a2c38 100644
 +/**
 + * What must hold after every posting of the tenant, whatever was posted or refused: each balance is
 + * the sum of its entries, in quantity and in value, and no entry is without its balance; the total
-+ * of a posted move is the value of its entries; no draft holds a number.
++ * of a posted move is the value of its entries, and what a line says it did is its entry in the
++ * move's own warehouse; no draft holds a number.
 + */
 +export async function expectConsistent(tenantId: string): Promise<void> {
 +  const wrong = await inTenant('admin', 'tenant', tenantId, async (c) => ({
@@ -3353,13 +3555,27 @@ index 5091724569..ffdc5a2c38 100644
 +                where e.tenant_id = m.tenant_id and e.move_id = m.id)`,
 +      [tenantId],
 +    ),
++    lines: await c.query(
++      `select l.id::text as id, l.quantity_delta::text as delta, l.value::text as value,
++              e.quantity::text as quantity, e.value::text as entries
++         from tenant.rt_stock_move_line l
++         join tenant.rt_stock_move m on m.tenant_id = l.tenant_id and m.id = l.move_id
++         cross join lateral (
++           select coalesce(sum(x.quantity), 0) as quantity, coalesce(sum(x.value), 0) as value
++             from tenant.rt_stock_entry x
++            where x.tenant_id = l.tenant_id and x.line_id = l.id
++              and x.warehouse_id = m.warehouse_id) e
++        where l.tenant_id = $1::uuid and l.deleted_at is null and m.status <> 'draft'
++          and (l.quantity_delta is distinct from e.quantity or l.value is distinct from e.value)`,
++      [tenantId],
++    ),
 +    drafts: await c.query(
 +      `select id::text as id, number from tenant.rt_stock_move
 +        where tenant_id = $1::uuid and status = 'draft' and number is not null`,
 +      [tenantId],
 +    ),
 +  }));
-+  expect(wrong).toEqual({ balances: [], totals: [], drafts: [] });
++  expect(wrong).toEqual({ balances: [], totals: [], lines: [], drafts: [] });
 +}
 diff --git a/packages/server/test/isolation-inputs/inventory.ts b/packages/server/test/isolation-inputs/inventory.ts
 index 2d7f691d59..4b8d65a360 100644

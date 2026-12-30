@@ -108,10 +108,10 @@ index 0fc9bfab14..247da1d04e 100644
  | `workflows` | `jobs/workflows-trigger.ts` | a record trigger, or an open run that may read the type |
  
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 27ff8626f0..faf64d7e27 100644
+index 0663e3ed91..6237fb8254 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18441,3 +18441,14 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+@@ -18443,3 +18443,14 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - T16CS08: the copy of a line keeps the unit the original was posted with, not the product's of today: the quantity was counted in it. The given value is copied on receipts only, and then without the unit cost, because the posting books the given value; on another kind it books nothing and the creation refuses it. The note of the header is not copied; the reference is the original's number.
  - T16CS08: a count that found nothing changed can be reversed: the new move is posted and numbered, with no entry.
  - T16CS08: the audit row of a reversal is one, at the original: `{ typeId, version, changes, reversalId }`. `reversalId` is an id and no value, so it stays for every reader of the original, as every other member beside `changes` does.
@@ -195,7 +195,7 @@ index f563f409d5..131635605f 100644
    'schedule',
    'schedule.calendars',
 diff --git a/packages/server/src/inventory/post.ts b/packages/server/src/inventory/post.ts
-index b98deddfab..15a68e2cdd 100644
+index 50261c5bbc..3e00c387b5 100644
 --- a/packages/server/src/inventory/post.ts
 +++ b/packages/server/src/inventory/post.ts
 @@ -99,6 +99,7 @@ import {
@@ -206,7 +206,7 @@ index b98deddfab..15a68e2cdd 100644
  import { type WarehouseSettings, warehouseSettings } from './warehouses.ts';
  
  /** `InventoryCtx` inside a change the caller has opened: what `SystemCtx` adds to it. */
-@@ -1501,7 +1502,8 @@ async function writePosting(
+@@ -1527,7 +1528,8 @@ async function writePosting(
      if (!balance) throw new Error('inventory: a planned balance was not locked');
      return balance.row;
    };
@@ -216,7 +216,7 @@ index b98deddfab..15a68e2cdd 100644
    const balanceValues = ([key, state]: [string, StockState]) => {
      const stored = storedState(state, base);
      return {
-@@ -1512,6 +1514,7 @@ async function writePosting(
+@@ -1538,6 +1540,7 @@ async function writePosting(
          [f.balance.average_cost]: stored.averageCost,
          [f.balance.cost_rate]: stored.costRate,
          [f.balance.last_entry_at]: at,

@@ -91,13 +91,13 @@ index 0000000000..19ff80a6f1
 +Existing code searched (rule 14): none; the step is platform-specific.
 +NOT FROM BLOCKS: no screen in this step.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index d03351fffa..dc07ae6126 100644
+index 5e7edfc061..a9a958829a 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18413,3 +18413,16 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
- - T16CS07a: `available` is told only when the poster may also read the product and the quantity of the line, the warehouse of the move and every line of it: the figure would name a hidden product, or tell what a hidden line before it took.
- - T16CS07a: the line of `inventory/events.ts` in `NEVER_REACTS` stays: docs/HOWTO.md ("Tell the assistant that something reacts to a save", 1 and 3) asks any code that names `record.created` or `record.updated` to register, and gives "it takes no event of a save" as a good reason for a constant no.
+@@ -18415,3 +18415,16 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - T16CS07a: the isolation case of `records.index.fill` (`isolation-jobs/records.ts`) looks for the record of an index entry in every record table of the tenant, not only in that of the `json` types: the world now holds a posted stock move, whose rows have tables of their own. What it asks of each entry is the same.
+ - T16CS07a: (review) the rate read before the transaction is that of one version of the move: when the locked move has another one the answer is a conflict, also when it is the version the caller named. Else a save of the currency or the day that lands between the two would be booked at the rate of the old one.
+ - T16CS07a: (review) `not_shown` also stands for an issue at a visible field whose code tells of a hidden one of the move: `same_warehouse` and `entity_mismatch` with a hidden warehouse, `currency_mix` with a hidden currency, and with a hidden kind every issue of `to_warehouse` and of a line but `unknown_product` and `not_stock_item`. The preview leaves these out for the same callers.
 +- T16CS07b: several moves in one change keep one order, written at the head of `post.ts`: every stored document is locked, then all moves are created (in ascending order of their source; a second move for one source waits for the first change), then they are posted. One move: `postMoveInChange`. More than one: the new `lockForPosting(c, moveIds)` once, then `postMoveInChange` for each. It locks the moves, their lines, the warehouse settings, the entities and ALL balances in one call of `lockSystemRowsByKey`, and answers the events of the balances it made. It is in `post.ts` because no other file of part 17 may import `@erp/records/system`.
 +- T16CS07b: `lockForPosting` first takes an advisory lock of the tenant, as `packages/config/src/server/turn.ts` does. The number counters cannot be locked ahead, and posting in ascending id order, as T16CS07a's comment said, does not order them (two moves of two companies); so changes that post several moves go one after the other. A posting on its own takes one counter, and that last, so it does not take this lock.
 +- T16CS07b: `lockForPosting` takes at most 2,000 balances in one change (`too_many` at `lines`), the limit of `lockSystemRowsByKey`.
@@ -194,7 +194,7 @@ index e45840b94f..d5a6d39d27 100644
          }
        }
 diff --git a/packages/server/src/inventory/post.ts b/packages/server/src/inventory/post.ts
-index effa5c5264..4a79b6c40e 100644
+index 057abb4476..278fb5e31a 100644
 --- a/packages/server/src/inventory/post.ts
 +++ b/packages/server/src/inventory/post.ts
 @@ -1,8 +1,8 @@
@@ -297,7 +297,7 @@ index effa5c5264..4a79b6c40e 100644
    ['warehouse', 'warehouse_id'],
    ['to_warehouse', 'to_warehouse_id'],
    ['move_date', 'move_date'],
-@@ -186,14 +215,27 @@ const LINE_PATHS: ReadonlyMap<string, keyof StockFields['line']> = new Map([
+@@ -186,7 +215,14 @@ const LINE_PATHS: ReadonlyMap<string, keyof StockFields['line']> = new Map([
    ['quantity', 'quantity'],
    ['counted_quantity', 'counted_quantity'],
    ['unit_cost', 'unit_cost'],
@@ -311,13 +311,15 @@ index effa5c5264..4a79b6c40e 100644
 +const NEW_LINE = /^\d+$/;
  
  /**
-  * `error` without what the caller of `ctx` may not see. The code of an issue says what its field
-  * holds (`cost_required`: it is empty), so an issue at a hidden field loses the name of the field and
-  * its code: `not_shown` at `''` for the header, at `lines.<line id>` for a line. A line they may not
-- * read is not named either: `not_shown` at `lines`. That a product is a service is told to those who
-- * see its kind. Issues that have become the same are told once.
-+ * read is not named either: `not_shown` at `lines`. A new line, which nobody can read yet, is named
-+ * to those who may read lines at all. That a product is a service is told to those who see its kind.
+  * The columns of the header a code tells of beside the field its path names: `same_warehouse` gives
+@@ -206,8 +242,14 @@ const PRODUCT_CODES: ReadonlySet<string> = new Set(['unknown_product', 'not_stoc
+  * its code: `not_shown` at `''` for the header, at `lines.<line id>` for a line. So does one whose
+  * code tells of a hidden field of the header (`HEADER_CODES`), and, when the kind of the move is
+  * hidden, every one that only some kinds have. A line they may not read is not named either:
+- * `not_shown` at `lines`. That a product is a service is told to those who see its kind. Issues that
+- * have become the same are told once.
++ * `not_shown` at `lines`. A new line, which nobody can read yet, is named to those who may read lines
++ * at all. That a product is a service is told to those who see its kind.
 + *
 + * Two codes at a field that is shown rest on others too. `cost_required`: the unit cost is empty and
 + * so is the given value. `out_of_range` at the quantity of a stored line: the quantity itself fits
@@ -327,10 +329,10 @@ index effa5c5264..4a79b6c40e 100644
   */
  async function withoutHidden(
    ctx: InventoryCtx,
-@@ -210,6 +252,12 @@ async function withoutHidden(
-   );
+@@ -225,6 +267,12 @@ async function withoutHidden(
    const readable = await readableLines(ctx, types, named);
-   const kindSeen = types.productKind === null || sight.sees(types.product, types.productKind.id);
+   const serviceSeen = types.productKind === null || sight.sees(types.product, types.productKind.id);
+   const seen = (column: keyof StockFields['move']) => sight.sees(types.move, f.move[column]);
 +  const sees = (column: keyof StockFields['line']) => sight.sees(types.line, f.line[column]);
 +  const costsSeen =
 +    (['unit_cost', 'given_value', 'value'] as const).every(sees) &&
@@ -339,8 +341,8 @@ index effa5c5264..4a79b6c40e 100644
 +    );
    const cut = (issue: ValidationIssue): ValidationIssue => {
      const { path, code } = issue;
-     const header = HEADER_PATHS.get(path);
-@@ -218,9 +266,17 @@ async function withoutHidden(
+     const about = HEADER_CODES.get(code);
+@@ -238,10 +286,19 @@ async function withoutHidden(
      if (path === 'lines') return linesRead ? issue : { path, code: NOT_SHOWN };
      const line = lineOf(path);
      if (line === undefined) return issue;
@@ -348,19 +350,21 @@ index effa5c5264..4a79b6c40e 100644
 +    const isNew = NEW_LINE.test(line);
 +    if (!(isNew ? linesRead : readable.has(line))) return { path: 'lines', code: NOT_SHOWN };
      const column = LINE_PATHS.get(path.split('.')[2] ?? '');
--    if (!column || !sight.sees(types.line, f.line[column])) {
+     const told = codeSeen && (PRODUCT_CODES.has(code) || seen('kind'));
+-    if (!column || !told || !sight.sees(types.line, f.line[column])) {
 +    const ofCosts =
 +      code === 'out_of_range' && !isNew && (column === 'quantity' || column === 'counted_quantity');
 +    if (
 +      !column ||
++      !told ||
 +      !sees(column) ||
 +      (code === 'cost_required' && !sees('given_value')) ||
 +      (ofCosts && !costsSeen)
 +    ) {
        return { path: `lines.${line}`, code: NOT_SHOWN };
      }
-     return code === 'not_stock_item' && !kindSeen ? { path, code: NOT_SHOWN } : issue;
-@@ -307,6 +363,341 @@ async function withAvailable(ctx: InventoryCtx, error: PlanRefused): Promise<Val
+     return code === 'not_stock_item' && !serviceSeen ? { path, code: NOT_SHOWN } : issue;
+@@ -328,6 +385,341 @@ async function withAvailable(ctx: InventoryCtx, error: PlanRefused): Promise<Val
    );
  }
  
@@ -702,7 +706,7 @@ index effa5c5264..4a79b6c40e 100644
  // ---------- posting in a change of its own ----------
  
  /** What `postStockMove` read before its transaction, and what it read it for. */
-@@ -465,13 +856,9 @@ async function readAhead(
+@@ -488,13 +880,9 @@ async function readAhead(
   * says which it found in `checkedProducts`, and a line with any other one is then a `StockConflict`.
   * With `person: false` neither is asked: the caller has decided that this move may be posted.
   *
@@ -719,7 +723,7 @@ index effa5c5264..4a79b6c40e 100644
   *
   * A refusal says more than the poster may know; pass it through `refusalFor` once the change is over.
   */
-@@ -485,6 +872,85 @@ export async function postMoveInChange(
+@@ -508,6 +896,85 @@ export async function postMoveInChange(
    return { row, events };
  }
  
@@ -805,7 +809,7 @@ index effa5c5264..4a79b6c40e 100644
  /** What every step below works with. */
  interface Call {
    c: StockChangeCtx;
-@@ -516,8 +982,7 @@ async function lockedDraft(
+@@ -539,8 +1006,7 @@ async function lockedDraft(
    const move = await lockDocument(c, types.move.id, id);
    if (move === null) throw new InventoryNotFound();
    if (c.person) {
@@ -815,7 +819,7 @@ index effa5c5264..4a79b6c40e 100644
      if (!(await allowsInChange(c, policy, types.move.id, 'post', [move.id]))) {
        const reads = await allowsInChange(c, policy, types.move.id, 'read', [move.id]);
        throw reads ? new ForbiddenError() : new InventoryNotFound();
-@@ -760,8 +1225,7 @@ async function productsOf(
+@@ -785,8 +1251,7 @@ async function productsOf(
  
  /** Which of the live records `ids` the caller may not read: none in one statement, else by halves. */
  async function unreadableIn(c: StockChangeCtx, typeId: string, ids: string[]): Promise<string[]> {
@@ -825,7 +829,7 @@ index effa5c5264..4a79b6c40e 100644
    if (ids.length === 1) return ids;
    const half = Math.ceil(ids.length / 2);
    return [
-@@ -770,6 +1234,19 @@ async function unreadableIn(c: StockChangeCtx, typeId: string, ids: string[]): P
+@@ -795,6 +1260,19 @@ async function unreadableIn(c: StockChangeCtx, typeId: string, ids: string[]): P
    ];
  }
  
@@ -845,7 +849,7 @@ index effa5c5264..4a79b6c40e 100644
  /**
   * The balance of every product in every warehouse of the move, by `stockKey`, made when there is
   * none. One call names them all, both warehouses of a transfer: it owns the order of the locks, and
-@@ -783,16 +1260,8 @@ async function lockedBalances(
+@@ -808,16 +1286,8 @@ async function lockedBalances(
    const pairs = header.warehouses.flatMap((warehouse) =>
      products.map((product) => ({ warehouse, product })),
    );
@@ -1907,7 +1911,7 @@ index 54ab292284..6d7b1ea128 100644
      const { productCost } = w.types;
      if (!productCost) throw new Error('the product has a standard cost');
 diff --git a/packages/server/test/inventory/support.ts b/packages/server/test/inventory/support.ts
-index ffdc5a2c38..a98852ef40 100644
+index 6f658397cb..81a3a41d7e 100644
 --- a/packages/server/test/inventory/support.ts
 +++ b/packages/server/test/inventory/support.ts
 @@ -191,8 +191,10 @@ async function putRows(
