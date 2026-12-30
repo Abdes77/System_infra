@@ -59,6 +59,9 @@ const fieldSwap = { ...recordSwap, nameFieldId: 'fieldId' } as const;
 
 export const portalProcedures: ProcedureInputs = {
   'portal.me': { input: () => undefined, swap: {} },
+  // A portal user has no link, so their valid call finds none; links are called in the cases T20D of
+  // isolation/portal.test.ts.
+  'portal.linkOpen': { input: () => undefined, swap: {}, valid: [404] },
   // The name the world gave A's portal user: the call writes and leaves it as it was.
   'portal.profileSet': { input: (t) => ({ name: `${t.subdomain} portal member` }), swap: {} },
   'portal.config': { input: () => undefined, swap: {} },
