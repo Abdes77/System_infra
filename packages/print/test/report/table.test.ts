@@ -483,19 +483,51 @@ describe('report.table print', () => {
     expect(table.rows.map((r) => r[0])).toEqual(['Won', 'Open', 'Lost']);
   });
 
-  it('keeps the table within 1,000 rows, the foot included', () => {
-    const groups = Array.from({ length: 1000 }, (_, i) => ({ key: `k${i}`, values: [i] }));
-    const big = parse({ groupBy: { field: D.name }, limit: 1000, totalRow: true });
-    const { table } = printed(
-      big,
-      ctx((need) =>
-        need.groupBy
-          ? { groups, truncated: false }
-          : { groups: [{ key: null, values: [1000] }], truncated: false },
-      ),
+  /** A total of `n` groups with its foot. */
+  const groupsOf = (n: number) => {
+    const groups = Array.from({ length: n }, (_, i) => ({ key: `k${i}`, values: [i] }));
+    return ctx((need) =>
+      need.groupBy
+        ? { groups, truncated: false }
+        : { groups: [{ key: null, values: [n] }], truncated: false },
     );
+  };
+  const notes = (doc: DocNode & { kind: 'stack' }) =>
+    doc.children.flatMap((n) => (n.kind === 'text' ? [n.text] : []));
+
+  it('keeps the table within 1,000 rows, the foot included, and says so', () => {
+    const big = parse({ groupBy: { field: D.name }, limit: 1000, totalRow: true });
+    const { doc, table } = printed(big, groupsOf(1000));
     expect(table.rows).toHaveLength(999);
     expect(table.foot).toHaveLength(1);
+    expect(notes(doc)).toEqual(['First 999 rows']);
+    const without = printed({ ...big, totalRow: false }, groupsOf(1000));
+    expect(without.table.rows).toHaveLength(1000);
+    expect(notes(without.doc)).toEqual([]);
+  });
+
+  it('says that the limit left rows out, on paper and in the sheet', () => {
+    const some = parse({ groupBy: { field: D.name }, limit: 2, totalRow: true });
+    const { doc, table } = printed(some, groupsOf(3));
+    expect(table.rows.map((r) => r[0])).toEqual(['k0', 'k1']);
+    expect(table.foot).toEqual([['Total', '3']]);
+    expect(notes(doc)).toEqual(['First 2 rows']);
+    const rest = [
+      ['Total', 3],
+      ['First 2 rows', null],
+    ];
+    expect(sheetOf(some, groupsOf(3)).rows).toEqual([['k0', 0], ['k1', 1], ...rest]);
+    // As many groups as the limit: nothing is left out, and nothing said.
+    expect(notes(printed(some, groupsOf(2)).doc)).toEqual([]);
+    expect(sheetOf(some, groupsOf(2)).rows).toHaveLength(3);
+  });
+
+  it('has every row beside the foot in the sheet', () => {
+    const big = parse({ groupBy: { field: D.name }, limit: 1000, totalRow: true });
+    const { rows } = sheetOf(big, groupsOf(1000));
+    expect(rows).toHaveLength(1001);
+    expect(rows[999]).toEqual(['k999', 999]);
+    expect(rows[1000]).toEqual(['Total', 1000]);
   });
 
   it('prints through the walk', () => {

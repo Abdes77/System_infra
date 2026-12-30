@@ -6,8 +6,9 @@
 //   2 the builder: two starters and the document preview, in the draft alone, which is thrown away;
 //   3 the report page: another period, the cross table and the figures by keyboard, a spreadsheet.
 // Together with e2e/print/document-frame.spec.ts they take at most 60 s (KU10a). How long a person
-// waits (KU10c) is noted in the report of the run and in `.tmp/tui10-waits.json`, not asserted. What
-// is not walked here is proven in component and server tests.
+// waits (KU10c) is noted in the report of the run and in `.tmp/tui10-waits.json`, where the slowest
+// one stays; one over its target is said aloud, not asserted: a loaded machine is no fault of the
+// product. What is not walked here is proven in component and server tests.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -69,19 +70,31 @@ async function turn(page: Page, size: typeof DESKTOP): Promise<void> {
     .toBeLessThanOrEqual(PHONE.width);
 }
 
-/** Notes how long a person waited, in milliseconds since `from`. */
-function waited(what: string, from: number): void {
+interface Wait {
+  last: number;
+  slowest: number;
+  atMost: number;
+}
+/**
+ * Notes how long a person waited, in milliseconds since `from`, beside the target of KU10c. A wait
+ * over it is printed and marked in the run's report, and a later faster run does not take it away.
+ */
+function waited(what: string, from: number, atMost: number): void {
   const ms = Date.now() - from;
-  test.info().annotations.push({ type: 'KU10c', description: `${what}: ${ms} ms` });
+  const missed = ms > atMost;
+  const description = `${what}: ${ms} ms, at most ${atMost}`;
+  test.info().annotations.push({ type: missed ? 'KU10c missed' : 'KU10c', description });
+  if (missed) console.warn(`KU10c missed: ${description}`);
   const file = join(import.meta.dirname, '../../.tmp/tui10-waits.json');
   mkdirSync(join(file, '..'), { recursive: true });
-  let all = {};
+  let all: Record<string, Partial<Wait>> = {};
   try {
     all = JSON.parse(readFileSync(file, 'utf8'));
   } catch {
     // The first one of this machine.
   }
-  writeFileSync(file, `${JSON.stringify({ ...all, [what]: ms }, null, 2)}\n`);
+  const now: Wait = { last: ms, slowest: Math.max(ms, all[what]?.slowest ?? 0), atMost };
+  writeFileSync(file, `${JSON.stringify({ ...all, [what]: now }, null, 2)}\n`);
 }
 
 async function bytesOf(download: Download): Promise<Buffer> {
@@ -121,8 +134,13 @@ test('documents: a PDF by the print button, the document, the e-mail and my file
     const asked = Date.now();
     await page.keyboard.press('Enter');
     const dialog = page.getByRole('dialog', { name: 'Download PDF' });
-    await expect(dialog.getByRole('status')).toHaveText('Ready', { timeout: 20_000 });
-    waited('PDF ready after the press', asked);
+    // Asked at every frame: `expect` looks once a second in the end, which would be added to the wait.
+    await page.waitForFunction(
+      () => document.querySelector('[role="dialog"] [role="status"]')?.textContent === 'Ready',
+      null,
+      { timeout: 20_000 },
+    );
+    waited('PDF ready after the press', asked, 5_000);
     const pdf = await readPdf(await bytesOf(await given));
     expect(pdf.pages).toBe(1);
     expect(comparable(pdf.text.join(''))).toContain(comparable(`Item label: ${title}`));
@@ -139,7 +157,7 @@ test('documents: a PDF by the print button, the document, the e-mail and my file
     const sheet = page.frameLocator('[data-slot="document-sheet"] section iframe');
     const heading = sheet.getByRole('heading', { name: `Item sheet: ${title}` });
     await expect(heading).toBeVisible();
-    waited('document after choosing the record', chosen);
+    waited('document after choosing the record', chosen, 2_000);
     const main = page.locator('[data-action-place="main"]').getByRole('button');
     await expect(main).toHaveText('Download PDF');
     await scanState(page, 'document, 1440 px (en)');
@@ -334,20 +352,32 @@ test('reports: another period by keyboard, the cross table, the figures and a sp
     const opened = Date.now();
     await goTo(page, path('x_report'));
     await ready();
-    waited('every block of the report page after opening', opened);
+    waited('every block of the report page after opening', opened, 2_000);
     await scanState(page, 'report, 1440 px (en)');
 
-    // --- Another period by keyboard: every block follows.
-    const said = () => Promise.all(blocks.map((block) => block.textContent()));
-    const before = await said();
+    // --- Another period by keyboard: every block follows, each with the figures of that period. A
+    // text that only differs would also be the one of a block that is loading.
+    const [table, compare, pivot, chart, list] = blocks as [
+      Locator,
+      Locator,
+      Locator,
+      Locator,
+      Locator,
+    ];
+    const foot = table.locator('tfoot tr').locator('th, td');
+    // The items 16 to 30, one a day; then those from the 10th.
+    await expect(foot.nth(1)).toHaveText('15');
+    await expect(list).not.toContainText('Item 10');
     await page.getByRole('group', { name: 'Due' }).getByLabel('From', { exact: true }).focus();
     // Month and day; the year stays.
     await page.keyboard.type('0110');
-    for (const [i, block] of blocks.entries()) {
-      await expect.poll(() => block.textContent()).not.toBe(before[i]);
-    }
+    await expect(foot.nth(1)).toHaveText('21');
+    await expect(list).toContainText('Item 10');
     await ready();
-    await expect(blocks[4] as Locator).toContainText('Item 10');
+    const price = ((await foot.nth(3).textContent()) ?? '').trim();
+    expect(price).toMatch(/\d/);
+    await expect(compare).toContainText(price);
+    await expect(pivot.locator('tfoot td').last()).toHaveText(price);
 
     // --- A spreadsheet of what is shown is asked for, and made while the walk goes on.
     const outcome = page.locator('[data-slot="report-export-block"]');
@@ -355,9 +385,11 @@ test('reports: another period by keyboard, the cross table, the figures and a sp
     await outcome.getByRole('button', { name: 'Export spreadsheet' }).click();
 
     // --- The figures of the chart.
-    const chart = blocks[3] as Locator;
     await chart.getByRole('button', { name: 'Show figures' }).press('Enter');
-    await expect(chart.getByRole('region', { name: 'Price by week due and status' })).toBeVisible();
+    const figures = chart.getByRole('region', { name: 'Price by week due and status' });
+    await expect(figures).toBeVisible();
+    // The first week of the new period, which the one before did not have.
+    await expect(figures.locator('tbody tr').first()).toContainText('Jan 7, 2030');
 
     // --- The phone: the cross table scrolls by keyboard, the page does not.
     await turn(page, PHONE);

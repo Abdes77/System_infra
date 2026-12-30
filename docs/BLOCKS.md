@@ -210,6 +210,8 @@ groups and, with `totalRow`, the foot. The formula parser is loaded only when th
 `calculated`; a column with a problem is left out, or stands with the problem under its heading while
 `building` (on a phone the problems stand above the table). A foot whose count stopped at the store's cap reads "10,000+", and a column calculated from
 that count is empty there. Money is never converted: each currency stands for itself, as in the file.
+When there are more groups than rows (`limit`, "Most rows", or 1,000 with a total row), page, PDF and
+spreadsheet say "First n rows"; the total row still counts every group.
 
 `report.compare` (feature `reports.pages`) is one figure over the period of two page variables beside the
 period before, or a year before (29 February becomes 28). The change is one sentence, "Up 12 (8%) from

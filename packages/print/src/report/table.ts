@@ -49,7 +49,8 @@ export function tableCalculatedInvalid(
 
 /**
  * The sheet of a table: the same columns and rows, with numbers as numbers, money as money and
- * dates as dates. A money measure with more than one currency gets one column per currency.
+ * dates as dates. A money measure with more than one currency gets one column per currency. It has
+ * every row up to the limit, also where paper needs one for the foot, and says when there are more.
  */
 function tableSheet(settings: TableSettings, ctx: PrintCtx): XlsxSheet {
   const model = tableModel(settings, ctx, plannedOf(settings, ctx.recordTypes));
@@ -94,6 +95,10 @@ function tableSheet(settings: TableSettings, ctx: PrintCtx): XlsxSheet {
       ...writers.flatMap((w) => w(model.foot ?? null)),
       ...model.calculated.map((c, i) => calculatedCell(c, model.footCalc[i] ?? null)),
     ]);
+  }
+  if (model.rows.length < model.groupCount) {
+    const text = ctx.t('reports:firstRows', { count: model.rows.length });
+    rows.push([text, ...columns.slice(1).map(() => null)]);
   }
   return {
     name: model.title !== '' ? model.title : ctx.t('reports:sheet.table'),

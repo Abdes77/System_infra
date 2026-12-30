@@ -87,27 +87,33 @@ function Drawn({ settings, page, needs, answers }: DrawnProps) {
     >
       {model && plans ? (
         <Load asks={nameAsks(keysOf(model))} got={answers}>
-          {(named) => (
-            <Named waits={named.naming}>
-              <ReportTable
-                caption={captionOf(settings, reportContext(page, named), model)}
-                {...tableOf(settings, reportContext(page, named), plans, {
-                  building,
-                  capped: foot?.capped ? foot : undefined,
-                })}
-              />
-              {empty ? (
-                <p data-slot="report-empty" className="text-xs text-muted-foreground">
-                  {page.i18n.t('reports:screen.empty')}
-                </p>
-              ) : null}
-              {groups?.truncated ? (
-                <p data-slot="report-truncated" className="text-xs text-muted-foreground">
-                  {page.i18n.t('reports:screen.truncated')}
-                </p>
-              ) : null}
-            </Named>
-          )}
+          {(named) => {
+            const ctx = reportContext(page, named);
+            const drawn = tableOf(settings, ctx, plans, {
+              building,
+              capped: foot?.capped ? foot : undefined,
+            });
+            return (
+              <Named waits={named.naming}>
+                <ReportTable caption={captionOf(settings, ctx, model)} {...drawn} />
+                {empty ? (
+                  <p data-slot="report-empty" className="text-xs text-muted-foreground">
+                    {page.i18n.t('reports:screen.empty')}
+                  </p>
+                ) : null}
+                {drawn.node.rows.length < model.groupCount ? (
+                  <p data-slot="report-first-rows" className="text-xs text-muted-foreground">
+                    {ctx.t('reports:firstRows', { count: drawn.node.rows.length })}
+                  </p>
+                ) : null}
+                {groups?.truncated ? (
+                  <p data-slot="report-truncated" className="text-xs text-muted-foreground">
+                    {page.i18n.t('reports:screen.truncated')}
+                  </p>
+                ) : null}
+              </Named>
+            );
+          }}
         </Load>
       ) : null}
     </ReportFrame>

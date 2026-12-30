@@ -377,6 +377,28 @@ describe('a total that stopped at the cap', () => {
   });
 });
 
+describe('rows that have no place', () => {
+  const rows = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({ key: `row ${i}`, values: [1] }));
+  const said = () => q('[data-slot="report-first-rows"]')?.textContent;
+  const first = (more: Settings) => base({ groupBy: { field: D.name }, totalRow: true, ...more });
+
+  it('"Most rows" leaves some out: the page says so, as the PDF does', async () => {
+    const { screen, print } = await both(first({ limit: 2 }), { totals: answers(rows(3), [3]) });
+    expect(screen).toEqual(print);
+    expect(screen.map((row) => row[0])).toEqual(['Name', 'row 0', 'row 1', 'Total']);
+    expect(said()).toBe('First 2 rows');
+    await show(first({ limit: 3 }), { totals: answers(rows(3), [3]) });
+    expect(said()).toBeUndefined();
+  });
+
+  it('1,000 rows with a total row: it takes the place of one, and the page says so', async () => {
+    await show(first({ limit: 1000 }), { totals: answers(rows(1000), [1000]) });
+    expect(view.host.querySelectorAll('tbody tr')).toHaveLength(999);
+    expect(said()).toBe('First 999 rows');
+  });
+});
+
 describe('what is asked', () => {
   it('the groups and the foot at once, with the range and the values of the page', async () => {
     const filter = {

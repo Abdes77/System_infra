@@ -90,6 +90,8 @@ export interface TableModel {
   calculated: readonly PlannedCalculated[];
   /** The groups after the sort and the limit; none when the total was refused. */
   rows: PrintTotalsGroup[];
+  /** How many groups the total has: more than `rows` when the limit left some out. */
+  groupCount: number;
   /** The calculated values of each row of `rows`, in the order of `calculated`. */
   rowCalc: CalcValue[][];
   /** The values of the foot; `undefined` without `totalRow`, `null` when it was refused. */
@@ -229,9 +231,6 @@ export function tableModel(
   const needs = tableNeeds(settings, ctx.scope, ctxEnv(ctx));
   const result = needs ? ctx.totals(needs.groups) : null;
   const footResult = result && needs?.foot ? ctx.totals(needs.foot) : null;
-  // A table node holds at most `PRINT_LIMITS.tableRows` rows, its foot included.
-  const footRows = settings.totalRow ? 1 : 0;
-  const max = Math.min(settings.limit, PRINT_LIMITS.tableRows - footRows);
   const calcOf = new Map<PrintTotalsGroup, CalcValue[]>();
   const groupCalc = (g: PrintTotalsGroup): CalcValue[] => {
     let values = calcOf.get(g);
@@ -241,7 +240,9 @@ export function tableModel(
     }
     return values;
   };
-  const rows = result ? sorted(settings, result.groups, planned, groupCalc).slice(0, max) : [];
+  const rows = result
+    ? sorted(settings, result.groups, planned, groupCalc).slice(0, settings.limit)
+    : [];
   const foot = !settings.totalRow || !result ? undefined : (footResult?.groups[0]?.values ?? null);
   return {
     title: settings.title ? pickText(settings.title, ctx.lang) : '',
@@ -249,6 +250,7 @@ export function tableModel(
     measures,
     calculated: planned,
     rows,
+    groupCount: result?.groups.length ?? 0,
     rowCalc: rows.map(groupCalc),
     foot,
     footCalc: foot ? calc(foot) : planned.map(() => null),
@@ -269,6 +271,9 @@ export function printTable(
   planned?: readonly PlannedCalculated[],
 ): DocNode {
   const model = tableModel(settings, ctx, planned);
+  // A table node holds at most `PRINT_LIMITS.tableRows` rows, its foot included.
+  const footRows = model.foot !== undefined ? 1 : 0;
+  const rows = model.rows.slice(0, PRINT_LIMITS.tableRows - footRows);
   const table: DocNode & { kind: 'table' } = {
     kind: 'table',
     headerColumns: model.keys.length,
@@ -277,7 +282,7 @@ export function printTable(
       ...model.measures.map((m) => measureHeading(ctx, m)),
       ...calcHeadings(settings, ctx),
     ],
-    rows: model.rows.map((g, r) => [
+    rows: rows.map((g, r) => [
       ...model.keys.map((k) => keyText(ctx, k.field, k.period, keyOf(g, k.of))),
       ...model.measures.map((m, i) => measureText(ctx, m, g.values[i])),
       ...model.calculated.map((c, i) => calculatedText(ctx, c, model.rowCalc[r]?.[i] ?? null)),
@@ -303,6 +308,11 @@ export function printTable(
   const children: DocNode[] = [];
   if (model.title !== '') children.push({ kind: 'text', text: model.title, style: 'heading' });
   children.push(table);
+  // The total row counts every group: a reader must see that some have no row.
+  if (rows.length < model.groupCount) {
+    const text = ctx.t('reports:firstRows', { count: rows.length });
+    children.push({ kind: 'text', text, style: 'muted' });
+  }
   if (model.computedAt !== undefined) {
     children.push({
       kind: 'text',

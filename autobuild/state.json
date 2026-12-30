@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T22:11:03Z",
   "runner": "016VpDmoiV9WXAGkFCbtHTZn",
   "lean": true,
-  "current": {
-    "id": "TUI10S17",
-    "phase": "review",
-    "attempt": 1,
-    "base": "ca51fee3cf8324129584e99c3a91ab4e6686e1b9",
-    "issued": false,
-    "issued_at": "2026-12-30T11:09:47Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TUI10S01": {
       "status": "done",
@@ -151,8 +142,12 @@
       ]
     },
     "TUI10S17": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T15:51:58Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TUI10S18": {
       "status": "todo",
@@ -253,5 +248,6 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TUI10S13.md) says:\n# TUI10S13 · Report parameters and report export\n\nBoth blocks are built, wired, documented and tested. One test of the \"Done when\" list stays red and cannot be made green inside this step:\n\nDefect: `packages/builder/test/forms/settings-form.test.tsx`, \"report.params: renders every setting and an edit gives settings the schema accepts\", expects of every standard block that its settings form has no JSON fallback (`[data-slot=\"unsupported-schema\"]`). The items of `report.params` are a union, which `widgetOf` in `packages/builder/src/forms/schema.ts` gives the widget `json`. The widget `union` is the work of TUI10S16 (SPEC, change 7), and `packages/builder/src` is under this step's `protect`. The brief asks only for \"a line\" in that test. The sample, edit and expected value of the block are in it; the assertion is untouched, because an exception for this block would loosen it (rule 4).\nWhat unblocks it, either: (1) the widget `union` of TUI10S16 (`packages/builder/src/forms/{schema.ts,SettingsForm.tsx}`, texts `builder:forms.union.*`) is built before this step is gated, or this step may change those two files; or (2) whoever owns the plan decides that the JSON fallback is accepted for ",
     "log": null,
     "at": "2026-12-29T20:28:58Z"
-  }
+  },
+  "reason": "findings for S18"
 }
