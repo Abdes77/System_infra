@@ -1137,6 +1137,42 @@
           "orientation": "Orientation"
         }
       }
+    },
+    "share": {
+      "error": {
+        "screen": {
+          "share_preview": "A screen cannot be shared from a preview. Leave the preview first.",
+          "too_large": "The screen is too large to share.",
+          "shape": "The screen holds characters that cannot be kept, so it cannot be shared.",
+          "share_day": "You have shared as many screens as one person can share in a day. Try again tomorrow.",
+          "block": "A part of the screen cannot be shared.",
+          "slots": "Parts of the screen are in a place they cannot be in.",
+          "settings": "The settings of a part of the screen are not valid.",
+          "filter": "A filter of the screen is not valid.",
+          "field_type": "A field of the screen cannot be used in this way.",
+          "not_available": "The screen uses something that is not available to you."
+        },
+        "kind": {
+          "invalid": "A copy can only be sent by email.",
+          "share_no_export": "A copy cannot be made of this screen here. You can share a link instead.",
+          "share_unavailable": "Copies cannot be made at the moment. You can share a link instead."
+        },
+        "emails": {
+          "required": "Enter at least one email address.",
+          "invalid": "This email address is not valid.",
+          "not_allowed": "Email addresses can only be given when the screen is sent by email."
+        },
+        "note": {
+          "not_allowed": "A note can only be added when the screen is sent by email."
+        },
+        "timeZone": {
+          "invalid": "The time zone is not valid."
+        },
+        "commandId": {
+          "invalid_format": "The request is not valid.",
+          "key_reused": "This request was already used for something else. Try again."
+        }
+      }
     }
   },
   "builder": {
@@ -1652,7 +1688,19 @@
       "waitingForPayment": "Waiting for the payment to be confirmed…",
       "settingUp": "Your workspace is being set up. This takes a few seconds…",
       "statusFailed": "We could not check your signup. Go back and try again.",
-      "backToSignup": "Back to signup"
+      "backToSignup": "Back to signup",
+      "region": {
+        "title": "Where your data is stored",
+        "hint": "This cannot be changed here later.",
+        "closed": "New workspaces cannot be created in this region."
+      }
+    },
+    "regions": {
+      "name": {
+        "eu": "European Union",
+        "na": "North America",
+        "ca": "Canada"
+      }
     },
     "readOnly": {
       "title": "This workspace is read-only",
@@ -2431,6 +2479,37 @@
       "advertising.money": {
         "label": "Manage advertising money",
         "description": "Set manager credentials, fees and refunds."
+      },
+      "payments.refunds": {
+        "label": "End refunds of closed workspaces",
+        "description": "See the open refunds of a closed workspace and cancel one, so that its deletion can go on."
+      }
+    },
+    "refunds": {
+      "title": "Open refunds",
+      "description": "A deletion waits while a refund of this workspace was asked for and nobody knows what became of it. Each time you show the list, the workspace's own log notes it.",
+      "show": "Show open refunds",
+      "none": "There are no open refunds.",
+      "total_one": "{{count}} open refund",
+      "total_other": "{{count}} open refunds",
+      "asked": "Asked for on {{when}}",
+      "failed": "The refunds could not be loaded. Try again.",
+      "cancelOpen": "Cancel refund",
+      "cancelTitle": "Cancel the refund of {{amount}}?",
+      "cancelDescription": "The payment provider is asked first. If it already has the refund, the refund is kept and recorded. Otherwise it is cancelled, and no money goes back to the payer.",
+      "reason": "Reason (stands in our log and in the workspace's log)",
+      "unasked": "The payment provider could not be asked, so nobody here knows whether the money went back. Look in the provider's dashboard first.",
+      "looked": "I looked there myself, and the refund was not made",
+      "made": "The payment provider has made this refund, but an earlier deletion of this workspace had already begun, so it cannot be recorded here any more. It can only be ended, so that the deletion goes on.",
+      "madeSeen": "I understand that the money went back and that this refund ends here as cancelled",
+      "signInAgain": "Your sign-in is older than 15 minutes. Sign out, sign in again and repeat this.",
+      "cancelFailed": "The refund could not be cancelled. Try again.",
+      "keep": "Keep the refund",
+      "cancelConfirm": "Cancel refund",
+      "outcome": {
+        "cancelled": "The refund was cancelled. The deletion goes on within the next hours.",
+        "settled": "The refund was not cancelled: it had already ended, and is recorded as it stands.",
+        "settling": "The refund was not cancelled: the payment provider has it, and it is recorded within a minute."
       }
     },
     "usersPage": {
@@ -4550,7 +4629,10 @@
         "remove": "Delete a scheduled import"
       },
       "screens": {
-        "check": "Check a screen"
+        "check": "Check a screen",
+        "share": "Share a screen",
+        "sharedList": "List the screens you shared",
+        "sharedRevoke": "Take back a shared screen"
       },
       "webhooks": {
         "events": "List the events of outgoing webhooks",
@@ -4819,7 +4901,12 @@
       "areaLedger": "general ledger",
       "areaAll": "all areas",
       "periodCloses": "Nothing dated up to that day can be posted in this area any more",
-      "periodOpens": "This lock no longer stops what is dated after that day"
+      "periodOpens": "This lock no longer stops what is dated after that day",
+      "share": "Shared screen",
+      "screen": "Screen",
+      "to": "Shared by",
+      "emails": "Email addresses",
+      "createdAt": "Created"
     },
     "statement": {
       "create": "To be created: {{what}}.",
@@ -6576,6 +6663,107 @@
       "addFormula": "Add a formula",
       "formulaName": "Formula {{n}}",
       "full": "A step can name at most {{max}} people, roles and record fields together."
+    }
+  },
+  "sharing": {
+    "page": {
+      "loading": "Loading the shared screen…",
+      "by": "Shared by {{name}}",
+      "byColleague": "Shared by a colleague",
+      "mine": "You shared this screen",
+      "until": "Can be opened until {{date}}",
+      "removed_one": "{{count}} part of this screen is not shown to you.",
+      "removed_other": "{{count}} parts of this screen are not shown to you.",
+      "nothing": "Nothing on this screen can be shown to you.",
+      "refused": "This shared screen cannot be opened.",
+      "refusedHelp": "It may have been taken back or have expired, or the address is not complete.",
+      "failed": "The shared screen could not be loaded."
+    },
+    "form": {
+      "share": "Share",
+      "heading": "Share this screen",
+      "what": "What do you want to share?",
+      "link": "Live link",
+      "linkHelp": "Only people of this workspace can open it. Each sees what they may see. They see your name and the title you give it here. The texts written on the screen are not in it, nor any part filtered by a number, an amount, a typed text or a chosen person; a date in a filter stays. It works for 90 days, and you can take it back.",
+      "copy": "Fixed copy (PDF)",
+      "copyHelp": "A PDF with the figures of the moment it is made, of what you may export, and the texts of the screen. Amounts stand in their own currencies, not converted. Anybody you send it to can read it. It cannot be called back once it is sent.",
+      "how": "How do you want to share it?",
+      "toLink": "Get the address",
+      "toEmail": "Send by email",
+      "emails": "Email addresses",
+      "emailsHint": "Up to {{max}}, one a line or separated by commas or semicolons.",
+      "emailsLeft_one": "You can add {{count}} more address.",
+      "emailsLeft_other": "You can add {{count}} more addresses.",
+      "emailsMany": "Enter at most {{emails}} addresses.",
+      "addressLong": "This address is too long: at most {{address}} characters.",
+      "title": "Title",
+      "titleHint": "At most {{max}} characters. If you leave it empty, \"Shared screen\" stands there.",
+      "titleLong": "The title is too long: at most {{title}} characters.",
+      "note": "Note",
+      "noteHint": "Stands in the mail. At most {{max}} characters.",
+      "noteLong": "The note is too long: at most {{note}} characters.",
+      "sending": "Sharing…",
+      "failed": "This screen could not be shared.",
+      "unknown": "It is not known whether this was shared.",
+      "unknownAgain": "Press Share again without changing anything: nothing is sent twice.",
+      "unknownChanged": "Something has changed since. If you press Share now, it may be shared a second time.",
+      "unknownLook": "Or look at what you have shared first.",
+      "ready": "The link is ready. It works for 90 days.",
+      "address": "Address of the shared screen",
+      "copyAddress": "Copy",
+      "copied": "Copied",
+      "notCopied": "Could not copy. The address is selected: copy it by hand.",
+      "mailing": "The mails are being sent.",
+      "ownShares": "What you have shared"
+    },
+    "own": {
+      "title": "What you have shared",
+      "help": "Everything you shared, and whether its mails went out. You can take a share back here.",
+      "loading": "Loading what you have shared…",
+      "empty": "You have not shared anything yet. To share a screen, press Share beside it.",
+      "private": "Shares are private to the person who made them.",
+      "link": "Link",
+      "copy": "Copy",
+      "when": "Shared {{date}}",
+      "until": "Can be opened until {{date}}",
+      "copyUntil": "Expires {{date}}",
+      "addresses": "Addresses",
+      "state": {
+        "open": "Open",
+        "sending": "Sending",
+        "sent": "Sent",
+        "partly_sent": "Partly sent",
+        "not_sent": "Not sent",
+        "rights_changed": "Stopped, because your rights or the set-up of the workspace changed",
+        "taken_back": "Taken back",
+        "expired": "Expired"
+      },
+      "unconfirmed": "Not confirmed for every address",
+      "recipient": {
+        "waiting": "Waiting",
+        "sent": "Sent",
+        "not_sent": "Not sent",
+        "unconfirmed": "Not confirmed"
+      },
+      "copyAddress": "Copy address",
+      "copyAddressNamed": "Copy address of “{{title}}”",
+      "open": "Open",
+      "openNamed": "Open “{{title}}”",
+      "takeBack": "Take back",
+      "takeBackNamed": "Take back “{{title}}”",
+      "confirmTitle": "Take back this share?",
+      "confirmLink": "From now on nobody can open it, also those who have the mail. Mails not yet begun are not sent.",
+      "confirmCopy": "A copy that went out cannot be called back. Mails not yet begun are not sent.",
+      "taking": "Taking back…",
+      "done": "Taken back.",
+      "mailsOut_one": "{{count}} mail had gone out or was going out already.",
+      "mailsOut_other": "{{count}} mails had gone out or were going out already.",
+      "unsure": "For some addresses it is not known whether the mail went out.",
+      "gone": "This share is no longer there.",
+      "failedLink": "It is not certain that this share was taken back. It may still work.",
+      "failedCopy": "It is not certain that this was taken back. Mails not yet sent may still go out.",
+      "more": "Show more",
+      "moreFailed": "More could not be loaded."
     }
   }
 }

@@ -19,6 +19,11 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { defineJob, dispatchOnce, onEvent, runJob } from '../src/index.ts';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '../src/testing.ts';
 
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  resetJobs();
+});
+
 const unique = () => newId().replaceAll('-', '');
 const actor = (): Actor => ({ userId: null, staffId: newId(), requestId: newId() });
 const split = tenantDatabases().length > 1;

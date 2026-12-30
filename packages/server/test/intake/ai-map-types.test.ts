@@ -1,5 +1,7 @@
 // The type the model says a table holds (TIMPAS03B, Q40.63): which answers are taken, that the
 // rules then map the table as if they had known, and what of it the plan can take.
+
+import { closeConnections } from '@erp/db/testing';
 import {
   detectColumns,
   type IntakePlan,
@@ -15,7 +17,7 @@ import {
   type TargetField,
   type TargetType,
 } from '@erp/intake';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ENGLISH } from '../../../intake/test/fixtures/tables/english.ts';
 import { MIXED } from '../../../intake/test/fixtures/tables/mixed.ts';
 import { SWEDISH } from '../../../intake/test/fixtures/tables/swedish.ts';
@@ -24,6 +26,13 @@ import type { FixtureTable } from '../../../intake/test/fixtures/types.ts';
 import { type MapAnswer, mergeProposal } from '../../src/intake/ai-map-answer.ts';
 import type { AskedTable, MapTable } from '../../src/intake/ai-map-request.ts';
 import { type SettleResult, settleTypes } from '../../src/intake/ai-map-types.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.mock('@erp/intake', async (load) => {
   const actual = await load<typeof import('@erp/intake')>();

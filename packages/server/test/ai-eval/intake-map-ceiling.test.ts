@@ -2,7 +2,8 @@
 // right answer to everything asked. It is the most any model can reach through our request, schema
 // and merge. A ceiling, not a quality reading: no model is asked. No share is asserted, only what
 // makes one: a right answer to what was asked is in the plan, and nothing becomes wrong.
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { FIXTURES, type FixtureTable, HELD_OUT } from '../../../intake/test/fixtures/index.ts';
 import { mapWithPlan } from '../../../intake/test/map-with-plan.ts';
 import { scoreTables } from '../../../intake/test/score-tables.ts';
@@ -21,6 +22,17 @@ import {
 } from './intake-map-figures.ts';
 import { clearModelSettings } from './runner.ts';
 import { type EvalWorld, seedEvalWorld } from './world.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const TIMEOUT_MS = 120_000;
 

@@ -31,6 +31,7 @@ export const NAMESPACES = [
   'imports',
   'assistant',
   'workflowEditor',
+  'sharing',
 ] as const;
 
 export type InitOptions = {

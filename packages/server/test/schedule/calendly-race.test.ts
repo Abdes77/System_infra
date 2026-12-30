@@ -3,7 +3,8 @@
 // cancelled or is never written. The schedule's store is wrapped, so that a delivery can be applied
 // at the very moment before or after one of its calls.
 import { newId } from '@erp/db/id';
-import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import {
   applyCalendlyDelivery,
   parseCalendlyDelivery,
@@ -11,6 +12,13 @@ import {
 import { scheduleRecords } from '../../src/schedule/records.ts';
 import { calendlyInviteeDelivery } from './calendly-fixtures.ts';
 import { asMigrator, type ScheduleTenant, scheduleTenant, setRules, testRules } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 type Moment = 'before create' | 'after create' | 'after get';
 const hooks = vi.hoisted(() => ({ at: new Map<string, () => Promise<void>>() }));

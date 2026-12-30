@@ -3,8 +3,9 @@
 // in the change that stores it, at most once per conversation and hour, and only when that
 // member may read the conversation now.
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { setUserRoles } from '@erp/permissions/server';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { addOrganizationMember, findOrCreateUser } from '../../src/auth/index.ts';
 import { ingestStaged, receivedDedupeKey } from '../../src/inbox/ingest.ts';
 import { inboxRecords } from '../../src/inbox/records.ts';
@@ -22,6 +23,13 @@ import {
   testMessage,
   unique,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The CRM template's role `sales`: it may read conversations. */
 const SALES_ROLE = '0190f200-0000-7000-8000-000000002002';

@@ -12,6 +12,11 @@ import { accountFacts } from '../../src/auth/account.ts';
 import { createAuth, findOrCreateUser } from '../../src/auth/index.ts';
 import { sql, unique } from './support.ts';
 
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
+
 /** Values that must never leave the server: each is stored in a row of one of the two people. */
 const SECRETS = {
   passwordHash: `hash-${newId()}`,

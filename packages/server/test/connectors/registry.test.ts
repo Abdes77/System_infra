@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { FEATURE_KEYS, type JsonObject } from '@erp/config';
 import { workflowBodySchema } from '@erp/workflow';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   type ConnectorDef,
   connectorTypes,
@@ -19,6 +19,12 @@ import {
   slack,
 } from '../../src/connectors/index.ts';
 import * as published from '../../src/connectors/types/index.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(() => {
+  vi.resetModules();
+});
 
 /** The advertising connectors (autobuild/SPEC.md Q41.405): a sign-in and no operation. */
 const ADS = ['google_ads', 'meta_ads', 'microsoft_ads', 'tiktok_ads', 'linkedin_ads'];

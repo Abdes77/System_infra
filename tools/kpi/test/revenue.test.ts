@@ -5,7 +5,8 @@ import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { PlatformApi } from '@erp/db';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '../../../packages/db/src/testing.ts';
 import { psql } from '../../db/lib.mjs';
 import { repoRoot } from '../lib.mjs';
 import {
@@ -28,6 +29,13 @@ import {
   type Played,
   type StoredRow,
 } from '../revenue-run.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const isThere = (): boolean =>
   psql(`select count(*) from pg_database where datname = '${DATABASE}'`) === '1';

@@ -1,10 +1,12 @@
-// Tests of KWS20 (tools/kpi/payments.mjs): the reading finds each of its five counts in hand-made
+// Tests of KWS20 (tools/kpi/payments.mjs): the reading finds each of its six counts in hand-made
 // books and rows (methods that pay later, sums that differ, refunds and disputes made in Stripe,
 // refunds that fail and an access that was taken away among them), a refund by hand after our look
 // is told and not judged, a recording run that did too little throws, and the plan of a history
-// follows from its seed. The measurement itself (the
+// follows from its seed; the closings (../payments-closings.mjs) find each way a refund is lost. The measurement itself (the
 // database, the stand-in, the processes) is not run here.
-import { describe, expect, it } from 'vitest';
+
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '../../../packages/db/src/testing.ts';
 import {
   COUNTS,
   DATABASE,
@@ -14,10 +16,31 @@ import {
   optionsOf,
   paymentsEnv,
   planOf,
+  random,
   readingOf,
   STORIES,
   shortfalls,
 } from '../payments.mjs';
+import {
+  CLOSINGS,
+  CUTS,
+  closingPlanOf,
+  closingsOf,
+  FORMS,
+  LOST,
+  withGone,
+} from '../payments-closings.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 // ---- hand-made books and rows ----
 
@@ -1011,7 +1034,7 @@ const value = Object.fromEntries(COUNTS.map((count) => [count, 0]));
 const shown = { handAfterTheLook: 3, lookupsForForeignEvents: 4, refundsOfClosedAccounts: 1 };
 const enough = () => ({
   ...{ seed: 7, histories: 1_000, lost: 200, givenUp: 0, foreign: 100, races: 100 },
-  ...{ waited: 50, differed: 50, accepted: 15, inStripe: 100, failedLater: 20 },
+  ...{ waited: 50, differed: 50, accepted: 15, inStripe: 100, failedLater: 20, closings: 60 },
   never: [] as string[],
   kills: Object.fromEntries(KILLS.map((kind) => [kind, 20])) as Record<string, number>,
 });
@@ -1029,7 +1052,14 @@ describe('a recording run', () => {
 
   it('throws when it did too little of anything', () => {
     const { killsOfAKind } = LEAST;
-    const kinds = ['waited', 'differed', 'accepted', 'inStripe', 'failedLater'] as const;
+    const kinds = [
+      'waited',
+      'differed',
+      'accepted',
+      'inStripe',
+      'failedLater',
+      'closings',
+    ] as const;
     for (const name of ['histories', 'lost', 'foreign', 'races', ...kinds] as const) {
       const done = { ...enough(), [name]: LEAST[name] - 1 };
       expect(() => kws20Reading({ value, shown, done }), name).toThrow('too small to record');
@@ -1122,5 +1152,112 @@ describe('the environment of the children', () => {
     expect(env.APP_ENV).toBe('test');
     // Else all sign-ins of the run count as one sender's, and the sixth code asked for is a 429.
     expect(env.NODE_ENV).toBe('test');
+  });
+});
+
+describe('the closings of KWS20', () => {
+  const refundOf = (change: Row = {}) => ({
+    ...{ id: 'r1', tenantId: TENANT, paymentId: 'p1', commandId: 'c1', amountMinor: 4_000 },
+    ...{ state: 'done', providerRefundId: 're_1', errorCode: null, reservedAt: 0, ...change },
+  });
+  const madeOf = (id: string, status = 'succeeded') => ({
+    account: ACCOUNT,
+    object: { id, payment_intent: 'pi_1', amount: 4_000, status, metadata: { erp_refund: 'r1' } },
+  });
+  const closing = (change: Row = {}) => ({
+    ...{ tenantId: TENANT, paymentId: 'p1', form: 'workspace closed', ended: true },
+    ...{ isDeleted: false, isGone: false, isCancelled: false, ...change },
+  });
+  /** The counts that are not 0, and what was found of `refundsLost`. */
+  function read(refund: Row | null, made: string[], history: Row, change = (_run: Run) => {}) {
+    const run = paidRun();
+    if (refund) run.rows.refunds.push(refund);
+    run.books.refunds.push(...made.map((status, n) => madeOf(`re_${n + 1}`, status)));
+    change(run);
+    const { value, found } = closingsOf(readingOf, run, [history]);
+    return { ...value, what: found[LOST].map((one: Row) => one.what) };
+  }
+
+  it('a refund that was asked for and that nobody will make', () => {
+    const asked = refundOf({ state: 'asked', providerRefundId: null });
+    expect(read(asked, [], closing({ isDeleted: true })).what).toEqual([
+      'deleted while it was asked for',
+    ]);
+    expect(read(asked, [], closing()).what).toEqual(['still asked']);
+    expect(read(refundOf(), [], closing({ isDeleted: true })).what).toEqual([
+      'done, and no money went back',
+    ]);
+    expect(
+      read(refundOf({ state: 'failed', errorCode: 'refund_failed' }), [], closing()).what,
+    ).toEqual(['failed with refund_failed, and nothing refused it']);
+    const promise = (run: Run) => {
+      run.calls.push({ commandId: 'c9', paymentId: 'p1', status: 200 });
+    };
+    expect(read(null, [], closing({ isDeleted: true }), promise).what).toEqual([
+      'a refund was promised and has no row',
+    ]);
+    expect(read(null, [], closing({ ended: false })).what).toEqual([
+      'the workspace came to no end: workspace closed',
+    ]);
+  });
+
+  it('what is right counts nothing, also of a deleted workspace', () => {
+    expect(read(refundOf(), ['succeeded'], closing({ isDeleted: true }))).toMatchObject({
+      ...{ refundsLost: 0, wrongState: 0, paidWithoutEffect: 0, what: [] },
+    });
+    const cancelled = refundOf({
+      ...{ state: 'failed', errorCode: 'cancelled_by_staff', providerRefundId: null },
+    });
+    expect(read(cancelled, [], closing({ isCancelled: true })).what).toEqual([]);
+    expect(read(cancelled, [], closing()).what).toEqual([
+      'cancelled, and staff did not ask for that',
+    ]);
+  });
+
+  it('money that went back twice, or although the row says it did not', () => {
+    const twice = read(refundOf(), ['succeeded', 'succeeded'], closing({ isDeleted: true }));
+    expect(twice.refundedBeyond).toBe(1);
+    const cancelled = refundOf({ state: 'failed', errorCode: 'cancelled_by_staff' });
+    const history = { isDeleted: true, isCancelled: true };
+    expect(read(cancelled, ['succeeded'], closing(history)).what).toEqual([
+      'failed, and its money went back',
+    ]);
+    // Of an account that is gone nobody here can know it.
+    expect(read(cancelled, ['succeeded'], closing({ ...history, isGone: true })).what).toEqual([]);
+  });
+
+  it('a refund beside a dispute is refused by the provider; without one it is lost', () => {
+    const refused = refundOf({ state: 'failed', errorCode: 'charge_disputed' });
+    const dispute = (run: Run) => {
+      const object = { id: 'dp_1', payment_intent: 'pi_1', status: 'needs_response' };
+      run.books.disputes.push({ account: ACCOUNT, object });
+    };
+    expect(read(refused, [], closing({ isDeleted: true }), dispute).what).toEqual([]);
+    expect(read(refused, [], closing({ isDeleted: true })).what).toHaveLength(1);
+  });
+
+  it('each form meets each kind of first refund, and every gap comes in its order', () => {
+    const plans = Array.from({ length: CLOSINGS }, (_, i) => closingPlanOf(random, 5, i));
+    expect(plans).toEqual(plans.map((_, i) => closingPlanOf(random, 5, i)));
+    expect(new Set(plans.map((p) => p.form))).toEqual(new Set(FORMS));
+    const plain = plans.filter((p) => !p.isCancelled && !p.isGone);
+    for (const form of new Set(plain.map((p) => p.form))) {
+      const met = plain.filter((p) => p.form === form).map((p) => p.cut);
+      expect(new Set(met)).toEqual(new Set(CUTS));
+    }
+    for (const { gaps, steps, form } of plans) {
+      const at = gaps.map((gap: { at: number }) => gap.at);
+      expect(at).toEqual([...at].sort((a, b) => a - b));
+      expect(at[0]).toBeGreaterThanOrEqual(1);
+      expect(at.at(-1)).toBeLessThanOrEqual(steps.length);
+      expect(gaps[0]?.what).toBe('close');
+      expect(gaps.at(-1)?.what === 'delete').toBe(form.startsWith('workspace deleted'));
+    }
+  });
+
+  it('reads the rows a deletion took beside those that are there', () => {
+    expect(withGone('select * from tenant.payments p, tenant.outbox_v2')).toBe(
+      'select * from kpi.payments p, kpi.outbox_v2',
+    );
   });
 });

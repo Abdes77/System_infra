@@ -4,9 +4,21 @@
 import { execFile } from 'node:child_process';
 import { resolve } from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { closeConnections, restoreProcessEnv } from '../../../packages/db/src/testing.ts';
 import { revenueRig, seconds } from '../../../packages/server-admin/test/revenue/rig.ts';
 // @ts-expect-error a .mjs tool without types
 import { main } from '../revenue.mjs';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+const envBefore = vi.hoisted(() => {
+  vi.resetModules();
+  return { ...process.env };
+});
+afterAll(async () => {
+  restoreProcessEnv(envBefore);
+  await closeConnections();
+  vi.resetModules();
+});
 
 const NOW = new Date('2026-12-08T10:00:00Z');
 const NOTHING = { read: 0, added: 0, skipped: 0, failed: [] };

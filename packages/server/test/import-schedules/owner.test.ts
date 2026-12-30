@@ -2,7 +2,7 @@
 // docs/design/part-09.md 2.43): who left or lost the grant pauses it, a lost right on the type or a
 // field stops it before the outside call, and a right lost after it stops the import.
 import { AUDIT_LOG_SOURCE } from '@erp/db';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { onRows } from '../datasources/workspace.ts';
 import {
@@ -16,6 +16,13 @@ import {
   THING,
   tag,
 } from './fire-support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.setConfig({ testTimeout: 60_000 });
 
