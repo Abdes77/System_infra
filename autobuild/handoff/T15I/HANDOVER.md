@@ -11,15 +11,14 @@ Branch `claude/final-build-t15i-f` (chain C's `claude/final-build-t15i` stays as
 - The reviews of 06, 09, 10, 12, 16b, 17 run on `fable` at `high` while the account is under 70 percent of its Fable week: the plan says opus, because naming fable there could put a builder on it; the orchestrator starts the printed review with that model by hand. Once done so, the step's FABLE_OWED row is marked done.
 - After 16: the line `- T15I merge3:` and the K6 reading `T15IMAIN` (`autobuild/steps/NEEDS.md`).
 
-## State of 30 December 2026, 06:50 UTC (counts before what stands above)
+## State of 30 December 2026, 14:35 UTC (counts before what stands above)
 
-- Done and reviewed: 09, 10, 12, 13, 15. **T15IS16 is built, reviewed and committed before its gate**; it owes one whole verify (`autobuild/reports/T15IS16.md` tells the runs; none since its review was red by this track). The review is `autobuild/side/T15IS16.review.md` and goes to `autobuild/reports/` after the build gate.
-- In the branch: merges 9, 10 and 11 (main b7b7de539b, 273fd8ae2c), each reviewed by reading (`autobuild/reports/T15Imerge{9,10,11}.review.md`), T15U's repair of the needless recalc jobs and two test repairs of T15U. The local whole verify on it began at 06:37. A chance red to expect: `billing/advance-notices.test.ts` with `ended-debt.test.ts` (T15I-M11-1, main's; the keeper knows).
-- **The briefs are corrected on merge 11** (16b to 20, NEEDS, plan). T15IS17 has a new point 7: 17 money fields get the tag `financial` (order 1086).
-- **The gate also takes GitHub's run** (order 1031): the report line `Verify: GitHub, every job green on <40 characters>`; it needs the track's draft pull request without a conflict with main and no pull request of the lane waiting for a machine.
-- Then: `Verify:` line, `ab.mjs resume` + `next`, gate, `pause`, the review report, gate; the line `- T15I merge3:` and the K6 reading (`autobuild/steps/NEEDS.md`); `resume`.
-- **Written ahead, no test run yet:** T15IS16b (`autobuild/side/t15i-T15IS16b.on-merge9.patch`), T15IS17 without point 7 (`t15i-T15IS17.after-16b.patch`, `T15IS17.notes.md`), T15IS17b (`t15i-T15IS17b.on-merge9.patch`).
-- Track T17O (chain C) builds on 01a, 01b, 04, 05c, 08, 11b and 14: tell chain A before one of them changes. Told on 30 December: what 16b and 17 add; the tags of point 7 still to be told with T15IS17's commit, with the warning for T16C and T17O (hide `financial` for `sales` only on the stock types).
+- **Done and reviewed: every step up to T15IS17** (25 of 30). T15IS16's whole verify: exit 0, 156,077 tests, on main b7b7de539b (merge 11). Reviews of 09, 10, 12, 16b and 17 on Fable are done (`autobuild/FABLE_OWED.md`); 17a and 17b still owe theirs. The Fable figure can be read: `list_events` of this session, kind `rate_limit_event`, scope 264d05e766ec (28 percent on 30 December, 13:00 UTC).
+- **T15I repairs 1** (5b74ec5df0) reviewed with 16b; **repairs 2** (a part credit's base amounts, isolation cases) is to be reviewed with 17a.
+- **Next:** T15IS17a (new, by chain A: a wrong version tells nobody that a document is posted), then T15IS17b (written ahead: `autobuild/side/t15i-T15IS17b.on-merge9.patch`) with the one whole verify of 16b, 17, 17a and 17b, then 18, 19, 20.
+- Main has moved (bundles 13 to 16, the cut of the first load). Merge it once, **between two steps**, never twice in one open step (order 1162); a new K6 start reading and a new line `- T15I merge3:` with it (NEEDS.md). Keep the run files of other tracks (NEEDS.md says how).
+- The whole verify: locally (`.tmp/v.sh`, 75 to 115 minutes) or GitHub's run on the draft pull request (order 1031; the report line `Verify: GitHub, every job green on <40 characters>`).
+- Owner questions C15I-1 (language of an invoice) and C15I-2 (VAT left on a reversed invoice) stand in docs/OPEN_QUESTIONS.md with their defaults: name both in the ready message for the board.
 
 ## Prepared drafts
 

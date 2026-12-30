@@ -216,10 +216,16 @@ export async function calculateInvoice(
   return {
     ...figures,
     issues: foreseenIssues(ctx, types, header, loaded, figures.issues),
-    // The base amounts a credit note's row may carry are no part of the answer.
-    breakdown: breakdown.map(({ taxableBase: _taxable, taxBase: _tax, ...row }) => ({
-      ...row,
-      exemptionText: exemptionTextOf(row.exemptionText, loaded.language),
-    })),
+    breakdown: breakdown.map((computed) => {
+      // The base amounts a credit note's row may carry are no part of the answer.
+      const {
+        taxableBase: _1,
+        taxBase: _2,
+        taxableBaseLeft: _3,
+        taxBaseLeft: _4,
+        ...row
+      } = computed;
+      return { ...row, exemptionText: exemptionTextOf(row.exemptionText, loaded.language) };
+    }),
   };
 }

@@ -20,6 +20,7 @@ import { documentWrite, must } from '../../../db/test/documents/support.ts';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '../../../jobs/src/testing.ts';
 import { setMockFixtures } from '../../../server/src/adapters/model.ts';
 import { createSupportSession } from '../../../server/src/auth/handoff.ts';
+import { lockPeriod } from '../../../server/src/finance/periods.ts';
 import { registerInvoicingJobs } from '../../../server/src/invoicing/jobs.ts';
 import { testApp } from '../../../server/src/testing.ts';
 import { keyFor, v1 } from '../../../server/test/api-keys/support.ts';
@@ -228,6 +229,13 @@ const ROLES = {
     ...actions(
       only('invoice', 'order_reference', 'eq', 'ok'),
       only('invoice', 'order_reference', 'eq', 'ok'),
+    ),
+  }),
+  // `someRows` after the rule was changed: the rows it admitted are none of its rows now.
+  otherRows: patched('invoice', {
+    ...actions(
+      only('invoice', 'order_reference', 'eq', 'other'),
+      only('invoice', 'order_reference', 'eq', 'other'),
     ),
   }),
   notSecret: patched('invoice', { read: only('invoice', 'order_reference', 'ne', SECRET) }),
@@ -478,7 +486,7 @@ describe('part 15 K2 invoices and payments', () => {
       await done(credit(byMember, pairs));
     });
 
-    it('part 15 K2 case 4: a command sent again asks the rights of today, and another person gets nothing of it', async () => {
+    it('part 15 K2 case 4: a command sent again asks today`s rights on the type, not on the row: who sent it gets their own first answer where the rule no longer admits the row, and another person gets nothing of it', async () => {
       await hold('someRows');
       const id = await draft({ order_reference: 'ok' });
       const { version: expectedVersion } = await invoice(id);
@@ -493,6 +501,17 @@ describe('part 15 K2 invoices and payments', () => {
       const first: unknown[] = [];
       for (const [, send] of commands) first.push(await done<unknown>(send(byMember)));
       const before = await counts();
+      // A rule that admits other rows now: nothing new is taken, and the first answers stand.
+      await hold('otherRows');
+      expect(await credit(byMember, id)).toMatchObject(FORBIDDEN);
+      expect(await pay(byMember, id)).toMatchObject(FORBIDDEN);
+      for (const [n, [name, send]] of commands.entries()) {
+        const again = await done<{ id: string }>(send(byMember));
+        // The posted invoice has been paid on since; the other two answers are the same whole.
+        if (name === 'post') expect(again.id).toBe(id);
+        else expect(again, name).toEqual(first[n]);
+      }
+      expect(await counts()).toEqual(before);
       for (const [n, [name, send, without]] of commands.entries()) {
         await hold('someRows');
         const again = await done<{ id: string }>(send(byMember));
@@ -895,8 +914,27 @@ describe('part 15 K2 invoices and payments', () => {
       }
     });
 
-    it('part 15 K2 case 6: no refusal tells a hidden figure: too much, another currency, a refund and a draft answer alike', async () => {
+    it('part 15 K2 case 6: no refusal tells a hidden figure: too much, another currency, a refund, a draft, a credit note, a reversed invoice, a closed day and one to come answer alike', async () => {
       const id = await sale({}, [{ unit_price: SEK(PRICE) }]);
+      // A company of its own, closed to the end of March, for the day in a locked period.
+      const own = await to.sweden();
+      const closed = await sale({ legal_entity: own }, [{ unit_price: SEK(PRICE) }]);
+      const through = { legalEntityId: own, area: 'sales', through: '2026-03-31' };
+      await lockPeriod({ ...w.ctx, now: () => new Date('2026-06-30T12:00:00Z') }, through);
+      const reversed = await sale({}, [{ unit_price: SEK(PRICE) }]);
+      const full = (await done(credit(byAdmin, reversed))).id;
+      await done(post(byAdmin, full));
+      const others: [string, unknown][] = [
+        ['not_payable', paymentOf(full, 1)],
+        ['overpayment', paymentOf(reversed, 1)],
+        ['period_locked', { ...paymentOf(closed, 1), paidOn: '2026-03-15' }],
+        ['in_future', { ...paymentOf(id, 1), paidOn: '9998-01-01' }],
+      ];
+      // Each is refused for its own reason, as who sees the figures is told.
+      for (const [cause, input] of others) {
+        const told = issuesOf(await byAdmin('invoicing.payments.record', input));
+        expect(told?.map((issue) => issue.code)).toEqual([cause]);
+      }
       await hold('blind');
       const answers: Res[] = [];
       for (const amount of [NUMBERS.total + 1, -1, 99_999_999]) {
@@ -905,6 +943,9 @@ describe('part 15 K2 invoices and payments', () => {
       const euros = { ...paymentOf(id, 1), amount: { amount: 1, currency: 'EUR' } };
       answers.push(await byMember('invoicing.payments.record', euros));
       answers.push(await pay(byMember, sketch));
+      for (const [, input] of others) {
+        answers.push(await byMember('invoicing.payments.record', input));
+      }
       for (const answer of answers) {
         expect(issuesOf(answer)).toEqual([{ path: 'documentId', code: 'hidden_field' }]);
         expect(answer).toEqual(answers[0]);

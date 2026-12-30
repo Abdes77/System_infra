@@ -13,7 +13,7 @@ import {
   type TaxCategory,
   toDecimalString,
 } from '@erp/tax';
-import { amountSum, type CreditedRow, creditAmounts } from './amounts.ts';
+import { type AmountRow, amountSum, type CreditedRow, creditAmounts } from './amounts.ts';
 import {
   needsVatCheck,
   type TaxContext,
@@ -122,13 +122,11 @@ export interface ComputedLine {
   warnings?: string[];
 }
 
-/** The base amounts are set only on a row that a credit note uses up (`creditAmounts`). */
+/** The base amounts, or what is left of them, are set only on a credit note's row (`creditAmounts`). */
 export type ComputedRow = Omit<TaxRow, 'exemptionText'> & {
   /** A stored text on a credit note's row: `exemptionTextOf` gives the one text of either form. */
   exemptionText: ExemptionText;
-  taxableBase?: number;
-  taxBase?: number;
-};
+} & Pick<AmountRow, 'taxableBase' | 'taxBase' | 'taxableBaseLeft' | 'taxBaseLeft'>;
 
 export interface ComputedInvoice {
   currency: string;

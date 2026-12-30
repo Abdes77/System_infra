@@ -291,6 +291,13 @@ const row = (category: string, rate: string, taxable: number, tax: number): Cred
 /** A row of an invoice in its own currency: the base amounts are the same. */
 const same = (r: CreditRow): CreditedRow => ({ ...r, taxableBase: r.taxable, taxBase: r.tax });
 
+/** A row of a credit that does not use it up, with what was left of its base amounts before it. */
+const partOf = (r: CreditRow, taxableBaseLeft: number, taxBaseLeft: number): AmountRow => ({
+  ...r,
+  taxableBaseLeft,
+  taxBaseLeft,
+});
+
 describe('creditAmounts', () => {
   it.each([
     { line: 10, tax: 5, first: 3, second: 2 },
@@ -301,7 +308,8 @@ describe('creditAmounts', () => {
     const original = invoice.rows.map(same);
     const part = document([s25(line)]).rows;
     const one = creditAmounts({ original, earlier: [], credit: part });
-    expect(one).toEqual({ ok: true, rows: [row('S', '25', line, first)], complete: false });
+    const rows = [partOf(row('S', '25', line, first), 2 * line, tax)];
+    expect(one).toEqual({ ok: true, rows, complete: false });
     const two = creditAmounts({
       original,
       earlier: [same(row('S', '25', line, first))],
@@ -320,7 +328,7 @@ describe('creditAmounts', () => {
     const earlier = [same(row('S', '25', 2, 1)), same(row('S', '25', 2, 1))];
     expect(creditAmounts({ original, earlier, credit: [row('S', '25', 1, 1)] })).toEqual({
       ok: true,
-      rows: [row('S', '25', 1, 0)],
+      rows: [partOf(row('S', '25', 1, 0), 2, 0)],
       complete: false,
     });
   });
@@ -376,7 +384,10 @@ describe('creditAmounts', () => {
       }),
     ).toEqual({
       ok: true,
-      rows: [row('S', '25', 4_000, 1_000), row('S', '12', -400, -48)],
+      rows: [
+        partOf(row('S', '25', 4_000, 1_000), 10_000, 2_500),
+        partOf(row('S', '12', -400, -48), -1_000, -120),
+      ],
       complete: false,
     });
   });
@@ -425,7 +436,7 @@ describe('creditAmounts', () => {
     const credit = [row('S', '12', 100, 12), row('S', '25', -1, -1)];
     expect(creditAmounts({ original, earlier, credit })).toEqual({
       ok: true,
-      rows: [row('S', '12', 100, 12), row('S', '25', -1, 0)],
+      rows: [partOf(row('S', '12', 100, 12), 900, 108), partOf(row('S', '25', -1, 0), -2, 0)],
       complete: false,
     });
   });
@@ -519,5 +530,71 @@ describe('creditAmounts', () => {
         }
       }
     }
+  });
+
+  it('takes no base amount for a part of a row whose earlier credits passed it, and the last one settles it', () => {
+    const original = [{ ...row('S', '25', 10_001, 2_500), taxableBase: 877, taxBase: 219 }];
+    const half = { ...row('S', '25', 5_000, 1_250), taxableBase: 439, taxBase: 110 };
+    const left = (taxable: number) =>
+      creditAmounts({
+        original,
+        earlier: [half, { ...half, taxable: 4_999 }],
+        credit: [row('S', '25', taxable, 0)],
+      });
+    expect(left(1)).toEqual({
+      ok: true,
+      rows: [partOf(row('S', '25', 1, 0), 0, 0)],
+      complete: false,
+    });
+    expect(left(2)).toEqual({
+      ok: true,
+      rows: [{ ...row('S', '25', 2, 0), taxableBase: -1, taxBase: -1 }],
+      complete: true,
+    });
+  });
+
+  it('keeps the base amounts of many small parts within the row, of either sign, at any rate', () => {
+    const next = generator(1512);
+    const at = { from: 'SEK', to: 'EUR' };
+    let held = 0;
+    for (let n = 0; n < 300; n += 1) {
+      const exchangeRate = `0.${String(next(1, 99999)).padStart(5, '0')}`;
+      // The goods outweigh the discount in every part, and what is left of them outweighs what is
+      // left of it, so that each part is a credit within the invoice's total.
+      const [goods, discount] = [next(2_000, 9_000), -next(1, 400)];
+      const invoice = document([s25(discount), { net: goods, category: 'S', rate: '12' }]);
+      const base = baseAmounts({ ...invoice, ...at, exchangeRate });
+      const original = invoice.rows.map((r, i) => ({ ...r, ...base.rows[i] }) as CreditedRow);
+      const earlier: CreditedRow[] = [];
+      let left: [number, number] = [discount, goods];
+      while (left[1] > 0) {
+        const cut = -next(0, Math.min(9, -left[0]));
+        const some = Math.min(left[1], next(20, 200));
+        const last = left[1] - some < 1_000;
+        const parts = last ? left : ([cut, some] as const);
+        left = [left[0] - parts[0], left[1] - parts[1]];
+        const doc = document([s25(parts[0]), { net: parts[1], category: 'S', rate: '12' }]);
+        const answer = creditAmounts({ original, earlier, credit: doc.rows });
+        if (!answer.ok) throw new Error(JSON.stringify(answer.issues));
+        const posted = baseAmounts({ lines: doc.lines, rows: answer.rows, ...at, exchangeRate });
+        expectBalanced(doc.lines, posted);
+        for (const [i, r] of answer.rows.entries()) {
+          if (convertAmount(r.taxable, 'SEK', 'EUR', exchangeRate) !== posted.rows[i]?.taxableBase)
+            held += 1;
+          earlier.push({ ...r, ...posted.rows[i] } as CreditedRow);
+        }
+        for (const r of original) {
+          const mine = earlier.filter((e) => e.rate === r.rate);
+          for (const member of ['taxableBase', 'taxBase'] as const) {
+            const sum = mine.reduce((total, e) => total + e[member], 0);
+            const name = `${n}: ${member} of ${r.rate} at ${exchangeRate}`;
+            expect(sum, name).toBeGreaterThanOrEqual(Math.min(0, r[member]));
+            expect(sum, name).toBeLessThanOrEqual(Math.max(0, r[member]));
+            if (last) expect(sum, name).toBe(r[member]);
+          }
+        }
+      }
+    }
+    expect(held).toBeGreaterThan(300);
   });
 });

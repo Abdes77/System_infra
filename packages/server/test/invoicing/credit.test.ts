@@ -185,6 +185,33 @@ async function expectSettled(id: string, notes: string[]): Promise<void> {
     }
   }
 }
+/**
+ * What `notes` credited of the invoice `id` so far lies between 0 and the invoice's amount, in every
+ * tax row and in the totals, and no line of a note has a base net of the other sign than its net.
+ */
+async function expectWithin(id: string, notes: string[]): Promise<void> {
+  const source = await invoice(id);
+  const headers = await Promise.all(notes.map(invoice));
+  const rows = (await Promise.all(notes.map(taxesOf))).flat();
+  const within = (parts: Stored[], whole: Stored, columns: readonly string[], name: string) => {
+    for (const column of columns) {
+      const full = Number(whole[column]);
+      const sum = parts.reduce((so, part) => so + Number(part[column]), 0);
+      expect(sum, `${name} ${column}`).toBeGreaterThanOrEqual(Math.min(full, 0));
+      expect(sum, `${name} ${column}`).toBeLessThanOrEqual(Math.max(full, 0));
+    }
+  };
+  within(headers, source, SUMS, `${notes.length} notes`);
+  for (const row of await taxesOf(id)) {
+    const own = rows.filter((r) => r.category === row.category && r.rate === row.rate);
+    const name = `${notes.length} notes, ${row.category} ${row.rate}`;
+    within(own, row, ['taxable', 'tax', 'taxable_base', 'tax_base'], name);
+  }
+  for (const line of (await Promise.all(notes.map(linesOf))).flat()) {
+    const [net, base] = [Number(line.net_amount), Number(line.net_base)];
+    expect(net * base, `net ${net}, net_base ${base}`).toBeGreaterThanOrEqual(0);
+  }
+}
 
 /** The job on the invoice `id` as it stands. */
 async function job(id: string, on: InvoicingWorkspace = w): Promise<void> {
@@ -941,6 +968,56 @@ describe('what a credit note credits', () => {
       for (const note of notes) expect(await posted(note)).toMatchObject({ exchange_rate: rate });
       await expectSettled(id, notes);
     },
+  );
+
+  // 100.01 SEK are 8.77 EUR and 50.00 are 4.39; their VAT of 25.00 is 2.19 and that of 12.50 is
+  // 1.10: two halves, each rounded for itself, are more than the whole in both.
+  it.each([
+    ['of one row', [], [[5_000], [5_000], [1]]],
+    [
+      'of a discount too',
+      [{ unit_price: SEK(100_000), tax_code: 'S12' }],
+      [
+        [5_000, 40_000],
+        [5_000, 40_000],
+        [1, 20_000],
+      ],
+    ],
+    // The cents of 10.01, cut in fifteen and shuffled once.
+    [
+      'in many small parts',
+      null,
+      [[52], [168], [98], [120], [98], [120], [9], [120], [52], [29], [29], [63], [7], [7], [29]],
+    ],
+  ] as const)(
+    'the base amounts credited never pass the invoice`s, whatever the rounding: %s',
+    async (_, beside, parts) => {
+      const legal_entity = await to.sweden({ baseCurrency: 'EUR' });
+      const whole = beside === null ? 1_001 : 10_001;
+      const sign = beside?.length ? -1 : 1;
+      const id = await sale(
+        { legal_entity, currency: 'SEK' },
+        [{ unit_price: SEK(whole), quantity: sign }, ...(beside ?? [])],
+        { exchangeRate: '0.08772' },
+      );
+      expect(parts.reduce((sum, [amount]) => sum + amount, 0)).toBe(whole);
+      if (beside !== null) {
+        const row = (await taxesOf(id)).find((r) => r.rate === 25);
+        expect([row?.taxable_base, row?.tax_base]).toEqual([877 * sign, 219 * sign]);
+      }
+      const notes: string[] = [];
+      for (const amounts of parts) {
+        const note = await part(
+          id,
+          amounts.map((amount) => ({ unit_price: SEK(amount) })),
+        );
+        await posted(note);
+        notes.push(note);
+        await expectWithin(id, notes);
+      }
+      await expectSettled(id, notes);
+    },
+    60_000,
   );
 });
 

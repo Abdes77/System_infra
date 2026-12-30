@@ -55,6 +55,9 @@ export interface AmountRow {
   /** Given base amounts, taken in place of a conversion (the credit that uses a row up). */
   taxableBase?: number;
   taxBase?: number;
+  /** What a conversion may come to at most, with the sign of the row or 0 (an earlier credit). */
+  taxableBaseLeft?: number;
+  taxBaseLeft?: number;
 }
 
 export interface BaseAmounts {
@@ -64,6 +67,10 @@ export interface BaseAmounts {
   taxTotalBase: number;
   totalBase: number;
 }
+
+/** `value`, but no further from 0 than `left`, when that is given. */
+const upTo = (value: number, left: number | undefined): number =>
+  left !== undefined && abs(big(value)) > abs(big(left)) ? left : value;
 
 /**
  * The amounts of a document in the base currency (D14): each row's taxable and tax amount and each
@@ -100,8 +107,8 @@ export function baseAmounts(input: {
     const key = rowKey(row);
     const indexes = members.get(key);
     if (indexes === undefined) throw new RangeError(`the tax row ${key} has no line`);
-    const taxableBase = row.taxableBase ?? convert(row.taxable);
-    const taxBase = row.taxBase ?? convert(row.tax);
+    const taxableBase = row.taxableBase ?? upTo(convert(row.taxable), row.taxableBaseLeft);
+    const taxBase = row.taxBase ?? upTo(convert(row.tax), row.taxBaseLeft);
     let largest = indexes[0] as number;
     for (const index of indexes) {
       const net = abs(big((input.lines[index] as AmountLine).net));
@@ -182,7 +189,7 @@ export interface CreditIssue {
 export type CreditAmounts =
   | {
       ok: true;
-      /** The credit's rows; base amounts only on a row that this credit uses up. */
+      /** The credit's rows; base amounts on a row it uses up, else what is left of them. */
       rows: AmountRow[];
       /** Every row of the invoice is used up. */
       complete: boolean;
@@ -192,7 +199,7 @@ export type CreditAmounts =
 /**
  * The tax rows of a credit of an invoice. VAT is rounded per tax row, so credits rounded each for
  * itself could miss the invoice's amounts by a cent: the credit that uses up a row takes the row's
- * remaining tax and base amounts, and an earlier part takes its own tax, at most what remains.
+ * remaining tax and base amounts, and an earlier part takes its own, at most what remains.
  * All credits together are at most the invoice's total: a row can hold more than that when another
  * row is a discount, and its credit alone would give back money and VAT that were never charged.
  * `original` holds the invoice's rows, `earlier` the rows of all earlier credits (several per
@@ -243,12 +250,18 @@ export function creditAmounts(input: {
     }
     const taxLeft = big(full.tax) - (before?.tax ?? 0n);
     const result: AmountRow = { category, rate, taxable: row.taxable, tax: 0 };
+    const taxableBaseLeft = big(full.taxableBase) - (before?.taxableBase ?? 0n);
+    const taxBaseLeft = big(full.taxBase) - (before?.taxBase ?? 0n);
     if (after === whole) {
       tax = taxLeft;
-      result.taxableBase = safe(big(full.taxableBase) - (before?.taxableBase ?? 0n));
-      result.taxBase = safe(big(full.taxBase) - (before?.taxBase ?? 0n));
-    } else if (whole > 0n ? tax > taxLeft : tax < taxLeft) {
-      tax = taxLeft;
+      result.taxableBase = safe(taxableBaseLeft);
+      result.taxBase = safe(taxBaseLeft);
+    } else {
+      if (whole > 0n ? tax > taxLeft : tax < taxLeft) tax = taxLeft;
+      // Never below nothing: credits posted before this rule may have passed the invoice's.
+      const orNone = (left: bigint) => safe(left !== 0n && left > 0n !== whole > 0n ? 0n : left);
+      result.taxableBaseLeft = orNone(taxableBaseLeft);
+      result.taxBaseLeft = orNone(taxBaseLeft);
     }
     result.tax = safe(tax);
     creditTotal += taxable + tax;
