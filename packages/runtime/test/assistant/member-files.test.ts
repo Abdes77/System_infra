@@ -64,6 +64,41 @@ describe('files of a member', () => {
     expect(await markedText(blob)).toBe(`${http}مرحبا`);
   });
 
+  it('a page with a broken byte stays the UTF-8 it is', async () => {
+    const broken = (start: string) =>
+      new Uint8Array(Buffer.concat([Buffer.from(`${start}<p>Räksmörgås `), Buffer.from([0xc3])]));
+    for (const start of ['<meta charset="utf-8">', '<meta charset="no-such-one">', '', '\uFEFF']) {
+      const { blob } = await prepareFile(file(broken(start), 'a.html'));
+      const said = start.replace('\uFEFF', '');
+      expect(await markedText(blob), start).toBe(`${said}<p>Räksmörgås \ufffd`);
+    }
+  });
+
+  it('only the encoding a browser would find is taken', async () => {
+    const cyrillic = Buffer.from([0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2]);
+    for (const other of [
+      '<!-- <meta charset="utf-8"> -->',
+      '<!--\n<meta charset="shift_jis">\n-->',
+      '<meta charset="no-such-one">',
+      '<meta data-charset="shift_jis">',
+    ]) {
+      const start = `${other}<meta charset="windows-1251">`;
+      const page = new Uint8Array(Buffer.concat([latin1(start), cyrillic]));
+      const { blob } = await prepareFile(file(page, 'a.html'));
+      expect(await markedText(blob)).toBe(`${start}Привет`);
+    }
+  });
+
+  it('a page in ISO-2022-JP, whose bytes are all ASCII, is written as UTF-8', async () => {
+    const start = '<meta charset="iso-2022-jp"><p>';
+    const page = latin1(`${start}\x1b$B$3$s$K$A$O\x1b(B`);
+    const { blob } = await prepareFile(file(page, 'a.html'));
+    expect(await markedText(blob)).toBe(`${start}こんにちは`);
+    // Without such letters it is UTF-8 already.
+    const plain = file(`${start}Hello`, 'a.html');
+    expect((await prepareFile(plain)).blob).toBe(plain);
+  });
+
   it('a page in UTF-16 gets the mark, one in UTF-8 stays as it is', async () => {
     const utf16 = new Uint8Array(Buffer.from('\uFEFF<p>Räk</p>', 'utf16le'));
     expect(await markedText((await prepareFile(file(utf16, 'a.html'))).blob)).toBe('<p>Räk</p>');

@@ -142,25 +142,51 @@ function asUtf8(
   return new TextEncoder().encode(new TextDecoder(encoding).decode(bytes));
 }
 
-/** The encoding a page names in its first 1,024 bytes, as browsers look for it; else Windows-1252. */
-function encodingOfPage(bytes: Uint8Array): string {
-  const start = new TextDecoder('windows-1252').decode(bytes.subarray(0, 1024));
-  const label = /<meta\s[^>]*?charset\s*=\s*["']?\s*([\w.:-]+)/i.exec(start)?.[1];
-  try {
-    const { encoding } = new TextDecoder(label ?? 'windows-1252');
-    // The bytes were neither UTF-8 nor UTF-16, whatever the page says.
-    return encoding.startsWith('utf-') ? 'windows-1252' : encoding;
-  } catch {
-    return 'windows-1252';
+/** Whether most of the letters that are not ASCII are whole in UTF-8: a page with a broken byte. */
+function isMostlyUtf8(bytes: Uint8Array): boolean {
+  let whole = 0;
+  for (const letter of new TextDecoder().decode(bytes)) {
+    if (letter === '\ufffd') whole--;
+    else if (letter > '\x7f') whole++;
   }
+  return whole > 0;
+}
+
+/**
+ * The encoding a page that is not UTF-8 is read with: the first one known that it names in its
+ * first 1,024 bytes outside of a comment, as browsers look for it. When it names none, or UTF-8 or
+ * UTF-16, its letters tell whether it is UTF-8 with broken bytes; else it is Windows-1252.
+ */
+function encodingOfPage(bytes: Uint8Array): string {
+  const isMarked = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
+  if (isMarked) return 'utf-8';
+  const start = new TextDecoder('windows-1252')
+    .decode(bytes.subarray(0, 1024))
+    .replace(/<!--.*?(?:-->|$)/gs, '');
+  const named = /<meta\s(?:[^>]*?[\s;"'])?charset\s*=\s*["']?\s*([\w.:-]+)/gi;
+  for (const [, label] of start.matchAll(named)) {
+    try {
+      const { encoding } = new TextDecoder(label);
+      if (!encoding.startsWith('utf-')) return encoding;
+      break;
+    } catch {
+      // No encoding has this name.
+    }
+  }
+  return isMostlyUtf8(bytes) ? 'utf-8' : 'windows-1252';
 }
 
 /**
  * A page that is not UTF-8, written again as UTF-8 behind a byte order mark: the mark wins over
- * the encoding the page still names.
+ * the encoding the page still names. ISO-2022-JP writes Japanese in ASCII bytes, which pass for
+ * UTF-8: left so, a browser would show other words than the assistant reads.
  */
 function pageAsUtf8(bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayBuffer> {
-  const utf8 = asUtf8(bytes, encodingOfPage(bytes));
+  const encoding = encodingOfPage(bytes);
+  const isJapanese = encoding === 'iso-2022-jp' && bytes.includes(0x1b);
+  const utf8 = isJapanese
+    ? new TextEncoder().encode(new TextDecoder(encoding).decode(bytes))
+    : asUtf8(bytes, encoding);
   if (utf8 === bytes) return bytes;
   const marked = new Uint8Array(utf8.length + 3);
   marked.set([0xef, 0xbb, 0xbf]);

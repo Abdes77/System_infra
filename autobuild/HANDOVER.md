@@ -9,7 +9,7 @@ Kept true on the branch. A session that continues: read CHAIN.md ("A track sessi
 ## Rest at the weekly limit, until Tuesday 5 January 2027, 21:00 UTC (chain session, 30 December)
 
 - Changed at 18:17 UTC: 19:00 no longer holds, the track goes on until the chain session says "95 percent". Then everything rests: no run, no agent. A check-in before 5 January 21:00 UTC is answered with one line.
-- Merge main only between two steps until chain A's repaired `ab.mjs` is named (order 1199): inside an open step the gate can delete `autobuild/plan.json`. If it did: `git checkout HEAD -- autobuild/plan.json`, no second gate, tell `@parent`.
+- Main may be merged inside an open step again: main 9a262aa7a4 holds the repaired `ab.mjs` (orders 1199, 1216).
 - S01a, S01b, S01c, S02 are closed, each with a green whole run. **Next**: `node autobuild/ab.mjs status`, then the step it names, by the sequence below.
 
 ## The orchestrator's sequence (differs from ORCHESTRATOR.md step 3)
