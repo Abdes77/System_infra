@@ -63,7 +63,7 @@ describe('the files', () => {
     expect(read('index.html')).not.toMatch(/manifest/);
   });
 
-  it('vercel.json sends the client’s headers without microphone, media and service worker', () => {
+  it('vercel.json sends the client’s headers without microphone, media, service worker and website chat', () => {
     interface Rule {
       source: string;
       headers: { key: string; value: string }[];
@@ -71,7 +71,8 @@ describe('the files', () => {
     const own = JSON.parse(read('vercel.json')) as { headers: Rule[] };
     const client = JSON.parse(read('../client/vercel.json')) as { headers: Rule[] };
     const expected = client.headers
-      .filter(({ source }) => source !== '/sw.js')
+      // Files this app does not have: the service worker, and the chat of customers' websites.
+      .filter(({ source }) => source !== '/sw.js' && source !== '/widget/v1/chat.js')
       .map((rule) => ({
         ...rule,
         headers: rule.headers.map(({ key, value }) => ({
