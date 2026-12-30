@@ -24,23 +24,45 @@ export class WorkLimitError extends Error {}
 // ---------- the matcher ----------
 
 type Step =
-  /** One character for which `test` holds, forwards. */
-  | { op: 'char'; test: (char: string) => boolean }
+  /** One character for which `test` holds, forwards or, inside a look behind, backwards. */
+  | { op: 'char'; test: (char: string) => boolean; back?: true }
   /** Try `first`; `second` when that fails. */
   | { op: 'split'; first: number; second: number }
   | { op: 'jump'; to: number }
   | { op: 'start' | 'end' | 'boundary' | 'match' }
   /** One character before (`-1`) or after (`1`) the place, not taken. */
-  | { op: 'look'; side: -1 | 1; negative: boolean; test: (char: string) => boolean };
+  | { op: 'look'; side: -1 | 1; negative: boolean; test: (char: string) => boolean }
+  /** What else may stand in a look ahead or behind, as steps of its own from the place on. */
+  | { op: 'around'; negative: boolean; steps: Step[] }
+  /** Notes where a group begins (an even `slot`) or ends, for an expression that refers to one. */
+  | { op: 'save'; slot: number }
+  /** What group `group` found, once more. */
+  | { op: 'again'; group: number }
+  /** A property of whole strings (`\p{RGI_Emoji}`): one of up to 16 units, the longest first. */
+  | { op: 'strings'; test: RegExp };
+/** The places noted by `save`, the last one first: a try that fails goes on with those it had. */
+type Saved = { slot: number; at: number; before: Saved } | undefined;
+const LONGEST_STRING = 16;
+/** No literal: the language level of the project has none with the flag `v`. */
+const STRINGS = '^\\p{RGI_Emoji}$';
 
 const programs = new Map<string, Step[]>();
+interface Parts {
+  steps: Step[];
+  probe: RegExp;
+  /** With the flag `u` or `v`: a pair is one character. */
+  wide: boolean;
+  /** What a try costs that ends at its first character, by that one and the one before it. */
+  misses: Map<string, number>;
+}
 /** The steps and the probe of an expression, by the expression itself. */
-const known = new WeakMap<RegExp, { steps: Step[]; probe: RegExp }>();
-function partsOf(re: RegExp): { steps: Step[]; probe: RegExp } {
+const known = new WeakMap<RegExp, Parts>();
+function partsOf(re: RegExp): Parts {
   let parts = known.get(re);
   if (!parts) {
     const flags = `${re.flags.replace(/[gy]/g, '')}${re.sticky ? 'y' : 'g'}`;
-    parts = { steps: compile(re), probe: new RegExp(re.source, flags) };
+    const probe = new RegExp(re.source, flags);
+    parts = { steps: compile(re), probe, wide: /[uv]/.test(flags), misses: new Map() };
     known.set(re, parts);
   }
   return parts;
@@ -53,8 +75,13 @@ function compile(re: RegExp): Step[] {
   if (known) return known;
   const { source } = re;
   const flags = re.flags.replace(/[gyd]/g, '');
-  if (flags.replace(/[iu]/g, '') !== '') throw new Error(`work: flags of ${id} are not known`);
+  if (flags.replace(/[iuv]/g, '') !== '') throw new Error(`work: flags of ${id} are not known`);
   const steps: Step[] = [];
+  /** Groups are noted only where one is referred to. */
+  const refers = /\\[1-9]/.test(source);
+  let groups = 0;
+  /** Inside a look behind the parts are matched from the last to the first, as the engine does. */
+  let back = false;
   let at = 0;
   const unknown = (): never => {
     throw new Error(`work: ${id} has a part the counter does not know, at ${at}`);
@@ -120,21 +147,55 @@ function compile(re: RegExp): Step[] {
       const side = peek('(?<') ? -1 : 1;
       at += side === -1 ? 3 : 2;
       const negative = take('!') || !take('=');
-      steps.push({ op: 'look', side, negative, test: single() });
-      if (!take(')')) unknown();
+      const from = at;
+      const test = /^(?:[)*+?{|^$(]|\\[1-9bB])/.test(source.slice(at)) ? null : single();
+      if (test && take(')')) steps.push({ op: 'look', side, negative, test });
+      else {
+        at = from;
+        const outside = back;
+        back = side === -1;
+        const part = cut(choice);
+        back = outside;
+        if (!take(')')) unknown();
+        steps.push({ op: 'around', negative, steps: [...part, { op: 'match' }] });
+      }
     } else if (take('(')) {
-      if (!take('?:') && peek('?')) unknown();
+      const noted = !take('?:');
+      if (noted && peek('?')) unknown();
+      if (noted) groups += 1;
+      const slot = 2 * groups;
+      if (noted && refers) steps.push({ op: 'save', slot: back ? slot + 1 : slot });
       choice();
+      if (noted && refers) steps.push({ op: 'save', slot: back ? slot : slot + 1 });
       if (!take(')')) unknown();
       return true;
+    } else if (/^\\[1-9](?!\d)/.test(source.slice(at))) {
+      if (back || re.ignoreCase) unknown();
+      steps.push({ op: 'again', group: Number(source[at + 1]) });
+      at += 2;
+      return true;
+    } else if (take('\\p{RGI_Emoji}')) {
+      if (back) unknown();
+      steps.push({ op: 'strings', test: new RegExp(STRINGS, 'v') });
+      return true;
     } else {
-      steps.push({ op: 'char', test: single() });
+      const test = single();
+      steps.push(back ? { op: 'char', test, back } : { op: 'char', test });
       return true;
     }
     return false;
   };
   const sequence = () => {
-    while (at < source.length && !peek('|') && !peek(')')) {
+    if (!back) return forwards();
+    // Each part with its count as it is, but the last one first.
+    const parts: Step[][] = [];
+    while (at < source.length && !peek('|') && !peek(')')) parts.push(cut(() => forwards(true)));
+    for (const part of parts.reverse()) paste(part);
+  };
+  function forwards(once = false): void {
+    let first = true;
+    while ((first || !once) && at < source.length && !peek('|') && !peek(')')) {
+      first = false;
       let repeats = false;
       const part = cut(() => {
         repeats = atom();
@@ -171,7 +232,7 @@ function compile(re: RegExp): Step[] {
         }
       }
     }
-  };
+  }
   function choice(): void {
     const parts = [cut(sequence)];
     while (take('|')) parts.push(cut(sequence));
@@ -203,28 +264,40 @@ function matchOf(
   from: number,
   spend: (steps: number) => void,
 ): { index: number; end: number } | null {
-  const { steps } = partsOf(re);
-  const wide = re.unicode;
+  const { steps, wide, misses } = partsOf(re);
   const next = (i: number): string =>
     wide ? String.fromCodePoint(text.codePointAt(i) as number) : (text[i] as string);
   const before = (i: number): string => {
     const pair = wide && i > 1 ? String.fromCodePoint(text.codePointAt(i - 2) as number) : '';
     return pair.length === 2 ? pair : (text[i - 1] as string);
   };
-  /** Where a match that starts at `start` ends; -1 for none. */
-  const tryAt = (start: number): number => {
+  let spent = 0;
+  /** Whether the try looked at more than its first character and the one before it. */
+  let looked = false;
+  /** Where a match of `steps` that starts at `start` ends; -1 for none. */
+  const tryAt = (steps: Step[], start: number, noted: Saved): number => {
     // Written by hand: `push` and `pop` are wrapped while the counter runs, and that takes longer.
     const waiting: number[] = [0, start];
+    const waitingSaved: Saved[] = [noted];
     for (let held = 2; held > 0; ) {
       held -= 2;
       let pc = waiting[held] as number;
       let at = waiting[held + 1] as number;
+      let saved = waitingSaved[held / 2];
       for (let on = true; on; ) {
         spend(1);
+        spent += 1;
         const step = steps[pc] as Step;
         pc += 1;
         switch (step.op) {
           case 'char': {
+            if (at !== start) looked = true;
+            if (step.back) {
+              const char = at > 0 ? before(at) : '';
+              on = char !== '' && step.test(char);
+              at -= char.length;
+              break;
+            }
             const char = at < text.length ? next(at) : '';
             on = char !== '' && step.test(char);
             at += char.length;
@@ -233,6 +306,7 @@ function matchOf(
           case 'split':
             waiting[held] = step.second;
             waiting[held + 1] = at;
+            waitingSaved[held / 2] = saved;
             held += 2;
             pc = step.first;
             break;
@@ -246,12 +320,51 @@ function matchOf(
             on = at === text.length;
             break;
           case 'boundary':
+            if (at !== start) looked = true;
             on = isWord(text[at - 1]) !== isWord(text[at]);
             break;
           case 'look': {
+            if (at !== start) looked = true;
             const there = step.side === -1 ? at > 0 : at < text.length;
             const holds = there && step.test(step.side === -1 ? before(at) : next(at));
             on = holds !== step.negative;
+            break;
+          }
+          case 'around':
+            looked = true;
+            on = tryAt(step.steps, at, saved) < 0 === step.negative;
+            break;
+          case 'save':
+            saved = { slot: step.slot, at, before: saved };
+            break;
+          case 'again': {
+            looked = true;
+            const [from, to] = [placeOf(saved, 2 * step.group), placeOf(saved, 2 * step.group + 1)];
+            // A group that found nothing yet is found again anywhere.
+            for (let i = from; on && from >= 0 && i < to; i += 1) {
+              spend(1);
+              on = text[at] === text[i];
+              at += 1;
+            }
+            break;
+          }
+          case 'strings': {
+            looked = true;
+            // Every length that fits is a try of its own; the longest comes first.
+            let first = -1;
+            for (let to = at + 1; to <= Math.min(at + LONGEST_STRING, text.length); to += 1) {
+              spend(1);
+              if (!NATIVE_TEST.call(step.test, NATIVE_SLICE.call(text, at, to))) continue;
+              if (first >= 0) {
+                waiting[held] = pc;
+                waiting[held + 1] = first;
+                waitingSaved[held / 2] = saved;
+                held += 2;
+              }
+              first = to;
+            }
+            on = first >= 0;
+            at = first;
             break;
           }
           case 'match':
@@ -262,11 +375,31 @@ function matchOf(
     return -1;
   };
   for (let start = from; start <= text.length; start += 1) {
-    const end = tryAt(start);
-    if (end >= 0) return { index: start, end };
+    // No try begins at the second half of a character.
+    if (wide && start > from && isPair(text, start - 1)) continue;
+    // Most tries end at once, and cost the same wherever these two characters meet.
+    const meets = start > 1 && start < text.length;
+    const pair = meets ? `${before(start)} ${next(start)}` : '';
+    const miss = meets ? misses.get(pair) : undefined;
+    if (miss === undefined) {
+      spent = 0;
+      looked = false;
+      const end = tryAt(steps, start, undefined);
+      if (end >= 0) return { index: start, end };
+      if (meets && !looked) misses.set(pair, spent);
+    } else spend(miss);
     if (re.sticky) break;
   }
   return null;
+}
+
+const isPair = (text: string, at: number): boolean => (text.codePointAt(at) as number) > 0xffff;
+const NATIVE_TEST = RegExp.prototype.test;
+const NATIVE_SLICE = String.prototype.slice;
+/** Where the last `save` of `slot` was; -1 for none. */
+function placeOf(saved: Saved, slot: number): number {
+  for (let one = saved; one; one = one.before) if (one.slot === slot) return one.at;
+  return -1;
 }
 
 // ---------- the built-in methods ----------
