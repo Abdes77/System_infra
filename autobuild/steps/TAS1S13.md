@@ -33,6 +33,7 @@ Read the whole difference to `main` (`git diff $(git merge-base origin/main HEAD
 - A fault in TAS8's or T13B's code: repaired here only if it is small and has its own test, else an open finding. **A frozen contract test, a clause of `docs/contracts/` or a frozen case that seems wrong is an open finding, never an edit.**
 
 - Repair finding TAS1-V3 of `autobuild/FINDINGS.md` (a change of a file field cannot be proposed), with a test.
+- From the review of TAS1S08, judge and repair where it can be proved: a cancel, or the switch turned off, that comes during the last look before a save (`mayStillSave`, several reads long) is not seen; a press beside the switch's own call can leave an audit row `ai.action_auto` with `decidedBy: 'user'`; a turn killed right after its transaction that nobody continues leaves a `running` row that can be confirmed and not dismissed.
 
 ## Read
 

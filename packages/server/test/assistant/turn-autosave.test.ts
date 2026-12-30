@@ -4,10 +4,13 @@
 // switch and the published options are stand-ins. What happens "in between" runs in a check that
 // `commitChange` makes before it writes, or when the staff's switch is read.
 import type { ConfigObject } from '@erp/config';
+import { resetLoaderCaches } from '@erp/config/server';
 import { registerPreCommitCheck } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { setUserRoles } from '@erp/permissions/server';
 import type { Values, ValuesPatch } from '@erp/records';
+import { call as callProcedure } from '@orpc/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { insertSql } from '../../../db/test/contract/support.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
@@ -30,6 +33,7 @@ import { answerYes } from '../../src/assistant/turns/yes.ts';
 import { quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
 import type { TenantContext } from '../../src/middleware/context.ts';
 import { clearPeopleCache } from '../../src/notifications/people.ts';
+import { procedures } from '../../src/procedures/index.ts';
 import { grant } from '../ai/support.ts';
 import { inChange } from '../schedule/support.ts';
 import {
@@ -150,6 +154,11 @@ const setAsking = (asks: boolean) =>
      on conflict (tenant_id, user_id) do update set ask_before_saving = excluded.ask_before_saving`,
     [user.userId, asks],
   );
+/** The user holds these roles from now on, and no cache still says otherwise. */
+const setRoles = async (roleIds: readonly string[]) => {
+  await setUserRoles(user.db, user.actor, user.userId, roleIds);
+  resetLoaderCaches();
+};
 const setFeature = (on: boolean) => grant(user.tenantId, { 'assistant.autosave': on });
 
 beforeAll(async () => {
@@ -344,6 +353,35 @@ describe('switched off, and one closed sentence', () => {
   });
 });
 
+it('a whole message through `assistant.send`, and sent again: one save, told in the answer', async () => {
+  const name = fresh();
+  const id = await world.add('deal', name);
+  const text = `Set deal ${name} stage to Lost`;
+  const input = { typeId: typeId('deal'), id, expectedVersion: 1, values: { [STAGE]: 'lost' } };
+  setMockFixtures([
+    {
+      match: 'The message:',
+      steps: [{ object: { changes: [update(name, { Stage: 'Lost' }, 'deal')] } }],
+    },
+    { match: text, steps: [{ toolCalls: [{ name: 'propose_update', input }] }, { text: 'Done.' }] },
+  ]);
+  const turnId = newId();
+  const message = {
+    turnId,
+    conversationId: null,
+    text,
+    typed: [{ from: 0, to: text.length }],
+  };
+  for (let sent = 0; sent < 2; sent += 1) {
+    const answer = await callProcedure(procedures.assistant.send, message, { context: me });
+    expect(answer).toMatchObject({ state: 'done' });
+    const cards = answer.message?.parts.filter(({ kind }) => kind === 'proposal');
+    expect(cards).toMatchObject([{ state: 'confirmed' }]);
+    await isSaved(turnId);
+  }
+  expect(await me.store.get(typeId('deal'), id)).toMatchObject({ version: 2 });
+});
+
 // ---------- what is a card ----------
 
 describe('a card, and no request for a permit', () => {
@@ -469,6 +507,19 @@ describe('a card after all', () => {
     expect((await rowOf(of.turnId)).id).toBe(first.id);
     await isCard(of.turnId);
     expect(await permitUsed(of.turnId)).toEqual({ saves: 0, used: [false] });
+  });
+
+  it('after second 22, which came while the proposal was stored', async () => {
+    const of = await lost();
+    let startedAt = Date.now();
+    const clock = { ...of.run.clock, maySave: () => callClock(startedAt).maySave() };
+    before.set('ai.action_propose', async () => {
+      startedAt -= NO_SAVE_AFTER_MS;
+    });
+    const said = await caller(me, runOf(of.run.held, { clock }))('propose_update', of.input);
+    expect(said).toMatchObject({ state: 'proposed: waits for the user' });
+    await isCard(of.turnId);
+    expect(await permitUsed(of.turnId)).toEqual({ saves: 1, used: [true] });
   });
 
   it('an entry used between the look and the transaction: one open card, none `running`', async () => {
@@ -899,6 +950,7 @@ describe('killed', () => {
       },
     ],
     ['the feature', () => setFeature(false), () => setFeature(true)],
+    ['the rights of the user', () => setRoles([]), () => setRoles(me.config.heldRoleIds)],
     [
       'a new workflow',
       () => {

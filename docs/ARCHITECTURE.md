@@ -12063,8 +12063,8 @@ features, `reactsTo`) and only then for the permit, the day's count (200) and `s
 still means the same id, the record has exactly the proposed version, and nobody has changed it since the
 message. One transaction takes the entry of the permit (`takeCovered`), adds one to `saves` and stores the
 proposal as `running` with `decided_by: 'switch'`; when the turn under its lock does not allow it any more,
-nothing of it stays and an open card is stored. `confirmProposal` then asks all of it once more
-(`mayStillSave`) directly before the write. What it refuses is opened again with a new hour
+nothing of it stays and an open card is stored. `confirmProposal` then asks all of it once more, and whether
+the user still has the rights the turn began with (`mayStillSave`), directly before the write. What it refuses is opened again with a new hour
 (`finishUnasked`, `reopenProposal`). The next call of a killed turn does the same: saved already is
 `confirmed`, else it is decided with the values of now. The audit row is `ai.action_auto` with the ids,
 the command id of the store's own version and `decidedBy: 'switch'` (event `ai.action_auto_saved`).

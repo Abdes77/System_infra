@@ -20,6 +20,7 @@ import {
   type ProposalDraft,
   ProposalRefusal,
 } from '../../ai/actions.ts';
+import { digestOf } from '../../ai/conversations.ts';
 import { repeatOf } from '../../ai/evidence.ts';
 import {
   actionOf,
@@ -31,7 +32,7 @@ import {
   resultOf,
 } from '../../ai/proposals.ts';
 import { countDailyKey } from '../../ai-limit.ts';
-import type { TenantContext } from '../../middleware/context.ts';
+import { type TenantContext, tenantContext } from '../../middleware/context.ts';
 import { publishedConfig } from '../../role-access.ts';
 import {
   type DecideInput,
@@ -242,9 +243,17 @@ export async function saveOrPropose(
   const { row, created } = stored;
   // The change was there already: whoever stored it decides it.
   if (!created || row.state !== 'running') return { row, created, tried: false };
+  // The write may have waited for its lock until no save may start any more.
+  if (!run.clock.maySave()) {
+    await reopenProposal(ctx, row, lease);
+    return { row: await rowNow(ctx, row), created, tried: true };
+  }
   const saved = await finishUnasked(ctx, row, { lease, begun: 'now' }, run.deps.actions);
   return { row: saved, created, tried: true };
 }
+
+const rowNow = async (ctx: TenantContext, row: ProposalRow): Promise<ProposalRow> =>
+  (await readProposals(ctx.db, ctx.user.id, [row.id])).get(row.id) ?? row;
 
 /** Begun by the switch, and neither done nor taken over by a press. */
 const isOurs = (row: ProposalRow): boolean => row.state === 'running' && row.decidedBy === 'switch';
@@ -262,7 +271,7 @@ export async function finishUnasked(
   { lease, begun }: { lease: Lease; begun: NonNullable<ConfirmedBy['begun']> },
   deps: RunDeps = {},
 ): Promise<ProposalRow> {
-  const now = async () => (await readProposals(ctx.db, ctx.user.id, [row.id])).get(row.id) ?? row;
+  const now = () => rowNow(ctx, row);
   try {
     await confirmProposal(ctx, row.id, { decidedBy: 'switch', lease, begun }, deps);
     return now();
@@ -299,8 +308,17 @@ function permitNow({ permit, createdAt }: TurnRow): StoredPermit | null {
 }
 
 /**
+ * Whether the user has the rights the turn began with. Those of `ctx` are as old as its request, and a
+ * call works for many seconds; a press is a request of its own. Without a way to ask it is no.
+ */
+async function hasSameRights(ctx: TenantContext, turn: TurnRow): Promise<boolean> {
+  const now = await ctx.freshAccess?.();
+  return now !== undefined && digestOf(tenantContext(now)) === turn.accessDigest;
+}
+
+/**
  * Whether a proposal that the switch began may still be saved without a question: everything under
- * "deciding" with the values of now, but for the day, which was counted. Asked by `confirmProposal` as
+ * "deciding" with the values of now, but for the day, which was counted, and the user's rights. Asked by `confirmProposal` as
  * the last thing before the write. A failure is reported and means no; `TurnLostError` is thrown.
  */
 export async function mayStillSave(
@@ -316,6 +334,7 @@ export async function mayStillSave(
     const turn = await ownTurn(ctx.db, { ...lease, userId: ctx.user.id });
     const given = permitNow(turn);
     if (!given || !wasCovered(change, given.permit)) return false;
+    if (!(await hasSameRights(ctx, turn))) return false;
     const state = () => assistantState(ctx, { fresh: true, mode });
     // `saves` of the turn holds this one already.
     if (!(await factsOf(ctx, change, state, Math.max(0, turn.saves - 1)))) return false;
