@@ -1,0 +1,147 @@
+// Telephone numbers in a searched form (Q56.1808). Every step below reads a bounded number of
+// characters or groups at each place, so the time is linear.
+import type { Span } from './text-fold.ts';
+
+/** A row of digits. `start` is where its `+` stands, when it has one. */
+type Group = { start: number; first: number; end: number; digits: string; plus: boolean };
+
+const SEPARATORS = /^[\s.()[\]{}/\\⁄∕\p{Pd}−]*$/u;
+const DATE_SIGN = /^[./\p{Pd}−]$/u;
+const CALL_WORD =
+  /(tel|telefon|telefonnummer|tlf|tfn|ph|phone|fon|mob|mobil|mobile|call|ring|nr|whatsapp)$/;
+const DAYS = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+/** The characters between two groups are separators, `max` at most. */
+function joins(text: string, a: Group, b: Group, max: number): boolean {
+  if (b.plus || b.first - a.end > 2 * max) return false;
+  const gap = text.slice(a.end, b.first);
+  return [...gap].length <= max && SEPARATORS.test(gap);
+}
+
+/** The groups of digits of `text`, without those that a letter directly before excuses. */
+function groups(text: string): (Group | null)[] {
+  return Array.from(text.matchAll(/\d+/g), (found) => {
+    const first = found.index;
+    const end = first + found[0].length;
+    const letter = /\p{L}$/u.test(text.slice(Math.max(0, first - 2), first));
+    if (letter && !CALL_WORD.test(text.slice(Math.max(0, first - 13), first))) return null;
+    let plus = -1;
+    for (let i = first - 1; i >= 0 && i >= first - 4; i -= 1) {
+      const c = text[i] as string;
+      if (c === '+') plus = i;
+      if (c === '+' || !SEPARATORS.test(c)) break;
+    }
+    const start = plus < 0 ? first : plus;
+    return { start, first, end, digits: found[0], plus: plus >= 0 };
+  });
+}
+
+/** The longest chains of groups whose gaps hold `max` separators at most. */
+function runs(text: string, all: (Group | null)[], max: number): Group[][] {
+  const out: Group[][] = [];
+  let run: Group[] | undefined;
+  for (const group of all) {
+    const last = run?.at(-1);
+    if (group && run && last && joins(text, last, group, max)) run.push(group);
+    else {
+      run = group ? [group] : undefined;
+      if (run) out.push(run);
+    }
+  }
+  return out;
+}
+
+const isYear = (s: string) => s.length === 4 && Number(s) >= 1850 && Number(s) <= 2100;
+
+/** The three groups from `i` on are written as one date: day and month in either order. */
+function isDate(text: string, run: Group[], i: number): boolean {
+  const [a, b, c] = [run[i], run[i + 1], run[i + 2]];
+  if (!a || !b || !c || a.plus) return false;
+  const sign = text.slice(a.end, b.first);
+  if (!DATE_SIGN.test(sign) || text.slice(b.end, c.first) !== sign) return false;
+  const yearFirst = isYear(a.digits);
+  const year = yearFirst ? a.digits : c.digits;
+  const [x, y] = yearFirst ? [b.digits, c.digits] : [a.digits, b.digits];
+  if (!isYear(year) || x.length > 2 || y.length > 2) return false;
+  const leap = Number(year) % 4 === 0 && (Number(year) % 100 !== 0 || Number(year) % 400 === 0);
+  const valid = (month: number, day: number) =>
+    day >= 1 &&
+    day <= (DAYS[month - 1] ?? 0) &&
+    (month !== 2 || day < 29 || leap) &&
+    month >= 1 &&
+    month <= 12;
+  // With the year first the month comes next; otherwise either of the two may be the month.
+  return valid(Number(x), Number(y)) || (!yearFirst && valid(Number(y), Number(x)));
+}
+
+/** A `+`, `00` or `0` at the start. A group of three or more zeros alone is the end of a price. */
+const dials = (g: Group) => g.plus || (g.digits.startsWith('0') && !/^000+$/.test(g.digits));
+
+const total = (run: Group[]) => run.reduce((sum, g) => sum + g.digits.length, 0);
+
+/** Exactly one date, or nothing but years. */
+function isExcused(text: string, run: Group[]): boolean {
+  if (run.length === 3 && isDate(text, run, 0)) return true;
+  return run.every((g) => !g.plus && isYear(g.digits));
+}
+
+const span = (run: Group[]): Span => [(run[0] as Group).start, (run.at(-1) as Group).end];
+
+/** A run of 15 digits or fewer as a whole. */
+function whole(text: string, run: Group[], min: number): Span[] {
+  const digits = total(run);
+  const enough = digits >= min || (digits >= 7 && dials(run[0] as Group));
+  return enough && digits <= 15 && !isExcused(text, run) ? [span(run)] : [];
+}
+
+/** The numbers within a run of more than 15 digits: each starts with `+`, `00` or `0`. */
+function parts(text: string, run: Group[]): Span[] {
+  const out: Span[] = [];
+  let i = 0;
+  while (i < run.length) {
+    const first = run[i] as Group;
+    if (isDate(text, run, i)) {
+      i += 3;
+      continue;
+    }
+    let end = i;
+    let digits = 0;
+    if (dials(first)) {
+      for (; end < run.length; end += 1) {
+        const next = (run[end] as Group).digits.length;
+        if (digits + next > 15 || (end > i && isDate(text, run, end))) break;
+        digits += next;
+      }
+    }
+    const part = run.slice(i, end);
+    if (digits >= 7 && !isExcused(text, part)) {
+      out.push(span(part));
+      i = end;
+    } else i += 1;
+  }
+  return out;
+}
+
+/** The telephone numbers of `text`, none within or across another. */
+export function phones(text: string): Span[] {
+  const all = groups(text);
+  const found: Span[] = [];
+  // With three signs in a gap, a number begins with `+`, `00` or `0`.
+  for (const run of runs(text, all, 3)) {
+    found.push(
+      ...(total(run) > 15 ? parts(text, run) : whole(text, run, Number.POSITIVE_INFINITY)),
+    );
+  }
+  // With two, nine digits are enough.
+  for (const run of runs(text, all, 2)) {
+    found.push(...(total(run) > 15 ? parts(text, run) : whole(text, run, 9)));
+  }
+  found.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+  const out: [number, number][] = [];
+  for (const [start, end] of found) {
+    const last = out.at(-1);
+    if (last && start < last[1]) last[1] = Math.max(last[1], end);
+    else out.push([start, end]);
+  }
+  return out;
+}

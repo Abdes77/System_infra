@@ -19,3 +19,10 @@ export {
   parseProfile,
   parseWanted,
 } from './parse.ts';
+export {
+  hiddenNames,
+  listingTextIssues,
+  type TextIssue,
+  type TextIssueKind,
+  textIssues,
+} from './text.ts';

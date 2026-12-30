@@ -12,12 +12,15 @@ const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const VALUES = [
   'bytesOf',
   'cleanText',
+  'hiddenNames',
+  'listingTextIssues',
   'normName',
   'parseDealTerms',
   'parseListing',
   'parseProfile',
   'parseWanted',
   'shownProfile',
+  'textIssues',
 ];
 
 const TYPES = [
@@ -30,6 +33,8 @@ const TYPES = [
   'PriceTax',
   'ShownProfile',
   'Text',
+  'TextIssue',
+  'TextIssueKind',
   'Usage',
   'WantedDoc',
 ];
