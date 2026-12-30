@@ -1,0 +1,29 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/videos-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "No page shows such parts; it is our care.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "value": {
+        "uploadUrlsExpireAt": 1800000000000,
+        "video": "urn:li:video:EXAMPLE1",
+        "uploadInstructions": [
+          {
+            "uploadUrl": "https://www.linkedin.com/dms-uploads/EXAMPLE1/uploadedVideo?sau=EXAMPLE0",
+            "firstByte": 1,
+            "lastByte": 4194303
+          }
+        ],
+        "uploadToken": ""
+      }
+    }
+  },
+  "error": {
+    "class": "unclear",
+    "code": "strange_answer",
+    "retryAfterMs": null
+  }
+}

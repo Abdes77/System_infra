@@ -1,0 +1,88 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-lookup-api?view=li-lms-2026-11",
+  "read": "2026-12-24",
+  "confirmed": true,
+  "note": null,
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "results": {
+        "1000001": {
+          "id": 1000001,
+          "localizedName": "Example Page",
+          "vanityName": "examplepage",
+          "primaryOrganizationType": "NONE",
+          "locations": [],
+          "name": {
+            "localized": {
+              "en_US": "Example Page"
+            },
+            "preferredLocale": {
+              "country": "US",
+              "language": "en"
+            }
+          }
+        },
+        "1000002": {
+          "id": 1000002,
+          "localizedName": "Other Example Page",
+          "vanityName": "otherexamplepage",
+          "primaryOrganizationType": "NONE",
+          "locations": [],
+          "name": {
+            "localized": {
+              "en_US": "Other Example Page"
+            },
+            "preferredLocale": {
+              "country": "US",
+              "language": "en"
+            }
+          }
+        }
+      },
+      "statuses": {
+        "1000001": 200,
+        "1000002": 200
+      },
+      "errors": {}
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "externalId": "1000001",
+        "parentExternalId": null,
+        "facts": {
+          "paying": null,
+          "textMax": null,
+          "perDay": null,
+          "postedToday": null,
+          "videoSecondsTo": null,
+          "options": {}
+        },
+        "network": "linkedin",
+        "name": "Example Page",
+        "detail": "examplepage",
+        "blocked": null
+      },
+      {
+        "externalId": "1000002",
+        "parentExternalId": null,
+        "facts": {
+          "paying": null,
+          "textMax": null,
+          "perDay": null,
+          "postedToday": null,
+          "videoSecondsTo": null,
+          "options": {}
+        },
+        "network": "linkedin",
+        "name": "Other Example Page",
+        "detail": "otherexamplepage",
+        "blocked": "role_missing"
+      }
+    ],
+    "next": null
+  }
+}

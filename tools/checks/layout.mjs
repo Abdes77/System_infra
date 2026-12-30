@@ -49,6 +49,7 @@ const expected = {
     'scheduling',
     'knowledge',
     'ledger',
+    'linkedin-restli',
     'ads-text',
     'intake',
     'ads',
@@ -59,10 +60,12 @@ const expected = {
     'inbox-widget-client',
     'posts',
     'posts-wire-meta',
+    'posts-wire-linkedin',
     'site',
     'ads-wire-microsoft',
     'ads-wire-google',
     'posts-wire-google',
+    'market',
   ],
 };
 

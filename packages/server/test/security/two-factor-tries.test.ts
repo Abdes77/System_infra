@@ -69,9 +69,12 @@ describe('wrong passwords inside a session', () => {
     const s = secondFactorSetup();
     const { jar } = await withPassword(s);
     const enable = (password: string) => s.send(jar, '/two-factor/enable', { password });
-    expect(await statuses(9, () => enable('wrong'))).toEqual(Array(9).fill(400));
+    // At once: each password costs a hash, and the count does not ask for an order.
+    const nineWrong = async () =>
+      (await Promise.all(Array.from({ length: 9 }, () => enable('wrong')))).map((r) => r.status);
+    expect(await nineWrong()).toEqual(Array(9).fill(400));
     expect((await enable(PASSWORD)).status).toBe(200);
-    expect(await statuses(9, () => enable('wrong'))).toEqual(Array(9).fill(400));
+    expect(await nineWrong()).toEqual(Array(9).fill(400));
     expect((await enable(PASSWORD)).status).toBe(200);
   });
 

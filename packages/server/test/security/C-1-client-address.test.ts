@@ -1,8 +1,9 @@
 // Review C, findings C-1 and C-2 (autobuild/reviews/chain-f/C-sign-in.md): the limits per client
 // address count the client behind proxies that append to `x-forwarded-for`, never an entry the
 // client wrote, and a request without a usable address meets a limit too; a request that mails no
-// code uses up none of a person's codes. Client addresses are 198.18.<random>.<random>, fresh per
-// run, so counts left by an earlier run do not interfere.
+// code uses up none of a person's codes. Client addresses are fresh and of this file alone
+// (`clientAddresses`), so counts left by another file do not interfere, nor in practice those of
+// another run.
 
 import { authDb } from '@erp/db';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -19,10 +20,11 @@ import { countedAddress } from '../../src/network.ts';
 import { routes } from '../../src/routes/index.ts';
 import { testApp } from '../../src/testing.ts';
 import { sql, unique } from '../auth/support.ts';
+import { clientAddresses } from '../support/client-address.ts';
 
 const appHost = `app.${process.env.APP_DOMAIN ?? 'erp.test'}`;
+const fresh = clientAddresses('C-1');
 const octet = (): number => Math.floor(Math.random() * 254) + 1;
-const fresh = (): string => `198.18.${octet()}.${octet()}`;
 const newEmail = (prefix: string) => `${unique(prefix)}@example.test`;
 const SEND = '/email-otp/send-verification-otp';
 
