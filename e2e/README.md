@@ -33,6 +33,15 @@ Pictures: `pnpm test:pictures` draws the screens a person looks at, beside the o
   `useLanguage` and `expectNoSidewaysScroll`. A second window of the same person is a context with the first one's
   `storageState`, never a second sign-in. Together with `calendar-phone.spec.ts` they may take 60 s
   (`node autobuild/steps/tui09-checks.mjs journeys`): a new surface joins the walk, it gets no test of its own.
+- A camera: `const camera = await pretendCamera(page, codePicture('SN-0001', 'code_128'))` of `camera.ts`,
+  before `page.goto`. From then on `getUserMedia` gives a stream drawn from that picture, ten times a second, with no
+  start option of the browser and no permission. After the page has loaded: `camera.show(picture)` shows another one,
+  `camera.refuse()` is a person who says no, `camera.takeAway()` pulls the camera out, `camera.isOn()` says whether a stream is
+  open. A new load begins again with the first picture. `emptyPicture()` has no code: begin with it when the test looks at the
+  open dialog, for a code closes it within a second. `codePicture` refuses a format the reader does not read and a text too long
+  for the picture; what it gives is a PNG file, also good for `setFiles`. A page whose Permissions-Policy closes the camera is
+  refused (`NotAllowedError`), as on the host. The browser's own way to a camera is not in it: `code-reader.spec.ts` goes that
+  way, with the device Chromium pretends and the headers of `apps/client/vercel.json`. A real camera is in neither.
 - `signIn(page, email, host)` leaves the session in the browser; `call(page, host, 'me.get')`.
 - Workspace hosts look like `acme.ws.localhost:3000` (`tenantHost('acme')` in `e2e/helpers.ts`; the platform is `app.localhost:3000`, staff `localhost:3001`); the sign-in code arrives in the fake inbox.
 
