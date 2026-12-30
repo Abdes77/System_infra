@@ -1402,6 +1402,75 @@ describe("the platform's values for the gate", () => {
     }
   });
 
+  // The second pass knows the placeholder and leaves it whole (TIMPVGS10c); the first does not, for a
+  // value of ours must win over it as over every text somebody typed.
+  it('V01: a typed value of letters of the placeholder, or one reaching over its edge, leaves the value cleaned and tells nothing', async () => {
+    const { id } = await makeTitan();
+    const said = async (clean: string[]) => {
+      const text = `a ${APP_KEY} b [secret] c`;
+      const hidden = text.replace(APP_KEY, escapeAll(APP_KEY));
+      const seen: unknown[] = [];
+      for (const body of [text, hidden]) {
+        const read = { maxBytes: 10_000, read: (b: Uint8Array) => readBody(b) };
+        reply = () => json(`{"n":"${body}"}`);
+        const done = await callWith(id, 'without', { clean, body: read });
+        if (!done.ok) throw new Error(done.code);
+        // The names are the vendor's words here, so a typed letter can change them.
+        const [answer] = Object.values(done.output) as JsonObject[];
+        seen.push(...Object.values(answer ?? {}), ...Object.values(done.data as JsonObject));
+        reply = () => json(`{"n":"${body}"}`, {}, 404);
+        const failed = await callWith(id, 'without', { clean });
+        seen.push(...Object.values((failed.ok ? null : failed.detail) ?? {}));
+      }
+      expect([seen.length, new Set(seen).size], `${clean}`).toEqual([6, 1]);
+      return seen[0];
+    };
+    // Letters of the placeholder, by themselves.
+    for (const typed of ['e', 'secret', 't', '[', ']', '[secret]', 'cre', 't]']) {
+      expect(await said([typed]), typed).toBe('a [secret] b [secret] c');
+    }
+    // Over its edge: the typed text goes with the placeholder, and none is taken apart.
+    expect(await said(['a ['])).toBe('[secret] b [secret] c');
+    expect(await said(['] b', ' c'])).toBe('a [secret] [secret][secret]');
+    // Texts that overlap the value itself, right and wrong ones, with letters of the placeholder too.
+    for (const guess of ['a P', 'a Q', 'P', 'Q', '9 b', '8 b', APP_KEY.slice(3), 'Planted/B']) {
+      for (const clean of [[guess], [guess, 'e', ']']]) {
+        expect(await said(clean), `${clean}`).toBe('a [secret] b [secret] c');
+      }
+    }
+  });
+
+  // A call that ends in the gate has a record and no answer: there the two passes are one after the
+  // other in `clean` alone.
+  it('V01: a typed value that overlaps ours does not cut it in the record of a call that failed on its way', async () => {
+    const pathWith = async (clientSecret: string) => {
+      const id = await makeOwnToken('client-of-its-own', clientSecret);
+      let hops = 0;
+      reply = (req) => {
+        if (req.path === OWN_TOKEN_PATH) {
+          return json({ access_token: 'at-of-the-vendor-j2', expires_in: 3600 });
+        }
+        hops += 1;
+        return { status: 307, headers: { location: `/of/${APP_KEY}/items/${hops}` }, body: '' };
+      };
+      expect(await call(id, 'of_none')).toMatchObject({ ok: false, code: 'too_many_redirects' });
+      expect(hops).toBeGreaterThan(1);
+      const rows = await ws.asMigrator(
+        'select path from tenant.connector_calls where connection_id = $1::uuid',
+        [id],
+      );
+      return rows.map((row) => row.path);
+    };
+    for (const typed of ['client-secret-of-its-own', '/P', 'P', '/Q', '.Zz9/', '[', 'e']) {
+      const [path] = await pathWith(typed);
+      expect(path, typed).toMatch(/\[secret\]/);
+      expect(piecesIn(String(path)), typed).toEqual([]);
+      if (typed !== 'e') expect(path, typed).toMatch(/^\/of\/\[secret\]\/items\/\d$/);
+    }
+    // A right guess changes the path as a wrong one does: not at all.
+    expect(await pathWith('/P')).toEqual(await pathWith('/Q'));
+  });
+
   it('V01: the size in the record is that of the answer without the value; without values it is as received', async () => {
     const escaped = escapeAll(APP_KEY);
     const said = (t: string) => `{"error":"unknown key ${t}"}`;
