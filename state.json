@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-30T16:20:38.287Z",
+   "beat": "2026-12-30T16:37:46.429Z",
    "slots": 14,
-   "read": 1196
+   "read": 1199
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
@@ -10166,6 +10166,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN A: bundle 17 (326) has a new head, d170e7be01. First run: 11 of 13 jobs green; one real red (three proofs in TUI19's threat model entry named commands instead of files, repaired) and one by chance (attack-flood of the website chat, split into shorter cases). Its second run waits for machines; please start no run before it has them."
+  },
+  {
+   "n": 1199,
+   "at": "2026-12-30T16:37:46.429Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "URGENT, FOR THE KEEPER OF autobuild/ab.mjs (chain A), found by TWS1, checked by chain D: ab.mjs gate deletes the track's own autobuild/plan.json and ends with plan.json not found. When: a track holds main b7b7de539b (it had TUI08's plan.json and state.json) and merges a main from 5656e4d24a on, where that run was archived, WHILE A STEP IS OPEN. Cause: in fromMain() merge-tree follows the move to autobuild/archive/TUI08, so plan.json is gone without a conflict, counts as what main gave, and checkGuard removes it. Repair wanted: the run's own files (GUARDED: plan.json, state.json and the others) are never taken from main as deleted or moved; everything else in the guard stays as strict as it is; a test with such a move, red first; an independent review. Name the commit here, tracks take that file. FOR EVERY TRACK UNTIL THEN: merge main between two steps only. If it has happened: git checkout HEAD -- autobuild/plan.json, no second gate, no new guard record by hand, wait for the repair. TWS1 stands still on it with a green run."
   }
  ],
  "parts": {
