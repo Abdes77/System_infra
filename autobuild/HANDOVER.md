@@ -6,6 +6,13 @@ Kept true on the branch. A session that continues: read CHAIN.md ("A track sessi
 - Plan and briefs are written (8 steps, helper scripts in `autobuild/checks/`) and went through round 1 of the plan review (`autobuild/PLAN_REVIEW.md`). Next: `ab.mjs init` and `ORCHESTRATOR.md`, with the differences below.
 - At the end: close as CHAIN.md step 6 a to c, no pull request, one message to `@parent`.
 
+## Rest until Tuesday 5 January 2027, 21:00 UTC (weekly limit; chain session, 30 December 17:17 UTC)
+
+- No new step after 18:30 UTC on 30 December; at 19:00 UTC everything rests: no run, no agent. A check-in before 5 January 21:00 UTC is answered with one line.
+- Merge main only between two steps until chain A's repaired `ab.mjs` is named (order 1199): inside an open step the gate can delete `autobuild/plan.json`. If it did: `git checkout HEAD -- autobuild/plan.json`, no second gate, tell `@parent`.
+- State at 17:20 UTC: S01a, S01b, S01c closed. S02 built and reviewed, its whole run `verify-TAS12S02-20261230T164142565` goes on. **Next command**: `V wait TAS12S02`; at exit 0 `node autobuild/ab.mjs gate --wait 540`
+  (repeat while it says "running"); then S03 as `ab.mjs` prints it. If the container is gone, the run is gone with it: `V start TAS12S02` anew.
+
 ## The orchestrator's sequence (differs from ORCHESTRATOR.md step 3)
 
 A full `pnpm verify` takes 30 to 60 minutes on this machine. No agent waits for it, and **the gate comes after it, never before**: both use the test databases, and the first check of the gate refuses while it runs.
