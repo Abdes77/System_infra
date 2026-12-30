@@ -3,11 +3,26 @@
 // workspace in that moment, told by nobody: it is open for 14 days. Told by the events of Stripe, through the
 // whole app; Stripe is the stand-in, no live call. Days pass by moving back every time that is known of the
 // workspace (`ended-support.ts`).
-import { closeConnections } from '@erp/db/testing';
+// TUI26S02d: the same 14 days, once per debt and from the moment we first hear of it, where nothing older is
+// there and Stripe ends the subscription; and the mails its customer gets.
+import { closeConnections, restoreProcessEnv, withConn } from '@erp/db/testing';
+import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { billingAdvanceMemory, runBillingAdvance } from '../../src/billing/advance-job.ts';
 import { subscriptionFields } from '../../src/billing/index.ts';
 import { saveSubscription } from '../../src/billing/store.ts';
+import { registerServerJobs } from '../../src/index.ts';
+import { BILLING_NOTICE_JOB } from '../../src/jobs/billing-notice.ts';
 import { unique } from '../request-path/support.ts';
+import {
+  dayOf,
+  FULL_BUDGET,
+  holdSweep,
+  narrowedPlatform,
+  platformSql,
+  sweepClock,
+  usePolicy,
+} from './advance-support.ts';
 import {
   atStripe,
   clockOf,
@@ -65,12 +80,26 @@ async function givenUp({ old = true } = {}) {
   const invoice = await rig.hold(() => rig.mock.renew(t.subscriptionId, 'failed'));
   const failed = buildEvent('invoice.payment_failed', rig.mock.state.invoices.get(invoice.id));
   const sub = Object.assign(atStripe(rig, t.subscriptionId), { status: 'unpaid' });
+  // Stripe tried again for three weeks before it gave up, so nine days of the unpaid period are left.
+  Object.assign(sub.items.data[0] ?? {}, {
+    current_period_end: Math.floor(Date.now() / 1000) + 9 * 86_400,
+  });
   expect(await clockOf(t.tenantId)).toBeNull();
   expect(await stateOf(t.tenantId)).toMatchObject({ state: 'active' });
   return {
     tenantId: t.tenantId,
+    email: t.ownerEmail,
     id: t.subscriptionId,
+    invoice: invoice.id as string,
     failed,
+    /** Stripe ends it now, asked by nobody or, with a mark, as its customer asked: the events to tell. */
+    ends: (mark: { cancel_at_period_end?: boolean; cancel_at?: number } = {}) => {
+      const at = Math.floor(Date.now() / 1000);
+      Object.assign(sub, { status: 'canceled', canceled_at: at, ended_at: at, ...mark });
+      return buildEvent('customer.subscription.deleted', sub);
+    },
+    /** The subscription at Stripe, changed there; nothing is told. */
+    atStripe: (change: Record<string, unknown>) => void Object.assign(sub, change),
     /** `customer.subscription.updated`, an event of its own each time. */
     updated: () => buildEvent('customer.subscription.updated', sub),
     passes: (days: number) => daysPass(rig, t.tenantId, ids, days),
@@ -142,4 +171,325 @@ it('`unpaid` alone, without an old one: no hold, open as before', async () => {
   expect(await endOf(t.tenantId)).toMatchObject({ endedAt: null, openUntil: null });
   await t.passes(40);
   expect(await stateOf(t.tenantId)).toMatchObject({ state: 'active' });
+});
+
+const DAY_S = 86_400;
+const nowS = () => Math.floor(Date.now() / 1000);
+/** Open until `days` from now, but for the minutes a test takes. */
+const opensFor = async (tenantId: string, days: number) => {
+  const { openUntil } = await endOf(tenantId);
+  expect(openUntil).not.toBeNull();
+  const off = (openUntil as Date).getTime() - (Date.now() + days * DAY_S * 1000);
+  expect(Math.abs(off)).toBeLessThan(5 * 60_000);
+  expect(await stateOf(tenantId)).toMatchObject({ state: 'active', stage: 'ok' });
+};
+const SHUT = { state: 'shut', stage: 'shut' };
+
+describe('ended by Stripe, the failed payment lost and nothing older there (TUI26S02d)', () => {
+  it('`unpaid`, then the end: 14 days from the first of the two, each told twice; then shut', async () => {
+    const t = await givenUp({ old: false });
+    const [first, second] = [t.updated(), t.updated()];
+    await told(first);
+    await told(first, false);
+    await told(second);
+    await t.passes(5);
+    const end = t.ends();
+    await told(end);
+    await told(end, false);
+    await told(t.ends());
+    expect(await rowOf(t.id)).toMatchObject({ status: 'canceled' });
+    expect(await clockOf(t.tenantId)).toBeNull();
+    await opensFor(t.tenantId, 9);
+    // What was sent before the end comes after it: Stripe is asked, and nothing moves.
+    await told(t.updated());
+    await opensFor(t.tenantId, 9);
+    await t.passes(8.9);
+    expect(await stateOf(t.tenantId)).toMatchObject({ state: 'active' });
+    await t.passes(0.2);
+    expect(await stateOf(t.tenantId)).toMatchObject(SHUT);
+    const over = await endOf(t.tenantId);
+    expect(over).toMatchObject({ cancelled: false });
+    expect(over.goneAt).not.toBeNull();
+  });
+
+  it('the end comes first, and `unpaid` after it: 14 days from the end', async () => {
+    const t = await givenUp({ old: false });
+    const late = t.updated();
+    const end = t.ends();
+    await told(end);
+    await opensFor(t.tenantId, 14);
+    const held = await holdOf(t.tenantId);
+    // Made before the end, so older than what is known; one made after it asks Stripe.
+    late.created = end.created - 60;
+    await told(late, false);
+    await told(t.updated());
+    expect(await holdOf(t.tenantId)).toEqual(held);
+    await t.passes(14.1);
+    expect(await stateOf(t.tenantId)).toMatchObject(SHUT);
+  });
+
+  it('only the end is heard, from a row that said `active`: 14 days, then shut', async () => {
+    const t = await givenUp({ old: false });
+    expect(await rowOf(t.id)).toMatchObject({ status: 'active' });
+    const end = t.ends();
+    await told(end);
+    await told(end, false);
+    await opensFor(t.tenantId, 14);
+    expect(await endOf(t.tenantId)).toMatchObject({ cancelled: false });
+    await t.passes(13.9);
+    expect(await stateOf(t.tenantId)).toMatchObject({ state: 'active' });
+    await t.passes(0.2);
+    expect(await stateOf(t.tenantId)).toMatchObject(SHUT);
+    expect(await endOf(t.tenantId)).toMatchObject({ cancelled: false });
+  });
+
+  it('ended after those 14 days: shut with the end, as it was open for longer than them', async () => {
+    const t = await givenUp({ old: false });
+    await told(t.updated());
+    await t.passes(20);
+    expect(await stateOf(t.tenantId)).toMatchObject({ state: 'active' });
+    await told(t.ends());
+    expect(await stateOf(t.tenantId)).toMatchObject(SHUT);
+    expect(await holdOf(t.tenantId)).toBeNull();
+  });
+
+  it.each([
+    ['to the end of the period', () => ({ cancel_at_period_end: true })],
+    ['to a date', () => ({ cancel_at: nowS() })],
+  ])('an end that was asked for %s: no day more, `unpaid` before it or not', async (_, mark) => {
+    for (const heard of [true, false]) {
+      const t = await givenUp({ old: false });
+      if (heard) await told(t.updated());
+      // The end of what was paid is now, so nothing but a hold could keep it open.
+      t.atStripe({ ...mark(), status: 'active' });
+      Object.assign(atStripe(rig, t.id).items.data[0] ?? {}, { current_period_end: nowS() });
+      await told(t.updated());
+      await told(t.ends({ cancel_at_period_end: false, ...mark() }));
+      expect(await holdOf(t.tenantId)).toBeNull();
+      await t.passes(0.01);
+      expect(await stateOf(t.tenantId)).toMatchObject(SHUT);
+      expect(await endOf(t.tenantId)).toMatchObject({ cancelled: true });
+    }
+  });
+
+  it('paid within the 14 days: open as before; given up again, 14 days from the second time', async () => {
+    const t = await givenUp({ old: false });
+    await told(t.updated());
+    await t.passes(6);
+    t.atStripe({ status: 'active' });
+    await told(t.updated());
+    expect(await stateOf(t.tenantId)).toMatchObject({ state: 'active', stage: 'ok' });
+    expect(await endOf(t.tenantId)).toMatchObject({ endedAt: null, openUntil: null });
+    await t.passes(20);
+    t.atStripe({ status: 'unpaid' });
+    await told(t.updated());
+    await t.passes(1);
+    await told(t.ends());
+    await opensFor(t.tenantId, 13);
+  });
+
+  it('the invoice is paid after the end, within the 14 days: 14 days from the payment, once', async () => {
+    const t = await givenUp({ old: false });
+    await told(t.ends());
+    await t.passes(10);
+    await opensFor(t.tenantId, 4);
+    await rig.hold(() => rig.mock.payInvoice(t.invoice));
+    const paid = buildEvent('invoice.paid', rig.mock.state.invoices.get(t.invoice));
+    // (`passes` leaves the time of the clock at now, so an event of this second would count as older.)
+    paid.created = nowS() + 2;
+    await told(paid);
+    expect(await clockOf(t.tenantId)).toBeNull();
+    await opensFor(t.tenantId, 14);
+    const held = await holdOf(t.tenantId);
+    await told(paid, false);
+    await told({ ...buildEvent('invoice.paid', paid.data.object), created: nowS() + 4 });
+    expect(await holdOf(t.tenantId)).toEqual(held);
+    await t.passes(14.1);
+    expect(await stateOf(t.tenantId)).toMatchObject(SHUT);
+  });
+
+  it('beside an old one, paid within the 14 days: nothing is left of the hold', async () => {
+    const t = await givenUp();
+    await told(t.updated());
+    expect(await holdOf(t.tenantId)).not.toBeNull();
+    await t.passes(6);
+    t.atStripe({ status: 'active' });
+    await told(t.updated());
+    expect(await holdOf(t.tenantId)).toBeNull();
+    expect(await stateOf(t.tenantId)).toMatchObject({ state: 'active', stage: 'ok' });
+    // Told late, that it was unpaid once: Stripe says what is true now.
+    await told(t.updated());
+    expect(await holdOf(t.tenantId)).toBeNull();
+  });
+
+  it('given up twice without a payment between: from the first day', async () => {
+    const t = await givenUp({ old: false });
+    for (const status of ['unpaid', 'past_due', 'paused', 'unpaid']) {
+      t.atStripe({ status });
+      await told(t.updated());
+      await t.passes(1);
+    }
+    await told(t.ends());
+    await opensFor(t.tenantId, 10);
+  });
+
+  it('the failed payment comes after the end: the stages of the debt, from its first day', async () => {
+    const t = await givenUp({ old: false });
+    await told(t.updated());
+    await told(t.ends());
+    await t.passes(2);
+    t.failed.created = nowS() - 10 * DAY_S;
+    await told(t.failed);
+    expect(await clockOf(t.tenantId)).toEqual(new Date(t.failed.created * 1000));
+    expect(await stateOf(t.tenantId)).toMatchObject({ state: 'past_due' });
+    expect(await endOf(t.tenantId)).toMatchObject({ endedAt: null, cancelled: false });
+    await t.passes(4.1);
+    expect(await stateOf(t.tenantId)).toMatchObject({ state: 'restricted' });
+    // Paid: 14 days from the payment, as every debt that is paid after the end.
+    await rig.mock.payInvoice(t.invoice);
+    expect(await clockOf(t.tenantId)).toBeNull();
+    await opensFor(t.tenantId, 14);
+  });
+
+  it('a debt we had heard of: its stages, no day more by the end', async () => {
+    const t = await givenUp({ old: false });
+    t.failed.created = nowS() - 3600;
+    await told(t.failed);
+    const since = await clockOf(t.tenantId);
+    await told(t.updated());
+    await told(t.ends());
+    expect(await clockOf(t.tenantId)).toEqual(since);
+    expect(await holdOf(t.tenantId)).toBeNull();
+    expect(await stateOf(t.tenantId)).toMatchObject({ state: 'past_due' });
+  });
+});
+
+describe('the mails of who never heard of his debt (TUI26S02d)', () => {
+  const envBefore = { ...process.env };
+  const realFetch = globalThis.fetch;
+  const mails: { to: string; subject: string; text: string }[] = [];
+  const own: string[] = [];
+  let clock: Awaited<ReturnType<typeof sweepClock>>;
+  let release: (() => Promise<void>) | undefined;
+
+  beforeAll(async () => {
+    resetJobs();
+    registerServerJobs();
+    process.env.RESEND_API_KEY = 're_stand_in';
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (!url.startsWith('https://api.resend.com/')) return realFetch(input, init);
+      const { to, subject, text } = JSON.parse(String(init?.body));
+      mails.push({ to: String(to[0]), subject, text });
+      return new Response(JSON.stringify({ id: `mail_${mails.length}` }), { status: 200 });
+    }) as typeof fetch;
+    release = await holdSweep();
+    clock = await sweepClock();
+  }, 120_000);
+  afterAll(async () => {
+    try {
+      await closeJobsHarness();
+      await withConn('dispatch', 'tenant', async (c) => {
+        await c.query('delete from jobs.failures where tenant_id = any($1::uuid[])', [own]);
+        await c.query('delete from jobs.due where tenant_id = any($1::uuid[])', [own]);
+      });
+      await platformSql('delete from auth.subscription where reference_id = any($1::uuid[])', [
+        own,
+      ]);
+      resetJobs();
+    } finally {
+      await release?.();
+      globalThis.fetch = realFetch;
+      restoreProcessEnv(envBefore);
+    }
+  }, 60_000);
+
+  type Customer = Awaited<ReturnType<typeof givenUp>>;
+  async function customer(old: boolean): Promise<Customer> {
+    const t = await givenUp({ old });
+    own.push(t.tenantId);
+    await usePolicy([t.tenantId]);
+    return t;
+  }
+  /** Two runs of the sweep with the jobs of what they claimed: the mails of `t` they sent. */
+  async function sweeps(t: Customer) {
+    const before = mails.length;
+    for (const _ of [1, 2]) {
+      const result = await runBillingAdvance(FULL_BUDGET, {
+        now: () => clock.next(),
+        platform: narrowedPlatform([t.tenantId]),
+        memory: billingAdvanceMemory(),
+        stripe: rig.stripe,
+        report: () => {},
+      });
+      expect(result?.failed).toBe(0);
+      const ran = await runJobsUntilIdle({ tenantIds: [t.tenantId] });
+      for (const r of ran.filter((x) => x.job === BILLING_NOTICE_JOB))
+        expect(r.outcome).toBe('done');
+    }
+    return mails.slice(before).filter((m) => m.to === t.email);
+  }
+  const untilOf = async (t: Customer) => dayOf((await endOf(t.tenantId)).openUntil as Date);
+  /** The one mail that names the day it is open until, then the one that access ended. */
+  async function toldBoth(t: Customer, days: number) {
+    const [mail, ...more] = await sweeps(t);
+    expect(more).toEqual([]);
+    expect(mail?.subject).toMatch(/^The subscription of .* is over$/);
+    expect(mail?.text).toContain(`stays open until ${await untilOf(t)} (UTC)`);
+    expect(mail?.text).not.toMatch(/cancel/i);
+    await t.passes(days);
+    const [ended, ...rest] = await sweeps(t);
+    expect(rest).toEqual([]);
+    expect(ended?.subject).toMatch(/^Access to .* has ended$/);
+    expect(ended?.text).not.toMatch(/cancel/i);
+  }
+
+  it('`unpaid`, then the end: one that names the day, one when access ended; none says he cancelled', async () => {
+    const t = await customer(false);
+    await told(t.updated());
+    // Alone it has no day yet, so there is none to name.
+    expect(await sweeps(t)).toEqual([]);
+    await t.passes(3);
+    await told(t.ends());
+    await toldBoth(t, 11.1);
+  }, 60_000);
+
+  it('only the end: the same two', async () => {
+    const t = await customer(false);
+    await told(t.ends());
+    await toldBoth(t, 14.1);
+  }, 60_000);
+
+  it('beside an old one: told at `unpaid`, and not again when Stripe ends it', async () => {
+    const t = await customer(true);
+    await told(t.updated());
+    const [mail, ...more] = await sweeps(t);
+    expect(more).toEqual([]);
+    expect(mail?.text).toContain(`stays open until ${await untilOf(t)} (UTC)`);
+    expect(mail?.text).not.toMatch(/cancel/i);
+    await t.passes(2);
+    await told(t.ends());
+    // (The day of the sent notice's key does not move with the days that pass here.)
+    await platformSql(
+      `update platform.billing_notices set key = regexp_replace(key, '[0-9-]{10}$', $2)
+        where tenant_id = $1::uuid`,
+      [t.tenantId, await untilOf(t)],
+    );
+    expect(await sweeps(t)).toEqual([]);
+    await t.passes(12.1);
+    expect((await sweeps(t)).map((m) => m.subject)).toEqual([
+      expect.stringMatching(/^Access to .* has ended$/),
+    ]);
+  }, 60_000);
+
+  it('ended later than the 14 days: only that access ended, with the days the data is kept', async () => {
+    const t = await customer(false);
+    await told(t.updated());
+    await t.passes(20);
+    await told(t.ends());
+    const [ended, ...more] = await sweeps(t);
+    expect(more).toEqual([]);
+    expect(ended?.subject).toMatch(/^Access to .* has ended$/);
+    expect(ended?.text).toMatch(/kept until/);
+  }, 60_000);
 });

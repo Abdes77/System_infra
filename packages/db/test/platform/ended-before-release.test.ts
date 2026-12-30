@@ -324,16 +324,20 @@ describe('an end that comes before the pass is through', () => {
       NONE,
     ],
     ['when our row held a day', 'after:sub_1', { cancelAt: days(-1) }, 'active', NONE],
-    ['of one that was not current', 'after:sub_1', {}, 'unpaid', NONE],
-    ['the pass is done', 'done', {}, 'active', NONE],
+    // No mark in our row nor in the event: nobody asked, so 14 days whether the pass is through or not
+    // (D15 as ruled on 30 December, TUI26S02d).
+    ['of one that was not current', 'after:sub_1', {}, 'unpaid', FORTNIGHT],
+    ['the pass is done', 'done', {}, 'active', FORTNIGHT],
+    ['the pass is done, our row held the end', 'done', { atPeriodEnd: true }, 'active', NONE],
+    ['the pass is done, our row held a day', 'done', { cancelAt: days(-1) }, 'active', NONE],
     [
       'the pass is done, with the time of a cancellation',
       'done',
       { canceledAt: days(-9) },
       'active',
-      NONE,
+      FORTNIGHT,
     ],
-    ['there was no pass to make', null, {}, 'active', NONE],
+    ['there was no pass to make', null, {}, 'active', FORTNIGHT],
   ])('%s', async (_, cursor, before, status, want) => {
     expect(await endWith(cursor, before, status)).toEqual(want);
   });
@@ -346,7 +350,9 @@ describe('an end that comes before the pass is through', () => {
       await release(c, [w]);
       await setPass(c, 'done');
       await pass(c, [[w, days(6)]]);
-      await save(c, [[w, { ...s, status: 'canceled', ended: 0, periodEnd: days(-4) }]]);
+      // The event of the end names the day: it was asked for, so nothing but that hold opens it.
+      const end = { status: 'canceled', ended: 0, cancelAt: 0, periodEnd: days(-4) };
+      await save(c, [[w, { ...s, ...end }]]);
       expect(open((await read(c, [w]))[0])).toEqual({
         state: 'active',
         openUntil: days(8),

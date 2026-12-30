@@ -48,6 +48,10 @@ export interface Sub {
   unpaid: boolean;
   /** `platform.billing_end_checks.end_asked`. */
   asked: boolean;
+  /** `platform.billing_end_checks.debt_heard_at`. */
+  heard: Time;
+  /** `platform.billing_end_checks.debt_known`. */
+  known: boolean;
 }
 export interface Hold {
   for: number;
@@ -80,6 +84,8 @@ export const sub = (status: string, more: Partial<Sub> = {}): Sub => ({
   canceledAt: null,
   unpaid: false,
   asked: false,
+  heard: null,
+  known: false,
   ...more,
 });
 export const world = (subs: Sub[] = [], more: Partial<World> = {}): World => ({
@@ -185,8 +191,10 @@ export async function seed(c: SqlRunner, worlds: World[]): Promise<void> {
     [JSON.stringify(subs)],
   );
   await c.query(
-    `insert into platform.billing_end_checks (stripe_subscription_id, period_unpaid, end_asked)
-     select x.id, x.unpaid::boolean, x.asked::boolean from ${y} where 'true' in (x.unpaid, x.asked)`,
+    `insert into platform.billing_end_checks
+       (stripe_subscription_id, period_unpaid, end_asked, debt_heard_at, debt_known)
+     select x.id, x.unpaid::boolean, x.asked::boolean, ${secs('x.heard')}, x.known::boolean from ${y}
+      where 'true' in (x.unpaid, x.asked, x.known) or x.heard is not null`,
     [JSON.stringify(subs)],
   );
 }
@@ -201,6 +209,8 @@ const columnsOf = (s: Sub) => ({
   ended: text(s.ended),
   unpaid: String(s.unpaid),
   asked: String(s.asked),
+  heard: text(s.heard),
+  known: String(s.known),
 });
 
 /** Saves rows as the servers do, through `auth_subscription_save`. `old`: a server that names no `cancel_at`. */
@@ -376,6 +386,12 @@ export async function pass(c: SqlRunner, list: [World, number][]): Promise<void>
         set period_end = s.period_end - ${back}, cancel_at = s.cancel_at - ${back},
             canceled_at = s.canceled_at - ${back}, ended_at = s.ended_at - ${back}
        from ${x} where s.reference_id = x.id::uuid`,
+    given,
+  );
+  await c.query(
+    `update platform.billing_end_checks n set debt_heard_at = n.debt_heard_at - ${back}
+       from ${x} join auth.subscription s on s.reference_id = x.id::uuid
+      where n.stripe_subscription_id = s.stripe_subscription_id and n.debt_heard_at is not null`,
     given,
   );
 }

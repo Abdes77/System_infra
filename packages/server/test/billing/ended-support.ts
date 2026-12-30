@@ -67,7 +67,7 @@ export async function daysPass(
   );
   await platformSql(
     `update platform.billing_end_checks
-        set ${minus(['first_asked_at', 'asked_at', 'answered_at', 'reported_at'])}
+        set ${minus(['first_asked_at', 'asked_at', 'answered_at', 'reported_at', 'debt_heard_at'])}
       where stripe_subscription_id = any(array(select jsonb_array_elements_text($1::text::jsonb)))`,
     [JSON.stringify(ids), seconds],
   );

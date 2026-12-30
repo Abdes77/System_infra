@@ -388,7 +388,7 @@ describe('the notices of an end', () => {
       await save(c, [[w, next]]);
       await advance(c);
       expect(await claimAll(c)).toEqual([]);
-      Object.assign(next, { status: 'canceled', ended: 0, periodEnd: 0 });
+      Object.assign(next, { status: 'canceled', ended: 0, periodEnd: 0, atPeriodEnd: true });
       await save(c, [[w, next]]);
       await advance(c);
       expect(keysOf(await claimAll(c), w)).toEqual([`ended ended:${day(0)}`]);

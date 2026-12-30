@@ -194,8 +194,9 @@ export interface WorkspaceEnd {
   /** `goneAt` and `keepDays`; null while it is not gone. */
   deleteAt: Date | null;
   /**
-   * It is over because an end was asked for, also while a debt decides and `endedAt` is null; false for
-   * one that Stripe ended because nobody paid. It says nothing about access.
+   * It is over because an end was asked for, also while a debt decides and `endedAt` is null; false when
+   * Stripe gave up the subscription that was over last and nobody had asked for its end, also when
+   * `endedAt` has a day. It says nothing about access.
    */
   cancelled: boolean;
 }
