@@ -1741,6 +1741,9 @@ importers:
       react:
         specifier: 'catalog:'
         version: 19.3.1
+      react-dom:
+        specifier: 'catalog:'
+        version: 19.3.1(react@19.3.1)
     devDependencies:
       '@types/react':
         specifier: 'catalog:'
@@ -1751,9 +1754,6 @@ importers:
       fake-indexeddb:
         specifier: 'catalog:'
         version: 6.2.9
-      react-dom:
-        specifier: 'catalog:'
-        version: 19.3.1(react@19.3.1)
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
