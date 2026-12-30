@@ -45,6 +45,7 @@
     "@erp/ads-wire-linkedin": "workspace:*",
     "@erp/ads-text": "workspace:*",
     "@erp/api-contract": "workspace:*",
+    "@erp/automations": "workspace:*",
     "@erp/config": "workspace:*",
     "@erp/country-packs": "workspace:*",
     "@erp/db": "workspace:*",

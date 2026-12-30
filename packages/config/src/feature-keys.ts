@@ -116,6 +116,8 @@ const KEYS = [
   'intake.google_sheets',
   'intake.google_contacts',
   'intake.microsoft_contacts',
+  'automations.trials',
+  'automations.replay',
   'invoicing.core',
   'finance.tax_provider',
 ] as const;
