@@ -837,6 +837,8 @@ it('200 conversations of the day with a meeting do not hold up the sweep, nor wh
   expect(each).toBeLessThan(2_000);
   // Counted, so that a busy machine neither turns this red nor hides a sweep that does more: about 60
   // reads, of the 25 places and not of the 200 conversations, and 9,000 pages.
+  // More than one for each place: a sweep whose reads were not counted proves nothing.
+  expect(reads).toBeGreaterThan(25);
   expect(reads).toBeLessThan(100);
   expect(pages).toBeLessThan(40_000);
 });

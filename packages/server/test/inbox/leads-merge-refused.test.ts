@@ -78,7 +78,7 @@ it('F-TINB4-2: a rule that names no field refuses what the merged lead gives: th
     await person(`${unique('k')}@x.test`),
     await person(`${unique('m')}@x.test`),
   ];
-  const { store } = await inboxRecords(t.tenantId, { schemaOf: async () => t.schema });
+  const { store, bindings } = await inboxRecords(t.tenantId, { schemaOf: async () => t.schema });
   const address = lead.fields.address as string;
   const given = await store.get(lead.typeId, merge);
   await store.update(lead.typeId, merge, {
@@ -103,4 +103,16 @@ it('F-TINB4-2: a rule that names no field refuses what the merged lead gives: th
     [lead.statusFieldId]: lead.values.merged,
     [lead.fields.mergedInto]: keep,
   });
+  // Who reads the audit log sees which fields the merged lead kept for itself, and no value of them.
+  const said = await rows<{ fields: string[] }>(
+    t,
+    `select detail -> 'notCarried' as fields from tenant.audit_log
+      where tenant_id = $1::uuid and action = 'inbox.leads.merge' and detail ->> 'keepId' = $2
+        and detail ? 'notCarried'`,
+    [keep],
+  );
+  expect(said).toHaveLength(1);
+  expect(said[0]?.fields).toEqual(
+    expect.arrayContaining([address, bindings.lead.fields.last_message_at]),
+  );
 });
