@@ -62,7 +62,7 @@ index 0000000000..d8cc71ee52
 +- TADMS25b (open, low, for TADM2): lines of other months that were stored as `tax_unusual` before a rate was accepted stay wrong until they are put again; the screen should say so beside "accept".
 diff --git a/packages/server-admin/src/advertising/invoices.ts b/packages/server-admin/src/advertising/invoices.ts
 new file mode 100644
-index 0000000000..5593bd75d3
+index 0000000000..06904cbf73
 --- /dev/null
 +++ b/packages/server-admin/src/advertising/invoices.ts
 @@ -0,0 +1,551 @@
@@ -548,7 +548,7 @@ index 0000000000..5593bd75d3
 +    throw new RangeError('invoices: an account stands twice');
 +  }
 +
-+  const ids = lines.map((line) => line.externalId).filter((id) => EXTERNAL_ID.test(id));
++  const ids = lines.map((line) => line.externalId);
 +  const tenants = await tenantsOf(authDb('admin'), platform, ids);
 +  const touched: string[] = [];
 +  const fresh = new Map<string, TaskStep>();
