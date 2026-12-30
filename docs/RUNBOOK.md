@@ -4303,6 +4303,16 @@ Other failures are not outages and are not retried: `invalid_address` (the custo
 
 After changing this section run `node tools/checks/runbook.mjs`; it must pass.
 
+**The month at the provider (T15US13).** A posted invoice that is told late, after an outage, still counts at Stripe on the
+day it was posted: the recording names that day. Two cases do not, and nobody can repair them by a call: a day Stripe
+refuses (it is recorded in the month of the call instead), and every credit note (a reversal has no day at Stripe). After an
+outage over the end of a month, compare the month's posted US credit notes with Stripe's report.
+
+**Questions to the tax service (T15US13).** "You have asked the tax service as often as one person may today" is the
+limit `finance.taxQuotesPerPersonPerDay` (200), the one of the whole workspace is `finance.taxQuotesPerDay` (2,000).
+Settings, Usage names who asked how often today; the audit log has a row `invoicing.document.tax_quote` for each. Staff
+raise either limit in the plan or for the workspace. A posting is never counted.
+
 ## Open the North American region
 
 Closed. Not before track TS6B has landed: without it a release does not migrate a database only the registry knows. (Background jobs, staff jobs and the nightly copy reach such a database since track TS6C; they must be set to it, step 6.) Until then `pnpm regions:set --id na --open true` refuses on a hosted platform database.

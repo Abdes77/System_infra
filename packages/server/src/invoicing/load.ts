@@ -291,7 +291,8 @@ const COLUMNS_1540 = {
     'taxability_reason',
   ],
 } as const;
-const upgraded = (types: InvoicingTypes): boolean =>
+/** Whether the invoice types have every column a provider's tax is stored in. */
+export const upgraded = (types: InvoicingTypes): boolean =>
   (['invoice', 'line', 'tax'] as const).every((key) => {
     const fields = columns(types[key]);
     return COLUMNS_1540[key].every((column) => fields[column] !== undefined);
@@ -348,6 +349,7 @@ function lineOf(
   const supply = cells.text('supply') ?? supplyOf(kind.value);
   // `services` is what the field starts with. An emptied one under a hidden kind stays unknown.
   const unset = kind.hidden ? null : 'services';
+  const creditsLineId = cells.text('credits_line_id');
   return {
     id: row.id,
     position: cells.number('position'),
@@ -357,6 +359,7 @@ function lineOf(
     discountPercent: cells.number('discount_percent'),
     supply: supply === 'goods' || supply === 'services' ? supply : unset,
     taxCode: cells.text('tax_code'),
+    ...(creditsLineId === null ? {} : { creditsLineId }),
     product:
       productId === null
         ? null

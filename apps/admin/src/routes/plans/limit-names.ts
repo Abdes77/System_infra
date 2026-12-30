@@ -9,6 +9,8 @@ import {
   INTAKE_LIMITS,
   PORTAL_ROLES_PER_USER_DEFAULT,
   PORTAL_ROLES_PER_USER_KEY,
+  TAX_QUOTES_PER_DAY,
+  TAX_QUOTES_PER_PERSON_DAY,
   VOICE_USER_DAY_SECONDS,
 } from '@erp/config';
 import type { useTranslation } from '@erp/i18n';
@@ -43,6 +45,8 @@ export const KNOWN_LIMIT_KEYS: readonly string[] = [
     ...Object.values(FAIR_USE).map((limit) => limit.key),
     ...Object.values(INTAKE_LIMITS).map((limit) => limit.key),
     PORTAL_ROLES_PER_USER_KEY,
+    TAX_QUOTES_PER_DAY.key,
+    TAX_QUOTES_PER_PERSON_DAY.key,
     VOICE_USER_DAY_SECONDS.key,
     ...OTHER_KEYS,
   ]),
@@ -62,6 +66,8 @@ const DEFAULTS = new Map<string, number | null>([
   ...Object.values(FAIR_USE).map((limit) => [limit.key, limit.default] as const),
   ...Object.values(INTAKE_LIMITS).map((limit) => [limit.key, limit.default] as const),
   [PORTAL_ROLES_PER_USER_KEY, PORTAL_ROLES_PER_USER_DEFAULT],
+  [TAX_QUOTES_PER_DAY.key, TAX_QUOTES_PER_DAY.default],
+  [TAX_QUOTES_PER_PERSON_DAY.key, TAX_QUOTES_PER_PERSON_DAY.default],
   [VOICE_USER_DAY_SECONDS.key, VOICE_USER_DAY_SECONDS.default],
   ['roles.perUser', ROLES_PER_USER],
 ]);

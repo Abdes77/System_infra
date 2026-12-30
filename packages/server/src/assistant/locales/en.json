@@ -253,6 +253,7 @@
       "invoicing": {
         "documents": {
           "calculate": "Work out what an invoice comes to",
+          "quote": "Ask the tax service for the tax of a draft invoice",
           "post": "Post an invoice",
           "credit": "Draft a credit note of an invoice"
         },

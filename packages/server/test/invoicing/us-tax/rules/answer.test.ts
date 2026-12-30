@@ -205,7 +205,8 @@ describe('rules', () => {
   });
 
   it('refuses a text no field stores as it is', () => {
-    for (const name of ['x'.repeat(501), 'Bay\nside', 'Bay\u0000side', 'Bay\ud800']) {
+    const broken = ['Bay\nside', 'Bay\u2028side', 'Bay\u2029side', 'Bay\u0000side', 'Bay\ud800'];
+    for (const name of ['x'.repeat(501), ...broken]) {
       for (const over of [{ name }, { region: name }, { code: name }, { reason: name }]) {
         expect(applyAnswer(okPlan(), [line()], answerOf(answerLine([entry(over)])))).toEqual({
           ok: false,

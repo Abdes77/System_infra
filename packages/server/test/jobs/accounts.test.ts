@@ -198,6 +198,7 @@ describe('the list of job accounts', () => {
     ]);
     expect(of('settles')).toEqual([
       'advertising.funds-closeout',
+      'invoicing.tax_record',
       'payments.daily',
       'payments.look',
       'payments.refund.send',
@@ -231,6 +232,8 @@ describe('the list of job accounts', () => {
 const SETTLES: Record<string, string> = {
   'advertising.funds-closeout':
     'ends the collection of prepaid advertising money and pays back what is left; charges nothing',
+  'invoicing.tax_record':
+    'tells the tax provider of an invoice or a credit note posted before the closing: the tax was charged (T15US10)',
   'payments.refund.send': 'sends a refund that was asked for: money owed to a person (Q45.913)',
   'payments.look': 'stores what the provider says of a payment made before the closing',
   'payments.tell': 'tells the admins of a dispute or a refund that did not arrive, by mail',

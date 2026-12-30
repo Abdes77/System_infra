@@ -44,6 +44,11 @@ export const procedures: ProcedureInputs = {
     swap: { invoiceId: 'invoiceId' },
     prepare: withPack,
   },
+  'invoicing.documents.quote': {
+    input: (t) => ({ id: t.invoiceId }),
+    swap: { invoiceId: 'invoiceId' },
+    prepare: withPack,
+  },
   'invoicing.documents.post': {
     input: (t) => ({
       id: t.invoiceId === draft.of ? draft.id : t.invoiceId,

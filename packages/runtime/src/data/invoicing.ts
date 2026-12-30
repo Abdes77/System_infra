@@ -3,7 +3,7 @@
 // tenant API. The reads are TanStack queries keyed by tenant (`keys.ts`) and never part of the device
 // copy; the changes never wait in the offline queue. Errors reach blocks as `BlockDataError`.
 import type { TenantContract } from '@erp/api-contract';
-import type { InvoicingRecordedPayment, InvoicingRuntime } from '@erp/blocks';
+import type { InvoicingCalculation, InvoicingRecordedPayment, InvoicingRuntime } from '@erp/blocks';
 import { newId } from '@erp/db/id';
 import type { ContractRouterClient } from '@orpc/contract';
 import { hashKey, type QueryClient, type QueryKey, useQuery } from '@tanstack/react-query';
@@ -148,7 +148,23 @@ export function createInvoicingRuntime(options: InvoicingRuntimeOptions): Invoic
     };
   }
 
+  // The quotes under way, by document. Not a query: one is read again after every save, and each
+  // question costs money. Not `change` either: it writes nothing, and is never sent twice.
+  const quotes = new Map<string, Promise<InvoicingCalculation>>();
+  function quoteTax(id: string): Promise<InvoicingCalculation> {
+    const same = quotes.get(id);
+    if (same) return same;
+    const asked = ask(() => invoicing.documents.quote({ id }))
+      .catch((error: unknown) => {
+        throw toDataError(error);
+      })
+      .finally(() => quotes.delete(id));
+    quotes.set(id, asked);
+    return asked;
+  }
+
   return {
+    quoteTax,
     useCalculation(documentId) {
       const { data, ...state } = useRead(
         documentId,
@@ -191,7 +207,11 @@ export function createInvoicingRuntime(options: InvoicingRuntimeOptions): Invoic
     },
     post: command(
       'post',
-      (input): Promise<InvoicingPosting> => invoicing.documents.post(input),
+      ({ expectedTotal, ...input }): Promise<InvoicingPosting> =>
+        invoicing.documents.post({
+          ...input,
+          ...(expectedTotal === null ? {} : { expectedTotal }),
+        }),
       undefined,
       // A draft that waits for the tax provider is not posted, and its command is still free.
       (answer) => !('nextAttemptAt' in answer),

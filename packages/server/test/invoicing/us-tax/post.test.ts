@@ -68,6 +68,7 @@ import {
   loadedFor,
   NOON,
   postUs,
+  templateBefore1540,
   USD,
   type UsWorkspace,
   usWorkspace,
@@ -438,12 +439,17 @@ describe('a refusal leaves the draft as it was and takes no number', () => {
     expect(us.provider.calls).toEqual([]);
   });
 
-  it('for a credit note, with that alone', async () => {
-    const { id } = await us.draft(ADDRESS.CA);
-    await postUs(us.admin, { id });
-    const note = await creditInvoice(us.admin, { id, commandId: newId() }, NOON);
-    us.provider.calls.length = 0;
-    expect(await refusedPost(note.id)).toEqual(issue('credits', 'credit_not_ready'));
+  it('for a credit note that credits nothing, with that alone', async () => {
+    const id = await us.to.make('invoice', { legal_entity: us.seller, issue_date: ISSUED });
+    await us.to.line(id, { unit_price: USD(10_000) });
+    await sql(
+      tenantId,
+      `with allowed as (select set_config('erp.document_write', 'on', true))
+       update tenant.rt_invoice set kind = 'credit_note' from allowed where id = $1::uuid`,
+      [id],
+      true,
+    );
+    expect(await refusedPost(id)).toEqual(issue('credits', 'required'));
     expect(us.provider.calls).toEqual([]);
   });
 });
@@ -1010,10 +1016,13 @@ describe('beside the job that keeps a draft`s figures', () => {
     const [now, after] = await stored();
     expect(now).toEqual(USD(10_000));
     expect(after).not.toEqual(before);
-    // The job found nothing to change on the invoice itself.
+    // On the invoice itself the job wrote the net total, which is no edit either.
     expect(await storedInvoice(tenant(), id)).toMatchObject({
       tax_state: 'waiting',
-      version: version + 1,
+      net_total: 10_000,
+      tax_total: null,
+      total: null,
+      version: version + 2,
     });
     quiet.provider.answer = null;
     expect((await postUs(quiet.admin, request)).header).toMatchObject({ status: 'posted' });
@@ -1097,23 +1106,23 @@ describe('beside the job that keeps a draft`s figures', () => {
     }
   }, 120_000);
 
-  it('a credit note of a US invoice stays without tax and total, and the job ends', async () => {
+  it('a credit note of a US invoice gets the tax of its invoice, and the job ends', async () => {
     quiet.use();
     const { id } = await quiet.draft(ADDRESS.CA, [{}, {}]);
     expect((await postUs(quiet.admin, { id })).refused).toBeNull();
     const note = await creditInvoice(quiet.admin, { id, commandId: newId() }, NOON);
     await run();
-    expect(await storedRows(tenant(), 'rt_invoice_tax', note.id)).toEqual([]);
+    expect(await storedRows(tenant(), 'rt_invoice_tax', note.id)).toHaveLength(6);
     expect(await storedInvoice(tenant(), note.id)).toMatchObject({
       status: 'draft',
-      net_total: null,
-      tax_total: null,
-      total: null,
+      net_total: 20_000,
+      tax_total: 1_550,
+      total: 21_550,
     });
     const lines = await storedRows(tenant(), 'rt_invoice_line', note.id);
-    expect(lines.map((l) => [l.net_amount, l.tax_category])).toEqual([
-      [10_000, null],
-      [10_000, null],
+    expect(lines.map((l) => [l.net_amount, l.tax_category, l.tax_rate])).toEqual([
+      [10_000, 'S', 7.75],
+      [10_000, 'S', 7.75],
     ]);
   });
 });
@@ -1122,38 +1131,7 @@ describe('beside the job that keeps a draft`s figures', () => {
 
 describe('a tenant on the template before 1540', () => {
   it('posts an EU invoice as before', async () => {
-    // The fields T15US05 added, by type.
-    const ADDED = {
-      company: ['address_line1', 'city', 'region', 'postal_code', 'tax_exempt'],
-      product: ['tax_class'],
-      invoice: [
-        'buyer_line1',
-        'buyer_city',
-        'buyer_region',
-        'buyer_postal_code',
-        'tax_state',
-        'tax_calculation_ref',
-        'tax_account_ref',
-        'tax_transaction_ref',
-      ],
-      line: ['credits_line'],
-      tax: [
-        'line',
-        'jurisdiction_level',
-        'jurisdiction_region',
-        'jurisdiction_name',
-        'jurisdiction_code',
-        'taxability_reason',
-      ],
-    } as const;
-    const without = (Object.keys(ADDED) as (keyof typeof ADDED)[]).flatMap((type) =>
-      ADDED[type].map((key) => {
-        const { id, kind, rev } = objectOf('field', key, TYPES[type]);
-        const base = { layer: us.w.ws.pin.templateId, rev };
-        return { id, kind, key, rev, base, removed: true } as unknown as ConfigObject;
-      }),
-    );
-    const own = await invoicingWorkspace(without);
+    const own = await invoicingWorkspace(templateBefore1540(us.w.ws.pin.templateId));
     const admin = await memberOf(own, templateRole('admin'));
     expect(columns(requireInvoicingTypes(admin.schema).invoice).tax_state).toBeUndefined();
     const to = documentMaker(own, admin);

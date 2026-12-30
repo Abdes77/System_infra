@@ -300,11 +300,15 @@ const loseAnswer = (path: string, writes: boolean, blind = false) => {
 };
 
 describe('the limits', () => {
-  it("shows the three that are always listed by name, with the plan's value or the default", async () => {
+  it("shows those that are always listed by name, with the plan's value or the default", async () => {
     await draw();
     expect(limit('datasources.calls_month')).toMatchObject({
       name: tx('limitNames.datasources_calls_month'),
       values: ['20,000', '5,000', '–', '5,000'],
+    });
+    expect(limit('finance.taxQuotesPerDay')).toMatchObject({
+      name: tx('limitNames.finance_taxQuotesPerDay'),
+      values: ['2,000', '–', '–', tx('limitZero.default', { value: '2,000' })],
     });
     expect(limit('imports.schedules')).toMatchObject({
       name: tx('limitNames.imports_schedules'),
@@ -457,6 +461,7 @@ describe('the limits', () => {
       'config.pageNodes',
       'config.rolesPerItem',
       'datasources.calls_month',
+      'finance.taxQuotesPerDay',
       'imports.schedules',
       'made.up_key',
       'roles.perUser',

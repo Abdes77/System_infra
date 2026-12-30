@@ -16,7 +16,7 @@ export const invoicingCalculationSchema = z.object({
   currency: z.string(),
   /** The day whose rates apply, `YYYY-MM-DD`. */
   taxPoint: z.string(),
-  /** In the order of the document. A line with an `issue` has no figures. */
+  /** In the order of the document. A line with an `issue` has no tax, and a net only where one is known. */
   lines: z.array(
     z.object({
       id: z.string(),
@@ -30,7 +30,7 @@ export const invoicingCalculationSchema = z.object({
       issue: z.string().optional(),
     }),
   ),
-  /** One row per tax category and rate. */
+  /** One row per tax category and rate; per line and jurisdiction for the tax of a provider. */
   breakdown: z.array(
     z.object({
       category: z.string(),
@@ -44,6 +44,31 @@ export const invoicingCalculationSchema = z.object({
       exemptionText: z.string().nullable(),
     }),
   ),
+  /**
+   * The tax comes from a tax provider and is not known: the tax and the total are null, never 0. The
+   * net is given where it can be told. Absent, like `jurisdictions`, where the tax is that of our own
+   * rules, which is never pending.
+   */
+  taxPending: z.boolean().optional(),
+  /**
+   * The tax of a provider summed per jurisdiction, tax code and rate; `level` is null for what no
+   * jurisdiction taxes. Empty while the tax is pending.
+   */
+  jurisdictions: z
+    .array(
+      z.object({
+        level: z.string().nullable(),
+        region: z.string().nullable(),
+        name: z.string().nullable(),
+        code: z.string().nullable(),
+        taxCode: z.string(),
+        category: z.string(),
+        rate: z.string(),
+        taxable: z.number().int(),
+        tax: z.number().int(),
+      }),
+    )
+    .optional(),
   /** Null, like the others, while an issue stands against the figures. */
   netTotal: z.number().int().nullable(),
   taxTotal: z.number().int().nullable(),

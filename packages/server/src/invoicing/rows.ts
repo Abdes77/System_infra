@@ -19,11 +19,14 @@ import {
 import { normalizeValue } from '@erp/records/model';
 import { toDecimalString } from '@erp/tax';
 import { type BaseAmounts, baseAmounts } from './amounts.ts';
-import { type ComputedInvoice, type ComputedRow, MAX_LINES } from './compute.ts';
+import { type ComputedInvoice, type ComputedRow, type InvoiceRow, MAX_LINES } from './compute.ts';
 import { columns, type InvoicingTypes } from './context.ts';
 import { cellsOf, customerFields } from './load.ts';
 import type { ComputedProviderInvoice, ComputedProviderRow } from './tax-provider-engine.ts';
-import { jurisdictionKeys } from './us-tax/keys.ts';
+import { type ProviderRow, sumOf } from './us-tax/amounts.ts';
+import type { UsTaxCategory, UsTaxCode } from './us-tax/answer.ts';
+import type { CreditNoteInput } from './us-tax/credit-note.ts';
+import { jurisdictionKeys, keyOnLine, type StoredTaxRow } from './us-tax/keys.ts';
 
 // ---------- reading ----------
 
@@ -215,6 +218,19 @@ export const storedTaxRowKey =
     });
   };
 
+/** What the key of a stored row of a tax provider is made of. */
+const jurisdictionOf = (tax: RecordTypeDef, row: RecordRow): StoredTaxRow => {
+  const cells = cellsOf(tax, row);
+  return {
+    id: row.id,
+    lineId: cells.text('line_id') ?? '',
+    level: cells.text('jurisdiction_level'),
+    region: cells.text('jurisdiction_region'),
+    code: cells.text('jurisdiction_code'),
+    name: cells.text('jurisdiction_name'),
+  };
+};
+
 /**
  * The same for the rows of a tax provider, `stored` being all rows the document has. Which of two
  * districts of one name on one line a row is, only the others tell; so a row that is written later
@@ -225,18 +241,8 @@ export function storedProviderRowKey(
   tax: RecordTypeDef,
   stored: readonly RecordRow[],
 ): (row: RecordRow) => string {
-  const read = (row: RecordRow) => {
-    const cells = cellsOf(tax, row);
-    return {
-      id: row.id,
-      lineId: cells.text('line_id') ?? '',
-      level: cells.text('jurisdiction_level'),
-      region: cells.text('jurisdiction_region'),
-      code: cells.text('jurisdiction_code'),
-      name: cells.text('jurisdiction_name'),
-    };
-  };
-  const byLine = new Map<string, ReturnType<typeof read>[]>();
+  const read = (row: RecordRow) => jurisdictionOf(tax, row);
+  const byLine = new Map<string, StoredTaxRow[]>();
   const keys = new Map<string, string>();
   const add = (row: RecordRow): void => {
     const one = read(row);
@@ -330,6 +336,127 @@ export function storedRate(rate: string): string | null {
   if (!isRate(rate)) return null;
   const stored = toDecimalString(Number(rate), EXCHANGE_DIGITS);
   return isRate(stored) ? normalizeRate(stored) : null;
+}
+
+/** The exchange rate the document `header` was posted with, as its credit notes keep it. */
+export function postedRate(invoice: RecordTypeDef, header: RecordRow): string {
+  const stored = cellsOf(invoice, header).number('exchange_rate');
+  const written = stored === null ? null : toDecimalString(stored, EXCHANGE_DIGITS);
+  const rate = written === null ? null : storedRate(written);
+  if (rate === null) throw new Error('a posted invoice has no exchange rate');
+  return rate;
+}
+
+// ---------- what a credit note takes back of a provider's tax ----------
+
+const US_TAX_CODES: ReadonlySet<string | null> = new Set<UsTaxCode>(['US_ST', 'US_EX', 'US_NT']);
+
+/**
+ * Whether the tax of a posted invoice came from a tax provider: by what is stored of it, never by the
+ * company as it is today. Every line and every tax row of such an invoice has a code of `./us-tax`.
+ */
+export const taxedByUsRules = (
+  { invoice, line }: Pick<InvoicingTypes, 'invoice' | 'line'>,
+  header: RecordRow,
+  lines: readonly RecordRow[],
+): boolean =>
+  cellsOf(invoice, header).text('tax_calculation_ref') !== null ||
+  lines.some((row) => US_TAX_CODES.has(cellsOf(line, row).text('posted_tax_code')));
+
+/** A tax row as stored: beside its amounts the words about the tax, which a credit repeats. */
+export type StoredProviderRow = ProviderRow & Pick<InvoiceRow, 'exemptionCode' | 'exemptionText'>;
+
+/** All `creditProviderInvoice` needs but the parts of the credit note itself. */
+export type ProviderCredit = Omit<CreditNoteInput, 'parts'>;
+
+/**
+ * What an invoice with a provider's tax was posted with, and what its posted credit notes took back,
+ * by the invoice's own line ids and row keys. Only stored figures; `taxes` holds the rows of all of
+ * them. A row that lacks a figure of a posted document is a fault, not a refusal.
+ */
+export function providerCreditOf(
+  { invoice, line, tax }: Pick<InvoicingTypes, 'invoice' | 'line' | 'tax'>,
+  header: RecordRow,
+  lines: readonly RecordRow[],
+  noteLines: readonly RecordRow[],
+  taxes: readonly RecordRow[],
+): ProviderCredit {
+  const given = <T>(value: T | null | undefined, what: string): T => {
+    if (value === null || value === undefined) throw new Error(`a posted document has no ${what}`);
+    return value;
+  };
+  const amount = (cells: ReturnType<typeof cellsOf>, column: string): number =>
+    given(cells.money(column), column).amount;
+  const keys = jurisdictionKeys(taxes.map((row) => jurisdictionOf(tax, row)));
+  const rowsByLine = new Map<string, StoredProviderRow[]>();
+  for (const row of taxes) {
+    const cells = cellsOf(tax, row);
+    const lineId = given(cells.text('line_id'), 'line_id');
+    const read: StoredProviderRow = {
+      key: keys.get(row.id) as string,
+      lineId,
+      taxCode: given(cells.text('tax_code'), 'tax_code') as UsTaxCode,
+      category: given(cells.text('category'), 'category') as UsTaxCategory,
+      rate: given(rateText(cells.number('rate')), 'rate'),
+      taxable: amount(cells, 'taxable'),
+      tax: amount(cells, 'tax'),
+      taxableBase: amount(cells, 'taxable_base'),
+      taxBase: amount(cells, 'tax_base'),
+      level: cells.text('jurisdiction_level') as ProviderRow['level'],
+      region: cells.text('jurisdiction_region'),
+      name: cells.text('jurisdiction_name'),
+      code: cells.text('jurisdiction_code'),
+      reason: cells.text('taxability_reason'),
+      exemptionCode: cells.text('exemption_code'),
+      exemptionText: cells.text('exemption_text'),
+    };
+    rowsByLine.set(lineId, [...(rowsByLine.get(lineId) ?? []), read]);
+  }
+  const rowsOfLine = (id: string) => rowsByLine.get(id) ?? [];
+  /** The tax of a line is stored in its rows only. */
+  const amountsOf = (row: RecordRow, cells: ReturnType<typeof cellsOf>) => ({
+    net: amount(cells, 'net_amount'),
+    netBase: amount(cells, 'net_base'),
+    tax: sumOf(rowsOfLine(row.id).map((r) => r.tax)),
+  });
+  const cells = cellsOf(invoice, header);
+  return {
+    invoice: {
+      lines: lines.map((row) => {
+        const at = cellsOf(line, row);
+        return {
+          lineId: row.id,
+          ...amountsOf(row, at),
+          taxCode: given(at.text('posted_tax_code'), 'posted_tax_code') as UsTaxCode,
+          category: given(at.text('tax_category'), 'tax_category') as UsTaxCategory,
+          rate: given(rateText(at.number('tax_rate')), 'tax_rate'),
+        };
+      }),
+      rows: lines.flatMap((row) => rowsOfLine(row.id)),
+    },
+    credited: {
+      lines: noteLines.map((row) => {
+        const at = cellsOf(line, row);
+        return {
+          lineId: given(at.text('credits_line_id'), 'credits_line_id'),
+          ...amountsOf(row, at),
+        };
+      }),
+      rows: noteLines.flatMap((row) => {
+        const credits = given(cellsOf(line, row).text('credits_line_id'), 'credits_line_id');
+        return rowsOfLine(row.id).map(({ key, taxable, tax: of, taxableBase, taxBase }) => ({
+          key: keyOnLine(key, row.id, credits),
+          taxable,
+          tax: of,
+          taxableBase,
+          taxBase,
+        }));
+      }),
+    },
+    from: given(cells.money('total'), 'total').currency,
+    to: given(cells.money('total_base'), 'total_base').currency,
+    exchangeRate: postedRate(invoice, header),
+  };
 }
 
 /** The amounts of a document in the company's currency, by line id and by `taxRowKey`. */

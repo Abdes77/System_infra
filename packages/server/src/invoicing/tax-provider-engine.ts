@@ -3,7 +3,8 @@
 // always before a change; `computeProviderInvoice` turns its answer into the document's figures,
 // pure, so a posting can run it again under its lock. Neither goes through `computeInvoice`, which
 // calls its engine more than once, and inside the change; so the engine defined here only says
-// that it was not asked. The rules are those of `./us-tax`. Nothing is written or logged, and no
+// that it was not asked. A credit note is never a question: `computeProviderCredit` takes back what is
+// stored of its invoice. The rules are those of `./us-tax`. Nothing is written or logged, and no
 // text of the provider goes into an answer. `load.ts` loads this file, so it takes only types from there.
 import { isDeepStrictEqual } from 'node:util';
 import { platformApi } from '@erp/db';
@@ -19,6 +20,7 @@ import {
   type ComputedRow,
   currencyOf,
   type InvoiceInput,
+  type InvoiceLine,
   inOrder,
   isCountry,
   MAX_LINES,
@@ -27,8 +29,10 @@ import {
   readLine,
   taxPointOf,
 } from './compute.ts';
+import type { ProviderCredit, StoredProviderRow } from './rows.ts';
 import { buyerVatValid } from './tax-context.ts';
-import { defineTaxEngine } from './tax-engine.ts';
+import { defineTaxEngine, type TaxDocLine } from './tax-engine.ts';
+import { countTaxQuote, type PostingQuestions, type QuotedDocument } from './tax-quotes.ts';
 import {
   assertProviderBalance,
   balanceProblem,
@@ -38,6 +42,7 @@ import {
   sumOf,
 } from './us-tax/amounts.ts';
 import { applyAnswer, type UsTaxLineResult, type UsTaxRow } from './us-tax/answer.ts';
+import { type CreditNoteLine, creditProviderInvoice } from './us-tax/credit-note.ts';
 import { planUsTax, type UsTaxBuyer, type UsTaxLine, type UsTaxPlan } from './us-tax/plan.ts';
 import { taxRequestOf } from './us-tax/request.ts';
 
@@ -114,19 +119,26 @@ function factsOf(input: InvoiceInput): ProviderFacts {
   return input.provider;
 }
 
-/** The lines as every invoice reads them, except that none needs a tax code here. */
-function readInvoice(input: InvoiceInput): ReadInvoice {
-  const { shipTo, taxExempt } = factsOf(input);
+interface ReadLines {
+  /** Every line in the order of the document. */
+  all: ReadLine[];
+  sound: { line: InvoiceLine; read: TaxDocLine }[];
+  /** The issues of the lines, by line id. */
+  unsound: Map<string, string>;
+  /** Too many lines, or none. */
+  header: Issue[];
+}
+
+/** The lines as every document reads them, except that none needs a tax code here. */
+function readLines(input: InvoiceInput): ReadLines {
   const currency = currencyOf(input);
   const header: Issue[] = [];
-  // Its tax is what the invoice was posted with, never a new question (T15US09).
-  if (input.kind === 'credit_note') header.push({ path: 'credits', code: 'credit_not_ready' });
   const tooMany = input.lines.length > MAX_LINES;
   if (tooMany) header.push({ path: 'lines', code: 'too_many_lines' });
   if (input.lines.length === 0) header.push({ path: 'lines', code: 'no_lines' });
   const given = tooMany ? [] : inOrder(input.lines);
   const unsound = new Map<string, string>();
-  const lines: UsTaxLine[] = [];
+  const sound: ReadLines['sound'] = [];
   const all = given.map((line) => {
     const { product } = line;
     const read = readLine(
@@ -137,23 +149,31 @@ function readInvoice(input: InvoiceInput): ReadInvoice {
       input.kind,
     );
     if ('issue' in read) unsound.set(read.id, read.issue);
-    else {
-      const { quantity, supply } = read.line;
-      lines.push({
-        id: read.id,
-        net: lineNet(read.line),
-        // `readLine` refused one of more digits.
-        quantity: toDecimalString(quantity, 6) ?? '',
-        supply,
-        taxClass: product?.taxClass ?? null,
-      });
-    }
+    else sound.push({ line, read: read.line });
     return read;
   });
+  return { all, sound, unsound, header };
+}
+
+function readInvoice(input: InvoiceInput): ReadInvoice {
+  const { shipTo, taxExempt } = factsOf(input);
+  const { all, sound, unsound, header } = readLines(input);
+  // Its tax is what the invoice was posted with, never a new question: `computeProviderCredit`.
+  if (input.kind === 'credit_note') header.unshift({ path: 'credits', code: 'credit_not_ready' });
+  const lines = sound.map(
+    ({ line, read }): UsTaxLine => ({
+      id: line.id,
+      net: lineNet(read),
+      // `readLine` refused one of more digits.
+      quantity: toDecimalString(read.quantity, 6) ?? '',
+      supply: read.supply,
+      taxClass: line.product?.taxClass ?? null,
+    }),
+  );
   return {
     all,
     asked: {
-      currency,
+      currency: currencyOf(input),
       taxDate: taxPointOf(input.header, input.entity.today),
       shipTo,
       taxExempt,
@@ -207,6 +227,39 @@ const listed = (all: readonly ReadLine[], header: Issue[], of: (id: string) => s
   ...all.flatMap(({ id }) => of(id).map((code) => ({ path: `lines.${id}`, code }))),
 ];
 
+const NO_TAX = {
+  category: null,
+  rate: null,
+  taxCode: null,
+  reason: null,
+  tax: null,
+  netBase: null,
+};
+
+/** A document with its nets and what stands against it, without a tax and a total. */
+const withoutTax = (
+  input: InvoiceInput,
+  { all, unsound, header }: Pick<ReadLines, 'all' | 'unsound' | 'header'>,
+  netOf: ReadonlyMap<string, number>,
+): ComputedProviderInvoice => ({
+  currency: currencyOf(input),
+  taxPoint: taxPointOf(input.header, input.entity.today),
+  lines: all.map(({ id }) => {
+    const issue = unsound.get(id);
+    return { id, net: netOf.get(id) ?? null, ...NO_TAX, ...(issue === undefined ? {} : { issue }) };
+  }),
+  breakdown: [],
+  netTotal: null,
+  taxTotal: null,
+  total: null,
+  base: null,
+  taxPending: false,
+  issues: listed(all, header, (id) => {
+    const code = unsound.get(id);
+    return code === undefined ? [] : [code];
+  }),
+});
+
 /**
  * The figures of an invoice of a provider's company, from rows already read and the answer of
  * `askTaxProvider`; null while there is none, and then there is a net and no tax. An answer that
@@ -219,32 +272,8 @@ export function computeProviderInvoice(
 ): ComputedProviderInvoice {
   const { all, asked, issues } = readInvoice(input);
   const netOf = new Map(asked.lines.map(({ id, net }) => [id, net]));
-  const none = {
-    category: null,
-    rate: null,
-    taxCode: null,
-    reason: null,
-    tax: null,
-    netBase: null,
-  };
-  const document: ComputedProviderInvoice = {
-    currency: asked.currency,
-    taxPoint: asked.taxDate,
-    lines: all.map(({ id }) => {
-      const issue = issues.lines.get(id);
-      return { id, net: netOf.get(id) ?? null, ...none, ...(issue === undefined ? {} : { issue }) };
-    }),
-    breakdown: [],
-    netTotal: null,
-    taxTotal: null,
-    total: null,
-    base: null,
-    taxPending: false,
-    issues: listed(all, issues.header, (id) => {
-      const code = issues.lines.get(id);
-      return code === undefined ? [] : [code];
-    }),
-  };
+  const read = { all, unsound: issues.lines, header: issues.header };
+  const document = withoutTax(input, read, netOf);
   if (document.issues.length > 0) return document;
   if (answer === null) {
     const netTotal = inRange(() => sumOf([...netOf.values()]));
@@ -279,6 +308,68 @@ export function computeProviderInvoice(
     total: totals.total,
     base: based ? { net: totals.netBase, tax: totals.taxBase, total: totals.totalBase } : null,
     issues: totals.total < 0 ? [{ path: 'total', code: 'total_negative' }] : [],
+  };
+}
+
+/**
+ * The figures of a credit note of an invoice whose tax came from a provider: what
+ * `creditProviderInvoice` takes back of the stored figures of `credit` (null where nothing can be).
+ * Pure, and nobody is asked: the company's feature, account, registrations and ship-to count for
+ * nothing. With `against`, what stands against the credit as a whole, or with an issue of a line,
+ * there is no tax and no total.
+ */
+export function computeProviderCredit(
+  input: InvoiceInput,
+  credit: ProviderCredit | null,
+  against: readonly Issue[],
+): ComputedProviderInvoice {
+  const read = readLines(input);
+  const { all, sound } = read;
+  const unsound = new Map(read.unsound);
+  const header = [...against, ...read.header];
+  const netOf = new Map(sound.map(({ line, read: of }) => [line.id, lineNet(of)]));
+  // Without a part an invoice of 0 would be credited by an empty document.
+  const result =
+    credit === null || header.length > 0 || sound.length === 0
+      ? null
+      : creditProviderInvoice({
+          ...credit,
+          parts: sound.map(({ line }) => ({
+            lineId: line.id,
+            creditsLineId: line.creditsLineId ?? null,
+            net: netOf.get(line.id) as number,
+          })),
+        });
+  if (result === null || !result.ok || unsound.size > 0) {
+    const whole: Issue[] = [];
+    for (const { lineId, code } of result === null || result.ok ? [] : result.issues) {
+      if (lineId === null) whole.push({ path: 'total', code });
+      else {
+        unsound.set(lineId, code);
+        netOf.delete(lineId);
+      }
+    }
+    // Of only some of the lines nothing is said about the credit as a whole.
+    if (unsound.size === 0) header.push(...whole);
+    return withoutTax(input, { all, unsound, header }, netOf);
+  }
+  const { document, complete } = result;
+  assertProviderBalance(document, 'credit_note');
+  const { totals } = document;
+  const lines = new Map(document.lines.map((line) => [line.lineId, line]));
+  return {
+    ...withoutTax(input, { all, unsound, header }, netOf),
+    lines: all.map(({ id }) => {
+      const { net, netBase, tax, taxCode, category, rate } = lines.get(id) as CreditNoteLine;
+      return { id, net, netBase, tax, taxCode, category, rate, reason: null };
+    }),
+    // Copies of the invoice's rows with all their fields: the words about the tax too.
+    breakdown: document.rows as StoredProviderRow[],
+    netTotal: totals.net,
+    taxTotal: totals.tax,
+    total: totals.total,
+    base: { net: totals.netBase, tax: totals.taxBase, total: totals.totalBase },
+    complete,
   };
 }
 
@@ -352,23 +443,30 @@ function failureOf(
   }
 }
 
+/** Whether the workspace has the tax provider switched on now. */
+export async function taxProviderOn(tenantId: string): Promise<boolean> {
+  const runtime = await platformApi().tenant_runtime(tenantId);
+  return runtime?.features.includes(FEATURE) === true;
+}
+
 /**
  * The tax of an invoice of a provider's company, from the input `loadInvoiceContext` made with the
- * caller's store. `draft` never asks the provider: a draft with lines for it is `pending`. `quote`
+ * caller's store. `draft` never asks the provider: a draft with lines for it is `pending`. `quoteOf`
  * and `post` ask once for the whole invoice. It takes connections of its own and may wait for the
  * provider: call it before a `commitChange`, never inside one. Every issue comes back together,
- * except the one of a hidden fact, which stands alone: another could tell what is hidden.
+ * except the one of a hidden fact, which stands alone: another could tell what is hidden. A quote
+ * counts against the day's caps right before the call, and throws when one is used up (`countTaxQuote`);
+ * `deps.beforeQuestion` is called at the same place, and what it throws is thrown.
  */
 export async function askTaxProvider(
   ctx: MoneyCallContext,
   input: InvoiceInput,
-  mode: 'draft' | 'quote' | 'post',
-  deps: VatDeps = {},
+  mode: 'draft' | 'post' | { quoteOf: QuotedDocument },
+  deps: VatDeps & Partial<Pick<PostingQuestions, 'beforeQuestion'>> = {},
 ): Promise<ProviderTaxResult> {
   const { legalEntityId, upgraded } = factsOf(input);
   if (input.kind === 'credit_note') return refused('credits', 'credit_not_ready');
-  const runtime = await platformApi().tenant_runtime(ctx.tenant.id);
-  if (!runtime?.features.includes(FEATURE)) return refused(AT_ENTITY, 'tax_provider_off');
+  if (!(await taxProviderOn(ctx.tenant.id))) return refused(AT_ENTITY, 'tax_provider_off');
   if (!upgraded) return refused(AT_ENTITY, 'invoicing_not_upgraded');
   // At the path of `hidden_field`, and no word of which field it is.
   if (factsHidden(input)) {
@@ -425,6 +523,11 @@ export async function askTaxProvider(
     if (account === null) return refused(AT_ENTITY, 'provider_account_missing');
     const { accountRef } = account;
     const { currency, taxDate } = asked;
+    if (typeof mode === 'object') {
+      await countTaxQuote(ctx, mode.quoteOf, deps.now?.() ?? new Date());
+    }
+    // A posting's own count of the questions that post nothing (`postingQuestions`).
+    await deps.beforeQuestion?.();
     const said = await taxProviderAdapter().calculate(
       accountRef,
       taxRequestOf(plan, { currency, taxDate, buyer }),

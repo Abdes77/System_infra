@@ -371,6 +371,7 @@ describe('a tenant on the CRM version before invoices moves to the new one', () 
     const commandId = newId();
     const inputs: Record<string, unknown> = {
       'invoicing.documents.calculate': { id: of.invoice },
+      'invoicing.documents.quote': { id: of.invoice },
       'invoicing.documents.post': { id: of.invoice, expectedVersion: 1, commandId },
       'invoicing.documents.credit': { id: of.invoice, commandId },
       'invoicing.payments.list': { documentId: of.invoice },

@@ -15,6 +15,7 @@ import type { InvoicingContext, InvoicingTypes } from './context.ts';
 import { SHIP_TO } from './load.ts';
 import type { InvoiceDocument } from './rows.ts';
 import { askTaxProvider, type ProviderTaxAnswer } from './tax-provider-engine.ts';
+import type { PostingQuestions } from './tax-quotes.ts';
 import { contentHash, openWaitOf, type TaxWait } from './tax-waits.ts';
 
 export interface PostDeps extends VatDeps {
@@ -24,6 +25,9 @@ export interface PostDeps extends VatDeps {
    */
   principal?: PrincipalRef;
 }
+
+/** What a person's posting counts its questions with; the job's retry has none. */
+export type CountedQuestions = Partial<Pick<PostingQuestions, 'beforeQuestion' | 'unanswered'>>;
 
 /** What a job that tries a waiting draft again passes beside it. */
 export interface RetryDeps extends PostDeps {
@@ -155,7 +159,7 @@ export async function taxForPosting(
   ctx: InvoicingContext,
   input: InvoiceInput,
   known: ComputedInvoice['issues'],
-  deps: VatDeps,
+  deps: VatDeps & CountedQuestions,
 ): Promise<ProviderTaxAnswer | null> {
   if (known.length > 0) {
     const draft = await askTaxProvider(ctx, input, 'draft', deps);
@@ -165,7 +169,10 @@ export async function taxForPosting(
   for (let asked = 0; asked < QUESTIONS; asked += 1) {
     const said = await askTaxProvider(ctx, input, 'post', deps);
     if (!said.ok) {
-      if (said.waiting) return null;
+      if (said.waiting) {
+        await deps.unanswered?.();
+        return null;
+      }
       throw new ValidationError(said.issues);
     }
     if (said.pending) throw new Error('a posting asks for the tax');

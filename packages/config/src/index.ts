@@ -106,6 +106,12 @@ export {
   type RoleSource,
   roleDefChanged,
 } from './role-compare.ts';
+export {
+  TAX_QUOTES_PER_DAY,
+  TAX_QUOTES_PER_PERSON_DAY,
+  taxQuotesPerDayOf,
+  taxQuotesPerPersonDayOf,
+} from './tax-limits.ts';
 export { TRIAL_DEFAULTS, withTrialGuards } from './trial-defaults.ts';
 export { VOICE_USER_DAY_SECONDS, voiceDaySecondsOf } from './voice-limits.ts';
 export {

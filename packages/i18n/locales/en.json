@@ -3980,6 +3980,8 @@
       "config_pageNodes": "Parts of one page",
       "config_navDepth": "Levels of the navigation",
       "roles_perUser": "Roles per user",
+      "finance_taxQuotesPerDay": "Questions to the tax service for drafts per day",
+      "finance_taxQuotesPerPersonPerDay": "Questions to the tax service for drafts per person and day",
       "workflows_runsPerMonth": "Workflow runs per month",
       "workflows_callsPerMonth": "Connector calls of workflows per month",
       "workflows_emailsPerDay": "Emails of workflows per day",
@@ -5962,6 +5964,7 @@
       "enforce": {
         "minute": "What goes beyond is refused until the next minute.",
         "now": "What goes beyond is refused until you are below the limit again.",
+        "day": "What goes beyond is refused until tomorrow.",
         "month": "What goes beyond is refused until next month."
       },
       "allowances": "Allowances",
@@ -5977,7 +5980,10 @@
       "notMeasured": "Not measured yet",
       "notMeasuredOf": "Not measured yet, {{limit}} allowed",
       "periodNow": "Right now",
+      "periodDay": "Today",
       "periodMonth": "This month",
+      "people": "Used today by",
+      "formerPerson": "Someone who has left",
       "noteEnforced": "{{period}}. {{rule}}",
       "speed": "Speed limits",
       "limit": "Limit",
@@ -6019,6 +6025,9 @@
       "portal": {
         "users": "Portal users",
         "links": "Public links"
+      },
+      "finance": {
+        "taxQuotesPerDay": "Questions to the tax service"
       }
     }
   },
@@ -6284,9 +6293,11 @@
       "buyer_region_required": "Enter the state or region of the buyer. The tax depends on it.",
       "buyer_vat_required": "The tax of this invoice needs the VAT number of the buyer. Enter it on the invoice.",
       "credit_exceeds": "This credits more than is left of the invoice. Lower the quantities or take lines out.",
-      "credit_mismatch": "This does not match the invoice that is credited, or you may not see that invoice. The company, customer, currency, country and VAT number must be the same.",
+      "credit_exceeds_line": "This credits more than is left of this line of the invoice. Lower the quantity or the price.",
+      "credit_line_unknown": "This line does not belong to a line of the invoice that is credited. Take it out.",
+      "credit_mismatch": "This does not match the invoice that is credited, or you may not see that invoice. The company, customer, currency, country, state and VAT number must be the same.",
       "credit_not_positive": "A credit note must credit an amount. Enter lines that add up to more than zero.",
-      "credit_not_ready": "A credit note of a company that uses the tax service cannot be worked out or posted yet. Leave it as a draft.",
+      "credit_not_ready": "The tax of a credit note comes from the invoice it credits. The tax service is not asked for it.",
       "currency_mix": "The currency must be the one of the invoice. Enter the amount in that currency.",
       "entity_country_missing": "The company of this invoice has no country. Enter it in the company settings.",
       "formula_conflict": "A formula does not fit what posting writes here. Ask somebody who can change the settings to change the formula.",
@@ -6345,6 +6356,7 @@
       "too_long": "This text is too long. Shorten it.",
       "too_many": "Enter at most three bank accounts.",
       "too_many_lines": "An invoice can have at most 1,000 lines. Split it into several invoices.",
+      "too_many_person": "You have asked the tax service as often as one person may today. Try again tomorrow.",
       "too_many_tax_rows": "The tax of this invoice has more than 1,000 parts. Split it into several invoices.",
       "too_precise": "This number has too many decimals. Enter fewer.",
       "total_negative": "The total of an invoice cannot be below zero. Use a credit note to give money back.",
@@ -6376,6 +6388,10 @@
       "us_export": "An export out of the United States, without sales tax.",
       "us_no_sales_tax": "The state of the buyer has no sales tax.",
       "us_not_registered": "The company is not registered for sales tax in the state of the buyer."
+    },
+    "quote": {
+      "too_many": "This workspace has asked the tax service as often as it may today. The invoice can still be posted. Try again tomorrow.",
+      "too_many_person": "You have asked the tax service as often as one person may today. The invoice can still be posted. Try again tomorrow."
     },
     "payment": {
       "maybeEarlier": "The first try to record this payment got no answer. It may have been recorded then, so it is recorded once, not twice. Look at the list of payments. To record a second payment like it, enter it again."
@@ -6719,6 +6735,7 @@
       "invoicing": {
         "documents": {
           "calculate": "Work out what an invoice comes to",
+          "quote": "Ask the tax service for the tax of a draft invoice",
           "post": "Post an invoice",
           "credit": "Draft a credit note of an invoice"
         },

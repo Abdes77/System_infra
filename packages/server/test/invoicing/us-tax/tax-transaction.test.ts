@@ -111,6 +111,7 @@ async function calculated(lines: Line[] = [line('US_ST', 1000)]) {
     id: newId(),
     accountRef: account,
     calculationRef: answer.calculationId,
+    postedOn: null,
     transactionRef: null,
   };
   return { account, fake, provider, calls, facts, lines };

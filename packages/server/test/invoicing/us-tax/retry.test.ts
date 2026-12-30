@@ -212,6 +212,7 @@ async function expectPosted(id: string, wait: TaxWait, attempt = 1): Promise<voi
     },
   ]);
   expect(await eventsOf(id, 'invoicing.document.posted')).toHaveLength(1);
+  expect(await eventsOf(id, 'invoicing.tax.posted')).toHaveLength(1);
   expect(await eventsOf(id, 'invoicing.tax.failed')).toEqual([]);
 }
 /** Not posted: the wait and the draft say so, and one event with the code alone. */

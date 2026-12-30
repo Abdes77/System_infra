@@ -1540,7 +1540,7 @@ For a table of documents that are posted and then never change (track T15D; `doc
 5. The table's description in `packages/db/src/schema/tenant.ts`, its row factory in `packages/db/test/tenant-rows.ts`, its line in `packages/db/test/client-role.extras.json` and its `TENANT_TABLES` entry (restore kind `guard` for posted money and files).
 6. An index `(tenant_id, posted_at, id) where status <> 'draft'` on a document table (`1518_rt_invoice_posted_idx.sql`). The deletion of an account keeps the posted documents of every document table of the registry, with the rows of its line tables and its stored files, in the ops store (`packages/server-admin/src/lifecycle/documents.ts`): no list entry and no new kind. It reads the lines by their parent column, and in the order of a column `position` when there is one.
 7. The record type, in a template (a tenant may not add one on a `mapAll` table): every column that is not `optional` mapped, the parent field a `reference` to the document's type with `onDelete: 'cascade'`, the number field with `at: 'post'`, counting by the document's own company and date fields. No `stored: true` formula.
-8. A column added in a later release: `optional: true` in the registry, so that tenants on an older template version can still publish.
+8. A column added in a later release: `optional: true` in the registry, so that tenants on an older template version can still publish. One that is for the company alone (a reference of a provider, a state of our own work): `internal: true`. The customer portal and public links then never show it, whatever a role says (docs/contracts/permissions.md §3.12); change the list in `packages/config/test/portal-internal-fields.test.ts` with it.
 9. `@erp/records/system` may be imported only by the files of `docs/contracts/permissions.md` §6.1. A new posting module needs its entry there and in `system-importers.allow.json`: a change of a frozen contract ("How to change a frozen contract").
 10. The posting is one `commitChange`, in this order, with `post` in `packages/server/test/finance/documents-flow.test.ts` as the example:
     1. `claimCommand`, before anything else;
@@ -2140,6 +2140,7 @@ A portal user sees only what the portal API gives, so a block may be shown to th
 
 A page for the portal: the page, the navigation item **and each view its blocks name** must name a portal role,
 or the block finds no view. Whatever gets a portal role is then hidden from members whose role is not named too.
+A role of the portal need not hide the fields of a column that is `internal`: `portalPolicy` does (permissions.md §3.12). A roles page may still list such a field, as the role is shown there as it is written.
 
 ## Add an AI task
 

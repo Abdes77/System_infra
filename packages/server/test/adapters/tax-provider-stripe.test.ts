@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { closeConnections, restoreProcessEnv } from '@erp/db/testing';
 import { type Egress, EgressError, type EgressErrorCode } from '@erp/egress';
+import type Stripe from 'stripe';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
 import {
@@ -884,6 +885,88 @@ describe('the transaction requests', () => {
   });
 });
 
+describe('the day a recording names', () => {
+  const request = { calculationId: 'taxcalc_1RecCaOneLine0001', reference: 'inv-1001' };
+  const PLAIN = 'calculation=taxcalc_1RecCaOneLine0001&reference=inv-1001';
+  /** Noon UTC of 31 January 2026. */
+  const DATED = `${PLAIN}&posted_at=1769860800`;
+  type Sent = { key: string | undefined; body: string | undefined };
+  /** A gate that answers a call with a day and one without as told, and keeps both. */
+  function gate(
+    dated: { status: number; body: unknown },
+    plain = ok(RECORD_REPEAT) as typeof dated,
+  ) {
+    const sent: Sent[] = [];
+    setEgressForTests({
+      check: () => ({ ok: true, host: STRIPE_TAX_HOST }),
+      request: async ({ headers, body }) => {
+        sent.push({ key: headers?.['idempotency-key'], body: body as string });
+        const answer = String(body).includes('posted_at') ? dated : plain;
+        return {
+          status: answer.status,
+          headers: {},
+          body: new TextEncoder().encode(JSON.stringify(answer.body)),
+        } as unknown as Awaited<ReturnType<Egress['request']>>;
+      },
+    });
+    return sent;
+  }
+  const record = (postedOn: string) =>
+    provider().recordTransaction(ACCOUNT, { ...request, postedOn });
+  const RECORDED = { ok: true, transactionId: RECORD_REPEAT.id };
+
+  it('goes out as posted_at, noon of the day, under a key of its own, the same at each repeat', async () => {
+    const sent = gate(ok(RECORD_REPEAT));
+    expect(await record('2026-01-31')).toEqual(RECORDED);
+    expect(await record('2026-01-31')).toEqual(RECORDED);
+    expect(sent).toEqual(Array(2).fill({ key: 'erp-tax-dated-inv-1001', body: DATED }));
+  });
+
+  it.each([
+    ['before the tax date', { status: 400, body: TAX_DATE_OUT_OF_RANGE }],
+    ['under a key used with another day', { status: 400, body: IDEMPOTENCY_REUSED }],
+  ])('refused %s: recorded without it, under the plain key', async (_name, refused) => {
+    const sent = gate(refused);
+    expect(await record('2026-01-31')).toEqual(RECORDED);
+    expect(sent).toEqual([
+      { key: 'erp-tax-dated-inv-1001', body: DATED },
+      { key: 'erp-tax-record-inv-1001', body: PLAIN },
+    ]);
+  });
+
+  it('no answer to the call with the day is not a refusal of it: nothing goes out without it', async () => {
+    for (const status of [401, 409, 429, 500, 503]) {
+      const sent = gate({ status, body: {} });
+      expect(await record('2026-01-31')).toEqual(failed('unavailable', `http_${status}`));
+      expect(sent).toHaveLength(1);
+    }
+    const sent = gate(ok({ id: 'no transaction' }));
+    expect(await record('2026-01-31')).toEqual(failed('rejected', 'unreadable_answer'));
+    expect(sent).toHaveLength(1);
+  });
+
+  it('refused with and without it is the refusal of the second', async () => {
+    const sent = gate(
+      { status: 400, body: TAX_DATE_OUT_OF_RANGE },
+      { status: 404, body: CALCULATION_MISSING },
+    );
+    expect(await record('2026-01-31')).toMatchObject({
+      ok: false,
+      detail: expect.stringMatching(/^http_404/),
+    });
+    expect(sent).toHaveLength(2);
+  });
+
+  it('a day that is still to come, or none at all, is not sent', async () => {
+    const tomorrow = new Date(Date.now() + 36 * 3_600_000).toISOString().slice(0, 10);
+    for (const day of [tomorrow, '2026-02-30', '31.01.2026', '', '2026-01-31&x=1']) {
+      const sent = gate({ status: 400, body: TAX_DATE_OUT_OF_RANGE });
+      expect(await record(day), day).toEqual(RECORDED);
+      expect(sent, day).toEqual([{ key: 'erp-tax-record-inv-1001', body: PLAIN }]);
+    }
+  });
+});
+
 describe('the transaction answers', () => {
   const posts = [
     ['record', RECORD_KEY, () => recordOne()],
@@ -1301,6 +1384,11 @@ describe('the vendor shape check (T15PS06)', () => {
     expect(
       sortedForm(encodeTaxRecord({ calculationId: INDEPENDENT_ID, reference: 'inv-ind-1' })),
     ).toEqual(formFields(INDEPENDENT_RECORD_PARAMS));
+    const dated = { ...INDEPENDENT_RECORD_PARAMS, posted_at: 1_769_860_800 };
+    const request = { calculationId: INDEPENDENT_ID, reference: 'inv-ind-1' };
+    expect(sortedForm(encodeTaxRecord({ ...request, postedOn: '2026-01-31' }))).toEqual(
+      formFields(dated satisfies Stripe.Tax.TransactionCreateFromCalculationParams),
+    );
     const original = new Map([
       [
         'ind-line-1',

@@ -51,6 +51,9 @@ function millionths(text: string): bigint | null {
   return BigInt(whole) * 1_000_000n + BigInt(fraction.padEnd(6, '0'));
 }
 
+/** 100 per cent in millionths. */
+const MAX_RATE = 100_000_000n;
+
 /** Millionths of a percent as a percent text with at most 4 decimals, half up (`numeric(7,4)`). */
 function storedRate(scaled: bigint): string {
   const units = roundHalfAway(scaled, 100n);
@@ -66,11 +69,14 @@ type Entry = Omit<TaxBreakdownEntry, 'name'> & { name: string | null; scaled: bi
 
 /** The most a text field holds, and what none does: a line break, a control character. */
 const TEXT_MAX = 500;
-const UNSTORABLE = /\p{Cc}|\p{Cs}/u;
+const UNSTORABLE = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/u;
+
+/** Marks that turn the direction of the text around them: in a name they reorder a line of the page. */
+const DIRECTION = /\p{Bidi_Control}/gu;
 
 /**
- * The texts of an entry as a field stores them: without white space at the ends, an empty one as
- * null. The key of a row is made of them and read back from the stored row, so both must be the same.
+ * The texts of an entry as a field stores them: without marks of direction and without white space at
+ * the ends, an empty one as null. The key of a row is made of them and read back from the stored row, so both must be the same.
  * Null when one cannot be stored as it is.
  */
 function textsOf({
@@ -79,7 +85,7 @@ function textsOf({
   code,
   reason,
 }: TaxBreakdownEntry): Pick<Entry, 'region' | 'name' | 'code' | 'reason'> | null {
-  const stored = (text: string | null) => text?.trim() || null;
+  const stored = (text: string | null) => text?.replace(DIRECTION, '').trim() || null;
   const texts = {
     region: stored(region),
     name: stored(name),
@@ -104,9 +110,13 @@ function readEntries(line: TaxCalcLine): Entry[] | null {
     if (texts === null) return null;
     // Tax without a taxed amount or a rate belongs to no row.
     if (entry.tax > 0 && (entry.taxable === 0 || scaled === 0n)) return null;
+    // A rate is at most 100, so a tax above what it was taken of is no tax: refused, never charged.
+    if (entry.tax > entry.taxable) return null;
     sum += entry.tax;
     entries.push({ ...entry, ...texts, scaled });
   }
+  // All rates of a line together too: beyond this no column holds them, and none exists.
+  if (entries.reduce((all, { scaled }) => all + scaled, 0n) > MAX_RATE) return null;
   return sum === line.tax ? entries : null;
 }
 

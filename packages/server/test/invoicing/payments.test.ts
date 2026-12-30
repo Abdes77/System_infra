@@ -624,7 +624,11 @@ describe('who may record and void', () => {
     await setUserRoles(w.ws.db, w.ctx.actor, w.ws.mover.userId, [NO_PAID.id]);
     const cut = await read(w.ws.mover.session);
     expect(cut).toContain(id);
-    for (const secret of [paid, open, '4321']) expect(cut).not.toContain(secret);
+    for (const secret of [paid, open]) expect(cut).not.toContain(secret);
+    // The amount is looked for beside the ids: four digits stand in one of them by chance.
+    const id36 = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g;
+    expect(whole.replace(id36, '')).toContain('4321');
+    expect(cut.replace(id36, '')).not.toContain('4321');
   });
 });
 

@@ -36,6 +36,7 @@ import {
   type TaxProviderFailure,
   type TaxTransactionAnswer,
   taxAccountProblem,
+  taxPostedOn,
   taxRecordProblem,
   taxRequestProblem,
   taxReverseProblem,
@@ -136,12 +137,20 @@ function collectedState(account: string, country: string, region: string): Fixtu
 // ---------- the store ----------
 
 type StoredLine = { reference: string; amount: number; tax: number };
-type StoredCalculation = { id: string; expiresAt: string; lines: StoredLine[] };
+type StoredCalculation = {
+  id: string;
+  expiresAt: string;
+  /** Absent in a store written before a recording had a day. */
+  taxDate?: string;
+  lines: StoredLine[];
+};
 type StoredRecord = {
   id: string;
   kind: 'record';
   reference: string;
   calculationId: string;
+  /** The day whose period it counts in: the one asked for when Stripe would take it, else today. */
+  postedOn: string;
   lines: StoredLine[];
 };
 type StoredReversal = {
@@ -151,6 +160,8 @@ type StoredReversal = {
   original: string;
   /** The requested lines as given, `null` for a full reversal: what a repeat must match. */
   requested: { reference: string; amount: number }[] | null;
+  /** Always the day of the call, as at Stripe. */
+  postedOn: string;
   lines: StoredLine[];
 };
 type StoredTransaction = StoredRecord | StoredReversal;
@@ -341,6 +352,8 @@ function calculateLines(
   return { lines, total };
 }
 
+const dayOf = (at: Date): string => at.toISOString().slice(0, 10);
+
 /** Days from the UTC day of `now` to `taxDate` (a checked YYYY-MM-DD). */
 function daysFromToday(taxDate: string, now: Date): number {
   const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
@@ -452,6 +465,7 @@ export function fakeTaxProvider(opts?: {
         const stored: StoredCalculation = {
           id,
           expiresAt,
+          taxDate: req.taxDate,
           lines: req.lines.map((line, i) => ({
             reference: line.reference,
             amount: line.amount,
@@ -484,11 +498,15 @@ export function fakeTaxProvider(opts?: {
         if (now().getTime() > Date.parse(calc.expiresAt)) {
           return failure('rejected', 'calculation_expired: the calculation has expired');
         }
+        const today = dayOf(now());
+        const day = taxPostedOn(r);
+        const taken = day !== null && day >= (calc.taxDate ?? day) && day <= today;
         const tx: StoredRecord = {
           id: `tax_fake_${hex()}`,
           kind: 'record',
           reference: r.reference,
           calculationId: calc.id,
+          postedOn: taken ? day : today,
           lines: calc.lines,
         };
         return commit(accountDir, tx, sameAs);
@@ -557,6 +575,7 @@ export function fakeTaxProvider(opts?: {
           reference: r.reference,
           original: original.id,
           requested,
+          postedOn: dayOf(now()),
           lines,
         };
         return commit(accountDir, tx, sameAs);

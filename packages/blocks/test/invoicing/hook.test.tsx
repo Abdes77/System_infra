@@ -42,6 +42,7 @@ describe('useInvoicing', () => {
     };
     const invoicing: InvoicingRuntime = {
       useCalculation: unused,
+      quoteTax: unused,
       usePayments: unused,
       useTaxCodes: unused,
       useSettings: unused,

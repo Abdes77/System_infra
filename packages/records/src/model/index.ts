@@ -54,6 +54,7 @@ export {
   columnKindOf,
   documentTypeOf,
   fieldOfColumn,
+  isInternalField,
   isSystemField,
   TYPED_TABLES,
   type TypedColumnDef,

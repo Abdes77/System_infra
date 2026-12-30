@@ -691,7 +691,7 @@ export interface InvoicingCalculation {
     reason: string | null;
     issue?: string | undefined;
   }[];
-  /** One row per tax category and rate. */
+  /** One row per tax category and rate; for a tax provider's tax show `jurisdictions` instead. */
   breakdown: {
     category: string;
     rate: string;
@@ -701,6 +701,30 @@ export interface InvoicingCalculation {
     exemptionCode: string | null;
     exemptionText: string | null;
   }[];
+  /**
+   * The tax comes from a tax provider and nobody has asked it, or it gave none: say that the tax is
+   * pending. `taxTotal` and `total` are null then and never shown as 0; the net is given where it can
+   * be told. `quoteTax` asks. Absent, like `jurisdictions`, where the tax is that of our own rules,
+   * which is never pending.
+   */
+  taxPending?: boolean | undefined;
+  /**
+   * The tax of a tax provider per jurisdiction, tax code and rate; `level` (`state`, `county`, ...) is
+   * null for what no jurisdiction taxes. Empty while the tax is pending.
+   */
+  jurisdictions?:
+    | {
+        level: string | null;
+        region: string | null;
+        name: string | null;
+        code: string | null;
+        taxCode: string;
+        category: string;
+        rate: string;
+        taxable: number;
+        tax: number;
+      }[]
+    | undefined;
   /** Null, like the others, while an issue stands against the figures. */
   netTotal: number | null;
   taxTotal: number | null;
@@ -799,11 +823,23 @@ export interface InvoicingRuntime {
   /**
    * The figures of a draft come from here, and a screen shows these, not those of the record: the
    * stored ones of a waiting credit note are not computed again when another credit note of the same
-   * invoice is posted, while this read and the posting go by what is posted.
+   * invoice is posted, while this read and the posting go by what is posted. It never asks a tax
+   * provider, however often it reads again: such a draft is `taxPending`.
    */
   useCalculation(
     documentId: string | null,
   ): InvoicingRead & { calculation: InvoicingCalculation | null };
+  /**
+   * The figures of a draft with the tax of its tax provider, asked now. Every call costs money and
+   * counts against the workspace's day (`VALIDATION`, `too_many` at `quote`:
+   * `invoicing:quote.too_many`, and `too_many_person` for the person's own), so call it only when the person asks, never from an effect. A call
+   * while one for the same draft is under way gives that one's answer; nothing is repeated by itself
+   * or kept: the screen holds the answer and drops it when the draft changes, also one that was under way
+   * then, which is of the draft before the change: ask again only after it. Still `taxPending` when
+   * the provider gave no tax, with the reason in `issues`. `FORBIDDEN` for who may neither change nor
+   * post the invoice. Post with the total it gives (`expectedTotal` of `post`).
+   */
+  quoteTax(documentId: string): Promise<InvoicingCalculation>;
   /**
    * The newest day first, voided ones too. `FORBIDDEN`, and no payments, for who may not see the paid
    * amount: they may still record a payment, but nothing tells them of one that was voided since.
@@ -819,16 +855,22 @@ export interface InvoicingRuntime {
   ): InvoicingRead & { settings: InvoicingSettingsInfo | null };
   /**
    * Posts a draft; `exchangeRate` is the company's currency for one unit of the invoice's.
-   * `expectedTotal` is the total shown, in minor units: always send it, as a line changed by somebody
-   * else shows only there. On `stale_version` load the draft again and show it; never repeat the
-   * posting by itself. The answer is the posted record, or `InvoicingWaiting` (it has `status`): then
+   * `expectedTotal` is the total on the screen, in minor units, that of `useCalculation` or, where the
+   * tax was pending, of `quoteTax`: a line changed by somebody else and another answer of the tax
+   * provider show only there, also when a waiting draft is posted later. Null says that the person saw
+   * no total, and the invoice is posted at whatever total the provider gives: a page asks for the quote
+   * first and sends null only when the person goes on without one. On `stale_version` load the draft
+   * again and show it; never repeat the posting by itself. A posting may be refused `too_many_person` at
+   * `quote` too, after many of the day that posted nothing: its text is `invoicing:issue.<code>`, for
+   * that of `quoteTax` says that the invoice can still be posted. The answer is the posted record, or
+   * `InvoicingWaiting` (it has `status`): then
    * nothing is posted, and the screen says that the draft waits, never that it is posted.
    */
   post(input: {
     id: string;
     expectedVersion: number;
     exchangeRate?: string;
-    expectedTotal?: { amount: number; currency: string };
+    expectedTotal: { amount: number; currency: string } | null;
   }): Promise<RecordRow | InvoicingWaiting>;
   /** Makes the draft of a credit note of a posted invoice and answers its id. */
   credit(input: { id: string }): Promise<{ id: string }>;

@@ -33,6 +33,12 @@ export interface TypedColumnDef {
    * away becomes this one (`withDefaults`).
    */
   default?: string;
+  /**
+   * For the company alone: hidden from every reader of the customer portal, a person signed in and a
+   * public link alike, whatever their role says (docs/contracts/permissions.md §3.12). A member sees
+   * it unless their role hides it.
+   */
+  internal?: boolean;
 }
 
 export interface TypedTableDef {
@@ -92,6 +98,10 @@ export function isSystemField(type: RecordTypeDef, field: FieldDef): boolean {
   const column = columnDefOf(type, field);
   return column?.system === true || column?.operational === true;
 }
+
+/** Whether the field is for the company alone: no reader of the customer portal is shown it. */
+export const isInternalField = (type: RecordTypeDef, field: FieldDef): boolean =>
+  columnDefOf(type, field)?.internal === true;
 
 /** `values` with the default of the table for each null of a field whose column is never empty. */
 export function withDefaults(type: RecordTypeDef, values: ValuesPatch): ValuesPatch {

@@ -114,14 +114,16 @@ function Amount({
   used,
   limit,
   note,
+  people = [],
 }: {
   id: string;
   name: string;
   used: { value: number; text: string } | null;
   limit: { value: number; text: string } | null;
   note: string;
+  people?: Item['people'];
 }) {
-  const { t } = useTranslation('limits');
+  const { t, i18n } = useTranslation('limits');
   return (
     <Card data-limit={id} className="gap-0 py-4">
       <CardContent className="flex flex-col gap-2 px-4">
@@ -149,6 +151,23 @@ function Amount({
           </div>
         )}
         <p className="m-0 text-xs text-muted-foreground">{note}</p>
+        {people.length > 0 ? (
+          <div className="text-xs">
+            <p className="m-0 text-muted-foreground">{t('usage.people')}</p>
+            <ul aria-label={t('usage.people')} className="m-0 list-none p-0">
+              {people.map((person, i) => (
+                // Two people can have one name; the order is the answer's own.
+                // biome-ignore lint/suspicious/noArrayIndexKey: the list is never edited
+                <li key={i} className="flex justify-between gap-3">
+                  <bdi className="min-w-0 break-words">
+                    {person.name || t('usage.formerPerson')}
+                  </bdi>
+                  <span className="tabular-nums">{amount(id, person.used, i18n.language)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
       </CardContent>
     </Card>
   );
@@ -194,7 +213,16 @@ export function UsagePage() {
   };
   const enforced = limits.data?.mode === 'enforce';
   const noteOf = (item: Item) => {
-    const period = item.period === 'month' ? t('usage.periodMonth') : t('usage.periodNow');
+    const period =
+      item.period === 'month'
+        ? t('usage.periodMonth')
+        : item.period === 'day'
+          ? t('usage.periodDay')
+          : t('usage.periodNow');
+    // Refused in both modes: each question costs money.
+    if (item.period === 'day') {
+      return t('usage.noteEnforced', { period, rule: t('usage.enforce.day') });
+    }
     // Such use is not refused: it goes on the bill, whatever the mode is.
     if (item.billedBeyond && item.limit !== null) {
       return t('usage.noteEnforced', { period, rule: t('usage.billedBeyond') });
@@ -254,6 +282,7 @@ export function UsagePage() {
                   name={limitName(t, item.key)}
                   {...figures(item.key, item.used, item.limit, lang)}
                   note={noteOf(item)}
+                  people={item.people}
                 />
               ))}
             </div>

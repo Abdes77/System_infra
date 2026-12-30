@@ -130,6 +130,26 @@ describe('the usage page', () => {
     expect(await said(500, 1000)).toBe('500 bytes of 1 kB');
   });
 
+  it('names who used the questions of the day, and says that more are refused in either mode', async () => {
+    const people = [
+      { name: '<b>Ana</b>', used: 1_200 },
+      { name: null, used: 3 },
+    ];
+    const quotes = { ...item('finance.taxQuotesPerDay', 1_203, 2_000, 'day'), people };
+    stub.status.mockResolvedValue(statusOf([quotes]));
+    await open();
+    const shown = card('finance.taxQuotesPerDay');
+    expect(shown.textContent).toContain('Questions to the tax service');
+    expect(shown.textContent).toContain('Today. What goes beyond is refused until tomorrow.');
+    expect(shown.querySelector('ul')?.getAttribute('aria-label')).toBe('Used today by');
+    expect([...shown.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
+      '<b>Ana</b>1,200',
+      'Someone who has left3',
+    ]);
+    expect(shown.querySelector('b')).toBeNull();
+    expect(accessProblems(page?.host as HTMLElement)).toEqual([]);
+  });
+
   it('a limit of 0 is a limit, not "no limit"', async () => {
     stub.status.mockResolvedValue(statusOf([]));
     stub.billing.mockResolvedValue(billingOf(2, 0));

@@ -5,14 +5,16 @@
 // `ai.tokens_month` is billed instead of refused (`billedBeyond`). Nothing of another tenant or
 // user is read.
 
-import { FAIR_USE, fairUseOf } from '@erp/config';
+import { FAIR_USE, fairUseOf, TAX_QUOTES_PER_DAY, taxQuotesPerDayOf } from '@erp/config';
 import { tenantWorkInUse } from '@erp/db';
 import { API_CALLS_MONTH } from '../api-keys/usage.ts';
 import { billedBeyondOf } from '../billing/beyond.ts';
+import { taxQuotesToday } from '../invoicing/tax-quotes.ts';
 import { limitsMode } from '../limits/mode.ts';
 import { AI_TOKENS_MONTH, definedQuotas, quotaLimit, usageNow, usedOf } from '../limits/quota.ts';
 import { rateKey, rateStore } from '../limits/rate.ts';
 import { tenantContext } from '../middleware/context.ts';
+import { listPeople } from '../notifications/people.ts';
 import { registerShellEntries } from '../shell/registry.ts';
 import { impl } from './base.ts';
 import { countLiveLinks } from './portal-links.ts';
@@ -44,8 +46,9 @@ export const limits = {
       key: string;
       used: number | null;
       limit: number | null;
-      period: 'minute' | 'now' | 'month';
+      period: 'minute' | 'now' | 'day' | 'month';
       billedBeyond: boolean;
+      people?: { name: string | null; used: number }[];
     }[] = [
       {
         key: 'rate.tenant',
@@ -102,6 +105,27 @@ export const limits = {
         billedBeyond: false,
       },
     );
+    // Each question costs money, so who may see the members' use sees who asked.
+    if (t.features.includes('finance.tax_provider')) {
+      const { used, people } = await taxQuotesToday(t.db, new Date());
+      const most = people.slice(0, 10);
+      const names = new Map(
+        (await listPeople(t.tenant.id, { ids: most.map(({ userId }) => userId) })).map(
+          ({ id, name }) => [id, name],
+        ),
+      );
+      items.push({
+        key: TAX_QUOTES_PER_DAY.key,
+        used,
+        limit: taxQuotesPerDayOf(t.limits),
+        period: 'day',
+        billedBeyond: false,
+        people: most.map((person) => ({
+          name: names.get(person.userId) ?? null,
+          used: person.used,
+        })),
+      });
+    }
     return { mode: limitsMode(t.limits), items };
   }),
 };

@@ -67,11 +67,24 @@ export const INVOICING_TABLES: TypedTableDef[] = [
       buyer_city: { kind: 'text', optional: true },
       buyer_region: { kind: 'text', optional: true },
       buyer_postal_code: { kind: 'text', optional: true },
-      tax_state: { kind: 'text', system: true, operational: true, optional: true },
-      tax_calculation_ref: { kind: 'text', system: true, optional: true },
-      tax_account_ref: { kind: 'text', system: true, optional: true },
+      /** This one and the three references are between the company and its tax provider. */
+      tax_state: {
+        kind: 'text',
+        system: true,
+        operational: true,
+        optional: true,
+        internal: true,
+      },
+      tax_calculation_ref: { kind: 'text', system: true, optional: true, internal: true },
+      tax_account_ref: { kind: 'text', system: true, optional: true, internal: true },
       /** Written after the posting, when the provider has recorded the transaction. */
-      tax_transaction_ref: { kind: 'text', system: true, operational: true, optional: true },
+      tax_transaction_ref: {
+        kind: 'text',
+        system: true,
+        operational: true,
+        optional: true,
+        internal: true,
+      },
     },
   },
   {

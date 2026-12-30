@@ -35,6 +35,7 @@ import { assertProviderBalance, type ProviderRow } from '../../../src/invoicing/
 import { applyPack } from '../../../src/packs/index.ts';
 import { usePackRegistryForTests } from '../../../src/packs/registry.ts';
 import { overrideFeatures } from '../../permissions/support.ts';
+import { objectOf } from '../../procedures/support.ts';
 import {
   type DocumentMaker,
   documentMaker,
@@ -47,6 +48,7 @@ import {
   sql,
   storedInvoice,
   storedRows,
+  TYPES,
   templateRole,
 } from '../support.ts';
 
@@ -54,6 +56,9 @@ export const USD = (amount: number) => ({ amount, currency: 'USD' });
 export const ACCOUNT = 'acct_engineTest0001';
 /** Noon of the day the invoices of `documentMaker` are issued, for the fake and the engine. */
 export const NOON = new Date(`${ISSUED}T12:00:00Z`);
+
+/** What the fake takes for now; a test that moves it puts `NOON` back. */
+export const clock = { now: NOON };
 
 /** An address the fake knows: 6 + 1.25 + 0.5, 4 + 4.5 + 0.375 and 5 + 4.9999 + 0.25 per cent. */
 export const ADDRESS = {
@@ -80,6 +85,8 @@ export interface UsWorkspace {
   /** The US entity. */
   seller: string;
   provider: CountedProvider;
+  /** The folder of the fake, with one per account (head of `tax-provider-fake.ts`). */
+  store: string;
   /** A US entity more: the pack applied, registered in these states, with `account` unless null. */
   american: (states: readonly string[], account?: string | null) => Promise<string>;
   /** A member whose reads are counted: `provider.calls` says how many were open at a call. */
@@ -129,7 +136,7 @@ export async function usWorkspace(extra: ConfigObject[] = []): Promise<UsWorkspa
   const to = documentMaker(w, admin);
 
   const dir = await mkdtemp(join(tmpdir(), 'us-tax-engine-'));
-  const fake = fakeTaxProvider({ dir, now: () => NOON });
+  const fake = fakeTaxProvider({ dir, now: () => clock.now });
   const provider: CountedProvider = {
     provider: 'fake',
     fake,
@@ -174,6 +181,7 @@ export async function usWorkspace(extra: ConfigObject[] = []): Promise<UsWorkspa
     to,
     seller,
     provider,
+    store: dir,
     american,
     member,
     draft: async (values, lines = [{}], header = {}) => {
@@ -210,7 +218,13 @@ export const askAt = (
   ctx: InvoicingContext,
   input: InvoiceInput,
   mode: 'draft' | 'quote' | 'post' = 'post',
-): Promise<ProviderTaxResult> => askTaxProvider(ctx, input, mode, { now: () => NOON });
+): Promise<ProviderTaxResult> =>
+  askTaxProvider(
+    ctx,
+    input,
+    mode === 'quote' ? { quoteOf: { typeId: TYPES.invoice, id: newId() } } : mode,
+    { now: () => NOON },
+  );
 
 /** `assertProviderBalance` on a computed invoice, in both currencies. */
 export function expectProviderBalance(computed: ComputedProviderInvoice): void {
@@ -318,10 +332,47 @@ export async function expectStoredBalance(tenantId: string, id: string): Promise
           totalBase: amount(header, 'total_base'),
         },
       },
-      'invoice',
+      header.kind === 'credit_note' ? 'credit_note' : 'invoice',
     ),
   ).not.toThrow();
 }
+
+// ---------- the template before 1540 ----------
+
+/** The fields T15US05 added, by type. */
+const ADDED = {
+  company: ['address_line1', 'city', 'region', 'postal_code', 'tax_exempt'],
+  product: ['tax_class'],
+  invoice: [
+    'buyer_line1',
+    'buyer_city',
+    'buyer_region',
+    'buyer_postal_code',
+    'tax_state',
+    'tax_calculation_ref',
+    'tax_account_ref',
+    'tax_transaction_ref',
+  ],
+  line: ['credits_line'],
+  tax: [
+    'line',
+    'jurisdiction_level',
+    'jurisdiction_region',
+    'jurisdiction_name',
+    'jurisdiction_code',
+    'taxability_reason',
+  ],
+} as const;
+
+/** Objects for `invoicingWorkspace` that take the template back to the one before migration 1540. */
+export const templateBefore1540 = (templateId: string): ConfigObject[] =>
+  (Object.keys(ADDED) as (keyof typeof ADDED)[]).flatMap((type) =>
+    ADDED[type].map((key) => {
+      const { id, kind, rev } = objectOf('field', key, TYPES[type]);
+      const base = { layer: templateId, rev };
+      return { id, kind, key, rev, base, removed: true } as unknown as ConfigObject;
+    }),
+  );
 
 /** The waits of a document as stored, ended ones too, in the order they were made. */
 export const waitsOf = (tenantId: string, documentId: string): Promise<Stored[]> =>

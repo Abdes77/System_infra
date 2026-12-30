@@ -4,6 +4,8 @@
 //   waits <id>              the orchestrator's proof that what a waiting step needs is in the branch
 //   verify <id> [review]    rebuilds erp_test, then a full `pnpm verify`, detached; the log is .tmp/<id>[-review]-verify.log
 //   wait <id> [review]      waits up to 8.5 minutes for that run and prints its last line
+//   verify shared           the same for several reviewed steps on the one commit that holds them all (board orders
+//                           159 and 1123); their reports say `Verify: shared run, exit 0 in <n> s`
 //   verified <id>           a full verify of the code as it is now exited 0 and is in the report, or (board order
 //                           1031) every GitHub job is green on a pushed commit that holds exactly this code
 //   beside <test path>...   typecheck, lint and check in one lane beside `pnpm test <paths>`
@@ -53,6 +55,7 @@ function codeTree() {
 
 function stepArgs() {
   const [id, who] = args;
+  if (id === 'shared' && who === undefined && cmd !== 'verified') return { id, log: '.tmp/shared-verify.log' };
   if (!/^T15US\d\d[a-z]?$/.test(id ?? '') || (who !== undefined && who !== 'review')) {
     stop(`usage: ${cmd} <step id>${cmd === 'verified' ? '' : ' [review]'}`);
   }
@@ -90,17 +93,19 @@ function verified() {
   for (const [log, report] of [
     [`.tmp/${id}-verify.log`, `autobuild/reports/${id}.md`],
     [`.tmp/${id}-review-verify.log`, `autobuild/reports/${id}.review.md`],
+    ['.tmp/shared-verify.log', `autobuild/reports/${id}.md`],
   ]) {
+    const shared = log === '.tmp/shared-verify.log';
     const body = read(log);
     if (body === null) {
       why.push(`${log} is missing`);
       continue;
     }
     const end = /^exit 0 in (\d+) s$/.exec(lastLine(body));
-    const said = /^Verify: exit 0 in (\d+) s$/m.exec(read(report) ?? '');
+    const said = (shared ? /^Verify: shared run, exit 0 in (\d+) s$/m : /^Verify: exit 0 in (\d+) s$/m).exec(read(report) ?? '');
     if (!end) why.push(`the last line of ${log} is "${lastLine(body)}", want "exit 0 in <n> s"`);
     else if (body.split('\n', 1)[0] !== `tree ${now}`) why.push(`${log} is stale: files outside autobuild/ and docs/ changed since that run began`);
-    else if (!said) why.push(`${report} lacks the line "Verify: exit 0 in ${end[1]} s"`);
+    else if (!said) why.push(`${report} lacks the line "Verify: ${shared ? 'shared run, ' : ''}exit 0 in ${end[1]} s"`);
     else if (said[1] !== end[1]) why.push(`${report} says ${said[1]} s, ${log} ${end[1]} s`);
     else return ok(`full pnpm verify of this code exited 0 in ${end[1]} s (${log})`);
   }
@@ -274,7 +279,12 @@ function ku1() {
   if (report.success !== true || report.numFailedTests !== 0 || report.numFailedTestSuites !== 0) {
     stop(`${report.numFailedTests} failed tests, ${report.numFailedTestSuites} failed files`);
   }
-  if (report.numPendingTests !== 0 || report.numTodoTests !== 0) stop('a test of the folder is skipped or todo');
+  // One case may be skipped: KINV1 of T15I, a measurement that runs only with ERP_KINV set (T15US15 runs it so).
+  const skipped = report.testResults.flatMap((f) =>
+    f.assertionResults.filter((c) => !['passed', 'failed'].includes(c.status)).map((c) => `${f.name}: ${c.fullName}`),
+  );
+  const other = skipped.filter((c) => !/\/invoicing\/post-latency\.test\.ts: KINV1: posting an invoice of 50 lines 100 are posted and timed$/.test(c));
+  if (other.length > 0 || skipped.length > 1 || report.numTodoTests !== 0) stop(`skipped or todo: ${other.join('; ') || skipped.join('; ')}`);
   const us = report.testResults.filter((f) => String(f.name).includes('/invoicing/us-tax/'));
   const cases = us.flatMap((f) => f.assertionResults);
   if (cases.length < Number(least)) stop(`${cases.length} cases in us-tax, want at least ${least}`);

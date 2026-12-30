@@ -3,15 +3,26 @@
 // reads other records keeps one value for every reader, and a rule of a record type is judged on all
 // records it reads. Among the members of one tenant that is meant; among its customers it would tell
 // one about another. So for the portal such a value is shown, and such a rule judged, only where the
-// roles are known to read every record it is made of. Pure and browser-safe.
+// roles are known to read every record it is made of.
+// And the fields that are for the company alone (permissions.md §3.12): a role of the portal that says
+// nothing of them does not open them. Pure and browser-safe.
 import type { Need } from '@erp/formula';
-import type { AccessPolicy, SchemaView, TypePolicy } from '@erp/records/model';
+import {
+  type AccessPolicy,
+  isInternalField,
+  type SchemaView,
+  type TypePolicy,
+} from '@erp/records/model';
 import { formulaNeedsOf } from './workflow-check.ts';
 
-/** A stored computed field and what it reads of other records; null when its formula cannot be read. */
-export interface StoredRead {
+/** A field of a record type. */
+interface FieldAt {
   typeId: string;
   fieldId: string;
+}
+
+/** A stored computed field and what it reads of other records; null when its formula cannot be read. */
+export interface StoredRead extends FieldAt {
   needs: readonly Need[] | null;
 }
 
@@ -74,23 +85,36 @@ export function readsAllOf(
   );
 }
 
+/** The fields of a schema that are for the company alone, whatever a role of the portal says. */
+const internalFields = (schema: SchemaView): FieldAt[] =>
+  schema.types.flatMap((type) =>
+    type.fields
+      .filter((field) => isInternalField(type, field))
+      .map((field) => ({ typeId: type.id, fieldId: field.id })),
+  );
+
 /**
- * The policy of portal roles with every stored computed field hidden that takes something from records
- * the roles are not known to read (`readsAllOf`), or whose formula cannot be read. `effectivePolicy`
- * then hides what reads such a field, on any type. A new object; it only adds to `hidden`. Used for
- * the portal's policy and for its configuration alike, never for a member's.
+ * The policy of portal roles without what the portal shows nobody: every field that is for the company
+ * alone (`internalFields`), and every stored computed field that takes something from records the roles
+ * are not known to read (`readsAllOf`), or whose formula cannot be read. `effectivePolicy` then hides
+ * what reads such a field, on any type. A new object; it only adds to `hidden`. Used for the portal's
+ * policy, a public link's and their configuration alike, never for a member's: every policy of a
+ * portal role comes through here.
  */
 export function portalPolicy(
   policy: AccessPolicy,
   schema: SchemaView,
   stored: readonly StoredRead[] = storedReads(schema),
 ): AccessPolicy {
-  const unknown = stored.filter(
-    ({ typeId, needs }) =>
-      needs === null || !needs.every((need) => readsAllOf(policy, schema, typeId, need)),
-  );
-  if (unknown.length === 0) return policy;
-  const hide = (entry: TypePolicy, of: readonly StoredRead[]): TypePolicy => ({
+  const closed: FieldAt[] = [
+    ...internalFields(schema),
+    ...stored.filter(
+      ({ typeId, needs }) =>
+        needs === null || !needs.every((need) => readsAllOf(policy, schema, typeId, need)),
+    ),
+  ];
+  if (closed.length === 0) return policy;
+  const hide = (entry: TypePolicy, of: readonly FieldAt[]): TypePolicy => ({
     ...entry,
     hidden: [...new Set([...entry.hidden, ...of.map((s) => s.fieldId)])],
   });
@@ -101,10 +125,10 @@ export function portalPolicy(
         typeId,
         hide(
           entry,
-          unknown.filter((s) => s.typeId === typeId),
+          closed.filter((s) => s.typeId === typeId),
         ),
       ]),
     ),
-    ...(policy.all === undefined ? {} : { all: hide(policy.all, unknown) }),
+    ...(policy.all === undefined ? {} : { all: hide(policy.all, closed) }),
   };
 }

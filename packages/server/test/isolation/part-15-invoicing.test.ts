@@ -274,6 +274,7 @@ describe('part 15: the documents of another tenant', () => {
     const version = (await invoiceOf(w.b, b.draft)).version;
     const calls: [string, (id: string) => Record<string, unknown>, string[]][] = [
       ['invoicing.documents.calculate', (id) => ({ id }), documents],
+      ['invoicing.documents.quote', (id) => ({ id }), documents],
       [
         'invoicing.documents.post',
         (id) => ({ id, expectedVersion: version, commandId: newId() }),
@@ -586,6 +587,7 @@ describe('part 15: a customer of the portal', () => {
     const before = await fingerprint(w.a);
     const calls: Record<string, Record<string, unknown>> = {
       'invoicing.documents.calculate': { id: postedInvoiceId },
+      'invoicing.documents.quote': { id: postedInvoiceId },
       'invoicing.documents.post': { id: postedInvoiceId, expectedVersion: 1, commandId: newId() },
       'invoicing.documents.credit': { id: postedInvoiceId, commandId: newId() },
       'invoicing.payments.list': { documentId: postedInvoiceId },

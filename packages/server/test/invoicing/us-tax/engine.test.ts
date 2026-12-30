@@ -690,7 +690,7 @@ describe('who asks the provider', () => {
     ]);
     expect(await storedRows(tenantId, 'rt_invoice_tax', id)).toEqual([]);
     expect(await storedInvoice(tenantId, id)).toMatchObject({
-      net_total: null,
+      net_total: 30_000,
       tax_total: null,
       total: null,
       tax_state: 'none',
@@ -698,7 +698,7 @@ describe('who asks the provider', () => {
     expect([quiet.provider.calls, adapter.calls]).toEqual([[], []]);
   });
 
-  it('a draft credit note is refused with that alone, whatever it credits', async () => {
+  it('a draft credit note that names no invoice is refused with that alone', async () => {
     const { id, lines } = await us.draft(ADDRESS.CA);
     await inTenant(
       'admin',
@@ -719,8 +719,7 @@ describe('who asks the provider', () => {
       netTotal: null,
       taxTotal: null,
       total: null,
-      taxPending: false,
-      issues: [{ path: 'credits', code: 'credit_not_ready' }],
+      issues: [{ path: 'credits', code: 'required' }],
     });
     expect(us.provider.calls).toEqual([]);
   });
@@ -732,7 +731,7 @@ describe('who asks the provider', () => {
     ]);
     const figures = await calculateInvoice(us.admin, id, { now: () => NOON });
     expect(figures).toMatchObject({ netTotal: null, taxTotal: null, total: null });
-    expect(figures).toMatchObject({ taxPending: false, breakdown: [] });
+    expect(figures).toMatchObject({ taxPending: true, breakdown: [], jurisdictions: [] });
     expect(figures.issues).toEqual([
       { path: 'buyer_postal_code', code: 'required' },
       { path: `lines.${lines[1]}`, code: 'quantity_zero' },
@@ -770,6 +769,19 @@ describe('who asks the provider', () => {
       taxTotal: 0,
       total: 10_000,
       taxPending: false,
+      jurisdictions: [
+        {
+          level: null,
+          region: null,
+          name: null,
+          code: null,
+          taxCode: 'US_NT',
+          category: 'O',
+          rate: '0',
+          taxable: 10_000,
+          tax: 0,
+        },
+      ],
       issues: [],
     });
     expect(us.provider.calls).toEqual([]);

@@ -16,6 +16,8 @@ import {
   type IntakeLimits,
   intakeLimitsOf,
   portalRolesPerUserLimit,
+  taxQuotesPerDayOf,
+  taxQuotesPerPersonDayOf,
   voiceDaySecondsOf,
 } from '@erp/config';
 import { act, type ReactNode } from 'react';
@@ -963,6 +965,8 @@ describe('the names of the limits', () => {
       expect(intakeLimitsOf({ [key]: 0 })[member as keyof IntakeLimits], key).toBe(0);
     }
     read('voice.user_day_seconds', voiceDaySecondsOf({}));
+    read('finance.taxQuotesPerDay', taxQuotesPerDayOf({}));
+    read('finance.taxQuotesPerPersonPerDay', taxQuotesPerPersonDayOf({}));
     read('portal.rolesPerUser', portalRolesPerUserLimit({}));
     read('voice.seconds_month', null);
     // The server's own readers, which the app may not import: `workflowLimitsOf` reads as the others.

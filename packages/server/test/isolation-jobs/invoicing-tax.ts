@@ -1,11 +1,30 @@
-// The isolation entry of the job `invoicing.tax_retry` (packages/server/src/jobs/invoicing-tax-retry.ts,
-// step T15US08). Its schedule names no record: the job goes by the waits of its tenant alone. So A has
+// The isolation entries of the two jobs of the tax provider.
+//
+// `invoicing.tax_retry` (packages/server/src/jobs/invoicing-tax-retry.ts, step T15US08). Its schedule names no record: the job goes by the waits of its tenant alone. So A has
 // two due waits, one for a draft of its own and one whose `document_id` is B's draft, and B has a wait
 // that is as due. A's run ends both of A's and neither reads nor changes B's; the event that starts it
 // names B's and C's ids, which the job does not read.
+//
+// `invoicing.tax_record` (packages/server/src/jobs/invoicing-tax-record.ts, step T15US10). A and B each
+// have a posted invoice the provider calculated the tax of, each for an account of its own. Events of A
+// name both, and C's id: A's invoice is recorded in A's account, and nothing is asked for B's.
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { commitChange, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { inTenant } from '../../../db/test/contract/support.ts';
+import {
+  documentWrite,
+  draftInvoice,
+  OK,
+  postOutcome,
+  put,
+} from '../../../db/test/documents/support.ts';
+import { setTaxProviderForTests } from '../../src/adapters/tax-provider-choice.ts';
+import { fakeTaxProvider } from '../../src/adapters/tax-provider-fake.ts';
 import { openWait } from '../../src/invoicing/tax-waits.ts';
+import { INVOICING_TAX_RECORD_JOB } from '../../src/jobs/invoicing-tax-record.ts';
 import { INVOICING_TAX_RETRY_JOB } from '../../src/jobs/invoicing-tax-retry.ts';
 import { sql, TYPES } from '../invoicing/support.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
@@ -42,7 +61,114 @@ const waitsOf = (tenantId: string) =>
     'select state, last_issue from tenant.invoicing_tax_waits order by last_issue',
   );
 
+const ACCOUNT = { a: 'acct_k1TenantA0001', b: 'acct_k1TenantB0001' };
+/** What the case of `invoicing.tax_record` holds between its `setup` and its `produced`. */
+let recording: { store: string; asked: string[][]; a: string; b: string } | null = null;
+
+/** A posted invoice of the tenant whose tax the fake over `store` calculated for `account`. */
+async function calculated(
+  { tenantId, entityId, ownerId }: TenantIds,
+  store: string,
+  account: string,
+): Promise<string> {
+  const lineId = newId();
+  const answer = await fakeTaxProvider({ dir: store }).calculate(account, {
+    currency: 'USD',
+    taxDate: new Date().toISOString().slice(0, 10),
+    customer: {
+      line1: '1 Pier',
+      city: 'Bayside',
+      region: 'CA',
+      postalCode: '94110',
+      country: 'US',
+      exempt: false,
+    },
+    lines: [{ reference: lineId, amount: 10_000, quantity: '1', taxCode: 'txcd_10000000' }],
+  });
+  if (!answer.ok) throw new Error(`the fake answered ${answer.detail}`);
+  // With SQL, as the posted invoice of the world: its company has no country pack to post it by.
+  return inTenant(
+    'admin',
+    'tenant',
+    tenantId,
+    async (c) => {
+      const owned = { owner_id: ownerId, created_by: ownerId };
+      await documentWrite(c, true);
+      const id = await draftInvoice(c, tenantId, entityId, {
+        ...owned,
+        type_id: TYPES.invoice,
+        currency: 'USD',
+        tax_calculation_ref: answer.calculationId,
+        tax_account_ref: account,
+      });
+      await put(c, 'rt_invoice_line', {
+        ...owned,
+        tenant_id: tenantId,
+        id: lineId,
+        type_id: TYPES.line,
+        invoice_id: id,
+        position: 1,
+        net_amount: 10_000,
+        net_amount_currency: 'USD',
+        posted_tax_code: 'US_ST',
+      });
+      const outcome = await postOutcome(c, id);
+      if (outcome !== OK) throw new Error(`posting the invoice answered ${outcome}`);
+      return id;
+    },
+    true,
+  );
+}
+const transactionOf = async (tenantId: string, id: string) =>
+  (
+    await sql<{ ref: string | null }>(
+      tenantId,
+      'select tax_transaction_ref as ref from tenant.rt_invoice where id = $1::uuid',
+      [id],
+    )
+  )[0]?.ref;
+
 export const jobs: JobInputs = {
+  [INVOICING_TAX_RECORD_JOB]: {
+    // Before B's rows are read: they must be the same after the run of A.
+    setup: async ({ a, b }) => {
+      const store = await mkdtemp(join(tmpdir(), 'k1-tax-record-'));
+      const asked: string[][] = [];
+      const fake = fakeTaxProvider({ dir: store });
+      setTaxProviderForTests({
+        ...fake,
+        recordTransaction: (account, r) => {
+          asked.push([account, r.reference]);
+          return fake.recordTransaction(account, r);
+        },
+      });
+      recording = {
+        store,
+        asked,
+        a: await calculated(a, store, ACCOUNT.a),
+        b: await calculated(b, store, ACCOUNT.b),
+      };
+    },
+    events: ({ c }) =>
+      [recording?.a ?? '', recording?.b ?? '', c.tenantId].map((id) => ({
+        topic: 'invoicing.tax.posted',
+        payload: { typeId: TYPES.invoice, id, kind: 'invoice' },
+      })),
+    produced: async ({ a, b }) => {
+      setTaxProviderForTests(null);
+      if (recording === null) throw new Error('the case was not set up');
+      const { store, asked, ...ids } = recording;
+      recording = null;
+      await rm(store, { recursive: true, force: true });
+      if (JSON.stringify(asked) !== JSON.stringify([[ACCOUNT.a, ids.a]])) {
+        throw new Error(`the provider was asked ${JSON.stringify(asked)}`);
+      }
+      const ref = await transactionOf(a.tenantId, ids.a);
+      if (!ref) throw new Error('invoicing.tax_record recorded nothing for A');
+      if (await transactionOf(b.tenantId, ids.b)) throw new Error("B's invoice has a transaction");
+      return { asked, ref };
+    },
+  },
   [INVOICING_TAX_RETRY_JOB]: {
     // Before B's rows are read: they must be the same after the run of A.
     setup: async ({ b }) => {

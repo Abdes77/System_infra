@@ -56,6 +56,8 @@ export interface InvoiceLine {
   /** `null`: it would come from the product's kind and the caller may not see that. */
   supply: 'goods' | 'services' | null;
   taxCode: string | null;
+  /** On a credit note: the line of the invoice it credits. Left out where the row names none. */
+  creditsLineId?: string;
   /** `hidden`: the caller may not see that value of the product; what it holds is not used. */
   product: {
     taxCode: string | null;

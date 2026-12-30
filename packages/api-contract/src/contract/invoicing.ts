@@ -28,9 +28,23 @@ export const invoicing = {
      * The figures of a draft with every issue a posting would raise, or those a posted document has.
      * `NOT_FOUND` for one the caller may not read, and with the reason `invoicing_not_installed`
      * where the workspace has no invoice types; `FORBIDDEN` when a figure, or a value it is made
-     * of, is hidden from the caller. Writes nothing and never asks VIES.
+     * of, is hidden from the caller. Writes nothing and never asks VIES, nor a tax provider: a draft
+     * whose tax comes from one has its net and `taxPending`.
      */
     calculate: procedure({ ...core, effect: 'read' })
+      .input(invoicingCalculateInputSchema)
+      .output(invoicingCalculationSchema),
+    /**
+     * The same figures with the tax of the company's tax provider, asked once per call for a draft;
+     * nothing is stored but who asked, in the audit log. Each question costs money, so this is no read: it needs the action `update`
+     * or `post` on the invoice and the sight of all its lines (else `FORBIDDEN`), and `VALIDATION`
+     * `too_many` at `quote` says that the workspace's questions of the UTC day are used up
+     * (`finance.taxQuotesPerDay`), `too_many_person` that the caller's own are
+     * (`finance.taxQuotesPerPersonPerDay`). When the provider does not answer, the draft stays `taxPending`
+     * with the issue `provider_unavailable`, and nothing waits. For every other document it answers
+     * what `calculate` does.
+     */
+    quote: procedure({ ...core, effect: 'spend' })
       .input(invoicingCalculateInputSchema)
       .output(invoicingCalculationSchema),
     /**
@@ -48,6 +62,10 @@ export const invoicing = {
      * `nextAttemptAt` on with the caller's rights, as long as nobody changes the draft and at no
      * other total than `expectedTotal`. The same request may be sent again meanwhile. A caller nobody
      * can post for later (a staff member, an API key) is refused with `provider_unavailable`.
+     *
+     * A posting that the tax provider answered and that posted nothing counts for its caller; after
+     * as many of a UTC day as one person may ask quotes (`finance.taxQuotesPerPersonPerDay`, at least 20) the
+     * next one is `VALIDATION` `too_many_person` at `quote`, and the provider is not asked.
      */
     post: procedure({ ...core, effect: 'change' })
       .input(invoicingPostInputSchema)

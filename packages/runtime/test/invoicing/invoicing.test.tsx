@@ -59,6 +59,16 @@ const CALCULATION: InvoicingCalculation = {
   total: null,
   issues: [{ path: 'lines', code: 'no_lines' }],
 };
+const QUOTE: InvoicingCalculation = {
+  ...CALCULATION,
+  taxPending: false,
+  jurisdictions: [],
+  currency: 'USD',
+  netTotal: 10_000,
+  taxTotal: 725,
+  total: 10_725,
+  issues: [],
+};
 const PAYMENT: InvoicingPayment = {
   id: 'p1',
   documentId: 'inv',
@@ -102,6 +112,7 @@ function withInvoicing(features: string[] = ALL) {
   const answers = (value: unknown): Fn => vi.fn(async (_input?: any) => value);
   const calls = {
     calculate: answers(CALCULATION),
+    quote: answers(QUOTE),
     post: answers(row('inv', {}, 2)),
     credit: answers({ id: 'note' }),
     list: answers({ payments: [PAYMENT] }),
@@ -111,7 +122,12 @@ function withInvoicing(features: string[] = ALL) {
     codes: answers({ packId: 'se', packVersion: '1', day: '2026-06-01', codes: [] }),
   };
   const invoicing = {
-    documents: { calculate: calls.calculate, post: calls.post, credit: calls.credit },
+    documents: {
+      calculate: calls.calculate,
+      quote: calls.quote,
+      post: calls.post,
+      credit: calls.credit,
+    },
     payments: { list: calls.list, record: calls.record, void: calls.void },
     settings: { get: calls.settings },
   };
@@ -295,6 +311,73 @@ describe('the reads', () => {
   });
 });
 
+describe('the quote of a tax provider', () => {
+  it('is asked once per call, never by a read, a save, the poll or itself', async () => {
+    const { api, calls } = withInvoicing();
+    mounted = await mountRuntime(
+      api,
+      <Probe>
+        <Reads />
+      </Probe>,
+    );
+    await settle(() => invoicing().credit({ id: 'inv' }));
+    await tick(200_000);
+    // The figures were read again and again meanwhile.
+    expect(calls.calculate.mock.calls.length).toBeGreaterThan(2);
+    expect(calls.quote).not.toHaveBeenCalled();
+    expect((await settle(() => invoicing().quoteTax('inv'))).value).toEqual(QUOTE);
+    expect(sent(calls.quote)).toEqual([{ id: 'inv' }]);
+    // What `useCalculation` gives stays what the server says without a question.
+    expect(reads.calculation.calculation).toEqual(CALCULATION);
+    await tick(200_000);
+    await settle(() => invoicing().credit({ id: 'inv' }));
+    expect(calls.quote).toHaveBeenCalledTimes(1);
+    await settle(() => invoicing().quoteTax('inv'));
+    expect(calls.quote).toHaveBeenCalledTimes(2);
+  });
+
+  it('is one question for a click repeated while it is under way, and one more for another draft', async () => {
+    const { api, calls } = withInvoicing();
+    mounted = await mountRuntime(api, <Probe />);
+    const answer = deferred<InvoicingCalculation>();
+    calls.quote.mockImplementation(() => answer.promise);
+    const all = Promise.all([
+      invoicing().quoteTax('inv'),
+      invoicing().quoteTax('inv'),
+      invoicing().quoteTax('other'),
+    ]);
+    expect(sent(calls.quote)).toEqual([{ id: 'inv' }, { id: 'other' }]);
+    answer.resolve(QUOTE);
+    expect((await settle(() => all)).value).toEqual([QUOTE, QUOTE, QUOTE]);
+  });
+
+  it('that fails or is refused is not sent again by itself, and gives the reason', async () => {
+    const { api, calls } = withInvoicing();
+    mounted = await mountRuntime(api, <Probe />);
+    calls.quote.mockRejectedValue(new TypeError('Failed to fetch'));
+    expect((await settle(() => invoicing().quoteTax('inv'))).error).toBeDefined();
+    expect(calls.quote).toHaveBeenCalledTimes(1);
+    const issues = [{ path: 'quote', code: 'too_many' }];
+    calls.quote.mockRejectedValue(new FakeApiError('VALIDATION', { issues }));
+    const { error } = await settle(() => invoicing().quoteTax('inv'));
+    expect(error).toMatchObject({ code: 'VALIDATION', issues });
+    expect(calls.quote).toHaveBeenCalledTimes(2);
+  });
+
+  it('is posted with its total; without one the call says so and names none', async () => {
+    const { api, calls } = withInvoicing();
+    mounted = await mountRuntime(api, <Probe />);
+    const { value } = await settle(() => invoicing().quoteTax('inv'));
+    const shown = value as InvoicingCalculation;
+    const expectedTotal = { amount: shown.total as number, currency: shown.currency };
+    await settle(() => invoicing().post({ id: 'inv', expectedVersion: 1, expectedTotal }));
+    await settle(() => invoicing().post({ id: 'inv', expectedVersion: 1, expectedTotal: null }));
+    const [quoted, blind] = sent(calls.post);
+    expect(quoted).toMatchObject({ expectedTotal: { amount: 10_725, currency: 'USD' } });
+    expect(blind).not.toHaveProperty('expectedTotal');
+  });
+});
+
 describe('the calls', () => {
   const PAY = {
     documentId: 'inv',
@@ -412,7 +495,7 @@ describe('the calls', () => {
       nextAttemptAt: '2026-06-15T12:05:00.000Z',
     };
     calls.post.mockResolvedValue(waiting);
-    const draft = { id: 'inv', expectedVersion: 1 };
+    const draft = { id: 'inv', expectedVersion: 1, expectedTotal: null };
     const press = async () => (await settle(() => invoicing().post(draft))).value;
     expect(await press()).toEqual(waiting);
     // The server knows the wait by its command: another one would be another request.
@@ -444,11 +527,15 @@ describe('the calls', () => {
       { path: 'lines.l1', code: 'quantity_zero' },
     ];
     calls.post.mockRejectedValue(new FakeApiError('VALIDATION', { issues }));
-    const { error } = await settle(() => invoicing().post({ id: 'inv', expectedVersion: 1 }));
+    const { error } = await settle(() =>
+      invoicing().post({ id: 'inv', expectedVersion: 1, expectedTotal: null }),
+    );
     expect(error).toMatchObject({ code: 'VALIDATION', issues });
     expect(calls.post).toHaveBeenCalledTimes(1);
     calls.post.mockRejectedValue(new FakeApiError('CONFLICT', { reason: 'stale_version' }));
-    const stale = await settle(() => invoicing().post({ id: 'inv', expectedVersion: 1 }));
+    const stale = await settle(() =>
+      invoicing().post({ id: 'inv', expectedVersion: 1, expectedTotal: null }),
+    );
     expect(stale.error).toMatchObject({ code: 'CONFLICT', reason: 'stale_version' });
   });
 });
@@ -526,7 +613,7 @@ describe('what is read again', () => {
   );
 
   it.each([
-    ['a posting', () => invoicing().post({ id: 'inv', expectedVersion: 1 })],
+    ['a posting', () => invoicing().post({ id: 'inv', expectedVersion: 1, expectedTotal: null })],
     ['a credit note', () => invoicing().credit({ id: 'inv' })],
     [
       'a payment',
@@ -730,8 +817,8 @@ describe('the catalog', () => {
     expect(Object.keys(texts.reason ?? {}).sort()).toEqual([...REASONS].sort());
   });
 
-  // What only the job's file uses, or nobody yet, answers nobody: the rules of a credit note. The
-  // step that lets a calculation or a posting use them finds their codes above, without a text.
+  // What only the job's file uses, or nobody yet, answers nobody. The step that lets a calculation
+  // or a posting use it finds its codes above, without a text; so did the rules of a credit note.
   it('leaves out only what no procedure uses', () => {
     const using = (pattern: RegExp) =>
       ownFiles().filter((file) => pattern.test(source(join(INVOICING, file))));
@@ -742,13 +829,16 @@ describe('the catalog', () => {
     expect(used).toEqual([
       'amounts.ts',
       'answer.ts',
+      'credit-note.ts',
+      'credit.ts',
       'keys.ts',
       'plan.ts',
       'request.ts',
       'ship-to.ts',
+      'totals.ts',
     ]);
     const others = readdirSync(join(INVOICING, RULES)).filter((file) => !used.includes(file));
-    expect(others.sort()).toEqual(['credit-note.ts', 'credit.ts', 'totals.ts']);
+    expect(others.sort()).toEqual([]);
   });
 
   it('leaves the codes of the record store to the record store', () => {

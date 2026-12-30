@@ -421,6 +421,8 @@ describe('point 4: the approval', () => {
     'finance.periods.reopen',
     'invoicing.documents.post',
     'invoicing.documents.credit',
+    // changes nothing, but each question to the tax provider costs money
+    'invoicing.documents.quote',
     'invoicing.payments.record',
     'invoicing.payments.void',
     'invoicing.settings.set',
@@ -456,6 +458,7 @@ describe('point 4: the approval', () => {
         ...procedures.invoicing.documents,
         post: impl.invoicing.documents.post.handler(count),
         credit: impl.invoicing.documents.credit.handler(count),
+        quote: impl.invoicing.documents.quote.handler(count),
       },
       payments: {
         ...procedures.invoicing.payments,
@@ -477,6 +480,7 @@ describe('point 4: the approval', () => {
     const input = {
       'finance.periods.lock': period,
       'finance.periods.reopen': { ...period, reason: 'A late invoice' },
+      'invoicing.documents.quote': { id: newId() },
       'invoicing.documents.post': {
         id: newId(),
         expectedVersion: 1,

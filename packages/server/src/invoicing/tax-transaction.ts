@@ -17,6 +17,8 @@ export type TransactionFacts =
       accountRef: string | null;
       calculationRef: string | null;
       transactionRef: string | null;
+      /** The day it was posted, in its company's time zone; null when that is not known. */
+      postedOn: string | null;
     }
   | {
       kind: 'credit_note';
@@ -110,12 +112,13 @@ export async function followTransaction(
   if (facts.transactionRef) return { kind: 'done' };
 
   if (facts.kind === 'invoice') {
-    const { id, accountRef, calculationRef } = facts;
+    const { id, accountRef, calculationRef, postedOn } = facts;
     if (!calculationRef) return { kind: 'done' };
     if (!accountRef) return { kind: 'fail', code: 'account_missing' };
     const answer = await provider.recordTransaction(accountRef, {
       calculationId: calculationRef,
       reference: id,
+      ...(postedOn === null ? {} : { postedOn }),
     });
     return outcomeOf(answer, times);
   }

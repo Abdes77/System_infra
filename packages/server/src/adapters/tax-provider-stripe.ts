@@ -11,6 +11,12 @@
 // `erp-tax-reverse-<reference>`, so a retry after a crash gets Stripe's first answer again and never
 // records twice; the same key with other parameters is `rejected` (`reference_reused`), as on the fake.
 //
+// A recording with a day (`postedOn`) goes out with `posted_at` first, under a key of its own
+// (`erp-tax-dated-<reference>`). Stripe takes a time only between the tax date and now; when it
+// refuses the request (400), it is sent again without the day, under the plain key: recorded in the
+// period of the call rather than not at all. Two keys, because one key with other parameters is
+// refused; and never two transactions, because a reference is unique at Stripe.
+//
 // The platform's secret key reaches the gate only as the secret `stripe_tax_key` (the request names
 // `{{secret:stripe_tax_key}}`), the connected account goes only into the `Stripe-Account` header and
 // the buyer's address only into the form body. Every failure `detail` is a stable word, at most
@@ -44,8 +50,10 @@ import {
   type TaxCalcRequest,
   type TaxProvider,
   type TaxProviderFailure,
+  type TaxRecordRequest,
   type TaxTransactionAnswer,
   taxAccountProblem,
+  taxPostedOn,
   taxRecordProblem,
   taxRequestProblem,
   taxReverseProblem,
@@ -65,6 +73,8 @@ const BASE = `https://${STRIPE_TAX_HOST}/v1/tax/calculations`;
 const TRANSACTIONS = `https://${STRIPE_TAX_HOST}/v1/tax/transactions`;
 /** The prefixes of the `Idempotency-Key` of a record and of a reversal, before our reference. */
 export const STRIPE_TAX_RECORD_KEY_PREFIX = 'erp-tax-record-';
+/** The prefix of a recording that names its day. */
+export const STRIPE_TAX_DATED_KEY_PREFIX = 'erp-tax-dated-';
 export const STRIPE_TAX_REVERSE_KEY_PREFIX = 'erp-tax-reverse-';
 const POLICY: EgressPolicy = {
   hosts: [STRIPE_TAX_HOST],
@@ -452,10 +462,13 @@ function keyProblem(apiKey: string): TaxProviderFailure | null {
 }
 
 /** The form body of `POST /v1/tax/transactions/create_from_calculation`, in a fixed order. */
-export function encodeTaxRecord(r: { calculationId: string; reference: string }): string {
+export function encodeTaxRecord(r: TaxRecordRequest): string {
   const form = new URLSearchParams();
   form.append('calculation', r.calculationId);
   form.append('reference', r.reference);
+  const day = taxPostedOn(r);
+  // Noon of the day, as `tax_date` is: a document posted on its own tax date is not before it.
+  if (day !== null) form.append('posted_at', String(noonUtc(day)));
   return form.toString();
 }
 
@@ -503,6 +516,10 @@ export function encodeTaxReversal(
   }
   return form.toString();
 }
+
+/** Whether Stripe refused the request itself (400): the day may be why, and it did nothing. */
+const refusedRequest = ({ kind, detail }: TaxProviderFailure): boolean =>
+  kind === 'rejected' && /^(http_400|reference_reused)\b/.test(detail);
 
 /** The answer of a transaction post: the transaction's `id`, or `unreadable_answer`. */
 function transactionAnswer(json: unknown): TaxTransactionAnswer {
@@ -582,19 +599,32 @@ async function transactionCurrency(
 export function stripeTaxProvider(options: StripeTaxOptions): TaxProvider {
   async function recordTransaction(
     account: string,
-    r: { calculationId: string; reference: string },
+    r: TaxRecordRequest,
   ): Promise<TaxTransactionAnswer> {
     const problem = taxAccountProblem(account) ?? taxRecordProblem(r);
     if (problem) return problem;
     const apiKey = keyOf(options);
     const keyFailure = keyProblem(apiKey);
     if (keyFailure) return keyFailure;
-    const sent = await send(
-      apiKey,
-      account,
-      `${TRANSACTIONS}/create_from_calculation`,
-      encodeTaxRecord(r),
-      `${STRIPE_TAX_RECORD_KEY_PREFIX}${r.reference}`,
+    const { calculationId, reference } = r;
+    const record = (body: string, prefix: string) =>
+      send(
+        apiKey,
+        account,
+        `${TRANSACTIONS}/create_from_calculation`,
+        body,
+        `${prefix}${reference}`,
+      );
+    const day = taxPostedOn(r);
+    // A day whose noon is still to come would be refused: without it the call counts today.
+    if (day !== null && noonUtc(day) * 1000 <= Date.now()) {
+      const dated = await record(encodeTaxRecord(r), STRIPE_TAX_DATED_KEY_PREFIX);
+      if (dated.ok) return transactionAnswer(dated.json);
+      if (!refusedRequest(dated)) return dated;
+    }
+    const sent = await record(
+      encodeTaxRecord({ calculationId, reference }),
+      STRIPE_TAX_RECORD_KEY_PREFIX,
     );
     return sent.ok ? transactionAnswer(sent.json) : sent;
   }

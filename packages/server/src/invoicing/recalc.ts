@@ -5,6 +5,10 @@
 // change no field of a person, which starts no computation, so its events end the loop. A posted
 // document is never touched, and a posting never reads what stands here.
 //
+// The tax of a provider is never asked for here: such a draft gets its line nets and its net total, the
+// tax and the total stay empty, and what another engine left is taken away. `tax_state` is not touched.
+// Where the provider is switched off nobody can tax the draft: no totals, as without an engine.
+//
 // The customer and the products are read as the system too. Nothing of them is stored or answered,
 // only the category and the rate they lead to.
 //
@@ -38,17 +42,23 @@ import { type ComputedInvoice, exemptionTextOf, MAX_LINES } from './compute.ts';
 import { columns, type InvoicingTypes, invoicingTypes } from './context.ts';
 import { recordDetail, rowEvents } from './events.ts';
 import { cellsOf, type LoadedInvoice, loadInvoiceContext } from './load.ts';
-import { computeDocument, creditedInvoice } from './post.ts';
+import { computeDocument, creditedInvoice, creditsProvided } from './post.ts';
 import {
   countLines,
   holds,
   type InvoiceDocument,
   type ReadAs,
   readDocument,
+  storedProviderRowKey,
   storedTaxRowKey,
   taxRow,
   valuesByField,
 } from './rows.ts';
+import {
+  type ComputedProviderInvoice,
+  computeProviderInvoice,
+  taxProviderOn,
+} from './tax-provider-engine.ts';
 import { unstoredIssues } from './unstored.ts';
 
 export const INVOICING_RECALC_JOB = 'invoicing.recalc';
@@ -134,14 +144,17 @@ async function invoicesOf(
 interface Read {
   types: InvoicingTypes;
   /** Null: more lines than a document may have. `refusedAt`: no figures, for that version. */
-  basis: { loaded: LoadedInvoice } | { refusedAt: number } | null;
+  basis: { loaded: LoadedInvoice; providerOff: boolean } | { refusedAt: number } | null;
 }
 
 async function readBasis(
   ctx: JobContext,
   as: ReadAs,
   types: InvoicingTypes,
-  document: InvoiceDocument,
+  document: InvoiceDocument & {
+    /** A credit note that takes back a provider's tax. */
+    beside?: boolean | undefined;
+  },
   deps: VatDeps,
 ): Promise<Read['basis']> {
   if (document.lines.length > MAX_LINES) return null;
@@ -151,9 +164,15 @@ async function readBasis(
     const given = { ...document, schema: as.schema, types, reader, vat: 'draft' as const };
     const loaded = await loadInvoiceContext(call, given, deps);
     // A provider's tax rests on other values than ours: what counts is asked for the engine.
-    const provider = loaded.input.engine.name === 'provider' ? { policy: as.policy } : undefined;
+    const provided =
+      loaded.input.kind === 'credit_note'
+        ? document.beside === true
+        : loaded.input.engine.name === 'provider';
+    const provider = provided ? { policy: as.policy } : undefined;
     const unstored = await unstoredIssues(as.schema, types, document, reader.store, provider);
-    return unstored.length > 0 ? { refusedAt: document.header.version } : { loaded };
+    if (unstored.length > 0) return { refusedAt: document.header.version };
+    const byProvider = loaded.input.kind === 'invoice' && provided;
+    return { loaded, providerOff: byProvider && !(await taxProviderOn(ctx.tenantId)) };
   } catch (error) {
     if (!(error instanceof ValidationError)) throw error;
     return { refusedAt: document.header.version };
@@ -165,19 +184,24 @@ interface Figures {
   lines: { row: RecordRow; values: Columns }[];
   taxes: ReturnType<typeof taxRow>[];
   totals: Columns;
+  /** The tax rows are a provider's: one per line and jurisdiction. */
+  provided: boolean;
 }
 
 const NO_TOTALS: Columns = { net_total: null, tax_total: null, total: null };
 const NO_TAX: Columns = { net_amount: null, tax_category: null, tax_rate: null };
 
-/** The figures of a computed draft; with an issue there are no tax rows and no totals. */
+/**
+ * The figures of a computed draft; with an issue there are no tax rows and no totals. A tax or a total
+ * that is not known is empty, never 0.
+ */
 function figuresOf(
   {
     types,
     computed,
     loaded,
   }: Pick<Read, 'types'> & {
-    computed: ComputedInvoice;
+    computed: ComputedInvoice | ComputedProviderInvoice;
     loaded: LoadedInvoice;
   },
   lines: readonly RecordRow[],
@@ -203,6 +227,7 @@ function figuresOf(
     totals: sound
       ? { net_total: money(netTotal), tax_total: money(taxTotal), total: money(total) }
       : NO_TOTALS,
+    provided: 'taxPending' in computed,
   };
 }
 
@@ -235,18 +260,26 @@ async function write(
     lines: lines.map((row) => ({ row, values: NO_TAX })),
     taxes: [],
     totals: NO_TOTALS,
+    provided: false,
   };
   if (!tooMany) {
     if (basis === null) throw new Moved();
     if ('loaded' in basis) {
-      const { loaded } = basis;
+      const { loaded, providerOff } = basis;
       // What a credit note credits is read here: its posted credit notes may be more by now.
       const source = await creditedInvoice(tx, types, { schema, actor }, before);
-      const answer = await computeDocument(types, before, source, loaded, (credited) =>
-        loaded.inputFor({ header: before, lines, credited }),
-      );
-      if (answer === null) throw new Moved();
-      figures = figuresOf({ types, loaded, computed: answer.computed }, lines);
+      const inputOf = (credited?: Parameters<typeof loaded.inputFor>[0]['credited']) =>
+        loaded.inputFor({ header: before, lines, credited });
+      let computed: ComputedInvoice | ComputedProviderInvoice | undefined;
+      if (loaded.input.engine.name === 'provider' && loaded.input.kind === 'invoice') {
+        const input = inputOf();
+        computed = input === null ? undefined : computeProviderInvoice(input, null);
+      } else {
+        computed = (await computeDocument(types, before, source, loaded, inputOf))?.computed;
+      }
+      if (computed === undefined) throw new Moved();
+      figures = figuresOf({ types, loaded, computed }, lines);
+      if (providerOff) figures.totals = NO_TOTALS;
     } else if (basis.refusedAt !== before.version) {
       throw new Moved();
     }
@@ -267,7 +300,7 @@ async function write(
     columns(types.tax).invoice_id as string,
     id,
     figures.taxes,
-    storedTaxRowKey(types.tax),
+    figures.provided ? storedProviderRowKey(types.tax, taxes) : storedTaxRowKey(types.tax),
   );
   const taxesNow = changed ? await childrenOf(types.tax) : taxes;
   const totals = valuesByField(types.invoice, figures.totals);
@@ -302,7 +335,9 @@ async function recalcInvoice(
     const types = invoicingTypes(schema);
     if (types === null) return false;
     const as: ReadAs = { schema, policy: systemPolicy(), actor };
-    const document = await readDocument(ctx.db, types, as, id);
+    const document = await readDocument(ctx.db, types, as, id, async (tx, header) =>
+      creditsProvided(types, header, await creditedInvoice(tx, types, as, header)),
+    );
     if (document === null) return false;
     if (cellsOf(types.invoice, document.header).text('status') !== 'draft') return false;
     const read: Read = { types, basis: await readBasis(ctx, as, types, document, deps) };

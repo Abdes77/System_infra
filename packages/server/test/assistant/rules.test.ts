@@ -419,6 +419,8 @@ describe('the rows whose second call does more than the first', () => {
       'finance.periods.lock',
       // asks the EU's service, and counts against the day
       'finance.vat.check',
+      // asks a tax provider, which costs money and counts against the day
+      'invoicing.documents.quote',
       'inbox.channels.test',
       'inbox.channels.verify',
       'inbox.conversations.release',

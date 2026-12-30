@@ -18,9 +18,19 @@ defineRules('invoicing', {
   'documents.calculate': {
     class: 'read',
     about:
-      'Shows what an invoice comes to: net, tax and total, and for a draft what stands against posting it.',
+      'Shows what an invoice comes to, and for a draft what stands against posting it. With taxPending the tax is not known; it is not 0.',
     words: ['invoice total', 'vat', 'moms', 'check the invoice', 'faktura'],
     grounds: 'overflow',
+  },
+  // It asks a tax provider that is paid per question, and each one counts against the day's limit: a
+  // second call asks and counts again. So it never runs unasked, though it changes nothing.
+  'documents.quote': {
+    class: 'always',
+    about:
+      'Asks the paid tax service for the sales tax of a draft invoice whose tax is pending. Only when the user wants it.',
+    words: ['sales tax', 'tax quote', 'tax pending', 'invoice total'],
+    repeat: 'once',
+    ids: { id: 'invoice' },
   },
   // A posted invoice has its number and never changes again. The posting is refused when the total
   // is another one by then, but only when the call names it: without it there is no card, so nobody

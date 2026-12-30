@@ -5,7 +5,7 @@
 // contract's code through `mapped`.
 import type { schemas } from '@erp/api-contract';
 import { ValidationError } from '@erp/db';
-import { type CalculatedInvoice, calculateInvoice } from '../invoicing/calculate.ts';
+import { type CalculatedInvoice, calculateInvoice, quoteInvoice } from '../invoicing/calculate.ts';
 import type { InvoicingContext } from '../invoicing/context.ts';
 import { creditInvoice } from '../invoicing/credit.ts';
 import { InvoicingConflict, InvoicingNotFound } from '../invoicing/errors.ts';
@@ -82,6 +82,11 @@ export const invoicing = {
     calculate: impl.invoicing.documents.calculate.handler(({ input, context, errors }) =>
       mapped(errors, async () =>
         calculationJson(await calculateInvoice(memberContext(context), input.id)),
+      ),
+    ),
+    quote: impl.invoicing.documents.quote.handler(({ input, context, errors }) =>
+      mapped(errors, async () =>
+        calculationJson(await quoteInvoice(memberContext(context), input.id)),
       ),
     ),
     post: impl.invoicing.documents.post.handler(({ input, context, errors }) =>
