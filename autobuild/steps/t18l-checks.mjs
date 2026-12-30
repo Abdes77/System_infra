@@ -37,6 +37,7 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -66,6 +67,13 @@ const proc = (pid, file) => {
     return readFileSync(`/proc/${pid}/${file}`, 'utf8');
   } catch {
     return '';
+  }
+};
+const netOf = (pid) => {
+  try {
+    return readlinkSync(`/proc/${pid}/ns/net`);
+  } catch {
+    return null;
   }
 };
 /** When process `pid` started (clock ticks since boot): a pid that was used again has another one. */
@@ -127,7 +135,9 @@ function takeLock(what) {
   }
   process.on('exit', () => release(token));
   for (const name of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(name, () => process.exit(1));
-  const other = processes().filter((pid) => /\bvitest(\.mjs)?\b/.test(commandOf(pid)) && /^(node|vitest)/.test(proc(pid, 'comm')));
+  // A run in another network namespace has a PostgreSQL of its own; one whose namespace cannot be read counts as ours.
+  const elsewhere = (pid) => ![null, netOf('self')].includes(netOf(pid));
+  const other = processes().filter((pid) => !elsewhere(pid) && /\bvitest(\.mjs)?\b/.test(commandOf(pid)) && /^(node|vitest)/.test(proc(pid, 'comm')));
   if (other.length) stop(`a test run started by hand uses the test database (process ${other[0]}: ${commandOf(other[0]).slice(0, 120)}); wait for it`);
   process.env[MARK] = token;
   return mine;
