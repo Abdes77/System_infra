@@ -48,3 +48,6 @@ What TUI15 has to build and the texts it needs (report of T18LS20); the case `ap
 points for T18A; K6: main's shell is 348 kB against 320 at our start, so `k6 compare` needs its ceiling line with the reason;
 `e2e/README.md` lacks finance@acme.test; the connections of point 2 above; `advertising.test.ts` line 261 (main's) can go red at
 the turn of a year; rows of `tools/checks/report.mjs` red from main; a leftover local database `erp_s15_scratch`.
+
+`beside` of T18LS21 with its links tests, on this stack and with the script of `for-the-pause.patch` (17:59 UTC): exit 0 in 290 s, typecheck, lint,
+`pnpm check` and 3,142 tests passed. With the old script, all four at once, three cases of one second each had met their limit of 5 s.
