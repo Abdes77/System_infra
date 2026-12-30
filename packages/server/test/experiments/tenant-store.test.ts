@@ -5,6 +5,7 @@
 import { type Actor, getTenantDb, platformApi, type TenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
+  closeConnections,
   createTestTenant,
   poolProbe,
   purgeTenant,
@@ -31,6 +32,15 @@ import { goal, testInput, version } from '../../../server-admin/test/experiments
 import { passGatesForTests } from '../../src/experiments/gates.ts';
 import { dbFaults } from './faulty-db.ts';
 import { standIns, useStandInKinds } from './stand-in-kinds.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  await closeConnections();
+  vi.resetModules();
+});
 
 vi.mock('@erp/db', async (importOriginal) => {
   const { faultyDb } = await import('./faulty-db.ts');

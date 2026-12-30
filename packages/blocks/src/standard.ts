@@ -32,8 +32,8 @@ export function registerStandardBlocks(registry: BlockRegistry): void {
   registry.register(buttonBlock);
   registry.register(chatBlock);
   registry.register(calendarBlock);
-  registry.register(timelineBlock);
   registry.register(datasourceTableBlock);
+  registry.register(timelineBlock);
   registry.register(inboxLeadsBlock);
   registry.register(inboxConversationBlock);
   registry.register(meetingsBlock);

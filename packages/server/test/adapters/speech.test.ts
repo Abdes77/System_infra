@@ -7,12 +7,22 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { inspect } from 'node:util';
+import { closeConnections } from '@erp/db/testing';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as adapters from '../../src/adapters/index.ts';
 import * as speech from '../../src/adapters/speech.ts';
 import { ssmlOf } from '../../src/voice/ssml.ts';
 import { VOICES, voiceOf } from '../../src/voice/voices.ts';
 import { parsedSsml } from '../voice/support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 const { EU_SPEECH_REGIONS, SpeechUnavailableError, setSpeechForTests, speechAdapter } = speech;
 

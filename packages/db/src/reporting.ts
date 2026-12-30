@@ -6,8 +6,8 @@
 // database itself writes `reporting.fallback`, at most once per 10 s per database id.
 import type { Env } from './env.ts';
 import { loadReportingUrls, positiveIntegerOr } from './env.ts';
-import { unsafeReason } from './role-safety.ts';
-import { reportingStatement } from './tenant-db.ts';
+import { unsafeReason } from './role-check.ts';
+import { guardRegion, reportingStatement } from './tenant-db.ts';
 
 export const REPORTING_MAX_LAG_SECONDS_DEFAULT = 300;
 export const REPORTING_STATEMENT_TIMEOUT_MS_DEFAULT = 30_000;
@@ -251,6 +251,9 @@ export async function reportingRoute(
     const id = databaseId.toLowerCase();
     const url = loadReportingUrls(env ?? process.env)[id];
     if (!url) return { state: unusable('not_configured'), url: null };
+    // Before the kept state and before any connection: the copy of a database another region
+    // serves is no copy for this deployment (design part-31 2.18), so it is `error` here.
+    await guardRegion(id, 'client', env);
     const key = `${id}\n${url}`;
     const now = Date.now();
     let entry = states.get(key);
@@ -269,8 +272,8 @@ export async function reportingRoute(
  * Whether the reporting copy of the tenant database `databaseId` can serve reads now
  * (design part-32 2.13). Never rejects: no variable is `not_configured`; a copy that is not proven
  * to be that database as `erp_client`, a server that is not in recovery and is not the database
- * itself (it follows nothing), any error, a refused connection or a check slower than 2 s is
- * `error`; a copy more than `REPORTING_MAX_LAG_SECONDS` behind, or behind with no replay time, is
+ * itself (it follows nothing), a database another region serves, any error, a refused connection or
+ * a check slower than 2 s is `error`; a copy more than `REPORTING_MAX_LAG_SECONDS` behind, or behind with no replay time, is
  * `lag`. Kept 10 s per process, database id and URL.
  */
 export async function reportingState(databaseId: string, env?: Env): Promise<ReportingState> {

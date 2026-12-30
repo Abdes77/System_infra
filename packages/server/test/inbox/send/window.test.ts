@@ -21,9 +21,10 @@
 import type { Json } from '@erp/db';
 import { commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { createTestEgress, type RecordedRequest, startTestServer } from '@erp/egress/testing';
 import type { JobContext } from '@erp/jobs';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setEgressForTests } from '../../../src/adapters/egress.ts';
 import { WHATSAPP_MEDIA_HOST } from '../../../src/connectors/index.ts';
 import { type InboxBindings, publishedSchema, readBinding } from '../../../src/inbox/binding.ts';
@@ -57,6 +58,13 @@ import {
 } from '../support.ts';
 import { createFakeGraph } from '../whatsapp/fake-graph.ts';
 import { inboundMessage } from '../whatsapp/fixtures.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const HOUR = 3_600_000;
 const KINDS: MetaKind[] = ['whatsapp', 'messenger', 'instagram'];

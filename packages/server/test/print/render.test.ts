@@ -4,6 +4,7 @@
 // person who is no longer a member is `print_member_missing`; a hosted environment without a
 // renderer is `PdfRendererError` `renderer_missing`; and no transaction is open while the
 // renderer runs (a stub of the renderer counts the reads under way on the database it was given).
+
 import { Buffer } from 'node:buffer';
 import { createHash } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
@@ -11,8 +12,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import type { RecordRow } from '@erp/records';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pdfText } from '../../../blocks/test/print/pdfText.ts';
 import { PdfRendererError, readFakePdfs } from '../../src/adapters/pdf.ts';
 import { PrintRenderError, renderDocumentPdf } from '../../src/print/index.ts';
@@ -25,6 +27,13 @@ import {
   printWorkspace,
   TEMPLATES,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** A seam of the renderer: `during` runs inside `renderPdf`, before the real one. */
 const renderer = vi.hoisted(() => ({ during: null as null | (() => void), calls: 0 }));

@@ -23,6 +23,11 @@ import { systemPolicy } from '../src/system.ts';
 import { insertRawRecord, sampleSchema } from '../src/testing.ts';
 import { fieldId, STORAGES, sampleType, valuesById } from './contract/support.ts';
 
+// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
+
 const COUNT = 300;
 const LIMIT = 40;
 const actor = { userId: newId(), staffId: null, requestId: 'test.list-one-read' };

@@ -78,7 +78,8 @@ date-time type) holding an ISO instant with `Z` or an offset.
 Block `form` has the optional setting `copyFrom` (at most 3), for mode `create` only: a list of
 `{ typeId, recordId, fields: [{ from, to }] }`. The form reads that record and starts field `to`
 with the value of its field `from` (at most 30 pairs, a `to` once per source). Of a field's
-starting value the highest wins: what the person typed, a copied value, a value of `defaults`.
+starting value the highest wins: what the person typed, a copied value, a value of `defaults`,
+the field's own default formula (`startingValues` in `form/copy.ts`, the one place that says so).
 A value the target field does not take, an empty or hidden source field, a hidden or read-only
 target and a missing or failed record give nothing; `money` and `multiChoice` are copied between
 fields of that type. While a record is being read, Save is off and says "Loading…". Example:
@@ -99,18 +100,19 @@ makes a record; without it "New record".
 
 ## Data needs
 
-- `data(settings, scope, recordTypes?)` returns the `DataNeed`s the block reads before the user
+- `data(settings, scope, recordTypes?, views?)` returns the `DataNeed`s the block reads before the user
   acts, each with `source: 'records'`. Keep it a pure function in a helper file and test it.
   `recordTypes` (the record types the user sees) is optional: callers that have them pass them
   (print does); a block that must type a value by its field (`calendar`) declares nothing
-  without them.
+  without them. `views` are the saved views the user is given (the prefetch passes them): a block
+  that names a view declares that view's queries, and nothing without the view.
 - `ahead(settings)` is optional: the names of the first reads that are no records (the inbox, the
   meetings), offered by the data layer (HOWTO.md, "Add a block"); nothing is read for a
   name nobody offers.
 - The component reads data only through the hooks of `@erp/blocks`: `useRecords` (pages,
   `hasMore`, `loadMore`), `useRecord`, `useTotals`, `useLabels`, `useAction`, `usePageScope`.
   No API client, no fetch, no TanStack Query.
-- `useRecords` and `useTotals` also take a view by id (`{ viewId, filter?, limit? }`, `{ viewId, filter? }`); `useView(viewId)` gives its columns, grouping and measures; a view that is not given answers `view_unavailable` (HOWTO.md, "Use a view in a block"). The `viewId` setting of `list`, `board`, `chart` and `figure` (with their version raise and the text "This view is not available to you") is deferred to the owner's mockups (`autobuild/UI_DEFERRED.md`, track T09B).
+- `useRecords` and `useTotals` also take a view by id (`{ viewId, filter?, limit? }`, `{ viewId, filter? }`); `useView(viewId)` gives its columns, grouping and measures; a view that is not given answers `view_unavailable` (HOWTO.md, "Use a view in a block"). Block `list` (version 2) has the optional setting `viewId`, last in its settings: the view's filter joins the list's own, its sort and columns take the place of the list's, and what the view leaves open stays the list's. `board`, `chart` and `figure` (version 2) have it too: the board takes the view's filter and sort, the chart its filter, grouping and first measure, the figure its filter and first measure (`figure/ViewGate.tsx`). `blocks/view.ts` turns a view into ordinary settings (`listWithView`, `boardWithView`, `chartWithView`, `figureWithView`); the block calls `useView` and its helper, so totals, export and prefetch follow the view by themselves. Without the view the block shows "This view is not available to you" and asks for nothing. Join two filters with `joinFilters`, never `andExpr`: it answers `too_complex` for what the store would refuse. A setting a view supplies carries `x-from-view` with the name of the view's member.
 - Filtering, sorting, paging and totals happen on the server. The store only knows the user
   and the time: bind `page.<name>` and `vars.<name>` values first (`bindScope` in
   `list/query.ts`).
@@ -146,7 +148,7 @@ itself.
 ## Converted totals (`convertMoney`)
 
 `figure`, `chart`, `board` and `list` have the optional setting `convertMoney` (a switch, off when
-absent; no version raise). On, in a workspace with `money.currencies` and a default company, the
+absent; no version raise: a stored version 1 or 2 may hold it). On, in a workspace with `money.currencies` and a default company, the
 block asks its totals with `convert: {}`; otherwise the setting does nothing, and a block without
 it asks nothing about money.
 
@@ -161,6 +163,11 @@ of an old rate; a total without a foreign currency has none. When the server ref
 (`out_of_range` at `convert`) the block asks once more without it and says so. With the setting on
 `data()` declares no totals need: the query depends on the money context. A block uses
 `ConvertGate`, `useConvertedTotals` and `ConvertedNote` of `src/fields/`.
+
+With a saved view (`viewId`) the setting stays the block's: the measure, the filter and the grouping come from the view, and the
+block asks that query with `convert`. The server converts every money measure of the query it gets and knows nothing of the view;
+a measure that is no money (a count, a number) stays as it is, without a note. Without the view the block asks nothing, not the
+money context either.
 
 `hasMoneyRates()` of `src/hooks.ts` says whether the workspace has `money.currencies`. Ask it before anything that converts
 mounts `useMoney`, which always calls the server: `ConvertGate` and `MoneyValue` do, so a workspace without rates is asked
@@ -352,10 +359,10 @@ A screen (`ScreenDoc`, `docs/ARCHITECTURE.md`, "Screens made of blocks") holds o
 
 | Block | May be set | Never |
 | --- | --- | --- |
-| `figure` | record type, filter, measure (count, or sum or average of a field), label, number format; holds children | a sum or average without a field |
-| `chart` | record type, filter, grouping (field, period), measure, kind (bar, line, pie), label | a sum or average without a field |
-| `list` | record type, 1 to 30 columns with totals, filter, up to 3 sort keys, page size, user filter | a field in two columns |
-| `board` | record type, column field (single choice), title field, up to 3 card fields, filter, sum field (money), page size | a field twice among the card fields |
+| `figure` | record type, filter, measure (count, or sum or average of a field), label, number format, `convertMoney`; holds children | a sum or average without a field; no measure; a saved view (`viewId`) |
+| `chart` | record type, filter, grouping (field, period), measure, kind (bar, line, pie), label, `convertMoney` | a sum or average without a field; no grouping or measure; a saved view (`viewId`) |
+| `list` | record type, 1 to 30 columns with totals, filter, up to 3 sort keys, page size, user filter, text of the create button, `convertMoney` | a field in two columns; a saved view (`viewId`) |
+| `board` | record type, column field (single choice), title field, up to 3 card fields, filter, sum field (money), page size, `convertMoney` | a field twice among the card fields; a saved view (`viewId`) |
 | `calendar` | 1 to 3 sources (record type, start, end, title, colour, filter), view, first day of week, `allowMove` (accepted, nothing moves), label | a start or end that is no date or date-time |
 | `detail` | record type, `recordId`, 1 to 20 sections of fields with titles, `showPdf` (accepted, no button) | `recordId` as a page variable; a field twice |
 | `text` | Markdown per language; holds children | a link, picture or HTML that works |
@@ -366,3 +373,14 @@ A screen (`ScreenDoc`, `docs/ARCHITECTURE.md`, "Screens made of blocks") holds o
 - At most 12 blocks in all, depth 4 (the root is depth 1), 32 kB of JSON (32,768 bytes), a title of at most 120 characters.
 
 Inside `AnswerScreen` a block behaves as for a person who may read and change nothing: it offers no new record, import, edit, move or print, and nothing it emits runs. Reading stays: loading more rows, sorting, the filter and, with the feature `records.csv`, the export. A text shows links, italic and code as plain words. Tabs neither read nor write the browser's address, and an empty tab label shows as "Part 1", "Part 2".
+
+## Computed values in blocks (track TUI05)
+
+`form`, `detail`, `list` and `board` show computed fields read-only; a value that is partial, being
+calculated again or in error carries a mark (`ComputedValue`, `ComputedNotes`, `Filling` in
+`fields/ComputedValue.tsx`). They read the values of the rows shown with `useRowComputed`
+(`fields/computed.ts`); `fields/modes.ts` says which fields may be sorted, filtered, grouped or
+totalled (`queryable`: not those calculated when read). `form` also shows live values, fields hidden
+by "show when", formula defaults and rule messages (`blocks/form/live.tsx` and `formula.ts`, whose
+evaluation is loaded only when the record type has formulas). The blocks `list`, `board`, `chart` and
+`figure` are at version 2 (the setting `viewId`, "Data needs" above).

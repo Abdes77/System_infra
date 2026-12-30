@@ -1,0 +1,2 @@
+packages/server/src/walk.ts:5: tenantDatabaseIds reaches the databases of every region (use localDatabaseIds of @erp/db)
+  packages/server/src/walk.ts:6: configuredDatabaseIds reaches the databases of every region (use localDatabaseIds of @erp/db)

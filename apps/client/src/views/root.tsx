@@ -23,7 +23,7 @@ import {
   queryClient,
 } from '../api';
 import { isAppHost } from '../host';
-import { SECOND_FACTOR_PATH } from '../next-path';
+import { loginHref, SECOND_FACTOR_PATH, sharedNext } from '../next-path';
 import { applyInstallMeta, RefreshPrompt } from '../pwa';
 
 /** Everything fetched for a user is dropped; the tenant's branding is not the user's. */
@@ -103,7 +103,8 @@ export function Root() {
         forgetSession();
         const { pathname } = router.state.location;
         if (pathname === '/login' || pathname === SECOND_FACTOR_PATH) return;
-        void router.navigate({ to: '/login' });
+        // The address asked for, also while its route still loads (`authRoute` goes there too).
+        void router.navigate({ href: loginHref(sharedNext(pathname)) });
       }),
     [router],
   );

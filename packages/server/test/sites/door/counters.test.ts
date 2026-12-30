@@ -4,7 +4,8 @@
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { newId } from '@erp/db/id';
-import { describe, expect, it, vi } from 'vitest';
+import { closeConnections } from '@erp/db/testing';
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_REMEMBERED, rememberedCounters } from '../../../src/sites/door/counters.ts';
 import {
   type DoorDeps,
@@ -28,6 +29,14 @@ import {
   sending,
   ticketOf,
 } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.useRealTimers();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The door with the memory of another process: a second copy of its modules. */
 async function otherProcess(): Promise<{ openDoor: typeof openDoor }> {
@@ -152,33 +161,36 @@ describe('trust and lanes', () => {
     expect(await send(s, site, rule, 'script', '2001:db8:1:3::1')).toBe('trusted');
   });
 
-  it('the networks of one IPv6 /56, or of one /48, do not take the trust of a site (TWS18-F2)', async () => {
-    // The third and the fourth group of the address of the nth sending, two from each network.
-    const hex = (n: number) => n.toString(16);
-    for (const [name, group, trusted] of [
-      ['one /56', (i: number) => hex(0xaa00 + (i >> 1)), 10],
-      ['one /48', (i: number) => hex((i >> 1) * 0x100), 50],
-    ] as const) {
+  // The third and the fourth group of the address of the nth sending, two from each network. Each kind
+  // is a case of its own: 512 sendings of one take a second, and together they reached the 5 s of one
+  // case on a busy machine (TAS1-V1).
+  const hex = (n: number) => n.toString(16);
+  it.each([
+    ['one IPv6 /56', (i: number) => hex(0xaa00 + (i >> 1)), 10],
+    ['one IPv6 /48', (i: number) => hex((i >> 1) * 0x100), 50],
+  ] as const)(
+    'the networks of %s do not take the trust of a site (TWS18-F2)',
+    async (_name, group, trusted) => {
       const [s, site] = [newStand(), newSite()];
       const rule = newRule({ addressTrust: 2, proofAfter: 400 });
       const from = (i: number) => `2001:db8:77:${group(i)}::1`;
       const seen = await sendMany(512, (i) => send(s, site, rule, 'script', from(i)));
-      expect(seen, name).toEqual({ trusted, '429 proof_needed': 512 - trusted });
+      expect(seen).toEqual({ trusted, '429 proof_needed': 512 - trusted });
       // Once it is known nothing is counted, and the site's trust was only asked for the trusted.
       const ofSite = s.counts.writes.filter((key) => key.includes(':trust-site:'));
-      expect(ofSite, name).toHaveLength(trusted);
+      expect(ofSite).toHaveLength(trusted);
       const before = s.counts.writes.length;
-      expect(await send(s, site, rule, 'script', from(511)), name).toBe('429 proof_needed');
-      expect(s.counts.writes, name).toHaveLength(before);
+      expect(await send(s, site, rule, 'script', from(511))).toBe('429 proof_needed');
+      expect(s.counts.writes).toHaveLength(before);
       // Trust only: a neighbour without script is let through, and others are still trusted.
-      expect(await send(s, site, rule, 'plain', from(300)), name).toBe('suspect');
+      expect(await send(s, site, rule, 'plain', from(300))).toBe('suspect');
       for (const ip of ['198.51.100.9', '2001:db8:78::1']) {
-        expect(await send(s, site, rule, 'plain', ip), name).toBe('trusted');
+        expect(await send(s, site, rule, 'plain', ip)).toBe('trusted');
       }
       s.clock.at += 600_001;
-      expect(await send(s, site, rule, 'script', from(511)), name).toBe('trusted');
-    }
-  });
+      expect(await send(s, site, rule, 'script', from(511))).toBe('trusted');
+    },
+  );
 
   it('the networks of a /48 lose trust at the site it was used up at, nowhere else', async () => {
     const [s, site, rule] = [newStand(), newSite(), newRule({ addressTrust: 1 })];
@@ -226,10 +238,18 @@ describe('an IPv6 line and a whole site (TWS18-F10)', () => {
     const result = await openDoor(sending(site, { ticket, ip, proof }), site, rule, s.deps);
     return { asked: true, suspect: result.ok ? result.suspect : result.code };
   };
-  const standNow = () => {
+  // altcha reads the end of a sum from `Date`, so `Date` stands at the stand's noon. With the hour of
+  // the run the cases that go hours ahead crossed midnight UTC late in the evening, where a network
+  // has a second part (the last case but one says so).
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: NOON });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  const standNow = (at = NOON) => {
     const s = newStand();
-    // altcha reads the end of a sum from `Date`.
-    s.clock.at = Date.now();
+    s.clock.at = at;
     return s;
   };
 
@@ -373,6 +393,23 @@ describe('an IPv6 line and a whole site (TWS18-F10)', () => {
     expect(await block(66)).toEqual({ suspect: 66 });
     expect(ofSite() - 102).toBe(101 + 66);
     expect(await solved(s, site, rule, '198.51.100.7')).toMatchObject({ suspect: false });
+  }, 30_000);
+
+  it('has a second part in the window that midnight UTC lies in: the key of the day changes', async () => {
+    const [s, site] = [standNow(NOON + 11.75 * 3_600_000), newSite()];
+    const rule = form({ proofAfter: 0, perSite: { window: 3600, max: 200 } });
+    const ofSite = () => s.counts.writes.filter((key) => key.includes(':passed-site:')).length;
+    const block = (n: number) =>
+      sendMany(n, (i) =>
+        send(s, site, rule, 'plain', from(9, Math.floor(i / 40), Math.floor(i / 10) % 4)),
+      );
+    // 23:45: half is free to all, then the /48 has its third.
+    await block(101 + 80);
+    expect(ofSite()).toBe(101 + 66);
+    // 00:15 in the same window of the site: a part again, which ends at the site's own number.
+    s.clock.at += 1_800_000;
+    expect(await block(66)).toEqual({ suspect: 66 });
+    expect(ofSite()).toBe(200 + 1);
   }, 30_000);
 
   it('has its part also where a count given in place of the table does not say when the window ends', async () => {

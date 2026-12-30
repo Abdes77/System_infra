@@ -71,6 +71,8 @@ export { ModalHost } from './render/ModalHost.tsx';
 export { initialVars } from './render/OpenPageProvider.tsx';
 export { PageNotFound, PageView, type PageViewProps } from './render/PageView.tsx';
 export { actionTargets, openablePages } from './render/reach.ts';
+/** "Share" beside a screen of the assistant, with its form; loaded with the first one drawn. */
+export const ShareScreen = lazy(() => import('./share/ShareScreen.tsx'));
 
 /** The recorder (Q46.78), fetched when it is first used: the start of the app stays without it. */
 export const loadRecorder = () => import('./assistant/recorder.ts');

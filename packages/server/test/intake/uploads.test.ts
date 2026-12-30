@@ -4,7 +4,7 @@
 // a source, and that it is never an attachment, is `isolation/intake-cases/uploads.ts`.
 import { AUDIT_LOG_SOURCE, getTenantDb, OUTBOX_SOURCE, type UsageItem } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as ObjectStoreModule from '../../src/adapters/object-store.ts';
 import { projectOwner } from '../../src/intake/store.ts';
@@ -22,6 +22,15 @@ import { bytesOf, sha256Hex, useLocalStore } from '../files/support.ts';
 import { callAs } from '../isolation/api.ts';
 import { unique } from '../request-path/support.ts';
 import { addRun, inChange, logOf, type Reply, refusalOf, sql } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** What the store of a test does otherwise than the local one. */
 const store = vi.hoisted(() => ({

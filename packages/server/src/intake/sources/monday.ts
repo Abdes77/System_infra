@@ -25,10 +25,9 @@
 //   caller that compares `changedAt` misses that change.
 // - The runner never raises a size it halved, so one dense stretch makes the rest of a board dearer.
 // - The calls a day depend on the plan, and no header shows what is left. A spent day ends the read
-//   with `quota_spent`, or with HTTP 429 as `rate_limited` until the runner gives up.
-// - A first page that costs more than the budget of a minute. Refused with HTTP 429 the runner sees the
-//   status only and waits for what never fits; inside a 200 with `r=0` the connector reads it as
-//   `rate_limited`, with the same end.
+//   with `quota_spent`, also with HTTP 429 when its body names the limit.
+// - A first page that costs more than the budget of a minute. Refused with `r=0`, with HTTP 429 or
+//   inside a 200, the connector reads it as `rate_limited`, and the runner waits for what never fits.
 // - The API version is pinned (`MONDAY_VERSION`), and from 2027-04 the vendor takes OAuth 2.1 tokens
 //   only: no page says whether a pasted token still works then.
 import { createHash } from 'node:crypto';

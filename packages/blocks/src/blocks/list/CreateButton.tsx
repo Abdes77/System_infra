@@ -1,5 +1,5 @@
 // The button of a list that makes a record: the one place that draws it and emits `create`. In the
-// shell it stands at the page's place for its main button (`MainAction`).
+// shell it stands in the title row of the page or in the bar of a phone (`MainAction`).
 import { text as pickText, useTranslation } from '@erp/i18n';
 import { MainAction, NAV_ICONS } from '@erp/ui';
 import type { ListSettings } from './settings.ts';

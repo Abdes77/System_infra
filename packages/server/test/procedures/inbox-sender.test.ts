@@ -3,8 +3,9 @@
 // may not read the lead, the message or its text does not learn it.
 import type { ConfigObject } from '@erp/config';
 import { newId } from '@erp/db/id';
+import { closeConnections } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type InboxBindings, publishedSchema, readBinding } from '../../src/inbox/binding.ts';
 import { ingestStaged } from '../../src/inbox/ingest.ts';
 import { type StageChannel, stageInbound } from '../../src/inbox/stage.ts';
@@ -20,6 +21,13 @@ import {
   testMessage,
 } from '../inbox/support.ts';
 import { answer, crmWorkspace, objectOf, type Workspace } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const LEAD = objectOf('record_type', 'lead').id;
 const CONVERSATION = objectOf('record_type', 'inbox_conversation').id;

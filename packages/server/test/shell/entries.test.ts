@@ -3,10 +3,11 @@
 // of the CRM workspace, each feature on and off, and each grant alone; nothing while the workspace
 // is shut for non-payment. The expected keys are written out from `apps/client/src/views/shell.tsx`
 // as it was, not computed; `scheduling` came later, with the page of TUI17, which had no entry, as did
-// `legal-entities`, `currencies` and `imports` with those of TUI06 and `voice` with that of TAS3.
+// `legal-entities`, `currencies` and `imports` with those of TUI06, `voice` with that of TAS3 and
+// `shared` with that of TAS5.
 import type { FeatureKey } from '@erp/config';
-import { withConn } from '@erp/db/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { closeConnections, withConn } from '@erp/db/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { setPublicPlansForTests } from '../../src/shell/plans.ts';
 import {
   GRANT_SETS,
@@ -17,6 +18,13 @@ import {
 } from '../permissions/support.ts';
 import { ROLE_NAMES } from '../procedures/support.ts';
 import { freshApp, keysOf, meOf, shellAnswer } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 /** The features the entries and the Ask button name, but `core`, which every workspace has. */
 const KEYS = [
@@ -32,6 +40,7 @@ const KEYS = [
   'imports.scheduled',
   'schedule.core',
   'assistant.voice',
+  'assistant.share',
   'device.copy',
   'ai.chat',
 ] as const satisfies readonly FeatureKey[];
@@ -46,7 +55,7 @@ const ROWS: Row[] = [
     'all',
     KEYS,
     'builder',
-    'members organisation groups legal-entities currencies navigation design domain email connections imports scheduling voice device',
+    'members organisation groups legal-entities currencies navigation design domain email connections imports scheduling voice shared device',
     true,
   ],
   ['none', [], '', 'members', false],
@@ -62,121 +71,129 @@ const ROWS: Row[] = [
   ['only imports.scheduled', ['imports.scheduled'], '', 'members imports', false],
   ['only schedule.core', ['schedule.core'], '', 'members scheduling', false],
   ['only assistant.voice', ['assistant.voice'], '', 'members voice', false],
+  ['only assistant.share', ['assistant.share'], '', 'members shared', false],
   ['only device.copy', ['device.copy'], '', 'members device', false],
   ['only ai.chat', ['ai.chat'], '', 'members', true],
   [
     'all but builder',
     without('builder'),
     '',
-    'members organisation groups legal-entities currencies navigation design domain email connections imports scheduling voice device',
+    'members organisation groups legal-entities currencies navigation design domain email connections imports scheduling voice shared device',
     true,
   ],
   [
     'all but org.units',
     without('org.units'),
     'builder',
-    'members legal-entities currencies navigation design domain email connections imports scheduling voice device',
+    'members legal-entities currencies navigation design domain email connections imports scheduling voice shared device',
     true,
   ],
   [
     'all but money.entities',
     without('money.entities'),
     'builder',
-    'members organisation groups currencies navigation design domain email connections imports scheduling voice device',
+    'members organisation groups currencies navigation design domain email connections imports scheduling voice shared device',
     true,
   ],
   [
     'all but money.currencies',
     without('money.currencies'),
     'builder',
-    'members organisation groups legal-entities navigation design domain email connections imports scheduling voice device',
+    'members organisation groups legal-entities navigation design domain email connections imports scheduling voice shared device',
     true,
   ],
   [
     'all but settings.module',
     without('settings.module'),
     'builder',
-    'members organisation groups legal-entities currencies design domain email connections imports scheduling voice device',
+    'members organisation groups legal-entities currencies design domain email connections imports scheduling voice shared device',
     true,
   ],
   [
     'all but design.packs',
     without('design.packs'),
     'builder',
-    'members organisation groups legal-entities currencies navigation domain email connections imports scheduling voice device',
+    'members organisation groups legal-entities currencies navigation domain email connections imports scheduling voice shared device',
     true,
   ],
   [
     'all but domains.custom',
     without('domains.custom'),
     'builder',
-    'members organisation groups legal-entities currencies navigation design email connections imports scheduling voice device',
+    'members organisation groups legal-entities currencies navigation design email connections imports scheduling voice shared device',
     true,
   ],
   [
     'all but email.domains',
     without('email.domains'),
     'builder',
-    'members organisation groups legal-entities currencies navigation design domain connections imports scheduling voice device',
+    'members organisation groups legal-entities currencies navigation design domain connections imports scheduling voice shared device',
     true,
   ],
   [
     'all but connectors.core',
     without('connectors.core'),
     'builder',
-    'members organisation groups legal-entities currencies navigation design domain email imports scheduling voice device',
+    'members organisation groups legal-entities currencies navigation design domain email imports scheduling voice shared device',
     true,
   ],
   [
     'all but imports.scheduled',
     without('imports.scheduled'),
     'builder',
-    'members organisation groups legal-entities currencies navigation design domain email connections scheduling voice device',
+    'members organisation groups legal-entities currencies navigation design domain email connections scheduling voice shared device',
     true,
   ],
   [
     'all but schedule.core',
     without('schedule.core'),
     'builder',
-    'members organisation groups legal-entities currencies navigation design domain email connections imports voice device',
+    'members organisation groups legal-entities currencies navigation design domain email connections imports voice shared device',
     true,
   ],
   [
     'all but assistant.voice',
     without('assistant.voice'),
     'builder',
-    'members organisation groups legal-entities currencies navigation design domain email connections imports scheduling device',
+    'members organisation groups legal-entities currencies navigation design domain email connections imports scheduling shared device',
+    true,
+  ],
+  [
+    'all but assistant.share',
+    without('assistant.share'),
+    'builder',
+    'members organisation groups legal-entities currencies navigation design domain email connections imports scheduling voice device',
     true,
   ],
   [
     'all but device.copy',
     without('device.copy'),
     'builder',
-    'members organisation groups legal-entities currencies navigation design domain email connections imports scheduling voice',
+    'members organisation groups legal-entities currencies navigation design domain email connections imports scheduling voice shared',
     true,
   ],
   [
     'all but ai.chat',
     without('ai.chat'),
     'builder',
-    'members organisation groups legal-entities currencies navigation design domain email connections imports scheduling voice device',
+    'members organisation groups legal-entities currencies navigation design domain email connections imports scheduling voice shared device',
     false,
   ],
 ];
 
 /** With every feature on, what a role with this one grant has (`customize` implies `config.*`). */
 const OF_GRANT: Record<GrantSet, [user: string, settings: string]> = {
-  none: ['', 'voice'],
+  none: ['', 'voice shared'],
   customize: [
     'builder',
-    'legal-entities currencies navigation design domain email connections imports scheduling voice device',
+    'legal-entities currencies navigation design domain email connections imports scheduling voice shared device',
   ],
-  manageMembers: ['', 'members organisation groups voice'],
-  'config.edit.pages': ['builder', 'voice'],
-  'config.edit.data': ['builder', 'voice'],
-  'config.edit.workflows': ['builder', 'connections imports voice'],
-  'config.edit.roles': ['builder', 'voice'],
-  'config.publish': ['builder', 'voice'],
+  manageMembers: ['', 'members organisation groups voice shared'],
+  'config.edit.pages': ['builder', 'voice shared'],
+  'config.edit.data': ['builder', 'voice shared'],
+  'config.edit.workflows': ['builder', 'connections imports voice shared'],
+  'config.edit.roles': ['builder', 'voice shared'],
+  'config.publish': ['builder', 'voice shared'],
 };
 
 const states = (on: readonly Key[]) =>
@@ -201,8 +218,11 @@ describe('me.get shell', () => {
       for (const role of ROLE_NAMES) {
         const shell = await shellAnswer(g.ws.members[role].session, g.ws.host, app);
         const admin = role === 'admin';
-        // The one entry without a right: every member's own recordings.
-        const own = on.includes('assistant.voice') ? 'voice' : '';
+        // The entries without a right: every member's own recordings and shares.
+        const own = [
+          ...(on.includes('assistant.voice') ? ['voice'] : []),
+          ...(on.includes('assistant.share') ? ['shared'] : []),
+        ].join(' ');
         expect(
           {
             user: keysOf(shell.user),
@@ -265,6 +285,7 @@ describe('me.get shell', () => {
         to('imports', 'imports', 'imports:menu', 'download'),
         to('scheduling', 'scheduling', 'meetings:settings.title', 'calendar-clock'),
         to('voice', 'voice', 'assistant:voice.page.menu', 'message-circle'),
+        to('shared', 'shared', 'sharing:own.title', 'share-2'),
         to('device', 'device', 'device:menu', 'smartphone'),
       ],
       menu: [

@@ -20,7 +20,6 @@ import {
 import { formBlock } from '../../src/blocks/form/definition.ts';
 import { readAgain } from '../../src/blocks/form/money.tsx';
 import type { FieldInputProps } from '../../src/fields/FieldInput.tsx';
-import type { majorToMinor } from '../../src/fields/index.ts';
 import { type Mounted, mount } from '../contract/helpers.tsx';
 import {
   click,
@@ -44,7 +43,7 @@ vi.mock('../../src/fields/index.ts', async (original) => {
     ...real,
     FieldInput: (props: FieldInputProps) =>
       input.standIn && props.field.type === 'money' ? (
-        <RereadingInput {...props} read={real.majorToMinor} />
+        <RereadingInput {...props} read={(text, code) => real.majorToMinor(text, code, 'en')} />
       ) : (
         <real.FieldInput {...props} />
       ),
@@ -56,7 +55,9 @@ vi.mock('../../src/fields/index.ts', async (original) => {
  * reports USD until that is there, then reads the same text again in the base currency, and lets
  * the person choose a currency.
  */
-function RereadingInput(props: FieldInputProps & { read: typeof majorToMinor }) {
+function RereadingInput(
+  props: FieldInputProps & { read(text: string, currency: string): number | null },
+) {
   const { context } = useMoney();
   const [text, setText] = useState('');
   const [chosen, setChosen] = useState<string | null>(null);
@@ -64,7 +65,7 @@ function RereadingInput(props: FieldInputProps & { read: typeof majorToMinor }) 
   const base = context?.baseCurrency;
   const currency = chosen ?? props.currency ?? base ?? 'USD';
   const report = (next: string, code: string) => {
-    const amount = props.read(next, code, 'en');
+    const amount = props.read(next, code);
     if (Number.isNaN(amount)) props.onIssue?.('invalid_type');
     else {
       props.onIssue?.(null);
@@ -316,20 +317,37 @@ describe('the base currency', () => {
     expect(sent(PRICE)).toEqual({ amount: 13, currency: 'JPY' });
   });
 
-  it('takes an amount refused in the guessed currency that it has', async () => {
+  it('reads a text refused in the guessed currency again: it stands as typed, and is saved', async () => {
     await show();
     await setValue(field(PRICE), '12.50');
     await setValue(field(PRICE), '12.505');
     await press();
     await money.answer('KWD');
     await wait(0);
+    // The press was refused, not put off: nothing is saved without another one.
     expect(saves()).toBe(0);
-    // The refused text is neither replaced by the amount before it nor dropped.
+    // The refused text is neither replaced by the amount before it nor dropped. The input itself
+    // reads it in the currency that is known now and shown beside it, so nothing is asked again.
     expect(field(PRICE).value).toBe('12.505');
-    // The input read its text again in the currency that has these decimals: nothing to ask.
+    expect($(`[data-field="${PRICE}"]`)?.textContent).toContain('KWD');
     expect(complaint(PRICE)).toBeNull();
     await press();
     expect(sent(PRICE)).toEqual({ amount: 12505, currency: 'KWD' });
+  });
+
+  it('keeps a text the base currency refuses as well, and saves nothing until it is changed', async () => {
+    await show();
+    await setValue(field(PRICE), '12.50');
+    await setValue(field(PRICE), '12.5055');
+    await money.answer('KWD');
+    await wait(0);
+    expect(field(PRICE).value).toBe('12.5055');
+    expect(complaint(PRICE)).not.toBeNull();
+    await press();
+    expect(saves()).toBe(0);
+    await setValue(field(PRICE), '12.506');
+    await press();
+    expect(sent(PRICE)).toEqual({ amount: 12506, currency: 'KWD' });
   });
 
   it('leaves the text alone when it arrives while the person types', async () => {

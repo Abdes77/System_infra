@@ -10,9 +10,9 @@ import type { BlockProps } from '../../contract.ts';
 import { FieldInput } from '../../fields/index.ts';
 import { type BlockDataError, useAction, usePageScope, useRecord } from '../../hooks.ts';
 import { startingValues, useCopied } from './copy.ts';
+import { FieldMessages, FormMessages, LiveField, useFormLogic } from './live.tsx';
 import {
   changedPatch,
-  createValues,
   differing,
   missingRequired,
   payloadOf,
@@ -37,6 +37,13 @@ type Status =
   | { kind: 'conflict'; current: RecordRow | null };
 
 const IDLE: Status = { kind: 'idle' };
+
+function without<T>(values: Readonly<Record<string, T>>, keys: readonly string[]) {
+  return Object.fromEntries(Object.entries(values).filter(([key]) => !keys.includes(key)));
+}
+
+/** Refusals of a save that say which field they are about, shown at that field. */
+const FIELD_REFUSALS = new Set(['unknown_org_unit', 'archived_org_unit']);
 
 export default function FormBlock(props: BlockProps<FormSettings>) {
   const { t } = useTranslation('records');
@@ -127,19 +134,47 @@ function FormBody({
   const [frozen, setFrozen] = useState<RecordRow | null>(null);
   const [invalid, setInvalid] = useState<Readonly<Record<string, true>>>({});
   const [submitted, setSubmitted] = useState(false);
+  const [refused, setRefused] = useState<Readonly<Record<string, string>>>({});
   const [status, setStatus] = useState<Status>(IDLE);
   const [round, setRound] = useState(0);
 
   const dirty = Object.keys(typed).length > 0;
   const base = dirty ? (frozen ?? live) : live;
-  const beneath = editing ? base?.values : startingValues({}, copied.values, starting);
+  const beneath = editing ? (base?.values ?? {}) : startingValues({}, copied.values, starting);
   const money = useFormMoney(fields, canWrite, typed, beneath);
   // What is checked, compared and sent; the inputs keep what was typed.
   const draft = money.draft;
   // Every reason a save may have to wait for stands in this list.
   const holds: readonly SaveHold[] = [money.hold];
-  const entered = startingValues(draft, copied.values, starting);
-  const valueFor = (field: string) => (field in entered ? entered[field] : base?.values[field]);
+  const logic = useFormLogic({
+    type,
+    sections,
+    editing,
+    submitted,
+    draft,
+    starting: { defaults: starting, copied: copied.values },
+    base,
+    saved: { row: live, refetch: reload },
+    guessing: money.hold.needed,
+    asked: money.again,
+  });
+  const { valueFor } = logic;
+  // `money` looks beneath an amount only later: a default formula counts there like a copied value.
+  if (!editing) Object.assign(beneath, startingValues({}, copied.values, starting, logic.beneath));
+  const loading = copied.loading || logic.loading;
+  // A refused text goes with its control, and with it the mark that keeps the form from being
+  // saved; under it an amount may still be in a guessed currency, so that goes too.
+  const drawn = logic.loading ? [] : logic.sections.flatMap((s) => s.fields.map((f) => f.ref));
+  useEffect(() => {
+    const gone = Object.keys(invalid).filter((ref) => !drawn.includes(ref));
+    if (gone.length === 0) return;
+    setInvalid((cur) => without(cur, gone));
+    const amounts = gone.filter((ref) =>
+      fields.some((f) => f.ref === ref && f.field.type === 'money'),
+    );
+    if (amounts.length > 0) setDraft((d) => without(d, amounts));
+    for (const ref of amounts) money.typed(ref, null);
+  });
   const patch = editing && base ? changedPatch(base.values, draft) : {};
   const changed = Object.keys(patch).length > 0;
   const missing = submitted
@@ -157,6 +192,7 @@ function FormBody({
     if (!dirty) setFrozen(live);
     setDraft((d) => ({ ...d, [field]: value }));
     money.typed(field, value);
+    setRefused(({ [field]: _gone, ...rest }) => rest);
     if (status.kind === 'saved' || status.kind === 'error' || status.kind === 'noCurrency')
       setStatus(IDLE);
   };
@@ -183,7 +219,9 @@ function FormBody({
     setFrozen(null);
     setInvalid({});
     money.clear();
+    logic.reset();
     setSubmitted(false);
+    setRefused({});
     setRound((r) => r + 1);
   };
   const doReload = () => {
@@ -193,30 +231,36 @@ function FormBody({
   };
 
   const save = async () => {
-    if (!canWrite || copied.loading || status.kind === 'saving' || status.kind === 'conflict')
-      return;
+    if (!canWrite || loading || status.kind === 'saving' || status.kind === 'conflict') return;
     setSubmitted(true);
     if (Object.keys(invalid).length > 0 || money.again.size > 0) return;
     if (missingRequired(fields, valueFor, !editing).length > 0) return;
     if (editing && (!base || !changed)) return;
+    if (!logic.check()) return;
     if (holds.some((hold) => hold.needed)) {
       const open = holds.some((hold) => hold.needed && hold.open);
       setStatus({ kind: open ? 'waiting' : 'noCurrency' });
       return;
     }
     setStatus({ kind: 'saving' });
+    setRefused({});
     try {
       const row =
         editing && base
           ? await actions.updateRecord(type.id, base.id, base.version, patch)
-          : await actions.createRecord(type.id, createValues(entered));
+          : await actions.createRecord(type.id, logic.valuesToCreate());
       clear();
       setStatus({ kind: 'saved' });
       emit('saved', payloadOf(row));
     } catch (error) {
       const err = error as Partial<BlockDataError>;
       if (err.code === 'CONFLICT') setStatus({ kind: 'conflict', current: err.current ?? null });
-      else setStatus({ kind: 'error', message: err.message ?? '' });
+      else {
+        const atFields = (err.issues ?? []).filter((i) => FIELD_REFUSALS.has(i.code));
+        setRefused(Object.fromEntries(atFields.map((i) => [i.path, i.code])));
+        if (logic.refused(err)) setStatus(IDLE);
+        else setStatus({ kind: 'error', message: err.message ?? '' });
+      }
     }
   };
   const submit = (e: FormEvent) => {
@@ -229,7 +273,7 @@ function FormBody({
   // Goes on when the answers are there, not when they are no longer needed: a person who empties
   // the amount to type another one is not done yet. `save` checks everything again.
   useEffect(() => {
-    if (status.kind !== 'waiting' || copied.loading || holds.some((hold) => hold.open)) return;
+    if (status.kind !== 'waiting' || loading || holds.some((hold) => hold.open)) return;
     setStatus(IDLE);
     void save();
   });
@@ -260,6 +304,7 @@ function FormBody({
           </Button>
         </div>
       ) : null}
+      <FormMessages logic={logic} />
       {status.kind === 'error' ? (
         <p role="alert" data-slot="form-error" className="text-destructive text-sm">
           {t('form.saveFailed')}
@@ -275,9 +320,10 @@ function FormBody({
         <p className="text-muted-foreground text-sm">{t('form.requiredNote')}</p>
       ) : null}
       <div key={round} className="@container flex flex-col gap-6">
-        {sections.map((section, i) => (
+        {logic.loading ? t('form.loading') : null}
+        {(logic.loading ? [] : logic.sections).map((section) => (
           <fieldset
-            key={i}
+            key={section.key}
             data-slot="form-section"
             className="grid min-w-0 grid-cols-1 gap-4 @min-[480px]:grid-cols-2 [&_input:not([type=checkbox])]:min-h-9 [&_select]:min-h-9 [&_[data-type=boolean]]:self-start"
           >
@@ -306,15 +352,25 @@ function FormBody({
                       </span>
                     ) : null}
                   </label>
-                  <FieldInput
-                    id={inputId}
-                    field={field}
-                    value={value}
-                    currency={money.currencyFor(shown, value)}
-                    readOnly={!canWrite}
-                    onChange={(next) => edit(ref, next)}
-                    onIssue={(issue) => flag(ref, issue)}
-                  />
+                  <LiveField logic={logic} field={field} id={inputId}>
+                    {(describedBy) => (
+                      <FieldInput
+                        id={inputId}
+                        field={field}
+                        value={value}
+                        currency={money.currencyFor(shown, value)}
+                        readOnly={!canWrite}
+                        describedBy={
+                          [describedBy, refused[ref] ? `${inputId}-refused` : undefined]
+                            .filter(Boolean)
+                            .join(' ') || undefined
+                        }
+                        onChange={(next) => edit(ref, next)}
+                        onIssue={(issue) => flag(ref, issue)}
+                      />
+                    )}
+                  </LiveField>
+                  <FieldMessages logic={logic} field={ref} />
                   {money.again.has(ref) ? (
                     <span
                       role="alert"
@@ -331,6 +387,16 @@ function FormBody({
                       className="text-destructive text-xs"
                     >
                       {t('form.required')}
+                    </span>
+                  ) : null}
+                  {refused[ref] ? (
+                    <span
+                      id={`${inputId}-refused`}
+                      role="alert"
+                      data-slot="field-refused"
+                      className="text-destructive text-xs"
+                    >
+                      {t(`issue.${refused[ref]}`)}
                     </span>
                   ) : null}
                   {differs.has(ref) ? (
@@ -352,14 +418,14 @@ function FormBody({
           <Button
             type="submit"
             disabled={
-              copied.loading ||
+              loading ||
               status.kind === 'saving' ||
               status.kind === 'waiting' ||
               status.kind === 'conflict' ||
               (editing && !changed)
             }
           >
-            {copied.loading
+            {loading
               ? t('form.loading')
               : status.kind === 'saving'
                 ? t('form.saving')

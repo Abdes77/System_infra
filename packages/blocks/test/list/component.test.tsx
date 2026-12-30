@@ -84,6 +84,15 @@ const button = (name: string) =>
 const lastRecords = () => rt.records.at(-1);
 
 describe('list block', () => {
+  it('scrolls its table in its own box, whose width does not come from the columns', async () => {
+    await show();
+    // Without the containment a wide table widens a page with a sidebar.
+    expect(q('[data-slot="table-container"]')).not.toBeNull();
+    expect(q('[data-slot="list-block"]')?.className).toContain(
+      '[&_[data-slot=table-container]]:contain-inline-size',
+    );
+  });
+
   it('shows the visible columns with their labels and a row per record', async () => {
     await show();
     expect(texts('thead th')).toEqual(['Title', 'Quantity↑', 'Price', 'Status']);

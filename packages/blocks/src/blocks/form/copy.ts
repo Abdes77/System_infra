@@ -14,11 +14,16 @@ import type { CopySource } from './settings.ts';
 
 /**
  * The values of a form's fields before the saved record, highest first: what the person typed
- * (`null` for a cleared field), a value copied by `copyFrom`, a value of `defaults`. A source
- * that has nothing for a field leaves it to the next.
+ * (`null` for a cleared field), a value copied by `copyFrom`, a value of `defaults`, the field's
+ * own default formula. A source that has nothing for a field leaves it to the next.
  */
-export function startingValues(typed: Draft, copied: Values, defaults: Values): Draft {
-  return { ...defaults, ...copied, ...typed };
+export function startingValues(
+  typed: Draft,
+  copied: Values,
+  defaults: Values,
+  formula: Values = {},
+): Draft {
+  return { ...formula, ...defaults, ...copied, ...typed };
 }
 
 /** A source value in the stored form of the target field; `undefined` when it does not fit. */

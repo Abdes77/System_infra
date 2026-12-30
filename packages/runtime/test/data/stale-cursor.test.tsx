@@ -18,6 +18,7 @@ import {
   mountRuntime,
   row,
   tick,
+  version,
 } from './helpers.tsx';
 
 const SIZE = 2;
@@ -41,9 +42,13 @@ const answerRows = (cursor: string | undefined) => {
   const { from, next } = pageOf(cursor);
   return { rows: ids.slice(from, from + SIZE).map((id) => row(id)), nextCursor: next };
 };
+/** Comments of a timeline and versions of a record in one: `a` is version 1, `b` version 2. */
 const answerEntries = (cursor: string | undefined) => {
   const { from, next } = pageOf(cursor);
-  const entries = ids.slice(from, from + SIZE).map((id) => comment(id, '2026-01-01T00:00:00.000Z'));
+  const entries = ids.slice(from, from + SIZE).map((id) => ({
+    ...version(id.charCodeAt(0) - 96),
+    ...comment(id, '2026-01-01T00:00:00.000Z'),
+  }));
   return { entries, nextCursor: next };
 };
 
@@ -85,10 +90,10 @@ function Timeline() {
 }
 function History() {
   const s = useRecordHistory('task', 'a');
-  if (!s) return null;
+  if (!s) throw new Error('the runtime offers no history');
   const status = s.isLoading ? 'pending' : s.error ? 'error' : 'success';
-  // The stand-in's versions carry the ids of the rows.
-  return draw({ ...s, status }, s.entries as unknown as { id: string }[]);
+  const found = s.entries.map((e) => ({ id: String.fromCharCode(96 + e.version) }));
+  return draw({ ...s, status }, found);
 }
 
 let asked: (string | undefined)[];
@@ -146,7 +151,7 @@ afterEach(async () => {
 describe.each([
   ['a list', <List key="l" />],
   ['a timeline', <Timeline key="t" />],
-  ['a history', <History key="h" />],
+  ['the history of a record', <History key="h" />],
 ])('%s whose cursor is not taken any more', (_name, node) => {
   it('is read from its first page and goes on, with no row twice and no failure in between', async () => {
     await mount(node);

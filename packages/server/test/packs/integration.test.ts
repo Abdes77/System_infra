@@ -7,8 +7,9 @@
 import { type CountryPack, PACKS } from '@erp/country-packs';
 import { FIXTURE_PACKS, fixtureRegistry } from '@erp/country-packs/testing';
 import { ValidationError } from '@erp/db';
+import { closeConnections } from '@erp/db/testing';
 import { ensureDefaultEntity, type LegalEntity } from '@erp/records/entities';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { inTenant } from '../../../db/test/contract/support.ts';
 import {
   appliedPacks,
@@ -23,6 +24,13 @@ import { testApp } from '../../src/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { answer, crmWorkspace, type Workspace } from '../procedures/support.ts';
 import { type Applied, type Refusal, type Status, useVersion } from './support.ts';
+
+// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
+vi.hoisted(() => vi.resetModules());
+afterAll(async () => {
+  await closeConnections();
+  vi.resetModules();
+});
 
 const AREAS: readonly PackArea[] = ['invoicing', 'accounting', 'purchasing'];
 const V0 = FIXTURE_PACKS.xa.version;
