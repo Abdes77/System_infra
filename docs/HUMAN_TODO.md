@@ -1750,6 +1750,8 @@ Each of these is built behind an adapter with a stand-in and stays off until its
   VEH-5 (the DVLA format; `unit.identifiers[1].pattern`): that the DVLA format is that of Great Britain only, and the formats of other countries.
   BT-1 (the parts of a European hull number; `unit.identifiers[0].pattern` of boats): that it has 14 characters, and the length of its parts (the harmonised standard was not read by the pack's step). `docs/DECISIONS.md` (TIP9S03) and `packages/units/src/check-digit.ts` name clause 4 of ISO 10087:2006: 14 characters (2 + 3 + 5 + 4). Left: confirm it at the source and enter it in pack-facts.md.
   BT-2 (no law read names a check digit; `unit.identifiers[0].check` of boats): whether ISO 10087 has a check digit (paid, not read by the pack's step). `docs/DECISIONS.md` (TIP9S03) and `packages/units/src/check-digit.ts` name clause 4 of ISO 10087:2006: it fills all 14 characters, no check digit. Left: confirm it at the source and enter it in pack-facts.md.
+- 12.TIP-4 (**Claude**, after TIP10, with a hosted app and TIP6's screen) **Try the code reader on one iPhone and one Android phone** with a printed code. The light of the camera must go out on close, on changing to another program and on locking the screen; on the iPhone the header `Permissions-Policy` does nothing, so this is the only proof there. Try also, since no test here can show it: whether the browser's question for the camera hides the page; a phone call and another program taking the camera while it is on; the camera's light on the iPhone; an iPhone photo (HEIC) through *Choose a picture*; a hand scanner with a GS1 code (is U+001D sent as Ctrl+]?). And read the header `Permissions-Policy` of the hosted client on `/`, on a deep path and on `/api/health`, and that the admin app still says `camera=()`.
+  - Confirm: the answers stand in `docs/DECISIONS.md`, one line each.
 
 ### Part 49: buying and intake
 
@@ -1828,11 +1830,6 @@ None blocks the build (`docs/design/part-56.md`, section 14). No official legal 
 - **Lawyer, per country: figures about single employees and rankings (TFIG2, TFIG3).** To confirm, written here from memory: GDPR duties to inform and to weigh interests, Sweden's co-determination act (MBL section 11), Germany's works council right (BetrVG section 87(1) no. 6). Confirmed when: the lawyer has approved the text shown when the setting `figures.people` is turned on.
 - **Lawyer: EU AI Act (TFIG1).** To confirm that the summary, which gets no figure about a person, is outside Annex III point 4(b), and the date from which those duties apply (law firms report 2 December 2027; the Official Journal was not checked). Confirmed when: a line in `docs/DECISIONS.md` names the answer and its date.
 - **Accountant: the wording of group totals (TFIG8).** To confirm the sentence "management total, not statutory group accounts; profit on goods and units still held inside the group is not removed" and the use of each month's last exchange rate. Confirmed when: the sentence stands approved in `docs/DECISIONS.md`.
-
-### Part 48: the code reader (track TIP10)
-
-- 12.TIP-4 (**Claude**, after TIP10, with a hosted app and TIP6's screen) **Try the code reader on one iPhone and one Android phone** with a printed code. The light of the camera must go out on close, on changing to another program and on locking the screen; on the iPhone the header `Permissions-Policy` does nothing, so this is the only proof there. Try also, since no test here can show it: whether the browser's question for the camera hides the page; a phone call and another program taking the camera while it is on; the camera's light on the iPhone; an iPhone photo (HEIC) through *Choose a picture*; a hand scanner with a GS1 code (is U+001D sent as Ctrl+]?). And read the header `Permissions-Policy` of the hosted client on `/`, on a deep path and on `/api/health`, and that the admin app still says `camera=()`.
-  - Confirm: the answers stand in `docs/DECISIONS.md`, one line each.
 
 ## Part 58: posting on a company's channels (the owner's plan of 23 December 2026)
 

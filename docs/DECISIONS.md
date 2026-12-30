@@ -17948,7 +17948,6 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
 - TIP1 closing (30 December 2026): three whole local runs were red, none in a file of this track: `revenue/deletion.test.ts` by order and `vitest-projects.test.ts` over its 5 s (both repaired in main by pull request 292), the Google image test out of stack (the keeper's repair d2c1137d32 of `packages/ads-wire-google/test/fields.ts` taken over unchanged; it was not in main yet), and once `trials/lock-order.test.ts` (15 of 15 alone, three times; for the keeper). GitHub's whole run on the track's draft pull request takes the place of the local one (order 1031 of the board).
 - TIP1 closing: `tools/test/count-baseline.json` is main's with the 27 test files of this track put in (1,006 tests), from a run of those files; none of main's entries changed.
 
-
 ## T20D: merge of T20C before it lands (24 December 2026)
 
 Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting in the lane), so its branch merges T20C before `main` holds it.
