@@ -176,6 +176,19 @@ describe('start', () => {
     expect(p.of('session')[1]?.body).toMatchObject(cleanProfile);
     expect(await p.client.start(profile)).toMatchObject({ resumed: false, profileTaken: true });
   });
+
+  it('start-profile: a conversation that was resumed and then replaced says so', async () => {
+    const w = createWorld();
+    const storage = memoryStorage();
+    const before = w.page({ storage });
+    await before.open();
+    before.client.stop();
+    const p = w.page({ storage });
+    expect(await p.open(profile)).toMatchObject({ resumed: true, profileTaken: false });
+    w.server.revoke(p.token());
+    await w.advance(20 * SECOND);
+    expect(await p.client.start(profile)).toMatchObject({ resumed: false, profileTaken: true });
+  });
 });
 
 describe('the token', () => {

@@ -1,0 +1,466 @@
+// REVIEWER'S OWN CASES (not part of the tree). Through the real router, root.tsx and API client,
+// with only oRPC's link and fetch faked, as signup-offer-link.test.tsx does it.
+import { readFileSync } from 'node:fs';
+import { act, createElement } from 'react';
+import type { Root } from 'react-dom/client';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+type Interceptor = (options: { next: () => Promise<unknown> }) => Promise<unknown>;
+
+const fake = vi.hoisted(() => ({
+  sent: [] as { path: string; input: unknown }[],
+  /** null: nobody; else the user id the session is of. */
+  user: 'u-a' as string | null,
+  /** The code the API refuses a call of somebody signed out with. */
+  refusal: 'UNAUTHENTICATED',
+  /** What signup.status answers per user id; a function may throw. */
+  status: {} as Record<string, () => unknown>,
+  statusDelay: 0,
+  fetched: [] as { url: string; init: unknown }[],
+  otpStatus: 200,
+  sendStatus: 200,
+}));
+
+vi.mock('@orpc/client/fetch', () => ({
+  RPCLink: class {
+    constructor(private options: { interceptors: Interceptor[] }) {}
+    call(path: readonly string[], input: unknown) {
+      return this.options.interceptors.reduce<() => Promise<unknown>>(
+        (next, interceptor) => () => interceptor({ next }),
+        () => this.answer(path, input),
+      )();
+    }
+    async answer(path: readonly string[], input: unknown) {
+      const name = path.join('.');
+      const user = fake.user;
+      fake.sent.push({ path: name, input });
+      if (fake.statusDelay) await new Promise((r) => setTimeout(r, fake.statusDelay));
+      if (!user) throw Object.assign(new Error('no'), { code: fake.refusal });
+      if (name === 'signup.status') {
+        const answer = fake.status[user];
+        if (!answer) throw Object.assign(new Error('NOT_FOUND'), { code: 'NOT_FOUND' });
+        return answer();
+      }
+      if (name === 'tenants.mine') return [];
+      throw Object.assign(new Error('NOT_FOUND'), { code: 'NOT_FOUND' });
+    }
+  },
+}));
+vi.mock('../src/host.ts', async (original) => ({
+  ...(await original<typeof import('../src/host.ts')>()),
+  isAppHost: () => true,
+}));
+
+const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8')) as {
+  billing: { signup: Record<string, string> };
+  auth: Record<string, string>;
+  shell: Record<string, unknown>;
+};
+const words = en.billing.signup;
+const auth = en.auth;
+
+beforeAll(async () => {
+  vi.stubGlobal('__BUILD_ID__', 'test');
+  vi.stubGlobal('__APP_ENV__', 'production');
+  await import('react-dom/client');
+  await import('../src/router.tsx');
+  await import('../src/views/track-pages.ts');
+  vi.unstubAllGlobals();
+}, 60_000);
+
+let mounted: { root: Root; host: HTMLElement } | null = null;
+let nextUser = 'u-a';
+let assign: ReturnType<typeof vi.fn>;
+
+beforeEach(() => {
+  vi.resetModules();
+  window.sessionStorage.clear();
+  window.localStorage.clear();
+  fake.sent = [];
+  fake.fetched = [];
+  fake.user = 'u-a';
+  fake.refusal = 'UNAUTHENTICATED';
+  fake.status = {};
+  fake.statusDelay = 0;
+  fake.otpStatus = 200;
+  fake.sendStatus = 200;
+  nextUser = 'u-a';
+  assign = vi.fn();
+  vi.spyOn(window.location, 'assign').mockImplementation(assign as never);
+  vi.stubGlobal('fetch', async (url: string, init?: unknown) => {
+    fake.fetched.push({ url, init });
+    if (url === '/api/auth/email-otp/send-verification-otp') return new Response('{}', { status: fake.sendStatus });
+    if (url === '/api/auth/sign-in/email-otp') {
+      if (fake.otpStatus === 200) fake.user = nextUser;
+      return new Response('{}', { status: fake.otpStatus });
+    }
+    if (url === '/api/auth/sign-out') {
+      fake.user = null;
+      return new Response('{}');
+    }
+    if (!fake.user && url === '/api/rpc/tenants/mine') return new Response('', { status: 401 });
+    if (url === '/api/auth/get-session') return new Response(fake.user ? JSON.stringify({ user: { id: fake.user } }) : 'null');
+    return new Response('{"json":{}}', { status: 200 });
+  });
+  vi.stubGlobal('__BUILD_ID__', 'test');
+  vi.stubGlobal('__APP_ENV__', 'production');
+});
+
+afterEach(async () => {
+  if (mounted) {
+    act(() => mounted?.root.unmount());
+    mounted.host.remove();
+    mounted = null;
+  }
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+async function settle(n = 10) {
+  for (let i = 0; i < n; i++) await act(async () => new Promise((r) => setTimeout(r, 0)));
+}
+const wait = (ms: number) => act(async () => new Promise((r) => setTimeout(r, ms)));
+
+async function mountApp(path: string, first: string) {
+  window.history.replaceState(null, '', path);
+  const { I18nextProvider, initI18n } = await import('@erp/i18n');
+  const { QueryClientProvider } = await import('@tanstack/react-query');
+  const { RouterProvider } = await import('@tanstack/react-router');
+  const { createRoot } = await import('react-dom/client');
+  const { queryClient } = await import('../src/api.ts');
+  const { router } = await import('../src/router.tsx');
+  const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  mounted = { root, host };
+  await act(async () => {
+    root.render(
+      createElement(I18nextProvider, { i18n },
+        createElement(QueryClientProvider, { client: queryClient }, createElement(RouterProvider, { router }))),
+    );
+  });
+  await vi.waitFor(async () => {
+    await settle();
+    expect(host.textContent).toContain(first);
+  });
+  return { host, router, queryClient };
+}
+
+async function type(host: HTMLElement, id: string, value: string) {
+  const field = host.querySelector<HTMLInputElement>(`#${id}`);
+  if (!field) throw new Error(`no field ${id} in: ${host.textContent}`);
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+  await act(async () => {
+    setter?.call(field, value);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+async function click(host: HTMLElement, name: string | undefined) {
+  const found = [...host.querySelectorAll('button')].find((b) => b.textContent === name);
+  if (!found) throw new Error(`no button "${name}" in: ${host.textContent}`);
+  await act(async () => found.click());
+  await settle();
+}
+const has = (host: HTMLElement, name: string | undefined) =>
+  [...host.querySelectorAll('button')].some((b) => b.textContent === name);
+const lookAgain = async () => {
+  await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+  await settle();
+};
+async function signIn(host: HTMLElement, as: string, email = 'b@b.test') {
+  nextUser = as;
+  await type(host, 'email', email);
+  await click(host, auth.sendCode);
+  await type(host, 'code', '123456');
+  await click(host, words.verify);
+}
+const sent = (path: string) => fake.sent.filter((s) => s.path === path);
+const PAY_A = 'https://pay.example/a-s-payment-page';
+const refusedTrial = () => ({ status: 'started', host: null, handoffUrl: null, checkoutUrl: PAY_A });
+
+describe('R1 two users of one browser on /signup/done', () => {
+  it('A has a refused trial with a payment button; the session must sign in again (403); B signs in on the page', async () => {
+    fake.status['u-a'] = refusedTrial;
+    const { host } = await mountApp('/signup/done?signupId=s1', words.trialRefused);
+    expect(has(host, words.continueToPayment)).toBe(true);
+    // A's session ends in the way that raises no app event: SIGNIN_REQUIRED.
+    fake.user = null;
+    fake.refusal = 'SIGNIN_REQUIRED';
+    await lookAgain();
+    expect(host.textContent).toContain(words.signInToGoOn);
+    expect(has(host, words.continueToPayment)).toBe(false);
+    // B signs in here; the answer to B's question is slow, so what is drawn meanwhile is seen.
+    fake.statusDelay = 300;
+    const seen: string[] = [];
+    const watch = new MutationObserver(() => {
+      if (has(host, words.continueToPayment)) seen.push('A-PAYMENT-BUTTON');
+    });
+    watch.observe(host, { childList: true, subtree: true, characterData: true });
+    await signIn(host, 'u-b');
+    await wait(100);
+    const during = { button: has(host, words.continueToPayment), text: host.textContent };
+    await wait(900);
+    await settle();
+    watch.disconnect();
+    const after = { button: has(host, words.continueToPayment), text: host.textContent };
+    console.log('R1 during B\'s first question:', JSON.stringify(during));
+    console.log('R1 after it:', JSON.stringify(after), 'seen:', [...new Set(seen)]);
+    // Pressing what B was shown:
+    if (during.button) {
+      await click(host, words.continueToPayment);
+      console.log('R1 B pressed the button; the browser went to:', JSON.stringify(assign.mock.calls));
+    }
+    expect(seen).toEqual([]);
+    expect(after.text).toContain(words.notYours);
+  });
+
+  it('the same with a plain 401 (root.tsx drops the cache itself)', async () => {
+    fake.status['u-a'] = refusedTrial;
+    const { host } = await mountApp('/signup/done?signupId=s1', words.trialRefused);
+    fake.user = null;
+    await lookAgain();
+    expect(host.textContent).toContain(words.signInToGoOn);
+    expect(window.location.pathname).toBe('/signup/done');
+    fake.statusDelay = 300;
+    const seen: string[] = [];
+    const watch = new MutationObserver(() => {
+      if (has(host, words.continueToPayment)) seen.push('A-PAYMENT-BUTTON');
+    });
+    watch.observe(host, { childList: true, subtree: true, characterData: true });
+    await signIn(host, 'u-b');
+    await wait(1000);
+    await settle();
+    watch.disconnect();
+    expect(seen).toEqual([]);
+    expect(host.textContent).toContain(words.notYours);
+  });
+});
+
+describe('R2 what a stranger learns', () => {
+  it('signed out on /signup/done: the page shows the sign-in and nothing of the signup, whatever the id', async () => {
+    fake.user = null;
+    const texts: string[] = [];
+    for (const id of ['s1', '0191d0f2-7c1e-7c3a-9a44-1f2e3d4c5b6a', 'nonsense']) {
+      const { host } = await mountApp(`/signup/done?signupId=${id}`, words.signInToGoOn);
+      texts.push(host.textContent ?? '');
+      act(() => mounted?.root.unmount());
+      mounted?.host.remove();
+      mounted = null;
+      vi.resetModules();
+    }
+    expect(new Set(texts).size).toBe(1);
+    console.log('R2 signed-out text:', texts[0]);
+  });
+
+  it('signed in as B with A\'s id and with an unknown id: the same view', async () => {
+    fake.user = 'u-b';
+    fake.status['u-a'] = refusedTrial;
+    const a = await mountApp('/signup/done?signupId=s1', words.notYours);
+    const first = a.host.innerHTML;
+    act(() => mounted?.root.unmount());
+    mounted?.host.remove();
+    mounted = null;
+    vi.resetModules();
+    const b = await mountApp('/signup/done?signupId=unknown', words.notYours);
+    expect(b.host.innerHTML).toBe(first);
+    expect(first).not.toContain(PAY_A);
+  });
+
+  it('the sign-in form says the same for 200, and one text for 400, 403, 429 and 500 on send', async () => {
+    fake.user = null;
+    const said: Record<number, string> = {};
+    for (const status of [400, 403, 429, 500]) {
+      fake.sendStatus = status;
+      const { host } = await mountApp('/signup', auth.sendCode);
+      await type(host, 'email', 'x@y.test');
+      await click(host, auth.sendCode);
+      said[status] = [...host.querySelectorAll('[role="alert"]')].map((e) => e.textContent).join('|');
+      act(() => mounted?.root.unmount());
+      mounted?.host.remove();
+      mounted = null;
+      vi.resetModules();
+    }
+    console.log('R2 send refusals:', JSON.stringify(said));
+    expect(new Set(Object.values(said)).size).toBe(1);
+  });
+});
+
+describe('R3 how often the server is asked, and what is kept', () => {
+  it('sign-in on /signup: one send, one verify, same routes and bodies as /login; nothing in storage or the address', async () => {
+    fake.user = null;
+    const { host } = await mountApp('/signup?offer=spring', auth.sendCode);
+    await signIn(host, 'u-a', 'payer@b.test');
+    await settle();
+    const authCalls = fake.fetched.filter((f) => f.url.startsWith('/api/auth/') && f.url !== '/api/auth/get-session');
+    console.log('R3 signup auth calls:', JSON.stringify(authCalls.map((c) => [c.url, (c.init as { method?: string; body?: string }).method, (c.init as { body?: string }).body])));
+    expect(authCalls.map((c) => c.url)).toEqual([
+      '/api/auth/email-otp/send-verification-otp',
+      '/api/auth/sign-in/email-otp',
+    ]);
+    const kept = JSON.stringify({ ...window.sessionStorage }) + JSON.stringify({ ...window.localStorage }) + window.location.href;
+    console.log('R3 kept after sign-in:', kept);
+    expect(kept).not.toContain('payer@b.test');
+    expect(kept).not.toContain('123456');
+    const signupCalls = authCalls;
+    // /login for comparison
+    act(() => mounted?.root.unmount());
+    mounted?.host.remove();
+    mounted = null;
+    vi.resetModules();
+    fake.user = null;
+    fake.fetched = [];
+    const login = await mountApp('/login', auth.sendCode);
+    nextUser = 'u-a';
+    await type(login.host, 'email', 'payer@b.test');
+    await click(login.host, auth.sendCode);
+    await type(login.host, 'code', '123456');
+    await click(login.host, auth.signIn);
+    const loginCalls = fake.fetched.filter((f) => f.url.startsWith('/api/auth/') && f.url !== '/api/auth/get-session');
+    expect(loginCalls.map((c) => [c.url, c.init])).toEqual(signupCalls.map((c) => [c.url, c.init]));
+  });
+
+  it('signed out on /signup/done: looking at the tab ten times sends no code and no sign-in try', async () => {
+    fake.user = null;
+    const { host } = await mountApp('/signup/done?signupId=s1', words.signInToGoOn);
+    await type(host, 'email', 'payer@b.test');
+    await click(host, auth.sendCode);
+    const before = fake.fetched.filter((f) => f.url.startsWith('/api/auth/')).length;
+    const statusBefore = sent('signup.status').length;
+    for (let i = 0; i < 10; i++) await lookAgain();
+    await wait(1200);
+    const authAfter = fake.fetched.filter((f) => f.url.startsWith('/api/auth/')).length;
+    console.log('R3 ten looks: auth calls +', authAfter - before, ' signup.status calls +', sent('signup.status').length - statusBefore, ' code step kept:', host.querySelector('#code') !== null);
+    expect(authAfter).toBe(before);
+    expect(host.querySelector('#code')).not.toBeNull();
+  });
+
+  it('a refused code (10 in a row) sends ten tries and no more, and stays signed out', async () => {
+    fake.user = null;
+    fake.otpStatus = 401;
+    const { host } = await mountApp('/signup/done?signupId=s1', words.signInToGoOn);
+    await type(host, 'email', 'payer@b.test');
+    await click(host, auth.sendCode);
+    for (let i = 0; i < 10; i++) {
+      await type(host, 'code', '000000');
+      await click(host, words.verify);
+    }
+    expect(fake.fetched.filter((f) => f.url === '/api/auth/sign-in/email-otp')).toHaveLength(10);
+    expect(fake.fetched.filter((f) => f.url === '/api/auth/email-otp/send-verification-otp')).toHaveLength(1);
+    expect(host.textContent).toContain(words.codeRefused);
+  });
+});
+
+describe('R4 a 200 that is no session (second step, or cookies blocked)', () => {
+  it('/signup/done: what the person sees', async () => {
+    fake.user = null;
+    const { host } = await mountApp('/signup/done?signupId=s1', words.signInToGoOn);
+    nextUser = null as unknown as string; // the server says 200 but no session follows
+    await type(host, 'email', 'payer@b.test');
+    await click(host, auth.sendCode);
+    await type(host, 'code', '123456');
+    await click(host, words.verify);
+    await wait(800);
+    await settle();
+    console.log('R4 done:', host.textContent, '| email field again:', host.querySelector('#email') !== null, '| status asked:', sent('signup.status').length);
+  });
+  it('/signup: what the person sees', async () => {
+    fake.user = null;
+    const { host } = await mountApp('/signup', auth.sendCode);
+    nextUser = null as unknown as string;
+    await type(host, 'email', 'payer@b.test');
+    await click(host, auth.sendCode);
+    await type(host, 'code', '123456');
+    await click(host, words.verify);
+    await wait(300);
+    await settle();
+    console.log('R4 signup:', host.textContent);
+    await click(host, words.tryAgain);
+    console.log('R4 signup after "Try again":', host.textContent);
+  });
+});
+
+describe('R5 where the page can send the browser', () => {
+  it('nothing of the address steers: next, redirect, returnTo, hash and a foreign handoff in the query are ignored', async () => {
+    fake.status['u-a'] = () => ({ status: 'trial', host: null, handoffUrl: null });
+    const { host } = await mountApp(
+      '/signup/done?signupId=s1&next=https://evil.example/&redirect=//evil.example&returnTo=javascript:alert(1)&handoffUrl=https://evil.example/x&checkoutUrl=https://evil.example/y#https://evil.example/',
+      words.settingUp,
+    );
+    await wait(1200);
+    expect(assign).not.toHaveBeenCalled();
+    expect(host.innerHTML).not.toContain('evil.example');
+    console.log('R5 address after the router wrote it:', window.location.href);
+  });
+  it('what the API answers is followed as it is (no check of scheme or host)', async () => {
+    fake.status['u-a'] = () => ({ status: 'started', host: null, handoffUrl: null, checkoutUrl: 'javascript:alert(document.domain)' });
+    const { host } = await mountApp('/signup/done?signupId=s1', words.trialRefused);
+    await click(host, words.continueToPayment);
+    console.log('R5 checkoutUrl followed:', JSON.stringify(assign.mock.calls));
+    assign.mockClear();
+    act(() => mounted?.root.unmount());
+    mounted?.host.remove();
+    mounted = null;
+    vi.resetModules();
+    fake.status['u-a'] = () => ({ status: 'provisioned', host: 'x', handoffUrl: 'https://evil.example/api/handoff/redeem?token=t' });
+    await mountApp('/signup/done?signupId=s1', words.doneTitle);
+    await wait(200);
+    console.log('R5 handoffUrl followed:', JSON.stringify(assign.mock.calls));
+  });
+});
+
+describe('R6 the guard of root.tsx', () => {
+  it('signed out: every page under the signed-in layout leads to /login, the two signup pages stay', async () => {
+    fake.user = null;
+    const out: Record<string, string> = {};
+    for (const path of ['/', '/billing', '/settings/members', '/builder', '/p/x', '/signup', '/signup/done?signupId=s1', '/signup/', '/signup/done/', '/signup/other']) {
+      window.history.replaceState(null, '', path);
+      const { I18nextProvider, initI18n } = await import('@erp/i18n');
+      const { QueryClientProvider } = await import('@tanstack/react-query');
+      const { RouterProvider } = await import('@tanstack/react-router');
+      const { createRoot } = await import('react-dom/client');
+      const { queryClient } = await import('../src/api.ts');
+      const { router } = await import('../src/router.tsx');
+      const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
+      const host = document.createElement('div');
+      document.body.append(host);
+      const root = createRoot(host);
+      await act(async () => {
+        root.render(createElement(I18nextProvider, { i18n }, createElement(QueryClientProvider, { client: queryClient }, createElement(RouterProvider, { router }))));
+      });
+      await wait(400);
+      await settle();
+      out[path] = `${window.location.pathname} :: ${(host.textContent ?? '').slice(0, 70)}`;
+      act(() => root.unmount());
+      host.remove();
+      vi.resetModules();
+    }
+    console.log('R6', JSON.stringify(out, null, 1));
+    for (const path of ['/', '/billing', '/settings/members', '/builder', '/p/x']) expect(out[path]).toMatch(/^\/login ::/);
+    expect(out['/signup']).toMatch(/^\/signup ::/);
+    expect(out['/signup/done?signupId=s1']).toMatch(/^\/signup\/done ::/);
+  });
+});
+
+describe('R8 "not yours" through the real app', () => {
+  it('B has A\'s link: not yours, sign out, A signs in on the page and goes on; nothing of B or A crosses', async () => {
+    fake.user = 'u-b';
+    fake.status['u-a'] = () => ({ status: 'provisioned', host: 'acme.ws.test', handoffUrl: 'https://acme.ws.test/api/handoff/redeem?token=once' });
+    const { host } = await mountApp('/signup/done?signupId=s1', words.notYours);
+    expect(assign).not.toHaveBeenCalled();
+    expect(host.innerHTML).not.toContain('acme');
+    await click(host, auth.signOut);
+    await vi.waitFor(async () => {
+      await settle();
+      expect(host.textContent).toContain(words.signInToGoOn);
+    });
+    expect(window.location.pathname).toBe('/signup/done');
+    expect(fake.fetched.filter((f) => f.url === '/api/auth/sign-out')).toHaveLength(1);
+    await signIn(host, 'u-a', 'payer@b.test');
+    await wait(300);
+    console.log('R8 followed:', JSON.stringify(assign.mock.calls), '| status calls:', sent('signup.status').length);
+    expect(assign.mock.calls).toHaveLength(1);
+    expect(String(assign.mock.calls[0]?.[0])).toContain('acme.ws.test');
+  });
+});

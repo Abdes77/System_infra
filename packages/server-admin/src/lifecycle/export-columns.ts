@@ -179,6 +179,8 @@ export const TENANT_COLUMNS: Readonly<Record<string, string>> = {
   period_locks:
     'tenant_id legal_entity_id area locked_through reason version updated_at updated_by',
   portal_codes: 'tenant_id id portal_user_id created_at expires_at attempts used_at',
+  portal_links:
+    'tenant_id id record_type_id record_id role_id page_id param_name note expires_at revoked_at created_by created_at',
   portal_sessions: 'tenant_id id portal_user_id host remember user_agent created_at expires_at',
   portal_settings:
     'tenant_id enabled title session_hours remember_days version updated_at updated_by',
@@ -298,6 +300,7 @@ export const COLUMNS_LEFT_OUT: readonly { table: string; column: string; reason:
   { table: 'payments', column: 'pay_token_hash', reason: 'hash of the token of a pay address' },
   { table: 'payments', column: 'session_url', reason: 'who knows it can open the payment page' },
   { table: 'portal_codes', column: 'code_hash', reason: 'hash of a one-time sign-in code' },
+  { table: 'portal_links', column: 'token_hash', reason: 'hash of the token of a public link' },
   { table: 'portal_sessions', column: 'token_hash', reason: 'hash of the token of a session' },
   {
     table: 'push_subscriptions',
