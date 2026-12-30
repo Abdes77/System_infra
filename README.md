@@ -1115,7 +1115,8 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 ## Lane into main
 
 1. Pull request 299, TPO10, chain c. Deploy: nothing
-2. Pull request 310, TUI08's cut of the first load, its archive, chain D's records, chain d. Deploy: nothing
+2. Pull request 312, bundle 13 (T20D, TUI18, TPO10, 310, repairs 19), chain a. Deploy: migration tenant 2001 (additive); no variable, no start-up check
+3. Pull request 310, TUI08's cut of the first load, its archive, chain D's records, chain d. Deploy: nothing
 
 ## Who builds what
 
@@ -1184,7 +1185,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-30T06:47Z, orders read 1094 of 1094; 25 places
+- a: last heard from 2026-12-30T06:51Z, orders read 1094 of 1094; 25 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 1094; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-30T06:17Z, orders read 1090 of 1094; 12 places
 - d: last heard from 2026-12-30T06:37Z, orders read 1093 of 1094; 14 places
