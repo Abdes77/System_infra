@@ -1,0 +1,375 @@
+On: TPO1S09: review (uncommitted work, not checked)
+
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 2a3f0c6b48..a4ec620ac7 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -18354,6 +18354,8 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+ - TPO1S09: (review) who writes several channels of a connection holds the sign-in first, also for a miss and for a wanted look: a look locks the channels it asked about and then those that came since, whatever their ids, so in the order of the ids alone two of them could wait for each other.
+ - TPO1S09: (review) a refused token is written also when no channel is active: `version` has to rise, or a good list that was asked for before the refusal and not yet written would bring a channel back. Nothing in the rows tells whether such a list is out, so leaving the write out would be a guess. It is one audit row a look, beside the look's own; TPO1S09d decides how often such a sign-in is looked at.
+ - TPO1S09: at LinkedIn a whole list is proof (`listProves` in `posts/channels/networks.ts`, false for every other network), an exception to "a list that is short proves nothing": `facts` there says only that the organisation exists, so a person who lost the role would never be noticed. The channel goes down when every page of roles and of names was read, the list names somebody else, and `facts` answered in the same run. An empty list looks like a fault at LinkedIn, so it leaves the note `account_missing` alone; that look counts as answered, since a question in an hour would say the same. The price: roles are read by position, so a row that moves between two pages while they are read could turn a good channel; "Test" or the next look brings it back.
++- TPO1S09: (review) at LinkedIn the list that is about to prove a loss is read a second time in the same look, and the page is lost only when that one too is whole, names somebody and does not name it. So a row that moves between two pages while they are read turns nothing, unless it is missed twice in a row. A second list that is not whole leaves the note and a look in an hour. It costs a second reading at a loss alone, and needs neither a count of pages nor the name of a network.
++- TPO1S09: (review) Meta's `not_found` is a loss only beside the rights by which Meta shows a Page as well (`shown` in `posts/channels/needs.ts`: `pages_show_list`, `pages_read_engagement`, `pages_read_user_content`, what docs/research/posting-meta.md names for a Page asked for by its id), for Instagram too: its account is found through its Page only. They are no `must` of Instagram, since the design does not name them there: connecting, "Test" and a reused sign-in refuse nobody for them.
+ 
+ ## Final build, track TVSP2: steps 08 and 09 (30 December 2026)
+ 
+diff --git a/packages/server/src/posts/channels/answer.ts b/packages/server/src/posts/channels/answer.ts
+index a6297ef65a..1badf4f2da 100644
+--- a/packages/server/src/posts/channels/answer.ts
++++ b/packages/server/src/posts/channels/answer.ts
+@@ -74,7 +74,7 @@ export interface Asked {
+   accounts: AccountList['accounts'];
+   /** A permission the network requires is missing. */
+   isRightMissing: boolean;
+-  /** Whether the network named every permission it requires; left out: nobody has asked it. */
++  /** Whether the network named every permission it requires and shows an account by; left out: nobody asked. */
+   hasRights?: boolean;
+   /** The network refused the token that is stored now, so the channels are turned; left out: no. */
+   isDead?: boolean;
+@@ -163,7 +163,7 @@ export async function askRights(
+   why: NoAnswer | null;
+   isMissing: boolean;
+   sinces: (Date | null)[];
+-  /** It answered, and named every one: the only proof there is. */
++  /** It answered, and named every one, those by which an account is shown too: the only proof there is. */
+   hasAll: boolean;
+   /** As in `Asked`. */
+   isDead: boolean;
+@@ -187,7 +187,8 @@ export async function askRights(
+   const unwanted = missing(needs.wanted);
+   if (unwanted.length > 0) note(db, 'posts.permission_absent', signIn, { missing: unwanted });
+   const isMissing = missing(needs.must).length > 0;
+-  return { ...none, isMissing, sinces: [reply.since], hasAll: !isMissing };
++  const hasAll = !isMissing;
++  return { ...none, isMissing, sinces: [reply.since], hasAll };
+ }
+ 
+ /**
+diff --git a/packages/server/src/posts/channels/check.ts b/packages/server/src/posts/channels/check.ts
+index 49388675cc..dba65cb98f 100644
+--- a/packages/server/src/posts/channels/check.ts
++++ b/packages/server/src/posts/channels/check.ts
+@@ -25,7 +25,7 @@ import {
+   writeAnswer,
+ } from './answer.ts';
+ import { channelsDown, lockChannels } from './down.ts';
+-import { earliest, type NoAnswer, readBy, type SignIn } from './found.ts';
++import { askAccounts, earliest, type NoAnswer, readBy, type SignIn } from './found.ts';
+ import { networkOf } from './networks.ts';
+ import { readChannel } from './read.ts';
+ import type { Tell } from './tell.ts';
+@@ -93,8 +93,10 @@ async function askAccount(
+ /**
+  * Holds every channel against a whole list, and asks for each active one it does not name by its id. At Meta
+  * "not found" can also mean a missing right, so there it counts only beside every permission that is needed.
+- * Where the list proves a loss, a good answer only says that the account exists: it is lost all the same. An
+- * empty list proves nothing even there: a fault at the network looks the same. No loss without that answer.
++ * Where the list proves a loss, a good answer only says that the account exists: it is lost all the same, once
++ * the list was read a second time. A list by position can skip a row that moves while it is read, and what the
++ * second one names counts as named. An empty list proves nothing even there: a fault at the network looks the
++ * same. No loss without that answer.
+  */
+ export async function lookForLost(db: TenantDb, signIn: SignIn, whole: Asked): Promise<Look> {
+   const notes = new Map<string, string | null>();
+@@ -104,6 +106,8 @@ export async function lookForLost(db: TenantDb, signIn: SignIn, whole: Asked): P
+   let asked = whole;
+   let isOpen = false;
+   const { listProves } = networkOf(signIn.network);
++  /** Whether both readings were whole and named somebody; null: it was read once. */
++  let isProof: boolean | null = null;
+   const look = (): Look => ({
+     asked: { ...asked, since: earliest(sinces) },
+     ...{ notes, facts, lost, isOpen },
+@@ -132,7 +136,22 @@ export async function lookForLost(db: TenantDb, signIn: SignIn, whole: Asked): P
+       sinces.push(answer.since);
+       facts.set(id, answer.facts);
+       if (!listProves) notes.set(id, null);
+-      else if (asked.accounts.size > 0) lost.add(id);
++      if (!listProves || asked.accounts.size === 0) continue;
++      if (isProof === null) {
++        const again = await askAccounts(db, signIn);
++        if (again.why === 'sign_in_again') return ended(again.why, again.isDead);
++        isProof = again.why === null && again.accounts.size > 0;
++        if (isProof) {
++          sinces.push(again.since);
++          // What was judged above stands: the first reading goes over the second.
++          asked = { ...asked, accounts: new Map([...again.accounts, ...asked.accounts]) };
++        }
++      }
++      const now = judge(asked, externalId);
++      if (!isProof) isOpen = true;
++      else if (now.said === 'listed') notes.set(id, null);
++      else lost.add(id);
++      if (now.said === 'blocked') notes.set(id, now.code);
+       continue;
+     }
+     if (answer.said === 'gone' && !answer.isSure && asked.hasRights === undefined) {
+diff --git a/packages/server/src/posts/channels/needs.ts b/packages/server/src/posts/channels/needs.ts
+index bf8bbf8542..efa75a4832 100644
+--- a/packages/server/src/posts/channels/needs.ts
++++ b/packages/server/src/posts/channels/needs.ts
+@@ -6,10 +6,21 @@
+ export interface PostNeeds {
+   must: readonly string[];
+   wanted: readonly string[];
++  /**
++   * Those by which Meta shows an account at all: without one of them it can leave it out of the list and
++   * answer "not found" though nothing is lost. They refuse nobody a channel; what `must` lacks of them only
++   * keeps such an answer from counting as a loss (`askRights`).
++   */
++  shown: readonly string[];
+ }
+ 
+ /** Required on one page of Meta, "may be required" on another (docs/research/posts-sign-in.md, [M3]). */
+ const WANTED = ['business_management'];
++/**
++ * What Meta asks for the list of Pages and for one Page by its id (docs/research/posting-meta.md, "facts", the
++ * Facebook form). An account of Instagram is found through its Page only, in the list and by its id.
++ */
++const SHOWN = ['pages_show_list', 'pages_read_engagement', 'pages_read_user_content'];
+ 
+ /** By network: one sign-in serves both, and its caller joins the lists of those it is for. */
+ export const META_NEEDS = Object.freeze({
+@@ -24,6 +35,7 @@ export const META_NEEDS = Object.freeze({
+       'read_insights',
+     ],
+     wanted: WANTED,
++    shown: SHOWN,
+   },
+   instagram: {
+     must: [
+@@ -34,5 +46,6 @@ export const META_NEEDS = Object.freeze({
+       'instagram_manage_insights',
+     ],
+     wanted: WANTED,
++    shown: SHOWN,
+   },
+ } satisfies Record<'facebook' | 'instagram', PostNeeds>);
+diff --git a/packages/server/test/posts/health.test.ts b/packages/server/test/posts/health.test.ts
+index 6d592ff86d..385d4f50a2 100644
+--- a/packages/server/test/posts/health.test.ts
++++ b/packages/server/test/posts/health.test.ts
+@@ -279,6 +279,7 @@ describe('a channel that a whole list does not name', () => {
+   const id = newId();
+   const external: Partial<Record<Network, string>> = {
+     facebook: '4711',
++    instagram: '4711',
+     google_business: 'locations/4711',
+     linkedin: '4711',
+   };
+@@ -339,14 +340,15 @@ describe('a channel that a whole list does not name', () => {
+   /** Looks once; what was asked, and what came of it. */
+   async function lookAt(
+     network: Network,
+-    said: { facts?: unknown; granted?: unknown },
++    said: { facts?: unknown; granted?: unknown; accounts?: unknown[] },
+     asked: Asked = askedOf(network),
+     mayAsk?: () => boolean,
+   ) {
+     const ops: string[] = [];
+     door.answer = ({ op }) => {
+       ops.push(op);
+-      return (said as Record<string, unknown>)[op];
++      const answer = (said as Record<string, unknown>)[op];
++      return Array.isArray(answer) ? answer.shift() : answer;
+     };
+     const signIn = { actor: JOB, connectionId, network, mayAsk };
+     const look = await lookForLost(dbOf(network), signIn, asked);
+@@ -405,6 +407,17 @@ describe('a channel that a whole list does not name', () => {
+     }
+   });
+ 
++  it('an account of Instagram is shown by its Page: without a right to see Pages nothing is lost', async () => {
++    const own = META_NEEDS.instagram.must;
++    const pages = ['pages_show_list', 'pages_read_engagement', 'pages_read_user_content'];
++    const at = (names: readonly string[]) =>
++      lookAt('instagram', { facts: page, granted: rights(names) });
++    expect(await at([...own, ...pages])).toMatchObject(gone);
++    for (const one of [...own, ...pages]) {
++      expect(await at([...own, ...pages].filter((name) => name !== one)), one).toMatchObject(open);
++    }
++  });
++
+   it('the permissions are asked for once', async () => {
+     for (const [hasRights, end] of [
+       [true, gone],
+@@ -459,6 +472,19 @@ describe('a channel that a whole list does not name', () => {
+     errors: { 4711: { status: 404, message: 'Not found' } },
+   });
+   const stands = named({ 4711: 'A' });
++  const role = (id: number, word = 'ADMINISTRATOR') => ({
++    ...{ organization: `urn:li:organization:${id}`, role: word, state: 'APPROVED' },
++  });
++  const roles = (elements: unknown[], isLast: boolean) =>
++    answered({
++      elements,
++      paging: { start: 0, count: 50, links: [{ rel: isLast ? 'prev' : 'next', href: '/' }] },
++    });
++  /** A whole reading of LinkedIn's list, one answer for the roles and one for the names. */
++  const reading = (id: number, word?: string) => [
++    roles([role(id, word)], true),
++    named({ [id]: 'A' }),
++  ];
+ 
+   it.each<[name: string, network: Network, facts: unknown, others: boolean, end: object]>([
+     ['it exists', 'linkedin', stands, true, gone],
+@@ -474,9 +500,44 @@ describe('a channel that a whole list does not name', () => {
+     ['Google', 'google_business', answered({ name: 'locations/4711', title: 'A' }), true, there],
+   ])('a whole list of others: %s', async (_, network, facts, others, end) => {
+     const asked = askedOf(network, undefined, others ? { accounts: OTHERS } : {});
+-    const { look, ops, ...found } = await lookAt(network, { facts, granted: ALL }, asked);
++    const said = { facts, granted: ALL, accounts: reading(1) };
++    const { look, ops, ...found } = await lookAt(network, said, asked);
+     expect(found).toEqual(end);
+     expect(ops[0]).toBe('facts');
++    // Read again only where the list is about to prove a loss.
++    expect(ops).toHaveLength(facts === stands && others ? 3 : 1);
++  });
++
++  describe('the list that proves a loss is read twice, for a row can move while it is read', () => {
++    const lost = { error: wireError('sign_in', 'signed_out'), tokenSince: later, stored: true };
++    it.each<[name: string, again: unknown[], end: object]>([
++      ['the second one names it: it is there', reading(4711), there],
++      [
++        'the second one names it with a weaker role',
++        reading(4711, 'ANALYST'),
++        { ...gone, note: 'role_missing' },
++      ],
++      ['the second one is not whole', [roles([role(1)], true), refused('later', 'rate')], open],
++      ['the second one is empty', [roles([], true)], open],
++      ['the second one names others', reading(2), gone],
++    ])('%s', async (_, accounts, end) => {
++      const asked = askedOf('linkedin', undefined, { accounts: OTHERS });
++      const { look, ops, ...found } = await lookAt('linkedin', { facts: stands, accounts }, asked);
++      expect(found).toEqual(end);
++      expect(look.asked.why).toBeNull();
++    });
++
++    it('a refused token ends the look, and the earliest token counts', async () => {
++      const asked = askedOf('linkedin', undefined, { accounts: OTHERS });
++      const dead = { facts: stands, accounts: [answered({}, lost)] };
++      const { look } = await lookAt('linkedin', dead, asked);
++      expect(look.asked).toMatchObject({ why: 'sign_in_again', isDead: true });
++      const early = new Date(later.getTime() - 1000);
++      const [first, second] = reading(1) as [object, object];
++      const accounts = [{ ...first, tokenSince: early }, second];
++      const other = await lookAt('linkedin', { facts: stands, accounts }, asked);
++      expect(other.look.asked.since).toEqual(early);
++    });
+   });
+ 
+   it('a whole list proves nothing against a refused token', async () => {
+@@ -488,14 +549,6 @@ describe('a channel that a whole list does not name', () => {
+   });
+ 
+   describe("LinkedIn's own list", () => {
+-    const role = (id: number, word = 'ADMINISTRATOR') => ({
+-      ...{ organization: `urn:li:organization:${id}`, role: word, state: 'APPROVED' },
+-    });
+-    const roles = (elements: unknown[], isLast: boolean) =>
+-      answered({
+-        elements,
+-        paging: { start: 0, count: 50, links: [{ rel: isLast ? 'prev' : 'next', href: '/' }] },
+-      });
+     const broken = refused('unclear', 'unknown');
+     /** Asks with the real wire, one answer after the other. */
+     async function listOf(...answers: unknown[]) {
+@@ -517,7 +570,8 @@ describe('a channel that a whole list does not name', () => {
+       const [one, two] = [...list.accounts.values()] as [ListedAccount, ListedAccount];
+       expect([nameOf(one), one.blocked, two.blocked]).toEqual(['1', null, 'role_missing']);
+       const asked = askedOf('linkedin', undefined, { accounts: list.accounts });
+-      expect(await lookAt('linkedin', { facts: stands }, asked)).toMatchObject(gone);
++      const accounts = reading(1);
++      expect(await lookAt('linkedin', { facts: stands, accounts }, asked)).toMatchObject(gone);
+     });
+ 
+     it.each([
+@@ -723,8 +777,8 @@ describe('with the database', () => {
+         [people],
+       );
+       await c.query(
+-        `insert into auth.member (id, organization_id, user_id, role)
+-         select m.id, $1::uuid, m.user_id, 'member'
++        `insert into auth.member (id, organization_id, user_id, role, created_at)
++         select m.id, $1::uuid, m.user_id, 'member', now()
+            from unnest($2::uuid[], $3::uuid[]) as m(id, user_id)`,
+         [t.tenantId, people.map(() => newId()), people],
+       );
+@@ -1514,6 +1568,25 @@ describe('with the database', () => {
+       }
+     });
+ 
++    it('Instagram without the right to list Pages: both stay, and with it both are lost', async () => {
++      const { connectionId, fb, ig, pageId } = await pair(a);
++      net.pages = [];
++      net.token.set(pageId, NOT_FOUND);
++      net.rights = but('pages_show_list');
++      for (const network of ['facebook', 'instagram'] as const)
++        expect(await look(a, connectionId, network)).toBe('missed');
++      await testing(a, ig);
++      expect(await statusOf(a, fb, ig)).toEqual(['active', 'active']);
++      expect([await dueIn(a, ig), (await channel(a, ig)).error_code]).toEqual([
++        1,
++        'account_missing',
++      ]);
++      net.rights = ALL_RIGHTS;
++      for (const network of ['facebook', 'instagram'] as const)
++        expect(await look(a, connectionId, network)).toBe('answered');
++      expect(await statusOf(a, fb, ig)).toEqual(['sign_in_again', 'sign_in_again']);
++    });
++
+     it('it is there: unchanged, however often, and the note goes', async () => {
+       const { connectionId, channelId } = await plant(a, 'facebook');
+       without();
+@@ -1573,7 +1646,8 @@ describe('with the database', () => {
+         };
+         if (way === 'the check') expect(await look(t, connectionId, 'linkedin')).toBe('answered');
+         else await testing(t, channelId);
+-        expect(world.api.at(-1)?.query.ids).toBe(`List(${externalId})`);
++        const ids = [other, externalId, other].map((id) => `List(${id})`);
++        expect(world.api.flatMap(({ query }) => query.ids ?? [])).toEqual(ids);
+         expect(await channel(t, channelId)).toMatchObject({
+           ...{ status: 'sign_in_again', error_code: 'account_missing' },
+         });
+@@ -1582,6 +1656,22 @@ describe('with the database', () => {
+       },
+     );
+ 
++    it('a row that moved while the list was read: the second reading names it, and it goes on', async () => {
++      const { connectionId, channelId, externalId } = await plant(a, 'linkedin');
++      const [other, page] = [newNumber(), row(externalId)];
++      net.lists = [{ items: [row(other)], next: null }];
++      net.first = (req) => {
++        // Between the two readings.
++        if (req.path.endsWith(`/${externalId}`)) net.lists = [{ items: [page], next: null }];
++        return undefined;
++      };
++      expect(await look(a, connectionId, 'linkedin')).toBe('answered');
++      expect(await channel(a, channelId)).toMatchObject({
++        ...{ status: 'active', error_code: null, version: 1, name: `${TITLE} ${externalId}` },
++      });
++      expect(await dueIn(a, channelId)).toBe(2);
++    });
++
+     it('what it can do is read when it is asked for by its id, and a number of today goes', async () => {
+       const { connectionId, channelId, externalId } = await plant(a, 'linkedin');
+       without();
+@@ -1694,14 +1784,16 @@ describe('with the database', () => {
+           between(async () => {
+             net.first = () => answer;
+             await call(a, channelId);
+-            net.first = null;
+             asked = world.api.length;
++            // "Test" asks a second time, and hears the same again.
++            if (way === 'check') net.first = null;
+           });
+           if (way === 'check') await look(a, connectionId, 'facebook');
+           else await testing(a, channelId);
+           expect(await statusOf(a, channelId)).toBe('sign_in_again');
+           expect(await lossesOf(a, channelId)).toEqual([reason]);
+-          expect(world.api).toHaveLength(asked);
++          if (way === 'check') expect(world.api).toHaveLength(asked);
++          net.first = null;
+           net.token.clear();
+         }
+       }

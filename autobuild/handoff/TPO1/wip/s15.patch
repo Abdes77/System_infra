@@ -1,0 +1,598 @@
+On: TPO1S15: build (uncommitted work, not checked)
+
+diff --git a/apps/client/src/views/settings/post-channels.tsx b/apps/client/src/views/settings/post-channels.tsx
+index 91d3c485d2..620ff9b2c8 100644
+--- a/apps/client/src/views/settings/post-channels.tsx
++++ b/apps/client/src/views/settings/post-channels.tsx
+@@ -15,6 +15,7 @@ import { NotFound } from '../not-found';
+ import { pageAllowed, postChannelsPage } from './data-in-access';
+ import { type PageState, PageStateView } from './parts/PageFrame';
+ import {
++  type Left,
+   type PauseSaid,
+   type RemoveSaid,
+   type Subject,
+@@ -27,11 +28,10 @@ import { ChannelCard, type ChannelProblem } from './post-channels/ChannelCard';
+ import { ChannelDrawer } from './post-channels/ChannelDrawer';
+ import { type AddedSummary, ConnectDrawer, type Step } from './post-channels/ConnectDrawer';
+ import { NetworkCards } from './post-channels/NetworkCards';
+-import { ActButton, CARD, Part, Place } from './post-channels/parts';
++import { ActButton, CARD, LeftThere, Part } from './post-channels/parts';
+ import {
+   type Channel,
+   type ChannelList,
+-  type EndPlace,
+   isRefusal,
+   LIST_KEY,
+   listQuery,
+@@ -100,7 +100,7 @@ interface Notice {
+   n: number;
+   kind: 'done' | 'error';
+   lines: string[];
+-  place?: { vendorName: string; place: EndPlace } | undefined;
++  left?: Left | null | undefined;
+   focus: boolean;
+ }
+ 
+@@ -122,20 +122,14 @@ function Channels({ list, readAt, me }: { list: ChannelList; readAt: number; me:
+   /** Counts the presses that lead to the sign-ins without a channel. */
+   const [toUnfinished, setToUnfinished] = useState(0);
+   const noticeBox = useRef<HTMLDivElement>(null);
++  const checkBox = useRef<HTMLDivElement>(null);
+   const partId = useId();
+ 
+   const say = (
+     kind: Notice['kind'],
+     lines: string[],
+-    { place, focus = true }: { place?: EndPlace | null | undefined; focus?: boolean } = {},
+-  ) =>
+-    setNotice((old) => ({
+-      n: (old?.n ?? 0) + 1,
+-      kind,
+-      lines,
+-      focus,
+-      place: place ? { place, vendorName: t(`channels.vendors.${place.vendor}`) } : undefined,
+-    }));
++    { left, focus = true }: { left?: Left | null | undefined; focus?: boolean } = {},
++  ) => setNotice((old) => ({ n: (old?.n ?? 0) + 1, kind, lines, focus, left }));
+   /** A new act: what was said of the one before goes. */
+   const begin = () => {
+     setNotice(null);
+@@ -253,13 +247,19 @@ function Channels({ list, readAt, me }: { list: ChannelList; readAt: number; me:
+           </p>
+         ) : null}
+         {check ? (
+-          <CheckNotice
+-            check={check}
+-            channels={channels}
+-            openingId={signIn.opening}
+-            onSignIn={(channelId) => signIn.start({ channelId }, unfinished)}
+-            onAsk={ask}
+-          />
++          <div ref={checkBox} tabIndex={-1} className="outline-none">
++            <CheckNotice
++              check={check}
++              channels={channels}
++              openingId={signIn.opening}
++              onSignIn={(channelId) => signIn.start({ channelId }, unfinished)}
++              onAsk={(channelId) => {
++                ask(channelId);
++                // Its button goes while the network is asked.
++                checkBox.current?.focus();
++              }}
++            />
++          </div>
+         ) : null}
+         {notice ? (
+           <div
+@@ -273,12 +273,7 @@ function Channels({ list, readAt, me }: { list: ChannelList; readAt: number; me:
+             {notice.lines.map((line) => (
+               <p key={line}>{line}</p>
+             ))}
+-            {notice.place ? (
+-              <>
+-                <p>{t('channels.removing.left', { vendor: notice.place.vendorName })}</p>
+-                <Place place={notice.place.place} />
+-              </>
+-            ) : null}
++            {notice.left ? <LeftThere {...notice.left} /> : null}
+           </div>
+         ) : null}
+       </div>
+@@ -418,7 +413,7 @@ function Channels({ list, readAt, me }: { list: ChannelList; readAt: number; me:
+           onClose={(added: AddedSummary | null) => {
+             // Taken out at once when the focus goes to the notice: closing slowly, it would take it back.
+             setConnecting((old) => (old && !added ? { ...old, open: false } : undefined));
+-            if (added) say('done', added.lines, { place: added.place });
++            if (added) say('done', added.lines, { left: added.left });
+           }}
+         />
+       ) : null}
+@@ -431,7 +426,7 @@ function Channels({ list, readAt, me }: { list: ChannelList; readAt: number; me:
+           features={me.features}
+           mark={mark}
+           onClose={(answer) => {
+-            setChanging((old) => (old ? { ...old, open: false } : old));
++            setChanging((old) => (old && answer !== 'gone' ? { ...old, open: false } : undefined));
+             const { name } = changing.channel;
+             if (answer === 'saved') {
+               say('done', [t('channels.edit.saved', { name })], { focus: false });
+@@ -448,9 +443,10 @@ function Channels({ list, readAt, me }: { list: ChannelList; readAt: number; me:
+           mark={mark}
+           onClose={() => setRemoving((old) => (old ? { ...old, open: false } : old))}
+           onRemoved={(subject, answer) => {
+-            setRemoving((old) => (old ? { ...old, open: false } : old));
++            // Taken out at once, as above: closing slowly, it would hide the notice from a screen reader.
++            setRemoving(undefined);
+             say('done', [removedText(subject, answer)], {
+-              place: answer.kind === 'removed' ? answer.place : null,
++              left: answer.kind === 'removed' ? answer.left : null,
+             });
+           }}
+         />
+diff --git a/apps/client/src/views/settings/post-channels/BackNotice.tsx b/apps/client/src/views/settings/post-channels/BackNotice.tsx
+index ca7382fbaa..5dbbfbf3d8 100644
+--- a/apps/client/src/views/settings/post-channels/BackNotice.tsx
++++ b/apps/client/src/views/settings/post-channels/BackNotice.tsx
+@@ -6,6 +6,7 @@ import { Alert, AlertDescription } from '@erp/ui';
+ import type { Check } from './acts';
+ import { ActButton } from './parts';
+ import type { Channel, Tested } from './queries';
++import { isNoteAlone, NOT_ASKED } from './state';
+ import { listOf, SPACES, vendorOf } from './texts';
+ 
+ /** A sign-in that failed; its code can be anything somebody wrote into the address, and is never shown. */
+@@ -39,15 +40,6 @@ export function FailedReturn({
+   );
+ }
+ 
+-/** Said of a channel by nobody but us: the network was not asked, or gave no answer. */
+-const NOT_ASKED: ReadonlySet<Tested['said']> = new Set([
+-  'not_answered',
+-  'switched_off',
+-  'feature_off',
+-  'not_built',
+-  'not_configured',
+-]);
+-
+ /** What the network said after a new sign-in, about every channel of that sign-in. */
+ export function CheckNotice({
+   check: { channelId, status, tested },
+@@ -121,7 +113,7 @@ export function CheckNotice({
+                   >
+                     {t('channels.back.askAgain')}
+                   </ActButton>
+-                ) : isOpen ? null : (
++                ) : isOpen || isNoteAlone(one) ? null : (
+                   <ActButton
+                     className="mt-1 text-foreground"
+                     named={
+diff --git a/apps/client/src/views/settings/post-channels/ChannelCard.tsx b/apps/client/src/views/settings/post-channels/ChannelCard.tsx
+index 98cdbbde9c..f5b596934f 100644
+--- a/apps/client/src/views/settings/post-channels/ChannelCard.tsx
++++ b/apps/client/src/views/settings/post-channels/ChannelCard.tsx
+@@ -52,7 +52,9 @@ function explained(channel: Channel, state: ChannelState): string[] {
+   const { errorCode, status, trouble } = channel;
+   const keys: string[] = [];
+   if (state.kind === 'signInAgain') keys.push('channels.nothingPosted');
+-  if (state.kind === 'notChecked') keys.push('channels.notChecked');
++  // Also beside a sign-in that ends soon: the end is known before anybody asked.
++  if (state.kind === 'notChecked' || (state.kind === 'ends' && channel.checkedAt === null))
++    keys.push('channels.notChecked');
+   if (state.kind === 'paused') keys.push('codes.paused');
+   if (state.kind === 'taken') keys.push('channels.takenText');
+   if (state.kind === 'off') {
+@@ -81,7 +83,7 @@ export function ChannelCard({
+   canChange,
+   busy,
+   opening,
+-  problem,
++  problem: given,
+   refusal,
+   onSignIn,
+   onChange,
+@@ -110,6 +112,8 @@ export function ChannelCard({
+   const lang = i18n.language;
+   const { id, name, network, status, trouble, signInEndsAt, branches } = channel;
+   const isClosed = branches !== 'everybody' && branches.every((branch) => branch.state === 'gone');
++  // Somebody else may have gone on with it since, or the network is off now.
++  const problem = state.kind === 'paused' ? given : undefined;
+   const canSignIn = wantsSignIn(state) || problem?.signIn === true;
+   const facts: [label: string, value: string][] = [
+     [t('channels.branches'), branchesText(t, lang, branches)],
+diff --git a/apps/client/src/views/settings/post-channels/ConnectDrawer.tsx b/apps/client/src/views/settings/post-channels/ConnectDrawer.tsx
+index abd5aebe4c..e3a8c5b02b 100644
+--- a/apps/client/src/views/settings/post-channels/ConnectDrawer.tsx
++++ b/apps/client/src/views/settings/post-channels/ConnectDrawer.tsx
+@@ -9,10 +9,17 @@ import { useQuery } from '@tanstack/react-query';
+ import { type ReactNode, useId, useState } from 'react';
+ import { queryClient } from '../../../api';
+ import { FormDrawer } from '../parts/FormDrawer';
+-import { type Account, type Added, type Mark, pickKey, type SignIn, useAdd } from './acts';
+-import { ActButton, Place } from './parts';
+ import {
+-  type EndPlace,
++  type Account,
++  type Added,
++  type Left,
++  type Mark,
++  pickKey,
++  type SignIn,
++  useAdd,
++} from './acts';
++import { ActButton, LeftThere } from './parts';
++import {
+   type Found,
+   foundQuery,
+   type Network,
+@@ -29,8 +36,10 @@ export type Step =
+ /** What the drawer hands over when it closes: what was added, and where an old permission may be left. */
+ export interface AddedSummary {
+   lines: string[];
+-  place: EndPlace | null;
++  left: Left | null;
+ }
++/** The new sign-in is at the same network, so ending the old permission there can end the new one too. */
++const BEFORE = 'channels.found.left';
+ 
+ export function ConnectDrawer({
+   step,
+@@ -187,7 +196,8 @@ function useFoundStep(
+       if (isPaused) lines.push(t('channels.found.stillPaused', { name }));
+       if (before !== undefined) lines.push(t('channels.found.before', { name }));
+     }
+-    return { lines, place: added.find((one) => one.before)?.before ?? null };
++    const place = added.find((one) => one.before)?.before;
++    return { lines, left: place ? { place, textKey: BEFORE } : null };
+   };
+ 
+   const add = useAdd(mark, (said, isMine) => {
+@@ -270,7 +280,11 @@ function useFoundStep(
+           />
+         ))}
+         {[...outcomes.values()].map((one) =>
+-          one.kind === 'added' && one.before ? <Place key={one.name} place={one.before} /> : null,
++          one.kind === 'added' && one.before ? (
++            <div key={one.name} className="flex flex-col gap-2 text-sm">
++              <LeftThere textKey={BEFORE} place={one.before} />
++            </div>
++          ) : null,
+         )}
+         <span role="status" className="sr-only">
+           {add.isPending ? t('channels.found.adding') : ''}
+diff --git a/apps/client/src/views/settings/post-channels/RemoveDialog.tsx b/apps/client/src/views/settings/post-channels/RemoveDialog.tsx
+index 6d1805d1ef..2f4c170434 100644
+--- a/apps/client/src/views/settings/post-channels/RemoveDialog.tsx
++++ b/apps/client/src/views/settings/post-channels/RemoveDialog.tsx
+@@ -17,7 +17,7 @@ import { useState } from 'react';
+ import { queryClient } from '../../../api';
+ import { useReturnFocus } from '../parts/return-focus';
+ import { type Mark, type RemoveSaid, type Subject, useRemove } from './acts';
+-import { ActButton, Place, TOUCH } from './parts';
++import { ActButton, LeftThere, Place, TOUCH } from './parts';
+ import { cachedList, previewQuery, type RemovePreview } from './queries';
+ import { SPACES, vendorOf } from './texts';
+ 
+@@ -136,17 +136,11 @@ function Preview({ preview: { signIn, revoke, place } }: { preview: RemovePrevie
+   const { t } = useTranslation(SPACES);
+   if (signIn === 'none') return null;
+   if (signIn === 'kept') return <p className="text-sm">{t('channels.removing.keeps')}</p>;
+-  const said =
+-    revoke === 'after_commit' ? 'weEnd' : revoke === 'kept' ? 'stays' : ('byHand' as const);
++  const said = revoke === 'after_commit' ? 'weEnd' : revoke === 'kept' ? 'stays' : 'byHand';
+   return (
+     <div data-slot="remove-preview" className="flex flex-col gap-3 text-sm">
+       <p>{t('channels.removing.deletes')}</p>
+-      {place ? (
+-        <>
+-          <p>{t(`channels.removing.${said}`, { vendor: t(`channels.vendors.${place.vendor}`) })}</p>
+-          <Place place={place} />
+-        </>
+-      ) : null}
++      {place ? <LeftThere textKey={`channels.removing.${said}`} place={place} /> : null}
+     </div>
+   );
+ }
+@@ -160,7 +154,7 @@ function LeftOfSignIn({ vendor }: { vendor: ReturnType<typeof vendorOf> }) {
+   return (
+     <div data-slot="remove-preview" className="flex flex-col gap-3 text-sm">
+       <p>{t('channels.removing.signInMaybe', { vendor: t(`channels.vendors.${vendor}`) })}</p>
+-      <Place place={{ vendor, url: null, alsoEnds: [] }} />
++      <Place place={{ vendor, url: null, alsoEnds: [] }} mayEndMore />
+     </div>
+   );
+ }
+diff --git a/apps/client/src/views/settings/post-channels/acts.ts b/apps/client/src/views/settings/post-channels/acts.ts
+index 8202002754..6af08384da 100644
+--- a/apps/client/src/views/settings/post-channels/acts.ts
++++ b/apps/client/src/views/settings/post-channels/acts.ts
+@@ -17,7 +17,7 @@ import {
+   type Tested,
+   type Unfinished,
+ } from './queries';
+-import { seenOf, type Verdict } from './state';
++import { isNoteAlone, seenOf, type Verdict } from './state';
+ import { keepTarget, maySignInAt, type Person, type SignInTarget, signInKey } from './way-back';
+ 
+ /** The sentence of a call that failed without an answer. */
+@@ -131,17 +131,18 @@ export interface Check {
+ export function useCheck(mark: Mark) {
+   const [check, setCheck] = useState<Check | null>(null);
+   const [verdicts, setVerdicts] = useState<Readonly<Record<string, Verdict>>>({});
+-  const judged = (tested: readonly Pick<Tested, 'channelId' | 'said'>[]) => {
++  const judged = (tested: readonly Pick<Tested, 'channelId' | 'said' | 'code'>[]) => {
+     const channels = cachedList()?.channels ?? [];
+-    setVerdicts((old) => ({
+-      ...old,
+-      ...Object.fromEntries(
+-        tested.map(({ channelId, said }) => {
+-          const channel = channels.find(({ id }) => id === channelId);
+-          return [channelId, { said, seen: channel ? seenOf(channel) : '' }];
+-        }),
+-      ),
+-    }));
++    setVerdicts((old) => {
++      const now = { ...old };
++      for (const { channelId, said, code } of tested) {
++        const channel = channels.find(({ id }) => id === channelId);
++        // The list has the note, and what the channel is beside it.
++        if (isNoteAlone({ said, code })) delete now[channelId];
++        else now[channelId] = { said, seen: channel ? seenOf(channel) : '' };
++      }
++      return now;
++    });
+   };
+   const call = useMutation(
+     {
+@@ -163,7 +164,7 @@ export function useCheck(mark: Mark) {
+         mark([channelId]);
+         await refresh(cache);
+         if (!cache?.mine()) return;
+-        judged([{ channelId, said: 'not_answered' }]);
++        judged([{ channelId, said: 'not_answered', code: null }]);
+         setCheck({ channelId, status: 'failed', tested: [] });
+       },
+     },
+@@ -186,6 +187,7 @@ export interface Account {
+   externalId: string;
+   name: string;
+ }
++/** `before`: the sign-in the channel had is gone, and where its permission may be left. */
+ export type Added =
+   | { kind: 'added'; name: string; isPaused: boolean; before: EndPlace | null | undefined }
+   | { kind: 'refused'; code: string | null; limit?: number };
+@@ -231,7 +233,9 @@ export function useAdd(
+               }
+             } catch (error) {
+               // The sign-in is gone, or the right is: the rest would be refused alike.
+-              if (['NOT_FOUND', 'FORBIDDEN'].includes(errorCode(error) ?? '')) over = said;
++              const failed = errorCode(error);
++              if (failed === 'NOT_FOUND') said = { kind: 'refused', code: 'sign_in_again' };
++              if (failed === 'NOT_FOUND' || failed === 'FORBIDDEN') over = said;
+             }
+           }
+           outcomes.set(pickKey(pick), said);
+@@ -353,13 +357,28 @@ function saveSaid(answer: SetAnswer | undefined, error: unknown): SaveSaid {
+ 
+ // ---------- taking away ----------
+ 
++/**
++ * What is left at the network, and the sentence for it. Only two answers are sure: we cannot end it there, or
++ * we kept it for another sign-in. After every other one we asked, and do not know whether it ended.
++ */
++export interface Left {
++  place: EndPlace;
++  textKey: string;
++}
++const LEFT_TEXTS: Readonly<Record<string, string>> = {
++  by_hand: 'channels.removing.left',
++  kept: 'channels.removing.stays',
++};
++const leftOf = (place: EndPlace | null, revoke: string): Left | null =>
++  place && { place, textKey: LEFT_TEXTS[revoke] ?? 'channels.removing.maybeLeft' };
++
+ /** A channel, or a sign-in that no channel uses. */
+ export type Subject =
+   | { kind: 'channel'; channel: Channel }
+   | { kind: 'signIn'; signIn: Unfinished };
+ export type RemoveSaid =
+-  /** `place`: where the person ends the permission by hand; null: nothing is left there. */
+-  | { kind: 'removed'; place: EndPlace | null }
++  /** `left`: where the permission at the network is, or may be, left; null: nothing is left there. */
++  | { kind: 'removed'; left: Left | null }
+   | { kind: 'gone' }
+   | { kind: 'conflict' }
+   | { kind: 'refused'; textKey: string };
+@@ -387,7 +406,10 @@ export function useRemove(mark: Mark, onDone: (subject: Subject, said: RemoveSai
+ type RemoveAnswer = Awaited<ReturnType<typeof api.posts.channels.remove>>;
+ function removeSaid(answer: RemoveAnswer | undefined, error: unknown): RemoveSaid {
+   if (answer?.kind === 'removed') {
+-    return { kind: 'removed', place: answer.signIn === 'gone' ? answer.place : null };
++    return {
++      kind: 'removed',
++      left: answer.signIn === 'gone' ? leftOf(answer.place, answer.revoke) : null,
++    };
+   }
+   if (answer?.kind === 'refused') {
+     return { kind: 'refused', textKey: postCodeTextKey(answer.reason) };
+diff --git a/apps/client/src/views/settings/post-channels/branches.ts b/apps/client/src/views/settings/post-channels/branches.ts
+index 524bbb2eba..06127c8286 100644
+--- a/apps/client/src/views/settings/post-channels/branches.ts
++++ b/apps/client/src/views/settings/post-channels/branches.ts
+@@ -29,7 +29,8 @@ export const choiceOf = ({ branches }: Channel): BranchChoice =>
+ /**
+  * The rows of the list: every branch in use, then those the channel has and those that are ticked, whatever
+  * became of them. `units` undefined: they could not be read, so only the channel's own are known. `refused`:
+- * what the server has just said of an id, which is newer than either.
++ * what the server has just said of an id, which is newer than either; such a row stays when it is taken out,
++ * so that the focus is not lost with it.
+  */
+ export function branchRows(
+   channel: Channel,
+@@ -51,7 +52,7 @@ export function branchRows(
+     return { id, state: said, name };
+   };
+   const active = (units ?? []).filter((unit) => !unit.archived).map(({ id }) => id);
+-  return [...new Set([...active, ...own.keys(), ...ticked])].map(rowOf);
++  return [...new Set([...active, ...own.keys(), ...ticked, ...refused.keys()])].map(rowOf);
+ }
+ 
+ /** The catalog key of what keeps the choice from being saved, or null. */
+@@ -79,8 +80,11 @@ export function changesOf(channel: Channel, touched: Touched): Changes | null {
+   const { branches, automatic } = touched;
+   if (branches) {
+     const had = choiceOf(channel);
+-    if (branches.mode !== had.mode || !sameIds(branches.ids, had.ids)) {
+-      changes.orgUnitIds = branches.mode === 'everybody' ? 'everybody' : [...branches.ids];
++    // With everybody, what was ticked before is no part of the choice.
++    if (branches.mode === 'everybody') {
++      if (had.mode !== 'everybody') changes.orgUnitIds = 'everybody';
++    } else if (had.mode === 'everybody' || !sameIds(branches.ids, had.ids)) {
++      changes.orgUnitIds = [...branches.ids];
+     }
+   }
+   if (automatic !== undefined && automatic !== channel.automatic) changes.automatic = automatic;
+diff --git a/apps/client/src/views/settings/post-channels/parts.tsx b/apps/client/src/views/settings/post-channels/parts.tsx
+index 253751c44e..7b2f728b34 100644
+--- a/apps/client/src/views/settings/post-channels/parts.tsx
++++ b/apps/client/src/views/settings/post-channels/parts.tsx
+@@ -3,6 +3,7 @@
+ import { useTranslation } from '@erp/i18n';
+ import { Button, cn } from '@erp/ui';
+ import type { ComponentProps, ReactNode } from 'react';
++import type { Left } from './acts';
+ import type { EndPlace } from './queries';
+ import { SPACES } from './texts';
+ 
+@@ -37,10 +38,29 @@ export function ActButton({
+   );
+ }
+ 
+-/** Where a person ends our permission: in words, with a link only where the network names an address. */
+-export function Place({ place }: { place: Pick<EndPlace, 'vendor' | 'url' | 'alsoEnds'> }) {
++/** What became of the permission at the network, `textKey`, and where a person ends it. */
++export function LeftThere({ textKey, place }: Left) {
++  const { t } = useTranslation(SPACES);
++  return (
++    <>
++      <p>{t(textKey, { vendor: t(`channels.vendors.${place.vendor}`) })}</p>
++      <Place place={place} />
++    </>
++  );
++}
++
++/**
++ * Where a person ends our permission: in words, with a link only where the network names an address.
++ * `mayEndMore`: nobody has looked which other sign-ins there are, so what can end with it is always said.
++ */
++export function Place({
++  place: { vendor, url, alsoEnds },
++  mayEndMore = false,
++}: {
++  place: Pick<EndPlace, 'vendor' | 'url' | 'alsoEnds'>;
++  mayEndMore?: boolean;
++}) {
+   const { t } = useTranslation(SPACES);
+-  const { vendor, url, alsoEnds } = place;
+   return (
+     <div data-slot="end-place" className="flex flex-col items-start gap-1.5 text-sm">
+       <p>{t(`channels.place.${vendor}`)}</p>
+@@ -55,7 +75,7 @@ export function Place({ place }: { place: Pick<EndPlace, 'vendor' | 'url' | 'als
+         </a>
+       ) : null}
+       {/* Meta knows one app of ours, so there it always holds. */}
+-      {vendor === 'meta' || alsoEnds.length > 0 ? (
++      {vendor === 'meta' || mayEndMore || alsoEnds.length > 0 ? (
+         <p className="font-medium">{t(`channels.place.also.${vendor}`)}</p>
+       ) : null}
+     </div>
+diff --git a/apps/client/src/views/settings/post-channels/state.ts b/apps/client/src/views/settings/post-channels/state.ts
+index 615fef5ff6..ed7607a124 100644
+--- a/apps/client/src/views/settings/post-channels/state.ts
++++ b/apps/client/src/views/settings/post-channels/state.ts
+@@ -22,6 +22,23 @@ export interface Verdict {
+   said: Tested['said'] | null;
+   seen: string;
+ }
++
++/** Said of a channel by nobody but us: the network was not asked, or gave no answer. */
++export const NOT_ASKED: ReadonlySet<Tested['said'] | null> = new Set([
++  null,
++  'not_answered',
++  'switched_off',
++  'feature_off',
++  'not_built',
++  'not_configured',
++]);
++
++/**
++ * Google names the place, and lets nobody post for it at the moment: no other sign-in helps, and it is a
++ * note beside the state, as the list has it.
++ */
++export const isNoteAlone = ({ said, code }: Pick<Tested, 'said' | 'code'>): boolean =>
++  said === 'blocked' && code === 'not_verified';
+ export const seenOf = ({ rev, checkedAt }: Channel): string => `${rev} ${checkedAt}`;
+ 
+ const DAY = 86_400_000;
+@@ -38,8 +55,7 @@ export function stateOf(channel: Channel, now: number, verdict?: Verdict): Chann
+     verdict.said !== 'listed' &&
+     (verdict.said === null || verdict.seen === seenOf(channel))
+   ) {
+-    const unknown = verdict.said === null || verdict.said === 'not_answered';
+-    return { kind: unknown ? 'notChecked' : 'signInAgain' };
++    return { kind: NOT_ASKED.has(verdict.said) ? 'notChecked' : 'signInAgain' };
+   }
+   if (signInEndsAt !== null) {
+     const left = Date.parse(signInEndsAt) - now;
+diff --git a/apps/client/src/views/settings/post-channels/way-back.ts b/apps/client/src/views/settings/post-channels/way-back.ts
+index 2b02d78d18..5cc36acb5c 100644
+--- a/apps/client/src/views/settings/post-channels/way-back.ts
++++ b/apps/client/src/views/settings/post-channels/way-back.ts
+@@ -97,7 +97,9 @@ export function newSignIn(
+ 
+ /**
+  * Whether the browser may go to the address of a sign-in: one of a network, which is `https:`, or on our
+- * own shared address, where the pretended networks of a developer's machine and the browser tests lead.
++ * own shared address, where the pretended networks of a developer's machine and the browser tests lead. One
++ * that names a person before the host (`https://network@elsewhere`) reads as another host than it has, and no
++ * network has such a one.
+  */
+ export function maySignInAt(address: string): boolean {
+   let url: URL;
+@@ -106,6 +108,7 @@ export function maySignInAt(address: string): boolean {
+   } catch {
+     return false;
+   }
++  if (url.username !== '' || url.password !== '') return false;
+   if (url.protocol === 'https:') return true;
+   const { protocol, port } = window.location;
+   return url.protocol === protocol && url.port === port && isAppHost(url.hostname);
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index 8632e9adf6..446b762b5b 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -9930,6 +9930,7 @@
+         "added_other": "{{count}} channels were added.",
+         "stillPaused": "{{name}} was here before and is paused. Go on with it to post there.",
+         "before": "The sign-in {{name}} used until now was deleted here.",
++        "left": "The permission at {{vendor}} stays. If the same person signed in again, leave it as it is, because the new sign-in uses it too. If it was another person, that person can end it:",
+         "limit": "This workspace can have {{limit}} channels and has them all. Remove one first.",
+         "signInGone": "This sign-in does not work any more. Connect the network again.",
+         "nothing": {
+@@ -10020,6 +10021,7 @@
+         "running": "Removing…",
+         "done": "{{name}} was removed.",
+         "left": "The permission at {{vendor}} is still there. To end it:",
++        "maybeLeft": "The permission at {{vendor}} may still be there. If it is, end it there:",
+         "signInTitle": "Take this sign-in away?",
+         "signInText": "No channel uses it, so nothing changes for your posts. It is deleted here.",
+         "signInMaybe": "The permission at {{vendor}} can stay. If it does, end it there:",
+@@ -10040,7 +10042,7 @@
+         "open": "Open the page of your Google Account",
+         "also": {
+           "google": "Google then ends every sign-in this person has given this app, not only the one for posts: Google Ads, Google Calendar, Google Sheets and Google Contacts can stop too.",
+-          "meta": "Removing our app there ends advertising on Facebook and Instagram too: posts and advertising use the same app at Meta.",
++          "meta": "Removing our app there ends all of it for your company: posts on every page and account at Facebook and Instagram, and advertising there too.",
+           "linkedin": "The other LinkedIn sign-ins of this person can stop too.",
+           "other": "The other sign-ins of this person at the network can stop too."
+         }
