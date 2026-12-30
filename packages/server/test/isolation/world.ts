@@ -121,6 +121,8 @@ export const APP_DOMAIN = process.env.APP_DOMAIN ?? 'erp.test';
 export const APP_HOST = `app.${APP_DOMAIN}`;
 /** The plan of the world's tenants: every tenant feature key. */
 export const PLAN = 'isolation';
+/** The plan of a world's signup: public, since only a plan that is sold starts a trial. */
+export const SIGNUP_PLAN = 'isolation-signup';
 
 const actor = { userId: null, staffId: null, requestId: 'k1-isolation-seed' };
 
@@ -268,6 +270,11 @@ async function ensurePlan(): Promise<void> {
     await c.query(
       'insert into platform.plans (key, name) values ($1, $1) on conflict (key) do nothing',
       [PLAN],
+    );
+    await c.query(
+      `insert into platform.plans (key, name, public) values ($1, $1, true)
+       on conflict (key) do nothing`,
+      [SIGNUP_PLAN],
     );
     await c.query(
       'insert into platform.features (key) select unnest($1::text[]) on conflict do nothing',
@@ -994,7 +1001,7 @@ async function buildTenant(
     userId: user(ownerEmail),
     companyName: `${sentinel} signup`,
     subdomain: `${sentinel}s`,
-    planKey: PLAN,
+    planKey: SIGNUP_PLAN,
     seats: 1,
   });
   // An `http` connection with a secret, made the way `connections.create` makes it.
@@ -1232,6 +1239,21 @@ async function buildTenant(
        values ('tenant:' || $1::text, $1::uuid, false, $2, $3::uuid)`,
       [seeded.tenantId, `${sentinel} reason`, newId()],
     );
+    // What a version of an automation did for the tenant on a day, and its switch (track TSI1): a
+    // key no code registers, and a switch that switches nothing.
+    await c.query(
+      `insert into platform.automation_totals
+         (key, number, trial_id, stage, tenant_id, day, seq, units, counted, runs, failures,
+          touches, mosts, quiet, figures)
+       values ('isolation.world', 1, '00000000-0000-0000-0000-000000000000', 0, $1::uuid,
+               (timezone('UTC', now()))::date, 1, 1, 1, 1, 0, 0, 0, '{}', '{}')`,
+      [seeded.tenantId],
+    );
+    await c.query(
+      `insert into platform.automation_switches (scope, key, tenant_id)
+       values ('tenant', 'isolation.world', $1::uuid)`,
+      [seeded.tenantId],
+    );
     // An open offer of the tenant to the shelf of learned import profiles (TIMPL1S03): its text and
     // its unfamiliar header are the sentinel.
     await c.query(
@@ -1328,6 +1350,15 @@ async function buildTenant(
        (tenant_id, id, legal_entity_id, country, scheme, vat_number, valid_from)
      values ($1::uuid, $2::uuid, $3::uuid, 'SE', 'vat', $4, '2020-01-01')`,
     [seeded.tenantId, taxRegistrationId, entity.id, sentinel],
+  );
+
+  // What a version of an automation did for the tenant (track TSI1): the row its totals above count,
+  // so that a change or a removal of another tenant's units is seen, not only a new one.
+  await asBuildOwner(
+    seeded.tenantId,
+    `insert into tenant.automation_units (tenant_id, key, unit, number, runs)
+     values ($1::uuid, 'isolation.world', $2, 1, 1)`,
+    [seeded.tenantId, sentinel],
   );
 
   // A notification of the owner about the tenant's own record, whose label carries the sentinel.
@@ -2709,6 +2740,22 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'x::text',
       'platform.signups x where x.tenant_id = $1::uuid or x.user_id = $2::uuid',
     ],
+    // The payment page of B's signup: the table names the signup only (migration 5981).
+    'platform.signup_checkouts': [
+      'x::text',
+      `platform.signup_checkouts x where x.signup_id in (
+         select s.id from platform.signups s
+          where s.tenant_id = $1::uuid or s.user_id = $2::uuid)`,
+    ],
+    // The alerts the client role writes about a payment (migrations 5980 to 5987), under
+    // `subject_id`. The other rules are those of the fleet tick, which reads every tenant at once.
+    'platform.alerts': [
+      'x::text',
+      `platform.alerts x where x.rule like 'billing%' and x.subject_id in (
+         select $1::uuid::text union all
+         select s.id::text from platform.signups s
+          where s.tenant_id = $1::uuid or s.user_id = $2::uuid)`,
+    ],
     // Also what a deleted company of B's owner paid: such a row names the person alone.
     'platform.revenue_entries': [
       'x::text',
@@ -2801,6 +2848,14 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'x::text',
       'platform.experiment_switches x where x.tenant_id = $1::uuid',
     ],
+    'platform.automation_totals': [
+      'x::text',
+      'platform.automation_totals x where x.tenant_id = $1::uuid',
+    ],
+    'platform.automation_switches': [
+      'x::text',
+      'platform.automation_switches x where x.tenant_id = $1::uuid',
+    ],
     'platform.intake_profile_offers': [
       'x::text',
       'platform.intake_profile_offers x where x.tenant_id = $1::uuid',
@@ -2838,10 +2893,12 @@ export const fingerprint = (t: Tenant): Promise<Fingerprint> =>
     () => readFingerprint(t),
     () => onHeld('tenant', catalogTables),
     // One entry of each schema the second statement of the reading covers, and the tables that hold a
-    // tenant's id as text, which no catalog finds.
+    // tenant's id as text or under a name that no catalog finds.
     [
       'auth.organization',
       'platform.tenants',
+      'platform.alerts',
+      'platform.signup_checkouts',
       'platform.experiment_units',
       'platform.experiment_totals',
     ],

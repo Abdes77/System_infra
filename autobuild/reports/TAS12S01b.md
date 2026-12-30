@@ -49,3 +49,5 @@ Used this package's `openArchive`, `readXml`, `Budget`, `Parts`, `isoText`, `ser
 ## Skipped
 
 None.
+
+Verify: exit 1 in 5732 s (verify-TAS12S01b-20261230T052643131)
