@@ -386,6 +386,33 @@ describe('what is given', () => {
     );
   });
 
+  it('has one that no recorded answer is read as, or the first one would do for a speaker', () => {
+    const { input, value, response } = recorded('getObject/answer.json');
+    // The wire takes the kind from its input, so the value is another one and the answer is the same.
+    const given = {
+      ...{ name: 'the kind alone', operation: 'getObject' },
+      ...{
+        input: { ...input, kind: 'campaign' },
+        value: { ...(value as Members), kind: 'campaign' },
+      },
+    };
+    const first = speaking(
+      (say) => (heard, result) =>
+        result.ok && heard.operation === 'getObject' && result.value !== null
+          ? (response as WireResponse)
+          : say(heard, result),
+      {
+        fixtures: toy.fixtures.filter(({ name }) => name !== 'getObject/answer-campaign.json'),
+        given: [...toy.given.filter(({ operation }) => operation !== 'getObject'), given],
+        lost: {},
+      },
+    );
+    foundOnly(
+      first,
+      /^getObject has only values in `given` that a recorded answer is read as too$/,
+    );
+  });
+
   it('is read as `reads` says, with the count as it stands', () => {
     const plain = toy.given.map(({ reads: _, ...one }) => one);
     foundOnly(
@@ -475,6 +502,18 @@ describe('what is lost', () => {
     ],
     ['belongs to an operation', { x: ['a'] }, /^lost: x is no operation$/],
   ])('%s', (_what, lost, rule) => foundOnly(losing(lost), rule));
+
+  it('is looked for in a file that is cut off too, and the check goes on', () => {
+    const cut = speaking((say) => (heard, result) => {
+      const answer = say(heard, result);
+      const isFile = result.ok && heard.operation === 'readFigures';
+      return isFile
+        ? withText(answer, `${textOf(answer).trimEnd()}\n"2026-12-09,1,1.00,1`)
+        : answer;
+    });
+    const problems = sayingProblems({ ...cut, lost: { ...toy.lost, readFigures: ['[].clicks'] } });
+    expect(problems.join('\n')).toMatch(/^readFigures\/answer\.json: .*is read as/m);
+  });
 
   it('is not said, in whatever form', () => {
     const said = speaking((say) => (heard, result) => {
@@ -571,6 +610,12 @@ describe('the form of an answer', () => {
       '\uFEFF"a ""b""",c\r\n1\r\n',
       5,
       ['a "b"', 'c'],
+    ],
+    [
+      'a question over two lines',
+      'id,"Which roof,\nplease?",city\n1,2,3\n',
+      2,
+      ['id', 'Which roof,\nplease?'],
     ],
     ['no file', '', undefined, []],
   ])('of a CSV: %s', (_what, text, own, columns) => {

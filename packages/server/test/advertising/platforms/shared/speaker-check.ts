@@ -7,8 +7,9 @@
 // amount named unheard that stands in the request in millionths, or a value that stands there as another
 // word (`calls` as `TRAFFIC`), when the speaker does not say it either; and whether an id may be used,
 // which is for the door and the frame to say (TADRS06b). What saying cannot see: a lost member that stands
-// in a packed file, of which only the columns are compared; and the name the wire gives a code, which may
-// be its own.
+// in a packed file, of which only the columns are compared; the name the wire gives a code, which may be
+// its own; and a speaker that always gives one answer, at an operation whose recorded values all come from
+// the input (`sendResults` where no entry fails): `given` then needs an entry that fails, or a `received`.
 import type {
   WireContext,
   WireError,

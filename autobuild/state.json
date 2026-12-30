@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-25T02:14:57Z",
   "runner": "01Mqro97TBcawWycJcLUFwe1",
   "lean": true,
-  "current": {
-    "id": "TADRS02d",
-    "phase": "review",
-    "attempt": 1,
-    "base": "ec27f697c090fa7c98e2178c332c2e8f376a6bf4",
-    "issued": false,
-    "issued_at": "2026-12-30T03:19:45Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADRS01a": {
       "status": "done",
@@ -80,8 +71,12 @@
       "review": "applied"
     },
     "TADRS02d": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T08:42:56Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADRS02e": {
       "status": "todo",
@@ -251,5 +246,6 @@
   ],
   "watchdog": "trig_014pZEUVue4sshAhQaqdFd5m",
   "runner_started_at": "2026-12-25T02:14:59Z",
-  "taken_over_at": "2026-12-29T21:42:57Z"
+  "taken_over_at": "2026-12-29T21:42:57Z",
+  "reason": "between two steps: main is merged in"
 }

@@ -5,7 +5,8 @@ import { isBranch, isObject } from './values.ts';
 
 /** The names of the header row, in order; `own`: how many are the platform's, the rest are the customer's questions. */
 export function csvForm(text: string, own?: number): { columns: string[] } {
-  const [columns = []] = parse(text, { bom: true, to_line: 1, relax_column_count: true });
+  // One record, not one line: a customer's question may go over two.
+  const [columns = []] = parse(text, { bom: true, to: 1, relax_column_count: true });
   return { columns: columns.slice(0, own) };
 }
 

@@ -13,8 +13,17 @@ import type { SayingSubject } from '../speaker-check.ts';
 import { bodyOf, type Form, formOf, formProblems, isCsv, OTHER_BODY, textOf } from './form.ts';
 import { type Asked, differences, hearBy } from './heard.ts';
 import { without } from './lists.ts';
-import { placesOf, type Shown, standsAnyway } from './request.ts';
-import { asJson, isBranch, isObject, messageOf, spotsOf, textsOf, valuesAt } from './values.ts';
+import { placesOf, type Shown, stands, standsAnyway } from './request.ts';
+import {
+  asJson,
+  isBranch,
+  isObject,
+  messageOf,
+  spotsOf,
+  textsOf,
+  valuesAt,
+  wholesOf,
+} from './values.ts';
 
 function attempt<Result>(what: string, act: () => Result): Result {
   try {
@@ -178,12 +187,17 @@ function sayOnce(
   }
 }
 
-/** Every place of an answer; a file by its cells. */
+/** Every place of an answer; a file by its cells, one that is cut off as it stands. */
 function placesIn(answer: WireResponse) {
-  const text = textOf(answer);
-  const body = isCsv(answer)
-    ? JSON.stringify(parse(text, { bom: true, relax_column_count: true }))
-    : text;
+  let body = textOf(answer);
+  try {
+    if (isCsv(answer))
+      body = JSON.stringify(
+        parse(body, { bom: true, relax_column_count: true, relax_quotes: true }),
+      );
+  } catch {
+    // No whole CSV: what is wrong with it is said where its form is compared or it is read.
+  }
   return placesOf({ method: 'GET', url: '', headers: answer.headers, secrets: [], body });
 }
 
@@ -222,6 +236,31 @@ function* lostProblems(subject: SayingSubject, exchanges: readonly Exchange[]): 
   }
 }
 
+/** Whether the wire reads one of the recorded answers as this value too: then it proves nothing of the speaker. */
+function isReplayed(
+  subject: SayingSubject,
+  { operation, ctx, input, wanted }: Probe,
+  recorded: readonly RecordedFixture[],
+): boolean {
+  const said = (value: unknown) => lessLost(subject, operation, asJson(value ?? null));
+  return recorded.some(({ response }) => {
+    try {
+      const wired = subject.kit.operations.get(operation);
+      const read = wired?.parse(ctx, structuredClone(input), response as WireResponse);
+      return read?.ok === true && isDeepStrictEqual(said(read.value), said(wanted));
+    } catch {
+      return false;
+    }
+  });
+}
+
+/** Whether a recorded value has a text that stands in the answer and that the wire cannot have from its input. */
+function hasOwnWords({ ctx, input, value, response }: RecordedFixture): boolean {
+  const asked = new Set(textsOf(asJson([input, ctx])).flatMap(wholesOf));
+  const places = placesIn(response as WireResponse);
+  return textsOf(asJson(value ?? null)).some((text) => !asked.has(text) && stands(places, text));
+}
+
 /** The fixture an operation takes its context and its request from where no other is named. */
 export const firstBuild = (
   subject: SayingSubject,
@@ -237,6 +276,8 @@ export function* valueProblems(subject: SayingSubject): Generator<string> {
   const { fixtures, given, notHeld, kit } = subject;
   const valued = fixtures.filter((one) => one.response !== null && !isRefusal(one));
   const exchanges: Exchange[] = [];
+  /** The operations with a value in `given` that no recorded answer is read as. */
+  const proven = new Set<string>();
   const onRecord = formsOnRecord(subject);
 
   /** Both sides of UTC: the end of a day said in UTC by mistake is read as the same day in the west. */
@@ -278,6 +319,8 @@ export function* valueProblems(subject: SayingSubject): Generator<string> {
     const { problems, exchange } = ofProbe(probe);
     for (const problem of problems) yield `${label}: ${problem}`;
     if (exchange) exchanges.push(exchange);
+    const own = valued.filter((other) => other.operation === operation);
+    if (!isReplayed(subject, probe, own)) proven.add(operation);
   }
 
   for (const operation of kit.operations.keys()) {
@@ -285,13 +328,17 @@ export function* valueProblems(subject: SayingSubject): Generator<string> {
     if (!own.some(({ kind }) => kind === 'answer')) yield `${operation} has no answer fixture`;
     // A platform that always gives the recorded answer must not pass. `{ ok: true }` has nothing to vary.
     const said = (value: unknown) => lessLost(subject, operation, asJson(value ?? null));
-    const known = own.filter((one) => valued.includes(one)).map(({ value }) => said(value));
+    const answers = own.filter((one) => valued.includes(one));
+    const known = answers.map(({ value }) => said(value));
     const hasOther = given
       .filter((one) => one.operation === operation)
       .map(({ value, reads = value }) => said(reads))
       .some((value) => !known.some((one) => isDeepStrictEqual(one, value)));
     if (textsOf(known).length > 0 && !hasOther)
       yield `${operation} has no value in \`given\` beside the recorded ones`;
+    // Another value may differ in what the wire takes from its input alone (the kind it asked for).
+    else if (hasOther && !proven.has(operation) && answers.some(hasOwnWords))
+      yield `${operation} has only values in \`given\` that a recorded answer is read as too`;
   }
   yield* lostProblems(subject, exchanges);
 }
