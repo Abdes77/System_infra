@@ -1185,6 +1185,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 ## Lane into main
 
 1. Pull request 320, TPO11, chain c. Deploy: nothing
+2. Pull request 321, bundle 16 (TPO11, repairs 24), chain a. Deploy: nothing
 
 ## Who builds what
 
@@ -1250,7 +1251,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-30T12:33Z, orders read 1163 of 1164; 25 places
+- a: last heard from 2026-12-30T12:40Z, orders read 1163 of 1164; 25 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 1164; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-30T12:30Z, orders read 1162 of 1164; 12 places
 - d: last heard from 2026-12-30T12:36Z, orders read 1164 of 1164; 14 places
