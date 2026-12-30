@@ -2,6 +2,7 @@
 // both show is one row, and a heading above a band fills the first rows of it. Pure, and the same
 // whatever the order the rows come in: they come from several runs. The order of the rows of a
 // bundle (bundle.ts) is here too, since a heading is looked for in it.
+import { comparable } from './names.ts';
 import type { ExtractedRow, RowPlaces } from './types.ts';
 
 // ---------- the order of the bundle ----------
@@ -227,6 +228,40 @@ function joined(rows: readonly ExtractedRow[]): Map<ExtractedRow, ExtractedRow> 
   return kept;
 }
 
+const numbersIn = (text: string): string[] => text.match(/\p{Nd}+(?:[.,]\p{Nd}+)*/gu) ?? [];
+
+/** Whether an edge can have cut `part` out of `whole`; but `4` is not the rest of `14`. */
+function isPart(part: string, whole: string): boolean {
+  const numbers = numbersIn(whole);
+  return whole.includes(part) && numbersIn(part).every((number) => numbers.includes(number));
+}
+
+/** Whether two readings of one value say something else. */
+function differs(one: string, other: string): boolean {
+  if (one === other) return false;
+  const [a, b] = [comparable(one), comparable(other)];
+  return !isPart(a, b) && !isPart(b, a);
+}
+
+/** The row that stays, unsure where the other reading said something else: one of the two is wrong,
+ * or they were two entries. No code can tell which, so the person has to look. The whole row, when
+ * the other has a value that this one has nowhere: an empty cell cannot be marked. */
+function withDoubt(row: ExtractedRow, twin: ExtractedRow | undefined): ExtractedRow {
+  if (!twin) return row;
+  const names = Object.keys(row.cells);
+  const doubted = new Set<string>();
+  for (const [name, other] of Object.entries(twin.cells)) {
+    const own = cellOf(row, name);
+    if (own && differs(own.text, other)) doubted.add(name);
+    else if (!own && names.every((one) => differs(row.cells[one] as string, other))) {
+      for (const one of names) doubted.add(one);
+    }
+  }
+  if (doubted.size === 0) return row;
+  const places = [...doubted].map((name) => [name, { ...row.places[name], unsure: true as const }]);
+  return { ...row, places: { ...row.places, ...Object.fromEntries(places) } };
+}
+
 // ---------- a heading above the piece ----------
 
 interface CellRead {
@@ -323,8 +358,8 @@ export function joinPictures(rows: readonly ExtractedRow[]): ExtractedRow[] {
   const all = inOrder(rows).map(({ row }) => row);
   const twins = joined(all);
   const dropped = new Set(twins.values());
-  return underHeadings(
-    all.filter((row) => !dropped.has(row)),
-    twins,
+  const kept = all.filter((row) => !dropped.has(row));
+  return underHeadings(kept, twins).map((row, at) =>
+    withDoubt(row, twins.get(kept[at] as ExtractedRow)),
   );
 }

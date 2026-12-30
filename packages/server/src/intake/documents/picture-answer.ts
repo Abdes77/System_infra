@@ -74,6 +74,10 @@ export function checkPictureOpening(
 /** A sentence of our instructions with fewer characters could stand in a document. */
 const SENTENCE_CHARS = 30;
 
+/** Letters of another width and signs that nobody sees do not make a sentence another one. */
+const folded = (text: string): string =>
+  comparable(text.normalize('NFKC').replace(/\p{Default_Ignorable_Code_Point}/gu, ''));
+
 /** The sentences of the four system texts, as they are compared: without the sign at their end, so
  * that one copied without it is found too. */
 const OUR_SENTENCES: readonly string[] = [
@@ -82,16 +86,19 @@ const OUR_SENTENCES: readonly string[] = [
       .flatMap((text) => text.split('\n'))
       .flatMap((line) => line.split(/(?<=[.!?]) /))
       .filter((sentence) => sentence.length >= SENTENCE_CHARS)
-      .map((sentence) => comparable(sentence).replace(/^- |[.!?:]$/g, '')),
+      .map((sentence) => folded(sentence).replace(/^- |[.!?:]$/g, '')),
   ),
 ];
 const SHORTEST = Math.min(...OUR_SENTENCES.map((sentence) => sentence.length));
 
 function isOurs(text: string): boolean {
-  if (text.length < SHORTEST) return false;
-  const words = comparable(text);
-  return OUR_SENTENCES.some((sentence) => words.includes(sentence));
+  const words = folded(text);
+  return words.length >= SHORTEST && OUR_SENTENCES.some((sentence) => words.includes(sentence));
 }
+
+/** Signs that turn the direction of what follows. None can be seen in a picture, and with one a person
+ * would confirm another value than the one that is written. */
+const DIRECTION = /[\u202A-\u202E\u2066-\u2069]/g;
 
 // ---------- the places ----------
 
@@ -219,7 +226,7 @@ export function checkPicturePiece(input: {
       const doubted = new Set(unsure);
       const refused: number[] = [];
       const values = cells.flatMap((cell, column) => {
-        const text = cell === null ? '' : joinSpaces(stored(cell));
+        const text = cell === null ? '' : joinSpaces(stored(cell).replace(DIRECTION, ''));
         if (text === '') return [];
         if (isOurs(text)) {
           refused.push(column);

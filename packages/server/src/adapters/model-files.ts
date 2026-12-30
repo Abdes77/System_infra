@@ -73,8 +73,9 @@ export function fileTokens(file: ModelFile): number {
 export const TOO_LARGE =
   /(?<![\w.])(prompt is too long|input is too long for (the )?requested model|exceeds? (the )?context (limit|window|length))\b/i;
 
-/** A run of characters long enough to be a piece of base64 rather than a word. */
-const DATA_RUN = /[A-Za-z0-9+/_=-]{24,}/g;
+/** A run of characters long enough to be a piece of base64 rather than a word, also with its signs
+ * escaped for JSON (`\/`) or a URL (`%2F`), or a list of bytes as numbers. */
+const DATA_RUN = /[A-Za-z0-9+/_=\\%-]{24,}|\d{1,3}(?:[,\s]{1,3}\d{1,3}){7,}/g;
 /**
  * Where repeated words of the request can begin: a quote, a tag or a line break. As `isAboutAccount`
  * of `intake/documents/extract.ts` cuts (the apostrophe of `don't` is no quote), and at a lone

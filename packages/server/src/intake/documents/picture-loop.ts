@@ -8,8 +8,13 @@
 // its pieces and the pictures of it at hand are dropped, it is not drawn again in this reading, and
 // the state keeps why, so that the person is told in every run.
 //
+// The bytes of a picture at hand are the source's own. A turn goes only when they are still those that
+// were judged (`isAsDrawn`): a source that writes the next page over them would put a page that is
+// held back, or another one, into the turn of a page that may be sent.
+//
 // A picture lives in this object only, so for one run: not in the state, a result or a log. The words
 // of an error of the source are dropped where it arrives.
+import { createHash } from 'node:crypto';
 import type { Band, DocPage, Turn } from '@erp/intake-docs';
 import { drawnWidth, isTall, pictureChoice } from './picture-pages.ts';
 import {
@@ -54,6 +59,8 @@ export type Entry = LineEntry | PictureEntry;
 export interface AtHand {
   picture: Band;
   height: number;
+  /** Of its bytes as they were judged. */
+  digest: string;
 }
 /** Something of a page to ask. Without `hand` its picture has to be drawn first, and without
  * `entry` the pieces of the page are made then. */
@@ -87,6 +94,14 @@ const topOf = (piece: PicturePiece): number => (piece.kind === 'band' ? piece.y0
 function stripOfRows({ y0, y1 }: BandPiece, height: number): Strip {
   const [top, bottom] = [Math.round(y0 * height), Math.round(y1 * height)];
   return { from: top / height, share: (bottom - top) / height };
+}
+
+const digestOf = ({ jpeg }: Band): string => createHash('sha256').update(jpeg).digest('base64');
+
+/** Each field read once, so that what is checked, judged and sent is the same. */
+function readOnce(piece: Band): Band {
+  const { id, page, turn, jpeg, width, height } = piece;
+  return { id, page, turn, jpeg, width, height, toPage: (box) => piece.toPage(box) };
 }
 
 type Answer = { how: 'drawn'; drawn: DrawnPieces } | { how: 'again' | 'never' };
@@ -188,8 +203,11 @@ export class PicturePages {
   /** The pages held back so far, and why. */
   static heldIn(state: ExtractState): Map<number, 'some' | 'unknown'> {
     return new Map(
-      Object.entries(state.pictures ?? {}).flatMap(([page, { held }]) =>
-        held === undefined ? [] : [[Number(page), held] as const],
+      Object.entries(state.pictures ?? {}).flatMap(([page, known]) =>
+        // A state is data: a reason that is none is told as not known. `none` is no reason, too.
+        known?.held === undefined
+          ? []
+          : [[Number(page), known.held === 'some' ? 'some' : 'unknown'] as const],
       ),
     );
   }
@@ -219,12 +237,59 @@ export class PicturePages {
     return this.ask.filter((page) => !this.isFinished(page));
   }
 
+  /** Whether an open piece is one that `plan` or `afterFailure` made of the page as it now lies. */
+  private isOwn(piece: PicturePiece): boolean {
+    const { id, page, kind } = piece;
+    const turn = this.turnOf(page);
+    if (piece.turn !== turn) return false;
+    if (kind === 'whole') return id === wholePiece(page, turn).id;
+    const { y0, y1 } = piece;
+    const height = this.heightAt(page, turn);
+    const isInside = kind === 'band' && y0 >= 0 && y0 < y1 && Math.round(y1 * height) <= height;
+    return isInside && id === bandPiece(page, turn, { from: y0, share: y1 - y0 }, height).id;
+  }
+
+  /**
+   * What a state cannot have from here is taken out of it: a page that is no object, a piece twice.
+   * A page with an open piece that is none of its own is cut anew, and what of it is not read yet is
+   * asked (`plan`). Such a piece would be drawn without end, or its rows would stand beside those of
+   * the bands around it.
+   */
+  private repair(): void {
+    const { state } = this.run;
+    for (const [page, known] of Object.entries(state.pictures ?? {})) {
+      if (typeof known !== 'object' || known === null) delete state.pictures?.[Number(page)];
+      else {
+        // Below 0 the tries would never be used up.
+        for (const count of ['rows', 'draws', 'lookTries'] as const) {
+          if (!(known[count] >= 0)) known[count] = 0;
+        }
+      }
+    }
+    if (!Array.isArray(state.openPictures)) {
+      delete state.openPictures;
+      return;
+    }
+    const byId = new Map<string, PictureEntry>();
+    for (const entry of state.openPictures) {
+      if (!entry?.piece) continue;
+      byId.set(entry.piece.id, entry.tries >= 0 ? entry : { ...entry, tries: 0 });
+    }
+    state.openPictures = [...byId.values()];
+    for (const page of this.left()) {
+      if (this.openOf(page).every(({ piece }) => this.isOwn(piece))) continue;
+      this.dropOpen(page);
+      delete this.page(page).planned;
+    }
+  }
+
   /**
    * Before anything is drawn: what may not be asked any more is dropped, whatever the state holds,
    * and told once. Without a picture page in the document or the state nothing is changed.
    */
   settle(): void {
     const { state, limits } = this.run;
+    this.repair();
     const { notSent, over } = this.choice();
     for (const page of notSent) this.setOut(page, 'pictures_not_sent');
     for (const page of over) this.setOut(page, 'pages_over_limit');
@@ -300,6 +365,18 @@ export class PicturePages {
     }
   }
 
+  /** Whether a picture is still the one that was judged. If not, those of its page at hand are
+   * dropped, and the page rests until the next run, as after a drawing that failed. */
+  isAsDrawn(page: number, { picture, digest }: AtHand): boolean {
+    if (digestOf(picture) === digest) return true;
+    if (this.isFinished(page)) return false;
+    this.clear(page);
+    this.unsent.delete(page);
+    this.resting.add(page);
+    if (!(this.page(page).draws < this.run.limits.drawTries)) this.giveUp(page);
+    return false;
+  }
+
   /** A turn with a picture of the page is sent. */
   sent(page: number): void {
     this.page(page).draws = 0;
@@ -363,7 +440,7 @@ export class PicturePages {
           signal: own.signal,
         });
         const stated = hiddenText === undefined ? {} : { hiddenText };
-        const drawn = { page, turn, width, height, pieces: [...pieces], ...stated };
+        const drawn = { page, turn, width, height, pieces: [...pieces].map(readOnce), ...stated };
         return { how: 'drawn', drawn };
       };
       void work()
@@ -418,7 +495,11 @@ export class PicturePages {
 
   private keep(pieces: readonly Piece[], drawn: DrawnPieces): void {
     for (const [at, picture] of drawn.pieces.entries()) {
-      this.hand.set((pieces[at] as Piece).id, { picture, height: drawn.height });
+      this.hand.set((pieces[at] as Piece).id, {
+        picture,
+        height: drawn.height,
+        digest: digestOf(picture),
+      });
     }
   }
 
@@ -516,8 +597,27 @@ export class PicturePages {
   // ---------- the pieces ----------
 
   private plan(page: number, pieces: readonly PicturePiece[]): void {
+    const { done, unread } = this.run.state;
+    const settled = new Set([...done, ...unread.map(({ id }) => id)]);
     this.page(page).planned = true;
-    this.open(pieces.map((piece) => ({ piece, tries: 0 })));
+    this.open(
+      pieces
+        .flatMap((piece) => this.unsettled(piece, settled))
+        .map((piece) => ({ piece, tries: 0 })),
+    );
+  }
+
+  /** What of a piece is neither read nor given up, so that no row is asked, paid or given twice: all
+   * of it, but where a page is cut anew (`repair`). Of a band that was halved, the halves left. */
+  private unsettled(piece: PicturePiece, settled: ReadonlySet<string>): PicturePiece[] {
+    const { page, turn } = piece;
+    if (settled.has(piece.id) || settled.has(wholePiece(page, turn).id)) return [];
+    const height = this.known(page)?.height ?? 0;
+    const halves = piece.kind === 'band' ? halveBand(piece, height, this.run.limits) : null;
+    if (halves === null) return [piece];
+    const left = halves.flatMap((half) => this.unsettled(half, settled));
+    const isUntouched = left.length === 2 && halves.every((half, at) => left[at] === half);
+    return isUntouched ? [piece] : left;
   }
 
   /** What can be asked now, drawn or to be drawn. */

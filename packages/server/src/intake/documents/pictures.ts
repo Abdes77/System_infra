@@ -34,6 +34,7 @@ export interface DrawnPieces {
   pieces: Band[];
   hiddenText?: HiddenState;
 }
+/** The bytes of a drawing belong to the caller: a source never writes into them again. */
 export interface PageSource {
   draw(input: DrawInput): Promise<DrawnPieces>;
 }

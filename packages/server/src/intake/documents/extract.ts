@@ -532,6 +532,8 @@ class Reading {
       return ended;
     } catch (error) {
       if (!(error instanceof NotReachedError)) throw error;
+      // The pages drawn are not to blame, as when the money or the day is used up.
+      this.pictures.forgetUnsent();
       return 'away';
     }
   }
@@ -681,7 +683,14 @@ class Reading {
     const paid = await this.countPages(wave);
     if (paid.length === 0) return null;
     if (!this.mayGoOn()) return 'more';
-    return this.askAll(paid);
+    // The last look before they leave: nothing is awaited from here on.
+    const changed = new Set(
+      paid.flatMap(({ page, hand }) =>
+        hand && !this.pictures.isAsDrawn(page, hand) ? [page] : [],
+      ),
+    );
+    const asDrawn = paid.filter(({ page, hand }) => !hand || !changed.has(page));
+    return asDrawn.length === 0 ? null : this.askAll(asDrawn);
   }
 
   /** Whether a turn about the page may start: once the day's requests are used up, only one that is
