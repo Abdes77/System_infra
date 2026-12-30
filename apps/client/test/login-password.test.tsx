@@ -47,7 +47,7 @@ const ASK = '/api/auth/email-otp/request-password-reset';
 const RESET = '/api/auth/email-otp/reset-password';
 const PASSWORD = 'correct horse battery staple';
 const PLATFORM = 'https://app.example.test';
-const WORKSPACE = { tenantId: 't1', host: 'globex.example.test', name: 'Globex' };
+const WORKSPACE = { tenantId: 't1', host: 'globex.ws.localhost', name: 'Globex' };
 
 const options = {
   methods: ['email-code', 'password'],
@@ -530,6 +530,20 @@ describe('who gets the page', () => {
     const { protocol, port } = window.location;
     const host = `${WORKSPACE.host}${port ? `:${port}` : ''}`;
     expect(assign.mock.calls).toEqual([[`${protocol}//${host}/login?next=%2Fp%2F7`]]);
+  });
+
+  it('an address the browser is not sent to leaves the person at the sign-in page here', async () => {
+    fake.app = true;
+    // Plain `http` to a host that is not this machine (`src/outgoing.ts`).
+    const elsewhere = { ...WORKSPACE, host: 'globex.example.test' };
+    answers['/api/signin/options'] = offers({ workspace: elsewhere });
+    const assign = vi.spyOn(window.location, 'assign').mockImplementation(() => {});
+    const page = await open(`${PAGE}?workspace=globex.example.test`);
+    await toSecondView(page);
+    await page.submit();
+    await page.press(t.reset.toSignIn);
+    expect(assign).not.toHaveBeenCalled();
+    expect(page.path()).toBe('/login');
   });
 
   it('a session that ended elsewhere does not take the way back to the workspace away', async () => {

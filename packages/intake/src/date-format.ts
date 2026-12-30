@@ -2,7 +2,10 @@
 // plan is accepted and the transforms ask again before every parse: a pattern that passes is one
 // `date-fns` reads without throwing and without writing to the console.
 import { utc } from '@date-fns/utc';
-import { format, isValid, parse } from 'date-fns';
+// By their own files: the index of `date-fns` loads all its 304.
+import { format } from 'date-fns/format';
+import { isValid } from 'date-fns/isValid';
+import { parse } from 'date-fns/parse';
 
 const MAX_LENGTH = 40;
 

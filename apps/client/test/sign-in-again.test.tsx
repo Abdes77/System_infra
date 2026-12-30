@@ -5,7 +5,7 @@
 // the page: it is gone as soon as the page is drawn anew. Each case loads the app's modules afresh.
 import { readFileSync } from 'node:fs';
 import { endRest } from '@erp/runtime';
-import { toast } from '@erp/ui';
+import { loadMessages, toast } from '@erp/ui';
 import { act, createElement } from 'react';
 import type { Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -87,6 +87,7 @@ function procedure(name: string): Response {
       return json({ json: { tenants: [{ id: 't1', name: 'Acme', host: 'acme.ws.localhost' }] } });
     case 'signin/account':
       return json({ json: { email: server.session.email, fresh: server.signIns > 1 } });
+    case 'signup/status':
     case 'signin/policySet': {
       const [reason, more] = server.wants ?? [];
       if (reason) return refuse([403, 'SIGNIN_REQUIRED', { reason, ...(more as object) }]);
@@ -153,6 +154,8 @@ async function open(path = '/billing') {
   const app = await import('../src/api.ts');
   const { router } = await import('../src/router.tsx');
   const { signInAgain } = await import('../src/sign-in-again.ts');
+  // As in a browser that was idle for a moment: the library of the short messages is there.
+  await (await import('@erp/ui')).loadMessages();
   const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
   const host = document.createElement('div');
   document.body.append(host);
@@ -256,6 +259,7 @@ beforeAll(async () => {
   await import('../src/views/login-second-factor.tsx');
   await import('../src/views/picker.tsx');
   await import('../src/sign-in-again.ts');
+  await loadMessages();
 }, 30_000);
 
 beforeEach(() => {
@@ -398,6 +402,18 @@ describe('a change that needs a fresh sign-in, on a workspace', () => {
     const app = await open('/');
     await app.api.tenants.handoff({ tenantId: 't1', host: 'acme.ws.localhost' }).catch(() => {});
     await pass();
+    expect(app.box()).toBeNull();
+  });
+
+  it('the pages of the signup have their own sign-in: no window over them', async () => {
+    fake.app = true;
+    const app = await open('/');
+    const heard = vi.fn();
+    app.onAppEvent('signin-again', heard);
+    await app.api.signup.status({ signupId: 's1' }).catch(() => {});
+    await pass();
+    expect(count('/api/rpc/signup/status')).toBe(1);
+    expect(heard).not.toHaveBeenCalled();
     expect(app.box()).toBeNull();
   });
 

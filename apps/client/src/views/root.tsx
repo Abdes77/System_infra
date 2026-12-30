@@ -5,6 +5,7 @@ import { useTranslation } from '@erp/i18n';
 import {
   type AppliedDesign,
   directionOf,
+  loadMessages,
   ThemeProvider,
   Toaster,
   type ToasterProps,
@@ -18,16 +19,22 @@ import { flushSync } from 'react-dom';
 import {
   brandingQuery,
   designDefaultQuery,
+  emitAppEvent,
+  forgetFetched,
   forgetSession,
   keepWanted,
   type LimitsRefusal,
   limitsTextKey,
   onAppEvent,
+  queryClient,
   sessionSignal,
+  signsInThere,
 } from '../api';
 import { isAppHost } from '../host';
 import { PASSWORD_PATH, SECOND_FACTOR_PATH } from '../next-path';
 import { applyInstallMeta, RefreshPrompt } from '../pwa';
+import { billingStatusQuery } from './billing/billing';
+import { READ_ONLY_TEXT, type ReadOnlyStatus, readOnlyReasonOf } from './billing/read-only-reason';
 
 /** Under a notch, with the distance sonner keeps from the edge of a narrow window. */
 const BELOW_NOTCH = { top: 'calc(env(safe-area-inset-top, 0px) + 1rem)' };
@@ -60,6 +67,26 @@ export function designOfKey(
 ): AppliedDesign | undefined {
   const pack = (key ? designPack(key) : undefined) ?? designPack(DEFAULT_DESIGN_PACK_KEY);
   return pack ? appliedDesign(pack, mode ?? undefined) : undefined;
+}
+
+let checking = false;
+/**
+ * A message waits and the file that draws it did not come. The refresh prompt comes only when the
+ * server answers and still has no such file, as after a release: a reload without a network would
+ * take the page away. The message is read either way (`Toaster`).
+ */
+async function fileMissing(): Promise<void> {
+  if (checking) return;
+  checking = true;
+  try {
+    // A captive portal answers everything with a page of its own, which is no JSON.
+    const signal = AbortSignal.timeout(10_000);
+    const { ok } = await (await fetch('/api/health', { cache: 'no-store', signal })).json();
+    if (ok && !(await loadMessages())) emitAppEvent('refresh-required');
+  } catch {
+    // No network.
+  }
+  checking = false;
 }
 
 export function Root() {
@@ -101,9 +128,10 @@ export function Root() {
   useEffect(
     () =>
       onAppEvent('unauthenticated', () => {
-        forgetSession();
         // The address asked for, also while its route still loads (`authRoute` goes there too).
         const { location } = router.state;
+        if (signsInThere(location.pathname)) return forgetFetched();
+        forgetSession();
         // The pages of the sign-in need no session: what is typed there stays.
         if (['/login', SECOND_FACTOR_PATH, PASSWORD_PATH].includes(location.pathname)) return;
         void router.navigate({ to: '/login', state: keepWanted(location) });
@@ -139,16 +167,19 @@ export function Root() {
         // The guards and loaders of the open page, for the person now signed in.
         void router.invalidate();
       }),
-    [router],
+    [router, appHost],
   );
 
   // A change the API refused with TENANT_READ_ONLY: one toast, however many are refused at once
-  // (the fixed id makes the next one replace it).
+  // (the fixed id makes the next one replace it). Its words say why, from the status the banner has
+  // already read; no request of its own.
   useEffect(
     () =>
-      onAppEvent('read-only-refused', () =>
-        toast.error(t('billing:readOnly.refused'), { id: 'tenant-read-only' }),
-      ),
+      onAppEvent('read-only-refused', () => {
+        const status = queryClient.getQueryData<ReadOnlyStatus>(billingStatusQuery().queryKey);
+        const words = READ_ONLY_TEXT[readOnlyReasonOf(status)];
+        toast.error(t(`billing:${words.refused}`), { id: 'tenant-read-only' });
+      }),
     [t],
   );
 
@@ -178,7 +209,7 @@ export function Root() {
   return (
     <ThemeProvider colors={branding.data?.colors} design={design} lang={i18n.language}>
       <RefreshPrompt />
-      <Toaster {...toastPlacement(i18n.language, phone)} />
+      <Toaster {...toastPlacement(i18n.language, phone)} onMissing={fileMissing} />
       <Fragment key={drawn}>
         <Outlet />
       </Fragment>

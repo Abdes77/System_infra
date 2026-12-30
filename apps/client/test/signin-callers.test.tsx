@@ -32,6 +32,7 @@ function fakeApi(): unknown {
     await new Promise((resolve) => setTimeout(resolve, 0));
     if (name === 'branding.get') return { name: 'Acme', logoUrl: null };
     if (name === 'tenants.handoff') throw fake.handoff ?? refusal('NOT_FOUND');
+    if (name === 'signup.status' && fake.session === 'none') throw refusal('UNAUTHENTICATED');
     if (name !== 'me.get' && name !== 'tenants.mine') throw refusal('NOT_FOUND');
     if (fake.session === 'none') {
       fake.emit?.();
@@ -88,7 +89,17 @@ async function fetchFake(input: unknown): Promise<Response> {
       if (fake.session === 'pending') return reply(PENDING.body, PENDING.status);
       return reply(fake.accept.body, fake.accept.status);
     case '/api/rpc/tenants/mine':
+      if (fake.session === 'pending') {
+        // As the API answers it (oRPC): the error under `json`.
+        const data = { reason: 'second-factor' };
+        return reply(JSON.stringify({ json: { code: 'SIGNIN_REQUIRED', data } }), 403);
+      }
       return reply('{}', fake.session === 'full' ? 200 : 401);
+    case '/api/auth/get-session':
+      return reply(fake.session === 'none' ? 'null' : '{"user":{"id":"u1","email":"a@b.c"}}');
+    case '/api/auth/sign-out':
+      fake.session = 'none';
+      return reply('{}');
     case '/api/signin/options':
       return reply(JSON.stringify({ session: fake.session, authenticator: true }));
     default:
@@ -458,6 +469,66 @@ describe('the signup', () => {
       expect(app.host.querySelector('#workspace-name')).toBeNull();
     },
   );
+
+  it('comes back with the offer of the address, signed in now or before', async () => {
+    fake.app = true;
+    const link = '/signup?offer=spring&seats=3';
+    for (const session of ['none', 'pending'] as const) {
+      fake.session = session;
+      const app = await open(link);
+      if (session === 'none') await app.signIn();
+      expect(app.at(), session).toMatchObject({ pathname: PAGE, next: link });
+      await unmount();
+      vi.resetModules();
+    }
+  });
+
+  it('the second-factor page keeps what the form kept on the way back, and only there', async () => {
+    fake.app = true;
+    fake.session = 'full';
+    const kept = JSON.stringify({ offer: 'spring', seats: 4, user: 'u1' });
+    for (const [next, stays] of [
+      ['/signup?cancelled=1', true],
+      ['/', false],
+    ] as const) {
+      window.sessionStorage.setItem('signup.asked', kept);
+      const app = await open(`${PAGE}?next=${encodeURIComponent(next)}`);
+      expect(app.at().pathname, next).toBe(next.split('?')[0]);
+      expect(window.sessionStorage.getItem('signup.asked') !== null, next).toBe(stays);
+      if (stays) {
+        expect(app.host.querySelector<HTMLInputElement>('#offer')?.value).toBe('spring');
+      }
+      await unmount();
+      vi.resetModules();
+    }
+    window.sessionStorage.clear();
+  });
+
+  it('/signup/done tells a refusal in the same words, and nobody goes on', async () => {
+    fake.app = true;
+    fake.signIn = { status: 429, body: '{}', session: 'none' };
+    const app = await open('/signup/done?signupId=s1');
+    await app.signIn();
+    expect(app.host.querySelector('.text-destructive')?.textContent).toBe(en.auth.refusal.wait);
+    expect(app.host.querySelector('#code')).not.toBeNull();
+  });
+
+  it('the other tabs hear of the sign-in on its page and of the sign-out there', async () => {
+    const tabs = otherTab();
+    fake.app = true;
+    fake.signIn = signedInAs('full');
+    const app = await open('/signup');
+    await app.signIn();
+    expect(tabs.sent).toEqual([undefined]);
+    const out = [...app.host.querySelectorAll('button')].find(
+      (b) => b.textContent === en.auth.signOut,
+    );
+    await act(async () => out?.click());
+    await settle();
+    expect(tabs.sent).toEqual([undefined, null]);
+    expect(app.host.querySelector('#email')).not.toBeNull();
+    expect(app.at().pathname).toBe('/signup');
+  });
 
   it('a finished sign-in goes on to the workspace step', async () => {
     fake.app = true;

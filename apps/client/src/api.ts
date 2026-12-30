@@ -207,8 +207,10 @@ const interceptorsFor = (window: boolean) => [
         if (!restedSince(mark)) emitAppEvent('unauthenticated');
         else if (pressed) emitAppEvent('between-factors');
       }
-      // Whoever opens a workspace explains its refusal in the same place (after-sign-in.ts).
-      if (window && code === 'SIGNIN_REQUIRED' && path?.[1] !== 'handoff') {
+      // Whoever opens a workspace explains its refusal in the same place (after-sign-in.ts), and so
+      // do the pages of the signup, which have their own sign-in.
+      const explained = path?.[1] === 'handoff' || path?.[0] === 'signup';
+      if (window && code === 'SIGNIN_REQUIRED' && !explained) {
         emitAppEvent('signin-again', errorData(error));
       }
       // A change refused because the workspace is read-only (non-payment): one toast, see Root.
@@ -341,9 +343,23 @@ followOwner(queryClient, {
 onOtherUser((now) => leaveTo(queryClient, now));
 
 /** Everything fetched for a user is dropped; the tenant's branding is not the user's. */
-export function forgetSession(): void {
+export function forgetFetched(): void {
   queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== 'branding' });
 }
+
+/** Everything fetched or kept for a user is dropped. */
+export function forgetSession(): void {
+  forgetSignup();
+  forgetFetched();
+}
+
+/**
+ * Whether the visitor signs in on this page itself and goes on there. `/login` leads to the picker,
+ * which knows nothing of a signup until its workspace is made, also when it is paid. What the form
+ * kept stays for the user it names.
+ */
+export const signsInThere = (pathname: string): boolean =>
+  isAppHost() && ['/signup', '/signup/done'].includes(pathname);
 
 /** What tells the tabs of a sign-in and a sign-out, and who is signed in on the platform (K6). */
 export const sessionSignal = () => import('./session-signal');
@@ -564,6 +580,15 @@ export async function signedIn(
   }
 }
 
+/** Drops what the signup form kept of a user (`views/signup/rules.ts`): not for the next one. */
+export function forgetSignup(): void {
+  try {
+    window.sessionStorage.removeItem('signup.asked');
+  } catch {
+    // Without a storage nothing was kept; whatever follows a sign-out goes on.
+  }
+}
+
 /**
  * Ends the session and forgets everything fetched while it lasted: the cache, and all this address
  * keeps on the device, whether or not the server answered (it rejects when it did not). With unsent
@@ -591,6 +616,7 @@ export async function signOut({ before }: { before?: () => Promise<void> } = {})
     // What was asked while the sign-out ran may still name the person.
     personLeft();
     queryClient.clear();
+    forgetSignup();
     emitAppEvent('signed-out');
     // The binding first: what it is still writing would land after the wipe.
     await bounded(Promise.resolve(offlineView().ending?.ended).then(wipeOnSignOut));

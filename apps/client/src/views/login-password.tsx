@@ -9,10 +9,11 @@ import { AuthBrand, AuthLayout, Button, Input, Label } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter, useSearch } from '@tanstack/react-router';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { loginHref, platformPasswordLink, workspaceLogin } from '../after-sign-in';
-import { brandingQuery, forgetSession, type SigninRefusal } from '../api';
+import { forgetBefore, loginHref, platformPasswordLink, workspaceLogin } from '../after-sign-in';
+import { brandingQuery, type SigninRefusal } from '../api';
 import { isAppHost } from '../host';
 import { forgetLeft, keptOf, type SigninSearch, wantedPath, withKept } from '../next-path';
+import { goTo } from '../outgoing';
 import { brokenRule, type PasswordRule, requestPasswordCode, setPassword } from '../password-calls';
 import { announceSession } from '../session-signal';
 import { readOptions, type SigninOptions } from '../signin-options';
@@ -80,8 +81,8 @@ export function PasswordPage() {
   /** What the history entry of `/login` is given. */
   const kept = () => keptOf(router.state.location.state);
   function back(): void {
-    if (workspace) window.location.assign(workspaceLogin(workspace.host, wanted()));
-    else router.history.push(loginHref(search), kept());
+    if (workspace && goTo(workspaceLogin(workspace.host, wanted()))) return;
+    router.history.push(loginHref(search), kept());
   }
 
   async function run(work: () => Promise<void>): Promise<void> {
@@ -131,7 +132,7 @@ export function PasswordPage() {
       }
       if (result !== 'ok') return refused(result);
       // Every session of the person has ended, the one here too.
-      forgetSession();
+      forgetBefore(search);
       announceSession(null);
       setCode('');
       if (workspace) return setStep('done');

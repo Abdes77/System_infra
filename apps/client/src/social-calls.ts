@@ -6,6 +6,7 @@
 import { callbackPath } from './after-sign-in';
 import { ask, type SigninRefusal, signinRefusal } from './api';
 import { LEFT_KEY, type PlatformMethod, type SigninSearch, signinSearch } from './next-path';
+import { allowedAddress, goTo } from './outgoing';
 import { type PlatformSession, platformSession } from './session-signal';
 
 export type SocialMethod = Exclude<PlatformMethod, 'passkey'>;
@@ -79,7 +80,7 @@ export async function leaveFor(
   if (!res) return 'lost';
   if (!res.ok) return signinRefusal(res);
   const url: unknown = (await res.json().catch(() => null))?.url;
-  if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return 'refused';
+  if (allowedAddress(url) === null) return 'refused';
   const left: Left = {
     method,
     workspace: search.workspace,
@@ -93,7 +94,7 @@ export async function leaveFor(
   } catch {
     // A full or refused storage: whoever comes back is asked who they are.
   }
-  window.location.assign(url);
+  goTo(url);
   return 'leaving';
 }
 

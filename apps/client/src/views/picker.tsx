@@ -14,6 +14,7 @@ import {
   workspaceLogin,
 } from '../after-sign-in';
 import { myTenantsQuery, signOut } from '../api';
+import { goTo } from '../outgoing';
 import { ownerQuery } from '../session-signal';
 import { useSigninOptions } from '../signin-options';
 import { showSwitch } from './show-switch';
@@ -114,11 +115,9 @@ function Refused({ refusal }: { refusal: WorkspaceRefusal }) {
 
   /** Signs in anew: here, or for the company's own sign-in on the workspace's page. */
   function signIn(method?: string): void {
-    if (method === 'sso') window.location.assign(workspaceLogin(host, next));
-    else {
-      const platform = isPlatformMethod(method) ? method : undefined;
-      router.history.push(loginHref({ workspace: host, next, method: platform, again: 1 }));
-    }
+    if (method === 'sso' && goTo(workspaceLogin(host, next))) return;
+    const platform = isPlatformMethod(method) ? method : undefined;
+    router.history.push(loginHref({ workspace: host, next, method: platform, again: 1 }));
   }
 
   const wide = 'h-auto min-h-9 break-words whitespace-normal';

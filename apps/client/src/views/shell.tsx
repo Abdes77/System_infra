@@ -26,6 +26,7 @@ import { api, brandingQuery, configQuery, meQuery, queryClient, signOut } from '
 import { refreshAfterStart, useDeviceBoot } from '../device';
 import { lockedModuleOf } from '../gate';
 import { useOfflineApp } from '../offline-view';
+import { goTo } from '../outgoing';
 import { cachedMe, holdRuntimeClient, navigateWhenLoaded, runtimeClient } from '../page-data';
 import { AskPanel } from './ask-panel';
 import { LockedLayout } from './billing/billing';
@@ -282,7 +283,7 @@ export function TenantShell() {
                 {
                   key: 'account-security',
                   label: t('auth:account.menu'),
-                  onSelect: () => window.location.assign(me.data.signIn?.accountUrl as string),
+                  onSelect: () => goTo(me.data.signIn?.accountUrl),
                 },
               ]
             : []),

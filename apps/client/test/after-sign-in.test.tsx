@@ -654,6 +654,27 @@ describe('the platform address with `workspace`', () => {
   });
 });
 
+describe('what the form of the signup kept', () => {
+  const KEPT = 'signup.asked';
+  it.each([
+    ['stays on the way back to it', true, { next: '/signup?cancelled=1' }, true],
+    ['stays on the way back to its end', true, { next: '/signup/done?signupId=s1' }, true],
+    ['goes with a sign-in that leads to the first page', true, {}, false],
+    ['goes with one that leads anywhere else', true, { next: '/signup/other' }, false],
+    ['goes with one that opens a workspace', true, { workspace: HOST, next: '/signup' }, false],
+    ['is of no use on a workspace', false, { next: '/signup' }, false],
+  ])('%s', async (_name, app, search, stays) => {
+    fake.app = app;
+    const { forgetBefore } = await import('../src/after-sign-in.ts');
+    const { queryClient } = await import('../src/api.ts');
+    sessionStorage.setItem(KEPT, '{"user":"u-mia"}');
+    queryClient.setQueryData(['tenants'], { tenants: [] });
+    forgetBefore(search);
+    expect(sessionStorage.getItem(KEPT) !== null).toBe(stays);
+    expect(queryClient.getQueryData(['tenants'])).toBeUndefined();
+  });
+});
+
 describe('platformLink', () => {
   const PLATFORM = 'https://app.vanyre.test';
   async function link(search: SigninSearch, remember = false): Promise<URL> {

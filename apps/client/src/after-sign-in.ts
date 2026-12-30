@@ -6,7 +6,16 @@
 // workspace knows that the person signed in just now, or has asked them.
 import { ownCache } from '@erp/runtime';
 import type { RegisteredRouter } from '@tanstack/react-router';
-import { api, errorCode, forgetSession, meQuery, needsSecondFactor, queryClient } from './api';
+import {
+  api,
+  errorCode,
+  forgetFetched,
+  forgetSession,
+  meQuery,
+  needsSecondFactor,
+  queryClient,
+  signsInThere,
+} from './api';
 import { redeemUrl } from './host';
 import {
   type KeptPage,
@@ -21,6 +30,7 @@ import {
   wantedPath,
   withKept,
 } from './next-path';
+import { goTo } from './outgoing';
 import { announceSession, ownerQuery } from './session-signal';
 import { readOptions } from './signin-options';
 
@@ -90,8 +100,8 @@ const TYPED: readonly string[] = ['email-code', 'password'];
 export const isPlatformMethod = (method: string | undefined): method is PlatformMethod =>
   PLATFORM_METHODS.some((known) => known === method);
 
-/** The address of a sign-in page of the workspace itself. */
-export const workspaceLogin = (host: string, next?: string): string =>
+/** The address of a sign-in page of the workspace itself; null for one the browser is not sent to. */
+export const workspaceLogin = (host: string, next?: string): string | null =>
   redeemUrl(`https://${host}${loginHref({ next })}`);
 
 /** The account page that leads on into the workspace once a passkey was added there. */
@@ -119,8 +129,7 @@ async function refusedHandoff(
     if (!mine()) return 'dropped';
     // Its own page asks for the authenticator, or sets one up.
     if (!accepted || accepted.some((method) => TYPED.includes(method))) {
-      window.location.assign(workspaceLogin(host, next));
-      return 'leaving';
+      return goTo(workspaceLogin(host, next)) ? 'leaving' : { is: 'failed', ...why };
     }
     // Set up already, and still refused: this sign-in was made without it.
     if (router.state.location.pathname === SECOND_FACTOR_PATH) return { is: 'old', ...why };
@@ -146,14 +155,14 @@ export async function openWorkspace(
   workspace: { tenantId: string; host: string; name: string },
   next?: string,
 ): Promise<Opened> {
-  const { tenantId, host } = workspace;
+  const { tenantId, host, name } = workspace;
   const { mine } = ownCache(queryClient);
   let opened: Opened;
   try {
     const { url } = await api.tenants.handoff({ tenantId, host, ...(next ? { next } : {}) });
     if (!mine()) return 'dropped';
-    window.location.assign(redeemUrl(url));
-    return 'leaving';
+    if (goTo(redeemUrl(url))) return 'leaving';
+    opened = { is: 'failed', host, name, ...(next ? { next } : {}) };
   } catch (error) {
     if (!mine()) return 'dropped';
     opened = await refusedHandoff(error, router, workspace, next, mine);
@@ -177,6 +186,17 @@ async function openNamed(
 }
 
 /**
+ * A sign-in that leads on as `search` says, or a new password before it: everything of the person
+ * before is dropped. On the way back to a page of the signup the entries its form kept stay, as they
+ * do for who signs in there in one step: they are given to nobody but the user they name.
+ */
+export function forgetBefore({ workspace, next = '/' }: SigninSearch): void {
+  const { pathname } = new URL(next, window.location.origin);
+  if (!workspace && signsInThere(pathname)) forgetFetched();
+  else forgetSession();
+}
+
+/**
  * The one way on after a finished sign-in: into the workspace, or to the wanted path, or to `/`.
  * A page this history entry keeps for one person opens when it is they who signed in.
  * What was read for the person before is forgotten and the other tabs are told. A workspace that
@@ -188,7 +208,7 @@ export async function goOnAfterSignIn(
   router: RegisteredRouter,
   search: SigninSearch,
 ): Promise<boolean> {
-  forgetSession();
+  forgetBefore(search);
   announceSession();
   let path = wantedPath(search);
   if (!search.workspace) {
