@@ -57,10 +57,14 @@ function sources(type: string): [string, string][] {
     .map((f) => [`${type}/${f}`, readFileSync(join(dir, f), 'utf8')]);
 }
 
-/** Modules a block may import: the hooks come from inside the package, never an API client. */
+/**
+ * Modules a block may import: the hooks come from inside the package, never an API client. Of
+ * `@erp/db` only `/id` (`newId`, Web Crypto alone), as the import rules say.
+ */
 const ALLOWED_IMPORTS = new Set([
   '@dnd-kit/core',
   '@erp/config',
+  '@erp/db/id',
   '@erp/i18n',
   '@erp/records/expr',
   '@erp/records/model',
