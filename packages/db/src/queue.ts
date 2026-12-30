@@ -55,7 +55,8 @@
 //                                   `tenantIds` only those tenants' pointers; on a scoped queue
 //                                   they only narrow the queue's own tenants.
 //   deleteDue(seqs)                 deletes pointers by `seq`; resolves to the number deleted.
-//   send(queue, data, opts?)        one job; key `<job>:<ref or tenantId>#<n>`, group = tenant.
+//   send(queue, data, opts?)        one job; key `<job>:<ref or tenantId>#<n>`, group = tenant
+//                                   (`without` is no part of the key).
 //                                   Resolves to the job id, or null when a job of that key waits
 //                                   or runs. Data other than QueueJobData throws QueueDataError.
 //   fetch(queue, opts?)             claims up to `batchSize` jobs within the per-tenant limit. A
@@ -141,7 +142,7 @@
 //                                   `WorkQueueName`, `QueueName`). DEAD_QUEUE is `dead`.
 //   QUEUE_SETTINGS                  per queue: perWorker, perTenant, attempts, retry delays, polling.
 //   JOB_EXPIRE_SECONDS (30), QUEUE_POLICY (`exclusive`), CLAIM_SECONDS (60), MAX_CLAIM (500),
-//   SETTLE_JOB (`@settle`)
+//   SETTLE_JOB (`@settle`), MAX_WITHOUT (100, the most names in `without`)
 //   queueOptionsFor(name, overrides?), workOptionsFor(name)
 //                                   what `ensureQueues` and `work` pass to pg-boss for a queue.
 //                                   A worker loop that got a job asks for the next one at once
@@ -283,6 +284,8 @@ export const QUEUE_POLICY = 'exclusive';
 export const CLAIM_SECONDS = 60;
 /** The most pointers one `claimDue` takes, and the most ids one `@settle` job carries. */
 export const MAX_CLAIM = 500;
+/** The most job names `without` holds. */
+export const MAX_WITHOUT = 100;
 /** The job name of the job that settles events nobody subscribed to. */
 export const SETTLE_JOB = '@settle';
 /**
@@ -342,6 +345,10 @@ export interface WorkerInfo {
 /**
  * The data of a queued job: identifiers only (design 2.3). `ref` is an outbox row id, or null
  * for a scheduled job; `n` counts continuations. `refs` (1 to 500 outbox ids) only on `@settle`.
+ * `without` names the event's jobs the dispatcher left out (a gated job of a tenant without its
+ * feature): the event is closed without waiting for them. Only beside a `ref` and only when there
+ * is one: a build from before T15US05a refuses data that holds it (docs/RUNBOOK.md, "Roll back past
+ * the queue data `without`").
  */
 export interface QueueJobData {
   v: 1;
@@ -350,6 +357,7 @@ export interface QueueJobData {
   ref: string | null;
   n: number;
   refs?: string[];
+  without?: string[];
 }
 
 /** Options of `send`. */
@@ -874,7 +882,7 @@ export function parseQueueData(data: unknown): QueueJobData {
   }
   const o = data as Record<string, unknown>;
   const settle = o.job === SETTLE_JOB;
-  const allowed = new Set(['v', 'job', 'tenantId', 'ref', 'n', ...(settle ? ['refs'] : [])]);
+  const allowed = new Set(['v', 'job', 'tenantId', 'ref', 'n', settle ? 'refs' : 'without']);
   const extra = Object.keys(o).filter((k) => !allowed.has(k));
   if (extra.length > 0)
     throw new QueueDataError(`queue data has unknown keys: ${extra.join(', ')}`);
@@ -906,6 +914,18 @@ export function parseQueueData(data: unknown): QueueJobData {
     }
     if (!refs.every(isUuid)) throw new QueueDataError('queue data "refs" holds a non-UUID');
     out.refs = refs.map((r: string) => r.toLowerCase());
+  }
+  if ('without' in o) {
+    const { without } = o;
+    if (out.ref === null) throw new QueueDataError('queue data "without" needs a "ref"');
+    if (!Array.isArray(without) || without.length < 1 || without.length > MAX_WITHOUT) {
+      throw new QueueDataError(`queue data "without" is not 1 to ${MAX_WITHOUT} job names`);
+    }
+    // Never the job itself, nor a name of the runner (`@...`), which no event is sent to.
+    if (!without.every((w) => isQueueJobName(w) && !w.startsWith('@') && w !== out.job)) {
+      throw new QueueDataError('queue data "without" holds a name that is not another job');
+    }
+    out.without = [...without];
   }
   return out;
 }

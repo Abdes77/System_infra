@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "T15US05a",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "357a1494654862770c076c47bd81b36b4c6528ca",
-    "issued": true,
-    "issued_at": "2026-12-29T22:41:59Z"
+    "issued": false,
+    "issued_at": "2026-12-29T22:41:59Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "T15US01": {

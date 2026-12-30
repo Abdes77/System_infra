@@ -495,6 +495,7 @@ export async function drainOnce(options: DrainOptions): Promise<DrainResult> {
     }
     if (dispatch) {
       const counts = await dispatchOnce(queue, {
+        build,
         ...(options.tenantIds ? { tenantIds: options.tenantIds } : {}),
         ...(options.workerIds ? { workerIds: [...options.workerIds, id] } : {}),
       });

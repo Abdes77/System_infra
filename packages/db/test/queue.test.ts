@@ -17,6 +17,7 @@ import {
   JobFailure,
   jobKey,
   openQueue,
+  parseQueueData,
   QUEUE_NAMES,
   QUEUE_SETTINGS,
   type Queue,
@@ -300,6 +301,40 @@ describe('the queue client on a scratch schema, as erp_dispatch', () => {
     const id = await queue.send('interactive', settle);
     const [job] = await queue.fetch('interactive');
     expect([job?.id, job?.data]).toEqual([id, settle]);
+    await queue.complete('interactive', id as string);
+  });
+
+  it('`without` is taken as 1 to 100 names of other jobs beside a ref, and changes no key', async () => {
+    const d = data();
+    const without = ['invoicing.recalc', 'on.record.*'];
+    const refused: Record<string, unknown>[] = [
+      { ...d, without: [] },
+      { ...d, without: 'invoicing.recalc' },
+      { ...d, without: undefined },
+      { ...d, without: null },
+      { ...d, without: ['bad:job#name'] },
+      { ...d, without: [7] },
+      { ...d, without: ['@settle'] },
+      { ...d, without: ['ok', d.job] },
+      { ...d, without: Array.from({ length: 101 }, (_, i) => `job.${i}`) },
+      { ...d, ref: null, without },
+      { ...d, job: '@settle', refs: [randomUUID()], without },
+      { ...d, job: '@settle', ref: null, refs: [randomUUID()], without },
+    ];
+    for (const r of refused) {
+      expect(() => parseQueueData(r), JSON.stringify(r).slice(0, 200)).toThrow(QueueDataError);
+    }
+    expect(parseQueueData({ ...d, without })).toEqual({ ...d, without });
+    expect(jobKey({ ...d, without })).toBe(jobKey(d));
+    // Data without it is byte for byte what it was.
+    expect(JSON.stringify(parseQueueData(d))).toBe(
+      JSON.stringify({ v: 1, job: d.job, tenantId: d.tenantId, ref: d.ref, n: d.n }),
+    );
+    const id = await queue.send('interactive', { ...d, without });
+    // The same job, whoever is left out: one waits per key.
+    expect(await queue.send('interactive', d)).toBeNull();
+    const [job] = await queue.fetch('interactive');
+    expect([job?.id, job?.data]).toEqual([id, { ...d, without }]);
     await queue.complete('interactive', id as string);
   });
 
