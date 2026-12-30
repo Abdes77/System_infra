@@ -16,9 +16,11 @@ Merging `main`: both sides kept in `docs/DECISIONS.md`; `node autobuild/handoff/
 
 ## Where it stands (13:00 UTC, 30 December 2026)
 
-- S01 to S04: closed, reviewed, pushed (4 of 22). The run is paused only for the merge of `main` and the verify below.
+- S01 to S04: closed, reviewed, pushed (4 of 22). 
 - S04: full verify green in 11 parts, after one named red (`packages/server/test/share/wired.test.ts`, "is kept nowhere", 5,000 ms limit; alone 4,306 ms, so it can come back). The review then changed two test files; tests of the step, typecheck, lint and check are green, the full verify was not repeated.
-- `main` 44b7b2e62c is merged (30 December, 16:25 UTC; woken early by the chain session, order 1191). The 43 missing titles are traced in the report of S04: all renamed or replaced by `main`. **Owed before S07 is built:** the whole verify at exit 0 on the merge commit, named in that report.
+- `main` 44b7b2e62c is merged. The whole verify owed for S04 is done on the merge commit 60159e49f4: all 11 parts exit 0, one after a named red (a time limit in main's `packages/market/test/hostile.test.ts`). The 43 missing titles are traced, the count baseline is written anew and compares clean.
+- **At rest until 5 January, 21:03 UTC** (usage of the week; the chain session wakes the track; a check-in before that starts nothing). The run is paused, no step is open.
+- **Next:** merge `main` if it moved, only while no step is open: until `ab.mjs` is repaired (order 1199) a gate on a merge in an open step deletes `autobuild/plan.json` (then `git checkout HEAD -- autobuild/plan.json`, no second gate, tell the chain session). Then `validate`, `replan`, `resume`, `git push`, `next`: S07, from its draft.
 - S07, S07b, S08: drafts, **never run**, in `autobuild/failed/TPREP1<step>-ahead.patch`; each brief says how to begin. S07's patch fails on its `docs/DECISIONS.md` hunk only; S07b builds on S04's `can.ts`, which is there now.
 - Open for S05 and later: no checklist procedure is marked `publicApi`, so an API key does not reach them yet; there is no setting for a company's language, so a title is the template's `en` name.
 - S07 must settle, not leave open: bytes of a released file coming back through an upload link that is still valid.
