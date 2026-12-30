@@ -38,7 +38,8 @@ Branch `claude/final-build-tui08`. Lands when GitHub's nine jobs and the whole `
 docs/HUMAN_TODO.md 1.TUI08-1 to 1.TUI08-8 and 9.TUI08-1. Questions, each with its default built: C59P-1 (a plan that is not public), C59P-2 (a customer who owes money and buys again), C59P-3 (opening a closed workspace again). C6-1 (access after a subscription ended) is answered; see above.
 
 ## Verified on the merged code
-@@NEW@@
+- ad649035e0 (main 79c123d8e2 in it): typecheck, lint, `pnpm check`, the frozen contracts and `e2e-gate --reviewed` pass. **K1 `--gate` passes: 0 leaks in 4,732 cases**, all 157 tenant tables, 355 procedures and 79 jobs covered. The tests the merge touches 2,050 passed; component tests of both apps and i18n 2,835 passed.
+- The whole `pnpm verify` and GitHub's nine jobs run on the head now; no result yet.
 - 6266d89d95: typecheck and `pnpm check` pass; component tests of both apps and i18n 2,834 passed; browser journeys of plans, signup, non-payment, limits and the staff's list of workspaces 21 passed. First load 346.58 kB of 350.
 - Money, on 5283e669c8 and again in part on 00823a1270: the billing tests pass, with the slow table of the clock's model; each repair taken out turns its test red.
 - The server's tests over all four node projects, on the older e87bde4a4f: 37,768 passed, 5 failed, 75 skipped. Three were this track's (`export-delete`, `fixed-dates` twice), repaired and passing alone on 83e9e7ec08; `lifecycle/writer.test.ts` s3 (its 5 s limit) and `voice/harden-bill.test.ts` "the month" (three calls at once) pass alone, in files this track does not touch. No whole run on the present code yet.

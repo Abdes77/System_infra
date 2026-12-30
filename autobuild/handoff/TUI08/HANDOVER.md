@@ -21,8 +21,8 @@ gives the word for merging main at the end and for the pull request. Rules: `aut
 - Reviews of the steps: `autobuild/reports/TUI08*.review.md`; S06: `S06-review-report.md` here.
 
 ## Owed, in this order
-1. Wait until PR 234 and chain A's repair (PR 292) of two tests that fail by order (`restore/imports.test.ts`, `sites/door/review-order41.test.ts`) are in main; the chain session says when.
-2. Merge main, once. 3. K1 `--gate` (last: 33c48b7f0, exit 0, 0 leaks in 3,920 cases). 4. The whole verify, exit 0, started detached; no exception for known reds of main.
+1 to 3 are done: main 79c123d8e2 (with 234 and 292) merged as ad649035e0, K1 `--gate` 0 leaks in 4,732 cases.
+4. The whole verify, exit 0, started detached; no exception for known reds of main.
 5. The count of tests: `node tools/test/count.mjs --compare tools/test/count-baseline.json .tmp/verify`; cases were renamed in the join, so the baseline is written anew.
 6. The browser suites (last whole on 33c48b7f0: 213 of 213; a11y 30 of 30) and `kpi:billing`, K2, K6 (figures in `PR_BODY.md`). 7. GitHub's nine jobs, green on a head that holds main.
 Known, not repaired: the badge of a customer says "Active" also while the workspace is read-only; signup does not name the plan of a link (the client has its key only); a cancellation to a day other than the period's end still reads as paid (needs a migration). Nothing was checked against the real Stripe.
