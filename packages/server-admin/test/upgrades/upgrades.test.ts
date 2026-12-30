@@ -196,7 +196,15 @@ describe('upgrades', () => {
     const before = await getPublished(db);
     expect(before).toMatchObject({ version: 2, pins: [{ templateId, version: 1 }] });
 
-    // The tenant is offered as one that runs an older version.
+    // The tenant is offered as one that runs an older version, also behind more tenants than one
+    // batch of 8 has: the list is by name (`Test <subdomain>`), theirs before its own `t...`.
+    for (const ahead of await Promise.all(
+      Array.from({ length: 9 }, () => createTestTenant({ subdomain: unique('a') })),
+    )) {
+      tenants.push(ahead.tenantId);
+      owned.ids.add(ahead.tenantId);
+    }
+    const narrowed = owned.narrowed;
     const offered = await call('candidates', { templateId, version: 2 });
     expect(offered.status, JSON.stringify(offered.data)).toBe(200);
     expect(
@@ -205,7 +213,7 @@ describe('upgrades', () => {
       ),
     ).toMatchObject({ version: 1 });
     const none = await call('candidates', { templateId, version: 1 });
-    expect(owned.narrowed).toBe(2);
+    expect(owned.narrowed).toBe(narrowed + 2);
     expect((none.data as { tenants: { id: string }[] }).tenants.map((t) => t.id)).not.toContain(
       tenantId,
     );
@@ -276,6 +284,26 @@ describe('upgrades', () => {
     expect(again.status).toBe(409);
     expect(JSON.stringify(again.data)).toContain('not_upgraded');
     expect((await listVersions(db)).map((v) => v.version)).toEqual([4, 3, 2, 1]);
+  });
+
+  it('candidates leaves out a tenant whose configuration cannot be read, and still offers the others', async () => {
+    const broken = await provisioned();
+    const readable = await provisioned();
+    await withConn('migrator', 'tenant', async (c) => {
+      await c.query(`select set_config('app.tenant_id', $1, false)`, [broken.tenantId]);
+      const changed = await c.query(
+        `update tenant.config_versions set doc = '{"schemaVersion": 99}'::jsonb
+          where tenant_id = $1::uuid returning version`,
+        [broken.tenantId],
+      );
+      expect(changed).toEqual([{ version: 1 }]);
+    });
+    await expect(getPublished(broken.db)).rejects.toThrow();
+    const offered = await call('candidates', { templateId, version: 2 });
+    expect(offered.status, JSON.stringify(offered.data)).toBe(200);
+    const listed = (offered.data as { tenants: { id: string }[] }).tenants.map((t) => t.id);
+    expect(listed).toContain(readable.tenantId);
+    expect(listed).not.toContain(broken.tenantId);
   });
 
   /** The layer of one published version of the template, as the tenant's stack has it. */
