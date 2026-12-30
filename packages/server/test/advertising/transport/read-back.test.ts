@@ -7,6 +7,11 @@ import type { TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections } from '@erp/db/testing';
 import { afterAll, describe, expect, it, vi } from 'vitest';
+import { wire as googleWire } from '../../../../ads-wire-google/src/index.ts';
+import { linkedinAds, wire as linkedinWire } from '../../../../ads-wire-linkedin/src/index.ts';
+import { wire as metaWire } from '../../../../ads-wire-meta/src/index.ts';
+import { wire as microsoftWire } from '../../../../ads-wire-microsoft/src/index.ts';
+import { wire as tiktokWire } from '../../../../ads-wire-tiktok/src/index.ts';
 import type { SendInput } from '../../../src/advertising/transport/index.ts';
 import type { BuiltAdsPlatform } from '../../../src/advertising/transport/platforms.ts';
 import { campaignRead, partsOf, readsBack } from '../../../src/advertising/transport/read-back.ts';
@@ -67,6 +72,40 @@ const CAMPAIGNS: Readonly<
 };
 const readOf = (platform: BuiltAdsPlatform): WireRequest =>
   built(platform).get(CAMPAIGNS[platform].files[0] as string) as WireRequest;
+
+/**
+ * The wires themselves. A recorded request is not always the text a wire writes: Google's fixtures
+ * leave the order of a query's fields free. So what `build` gives is asked too.
+ */
+type Build = (ctx: object, input: object) => WireRequest;
+const BUILDS: Readonly<Record<BuiltAdsPlatform, { account: string; builds: Build[] }>> = {
+  google: { account: '1234567890', builds: [googleWire.operations.getObject.build as Build] },
+  meta: { account: '1001', builds: [metaWire.operations.getObject.build as Build] },
+  microsoft: { account: '9000000101', builds: [microsoftWire.operations.getObject.build as Build] },
+  tiktok: {
+    account: '7000000000000000001',
+    builds: [tiktokWire.operations.getObject.build as Build],
+  },
+  linkedin: {
+    account: '510000001',
+    builds: [
+      linkedinWire.operations.getObject.build as Build,
+      linkedinAds.readState.build as Build,
+    ],
+  },
+};
+/** The read of the campaign of `CAMPAIGNS`, as each operation of the wire that reads one writes it. */
+const builtByWire = (platform: BuiltAdsPlatform): WireRequest[] => {
+  const { account, builds } = BUILDS[platform];
+  const ctx = {
+    accountId: account,
+    managerId: readOf(platform).headers.CustomerId ?? null,
+    ...{ currency: 'USD', currencyDigits: 2, timeZone: 'UTC', identityId: null },
+    now: '2026-12-30T10:00:00.000Z',
+  };
+  const input = { kind: 'campaign', id: CAMPAIGNS[platform].objectId, parentId: null };
+  return builds.map((build) => build(ctx, input));
+};
 
 type Change = [what: string, change: (request: WireRequest) => Partial<WireRequest>];
 const inUrl = (from: string, to: string): Change => [
@@ -157,6 +196,12 @@ describe.each(PLATFORMS)('%s: the list', (platform) => {
     for (const [, one] of found) expect(campaignRead(platform, one)).toBe(id);
   });
 
+  it('holds what its wire itself builds for a campaign', () => {
+    const requests = builtByWire(platform);
+    expect(requests).toHaveLength(files.length);
+    for (const one of requests) expect(campaignRead(platform, one), one.url).toBe(id);
+  });
+
   it('holds none of the pauses, and no other read of the samples', () => {
     for (const { operation, request } of [
       ...REDUCING[platform],
@@ -200,6 +245,48 @@ describe.each(PLATFORMS)('%s: the list', (platform) => {
     for (const other of [...PLATFORMS.filter((p) => p !== platform), 'amazon', 'constructor'])
       expect(campaignRead(other as AdsPlatform, read), other).toBeNull();
   });
+});
+
+it('Google: the fields of the query in any order, each once and no other', () => {
+  const read = readOf('google');
+  const [, fields = ''] = /SELECT (.*) FROM/.exec(String(read.body)) ?? [];
+  const names = fields.split(', ');
+  expect(names).toHaveLength(11);
+  const withFields = (list: string[]): WireRequest => ({
+    ...read,
+    body: String(read.body).replace(fields, list.join(', ')),
+  });
+  const [first = '', second = '', ...rest] = names;
+  // Its wire wrote the status last when its recorded request did not.
+  const statusLast = [...names.filter((name) => name !== 'campaign.status'), 'campaign.status'];
+  for (const order of [
+    statusLast,
+    [...names].reverse(),
+    [...names].sort(),
+    [second, first, ...rest],
+  ])
+    expect(campaignRead('google', withFields(order)), order.join()).toBe('111');
+  for (const wrong of [
+    [first, first, ...rest],
+    [first, 'metrics.cost_micros', ...rest],
+    [first, 'campaign.labels', ...rest],
+    [...names, first],
+    [first, ...rest],
+    [],
+  ])
+    expect(campaignRead('google', withFields(wrong)), wrong.join()).toBeNull();
+  for (const [from, to] of [
+    [', ', ','],
+    [', ', ',  '],
+    [`${first}, `, `${first}, , `],
+    [first, `${first} AS x`],
+    [first, first.toUpperCase()],
+    [first, `${first}\\n`],
+  ] as const)
+    expect(
+      campaignRead('google', { ...read, body: String(read.body).replace(from, to) }),
+      `${from} -> ${to}`,
+    ).toBeNull();
 });
 
 it('a request in its parts: bytes as their text, and nothing that cannot be read', () => {

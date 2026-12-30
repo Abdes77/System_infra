@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T22:24:15Z",
   "runner": "01Mqro96hoeoyKAAsdkKqPfW",
   "lean": true,
-  "current": {
-    "id": "TADSS07e",
-    "phase": "review",
-    "attempt": 1,
-    "base": "486906f8df6b32efa3af048f0aa4095eefdc295c",
-    "issued": false,
-    "issued_at": "2026-12-30T05:41:26Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADSS07a": {
       "status": "done",
@@ -425,8 +416,12 @@
       "attempts": 0
     },
     "TADSS07e": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T08:47:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -510,5 +505,6 @@
   ],
   "watchdog": "trig_01ELEfcSQVtQkMh9gYV3NTpQ",
   "runner_started_at": "2026-12-22T22:24:17Z",
-  "taken_over_at": "2026-12-29T21:24:26Z"
+  "taken_over_at": "2026-12-29T21:24:26Z",
+  "reason": "plan edits: replan of 30 December and the merge of main"
 }

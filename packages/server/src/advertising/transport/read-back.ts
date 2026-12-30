@@ -13,8 +13,9 @@
 // nothing, and nobody else's data is read.
 //
 // The list holds the wires' `getObject` of a campaign (`packages/ads-wire-*`) word for word, and with
-// it LinkedIn's `readState`, which is the same request. It is about campaigns alone, because a stop
-// pauses campaigns. Figures are the other purpose: `figures-read.ts`.
+// it LinkedIn's `readState`, which is the same request. One thing is free: the order of the fields in
+// Google's query, which its wire does not promise (`GOOGLE_FIELDS`). It is about campaigns alone,
+// because a stop pauses campaigns. Figures are the other purpose: `figures-read.ts`.
 import type { ChangeRow } from '../changes/journal.ts';
 import type { AccountRef, SendInput } from './index.ts';
 import type { BuiltAdsPlatform } from './platforms.ts';
@@ -57,7 +58,12 @@ export interface Form {
   body: RegExp | null;
 }
 
-const HOLES = { account: String.raw`\d{1,30}`, id: String.raw`\d{1,30}` };
+const HOLES = {
+  account: String.raw`\d{1,30}`,
+  id: String.raw`\d{1,30}`,
+  /** Names with `, ` between them; `GOOGLE_FIELDS` says which. */
+  fields: '[a-z_.]+(?:, [a-z_.]+)*',
+};
 
 /** A form from its texts, word for word but for each `<name>`: there stands what `holes` says. */
 export function formOf(
@@ -111,9 +117,18 @@ export function readAs(
   return found;
 }
 
+/**
+ * What Google's read of one campaign asks for. Its wire writes the status last and its recorded
+ * request does not, and the wire's own tests leave the order free: so each of these once, in any
+ * order, and no other field.
+ */
+const GOOGLE_FIELDS =
+  'campaign.id, campaign.campaign_budget, campaign.advertising_channel_type, campaign.name, campaign.status, campaign.end_date_time, campaign_budget.amount_micros, campaign_budget.total_amount_micros, campaign_budget.period, campaign_budget.explicitly_shared, campaign_budget.reference_count';
+const sorted = (fields: string): string => fields.split(', ').sort().join();
+
 const CAMPAIGN: Readonly<Record<BuiltAdsPlatform, Form>> = {
   google: formOf('POST', 'googleads.googleapis.com/v26/customers/<account>/googleAds:search', {
-    body: '{"query":"SELECT campaign.id, campaign.campaign_budget, campaign.advertising_channel_type, campaign.name, campaign.status, campaign.end_date_time, campaign_budget.amount_micros, campaign_budget.total_amount_micros, campaign_budget.period, campaign_budget.explicitly_shared, campaign_budget.reference_count FROM campaign WHERE campaign.id = <id> LIMIT 1"}',
+    body: '{"query":"SELECT <fields> FROM campaign WHERE campaign.id = <id> LIMIT 1"}',
   }),
   meta: formOf('GET', 'graph.facebook.com/v27.0/<id>', {
     query: `fields=${encoded('id,name,status,effective_status,daily_budget,lifetime_budget,stop_time,issues_info')}&appsecret_proof={{secret:appSecretProof}}`,
@@ -136,7 +151,10 @@ export function campaignRead(platform: AdsPlatform, request: WireRequest): strin
   if (!Object.hasOwn(CAMPAIGN, platform)) return null;
   const built = platform as BuiltAdsPlatform;
   const parts = partsOf(request);
-  return (parts && readAs(built, CAMPAIGN[built], parts)?.id) ?? null;
+  const hit = parts && readAs(built, CAMPAIGN[built], parts);
+  if (!hit) return null;
+  if (hit.fields !== undefined && sorted(hit.fields) !== sorted(GOOGLE_FIELDS)) return null;
+  return hit.id ?? null;
 }
 
 /**

@@ -7,6 +7,11 @@ import type { AdsRoute, TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { closeConnections } from '@erp/db/testing';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { wire as googleWire } from '../../../../ads-wire-google/src/index.ts';
+import { wire as linkedinWire } from '../../../../ads-wire-linkedin/src/index.ts';
+import { wire as metaWire } from '../../../../ads-wire-meta/src/index.ts';
+import { wire as microsoftWire } from '../../../../ads-wire-microsoft/src/index.ts';
+import { wire as tiktokWire } from '../../../../ads-wire-tiktok/src/index.ts';
 import {
   type FiguresAsked,
   figuresAsked,
@@ -95,6 +100,25 @@ const FIGURES: Readonly<Record<BuiltAdsPlatform, { account: string; files: strin
   },
   linkedin: { account: '510000001', files: inFolder('readFigures', 'build-campaign', 'build') },
 };
+
+/**
+ * The wires themselves. A recorded request is not always the text a wire writes (Google's fixtures
+ * leave the order of a query's fields free), so what `build` gives is asked too.
+ */
+type Build = (ctx: object, input: object) => WireRequest;
+const BUILDS: Readonly<Record<BuiltAdsPlatform, Build>> = {
+  google: googleWire.operations.readFigures?.build as Build,
+  meta: metaWire.operations.readFigures?.build as Build,
+  microsoft: microsoftWire.operations.submitReport?.build as Build,
+  tiktok: tiktokWire.operations.readFigures?.build as Build,
+  linkedin: linkedinWire.operations.readFigures?.build as Build,
+};
+const contextOf = (platform: BuiltAdsPlatform) => ({
+  accountId: FIGURES[platform].account,
+  managerId: platform === 'microsoft' ? '9000000201' : null,
+  ...{ currency: 'USD', currencyDigits: 2, timeZone: 'America/New_York', identityId: null },
+  now: '2026-12-30T10:00:00.000Z',
+});
 
 const requestsOf = (platform: BuiltAdsPlatform): [string, WireRequest][] => {
   const all = built(platform);
@@ -235,6 +259,15 @@ describe.each(PLATFORMS)('%s: the list', (platform) => {
       });
   });
 
+  it('holds what its wire itself builds for the two levels, and nothing below them', () => {
+    const days = { from: '2026-12-01', to: '2026-12-07', cursor: null };
+    const ask = (level: string) =>
+      figuresAsked(platform, BUILDS[platform](contextOf(platform), { level, ...days }));
+    for (const level of ['account', 'campaign'])
+      expect(ask(level), level).toEqual({ kind: 'figures', accounts: [FIGURES[platform].account] });
+    for (const level of ['ad_group', 'ad']) expect(ask(level), level).toBeNull();
+  });
+
   it('holds none of the pauses, of discovery and of the other samples', () => {
     for (const { operation, request } of [
       ...REDUCING[platform],
@@ -324,6 +357,17 @@ it('the next page: with the platform’s own token, whatever it holds', () => {
 describe('Microsoft: the poll and the download', () => {
   const poll = built('microsoft').get('pollReport/build.json') as WireRequest;
   const download = built('microsoft').get('downloadReport/build.json') as WireRequest;
+
+  it('are those its wire itself builds', () => {
+    const { pollReport, downloadReport } = microsoftWire.operations as Required<
+      typeof microsoftWire.operations
+    >;
+    const ctx = contextOf('microsoft');
+    expect((pollReport.build as Build)(ctx, { reportId: REPORT })).toEqual(poll);
+    const days = { level: 'campaign', from: '2026-12-01', to: '2026-12-07' };
+    const file = (downloadReport.build as Build)(ctx, { ...days, downloadUrl: download.url });
+    expect(figuresAsked('microsoft', file)).toEqual({ kind: 'download' });
+  });
 
   it('says which report a poll asks for', () => {
     expect(figuresAsked('microsoft', poll)).toEqual({ kind: 'poll', reportId: REPORT });

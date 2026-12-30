@@ -383418,10 +383418,14 @@
    }
   },
   "packages/server/test/advertising/transport/figures-read.test.ts": {
-   "tests": 128,
+   "tests": 134,
    "skipped": 0,
    "names": {
     "google: the list > holds of all that its wire builds the two levels, and at Microsoft poll and download": [
+     1,
+     0
+    ],
+    "google: the list > holds what its wire itself builds for the two levels, and nothing below them": [
      1,
      0
     ],
@@ -383521,6 +383525,10 @@
      1,
      0
     ],
+    "meta: the list > holds what its wire itself builds for the two levels, and nothing below them": [
+     1,
+     0
+    ],
     "meta: the list > holds none of the pauses, of discovery and of the other samples": [
      1,
      0
@@ -383594,6 +383602,10 @@
      0
     ],
     "microsoft: the list > holds of all that its wire builds the two levels, and at Microsoft poll and download": [
+     1,
+     0
+    ],
+    "microsoft: the list > holds what its wire itself builds for the two levels, and nothing below them": [
      1,
      0
     ],
@@ -383677,6 +383689,10 @@
      1,
      0
     ],
+    "tiktok: the list > holds what its wire itself builds for the two levels, and nothing below them": [
+     1,
+     0
+    ],
     "tiktok: the list > holds none of the pauses, of discovery and of the other samples": [
      1,
      0
@@ -383749,6 +383765,10 @@
      1,
      0
     ],
+    "linkedin: the list > holds what its wire itself builds for the two levels, and nothing below them": [
+     1,
+     0
+    ],
     "linkedin: the list > holds none of the pauses, of discovery and of the other samples": [
      1,
      0
@@ -383818,6 +383838,10 @@
      0
     ],
     "the next page: with the platform’s own token, whatever it holds": [
+     1,
+     0
+    ],
+    "Microsoft: the poll and the download > are those its wire itself builds": [
      1,
      0
     ],
@@ -386760,10 +386784,14 @@
    }
   },
   "packages/server/test/advertising/transport/read-back.test.ts": {
-   "tests": 85,
+   "tests": 91,
    "skipped": 0,
    "names": {
     "google: the list > holds of all that its wire builds the read of one campaign alone": [
+     1,
+     0
+    ],
+    "google: the list > holds what its wire itself builds for a campaign": [
      1,
      0
     ],
@@ -386847,6 +386875,10 @@
      1,
      0
     ],
+    "meta: the list > holds what its wire itself builds for a campaign": [
+     1,
+     0
+    ],
     "meta: the list > holds none of the pauses, and no other read of the samples": [
      1,
      0
@@ -386903,6 +386935,10 @@
      1,
      0
     ],
+    "microsoft: the list > holds what its wire itself builds for a campaign": [
+     1,
+     0
+    ],
     "microsoft: the list > holds none of the pauses, and no other read of the samples": [
      1,
      0
@@ -386952,6 +386988,10 @@
      0
     ],
     "tiktok: the list > holds of all that its wire builds the read of one campaign alone": [
+     1,
+     0
+    ],
+    "tiktok: the list > holds what its wire itself builds for a campaign": [
      1,
      0
     ],
@@ -387011,6 +387051,10 @@
      1,
      0
     ],
+    "linkedin: the list > holds what its wire itself builds for a campaign": [
+     1,
+     0
+    ],
     "linkedin: the list > holds none of the pauses, and no other read of the samples": [
      1,
      0
@@ -387052,6 +387096,10 @@
      0
     ],
     "linkedin: the list > not at another platform": [
+     1,
+     0
+    ],
+    "Google: the fields of the query in any order, each once and no other": [
      1,
      0
     ],
@@ -597886,6 +597934,6 @@
    }
   }
  },
- "tests": 148886,
+ "tests": 148898,
  "skipped": 86
 }
