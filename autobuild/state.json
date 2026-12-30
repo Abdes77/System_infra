@@ -4,7 +4,14 @@
   "started_at": "2026-12-23T02:54:13Z",
   "runner": "016VpDmkZGRnev3nM9EGQeC9",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T15IS16",
+    "phase": "build",
+    "attempt": 1,
+    "base": "6f4b1e0af8d1b381ddd454c634d2567305851155",
+    "issued": true,
+    "issued_at": "2026-12-29T22:14:27Z"
+  },
   "steps": {
     "T15IS05a": {
       "status": "done",
@@ -185,7 +192,7 @@
     },
     "T15IS16": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "T15IS17": {
       "status": "todo",
@@ -254,5 +261,5 @@
   "watchdog": "trig_01S5yfpTDxTsPCtm1A34QzPb",
   "runner_started_at": "2026-12-23T02:54:16Z",
   "taken_over_at": "2026-12-29T12:17:44Z",
-  "reason": "briefs of T15IS16 and T15IS20"
+  "reason": "merge 9 inside T15IS16 (merge point 3)"
 }

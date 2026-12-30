@@ -47,7 +47,7 @@ export const invoicingCalculationSchema = z.object({
   netTotal: z.number().int().nullable(),
   taxTotal: z.number().int().nullable(),
   total: z.number().int().nullable(),
-  /** What a posting would refuse; the path of a line is `lines.<id>`. */
+  /** What stands against the figures; a posting refuses it too. The path of a line is `lines.<id>`. */
   issues: z.array(z.object({ path: z.string(), code: z.string() })),
 });
 

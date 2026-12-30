@@ -1,5 +1,6 @@
 // The refusals of invoicing that are no `ValidationError` (design part 15, 4.6). The procedures
-// answer them as `NOT_FOUND` and `CONFLICT` with the reason as data. Server only.
+// answer them as `NOT_FOUND` and `CONFLICT`; of the reasons of the first a caller is told only
+// `invoicing_not_installed`. Server only.
 
 /** What was asked for is not there for this caller: unknown, malformed or another tenant's, alike. */
 export class InvoicingNotFound extends Error {

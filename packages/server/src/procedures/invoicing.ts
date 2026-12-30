@@ -1,8 +1,8 @@
-// `invoicing` (docs/design/part-15.md 4.6): what an invoice amounts to, and the invoicing settings
-// of a legal entity. The request path has already checked the feature `invoicing.core` (else
-// NOT_FOUND) and, for a procedure with a grant, the grant (else FORBIDDEN) from its `meta`. The
-// handlers only map: the rules live in `../invoicing/`, and what those refuse becomes the
-// contract's code through `mapped`.
+// `invoicing` (docs/design/part-15.md 4.6): what an invoice amounts to, its posting, its credit
+// notes and payments, and the invoicing settings of a legal entity. The request path has already
+// checked the feature `invoicing.core` (else NOT_FOUND) and, for a procedure with a grant, the grant
+// (else FORBIDDEN) from its `meta`. The handlers only map: the rules live in `../invoicing/`, and
+// what those refuse becomes the contract's code through `mapped`.
 import type { schemas } from '@erp/api-contract';
 import { ValidationError } from '@erp/db';
 import { type CalculatedInvoice, calculateInvoice } from '../invoicing/calculate.ts';

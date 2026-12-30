@@ -1026,12 +1026,18 @@ describe('the VAT number of a buyer abroad', () => {
 
   it('is asked once for, and the audit row names the check', async () => {
     const adapter = vies();
+    // The day is the one VIES names, here three days back, and not that of the posting.
+    const checkedAt = new Date(Date.now() - 3 * 86_400_000).toISOString();
+    const check: typeof adapter.check = async (query) => ({
+      ...(await adapter.check(query)),
+      checkedAt,
+    });
     const { id } = await to_('DE131313136');
-    await posted(id, {}, { adapter });
+    await posted(id, {}, { adapter: { ...adapter, check } });
     expect(adapter.calls).toHaveLength(1);
     const [row] = await audit(id);
     expect(row?.detail).toMatchObject({
-      vatCheck: { day: new Date().toISOString().slice(0, 10), requestIdentifier: '' },
+      vatCheck: { day: checkedAt.slice(0, 10), requestIdentifier: '' },
     });
     // The number is in the changes at most, never beside them.
     const { changes: _changes, ...beside } = (row as { detail: JsonObject }).detail;

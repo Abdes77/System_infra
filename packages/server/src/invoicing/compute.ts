@@ -1,7 +1,7 @@
-// What an invoice or a credit note amounts to and what stands against posting it (design part 15,
+// What an invoice or a credit note amounts to and what stands against its figures (design part 15,
 // D11, D14 and D16; Q15.63 and Q15.66). The draft's figures, the job and the posting give the same
-// rows to the same function, so they agree. Pure: no database, no clock, no rights. The caller
-// reads the rows and says which values it may not see.
+// rows to the same function, so they agree; what else a posting refuses stands in `post.ts`. Pure:
+// no database, no clock, no rights. The caller reads the rows and says which values it may not see.
 import type { CountryPack } from '@erp/country-packs';
 import {
   type CalcLine,

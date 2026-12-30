@@ -2,7 +2,9 @@
 // clock is worked out when it is shown, so the rows a document is computed from lack its value and it
 // would count as empty: `value_not_stored`. One a job stores may still be wanting or old:
 // `value_not_ready`. A figure made without such a value looks right and is wrong, so there is none:
-// neither `calculate` nor the job `invoicing.recalc` gives one, and a posting refuses. Server only.
+// neither `calculate` nor the job `invoicing.recalc` gives one, and a posting refuses. A formula the
+// row does hold counts as the value it holds. Whether it still holds it once the figures are written
+// shows only then: the posting alone refuses that, as `formula_conflict` (`post.ts`). Server only.
 import {
   GET_MANY_IDS_MAX,
   type RecordStore,

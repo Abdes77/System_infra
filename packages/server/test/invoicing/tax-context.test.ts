@@ -226,6 +226,9 @@ describe('the context of an entity', () => {
 // ---------- the VAT number ----------
 
 const DAY_MS = 86_400_000;
+/** The moment the ages count from, read once: midnight during a test changes no expected day. */
+const START = Date.now();
+const agoOf = (ageDays: number) => new Date(START - ageDays * DAY_MS).toISOString();
 const unavailable = { valid: null, issue: 'vat_check_unavailable' };
 
 /** An adapter that answers `status` as of `ageDays` ago and records what it was asked. */
@@ -236,15 +239,14 @@ function vies(status: ViesAnswer['status'], ageDays = 0): ViesAdapter & { calls:
     calls,
     check: async (query) => {
       calls.push(query);
-      const checkedAt = new Date(Date.now() - ageDays * DAY_MS).toISOString();
-      return { status, checkedAt, requestIdentifier: `vies-${ageDays}` };
+      return { status, checkedAt: agoOf(ageDays), requestIdentifier: `vies-${ageDays}` };
     },
   };
 }
 /** What a posting is told of the check the adapter answered `ageDays` ago. */
 const checkOf = (ageDays: number) => ({
   requestIdentifier: `vies-${ageDays}`,
-  day: new Date(Date.now() - ageDays * DAY_MS).toISOString().slice(0, 10),
+  day: agoOf(ageDays).slice(0, 10),
 });
 /** Stores the check the entity got `ageDays` ago. */
 async function stored(

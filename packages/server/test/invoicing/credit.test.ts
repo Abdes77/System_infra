@@ -106,8 +106,14 @@ async function sale(
   await posted(id, over, deps);
   return id;
 }
-const credit = async (id: string, client: InvoicingContext = admin, commandId = newId()) =>
-  (await creditInvoice(client, { id, commandId })).id;
+/** When `credit` makes its drafts: in the year of `ISSUED`, so that all numbers are of one series. */
+const CREDITED = new Date('2026-06-20T10:00:00Z');
+const credit = async (
+  id: string,
+  client: InvoicingContext = admin,
+  commandId = newId(),
+  now = CREDITED,
+) => (await creditInvoice(client, { id, commandId }, now)).id;
 const creditRefused = async (id: string, client?: InvoicingContext, commandId?: string) =>
   refusal(await errorOf(() => credit(id, client, commandId)));
 
@@ -264,26 +270,29 @@ const pay = (id: string, amount: number) =>
 
 describe('the draft of a credit note', () => {
   it('takes over the buyer, the currency and every line with the code it was posted with', async () => {
+    const own = await to.sweden({ timeZone: 'Europe/Stockholm' });
     const customer = await to.company({ country: 'SE', name: 'Köpare AB', payment_terms_days: 10 });
     const product = await to.product({ tax_code: 'S12', kind: 'goods' });
-    const id = await sale({ customer, buyer_name: null, buyer_reference: 'PO 7' }, [
+    const header = { legal_entity: own, customer, buyer_name: null, buyer_reference: 'PO 7' };
+    const id = await sale(header, [
       { quantity: 3, unit_price: SEK(333), discount_percent: 10, unit: 'HUR', supply: 'services' },
       { product, supply: 'goods', description: 'Thing', quantity: 2 },
     ]);
     const before = await invoice(id);
-    const note = await credit(id);
+    // Half past midnight in Stockholm, the day before in UTC.
+    const note = await credit(id, admin, newId(), new Date('2026-06-30T22:30:00Z'));
     expect(await invoice(note)).toMatchObject({
       kind: 'credit_note',
       status: 'draft',
       credits_id: id,
       number: null,
       customer_id: customer,
-      legal_entity_id: seller,
+      legal_entity_id: own,
       currency: 'SEK',
       buyer_name: 'Köpare AB',
       buyer_country: 'SE',
       buyer_reference: 'PO 7',
-      issue_date: new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Stockholm' }),
+      issue_date: '2026-07-01',
       due_date: null,
       version: 1,
       created_by: w.ws.members.admin.userId,
@@ -320,6 +329,34 @@ describe('the draft of a credit note', () => {
       actor: w.ws.members.admin.userId,
       detail: { typeId: TYPES.invoice, version: before.version, changes: {}, creditNoteId: note },
     });
+  });
+
+  it.each([
+    ['Pacific/Kiritimati', '2027-01-01', 'INV-2027-000001'],
+    ['Pacific/Pago_Pago', '2026-12-30', 'INV-2026-000002'],
+    // A company nobody gave a time zone has UTC, also with the Swedish pack.
+    [undefined, '2026-12-31', 'INV-2026-000002'],
+  ])(
+    'of a company in %s is of its day there, %s, and numbered %s',
+    async (timeZone, day, number) => {
+      const id = await sale({ legal_entity: await to.sweden(timeZone ? { timeZone } : {}) });
+      expect((await invoice(id)).number).toBe('INV-2026-000001');
+      const note = await credit(id, admin, newId(), new Date('2026-12-31T10:30:00Z'));
+      expect(await invoice(note)).toMatchObject({ issue_date: day });
+      expect(await posted(note)).toMatchObject({ issue_date: day, number });
+    },
+  );
+
+  it('is of today where the company is when no moment is given', async () => {
+    // Midway is 25 hours behind Kiritimati: the two never have the same day, so one is not the UTC day.
+    for (const timeZone of ['Pacific/Kiritimati', 'Pacific/Midway']) {
+      const id = await sale({ legal_entity: await to.sweden({ timeZone }) });
+      const today = () => new Date().toLocaleDateString('sv-SE', { timeZone });
+      const before = today();
+      const note = (await creditInvoice(admin, { id, commandId: newId() })).id;
+      // Midnight may have passed meanwhile.
+      expect([before, today()], timeZone).toContain((await invoice(note)).issue_date);
+    }
   });
 
   it('of more lines than one page takes each over once, at its place', async () => {
@@ -546,8 +583,7 @@ describe('a posted credit note', () => {
       buyer_name: 'Kim Berg',
     });
     // One number series, one document posted.
-    const digits = (row: Stored) => Number(String(row.number).slice(-6));
-    expect([digits(before[0]), digits(header)]).toEqual([1, 2]);
+    expect([before[0].number, header.number]).toEqual(['INV-2026-000001', 'INV-2026-000002']);
     await expectSettled(id, [note]);
     // The columns of the open amount alone changed.
     const after = await invoice(id);
@@ -1127,7 +1163,7 @@ describe('credit notes at the same time', () => {
       expect(refusedOf(both)).toEqual([[expect.objectContaining({ code: 'credit_exceeds' })]]);
       expect(await invoice(id)).toMatchObject({ credited_amount: 25_000, open_amount: 12_500 });
       const last = await posted(await part(id, [{ quantity: 1 }]));
-      expect(Number(String(last.number).slice(-6))).toBe(3);
+      expect(last.number).toBe('INV-2026-000003');
       expect(await invoice(id)).toMatchObject({ status: 'reversed', open_amount: 0 });
     }
   }, 60_000);

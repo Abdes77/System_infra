@@ -1,6 +1,12 @@
 // `invoicing.documents.calculate` (design part 15, 4.6; Q15.63): what an invoice amounts to and
-// what stands against posting it, for one caller. Everything is read through the caller's own
-// store, nothing is written and VIES is never asked. Server only.
+// what stands against its figures, for one caller. Every record is read through the caller's own
+// store but what a credit note credits, which is read whole as the posting reads it and used only
+// for a caller who may see all of it. Nothing is written and VIES is never asked. Server only.
+//
+// A posting refuses more than the issues answered here, among it a missing issue date or buyer's
+// name, a currency nobody knows, an archived company, a VAT number nobody could check, a missing
+// rate, a locked period, a value a field of the header does not take, and a formula that turns a
+// figure over (`post.ts`).
 import { ForbiddenError } from '@erp/db';
 import type { RecordRow } from '@erp/records';
 import { effectivePolicy } from '@erp/records/model';
@@ -137,7 +143,7 @@ function storedFigures(
 }
 
 /**
- * The figures of a draft with every issue a posting would raise, or the stored ones of a posted
+ * The figures of a draft with every issue that stands against them, or the stored ones of a posted
  * document. `InvoicingNotFound` for an invoice the caller may not read; `ForbiddenError` when a
  * figure or a value behind it is hidden from the caller, on a credit note also of what it credits.
  * Lines a rule hides are not in the answer.

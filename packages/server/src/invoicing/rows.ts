@@ -1,7 +1,7 @@
-// The rows of an invoice as this track reads and writes them (design part 15, 4.6): the document
-// with its lines in one read transaction, and the values of its tax rows. The job, the posting and
-// credits write tax rows through here only, so one key names a row everywhere. Server only; who
-// may read is the policy that is passed.
+// The rows of an invoice as invoicing reads and writes them (design part 15, 4.6): the document
+// with its lines in one read transaction, and the values of its tax rows. The job and the posting,
+// of an invoice as of a credit note, make the values of tax rows here only, so one key names a row
+// everywhere. Server only; who may read is the policy that is passed.
 import { isDeepStrictEqual } from 'node:util';
 import type { Actor, TenantDb, TenantReadTx } from '@erp/db';
 import { isRate, normalizeRate } from '@erp/money';
