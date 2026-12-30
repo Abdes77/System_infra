@@ -26,6 +26,7 @@ import {
   writeSystemColumns,
   writeSystemRows,
 } from '@erp/records/system';
+import { parseQty } from '@erp/stock';
 import { expect } from 'vitest';
 import { inTenant } from '../../../db/test/contract/support.ts';
 import { columns } from '../../src/invoicing/context.ts';
@@ -82,6 +83,7 @@ export interface Difference {
   column: string;
   /** What stands there and what should; quantities as exact decimals, without trailing zeros. */
   found: string | null;
+  /** `a quantity` where any would do and none stands there. */
   expected: string | null;
 }
 
@@ -145,12 +147,40 @@ const ruleLine = (row: StoredLine): OrderLine => ({
   cancelled: Number(row.cancelled_quantity),
 });
 
-/** What the counters of the tenant's orders and order lines have other than they should (KP3). */
+/** Whether the rules can count with a stored value; `NaN`, which the columns take, is none. */
+const counts = (value: string | null): boolean => {
+  try {
+    parseQty(Number(value ?? 0));
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * What the counters of the tenant's orders and order lines have other than they should (KP3). A value
+ * that is no quantity is named at its line, and the states of its order are not asked: they are
+ * worked out from it.
+ */
 export function orderDifferences(tenantId: string): Promise<Difference[]> {
   return asOwner(tenantId, async (c) => {
     const differences: Difference[] = [];
     const lines = await c.query<StoredLine>(LINES, [tenantId]);
+    /** The orders with a value the rules would throw at. */
+    const broken = new Set<string>();
     for (const row of lines) {
+      if (!counts(row.want_received_quantity)) broken.add(row.order_id);
+      for (const column of ['quantity', 'invoiced_quantity', 'cancelled_quantity'] as const) {
+        if (row.status === 'draft' || counts(row[column])) continue;
+        broken.add(row.order_id);
+        differences.push({
+          table: 'rt_purchase_order_line',
+          id: row.id,
+          column,
+          found: row[column],
+          expected: 'a quantity',
+        });
+      }
       // A draft has moved nothing, so its counters are 0; a posted receipt on it shows as a received
       // quantity that is 0 and not the sum. Of a placed order's four, receipts and the line give two.
       const want: Partial<Record<Counter, string | null>> =
@@ -167,7 +197,8 @@ export function orderDifferences(tenantId: string): Promise<Difference[]> {
             };
       for (const column of COUNTERS) {
         const expected = want[column];
-        if (expected === undefined || expected === row[column]) continue;
+        // Nothing can be asked of an open quantity that a cancelled one of `NaN` leaves.
+        if (expected === undefined || expected === row[column] || expected === 'NaN') continue;
         differences.push({
           table: 'rt_purchase_order_line',
           id: row.id,
@@ -187,6 +218,7 @@ export function orderDifferences(tenantId: string): Promise<Difference[]> {
       [tenantId],
     );
     for (const order of orders) {
+      if (broken.has(order.id)) continue;
       const states = orderStates(lines.filter((l) => l.order_id === order.id).map(ruleLine));
       for (const [column, expected] of [
         ['receipt_state', states.receiptState],

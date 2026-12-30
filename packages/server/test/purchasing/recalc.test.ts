@@ -155,18 +155,22 @@ const removed = async (id: string) => {
   const version = Number(row?.version);
   return delivery('record.deleted', { typeId: w.types.orderLine.id, id, version });
 };
-/** The same delivery, whose change tells of one line it wrote at most: a change needs an event. */
-const quiet = (ctx: JobContext): JobContext => ({
+/**
+ * The same delivery, whose change tells of one line it wrote at most: a change needs an event.
+ * `lines` is given how many lines it had told of.
+ */
+const quiet = (ctx: JobContext, lines: (count: number) => void = () => {}): JobContext => ({
   ...ctx,
   commit: (change) =>
     ctx.commit({
       ...change,
-      events: (result) =>
-        change
-          .events(result)
-          .filter(
-            ({ payload }, i) => i === 0 || (payload as JsonObject).typeId !== w.types.orderLine.id,
-          ),
+      events: (result) => {
+        const events = change.events(result);
+        const ofLine = ({ payload }: { payload: unknown }) =>
+          (payload as JsonObject).typeId === w.types.orderLine.id;
+        lines(events.filter(ofLine).length);
+        return events.filter((event, i) => i === 0 || !ofLine(event));
+      },
     }),
 });
 interface Audited {
@@ -430,7 +434,10 @@ describe('the figures of a draft order', () => {
     expect(await nets()).toBe(1002);
     await to.change('order', id, { currency: 'EUR' });
     const ctx = await updated(id);
-    await recalcOrders(quiet(ctx));
+    // Above the 1,000 of one system write: every line it wrote has an event, not only the first part.
+    const told: number[] = [];
+    await recalcOrders(quiet(ctx, (count) => told.push(count)));
+    expect(told).toEqual([1002]);
     expect(await nets()).toBe(0);
     expect((await figures(id)).total).toBeNull();
     expect(await audits(ctx.idempotencyKey)).toHaveLength(1);
