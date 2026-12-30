@@ -60,19 +60,13 @@ node autobuild/checks/old-tests.mjs
 bash autobuild/checks/side-by-side.sh 'node tools/verify.mjs --only typecheck' 'node tools/verify.mjs --only lint' 'node tools/verify.mjs --only check'
 ```
 
-**The full verify, last of all.** This replaces builder rule 7 ("run the verify command") and "keep `pnpm verify` passing": it takes 30 to 60 minutes here, and nobody waits for it inside an agent.
-When the code is final and the commands above pass:
-
-```sh
-bash autobuild/checks/verify-apart.sh start TAS12S01c
-```
-
-It runs on a copy of the present content in a worktree of its own. Then write the report and end. Write no line that begins with `Verify:`; the orchestrator adds it. Change no code after the start; if
-you must: `bash autobuild/checks/verify-apart.sh stop`, change, run the commands again, start again. When it says that a run is refused, report `STATUS: BLOCKED` with its words.
+**No full verify here.** This replaces builder rule 7 ("run the verify command") and "keep `pnpm verify` passing": a whole run takes 60 to 90 minutes. The step gets exactly one, on the reviewed code: the
+orchestrator starts it after the review, and the step closes only when it has ended with exit 0. Write no line that begins with `Verify:`. When you run tests of a folder by hand, name no vitest project
+(`--project node` alone leaves out the isolation and permission tests).
 
 ## Done when
 
-- the commands above exit 0 and the full verify was started on the final content
+- the commands above exit 0
 - an XLSX and an ODS handed over with `assistantFiles.add` come back `ready`, `table`, from `fileForModel` with title, marked header, rows, and `rows`
 - no line, notice, code, log or error holds text of a hidden place
 - the report gives the slowest hostile file, the memory of the set, and the codes and notices added

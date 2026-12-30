@@ -48,13 +48,13 @@ interface OpenCell {
 }
 
 /** A row number of the file, which may be larger than any row of Excel. */
-function rowNumber(text: string): number {
+export function rowNumber(text: string): number {
   if (!/^\d+$/.test(text)) throw corrupt();
   return Number(text);
 }
 
 /** Such as `AB12`. Read by hand, since a regular expression took a tenth of the whole read. */
-function reference(text: string): { column: number; row: number } {
+export function reference(text: string): { column: number; row: number } {
   let at = 0;
   let column = 0;
   for (; at < text.length; at++) {
@@ -71,7 +71,7 @@ function reference(text: string): { column: number; row: number } {
  * `Number` alone reads an empty text as 0, and `0x10` too. The digits can be read in one way only: in
  * two, as by `\d+\.?\d*`, 200,000 of them with an `x` behind took 17 s.
  */
-const isNumber = (text: string): boolean =>
+export const isNumber = (text: string): boolean =>
   /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:E[+-]?\d+)?$/i.test(text);
 
 export class SheetScan implements XmlEvents {

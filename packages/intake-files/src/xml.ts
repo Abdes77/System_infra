@@ -52,7 +52,7 @@ const corrupt = () => new EntryFault('corrupt');
 const ENTITIES = new Map(Object.entries({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }));
 
 /** `saxen` and `read-excel-file` cannot decode a character beyond U+FFFF (`&#128512;`). */
-function decoded(text: string, take: (steps: number) => void): string {
+export function decoded(text: string, take: (steps: number) => void): string {
   if (!text.includes('&')) return text;
   return text.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(\w+));/gi, (whole, decimal, hex, name) => {
     take(STEPS.escape);
@@ -98,7 +98,7 @@ function encodingOf(first: Uint8Array): string {
   return 'utf-8';
 }
 
-async function* textOf(pieces: AsyncIterable<Uint8Array>): AsyncGenerator<string> {
+export async function* textOf(pieces: AsyncIterable<Uint8Array>): AsyncGenerator<string> {
   let decoder: TextDecoder | undefined;
   for await (const piece of pieces) {
     decoder ??= new TextDecoder(encodingOf(piece));
@@ -139,6 +139,7 @@ function parserOf(
   budget: Budget,
 ): { write(xml: string): void; end(): void; pending(): number } {
   const parser = new Parser();
+  const longestToken = Math.min(LONGEST_TOKEN, budget.longestToken);
   /** The names of the open elements. */
   const path: string[] = [];
   /**
@@ -229,7 +230,7 @@ function parserOf(
       parser.write(xml);
       take();
       pending = isHeard ? 0 : pending + xml.length;
-      if (pending > LONGEST_TOKEN) throw corrupt();
+      if (pending > longestToken) throw corrupt();
     },
     end: () => void parser.end(),
     pending: () => pending,
@@ -278,7 +279,7 @@ export async function readXml(
     held.push(tag > 0 ? text.slice(tag) : text);
     length += text.length - Math.max(tag, 0);
     token += text.length - Math.max(tag, 0);
-    if (token > LONGEST_TOKEN) throw corrupt();
+    if (token > Math.min(LONGEST_TOKEN, budget.longestToken)) throw corrupt();
     if (token > LONGEST_TAG && !isChecked) {
       isChecked = true;
       held = [held.join('')];

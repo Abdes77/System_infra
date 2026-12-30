@@ -3,8 +3,11 @@
 import { DEFAULT_READ_LIMITS, type ReadErrorCode, type ReadLimits } from './result.ts';
 
 /** A caller may only lower a limit: anything but a smaller whole number of at least 0 is the default. */
-export function effectiveLimits(asked: Partial<ReadLimits> = {}): ReadLimits {
-  const limits: ReadLimits = { ...DEFAULT_READ_LIMITS };
+export function effectiveLimits(
+  asked: Partial<ReadLimits> = {},
+  highest: Readonly<ReadLimits> = DEFAULT_READ_LIMITS,
+): ReadLimits {
+  const limits: ReadLimits = { ...highest };
   for (const member of Object.keys(limits) as (keyof ReadLimits)[]) {
     const value: unknown = asked?.[member];
     if (typeof value === 'number' && Number.isInteger(value) && value >= 0)
@@ -103,16 +106,19 @@ const COUNTS = Object.keys(COUNTED) as Counted[];
  */
 export class Budget {
   readonly limits: Readonly<ReadLimits>;
+  /** A longer text or comment of XML is refused, when this is less than what `xml.ts` allows. */
+  readonly longestToken: number = Number.POSITIVE_INFINITY;
   readonly #left: Record<Counted, number>;
   /** Bytes that went into guesses of an encoding. */
   #guessed = 0;
   /** The keys of JSON seen so far, each as a number made of it. */
   readonly #keys = new Set<number>();
 
-  constructor(limits: Readonly<ReadLimits>) {
+  /** `lower` replaces fixed numbers of `COUNTED` with smaller ones (`shown.ts`). */
+  constructor(limits: Readonly<ReadLimits>, lower: Partial<Record<Counted, number>> = {}) {
     this.limits = limits;
     const most = (counted: Counted): number => {
-      const [limit] = COUNTED[counted];
+      const limit = lower[counted] ?? COUNTED[counted][0];
       return typeof limit === 'number' ? limit : limits[limit];
     };
     this.#left = Object.fromEntries(COUNTS.map((counted) => [counted, most(counted)])) as Record<

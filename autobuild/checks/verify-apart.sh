@@ -44,11 +44,12 @@ case $MODE in
   run)
     ID=$2
     LOG=$RUNS/$ID.log
-    APART=${TMPDIR:-/tmp}/tas12-$ID
+    # A short name: a log cleaner takes a long one with digits for a secret, and a test then finds the word.
+    APART=${TMPDIR:-/tmp}/tas12-copy
     FROM=$(date +%s)
     {
       # What a run that died left behind; nothing else runs now.
-      for OLD in "${TMPDIR:-/tmp}"/tas12-verify-*; do
+      for OLD in "${TMPDIR:-/tmp}"/tas12-verify-* "$APART"; do
         [ -e "$OLD" ] && { git worktree remove --force "$OLD" || rm -rf "$OLD"; }
       done
       git worktree prune
@@ -79,9 +80,15 @@ case $MODE in
     ;;
   evidence)
     refuse_beside || exit 1
+    # One whole run per step, on the reviewed code (order 1031 of the board): the gate of the build says so
+    # and goes on, the gate of the review demands the run. A step closes only after the latter.
+    if [ "$(node -p 'require("./autobuild/state.json").current?.phase')" = build ]; then
+      echo "the full verify of $RUN comes after the review, on the reviewed code"
+      exit 0
+    fi
     code_now
     ID=$(runs_on_code verify | tail -n 1)
-    [ -n "$ID" ] || { echo "no full pnpm verify on the code as it is now: the orchestrator starts ${RUN}r after a review that changed code"; exit 1; }
+    [ -n "$ID" ] || { echo "no full pnpm verify on the code as it is now: the orchestrator starts it after the review"; exit 1; }
     ended_well VERIFY "$ID" || {
       echo "$ID did not pass: $(end_of VERIFY "$ID"). Its log: $RUNS/$ID.log"
       grep -aE '^ *(FAIL|×|✗|AssertionError|Error:)|FAILED' "$RUNS/$ID.log" | sort -u | head -n 60

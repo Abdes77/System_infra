@@ -11,14 +11,12 @@ Kept true on the branch. A session that continues: read CHAIN.md ("A track sessi
 A full `pnpm verify` takes 30 to 60 minutes on this machine. No agent waits for it, and **the gate comes after it, never before**: both use the test databases, and the first check of the gate refuses while it runs.
 `V` is `bash autobuild/checks/verify-apart.sh`, `A` is `bash autobuild/checks/accept-apart.sh`. Run each `wait` as one background command with a time limit of 7,200,000 ms, and end the turn.
 
-**Steps S01a, S01b, S01c, S02, S03, S04** (`<step>` is `TAS12S01a` and so on):
+**Steps S01a, S01b, S01c, S02, S03, S04** (`<step>` is `TAS12S01a` and so on). One whole run per step, on the reviewed code (order 1031 of the board; it takes 60 to 90 minutes):
 
-1. The build agent ends. It started the run itself.
-2. `V wait <step>`: waits for the end, prints `VERIFY-END … exit <n>` and writes the line `Verify: …` into the report.
-   It says there is no run, and the report says DONE: `V start <step>`, then `V wait <step>`.
-3. `node autobuild/ab.mjs gate --wait 540`. Take what it prints under `next`.
-4. The review agent ends. `V start <step>r`, then `V wait <step>r`. When the review changed no code it says "already passed on this content" and there is nothing to wait for.
-5. The gate again. Only then the next step.
+1. The build agent ends. `node autobuild/ab.mjs gate --wait 540` (the step's own checks, typecheck, lint, check). Then the review agent.
+2. The review agent ends. `V start <step>`, then `V wait <step>` in the background: it prints `VERIFY-END … exit <n>` and writes the line `Verify: …` into the step's report.
+3. The gate again: it demands that run, on the code as it is. Only then the next step.
+4. A review that `ab.mjs` drops after three tries does not close the step for this track: the next step does not start before a whole run on that code ended with 0.
 
 **Step S05**, after the review of S04 is through its gate and committed:
 
@@ -31,7 +29,7 @@ A full `pnpm verify` takes 30 to 60 minutes on this machine. No agent waits for 
 ## Red
 
 - **A red full verify is a failed attempt of its step.** Run the gate: it fails at its first check, names the failed tests, and the script goes on to the next attempt. Do not start the run again.
-- **A red run after a review** (`<step>r`): the same; the gate gives it back to a reviewer.
+  It comes after the review, so the gate gives it back to a reviewer.
 - **Only when the cause is shown to lie outside the track** may the same content run again: `V start <step> --again "<cause>"` (or `A start --again "<cause>"`). Shown means: the failing test fails in the same way on the commit of main
   the branch stands on, or the log names the machine (disk full, killed, no connection to the database). "It passed the second time" shows nothing. Write it down as a finding first: a line here under "Runs", and
   one on the board for the track that owns the test. Never pass over it.
@@ -45,6 +43,16 @@ A full `pnpm verify` takes 30 to 60 minutes on this machine. No agent waits for 
 
 GitHub's `e2e` and `verify` on the head of the pull request are the remaining proof. They must be green before the merge; the chain session sees to it.
 
+## Settled since the plan
+
+- The document reader outside the server is track TIMPUR's (orders 1022, 1026): its runner is `adapters/document-runner.ts`, `adapters/document-reader.ts` is ours. Only drawn pages with `hiddenText` `none` go to the model.
+- Known reds by order in main 13d894911d (orders 1033, 1035 to 1038; repair is pull request 292): `packages/server/test/sites/door/review-order41.test.ts`, `packages/server-admin/test/restore/imports.test.ts`;
+  seen by chance: `server-admin/test/revenue/deletion.test.ts`, `ads-text/test/hardening.test.ts`. A red run is never counted as green for them: take main with the repair, then run again.
+- A local whole run is used, no draft pull request.
+
 ## Runs
 
-(One line for each red, stopped or died run: its id, the cause, the finding.)
+- `verify-TAS12S01a-20261229T225948205`, exit 1 in 5,764 s, 8 failed of 144,849; both causes outside the step:
+  1. `packages/server-admin/test/revenue/deletion.test.ts` (4 cases, foreign key from `funnel_events` to `signups`): main's, orders 1037, 1040, 1041; the repair waits for the keeper. Green alone here.
+  2. `packages/server/test/money/fx-fetch-hardening.test.ts` (4 cases): the helper's own folder name. The log cleaner replaced the long name of the worktree in a stack by `[secret]`, and the test forbids the word.
+     Repaired in `verify-apart.sh` (folder `tas12-copy`); green in the main tree.

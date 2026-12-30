@@ -26,7 +26,7 @@ function nameOf(text: string): string {
 }
 
 /** The parts of a workbook. A name is only looked up in the archive, whatever it says. */
-class Parts {
+export class Parts {
   readonly #archive: Archive;
   readonly #budget: Budget;
   /** By their names in lower case, from the root: two parts may not differ in case alone. */
@@ -42,6 +42,13 @@ class Parts {
       const name = posix.resolve('/', entry.name).toLowerCase();
       if (!this.#byName.has(name)) this.#byName.set(name, entry);
     }
+  }
+
+  /** A part once more, for a search of its text. */
+  pieces(part: string): AsyncIterable<Uint8Array> {
+    const entry = this.#byName.get(part.toLowerCase());
+    if (!entry) throw corrupt();
+    return this.#archive.pieces(entry);
   }
 
   has(part: string): boolean {
@@ -78,13 +85,14 @@ interface Relations {
   /** The part of the first relationship of a type, such as `styles`. */
   byType: Map<string, string>;
 }
-const TYPES = ['officeDocument', 'sharedStrings', 'styles'];
+export const TYPES = ['officeDocument', 'sharedStrings', 'styles'];
 
 /** The relationships of a part, or of the package itself for the part `/`. */
-async function relationsOf(
+export async function relationsOf(
   parts: Parts,
   from: string,
   ids: ReadonlySet<string> = new Set(),
+  types: readonly string[] = TYPES,
 ): Promise<Relations> {
   const { dir, base } = posix.parse(from);
   // Resolved only at the end, once for each: a file may name the same id or type again and again.
@@ -100,7 +108,7 @@ async function relationsOf(
       const target = () => nameOf(attribute('Target') ?? '');
       if (ids.has(id))
         byId.set(nameOf(id), { isWorksheet: type === 'worksheet', target: target() });
-      if (TYPES.includes(type) && !byType.has(type)) byType.set(type, target());
+      if (types.includes(type) && !byType.has(type)) byType.set(type, target());
     },
   });
   // Relative to the folder of the part, or from the root with a `/`.
@@ -113,13 +121,14 @@ async function relationsOf(
   };
 }
 
-interface Outline {
-  sheets: { name: string; isCut: boolean; id: string }[];
+export interface Outline {
+  /** `isHidden`: the sheet says a state other than `visible`; `readSource` reads it all the same. */
+  sheets: { name: string; isCut: boolean; id: string; isHidden: boolean }[];
   is1904: boolean;
 }
 
 /** The sheets of the main part in their order, hidden ones too, and the system of its dates. */
-async function readOutline(
+export async function readOutline(
   parts: Parts,
   main: string,
   mostSheets: number,
@@ -140,6 +149,7 @@ async function readOutline(
         name: ownText(cutText(given, maxCellChars)),
         isCut: given.length > maxCellChars,
         id: nameOf(attribute(':id') ?? ''),
+        isHidden: (attribute('state') ?? 'visible') !== 'visible',
       });
     },
   });

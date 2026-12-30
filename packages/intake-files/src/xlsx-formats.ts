@@ -36,22 +36,36 @@ export class NumberFormats implements XmlEvents {
   readonly #cells: number[] = [];
   readonly #bases: number[] = [];
   readonly #kinds = new Map<string, NumberKind>();
+  /** The numbers whose code is longer than Excel takes and was not kept. */
+  readonly #tooLong = new Set<number>();
 
   open(name: string, parent: string, attribute: (name: string) => string | undefined): void {
     if (name === 'numFmt' && parent === 'numFmts' && this.#read < MOST_FORMATS) {
       this.#read++;
       const code = attribute('formatCode') ?? '';
+      const id = Number(attribute('numFmtId'));
       // One that is too long is no date, like the empty one, and is not kept.
-      this.#codes.set(
-        Number(attribute('numFmtId')),
-        code.length > LONGEST_CODE ? '' : ownText(code),
-      );
+      const isLong = code.length > LONGEST_CODE;
+      if (isLong) this.#tooLong.add(id);
+      else this.#tooLong.delete(id);
+      this.#codes.set(id, isLong ? '' : ownText(code));
     }
     if (name !== 'xf') return;
     const list = parent === 'cellXfs' ? this.#cells : this.#bases;
     if (list.length >= MOST_FORMATS || (parent !== 'cellXfs' && parent !== 'cellStyleXfs')) return;
     const id = attribute('numFmtId') ?? this.#bases[Number(attribute('xfId'))] ?? 0;
     list.push(Number(id));
+  }
+
+  /** Whether the format of the style `s` has a code that was not kept for its length. */
+  isTooLong(style: number): boolean {
+    return this.#tooLong.has(this.#cells[style] as number);
+  }
+
+  /** The workbook's own code of the format of a cell with the style `s`, when it has one. */
+  codeOf(style: number): string | undefined {
+    const id = this.#cells[style];
+    return id === undefined ? undefined : this.#codes.get(id);
   }
 
   /** The kind of a number in a cell with the style `s`; one that does not exist is no date. */

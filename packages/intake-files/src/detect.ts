@@ -88,7 +88,7 @@ async function kindOfArchive(
 }
 
 /** Whether a compound file has a stream `EncryptedPackage`: a workbook with a password. */
-function isEncryptedPackage(bytes: Uint8Array): boolean {
+export function isEncryptedPackage(bytes: Uint8Array): boolean {
   const file = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const name = Buffer.from('EncryptedPackage\0', 'utf16le');
   // An entry of the directory: 128 bytes at a multiple of 128, the name first, its length at 64.

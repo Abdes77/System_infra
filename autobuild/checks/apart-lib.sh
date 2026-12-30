@@ -41,7 +41,7 @@ stop_run() {
   pkill -KILL -s "$PID"
   KIND=${ID%%-*}
   printf '\n%s-END %s stopped\n' "${KIND^^}" "$ID" >> "$RUNS/$ID.log"
-  git worktree remove --force "${TMPDIR:-/tmp}/tas12-$ID" 2> /dev/null
+  git worktree remove --force "${TMPDIR:-/tmp}/tas12-copy" 2> /dev/null
   echo "stopped $ID"
 }
 # Waits while a run goes on.

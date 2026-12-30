@@ -12,4 +12,6 @@ export type {
   ReadResult,
 } from './result.ts';
 export { DEFAULT_READ_LIMITS } from './result.ts';
+export type { ShownSheets, ShownTable } from './shown.ts';
+export { readShownSheets } from './shown.ts';
 export type { Cell, SourceBundle, SourceTable } from './table.ts';
