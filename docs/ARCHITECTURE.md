@@ -12939,6 +12939,10 @@ company's country pack, with "Apply" and "Update".
 **Shared parts** (`views/settings/parts/`): `FormDrawer` (a sheet at the end side; it asks before typed text is lost and
 neither closes nor submits while saving), `PageFrame` (loading, error with "Try again", empty), `return-focus.ts`,
 `countries.ts`, `controls.ts`, `problem.ts`.
+Since track TBLK1 the code of all but `countries.ts` stands in `packages/ui`: `@erp/ui/page-parts` (`PageFrame`,
+`PageStateView`, `FormDrawer`, `useReturnFocus`, `SELECT_CLASS`, `usePhone`; every text is a required prop) and
+`@erp/ui/problem`. In `views/settings/parts/` only `FormDrawer.tsx` and `PageFrame.tsx` are left beside it; they give
+those parts the texts of `common`.
 
 **Amounts.** A money field in a form (`packages/blocks/src/fields/MoneyControl.tsx`) asks `money.context` only, and offers
 a currency select when more than one currency can be used. An amount typed before the answer is read again in the base
