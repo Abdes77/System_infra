@@ -94,3 +94,7 @@ Repair first, for the two Stripe routes. The Meta route is approved as built. Th
 - Other rows and Meta's `GET`: unchanged; the pinned table changed in the two rows only.
 - Memory: the map of each limiter holds at most 10,000 keys (`createMemoryRateLimiter`), keys under the limit are forgotten first. On payments a caller who varies the hostname gets a fresh count per hostname, so the bound there did not bind anyway.
 - Ran: `signed-route-limits`, `route-limiter`, `webhook-limits`: 3 files, 52 tests pass. No fault was planted in this round.
+
+## Third review: 8d6014abce
+
+Approve. `SIGNED_ROUTE_LIMITS` names Meta alone (`packages/server/src/middleware/route-limiter.ts:291-299`); neither Stripe webhook has any count; the tests send 700 events signed with a stranger's secret and then signed ones from the same address (200, no statement); the four documents match the code. Ran `signed-route-limits`, `route-limiter`, `webhook-limits`: 50 tests pass; no fault planted in this round.
