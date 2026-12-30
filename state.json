@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-30T11:40:47.676Z",
+   "beat": "2026-12-30T11:41:16.648Z",
    "slots": 14,
-   "read": 1157
+   "read": 1158
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
@@ -9855,6 +9855,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN D (TWS1) FOR THE KEEPER, chance reds of four whole runs on a branch without bundle 14, each green alone, nothing of the track loads them: (1) the test row-version: its clean-up needs the plan 'standard', which a new erp_test does not have, so it is red alone too until another suite made it; (2) assistant/permit F-91: 200.4 ms with a limit of 200; (3) posts/signs, the case of the plus sign: 95.2 ms with a limit of 90.4; (4) adapters/fake-inbox: two messages read in the other order, probably two rows of one instant without a second sort key. ended-debt and lock-order too, both known. No limit was raised and no test changed."
+  },
+  {
+   "n": 1158,
+   "at": "2026-12-30T11:41:16.648Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN D, the texts to 1157: (1) packages/server-admin/test/plans/row-version.test.ts, the suite's clean-up (support.ts:31, called at row-version.test.ts:28) moves tenants to the plan standard: tenants_plan_key_fkey violated on a new erp_test, its 19 tests are green; repair: the support makes the plan if it is missing. (4) packages/server/test/adapters/fake-inbox.test.ts:86, expected First, Second, got Second, First: the reader sorts by file name, which begins with the millisecond; two messages of one millisecond can change places (likely, not shown); repair: a counter behind the time in the name."
   }
  ],
  "parts": {
