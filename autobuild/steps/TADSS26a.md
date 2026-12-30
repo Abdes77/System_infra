@@ -54,7 +54,7 @@ start it, each with its own permission and two audit rows, and never wait for a 
 
 **Replan of 25 December 2026** (it wins over the lines above):
 
-- `tenant.get` shows **what the platforms' own fees cost us** (`platformFees`, TADSS22d): per month the sum and the part that rests on
+- (TADSS25d adds what the customer paid of them.) `tenant.get` shows **what the platforms' own fees cost us** (`platformFees`, TADSS22d): per month the sum and the part that rests on
   the dearest rate, null when nobody can say; it is staff's to see and no tenant's.
 - Every member of TADSS25a's form of `tenant.get` is filled whole, `funds` from the port's `summary`, so that the screen "One tenant"
   needs no second call.

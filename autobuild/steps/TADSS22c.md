@@ -57,7 +57,7 @@ Every settled day of a managed account is booked once, in order, and a later cor
 - **Every managed account, open or closed, is booked every day, 0 included, up to and including the last day; the rule is contract section 17, 1.** `lastDayToBook(tx, account, now): Promise<string | null>` here is its one place (null: no last day yet, every settled day is booked); it uses `lastDayOfStop` of `funds/spend.ts` and `readFunding` of `funds/book.ts`, no second formula. This replaces "a closed account is booked until its last figures are settled".
 - The money's stop can be days later than ours. Every day is booked in order; none is skipped, none is guessed: up to `lastDayToRead` (22b) a day whose figures are not settled or were not read whole waits; after it, open or closed account, 0 for each further day, without a request.
 - `bookSpend` throws `LedgerError` (contract section 17, 4): `currency` or `bad_entry` is a mistake of ours; the day stays unbooked, `our_mistake` once a day, the other accounts go on. It locks `ads_funding` for update, and our order is the one TADY names: settings, months, funding.
-- **`spendMinor` stays without the platform's fee** (contract section 11, which also says how this differs from the wording of TADY-F7, and what would change).
+- **`spendMinor` stays without the platform's fee** (contract section 11, CF1), also for a customer who pays the country fees: they are a line of their own, booked by 22e, never here.
 
 ## Done when
 

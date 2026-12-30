@@ -45,8 +45,17 @@ There is a place for what a platform's fee cost us per day and country, and for 
 - The table is `keep` in `tenant-tables.ts`, so it needs no entry in `restore/versions.ts`. The two titles of `tenant-tables.test.ts` become "87 keep in all" and "65 restore, 82 keep" (the baseline gets the new names). `ADMIN_NO_DELETE` of `packages/db/test/tenant/base-tables.test.ts` gets the table. `packages/server/test/isolation/world.ts` gets its rows: K1
   counts 170 tables then. **When TADY is in `main`** (contract section 17, 6) four more tables are `keep`: 91 keep in all, 86 keep, and K1 counts four more. The number is always that of the code in front of you plus one; a title that does not fit is corrected, never the list.
 
+**The customer pays the country fees (30 December 2026)** (it wins over the lines above; contract section 11, rules CF1 to CF12):
+
+- Three columns more in 4116, all null, without a default; who writes them is named, this step writes none:
+  - `ads_settings.country_fees_at timestamptz`: when the workspace first accepted terms that hold the sentence on country fees (19d). Check: null unless `terms_version` is set.
+  - `ads_platform_fee_days.customer_minor bigint` and `customer_rate_ppm integer` (22e): both null or both set; `customer_minor` is what was really taken, from 0 and never above `fee_minor`; `customer_rate_ppm` 1 to 1,000,000; set only where `known` is true and `country` is not `unassigned`. **Null is "our cost", 0 is "rounded to nothing".**
+- **In the export**: `customer_minor` and `customer_rate_ppm` are named, for they are the customer's own line; `rate_ppm` and `fee_minor` stay left out. `country_fees_at` is named beside `terms_at`. The columns left out stay the same four.
+- `lockSettings` (core/settings.ts) answers `countryFeesAt` beside `termsVersion`; nothing else of it changes.
+
 ## Done when
 
+- each new check with one row that breaks it: one of the two set alone, above `fee_minor`, on a row `unassigned` and on one with `known` false, a rate of 0, `country_fees_at` without a version; the archive holds the customer's part of a planted row and not our fee
 - `ads-platform-fees.test.ts`: every check of the table with one row that breaks it; another tenant's rows are not seen, not written, not deleted
 - `pnpm test packages/db`; both `db:migrate` commands twice; `pnpm check:migrations`; `pnpm kpi:k1 --gate`
 - a place's label of 500 characters is kept letter by letter, one of 501 or with a lone surrogate is refused and no row is written, a picture's is cut as before

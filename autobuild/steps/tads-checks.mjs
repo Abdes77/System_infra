@@ -136,6 +136,9 @@ const ALLOWED = [
   /^packages\/server\/test\/advertising\/transport\/wire-types\.test\.ts$/,
   // TADSS07e alone, held to its files by `only`: the two reads without the features (docs/DECISIONS.md, replan of 29 December 2026).
   /^packages\/server\/(src\/advertising\/transport\/(index|connected|read-back|figures-read)|test\/advertising\/transport\/(send-wire|managed|read-back|figures-read)\.test)\.ts$/,
+  // TADSS22e alone: the kind `country_fee` of TADY's ledger (contract section 11).
+  /^packages\/server\/src\/advertising\/funds\/(country-fee|ledger|types|book|index|staff)\.ts$/,
+  /^packages\/server\/test\/advertising\/funds\/((country-fee|shared|ledger|ledger\.selftest)\.test|ledger\.(cases|properties|reference))\.ts$/,
   // The assistant's rule rows for the procedures TADSS25c mounts (check `assistant-actions`).
   /^packages\/server\/src\/assistant\/rules\//,
   /^packages\/server\/src\/procedures\/(advertising\/|index\.ts$)/,

@@ -1,11 +1,11 @@
-# TADSS22d · Spending by country, and what the platform's fee costs us
+# TADSS22d · Spending by country, and what the platform's fee is
 
 - Mark: needs the door, TADSS04b, 07c, 22b, 22c. Contract section 11 is the rule.
 - Requirements: Q41.1173. Print it in full: `node autobuild/steps/tads-checks.mjs req Q41.1173`
 
 ## Outcome
 
-For every settled day of a managed account staff can see what the platform's own fee cost us; the customer's money never carries it.
+For every settled day of a managed account staff can see what the platform's own fee was. This step takes nothing of it from a customer: 22e does.
 
 ## Read
 
@@ -45,8 +45,14 @@ money of the customer. A case.
 
 **From the real code of TADY (30 December 2026)** (it wins over the lines above; contract section 17):
 
-- TADY-F7 asks for the fee in the day's `spendMinor`; contract section 11 says why it is ours and stands here instead, and which lines would change if the owner decides otherwise. Nothing of it is put into `bookSpend` meanwhile.
 - `platformFees` is what staff need beside TADY's comparison of an invoice with the ledger (`advertisingFunds.funds.compare`, not `ok` above 1 %). That comparison is by account and month (`{ accountId, month, invoicedMinor, currency }`), so `platformFees(db, { from, to, accountId? })` can be asked for one account too, in its currency; what rests on the dearest rate stays apart (`unknownMinor`).
+
+**The customer pays the country fees (30 December 2026)** (it wins over the lines above; contract section 11, rules CF1 to CF12):
+
+- This step records the whole fee and stays without a call of the money's port; "it is our cost" above is what holds until 22e, and for ever where a customer has not accepted. `customer_minor` and `customer_rate_ppm` stay null here.
+- `recordFeeDay` answers the split it stored and whether the day changed, so that 22e can go on in the same transaction; it takes no lock before `ads_accounts` by itself, so that a caller can hold settings, months and funding first.
+- The attack case of this step is written so that it stays true after 22e: a fee inside `bookSpend`, and a fee booked for a workspace that never accepted.
+- `platformFees` gets `customerMinor` and `ownMinor` with 22e: `feeMinor` stays the whole.
 
 ## Done when
 

@@ -18,7 +18,7 @@ a lower one is in force at once.
 
 ## Owns
 
-- packages/server/src/advertising/limits/budget.ts
+- packages/server/src/advertising/limits/budget.ts; core/terms.ts (`termsFit`, `TERMS_GOES_ON_FROM`) and test/advertising/terms.test.ts
 - packages/server/test/advertising/limits/budget.test.ts
 - packages/server/test/advertising/limits/{quote,charge-refusal}.test.ts
 - `packages/server/test/advertising/funds-view-kit.ts` and its use in `limits/charge-refusal.test.ts`
@@ -86,8 +86,14 @@ a lower one is in force at once.
 - A tenant whose key `advertising.funds` is missing has no money port in the sense of section 14: `no_money_port` for a managed part, connected accounts alone start.
 - `funds-view-kit.ts` gets a seventh case (autobuild/PLAN_REVIEW.md, "Ask of TADY", 7): the fee changes between our last reading and the filler's transaction.
 
+**The customer pays the country fees (30 December 2026)** (it wins over the lines above; contract section 11, rules CF1 to CF12):
+
+- **`termsFit` and `TERMS_GOES_ON_FROM` are made here** (contract section 14, "Which terms are enough"), and `chargeRefusal` asks them in place of "the accepted version is the current one". This corrects one line more: a renewal is not held back because our fee was raised, for the agreed one is charged (A22).
+- A quote changes no amount because of country fees: they come out of the prepaid money and are no part of what is paid now. What a person is shown of them is 25d's.
+
 ## Done when
 
+- **older terms go on**: `TERMS_NUMBER` higher by one (a seam of the test) and the workspace still with the one before: a renewal, a later try and a changed budget are not refused; a first start and a start after a stop are `terms_changed`; `TERMS_GOES_ON_FROM` raised to the new number: all are refused; nothing accepted: always refused; another fee: a changed budget refused, a renewal not. In "terms of an older version" of the next item this table counts
 - **the fee of the person**: raised, lowered and taken away (a) between the quote and `budget.set`, (b) between our lock and the port (a fault seam), each for a first budget, a raise, a lower one, the same amount again, `maxTotalMinor` null, and told by `port_owed`: the port is not called (but for a lower budget with a lower fee), nothing is charged, the agreed fee stands as before, the answer has the new fee, and after accepting it the same call goes through once. Planted: the reading right before the port taken out turns a case red
 - a lower budget with a raised fee: in force on our side at once, `port_owed` stands, a renewal is refused `above_wanted`, and after the new terms the port hears it once
 - each `FundsError` and a port that throws something else: the code named above, nothing in force that was not before; a managed part that becomes 0: `stop`, never a budget of 0; `paid: true` while `budgetInForce` still has the lower one: the lower one holds; with TADY in `main` these run against its real port too, as far as `FundsPort` has them, else `Open points:` says so

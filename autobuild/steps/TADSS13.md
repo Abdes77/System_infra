@@ -78,7 +78,7 @@ One function builds the guard's input from the rows of one transaction, and clai
 - Costless items (ads, ad groups, keywords) are given only beside their campaign as an item of its own, and `parentId` is always filled
   in the live state (points 5 and 13). An item stays while its last day is not settled (17).
 - `from` reaches back to the first day of the platform's week in which the month begins (23); all rows begin there.
-- No fee of a platform enters any number of the guard (contract section 11).
+- No fee of a platform enters any number of the guard (contract section 11), but that a country fee a customer pays has lowered `receivedMinor` of the port already once it is booked, as a `shared` row has.
 - The expected inputs are protected again in plan.json: the tool in `main` guards a path that did not exist before.
 
 **From the real code of TADY (30 December 2026)** (it wins over the lines above; contract section 17):

@@ -53,8 +53,15 @@ what a day's spending by country costs us.
   nothing is taken off. The core works this out; a binding's own sum is not trusted, and **this is the one `splitByCountry`**: TADF2's is never imported and goes when ours is in `main`.
 - A binding imports these functions and writes no rate of its own. The guard "United States only" is not touched.
 
+**The customer pays the country fees (30 December 2026)** (it wins over the lines above; contract section 11, rules CF1 to CF12):
+
+- `by-country.ts` also has `customerFees(platform, day, split, bookedMinor)`, pure → `{ country, spendMinor, ratePpm, feeMinor }[]`: the rows of rule CF4 with the rounding of CF5. `[]` when `differs`, or when the known rows together are more than `bookedMinor`. A row whose fee rounds to 0 is in it; a country without a rate is not. Kind `address` and `reserveOnly` never.
+- `countryRates(platform, day)` → `{ country, ratePpm, until }[]`, the confirmed rows of kind `country` that hold on `day`, for what a customer is shown before its yes.
+- `rates.ts` is unchanged. `fees.ts` still rounds up: it is our cost; nobody uses it for a customer.
+
 ## Done when
 
+- **what a customer may be charged**: Austria 5 %, 0.19 served: 0 (floor of 0.95 of the smallest unit), our cost 1; 95.23 served: 4.76; two countries rounded each for itself; `known: false`, unassigned, a country without a rate, a rate `confirmed: false`, LinkedIn, TikTok and Microsoft: nothing; rows together above what was booked: `[]`; over 10,000 generated days `feeMinor × 1,000,000` is never above `spendMinor × ratePpm`, and never above our cost for the same row; both sides of New Year in France, Italy and Turkey
 - `rates.test.ts`: no overlap, every row with source and day read, a platform left out throws; 31 December 2026 and 1 January 2027 for FR, IT and TR at both
 - `rateFor` at TikTok and Microsoft: `US-TX` 0, `US-WA` its rate, `CY`, `DE`, `US` and null the dearest, said to be unknown; LinkedIn's 5 % is in `dearestRatePpm` and never in a cost
 - `fees.test.ts`: 100.00 at 5 % is 95.23; 0, 1 and 2^53-1 minor units; for 10,000 generated amounts and all rates of the table

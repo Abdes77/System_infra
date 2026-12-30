@@ -353,7 +353,7 @@ From the claims and comments of the stand-in of the server (`test/kad1/pipeline.
 | 484 to 545: table of rates | **07c** | dates, dearest, rounding | 07c (Fable) |
 | reserve in the cap, dearest rate, once | 13b (`shareLeft`), 20b | 95.23; the walk down; no second reduction | 13b, 20b |
 | spending by country, our cost, staff see it | 07b (shape), 04b (table), **22d**, 26a | the port's calls are the same with and without fees | 22d, 22c |
-| order 517 "`spendMinor` INCLUDES it" | 22c, contract section 11: replaced by order 545, 3 b | same amounts as without a fee | 22c |
+| order 517 "`spendMinor` INCLUDES it" | 22c, contract section 11: replaced by order 545, 3 b, and that by the owner's answer C41-1 (30 December) | same amounts as without a fee | 22c |
 | exposure | 15c, 20a | at 5 % and 10.7 % | 15c |
 | 545, 3 d: keys of a second cap; **a second start of one day has the same fault** (TADF2 saw it too) | 15b (`runnerBasis`), 20b, 23b, 19c | paid, second cap the same day; two starts | 15b, 20b, 23b |
 | 577, 583: lengths; TADK-F4, F5 | **02c** | 1,024 and 1,025; 100 and 101; `HTTPS://`, a cut emoji; KAD1 | 02c |
@@ -402,7 +402,7 @@ a425222; the single image ad has no name field); Performance Max one headline â‰
 | TADL2 5 | a step's own `readBack` for pauses | 07b, 17, 19c | `readBack` holds for `after: 'repeat'` too; LinkedIn's `readState` |
 | TADL2 7 | LinkedIn in the table of fees, 5 % as caution | 07c, 13b | a row `reserveOnly`; a binding reads `facts.account.shareLeftMinor`, already after it, and nothing else |
 | TADF2 (order 545) | reserve at the dearest rate whatever the plan names | 07c, 13b | `dearestRatePpm`, `mostWithFee` |
-| TADF2 | the fee is our cost, never `bookSpend` | 04b, 22d | `tenant.ads_platform_fee_days`, `platformFees` |
+| TADF2 | the fee is never in `bookSpend` (our cost until 30 December; since then C41-1, below) | 04b, 22d | `tenant.ads_platform_fee_days`, `platformFees` |
 | TADF2 | rows of country with known or not, and a rest | 07b, 07c, 22d | `countrySpend`, `CountrySpendRow`, `splitByCountry` |
 | TADF2, TADG2, TADB2 (**our ask of them**) | a cap is set from the counter of the reading, not from a live one | types 07b; held by 10c, 22b | `capCounter`; limit = `facts.cap.counterMinor + moreMinor`; `ApplyStep.limitMinor`, above which the core sends nothing; `keep` of the cap step gives limit and counter. Meta's Q41.1548, 2 and 4, Google's Q41.1535, 5 and Microsoft's amount "spent plus `moreMinor`" change so |
 | TADG 1, D3 | kinds for every id the door counts | 07b, 10d (table and test) | new: `billing_setup`, `account_budget`, `extension`, `call_to_action` |
@@ -780,7 +780,7 @@ through 15c; its order is as before, 18a left out. First stand the steps other t
 | booking to the last day | every open managed account daily, with 0, and 0 for the day before the first | up to TADY's `lastDayOfStop`, counted from the moment the **money** heard of the stop; closed accounts too; one rule in two functions (22b, 22c), used by 23 and 24b; `isSpendOpen` on the real ledger is the proof |
 | `share-port.ts` | the same port, and one optional member more (`look?`) | TADY's file stays; the merge adds that member to it (part 39, TLFM and TADO count on it) and to the text in TADY's test |
 | the fee before `setBudget` | another fee is another version of the terms (`terms_changed`); the sum is held by `maxTotalMinor`; `setBudget` itself is not called | a last fresh reading right before the port, in one function of 12b for all callers; differs: nothing is changed, the new fee is shown; a lower budget holds with us at once and is told later; ask 7 |
-| TADY-F7 | the repair in 04b, 07c, 13b, 20b, 22c, 22d; contract section 11 | the difference to its wording (fee in `spendMinor` and in the ceiling) is named, with the lines that would change; section 11 stands, by order 545 |
+| TADY-F7 | the repair in 04b, 07c, 13b, 20b, 22c, 22d; contract section 11 | replaced the same day by the owner's answer C41-1: see the next block |
 
 Found on the way:
 - **05d would have been undone**: TADY's 4173 writes the check of the alarm codes anew after our 4118. The number is 4177 now (free by board order 446), with both lists in it; `ALLOWED` of `tads-checks.mjs` knows this one file.
@@ -789,8 +789,32 @@ Found on the way:
 - TADY's two jobs `advertising.*` stand in the table of contract section 8, else the strict test of 24b would be red for them.
 - The cap rule (section 12, 13b, 15c, 20b) is untouched.
 
+**30 December 2026: the customer pays the country fees (C41-1), 79 steps.** Contract section 11 is written anew, as rules CF1 to CF12, each a test. It replaces order 545, 3 b.
+
+| Step | What changes |
+| --- | --- |
+| 04b | three columns more: `ads_settings.country_fees_at`, `customer_minor`, `customer_rate_ppm` |
+| 07c | `customerFees` (rounded down, only what is named) and `countryRates` |
+| 12b | `termsFit`, `TERMS_GOES_ON_FROM`: which terms are enough for a start, a change, a renewal |
+| 13, 13b | one sentence each: a booked country fee has lowered the money already; the reserve is the same for everybody. The cap rule is untouched |
+| 19d | the acceptance is stored here, once; the switch, off; the owner's line in HUMAN_TODO |
+| 22c, 22d | 22c: `spendMinor` stays the ads alone. 22d records the whole fee and charges nobody |
+| **22e, new** | the kind `country_fee` in TADY's ledger (tenant migration 4118), who is charged, corrections, the seven attacks. After 24b; needs TADY in `main`; read on Fable |
+| **25d, new** | the lines in `budget.quote`, `budget.get`, `results`, `tenant.get`. After 26a; 28 waits for it |
+| 25c, 26a, 31, 33 | they point to it |
+
+- **No step is cut.** 04b, 07c, 12b and 19d grow by a few dozen lines each, and none of them needs TADY; only 22e does, as 22c and 24b did before. 22e names its own cut should it grow past the bound.
+- **TADY's port lacks a way for it**: its eight kinds have no place for a fee with an account and a country. The interface `FundsPort` stays as it is, because design 14.8 and two tests compare its text; the function stands beside it in `funds/index.ts`. Found while reading: in TADY's ledger every sum that comes back fills any loss of ours first, so a country fee charged too high could have gone into a loss of the ads instead of back to the customer. Each fee line gets a loss of its own (CF8); without country fees nothing changes for TADY.
+- **Weighed:** charging it on top as a payment of its own (a second charge every month, for cents, that can fail) against taking it from the prepaid money (rule 1): the second. The day of the last acceptance (`terms_at`) against a mark of its own: `terms_at` moves with every new fee, and a corrected day would change sides. A row on each fee day saying who pays, against the ledger alone: both, compared by a test.
+- **A correction of an older line, for the reader of this replan**: section 14 refused a renewal as soon as the terms or our fee had a new version. Then every customer who had not said yes to the new sentence would have stopped at its next renewal, against rule 4 of the session; and with a raised fee it contradicted A22. Now the table "Which terms are enough" decides.
+- **What it can cost us** although the customer agreed: the fee is booked some days after the ad; when the money ends in those days, that part is ours. Closing the gap would need the fee not yet booked in `shareLeft`: a change of what 13b holds back, so not made here.
+- **Suggested sentence, for the owner to decide** (the text a customer accepts is his; he asked for written suggestions): "Some platforms add a fee for ads shown in certain countries. We pay it for you and take it from your prepaid advertising money, at the rate the platform publishes for that day and country, and show it as a line of its own. This holds from the day after you accept. Where a platform does not name the country, we pay the fee." With it go two things he should know: our own fee in per cent is worked out on the prepaid
+  amount, so also on the part that goes to country fees; and the paragraph `limit` ("You never pay more than your budget and the fee") stays true.
+- **Before the switch is set**: 22e and 25d in `main`, the line on TADU1's screen, and for each platform the live check of both halves of CF4.
+
 **For the orchestrator, before it issues a step:**
 
+- 22e: only once TADY is in `main`.
 - 05d: the chain session names the number 4177 on the board first. Better after TADY is in `main`; before it works too, with both lists in the file.
 - 22c and 24b: only once TADY is in `main`. 12b and 13 can stand before it, with a fake that behaves as contract section 17, 4 says.
 - 13b, 15c, 20b: not before the report of TADF2 (branch `claude/final-build-tadf2-a`) is taken into contract section 12 by a reviewed replan.

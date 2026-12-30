@@ -80,8 +80,15 @@ A tenant goes from `off` to `on` and back, with terms, budget and money in order
 - **Whoever hears that the port has stopped makes the figures due** (`ads_due_put` for `figures`): only now is the last day known that must be booked, and it can lie days after our own stop (contract section 17, 1). That is the answer of `stop`, and the event with `ended`.
 - `port_owed` `stop` is told until it is answered; each repetition is harmless there. `refundNow` a second time only brings the day forward.
 
+**The customer pays the country fees (30 December 2026)** (it wins over the lines above; contract section 11, rules CF1 to CF12):
+
+- **Here a workspace accepts the country fees, and nowhere else.** The transaction that stores an accepted version sets `ads_settings.country_fees_at` to `now` when `holdsCountryFees(version)` and it is null; never again after that, by no stop, no start and no newer version. It is so in a first start (also when the charge fails afterwards) and in `start` with newer terms while advertising runs.
+- `core/terms.ts`: `TERMS_COUNTRY_FEES: number | null = null` and `holdsCountryFees(version: string): boolean`. **The sentence is not written here**: the text a customer accepts is the owner's (contract section 11, "The switch is off"). No draft of it goes into `locales/en.json`. `TERMS_NUMBER` 2 of this step does not hold it, and leaves `TERMS_GOES_ON_FROM` at 1.
+- `docs/HUMAN_TODO.md` gets one line `41-TADS-<n>` (owner): decide on the sentence about country fees; the suggestion of autobuild/PLAN_REVIEW.md word for word; what is changed once it is decided (contract section 11, "Switched on"), and that nobody is charged until then.
+
 ## Done when
 
+- **the acceptance of country fees** (with a seam that makes a number hold the sentence): accepted once: the instant is stored; a newer version, a new fee, a stop and a new start: the same instant; an older version accepted first and the new one later: the instant of the new one; a member who is no admin, staff, an old and a made-up version: null; two at once: one instant. With the constant as it is: null whatever is accepted, and `terms.test.ts` goes red when the paragraph exists without the constant or the constant without the paragraph
 - the fee raised between step 1 and step 2 of `start`: nothing charged, no agreement, `terms_changed` with the new fee; accepted: one charge
 - **collection ended by the money** (a fake port: `budgetInForce` null, `.lowered` with `ended`): in `on` with managed and connected accounts the managed ones are paused in the same run and the connected ones go on; the event twice, late, before our own stop and after it; an event with `refund` does not do this
 - after `stop`, and after `ended`, `figures` is due; a port that answers only the third time: due after the third
