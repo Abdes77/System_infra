@@ -371,6 +371,7 @@ describe('the unique indexes of the inbox tables', () => {
         inbox_messages_state_idx: 'btree (tenant_id, state, updated_at)',
         inbox_messages_conversation_idx: 'btree (tenant_id, conversation_id, created_at)',
         inbox_identity_keys_value_idx: 'btree (tenant_id, kind, value)',
+        inbox_identity_keys_lead_idx: 'btree (tenant_id, lead_id) WHERE (lead_id IS NOT NULL)',
         inbox_lead_state_recent_idx: 'btree (tenant_id, last_message_at DESC)',
       });
       // Every primary key starts with tenant_id; no table has a foreign key.

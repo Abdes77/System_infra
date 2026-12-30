@@ -35,7 +35,9 @@
 //
 // TINB4S04, the merges of leads (`leads/merge.ts`), on `tenant.inbox_merge_suggestions`:
 //   - `merging`, not updated for 5 minutes (the run that worked on it died): a new
-//     `job.inbox.leads.merge` event, which resumes it from its cursor.
+//     `job.inbox.leads.merge` event, which resumes it from its cursor. Not while it waits for a lead
+//     write of an assessment (`waitsForWriteSql`): that write comes first (below), which can take as
+//     long as the account is shut; the first sweep after it ended resumes the merge.
 //   - `open`, one that merges without a member (`autoMergeableSql`), older than 5 minutes, when a
 //     lead binding is stored: the same event. Its own may be lost, when the ingest was cut off after
 //     it wrote the suggestion. One that cannot be merged now (a lead that is won) is asked again
@@ -77,7 +79,13 @@ import { tellUnsentMeetings } from './ai/reply/unsent.ts';
 import { readBinding, typeIdsOf } from './binding.ts';
 import { readLeadBinding } from './leads/binding.ts';
 import type { AssessState } from './leads/job.ts';
-import { autoMergeableSql, INBOX_LEADS_ASSESS_JOB, INBOX_LEADS_MERGE_JOB } from './leads/match.ts';
+import {
+  autoMergeableSql,
+  INBOX_LEADS_ASSESS_JOB,
+  INBOX_LEADS_MERGE_JOB,
+  LEAD_WRITE_AFTER_SECONDS,
+  waitsForWriteSql,
+} from './leads/match.ts';
 import { settleWrite } from './leads/write.ts';
 import { INBOX_MESSAGE_RELEASED, INBOX_SEND_JOB } from './outbound.ts';
 import { InboxBindingError, inboxRecords } from './records.ts';
@@ -97,8 +105,6 @@ export const SENDING_AFTER_SECONDS = 900;
 export const MERGE_AFTER_SECONDS = 300;
 /** The longest an open merge without a member waits until it is asked again. */
 export const MERGE_AGAIN_MAX_SECONDS = 86_400;
-/** An assessment's record write nobody confirmed for so long is queued again. */
-export const LEAD_WRITE_AFTER_SECONDS = 300;
 /** The most rows of one slice in one run. */
 export const SWEEP_BATCH = 200;
 /** The most messages whose meeting staff are told of in one run, and conversations looked at for one. */
@@ -404,7 +410,8 @@ async function candidates(
 /** Which merge suggestions wait too long, by state (the row is `m`). */
 const STALE_MERGES: Record<'merging' | 'open', string> = {
   merging: `m.state = 'merging'
-    and m.updated_at <= now() - make_interval(secs => ${MERGE_AFTER_SECONDS})`,
+    and m.updated_at <= now() - make_interval(secs => ${MERGE_AFTER_SECONDS})
+    and not ${waitsForWriteSql('m')}`,
   open: `${autoMergeableSql('m')}
     and m.updated_at <= now() - least(make_interval(secs => ${MERGE_AGAIN_MAX_SECONDS}),
           greatest(make_interval(secs => ${MERGE_AFTER_SECONDS}), m.updated_at - m.created_at))

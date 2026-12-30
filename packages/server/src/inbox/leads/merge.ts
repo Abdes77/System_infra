@@ -83,6 +83,7 @@ import {
   autoMergeableSql,
   INBOX_LEADS_ASSESS_JOB,
   INBOX_LEADS_MERGE_JOB,
+  LEAD_WRITE_AFTER_SECONDS,
   unprovenPairSql,
 } from './match.ts';
 import { isEmpty, same } from './same.ts';
@@ -447,7 +448,7 @@ export type MergeResult =
         | 'inbox_leads_gone';
     }
   /** Under way, but the lead binding is gone: the sweeper resumes it. */
-  | { state: 'merging'; code: 'inbox_leads_not_bound' }
+  | { state: 'merging'; code: 'inbox_leads_not_bound' | 'inbox_leads_write_open' }
   /** A member deleted a lead of the pair: there is nothing to merge any more. */
   | { state: 'dismissed'; code: 'inbox_leads_gone' }
   /** No such merge is under way, or another run took it over. */
@@ -952,6 +953,10 @@ async function renewCommand(run: MergeRun, write: CursorWrite): Promise<void> {
  *
  * The merged record keeps its facts, and members can still open it: its row is made anew with the marks
  * of those and nothing else.
+ *
+ * An open write is finished within seconds, so the run looks again soon. One whose run died is ended by
+ * the sweeper, which leaves it while the account is shut: then this run ends too, and writes nothing more
+ * until the write has ended and the sweeper resumes the merge.
  */
 async function dropAssessment(
   run: MergeRun,
@@ -968,29 +973,33 @@ async function dropAssessment(
       left: [...marks],
     });
     if (found === 'open') return { state: 'again', afterSeconds: PENDING_ASSESSMENT_SECONDS };
+    if (found === 'left') return { state: 'merging', code: 'inbox_leads_write_open' };
     if (found === 'dropped') return;
   }
 }
 
 /**
  * The change of step 4, for the merged lead as it was read. Nothing is dropped while a record write of
- * the row is `open`, nor, with `mayBeStale`, when one ended after the lead was read (`stale`).
+ * the row is `open` (`left`: by a run that died), nor, with `mayBeStale`, when one ended after the lead
+ * was read (`stale`).
  */
 async function dropAssessmentOf(
   run: MergeRun,
   merge: RecordRow | undefined,
   mayBeStale: boolean,
   marks: { unconfirmed: string[]; fills: string[]; left: string[] },
-): Promise<'dropped' | 'open' | 'stale'> {
-  let found: 'dropped' | 'open' | 'stale' = 'dropped';
+): Promise<'dropped' | 'open' | 'left' | 'stale'> {
+  let found: 'dropped' | 'open' | 'left' | 'stale' = 'dropped';
   await mergeChange(run, 4, async (tx) => {
     await holdRun(tx, run);
-    const [row] = await tx.query<{ open: boolean; written_version: number | null }>(
-      `select writing_seq is not null as open, written_version from tenant.inbox_lead_assessments
+    const [row] = await tx.query<{ open: boolean; left: boolean; written_version: number | null }>(
+      `select writing_seq is not null as open, written_version,
+              updated_at <= now() - make_interval(secs => $3) as left
+         from tenant.inbox_lead_assessments
         where tenant_id = $1::uuid and lead_id = $2::uuid for update`,
-      [tx.tenantId, run.mergeId],
+      [tx.tenantId, run.mergeId, LEAD_WRITE_AFTER_SECONDS],
     );
-    if (row?.open) found = 'open';
+    if (row?.open) found = row.left ? 'left' : 'open';
     else if (mayBeStale && merge && Number(row?.written_version ?? 0) > merge.version)
       found = 'stale';
     if (found !== 'dropped') return run.cursor;
@@ -1090,7 +1099,9 @@ async function moveUnread(run: MergeRun): Promise<undefined> {
  * Fills the kept lead, then marks the merged one; each under its command id of the cursor. A kept
  * lead that is gone by now ends the merge: the other one must not leave the lists for it. A value the
  * store refuses there (a unique field: the merged lead still holds it; a rule of the workspace) stays
- * on the merged lead only, or the merge would stop here for good with everything moved already.
+ * on the merged lead only, or the merge would stop here for good with everything moved already. A rule
+ * that names none of the values, as one over several fields, or one the kept lead broke before, leaves
+ * the kept lead as it is. The audit row of the step names the fields that were refused (`notCarried`).
  */
 async function writeLeads(run: MergeRun, records: MergeRecords): Promise<MergeResult | undefined> {
   const { store, bindings, lead } = records;
@@ -1099,15 +1110,20 @@ async function writeLeads(run: MergeRun, records: MergeRecords): Promise<MergeRe
   const refused = new Set<string>();
   /** The kept lead's fields that were marked and have a value now that is not. */
   const confirmed = new Set<string>();
+  /** The store takes no change of the kept lead at all. */
+  let asItIs = false;
   for (;;) {
+    let given: string[] = [];
     let filled: string[] = [];
     try {
       await updateOnce(run, store, typeId, run.keepId, 'fill', async (keep) => {
         there = true;
+        if (asItIs) return {};
         const merge = await store.get(typeId, run.mergeId);
         confirmed.clear();
         const patch = merge ? await fillPatch(run, records, keep, merge, refused, confirmed) : {};
-        filled = Object.keys(patch).filter((id) => patch[id] !== null && !refused.has(id));
+        given = Object.keys(patch);
+        filled = given.filter((id) => patch[id] !== null && !refused.has(id));
         return patch;
       });
       break;
@@ -1116,7 +1132,12 @@ async function writeLeads(run: MergeRun, records: MergeRecords): Promise<MergeRe
         error instanceof ValidationError
           ? error.issues.map((issue) => issue.path).filter((path) => filled.includes(path))
           : [];
-      if (named.length === 0) throw error;
+      if (named.length === 0) {
+        if (!(error instanceof ValidationError) || asItIs) throw error;
+        asItIs = true;
+        confirmed.clear();
+        for (const fieldId of given) refused.add(fieldId);
+      }
       for (const fieldId of named) refused.add(fieldId);
     }
   }
@@ -1136,11 +1157,16 @@ async function writeLeads(run: MergeRun, records: MergeRecords): Promise<MergeRe
     return values;
   });
   await mergeHooks.afterWrite?.(6, run.mergeId);
-  await mergeChange(run, 6, async (tx) => {
-    await holdRun(tx, run);
-    if (confirmed.size > 0) await clearUnconfirmed(tx, run.keepId, [...confirmed]);
-    return { ...run.cursor, step: 7 };
-  });
+  await mergeChange(
+    run,
+    6,
+    async (tx) => {
+      await holdRun(tx, run);
+      if (confirmed.size > 0) await clearUnconfirmed(tx, run.keepId, [...confirmed]);
+      return { ...run.cursor, step: 7 };
+    },
+    (): Record<string, string[]> => (refused.size > 0 ? { notCarried: [...refused] } : {}),
+  );
 }
 
 /**
