@@ -239,6 +239,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TAS5: a share that was taken back, or a mail that was sent, must not come back with a restore.
   shared_screens: { restore: 'keep' },
   shared_screen_opens: { restore: 'keep' },
+  // TSI1: what each version of an automation did, evidence that the totals of the platform are
+  // computed from: a rewind would make a version look better or worse than it was.
+  automation_units: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
   // TIMPS1: a customer's move into the workspace. Projects, runs and uploaded files go back

@@ -114,6 +114,20 @@ export async function openStripeSubscriptionIds(
 }
 
 /**
+ * True while no payment of the tenant ever came: the condition of rule 3 of `billing_state` (0641), a
+ * trial without a card. A subscription whose first payment never came does not count as one.
+ */
+export async function neverPaid(conn: SqlRunner, tenantId: string): Promise<boolean> {
+  const [paid] = await conn.query(
+    `select 1 from auth.subscription
+      where reference_id = $1::uuid and status not in ('incomplete', 'incomplete_expired', 'paused')
+      limit 1`,
+    [tenantId],
+  );
+  return paid === undefined;
+}
+
+/**
  * Every Stripe subscription the tenant has or had, ended ones too: `deleteTenant` reads their paid
  * invoices a last time before the rows that name them go (track TAB2).
  */
