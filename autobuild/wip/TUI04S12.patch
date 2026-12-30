@@ -1,0 +1,2008 @@
+diff --git a/apps/client/src/screens/settings.workflows.tsx b/apps/client/src/screens/settings.workflows.tsx
+new file mode 100644
+index 0000000000..0aaf2941d9
+--- /dev/null
++++ b/apps/client/src/screens/settings.workflows.tsx
+@@ -0,0 +1,9 @@
++import { chunkPending } from '../page-chunk';
++
++export { loadData, SettingsPage as default } from '../views/workflows/SettingsPage';
++
++/** The entry that says who may open it: the module is sold apart, and its locked entry leads away. */
++export const entry = 'workflows';
++
++/** The loading text of the page while its data is slow. */
++export const Pending = chunkPending('workflows', 'settings.loading');
+diff --git a/apps/client/src/views/settings/data-in-access.ts b/apps/client/src/views/settings/data-in-access.ts
+index a528332a17..4e105c808d 100644
+--- a/apps/client/src/views/settings/data-in-access.ts
++++ b/apps/client/src/views/settings/data-in-access.ts
+@@ -3,8 +3,8 @@
+ // `pageAllowed`, so the rule stands here once. Only the pages' own chunks import this file: a
+ // module they shared with the router would be cut into a chunk of the first load (K6). Their
+ // addresses are the files `settings.<page>.tsx` of `screens/`; their entries in Settings, with the
+-// same label, feature and grant, are registered in `packages/server/src/procedures/money.ts` and
+-// `import-schedules.ts`.
++// same label, feature and grant, are registered in `packages/server/src/procedures/money.ts`,
++// `import-schedules.ts` and `workflows.ts`.
+ import type { PageMe } from '../../page-chunk';
+ 
+ type Access = { labelKey: string; feature: string; grant: keyof PageMe['grants'] };
+@@ -30,3 +30,9 @@ export const importsPage: Access = {
+   feature: 'imports.scheduled',
+   grant: 'config.edit.workflows',
+ };
++
++export const workflowsPage: Access = {
++  labelKey: 'workflows:menu',
++  feature: 'workflows.core',
++  grant: 'config.edit.workflows',
++};
+diff --git a/apps/client/src/views/workflows/SettingsPage.tsx b/apps/client/src/views/workflows/SettingsPage.tsx
+new file mode 100644
+index 0000000000..1c6ba25e3e
+--- /dev/null
++++ b/apps/client/src/views/workflows/SettingsPage.tsx
+@@ -0,0 +1,531 @@
++// `/settings/workflows`: the published workflows, how often they ran and failed in seven days, what
++// is used of the plan's limits, and "cancel all open runs" of one workflow
++// (autobuild/steps/TUI04S12.md). Who may open it stands in `data-in-access.ts`; everyone else gets
++// the not-found page and no call is made. What it reads and does stands apart from what it draws.
++import { TABLE_HEAD_CLASS } from '@erp/blocks';
++import { useTranslation } from '@erp/i18n';
++import {
++  Alert,
++  AlertDescription,
++  Badge,
++  Button,
++  Dialog,
++  DialogContent,
++  DialogDescription,
++  DialogFooter,
++  DialogHeader,
++  DialogTitle,
++  DropdownMenu,
++  DropdownMenuContent,
++  DropdownMenuItem,
++  DropdownMenuTrigger,
++  Table,
++  TableBody,
++  TableCell,
++  TableHead,
++  TableHeader,
++  TableRow,
++  toast,
++} from '@erp/ui';
++import { type QueryClient, useQuery } from '@tanstack/react-query';
++import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
++import { api, errorCode, meQuery, queryClient } from '../../api';
++import { type OwnWork, ownWork } from '../../own-api';
++import type { PageMe } from '../../page-chunk';
++import { loadFresh } from '../../page-data';
++import { canOpenBuilder } from '../builder-access';
++import { NotFound } from '../not-found';
++import { pageAllowed, workflowsPage } from '../settings/data-in-access';
++import { usePhone } from '../settings/parts/controls';
++import { PageFrame, PageStateView } from '../settings/parts/PageFrame';
++import { type WorkflowProblem, workflowProblem } from './errors';
++import { AppLink } from './parts';
++import { Usage } from './Usage';
++
++type Workflow = Awaited<ReturnType<typeof api.workflows.list>>['items'][number];
++
++const LIST_KEY = ['workflows'] as const;
++
++const listQuery = () => ({ queryKey: LIST_KEY, queryFn: () => api.workflows.list() });
++
++/** The route's data loader: the list before the page shows, for who may open it. */
++export async function loadData(me: PageMe, client: QueryClient): Promise<void> {
++  if (me.locked || !pageAllowed(workflowsPage, me)) return;
++  await loadFresh(LIST_KEY, () => client.prefetchQuery(listQuery()));
++}
++
++/** The published workflows and what they used; read again whenever the tab is seen again. */
++function useWorkflows() {
++  return useQuery(
++    {
++      ...listQuery(),
++      // The loader has just read it, or left its error here for the page.
++      refetchOnMount: false,
++      retryOnMount: false,
++      refetchOnWindowFocus: 'always',
++    },
++    queryClient,
++  );
++}
++
++/**
++ * Cancels every open run of one workflow. The workflow stays `busy` until the list has been read
++ * again; after an answer nothing is said or read once another person is signed in.
++ */
++function useCancelAll(work: OwnWork, said: (workflow: Workflow, cancelled: number) => void) {
++  // Drops a second press at once, before the menu is drawn as busy.
++  const running = useRef(new Set<string>());
++  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
++  const [problems, setProblems] = useState<ReadonlyMap<string, WorkflowProblem>>(new Map());
++
++  const problemOf = (id: string, problem: WorkflowProblem | null) =>
++    setProblems((before) => {
++      const next = new Map(before);
++      if (problem) next.set(id, problem);
++      else next.delete(id);
++      return next;
++    });
++
++  /** The list, and the number of approvals at the menu: those of a cancelled run are gone too. */
++  const readAgain = () => {
++    void work.cache.invalidateQueries({ queryKey: meQuery().queryKey, exact: true });
++    return work.cache.invalidateQueries({ queryKey: LIST_KEY, exact: true });
++  };
++
++  const cancel = async (workflow: Workflow) => {
++    const { id } = workflow;
++    if (running.current.has(id)) return;
++    running.current.add(id);
++    setBusy(new Set(running.current));
++    problemOf(id, null);
++    try {
++      const { cancelled } = await work.api.workflows.cancel({ workflowId: id });
++      if (!work.cache.mine()) return;
++      said(workflow, cancelled);
++      await readAgain();
++    } catch (error) {
++      if (!work.cache.mine()) return;
++      problemOf(id, workflowProblem(error));
++      // Some of the runs may have been cancelled before it failed: what stands now is read.
++      await readAgain();
++    }
++    running.current.delete(id);
++    setBusy(new Set(running.current));
++  };
++
++  return { cancel, busy, problems };
++}
++
++const runsHref = (id: string, failed = false) =>
++  `/settings/workflows/runs?workflow=${encodeURIComponent(id)}${failed ? '&status=failed' : ''}`;
++
++interface RowProps {
++  workflow: Workflow;
++  busy: boolean;
++  problem: WorkflowProblem | undefined;
++  /** The button of the row's menu, which gets the focus back after the question. */
++  menu: (button: HTMLButtonElement | null) => void;
++  onAsk: () => void;
++}
++
++const nameOf = (workflow: Workflow) => workflow.name || workflow.key;
++
++function RowMenu({ workflow, busy, menu, onAsk }: Omit<RowProps, 'problem'>) {
++  const { t } = useTranslation('workflows');
++  const off = busy || workflow.open === 0;
++  // The question takes the focus: the menu must not take it back while it opens.
++  const asking = useRef(false);
++  return (
++    <DropdownMenu>
++      <DropdownMenuTrigger asChild>
++        <Button
++          ref={menu}
++          type="button"
++          variant="ghost"
++          size="icon"
++          data-slot="workflow-menu"
++          className="shrink-0 max-sm:size-11"
++          aria-label={t('settings.actions', { name: nameOf(workflow) })}
++        >
++          <span aria-hidden="true">⋯</span>
++        </Button>
++      </DropdownMenuTrigger>
++      <DropdownMenuContent
++        align="end"
++        onCloseAutoFocus={(event) => {
++          if (asking.current) event.preventDefault();
++          asking.current = false;
++        }}
++      >
++        <DropdownMenuItem
++          data-action="cancel-all"
++          className="max-sm:min-h-11"
++          aria-disabled={off || undefined}
++          onSelect={(event) => {
++            if (off) {
++              event.preventDefault();
++              return;
++            }
++            asking.current = true;
++            onAsk();
++          }}
++        >
++          {t('settings.cancel.action')}
++        </DropdownMenuItem>
++      </DropdownMenuContent>
++    </DropdownMenu>
++  );
++}
++
++/** What became of "cancel all", at the workflow it was asked for, and brought into sight. */
++function Said({ busy, problem }: Pick<RowProps, 'busy' | 'problem'>) {
++  const { t } = useTranslation('workflows');
++  const box = useRef<HTMLDivElement>(null);
++  useEffect(() => {
++    if (problem) box.current?.scrollIntoView({ block: 'nearest' });
++  }, [problem]);
++  return (
++    <>
++      <span role="status" className="block text-[13px] text-muted-foreground">
++        {busy ? t('settings.cancel.busy') : ''}
++      </span>
++      {problem ? (
++        <div ref={box} data-slot="problem" className="scroll-mt-20">
++          <Alert variant="destructive">
++            <AlertDescription>{t(`callErrors.${problem}`)}</AlertDescription>
++          </Alert>
++        </div>
++      ) : null}
++    </>
++  );
++}
++
++function useWords() {
++  const { t, i18n } = useTranslation('workflows');
++  const format = new Intl.NumberFormat(i18n.language);
++  return {
++    t,
++    number: (value: number) => format.format(value),
++    trigger: (workflow: Workflow) => t(`settings.trigger.${workflow.triggerKind}`),
++    state: (workflow: Workflow) => (
++      <Badge variant={workflow.enabled ? 'default' : 'outline'}>
++        {t(workflow.enabled ? 'settings.on' : 'settings.off')}
++      </Badge>
++    ),
++  };
++}
++
++function Card(props: RowProps) {
++  const { t, number, trigger, state } = useWords();
++  const { workflow } = props;
++  const name = nameOf(workflow);
++  const said = { name, number: number(workflow.runs7d) };
++  const failed = { name, number: number(workflow.failed7d) };
++  return (
++    <li
++      data-workflow={workflow.id}
++      className="flex min-w-0 flex-col gap-1 rounded-xl border bg-card p-4 text-card-foreground"
++    >
++      <div className="flex items-start justify-between gap-3">
++        <h3 className="min-w-0 text-sm font-bold wrap-anywhere">{name}</h3>
++        {state(workflow)}
++      </div>
++      <p className="text-sm text-muted-foreground">
++        {t('settings.columns.trigger')}: {trigger(workflow)}
++      </p>
++      <div className="flex items-end justify-between gap-3">
++        <div className="flex flex-col items-start text-sm">
++          <AppLink href={runsHref(workflow.id)}>{t('settings.card.runs', said)}</AppLink>
++          <AppLink href={runsHref(workflow.id, true)}>{t('settings.card.failed', failed)}</AppLink>
++          <span>{t('settings.card.open', { number: number(workflow.open) })}</span>
++        </div>
++        <RowMenu {...props} />
++      </div>
++      <Said busy={props.busy} problem={props.problem} />
++    </li>
++  );
++}
++
++function Row(props: RowProps) {
++  const { t, number, trigger, state } = useWords();
++  const { workflow } = props;
++  const name = nameOf(workflow);
++  return (
++    <TableRow data-workflow={workflow.id}>
++      <th scope="row" className="min-w-40 p-3 text-start align-middle text-sm wrap-anywhere">
++        <span className="font-semibold">{name}</span>
++        <Said busy={props.busy} problem={props.problem} />
++      </th>
++      <TableCell className="p-3 whitespace-normal">{trigger(workflow)}</TableCell>
++      <TableCell className="p-3">{state(workflow)}</TableCell>
++      <TableCell className="p-3">
++        <AppLink
++          href={runsHref(workflow.id)}
++          label={t('settings.card.runsOf', { name, number: number(workflow.runs7d) })}
++        >
++          {number(workflow.runs7d)}
++        </AppLink>
++      </TableCell>
++      <TableCell className="p-3">
++        <AppLink
++          href={runsHref(workflow.id, true)}
++          label={t('settings.card.failedOf', { name, number: number(workflow.failed7d) })}
++        >
++          {number(workflow.failed7d)}
++        </AppLink>
++      </TableCell>
++      <TableCell className="p-3">{number(workflow.open)}</TableCell>
++      <TableCell className="p-3 text-end">
++        <RowMenu {...props} />
++      </TableCell>
++    </TableRow>
++  );
++}
++
++const COLUMNS = ['name', 'trigger', 'state', 'runs', 'failed', 'open', 'actions'] as const;
++
++function List({ workflows, work }: { workflows: Workflow[]; work: OwnWork }) {
++  const { t, number } = useWords();
++  const phone = usePhone();
++  const title = useId();
++  const menus = useRef(new Map<string, HTMLButtonElement>());
++  const [asking, setAsking] = useState<string | null>(null);
++  const asked = useRef<string | null>(null);
++  const { cancel, busy, problems } = useCancelAll(work, (workflow, cancelled) => {
++    toast.success(
++      cancelled === 0
++        ? t('settings.cancel.none', { name: nameOf(workflow) })
++        : t('settings.cancel.done', {
++            count: cancelled,
++            number: number(cancelled),
++            name: nameOf(workflow),
++          }),
++    );
++  });
++  const question = workflows.find((w) => w.id === asking);
++  // The workflow was unpublished while the question stood: it is not asked again if it returns.
++  useEffect(() => {
++    if (asking !== null && !question) setAsking(null);
++  }, [asking, question]);
++
++  const row = (workflow: Workflow): RowProps => ({
++    workflow,
++    busy: busy.has(workflow.id),
++    problem: problems.get(workflow.id),
++    menu: (button) => {
++      if (button) menus.current.set(workflow.id, button);
++      else menus.current.delete(workflow.id);
++    },
++    onAsk: () => {
++      asked.current = workflow.id;
++      setAsking(workflow.id);
++    },
++  });
++
++  return (
++    <section aria-labelledby={title} className="flex flex-col gap-3">
++      <h2 id={title} className="text-base font-bold">
++        {t('settings.list.title')}
++      </h2>
++      <PageStateView
++        state={
++          workflows.length === 0
++            ? { kind: 'empty', text: t('settings.list.empty') }
++            : { kind: 'ready' }
++        }
++      >
++        {phone ? (
++          <ul className="flex flex-col gap-3">
++            {workflows.map((workflow) => (
++              <Card key={workflow.id} {...row(workflow)} />
++            ))}
++          </ul>
++        ) : (
++          <div className="rounded-xl border bg-card p-6 text-card-foreground">
++            <Table aria-labelledby={title}>
++              <TableHeader>
++                <TableRow>
++                  {COLUMNS.map((column) => (
++                    <TableHead key={column} className={TABLE_HEAD_CLASS}>
++                      {column === 'actions' ? (
++                        <span className="sr-only">{t('settings.columns.actions')}</span>
++                      ) : (
++                        t(`settings.columns.${column}`)
++                      )}
++                    </TableHead>
++                  ))}
++                </TableRow>
++              </TableHeader>
++              <TableBody>
++                {workflows.map((workflow) => (
++                  <Row key={workflow.id} {...row(workflow)} />
++                ))}
++              </TableBody>
++            </Table>
++          </div>
++        )}
++      </PageStateView>
++      <Question
++        workflow={question}
++        number={number}
++        onClose={() => setAsking(null)}
++        onReturn={() => {
++          const button = menus.current.get(asked.current ?? '');
++          if (button) button.focus();
++          else focusTitle();
++        }}
++        onConfirm={(workflow) => {
++          setAsking(null);
++          void cancel(workflow);
++        }}
++      />
++    </section>
++  );
++}
++
++function Question({
++  workflow,
++  number,
++  onClose,
++  onReturn,
++  onConfirm,
++}: {
++  workflow: Workflow | undefined;
++  number: (value: number) => string;
++  onClose: () => void;
++  onReturn: () => void;
++  onConfirm: (workflow: Workflow) => void;
++}) {
++  const { t } = useTranslation(['workflows', 'common']);
++  const button = 'h-11 sm:h-9';
++  return (
++    <Dialog
++      open={workflow !== undefined}
++      onOpenChange={(open) => {
++        if (!open) onClose();
++      }}
++    >
++      <DialogContent
++        closeLabel={t('common:close')}
++        className="bg-card"
++        onCloseAutoFocus={(event) => {
++          event.preventDefault();
++          onReturn();
++        }}
++      >
++        {workflow ? (
++          <>
++            <DialogHeader>
++              <DialogTitle className="wrap-anywhere">
++                {t('settings.cancel.title', { name: nameOf(workflow) })}
++              </DialogTitle>
++              <DialogDescription>
++                {t('settings.cancel.text', {
++                  count: workflow.open,
++                  number: number(workflow.open),
++                })}
++              </DialogDescription>
++            </DialogHeader>
++            <DialogFooter>
++              <Button type="button" variant="outline" className={button} onClick={onClose}>
++                {t('settings.cancel.keep')}
++              </Button>
++              <Button
++                type="button"
++                variant="destructive"
++                data-action="confirm-cancel"
++                className={button}
++                onClick={() => onConfirm(workflow)}
++              >
++                {t('settings.cancel.action')}
++              </Button>
++            </DialogFooter>
++          </>
++        ) : null}
++      </DialogContent>
++    </Dialog>
++  );
++}
++
++const focusTitle = () =>
++  document.querySelector<HTMLElement>('[data-slot="workflows-title"]')?.focus();
++
++/** The list could not be read again: what stands here may be old. */
++function Stale({ waiting, onRetry }: { waiting: boolean; onRetry: () => void }) {
++  const { t } = useTranslation(['workflows', 'common']);
++  const button = useRef<HTMLButtonElement>(null);
++  // It goes once the list is read, and the pressed button with it: the title takes the focus.
++  useLayoutEffect(() => {
++    const own = button.current;
++    return () => {
++      if (own !== null && document.activeElement === own) focusTitle();
++    };
++  }, []);
++  return (
++    <div className="flex flex-col items-start gap-3">
++      <Alert variant="destructive">
++        <AlertDescription>{t('settings.stale')}</AlertDescription>
++      </Alert>
++      <Button
++        ref={button}
++        type="button"
++        variant="outline"
++        className="h-11 sm:h-9"
++        aria-disabled={waiting || undefined}
++        onClick={() => {
++          if (!waiting) onRetry();
++        }}
++      >
++        {t('common:tryAgain')}
++      </Button>
++    </div>
++  );
++}
++
++function Workflows({ me }: { me: PageMe }) {
++  const { t } = useTranslation('workflows');
++  const [work] = useState(ownWork);
++  const list = useWorkflows();
++  // The module or the right is gone since `me` was read: nothing of the workflows is named.
++  const code = errorCode(list.error);
++  if (code === 'NOT_FOUND' || code === 'FORBIDDEN') return <NotFound />;
++  const data = list.data;
++  return (
++    <div data-slot="workflows-page">
++      <PageFrame
++        title={t('settings.title')}
++        titleSlot="workflows-title"
++        help={t('settings.help')}
++        action={
++          me.features.includes('builder') && canOpenBuilder(me.grants) ? (
++            <AppLink href="/builder">{t('settings.builder')}</AppLink>
++          ) : null
++        }
++        state={
++          data
++            ? { kind: 'ready' }
++            : list.isError && !list.isFetching
++              ? { kind: 'error', onRetry: () => void list.refetch() }
++              : { kind: 'loading' }
++        }
++      >
++        {data ? (
++          <div className="flex flex-col gap-6">
++            {list.isRefetchError ? (
++              <Stale waiting={list.isFetching} onRetry={() => void list.refetch()} />
++            ) : null}
++            <Usage usage={data.usage} enabled={data.items.filter((w) => w.enabled).length} />
++            <List workflows={data.items} work={work} />
++          </div>
++        ) : null}
++      </PageFrame>
++    </div>
++  );
++}
++
++export function SettingsPage() {
++  const me = useQuery(meQuery(), queryClient);
++  if (!me.data) return null;
++  if (!pageAllowed(workflowsPage, me.data)) return <NotFound />;
++  return <Workflows me={me.data} />;
++}
+diff --git a/apps/client/src/views/workflows/Usage.tsx b/apps/client/src/views/workflows/Usage.tsx
+new file mode 100644
+index 0000000000..85de82a670
+--- /dev/null
++++ b/apps/client/src/views/workflows/Usage.tsx
+@@ -0,0 +1,97 @@
++// What the workflows have used of the plan's limits (autobuild/steps/TUI04S12.md): four meters,
++// and what was not started. It only draws what `workflows.list` answered; the limits are the plan's
++// and are changed by staff alone.
++import { useTranslation } from '@erp/i18n';
++import type { MeterTone } from '@erp/ui/meter';
++import { Meter } from '@erp/ui/meter';
++import { useId } from 'react';
++import type { api } from '../../api';
++
++export type WorkflowUsage = Awaited<ReturnType<typeof api.workflows.list>>['usage'];
++
++type Limit = 'runs' | 'calls' | 'emails' | 'active';
++
++/**
++ * Where `used` stands: `none` allows nothing at all, `full` is used up, `near` from 80 %. In whole
++ * numbers, so that 80 % is exactly 80 %.
++ */
++function stateOf(used: number, limit: number) {
++  if (limit === 0) return 'none';
++  if (used > limit) return 'over';
++  if (used === limit) return 'full';
++  return used * 5 >= limit * 4 ? 'near' : 'free';
++}
++
++const TONE: Record<ReturnType<typeof stateOf>, MeterTone> = {
++  free: 'normal',
++  near: 'near',
++  full: 'over',
++  over: 'over',
++  none: 'over',
++};
++
++export function Usage({ usage, enabled }: { usage: WorkflowUsage; enabled: number }) {
++  const { t, i18n } = useTranslation('workflows');
++  const title = useId();
++  const number = new Intl.NumberFormat(i18n.language);
++  const { month, today, limits } = usage;
++  const all: [Limit, number, number | undefined][] = [
++    ['runs', month.runs, limits.runsPerMonth],
++    ['calls', month.calls, limits.callsPerMonth],
++    ['emails', today.emails, limits.emailsPerDay],
++    ['active', enabled, limits.active],
++  ];
++  // The contract gives the limits by name: one the server does not answer is drawn by no meter.
++  const meters = all.filter((meter): meter is [Limit, number, number] => meter[2] !== undefined);
++  const skipped = [
++    ['limit', month.skippedLimit],
++    ['chain', month.skippedChain],
++  ] as const;
++
++  return (
++    <section
++      aria-labelledby={title}
++      data-slot="workflow-usage"
++      className="flex flex-col gap-4 rounded-xl border bg-card p-6 text-card-foreground"
++    >
++      <h2 id={title} className="text-base font-bold">
++        {t('settings.usage.title')}
++      </h2>
++      <div className="grid gap-5 sm:grid-cols-2">
++        {meters.map(([key, used, limit]) => {
++          const state = stateOf(used, limit);
++          return (
++            <div key={key} data-limit={key} className="flex min-w-0 flex-col gap-1.5">
++              <Meter
++                label={t(`settings.usage.${key}.label`)}
++                // A limit of 0 is used up from the start: the meter draws a full bar for any use.
++                value={limit === 0 ? Math.max(used, 1) : used}
++                max={limit}
++                tone={TONE[state]}
++                valueText={t(`settings.usage.value.${state}`, {
++                  used: number.format(used),
++                  limit: number.format(limit),
++                })}
++              />
++              {state === 'free' ? null : (
++                <p data-slot="then" className="text-[13px] text-muted-foreground">
++                  {/* Too many enabled ones (staff lowered the limit) stop every publish. */}
++                  {key === 'active' && used > limit
++                    ? t('settings.usage.active.over')
++                    : t(`settings.usage.${key}.then`)}
++                </p>
++              )}
++            </div>
++          );
++        })}
++      </div>
++      {skipped.map(([why, count]) =>
++        count > 0 ? (
++          <p key={why} data-skipped={why} className="text-sm">
++            {t(`settings.usage.skipped.${why}`, { number: number.format(count) })}
++          </p>
++        ) : null,
++      )}
++    </section>
++  );
++}
+diff --git a/apps/client/src/views/workflows/parts.tsx b/apps/client/src/views/workflows/parts.tsx
+index 2700f557e0..ed24506493 100644
+--- a/apps/client/src/views/workflows/parts.tsx
++++ b/apps/client/src/views/workflows/parts.tsx
+@@ -93,16 +93,20 @@ export function Duration({ from, to }: { from: string | null; to: string | null
+ export function AppLink({
+   href,
+   className,
++  label,
+   children,
+ }: {
+   href: string;
+   className?: string;
++  /** What a screen reader calls it, where the text alone does not say which one it is. */
++  label?: string;
+   children: ReactNode;
+ }) {
+   const router = useRouter();
+   return (
+     <a
+       href={href}
++      aria-label={label}
+       className={cn(
+         'underline underline-offset-4 max-sm:inline-flex max-sm:min-h-10 max-sm:items-center',
+         className,
+diff --git a/apps/client/test/shell-of.ts b/apps/client/test/shell-of.ts
+index 46822597a2..de44ef1a7f 100644
+--- a/apps/client/test/shell-of.ts
++++ b/apps/client/test/shell-of.ts
+@@ -42,6 +42,7 @@ const SETTINGS = [
+   ['ai-replies', 'channels:menu.ai', '/settings/ai-replies', 'inbox.ai.reply', 'customize'],
+   ['scheduling', 'meetings:settings.title', '/settings/scheduling', 'schedule.core', 'customize'],
+   ['knowledge', 'channels:menu.knowledge', '/settings/knowledge', 'knowledge.core', 'customize'],
++  ['workflows', 'workflows:menu', '/settings/workflows', 'workflows.core', 'config.edit.workflows'],
+   ['voice', 'assistant:voice.page.menu', '/settings/voice', 'assistant.voice', null],
+   ['shared', 'sharing:own.title', '/settings/shared', 'assistant.share', null],
+   ['device', 'device:menu', '/settings/device', 'device.copy', 'customize'],
+diff --git a/apps/client/test/workflow-settings.test.tsx b/apps/client/test/workflow-settings.test.tsx
+new file mode 100644
+index 0000000000..0f34464353
+--- /dev/null
++++ b/apps/client/test/workflow-settings.test.tsx
+@@ -0,0 +1,703 @@
++// "Settings, Workflows" (autobuild/steps/TUI04S12.md): `/settings/workflows`, rendered by the real
++// client router inside the real shell against a fake API (set up as in approvals.test.tsx). The fake
++// answers like the server: the published workflows with their counts, what is used of the plan's
++// limits, and "cancel all", which answers how many runs it cancelled. Each test loads the app's
++// modules afresh.
++import { readFileSync } from 'node:fs';
++import { act, createElement } from 'react';
++import type { Root } from 'react-dom/client';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import { compileAppFirst } from './compile-app.ts';
++import { withShell } from './shell-of.ts';
++
++(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
++
++const fake = vi.hoisted(() => ({
++  me: null as unknown,
++  /** What each call answers, by `group.procedure`; throws to refuse. */
++  answers: {} as Record<string, (input: never) => unknown>,
++  /** Calls held until the test lets them go, by name. */
++  held: {} as Record<string, Promise<void> | undefined>,
++  calls: [] as { name: string; input: unknown }[],
++}));
++
++function fakeApi(): unknown {
++  const answer = async (name: string, input: unknown): Promise<unknown> => {
++    fake.calls.push({ name, input });
++    await new Promise((resolve) => setTimeout(resolve, 0));
++    await fake.held[name];
++    if (name === 'me.get') return structuredClone(fake.me);
++    if (name === 'config.resolved') {
++      const config = { recordTypes: [], navigation: [], roles: [], heldRoleIds: [], grants: {} };
++      return { version: 1, config: { ...config, pages: [] } };
++    }
++    if (name === 'branding.get') return { name: 'Acme', logoUrl: null };
++    if (name === 'tenants.mine') return [];
++    const found = fake.answers[name];
++    if (!found) throw Object.assign(new Error('NOT_FOUND'), { code: 'NOT_FOUND' });
++    return structuredClone(found(input as never));
++  };
++  const at = (path: string[]): unknown =>
++    new Proxy(() => {}, {
++      apply: (_t, _this, args) => answer(path.join('.'), args[0]),
++      get: (_t, key) =>
++        typeof key === 'string' && key !== 'then' ? at([...path, key]) : undefined,
++    });
++  return at([]);
++}
++
++vi.mock('@orpc/client', () => ({ createORPCClient: () => fakeApi() }));
++vi.mock('../src/host.ts', async (original) => ({
++  ...(await original<typeof import('../src/host.ts')>()),
++  isAppHost: () => false,
++}));
++
++const en = JSON.parse(readFileSync('packages/i18n/locales/en.json', 'utf8'));
++const text = en.workflows.settings;
++const errors = en.workflows.callErrors;
++
++type Workflow = {
++  id: string;
++  key: string;
++  name: string;
++  triggerKind: 'record' | 'schedule' | 'button' | 'webhook';
++  enabled: boolean;
++  runs7d: number;
++  failed7d: number;
++  open: number;
++};
++
++const workflow = (id: string, over: Partial<Workflow> = {}): Workflow => ({
++  id,
++  key: `key_${id}`,
++  name: `Flow ${id}`,
++  triggerKind: 'record',
++  enabled: true,
++  runs7d: 0,
++  failed7d: 0,
++  open: 0,
++  ...over,
++});
++
++const usageOf = () => ({
++  month: { runs: 10, calls: 20, skippedLimit: 0, skippedChain: 0 },
++  today: { emails: 3 },
++  limits: { runsPerMonth: 2000, callsPerMonth: 5000, emailsPerDay: 200, active: 50 },
++});
++
++/** The workflows of the fake server. */
++const server = { items: [] as Workflow[], usage: usageOf() };
++
++const meOf = (over: Record<string, unknown> = {}) =>
++  withShell({
++    user: { id: 'u1', email: 'a@b.c', name: 'Ada' },
++    tenant: { id: 't1', name: 'Acme', subdomain: 'acme' },
++    roles: [],
++    grants: { 'config.edit.workflows': true } as Record<string, boolean>,
++    features: ['core', 'workflows.core'],
++    permissionsVersion: 1,
++    configVersion: 1,
++    billingAlert: null,
++    locked: false,
++    support: null,
++    ...over,
++  });
++
++const refusal = (code: string) => Object.assign(new Error('server words'), { code });
++
++function serve(): void {
++  fake.answers = {
++    'workflows.list': () => server,
++    'workflows.cancel': ({ workflowId }: { workflowId: string }) => {
++      const found = server.items.find((w) => w.id === workflowId) as Workflow;
++      const cancelled = found.open;
++      found.open = 0;
++      return { cancelled };
++    },
++  };
++}
++
++compileAppFirst(() => import('../src/screens/settings.workflows.tsx'));
++
++let mounted: { root: Root; host: HTMLElement } | null = null;
++let host: HTMLElement;
++
++beforeEach(() => {
++  vi.resetModules();
++  vi.stubGlobal('__BUILD_ID__', 'test');
++  vi.stubGlobal('__APP_ENV__', 'test');
++  // The workspace's colours are read without the API client: none here, and no server to ask.
++  vi.stubGlobal('fetch', async () => ({ ok: false, json: async () => ({}) }));
++  server.items = [
++    workflow('w1', { name: 'Big deals', runs7d: 1234, failed7d: 2, open: 3 }),
++    workflow('w2', { triggerKind: 'schedule', enabled: false }),
++  ];
++  server.usage = usageOf();
++  fake.me = meOf();
++  fake.held = {};
++  fake.calls = [];
++  serve();
++});
++
++afterEach(async () => {
++  if (mounted) {
++    const { root, host: at } = mounted;
++    await act(async () => root.unmount());
++    at.remove();
++    mounted = null;
++  }
++  document.body.innerHTML = '';
++  vi.restoreAllMocks();
++  vi.unstubAllGlobals();
++});
++
++/** What `find` finds, once it is there; each look has an `act` of its own. */
++async function appears<T>(find: () => T | null | undefined | false, what: string): Promise<T> {
++  return vi.waitFor(
++    async () => {
++      await act(() => new Promise((r) => setTimeout(r, 5)));
++      const found = find();
++      if (found === null || found === undefined || found === false) throw new Error(what);
++      return found;
++    },
++    { timeout: 4_000 },
++  );
++}
++
++/** Lets what was started go on, where a test then asks that nothing has happened. */
++async function settle(n = 10): Promise<void> {
++  for (let i = 0; i < n; i++) await act(() => new Promise((r) => setTimeout(r, 5)));
++}
++
++async function mountApp(path = '/settings/workflows') {
++  window.history.replaceState(null, '', path);
++  const { I18nextProvider, initI18n } = await import('@erp/i18n');
++  const { QueryClientProvider } = await import('@tanstack/react-query');
++  const { RouterProvider } = await import('@tanstack/react-router');
++  const { createRoot } = await import('react-dom/client');
++  const { queryClient } = await import('../src/api.ts');
++  const { router } = await import('../src/router.tsx');
++  queryClient.setDefaultOptions({
++    ...queryClient.getDefaultOptions(),
++    queries: { ...queryClient.getDefaultOptions().queries, retry: false },
++  });
++  const i18n = await initI18n({ fetcher: async () => ({ ok: true, json: async () => en }) });
++  host = document.createElement('div');
++  document.body.append(host);
++  const root = createRoot(host);
++  mounted = { root, host };
++  await act(async () => {
++    root.render(
++      createElement(
++        I18nextProvider,
++        { i18n },
++        createElement(
++          QueryClientProvider,
++          { client: queryClient },
++          createElement(RouterProvider, { router }),
++        ),
++      ),
++    );
++  });
++  return { queryClient, router, i18n };
++}
++
++const page = () => host.querySelector<HTMLElement>('[data-slot="workflows-page"]');
++const row = (id: string) => host.querySelector<HTMLElement>(`[data-workflow="${id}"]`);
++const meter = (limit: string) =>
++  host.querySelector<HTMLElement>(`[data-limit="${limit}"] [role="meter"]`);
++const bar = (limit: string) =>
++  host.querySelector<HTMLElement>(`[data-limit="${limit}"] [data-slot="meter-bar"]`);
++const then = (limit: string) =>
++  host.querySelector(`[data-limit="${limit}"] [data-slot="then"]`)?.textContent ?? null;
++const made = (name: string) => fake.calls.filter((c) => c.name === name).map((c) => c.input);
++const workflowCalls = () => fake.calls.filter((c) => c.name.startsWith('workflows.'));
++const menuOf = (id: string) =>
++  row(id)?.querySelector<HTMLButtonElement>('[data-slot="workflow-menu"]') ?? null;
++const item = () => document.querySelector<HTMLElement>('[data-action="cancel-all"]');
++const dialog = () => document.querySelector<HTMLElement>('[data-slot="dialog-content"]');
++const confirm = () => document.querySelector<HTMLElement>('[data-action="confirm-cancel"]');
++const stateOf = () => page()?.querySelector('[data-slot="page-state"]')?.getAttribute('data-state');
++const notFound = () => host.textContent?.includes(en.shell.notFoundTitle) === true;
++const said = (words: string) => document.body.textContent?.includes(words) === true;
++const entry = () => host.querySelector('a[href="/settings/workflows"]');
++const button = (name: string, within: ParentNode = document) =>
++  [...within.querySelectorAll('button')].find((b) => b.textContent === name);
++
++async function click(element: HTMLElement | null | undefined) {
++  if (!element) throw new Error('nothing to click');
++  element.focus();
++  await act(async () => element.click());
++}
++
++async function press(element: Element | null | undefined, key: string) {
++  if (!element) throw new Error('nothing to press a key on');
++  await act(async () => {
++    element.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
++  });
++}
++
++/** The tab is seen again, as a browser says it. */
++const seenAgain = () =>
++  act(async () => {
++    document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
++  });
++
++async function opened() {
++  const app = await mountApp();
++  await appears(() => row('w1'), 'no workflows');
++  return app;
++}
++
++/** Opens the menu of a row by the keyboard and takes "Cancel all open runs". */
++async function ask(id = 'w1') {
++  const trigger = menuOf(id) as HTMLButtonElement;
++  await act(async () => trigger.focus());
++  await press(trigger, 'Enter');
++  await click(await appears(item, 'no menu'));
++  await appears(dialog, 'no question');
++}
++
++async function cancelAll(id = 'w1') {
++  await ask(id);
++  await click(confirm());
++}
++
++function gate(name: string): () => void {
++  let release: () => void = () => {};
++  fake.held[name] = new Promise<void>((resolve) => {
++    release = resolve;
++  });
++  return () => release();
++}
++
++function phone(): void {
++  const real = window.matchMedia.bind(window);
++  vi.spyOn(window, 'matchMedia').mockImplementation((query) =>
++    query === '(max-width: 639px)'
++      ? ({ matches: true, addEventListener() {}, removeEventListener() {} } as never)
++      : real(query),
++  );
++}
++
++describe('the published workflows', () => {
++  it('shows each with what starts it, its state, its week and its open runs', async () => {
++    await opened();
++    const cells = (id: string) =>
++      [...(row(id)?.querySelectorAll('th, td') ?? [])].slice(0, 6).map((c) => c.textContent);
++    expect(cells('w1')).toEqual(['Big deals', text.trigger.record, text.on, '1,234', '2', '3']);
++    expect(cells('w2')).toEqual(['Flow w2', text.trigger.schedule, text.off, '0', '0', '0']);
++    const links = [...(row('w1')?.querySelectorAll('a') ?? [])];
++    expect(links.map((a) => a.getAttribute('href'))).toEqual([
++      '/settings/workflows/runs?workflow=w1',
++      '/settings/workflows/runs?workflow=w1&status=failed',
++    ]);
++    expect(links.map((a) => a.getAttribute('aria-label'))).toEqual([
++      'Runs in 7 days: 1,234, Big deals',
++      'Failed in 7 days: 2, Big deals',
++    ]);
++    // One request says it all.
++    expect(workflowCalls().map((c) => c.name)).toEqual(['workflows.list']);
++  });
++
++  it('says that none is published, and still what is used', async () => {
++    server.items = [];
++    await mountApp();
++    await appears(() => said(text.list.empty), 'not empty');
++    expect(page()?.querySelector('table')).toBeNull();
++    expect(meter('runs')?.getAttribute('aria-valuenow')).toBe('10');
++    expect(meter('active')?.getAttribute('aria-valuenow')).toBe('0');
++  });
++
++  it('writes the numbers in the reader’s language', async () => {
++    const { i18n } = await opened();
++    await act(async () => {
++      await i18n.changeLanguage('de');
++    });
++    await appears(() => row('w1')?.textContent?.includes('1.234'), 'not in German');
++    expect(meter('runs')?.getAttribute('aria-valuetext')).toBe('10 of 2.000');
++  });
++
++  it('is cards on a phone, each fact in words and every target high enough', async () => {
++    phone();
++    await opened();
++    const card = row('w1') as HTMLElement;
++    expect(card.tagName).toBe('LI');
++    expect(page()?.querySelector('table')).toBeNull();
++    expect(card.textContent).toContain(`${text.columns.trigger}: ${text.trigger.record}`);
++    expect([...card.querySelectorAll('a')].map((a) => a.textContent)).toEqual([
++      'Runs in 7 days: 1,234',
++      'Failed in 7 days: 2',
++    ]);
++    for (const a of card.querySelectorAll('a')) {
++      expect(a.className.split(' ')).toContain('max-sm:min-h-10');
++    }
++    expect(card.textContent).toContain('Open runs: 3');
++    expect(menuOf('w1')?.className.split(' ')).toContain('max-sm:size-11');
++    await act(async () => (menuOf('w1') as HTMLElement).focus());
++    await press(menuOf('w1'), 'Enter');
++    expect((await appears(item, 'no menu')).className.split(' ')).toContain('max-sm:min-h-11');
++  });
++
++  it('shows that it loads, that it failed, and tries again', async () => {
++    fake.answers['workflows.list'] = () => {
++      throw refusal('INTERNAL_SERVER_ERROR');
++    };
++    await mountApp();
++    await appears(() => stateOf() === 'error', 'no error');
++    expect(page()?.textContent).not.toContain('server words');
++    const release = gate('workflows.list');
++    serve();
++    await click(button(en.common.tryAgain, page() as HTMLElement));
++    await appears(() => page()?.querySelector('[role="status"]')?.textContent, 'nothing is said');
++    expect(row('w1')).toBeNull();
++    release();
++    await appears(() => row('w1'), 'no rows after trying again');
++  });
++
++  it('reads again when the tab is seen again, and says when that failed', async () => {
++    await opened();
++    (server.items[0] as Workflow).open = 7;
++    await seenAgain();
++    await appears(() => row('w1')?.querySelectorAll('td')[4]?.textContent === '7', 'not read');
++    fake.answers['workflows.list'] = () => {
++      throw refusal('INTERNAL_SERVER_ERROR');
++    };
++    await seenAgain();
++    await appears(() => said(text.stale), 'nothing is said');
++    expect(row('w1')).not.toBeNull();
++    serve();
++    await click(button(en.common.tryAgain, page() as HTMLElement));
++    await appears(() => !said(text.stale), 'still stale');
++    // The pressed button is gone: the focus goes on at the title.
++    expect(document.activeElement).toBe(page()?.querySelector('h1'));
++  });
++
++  it('leaves the focus where it is when the list is read again by itself', async () => {
++    await opened();
++    fake.answers['workflows.list'] = () => {
++      throw refusal('INTERNAL_SERVER_ERROR');
++    };
++    await seenAgain();
++    await appears(() => said(text.stale), 'nothing is said');
++    await act(async () => menuOf('w1')?.focus());
++    serve();
++    await seenAgain();
++    await appears(() => !said(text.stale), 'still stale');
++    expect(document.activeElement).toBe(menuOf('w1'));
++  });
++
++  it('offers the builder only where the workspace has it', async () => {
++    fake.me = meOf({ features: ['core', 'workflows.core', 'builder'] });
++    const { queryClient } = await opened();
++    const link = () => page()?.querySelector('a[href="/builder"]');
++    expect(link()?.textContent).toBe(text.builder);
++    fake.me = meOf();
++    await act(async () => {
++      queryClient.setQueryData(['me'], fake.me);
++    });
++    await appears(() => !link(), 'the link stays');
++  });
++});
++
++describe('who has the page', () => {
++  it('is in Settings for who may edit workflows', async () => {
++    await mountApp('/settings');
++    const link = await appears(entry, 'no entry');
++    expect(link.textContent).toContain(en.workflows.menu);
++    await click(link as HTMLElement);
++    await appears(() => row('w1'), 'the entry does not lead to the page');
++  });
++
++  it.each([
++    ['without the right', { grants: { customize: false, manageMembers: true } }],
++    [
++      'without the feature',
++      { features: ['core'], grants: { manageMembers: true, 'config.edit.workflows': true } },
++    ],
++  ])('is the not-found page %s: no entry and no request', async (_name, over) => {
++    fake.me = meOf(over);
++    const { router } = await mountApp();
++    await appears(notFound, 'no not-found page');
++    await settle();
++    expect(workflowCalls()).toEqual([]);
++    expect(host.textContent).not.toContain('Big deals');
++    await act(async () => router.history.push('/settings'));
++    await appears(() => !notFound(), 'still on the not-found page');
++    await settle();
++    expect(entry()).toBeNull();
++  });
++
++  it('asks for the right itself, also where the shell still names the entry', async () => {
++    const me = meOf();
++    me.grants = { manageMembers: true };
++    fake.me = me;
++    await mountApp();
++    await appears(notFound, 'no not-found page');
++    await settle();
++    expect(workflowCalls()).toEqual([]);
++  });
++
++  it('leads to the module page where the module is locked, and reads nothing', async () => {
++    const me = meOf({ features: ['core'] });
++    me.shell.settings.push({
++      key: 'workflows',
++      labelKey: 'workflows:menu',
++      to: '/module/workflows',
++      locked: 'plan',
++    } as never);
++    fake.me = me;
++    fake.answers['shell.module'] = () => ({
++      key: 'workflows',
++      labelKey: 'workflows:menu',
++      aboutKey: 'workflows:about',
++      reason: 'plan',
++      plans: [],
++    });
++    await mountApp();
++    await appears(() => said(en.workflows.about), 'no module page');
++    expect(workflowCalls()).toEqual([]);
++  });
++
++  it('has a loader that reads nothing for who may not open it', async () => {
++    const { loadData } = await import('../src/screens/settings.workflows.tsx');
++    const { queryClient } = await import('../src/api.ts');
++    await loadData(meOf({ features: ['core'] }) as never, queryClient);
++    await loadData(meOf({ grants: {} }) as never, queryClient);
++    await loadData(meOf({ locked: true }) as never, queryClient);
++    expect(fake.calls).toEqual([]);
++    await loadData(meOf() as never, queryClient);
++    expect(made('workflows.list')).toHaveLength(1);
++    expect(queryClient.getQueryData(['workflows'])).toBeDefined();
++  });
++
++  it.each(['FORBIDDEN', 'NOT_FOUND'])(
++    'names no workflow once the server answers %s',
++    async (code) => {
++      await opened();
++      fake.answers['workflows.list'] = () => {
++        throw refusal(code);
++      };
++      await seenAgain();
++      await appears(notFound, 'no not-found page');
++      expect(page()).toBeNull();
++      expect(host.textContent).not.toContain('Big deals');
++    },
++  );
++});
++
++describe('what is used of the limits', () => {
++  it.each([
++    [0, 'free', 'normal', '0%'],
++    [79, 'free', 'normal', '79%'],
++    [80, 'near', 'near', '80%'],
++    [100, 'full', 'over', '100%'],
++    [130, 'over', 'over', '100%'],
++  ] as const)('draws all four meters at %i of 100 as %s', async (used, state, tone, width) => {
++    server.usage = {
++      month: { runs: used, calls: used, skippedLimit: 0, skippedChain: 0 },
++      today: { emails: used },
++      limits: { runsPerMonth: 100, callsPerMonth: 100, emailsPerDay: 100, active: 100 },
++    };
++    server.items = Array.from({ length: used }, (_, i) => workflow(`n${i}`));
++    // Off ones are not counted.
++    server.items.push(workflow('w1', { enabled: false }));
++    await opened();
++    const words = text.usage.value[state].replace('{{used}}', used).replace('{{limit}}', '100');
++    for (const limit of ['runs', 'calls', 'emails', 'active']) {
++      expect(meter(limit)?.getAttribute('aria-valuetext'), limit).toBe(words);
++      expect(meter(limit)?.parentElement?.getAttribute('data-tone'), limit).toBe(tone);
++      expect(bar(limit)?.style.inlineSize, limit).toBe(width);
++      const more = limit === 'active' && state === 'over' ? 'over' : 'then';
++      expect(then(limit), limit).toBe(state === 'free' ? null : text.usage[limit][more]);
++    }
++  });
++
++  it('allows nothing with a limit of 0: a full bar from the start, in words', async () => {
++    server.usage = {
++      month: { runs: 0, calls: 0, skippedLimit: 0, skippedChain: 0 },
++      today: { emails: 0 },
++      limits: { runsPerMonth: 0, callsPerMonth: 0, emailsPerDay: 0, active: 0 },
++    };
++    server.items = [workflow('w1', { enabled: false })];
++    await opened();
++    for (const limit of ['runs', 'calls', 'emails', 'active']) {
++      expect(meter(limit)?.getAttribute('aria-valuetext'), limit).toBe('0 of 0, none allowed');
++      expect(meter(limit)?.getAttribute('aria-valuemax'), limit).toBe('0');
++      expect(meter(limit)?.getAttribute('aria-valuenow'), limit).toBe('0');
++      expect(bar(limit)?.style.inlineSize, limit).toBe('100%');
++      expect(then(limit), limit).toBe(text.usage[limit].then);
++    }
++  });
++
++  it('says that nothing can be published while more are on than a limit of 0 allows', async () => {
++    server.usage.limits.active = 0;
++    await opened();
++    expect(meter('active')?.getAttribute('aria-valuetext')).toBe('1 of 0, none allowed');
++    expect(then('active')).toBe(text.usage.active.over);
++  });
++
++  it('shows a limit that staff raised at the next read', async () => {
++    server.usage.month.runs = 2000;
++    await opened();
++    expect(meter('runs')?.getAttribute('aria-valuetext')).toBe('2,000 of 2,000, limit reached');
++    server.usage.limits.runsPerMonth = 5000;
++    await seenAgain();
++    await appears(
++      () => meter('runs')?.getAttribute('aria-valuetext') === '2,000 of 5,000',
++      'old limit',
++    );
++    expect(then('runs')).toBeNull();
++  });
++
++  it.each([
++    ['limit', 4, 0],
++    ['chain', 0, 1],
++  ] as const)('says what was not started only over 0 (%s)', async (why, byLimit, byChain) => {
++    server.usage.month.skippedLimit = byLimit;
++    server.usage.month.skippedChain = byChain;
++    await opened();
++    const lines = [...host.querySelectorAll('[data-skipped]')];
++    expect(lines.map((l) => l.getAttribute('data-skipped'))).toEqual([why]);
++    expect(lines[0]?.textContent).toBe(
++      text.usage.skipped[why].replace('{{number}}', String(byLimit || byChain)),
++    );
++  });
++});
++
++describe('cancel all open runs', () => {
++  it('asks with the name and the number, says how many, and reads list and `me` anew', async () => {
++    await opened();
++    await ask();
++    expect(dialog()?.textContent).toContain('Cancel all open runs of Big deals?');
++    expect(dialog()?.textContent).toContain('3 open runs are cancelled, and the approvals');
++    expect(made('workflows.cancel')).toEqual([]);
++    fake.calls = [];
++    await click(confirm());
++    await appears(() => said('3 runs of Big deals cancelled.'), 'no success');
++    expect(made('workflows.cancel')).toEqual([{ workflowId: 'w1' }]);
++    await appears(() => row('w1')?.querySelectorAll('td')[4]?.textContent === '0', 'old number');
++    expect(made('me.get').length).toBeGreaterThan(0);
++    await appears(() => document.activeElement === menuOf('w1'), 'focus not given back');
++  });
++
++  it('works by keyboard alone, and gives the focus back when the runs are kept', async () => {
++    await opened();
++    await ask();
++    expect(dialog()?.contains(document.activeElement)).toBe(true);
++    await press(document.activeElement, 'Escape');
++    await appears(() => !dialog(), 'the question stays');
++    await appears(() => document.activeElement === menuOf('w1'), 'focus not given back');
++    await ask();
++    await click(button(text.cancel.keep, dialog() as HTMLElement));
++    await appears(() => !dialog(), 'the question stays');
++    await appears(() => document.activeElement === menuOf('w1'), 'focus not given back');
++    expect(made('workflows.cancel')).toEqual([]);
++  });
++
++  it('asks nothing where no run is open', async () => {
++    await opened();
++    await act(async () => (menuOf('w2') as HTMLElement).focus());
++    await press(menuOf('w2'), 'Enter');
++    const off = await appears(item, 'no menu');
++    expect(off.getAttribute('aria-disabled')).toBe('true');
++    await click(off);
++    await settle();
++    expect(dialog()).toBeNull();
++  });
++
++  it('says so when the runs had ended meanwhile', async () => {
++    await opened();
++    await ask();
++    (server.items[0] as Workflow).open = 0;
++    await click(confirm());
++    await appears(
++      () => said('No run of Big deals was left to cancel: they had ended meanwhile.'),
++      'nothing is said',
++    );
++  });
++
++  it('takes no second press until the list is read again', async () => {
++    await opened();
++    const list = gate('workflows.list');
++    await cancelAll();
++    await appears(() => said('3 runs of Big deals cancelled.'), 'no success');
++    await settle();
++    // The answer is there, the new list is not: the old number must not be asked for again.
++    expect(row('w1')?.textContent).toContain(text.cancel.busy);
++    await press(menuOf('w1'), 'Enter');
++    const again = await appears(item, 'no menu');
++    expect(again.getAttribute('aria-disabled')).toBe('true');
++    await click(again);
++    await settle();
++    expect(dialog()).toBeNull();
++    list();
++    await appears(() => !row('w1')?.textContent?.includes(text.cancel.busy), 'still busy');
++    expect(made('workflows.cancel')).toHaveLength(1);
++  });
++
++  it.each([
++    ['FORBIDDEN', 'FORBIDDEN', errors.forbidden],
++    ['a read-only workspace', 'TENANT_READ_ONLY', errors.tenant_read_only],
++    ['a failure', 'INTERNAL_SERVER_ERROR', errors.generic],
++  ])('keeps the page and says why at the workflow: %s', async (_name, code, words) => {
++    const shown = vi.spyOn(Element.prototype, 'scrollIntoView');
++    await opened();
++    fake.answers['workflows.cancel'] = () => {
++      throw refusal(code);
++    };
++    await cancelAll();
++    const problem = await appears(
++      () => row('w1')?.querySelector<HTMLElement>('[data-slot="problem"]'),
++      'nothing is said',
++    );
++    expect(problem.textContent).toBe(words);
++    expect(shown.mock.contexts).toContain(problem);
++    expect(page()?.textContent).not.toContain('server words');
++    expect(row('w2')?.querySelector('[data-slot="problem"]')).toBeNull();
++    // Free again, and the words go with the next try.
++    serve();
++    await cancelAll();
++    await appears(() => said('3 runs of Big deals cancelled.'), 'no success');
++    expect(row('w1')?.querySelector('[data-slot="problem"]')).toBeNull();
++  });
++
++  it('says, reads and sends nothing once another person has signed in', async () => {
++    const { queryClient } = await opened();
++    const release = gate('workflows.cancel');
++    await cancelAll();
++    await appears(() => made('workflows.cancel').length === 1, 'not sent');
++    fake.me = meOf({ user: { id: 'u2', email: 'b@b.c', name: 'Bo' } });
++    await act(async () => {
++      queryClient.setQueryData(['me'], fake.me);
++    });
++    await appears(
++      () => row('w1') && !row('w1')?.textContent?.includes(text.cancel.busy),
++      'old page',
++    );
++    await settle();
++    const before = fake.calls.length;
++    release();
++    await settle(20);
++    expect(fake.calls.slice(before).map((c) => c.name)).toEqual([]);
++    expect(said('3 runs of Big deals cancelled.')).toBe(false);
++  });
++
++  it('drops the question when the workflow is no longer published', async () => {
++    await opened();
++    await ask();
++    const [first, second] = server.items as [Workflow, Workflow];
++    server.items = [second];
++    await seenAgain();
++    await appears(() => !dialog(), 'the question stays');
++    await appears(
++      () => document.activeElement === page()?.querySelector('h1'),
++      'the focus is lost',
++    );
++    server.items = [first, second];
++    await seenAgain();
++    await appears(() => row('w1'), 'not back');
++    await settle();
++    expect(dialog()).toBeNull();
++  });
++});
+diff --git a/autobuild/reports/TUI04S12.md b/autobuild/reports/TUI04S12.md
+new file mode 100644
+index 0000000000..ac51d0a54f
+--- /dev/null
++++ b/autobuild/reports/TUI04S12.md
+@@ -0,0 +1,65 @@
++STATUS: DONE
++
++Step TUI04S12, "Settings, Workflows: what ran, what failed, what is used of the limits".
++
++Verify: to run
++
++NOT FROM BLOCKS: Settings, Workflows: published workflows, usage and "cancel all" are module data and an operation; they reach blocks with part 60.
++
++## What was built
++
++- `apps/client/src/screens/settings.workflows.tsx`: `default`, `loadData`, `Pending`, `entry = 'workflows'`.
++- `apps/client/src/views/workflows/SettingsPage.tsx`: loader, `useWorkflows` and `useCancelAll` (data and operation, apart from what is drawn), table and phone cards, the row menu, the question.
++- `apps/client/src/views/workflows/Usage.tsx`: four `Meter`s of `@erp/ui` and the two "not started" lines.
++- `apps/client/src/views/settings/data-in-access.ts`: `workflowsPage`.
++- `packages/server/src/procedures/workflows.ts`: the import and the one `registerShellEntries` call (13 added lines; `git diff --stat packages/server/src` shows this file only).
++- `packages/server/test/shell/entries.test.ts`: `workflows.core` in `KEYS`, its two rows, `workflows` in the expected lists; no row removed. `apps/client/test/shell-of.ts`: the entry.
++- `en.json` (`workflows:menu`, `workflows:about`, `workflows:settings.*`), `ar-XB.json` generated; five lines at the end of `docs/DECISIONS.md`.
++
++## Checks on the final code (all exit 0)
++
++- `node autobuild/steps/tui04-checks.mjs tests apps/client/test packages/i18n packages/server/test/shell -- apps/client/test/workflow-settings.test.tsx=14` -> `tui04-checks tests: apps/client/test/workflow-settings.test.tsx 33`
++- `node tools/verify.mjs --only typecheck` -> `verify: ok`
++- `node tools/verify.mjs --only lint` -> `verify: ok`
++- `node tools/verify.mjs --only check` -> `verify: ok`
++
++The full verify was not run (your instruction and spec section 6).
++
++## Done when
++
++All tests named below are in `apps/client/test/workflow-settings.test.tsx` unless said otherwise, and ran in the first command.
++
++- Several workflows: "shows each with what starts it, its state, its week and its open runs". None published: "says that none is published, and still what is used". None ran: the second row of the first test (all 0). Loading, failed and again: "shows that it loads, that it failed, and tries again". No right and no feature: "is the not-found page without the right / without the feature: no entry and no request". Read-only workspace: "keeps the page and says why at the workflow: a read-only workspace".
++- Meters at 0, 79, 80, 100 and over: "draws all four meters at %i of 100 as %s". Raised by staff: "shows a limit that staff raised at the next read". Limit 0: "allows nothing with a limit of 0: a full bar from the start, in words". Lines only over 0: "says what was not started only over 0 (limit / chain)", and the other tests with both at 0.
++- `pnpm test packages/server/test/shell` (part of the first command): the entry for `config.edit.workflows` with the feature only. Without the right: no entry, the not-found page, no request (test above, and "has a loader that reads nothing for who may not open it").
++- Second person: "says, reads and sends nothing once another person has signed in".
++- Cancel all: "asks with the name and the number, says how many, and reads list and `me` anew"; "says so when the runs had ended meanwhile"; "keeps the page and says why at the workflow: FORBIDDEN / a failure"; also "takes no second press until the list is read again", "asks nothing where no run is open", "drops the question when the workflow is no longer published".
++- Numbers in the reader's language: "writes the numbers in the reader's language". The page shows no date. 390 px cards: "is cards on a phone, each fact in words and every target high enough"; in Chromium (below).
++- Keyboard and focus: "works by keyboard alone, and gives the focus back when the runs are kept".
++- The full verify: to run.
++
++States of the screen: loading, error, empty, no permission, read-only and keyboard are the tests named above.
++
++## Looked at in Chromium
++
++By a scratch spec under `e2e/` (deleted), on `flows` with two published workflows and two open runs, `en` and `ar-XB`, 1280 and 390 px: the page, the row menu, the question (Escape keeps the runs), and a real "Cancel all" at 390 px.
++
++- No sideways scroll anywhere; `ar-XB` mirrored; axe found nothing serious on the page in both languages and widths (not run on the open menu or dialog).
++- Focus is back on the row's menu after the question, and the page is not left locked.
++- At 390 px no target under 40 px but the 16 px "Close" cross of every dialog (`packages/ui`, frozen; noted by the S11 review). At 1280 px controls have the app's usual desktop sizes.
++- The dark mode was not looked at.
++
++## Deviations
++
++- The brief says no meter is on main: there is one now (`@erp/ui/meter`), and it is used instead of copying the look of `Progress`. For a limit of 0 it is handed at least 1 as used, so that it draws a full bar; text, `aria-valuenow` and `aria-valuemax` say what is true.
++- `apps/client/src/views/workflows/parts.tsx` (not under "Owns"): `AppLink` got an optional `label`, so that a link that reads "2" is named with its workflow.
++- The links to runs lead to `/settings/workflows/runs`, which TUI04S14 builds; until then they give the not-found page. The link from a call workflow to its addresses is left to TUI04S13, which has the drawer and "one place in SettingsPage.tsx".
++- `FORBIDDEN` or `NOT_FOUND` of `workflows.list` draws the not-found page. A later read that fails keeps the old list and says that it may be old.
++- No browser test is added under `e2e/`, and `pnpm test:a11y` was not run: `e2e` is on the brief's "Do not change" list (rule 16 would ask for both). Whoever owns the browser suite of the track should add this page.
++- Nothing was searched for or copied from elsewhere: the step holds no generic piece.
++
++## The form
++
++The page has no form. "Cancel all" sends `{ workflowId }` only, after the question; nothing stored is edited.
++
++Skipped: none.
+diff --git a/autobuild/reports/TUI04S12.review.md b/autobuild/reports/TUI04S12.review.md
+new file mode 100644
+index 0000000000..6d3a294060
+--- /dev/null
++++ b/autobuild/reports/TUI04S12.review.md
+@@ -0,0 +1,58 @@
++# Review of TUI04S12: Settings, Workflows
++
++Verify: to run
++
++Two problems found and repaired, and one gap in the tests closed. No path the builder was not allowed to change was changed; no frozen contract file was changed by the step or by this review.
++
++## Problems found and repaired
++
++1. **Over the limit of enabled workflows the page said the wrong thing (medium).** It said "publishing one more enabled workflow is refused". When staff lower the limit under what is on (or to 0), `workflowPublishIssues` refuses **every** publish until enough workflows are off. Seen in the stack: 7 on, limit 3, a draft with one new page and no workflow: `builder.publish` answered 422 `too_many_active`. The page now says "Over the limit nothing can be published until enough workflows are turned off." (`workflows:settings.usage.active.over`, `Usage.tsx`). Tests: the row "130 of 100" of "draws all four meters", and "says that nothing can be published while more are on than a limit of 0 allows".
++2. **The focus was lost after "Try again" under "may be old" (low).** The button goes when the list is read, and the focus fell to the page's body (seen in Chromium). Now the title takes it (`Stale` in `SettingsPage.tsx`); seen in Chromium afterwards. Tests: "reads again when the tab is seen again, and says when that failed" got the assertion; new "leaves the focus where it is when the list is read again by itself".
++3. **The page's own check of the right was proven by no test (low, test only).** With it taken out all tests stayed green, because the shell's gate refuses first. New: "asks for the right itself, also where the shell still names the entry".
++
++Two lines at the end of `docs/DECISIONS.md` ("TUI04S12 review").
++
++## Not repaired here
++
++- When the open runs end while the question stands and the tab is read again, the question says "0 open runs are cancelled". Confirming then says that none was left. Harmless.
++- The "Close" cross of a dialog is 16 px (`packages/ui`, every dialog of the app). The two buttons of the same dialog are 44 px on a phone.
++- Above 640 px the numbers that are links are 19 px high, as links in the app's tables are; the 40 px were asked for the phone. Between 640 px and the full width the table scrolls inside its box, not the page: at 800 px the menu column is reached by scrolling it.
++- The runs links lead to the not-found page until TUI04S14.
++
++## Looked at in Chromium
++
++By a scratch spec (deleted) on `flows` with seven published workflows and eight started runs, light.
++
++- `en` and `ar-XB` at 1280, 800, 660 and 390 px: no sideways scroll of the page; `ar-XB` mirrored, the bars too. At 390 px no target of the page under 40 px. axe found nothing serious at 1280 and 390 px in both languages, nor on the question at 390 px in `en`.
++- Limits of 0 for calls and emails, set as staff do: "0 of 0, none allowed", a full bar, and the sentence.
++- A real "Cancel all": the number said, the focus back on the row's menu, the page not left locked.
++- A refusal (`FORBIDDEN`, answered by the browser's stand-in) at the last of seven cards at 390 px: in sight, covered by nothing.
++- A second person: `sales@flows.test` signed in in another tab while a cancel was held. The first tab became the not-found page. When the answer came (from the stand-in): no request, no toast.
++- Without the right (`sales@flows.test`): the not-found page, no entry in Settings, no call of `workflows.*`.
++- Without the feature (`globex`, with a public plan made for the test that holds `workflows.core`): the entry leads to `/module/workflows`; `/settings/workflows` draws the module page with the text of `workflows:about`; no call of `workflows.*`. No seeded plan holds the key, so without such a plan there is no locked entry.
++- The dark mode was not looked at. After the last browser run only a test was changed.
++
++## The form (spec section 6)
++
++The page has no form. "Cancel all" sends `{ workflowId }` after the question and edits nothing stored; no member is left out that the server could read as "none" or "unlimited".
++
++## Read
++
++- `git show de7cf758d1`: under `packages/server/src` only the import and the one `registerShellEntries` call, no new file. The entry's feature and right are those `workflows.list` asks for; no right changed.
++- `list` and `cancel` of `procedures/workflows.ts`, `workflows/{limits,usage}.ts`, `workflowPublishIssues` and its caller `publishCheck`, the limit checks of the email step, `shell/{locks,plans}.ts`, `own-api.ts`, `api.ts`, `page-data.ts`, `page-chunk.tsx`, `gate.ts`, `PageFrame.tsx`, `Meter`.
++- `AppLink` has a new optional member only. `pageAllowed` is unchanged. No other query uses the key `['workflows']`. The app's cache is emptied for another user, and the shell is keyed by tenant and user, so the second person gets a page with an `ownWork()` of their own.
++- Nothing is copied from elsewhere; no row in `THIRD_PARTY.md` is needed.
++
++## Faults planted (each taken out again)
++
++Red, as they should be: `api` for `work.api` with the `mine()` checks gone; `me` not read again; list not read again; focus not given back; 80 % not counted as near; empty bar at 0; 0 not "none allowed"; loader without the check; page without the check (since the new test); refusal not scrolled to; workflow free before the list is read; question with no open run; workflows that are off counted; question that returns; list kept after `FORBIDDEN` or `NOT_FOUND`; no text for over the limit; focus lost after "Try again"; no reading when the tab is seen again; lines drawn at 0; builder link without the feature; the entry with another right; the entry with another feature.
++
++Green: `api` for `work.api` alone (the `mine()` check behind it still holds), and `Stale` moving the focus although it stood elsewhere (React puts the focus back on an element that is still there, so nothing changes for the person).
++
++## Checks on the final code (all exit 0)
++
++- `node autobuild/steps/tui04-checks.mjs tests apps/client/test packages/i18n packages/server/test/shell -- apps/client/test/workflow-settings.test.tsx=14` -> `tui04-checks tests: apps/client/test/workflow-settings.test.tsx 36`
++- `pnpm bundle:report` -> `Client shell (entry and static imports), gzip: 341.83 kB (target <= 350 kB)`
++- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` -> `verify: ok` each
++
++The full verify was not run, nor `pnpm test:e2e` or `pnpm test:a11y`.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index e8103b6742..333cfa3578 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -18391,3 +18391,10 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+ - TUI04S11: the pages draw the settings pages' `PageFrame` and states and `formatWhen` of the connections page, as the brief names them; the screens are two chunks of their own, not in the first load.
+ - TUI04S11 review: a person asked for an approval whom the server gives no name (a member without one, or one who has left: it answers `''` for both) is "Someone", as in the drawn titles; the reader without a name is called by the e-mail, as in the user menu. "Someone who has left" was wrong for every member without a name.
+ - TUI04S11 review: after an accepted decision the buttons stay busy until the list has replaced the page; a refusal is said right above the form and is scrolled to, and takes the focus when the form goes with a conflict.
++- TUI04S12: the usage bars are the `Meter` of `@erp/ui` (on main since the brief was written); for a limit of 0 it is handed at least 1 as used, so the bar is full, and the text and `aria-valuemax` say 0.
++- TUI04S12: the runs and failures of a row lead to `/settings/workflows/runs`, which TUI04S14 builds (until then the not-found page); the link to a call workflow's addresses is added by TUI04S13 with its drawer.
++- TUI04S12: "Cancel all open runs" stands in each row's menu, off where no run is open; the workflow stays busy until the list is read again, and a refusal is said at that workflow.
++- TUI04S12: `FORBIDDEN` or `NOT_FOUND` of `workflows.list` draws the not-found page, so no workflow stays named after the right or the module is gone.
++- TUI04S12: the list is read again when the tab is seen again and after "Cancel all"; when that fails the old list stays with a line that says it may be old.
++- TUI04S12 review: with more enabled workflows than the limit (staff lowered it) the page says that nothing can be published until enough are turned off: `workflowPublishIssues` then refuses every publish, not only that of one more.
++- TUI04S12 review: when "Try again" under "may be old" goes with the list that was read, the title takes the focus.
+diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
+index 67477c33f2..7a5b5e3e5e 100644
+--- a/packages/i18n/locales/ar-XB.json
++++ b/packages/i18n/locales/ar-XB.json
+@@ -5614,6 +5614,86 @@
+         "approve": "⟦Ýöü áþþŕöṽéð íţ.⟧",
+         "reject": "⟦Ýöü ŕéĵéçţéð íţ.⟧"
+       }
++    },
++    "menu": "⟦Ŵöŕķƒļöŵš⟧",
++    "about": "⟦Ŵöŕķƒļöŵš ðö ŕéçüŕŕíñĝ šţéþš ƒöŕ ýöü: ŵĥéñ šöɱéţĥíñĝ çĥáñĝéš, áţ á šéţ ţíɱé, áţ á ƀüţţöñ öŕ öñ á çáļļ ƒŕöɱ áñöţĥéŕ šýšţéɱ. Ĥéŕé ýöü šéé ŵĥáţ ŕáñ áñð ŵĥáţ ƒáíļéð, áñð çáñ šţöþ íţ.⟧",
++    "settings": {
++      "title": "⟦Ŵöŕķƒļöŵš⟧",
++      "help": "⟦Ŵĥáţ ŕáñ, ŵĥáţ ƒáíļéð, áñð ŵĥáţ íš üšéð öƒ ýöüŕ þļáñ'š ļíɱíţš.⟧",
++      "loading": "⟦Ļöáðíñĝ ŵöŕķƒļöŵš…⟧",
++      "builder": "⟦Öþéñ ţĥé ƀüíļðéŕ⟧",
++      "stale": "⟦Ţĥé ļíšţ çöüļð ñöţ ƀé ŕéáð áĝáíñ, šö ŵĥáţ ýöü šéé ɱáý ƀé öļð.⟧",
++      "usage": {
++        "title": "⟦Ûšéð öƒ ýöüŕ þļáñ'š ļíɱíţš⟧",
++        "value": {
++          "free": "⟦{{used}} öƒ {{limit}}⟧",
++          "near": "⟦{{used}} öƒ {{limit}}, ñéáŕļý üšéð üþ⟧",
++          "full": "⟦{{used}} öƒ {{limit}}, ļíɱíţ ŕéáçĥéð⟧",
++          "over": "⟦{{used}} öƒ {{limit}}, öṽéŕ ţĥé ļíɱíţ⟧",
++          "none": "⟦{{used}} öƒ {{limit}}, ñöñé áļļöŵéð⟧"
++        },
++        "runs": {
++          "label": "⟦Ŕüñš ţĥíš ɱöñţĥ⟧",
++          "then": "⟦Åţ ţĥé ļíɱíţ á ŕüñ íš ñöţ šţáŕţéð.⟧"
++        },
++        "calls": {
++          "label": "⟦Çáļļš ţö çöññéçţéð šýšţéɱš ţĥíš ɱöñţĥ⟧",
++          "then": "⟦Åţ ţĥé ļíɱíţ á šţéþ ţĥáţ çáļļš á çöññéçţéð šýšţéɱ ƒáíļš.⟧"
++        },
++        "emails": {
++          "label": "⟦Éɱáíļš šéñţ ţöðáý⟧",
++          "then": "⟦Åţ ţĥé ļíɱíţ á šţéþ ţĥáţ šéñðš áñ éɱáíļ ƒáíļš.⟧"
++        },
++        "active": {
++          "label": "⟦Éñáƀļéð ŵöŕķƒļöŵš⟧",
++          "then": "⟦Åţ ţĥé ļíɱíţ þüƀļíšĥíñĝ öñé ɱöŕé éñáƀļéð ŵöŕķƒļöŵ íš ŕéƒüšéð.⟧",
++          "over": "⟦Öṽéŕ ţĥé ļíɱíţ ñöţĥíñĝ çáñ ƀé þüƀļíšĥéð üñţíļ éñöüĝĥ ŵöŕķƒļöŵš áŕé ţüŕñéð öƒƒ.⟧"
++        },
++        "skipped": {
++          "limit": "⟦Ñöţ šţáŕţéð ţĥíš ɱöñţĥ ƀéçáüšé öƒ ţĥé ļíɱíţ: {{number}}⟧",
++          "chain": "⟦Šţöþþéð ţĥíš ɱöñţĥ ƀéçáüšé ţöö ɱáñý ŵöŕķƒļöŵš šţáŕţéð éáçĥ öţĥéŕ íñ á çĥáíñ: {{number}}⟧"
++        }
++      },
++      "list": {
++        "title": "⟦Þüƀļíšĥéð ŵöŕķƒļöŵš⟧",
++        "empty": "⟦Ñö ŵöŕķƒļöŵ íš þüƀļíšĥéð.⟧"
++      },
++      "columns": {
++        "name": "⟦Ŵöŕķƒļöŵ⟧",
++        "trigger": "⟦Šţáŕţš ƀý⟧",
++        "state": "⟦Šţáţé⟧",
++        "runs": "⟦Ŕüñš, 7 ðáýš⟧",
++        "failed": "⟦Ƒáíļéð, 7 ðáýš⟧",
++        "open": "⟦Öþéñ ŕüñš⟧",
++        "actions": "⟦Åçţíöñš⟧"
++      },
++      "trigger": {
++        "record": "⟦Å çĥáñĝé ţö á ŕéçöŕð⟧",
++        "schedule": "⟦Å šçĥéðüļé⟧",
++        "button": "⟦Å ƀüţţöñ⟧",
++        "webhook": "⟦Åñ íñçöɱíñĝ çáļļ⟧"
++      },
++      "on": "⟦Öñ⟧",
++      "off": "⟦Öƒƒ⟧",
++      "card": {
++        "runs": "⟦Ŕüñš íñ 7 ðáýš: {{number}}⟧",
++        "failed": "⟦Ƒáíļéð íñ 7 ðáýš: {{number}}⟧",
++        "open": "⟦Öþéñ ŕüñš: {{number}}⟧",
++        "runsOf": "⟦Ŕüñš íñ 7 ðáýš: {{number}}, {{name}}⟧",
++        "failedOf": "⟦Ƒáíļéð íñ 7 ðáýš: {{number}}, {{name}}⟧"
++      },
++      "actions": "⟦Åçţíöñš ƒöŕ {{name}}⟧",
++      "cancel": {
++        "action": "⟦Çáñçéļ áļļ öþéñ ŕüñš⟧",
++        "title": "⟦Çáñçéļ áļļ öþéñ ŕüñš öƒ {{name}}?⟧",
++        "text_one": "⟦{{number}} öþéñ ŕüñ íš çáñçéļļéð, áñð ţĥé áþþŕöṽáļš íţ ŵáíţš ƒöŕ. Ŵĥáţ éáŕļíéŕ šţéþš ðíð šţáýš.⟧",
++        "text_other": "⟦{{number}} öþéñ ŕüñš áŕé çáñçéļļéð, áñð ţĥé áþþŕöṽáļš ţĥéý ŵáíţ ƒöŕ. Ŵĥáţ éáŕļíéŕ šţéþš ðíð šţáýš.⟧",
++        "keep": "⟦Ķééþ ţĥéɱ⟧",
++        "busy": "⟦Çáñçéļļíñĝ…⟧",
++        "done_one": "⟦{{number}} ŕüñ öƒ {{name}} çáñçéļļéð.⟧",
++        "done_other": "⟦{{number}} ŕüñš öƒ {{name}} çáñçéļļéð.⟧",
++        "none": "⟦Ñö ŕüñ öƒ {{name}} ŵáš ļéƒţ ţö çáñçéļ: ţĥéý ĥáð éñðéð ɱéáñŵĥíļé.⟧"
++      }
+     }
+   },
+   "print": {
+diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
+index 70c7313170..19bc69462f 100644
+--- a/packages/i18n/locales/en.json
++++ b/packages/i18n/locales/en.json
+@@ -5614,6 +5614,86 @@
+         "approve": "You approved it.",
+         "reject": "You rejected it."
+       }
++    },
++    "menu": "Workflows",
++    "about": "Workflows do recurring steps for you: when something changes, at a set time, at a button or on a call from another system. Here you see what ran and what failed, and can stop it.",
++    "settings": {
++      "title": "Workflows",
++      "help": "What ran, what failed, and what is used of your plan's limits.",
++      "loading": "Loading workflows…",
++      "builder": "Open the builder",
++      "stale": "The list could not be read again, so what you see may be old.",
++      "usage": {
++        "title": "Used of your plan's limits",
++        "value": {
++          "free": "{{used}} of {{limit}}",
++          "near": "{{used}} of {{limit}}, nearly used up",
++          "full": "{{used}} of {{limit}}, limit reached",
++          "over": "{{used}} of {{limit}}, over the limit",
++          "none": "{{used}} of {{limit}}, none allowed"
++        },
++        "runs": {
++          "label": "Runs this month",
++          "then": "At the limit a run is not started."
++        },
++        "calls": {
++          "label": "Calls to connected systems this month",
++          "then": "At the limit a step that calls a connected system fails."
++        },
++        "emails": {
++          "label": "Emails sent today",
++          "then": "At the limit a step that sends an email fails."
++        },
++        "active": {
++          "label": "Enabled workflows",
++          "then": "At the limit publishing one more enabled workflow is refused.",
++          "over": "Over the limit nothing can be published until enough workflows are turned off."
++        },
++        "skipped": {
++          "limit": "Not started this month because of the limit: {{number}}",
++          "chain": "Stopped this month because too many workflows started each other in a chain: {{number}}"
++        }
++      },
++      "list": {
++        "title": "Published workflows",
++        "empty": "No workflow is published."
++      },
++      "columns": {
++        "name": "Workflow",
++        "trigger": "Starts by",
++        "state": "State",
++        "runs": "Runs, 7 days",
++        "failed": "Failed, 7 days",
++        "open": "Open runs",
++        "actions": "Actions"
++      },
++      "trigger": {
++        "record": "A change to a record",
++        "schedule": "A schedule",
++        "button": "A button",
++        "webhook": "An incoming call"
++      },
++      "on": "On",
++      "off": "Off",
++      "card": {
++        "runs": "Runs in 7 days: {{number}}",
++        "failed": "Failed in 7 days: {{number}}",
++        "open": "Open runs: {{number}}",
++        "runsOf": "Runs in 7 days: {{number}}, {{name}}",
++        "failedOf": "Failed in 7 days: {{number}}, {{name}}"
++      },
++      "actions": "Actions for {{name}}",
++      "cancel": {
++        "action": "Cancel all open runs",
++        "title": "Cancel all open runs of {{name}}?",
++        "text_one": "{{number}} open run is cancelled, and the approvals it waits for. What earlier steps did stays.",
++        "text_other": "{{number}} open runs are cancelled, and the approvals they wait for. What earlier steps did stays.",
++        "keep": "Keep them",
++        "busy": "Cancelling…",
++        "done_one": "{{number}} run of {{name}} cancelled.",
++        "done_other": "{{number}} runs of {{name}} cancelled.",
++        "none": "No run of {{name}} was left to cancel: they had ended meanwhile."
++      }
+     }
+   },
+   "print": {
+diff --git a/packages/server/src/procedures/workflows.ts b/packages/server/src/procedures/workflows.ts
+index 9dd98c0462..5b1adc7491 100644
+--- a/packages/server/src/procedures/workflows.ts
++++ b/packages/server/src/procedures/workflows.ts
+@@ -63,6 +63,7 @@ import {
+ } from '@erp/workflow';
+ import { accessFor, PREVIEW_HEADER, previewOptions } from '../context.ts';
+ import { type TenantContext, tenantContext } from '../middleware/context.ts';
++import { registerShellEntries } from '../shell/registry.ts';
+ import { callerHolder, NOBODY } from '../workflows/caller-holder.ts';
+ import { draftPolicy } from '../workflows/draft-policy.ts';
+ import { workflowLimitsOf } from '../workflows/limits.ts';
+@@ -87,6 +88,18 @@ import { impl } from './base.ts';
+ import { draftWithLayers } from './builder.ts';
+ import { readOnlyPreview } from './preview-guard.ts';
+ 
++registerShellEntries({
++  key: 'workflows',
++  place: 'settings',
++  labelKey: 'workflows:menu',
++  opens: { route: '/settings/workflows' },
++  feature: 'workflows.core',
++  right: 'config.edit.workflows',
++  order: 96,
++  icon: 'workflow',
++  soldApart: { aboutKey: 'workflows:about' },
++});
++
+ type Raise = Record<string, (options?: { data?: unknown }) => Error>;
+ type Hidden = (typeId: string, fieldId: string) => boolean;
+ 
+diff --git a/packages/server/test/shell/entries.test.ts b/packages/server/test/shell/entries.test.ts
+index e566c8ae89..7142221160 100644
+--- a/packages/server/test/shell/entries.test.ts
++++ b/packages/server/test/shell/entries.test.ts
+@@ -5,7 +5,8 @@
+ // as it was, not computed; `scheduling` came later, with the page of TUI17, which had no entry, as did
+ // `legal-entities`, `currencies` and `imports` with those of TUI06, `voice` with that of TAS3,
+ // `shared` with that of TAS5, `usage` and `modules` with those of TUI08, and `channels`, `ai-replies`
+-// and `knowledge` with those of TUI18. The menu entry `approvals` (TUI04S11) is every member's with
++// and `knowledge` with those of TUI18, and
++// `workflows` with the page of TUI04S12. The menu entry `approvals` (TUI04S11) is every member's with
+ // `workflows.approvals`, with the number of the approvals that wait for them.
+ import type { FeatureKey } from '@erp/config';
+ import { newId } from '@erp/db/id';
+@@ -50,6 +51,7 @@ const KEYS = [
+   'device.copy',
+   'ai.chat',
+   'workflows.approvals',
++  'workflows.core',
+ ] as const satisfies readonly FeatureKey[];
+ type Key = (typeof KEYS)[number];
+ 
+@@ -62,7 +64,7 @@ const ROWS: Row[] = [
+     'all',
+     KEYS,
+     'builder',
+-    'members usage organisation groups legal-entities currencies navigation modules design domain email connections channels imports ai-replies scheduling knowledge voice shared device',
++    'members usage organisation groups legal-entities currencies navigation modules design domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
+     true,
+   ],
+   ['none', [], '', 'members usage', false],
+@@ -85,137 +87,145 @@ const ROWS: Row[] = [
+   ['only device.copy', ['device.copy'], '', 'members usage device', false],
+   ['only ai.chat', ['ai.chat'], '', 'members usage', true],
+   ['only workflows.approvals', ['workflows.approvals'], '', 'members usage', false],
++  ['only workflows.core', ['workflows.core'], '', 'members usage workflows', false],
++  [
++    'all but workflows.core',
++    without('workflows.core'),
++    'builder',
++    'members usage organisation groups legal-entities currencies navigation modules design domain email connections channels imports ai-replies scheduling knowledge voice shared device',
++    true,
++  ],
+   [
+     'all but workflows.approvals',
+     without('workflows.approvals'),
+     'builder',
+-    'members usage organisation groups legal-entities currencies navigation modules design domain email connections channels imports ai-replies scheduling knowledge voice shared device',
++    'members usage organisation groups legal-entities currencies navigation modules design domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
+     true,
+   ],
+   [
+     'all but builder',
+     without('builder'),
+     '',
+-    'members usage organisation groups legal-entities currencies navigation modules design domain email connections channels imports ai-replies scheduling knowledge voice shared device',
++    'members usage organisation groups legal-entities currencies navigation modules design domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
+     true,
+   ],
+   [
+     'all but org.units',
+     without('org.units'),
+     'builder',
+-    'members usage legal-entities currencies navigation modules design domain email connections channels imports ai-replies scheduling knowledge voice shared device',
++    'members usage legal-entities currencies navigation modules design domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
+     true,
+   ],
+   [
+     'all but money.entities',
+     without('money.entities'),
+     'builder',
+-    'members usage organisation groups currencies navigation modules design domain email connections channels imports ai-replies scheduling knowledge voice shared device',
++    'members usage organisation groups currencies navigation modules design domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
+     true,
+   ],
+   [
+     'all but money.currencies',
+     without('money.currencies'),
+     'builder',
+-    'members usage organisation groups legal-entities navigation modules design domain email connections channels imports ai-replies scheduling knowledge voice shared device',
++    'members usage organisation groups legal-entities navigation modules design domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
+     true,
+   ],
+   [
+     'all but settings.module',
+     without('settings.module'),
+     'builder',
+-    'members usage organisation groups legal-entities currencies design domain email connections channels imports ai-replies scheduling knowledge voice shared device',
++    'members usage organisation groups legal-entities currencies design domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
+     true,
+   ],
+   [
+     'all but design.packs',
+     without('design.packs'),
+     'builder',
+-    'members usage organisation groups legal-entities currencies navigation modules domain email connections channels imports ai-replies scheduling knowledge voice shared device',
++    'members usage organisation groups legal-entities currencies navigation modules domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
+     true,
+   ],
+   [
+     'all but domains.custom',
+     without('domains.custom'),
+     'builder',
+-    'members usage organisation groups legal-entities currencies navigation modules design email connections channels imports ai-replies scheduling knowledge voice shared device',
++    'members usage organisation groups legal-entities currencies navigation modules design email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
+     true,
+   ],
+   [
+     'all but email.domains',
+     without('email.domains'),
+     'builder',
+-    'members usage organisation groups legal-entities currencies navigation modules design domain connections channels imports ai-replies scheduling knowledge voice shared device',
++    'members usage organisation groups legal-entities currencies navigation modules design domain connections channels imports ai-replies scheduling knowledge workflows voice shared device',
+     true,
+   ],
+   [
+     'all but connectors.core',
+     without('connectors.core'),
+     'builder',
+-    'members usage organisation groups legal-entities currencies navigation modules design domain email channels imports ai-replies scheduling knowledge voice shared device',
++    'members usage organisation groups legal-entities currencies navigation modules design domain email channels imports ai-replies scheduling knowledge workflows voice shared device',
+     true,
+   ],
+   [
+     'all but inbox.core',
+     without('inbox.core'),
+     'builder',
+-    'members usage organisation groups legal-entities currencies navigation modules design domain email connections imports ai-replies scheduling knowledge voice shared device',
++    'members usage organisation groups legal-entities currencies navigation modules design domain email connections imports ai-replies scheduling knowledge workflows voice shared device',
+     true,
+   ],
+   [
+     'all but imports.scheduled',
+     without('imports.scheduled'),
+     'builder',
+-    'members usage organisation groups legal-entities currencies navigation modules design domain email connections channels ai-replies scheduling knowledge voice shared device',
++    'members usage organisation groups legal-entities currencies navigation modules design domain email connections channels ai-replies scheduling knowledge workflows voice shared device',
+     true,
+   ],
+   [
+     'all but inbox.ai.reply',
+     without('inbox.ai.reply'),
+     'builder',
+-    'members usage organisation groups legal-entities currencies navigation modules design domain email connections channels imports scheduling knowledge voice shared device',
++    'members usage organisation groups legal-entities currencies navigation modules design domain email connections channels imports scheduling knowledge workflows voice shared device',
+     true,
+   ],
+   [
+     'all but schedule.core',
+     without('schedule.core'),
+     'builder',
+-    'members usage organisation groups legal-entities currencies navigation modules design domain email connections channels imports ai-replies knowledge voice shared device',
++    'members usage organisation groups legal-entities currencies navigation modules design domain email connections channels imports ai-replies knowledge workflows voice shared device',
+     true,
+   ],
+   [
+     'all but knowledge.core',
+     without('knowledge.core'),
+     'builder',
+-    'members usage organisation groups legal-entities currencies navigation modules design domain email connections channels imports ai-replies scheduling voice shared device',
++    'members usage organisation groups legal-entities currencies navigation modules design domain email connections channels imports ai-replies scheduling workflows voice shared device',
+     true,
+   ],
+   [
+     'all but assistant.voice',
+     without('assistant.voice'),
+     'builder',
+-    'members usage organisation groups legal-entities currencies navigation modules design domain email connections channels imports ai-replies scheduling knowledge shared device',
++    'members usage organisation groups legal-entities currencies navigation modules design domain email connections channels imports ai-replies scheduling knowledge workflows shared device',
+     true,
+   ],
+   [
+     'all but assistant.share',
+     without('assistant.share'),
+     'builder',
+-    'members usage organisation groups legal-entities currencies navigation modules design domain email connections channels imports ai-replies scheduling knowledge voice device',
++    'members usage organisation groups legal-entities currencies navigation modules design domain email connections channels imports ai-replies scheduling knowledge workflows voice device',
+     true,
+   ],
+   [
+     'all but device.copy',
+     without('device.copy'),
+     'builder',
+-    'members usage organisation groups legal-entities currencies navigation modules design domain email connections channels imports ai-replies scheduling knowledge voice shared',
++    'members usage organisation groups legal-entities currencies navigation modules design domain email connections channels imports ai-replies scheduling knowledge workflows voice shared',
+     true,
+   ],
+   [
+     'all but ai.chat',
+     without('ai.chat'),
+     'builder',
+-    'members usage organisation groups legal-entities currencies navigation modules design domain email connections channels imports ai-replies scheduling knowledge voice shared device',
++    'members usage organisation groups legal-entities currencies navigation modules design domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
+     false,
+   ],
+ ];
+@@ -225,12 +235,12 @@ const OF_GRANT: Record<GrantSet, [user: string, settings: string]> = {
+   none: ['', 'voice shared'],
+   customize: [
+     'builder',
+-    'legal-entities currencies navigation modules design domain email connections channels imports ai-replies scheduling knowledge voice shared device',
++    'legal-entities currencies navigation modules design domain email connections channels imports ai-replies scheduling knowledge workflows voice shared device',
+   ],
+   manageMembers: ['', 'members usage organisation groups voice shared'],
+   'config.edit.pages': ['builder', 'voice shared'],
+   'config.edit.data': ['builder', 'voice shared'],
+-  'config.edit.workflows': ['builder', 'connections imports voice shared'],
++  'config.edit.workflows': ['builder', 'connections imports workflows voice shared'],
+   'config.edit.roles': ['builder', 'voice shared'],
+   'config.publish': ['builder', 'voice shared'],
+ };
+@@ -331,6 +341,7 @@ describe('me.get shell', () => {
+         to('ai-replies', 'ai-replies', 'channels:menu.ai', 'bot'),
+         to('scheduling', 'scheduling', 'meetings:settings.title', 'calendar-clock'),
+         to('knowledge', 'knowledge', 'channels:menu.knowledge', 'book-open'),
++        to('workflows', 'workflows', 'workflows:menu', 'workflow'),
+         to('voice', 'voice', 'assistant:voice.page.menu', 'message-circle'),
+         to('shared', 'shared', 'sharing:own.title', 'share-2'),
+         to('device', 'device', 'device:menu', 'smartphone'),
