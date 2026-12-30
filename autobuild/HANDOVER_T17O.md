@@ -71,3 +71,26 @@ Final reviews of 11, 14, 17 with T17Ohidden (by reading): approved, `autobuild/r
 One-statement outbox: written (d2cf9c58c4, reviewed by reading as b5eb8456a0, on main 9a262aa7a4, local branch `t17o-outbox`; saved as `autobuild/outbox-t17o/outbox.patch` with its report), never run against a database yet. Next: independent review, then alone on the machine `packages/db/test/write-path/`, `logs/`, the write-path contract test, `packages/jobs/test/`, K1 and K2, the 1,000-line receipt; then tell the parent the commit.
 
 **T17OS04's whole run: exit 0 in 6024 s, 175,063 passed (20:01); its build gate began 20:05.** The folding of the plan was reviewed (`autobuild/reports/T17Ofolding.review.md`): one must, before T17OS07a: the briefs of the open steps and `ready` go by an older T15I (37ba2e2da2) than the merged 5b5a65e84d. Being repaired with S1 to S3 (`github`). The stack is then remade once on the clone's gap commit (new briefs under it, the 200-passes text in 07a), and the final reviewers look at the difference and name the new commits.
+
+## 30 December, 20:20 UTC: REST until Tuesday 5 January, 21:00 UTC (chain session, usage 94 percent). This section is the true state; older "next steps" above are settled or replaced by it.
+
+**Where it stands**
+- Closed: 6 of 16 steps, and T17OS04 if the script's line below says `pass`: whole run exit 0 in 6024 s (175,063 passed), build gate passed (dce8f8efd), review gate running at 20:20. The tool in the clone /home/user/t17o-gate is PAUSED; it issues nothing.
+- The stack: `t17o-stack` in /home/user/t17o-s03, tip 006a0d4903 (07a 2de607ef20, 08 e39cc37cef, 10 71f6f219bb, 11 ec1ab39017, 14 1c733ba0b3, 17 006a0d4903, two closing lines). Saved in `closing-line.bundle` as `t17o-prepared`. A script runs the one whole `pnpm verify` on it now; its result is written below.
+- `verified` with the stack rule: approved in round 3 by its reviewer and by the chain session (order 1219); in steps/t17o-checks.mjs of this branch, NOT yet in the clone.
+- Briefs 07a to 17 compared with T15I 5b5a65e84d (58e8ca3b75), `ready` and `github` stricter (8f14aa4e2e): the second look of the reviewer was STOPPED for the rest, so both are unreviewed.
+- One-statement outbox: d2cf9c58c4 on main 9a262aa7a4, `autobuild/outbox-t17o/outbox.patch`, approved by reading, NEVER run against a database. The chain session brings it into the lane once it is proven.
+
+**Next, in this order**
+1. Second look at 58e8ca3b75, 8f14aa4e2e and the plan check of T17OS14 (round 2 in `autobuild/reports/T17Ofolding.review.md`).
+2. In the clone's gap, tool paused: from this branch plan.json, PLAN_REVIEW.md, the T17O briefs, steps/t17o-checks.mjs, FINDINGS F3 to F11 (F5, F8, F9 settled), `git fetch origin main:refs/remotes/origin/main`; commit naming order 1219; `node autobuild/ab.mjs replan`.
+3. `saved-t17o/remake.sh`: the stack on that commit (drops an outdated half sentence in T17OS14's line). It changes only `docs` and `autobuild`, so the whole run's code tree stays the same; if the tests ask for repairs, they go into their step's own commit and the run is made again.
+4. The two final reviewers (reviews in `autobuild/reviews-final/`, all six approved on the OLD ids) look at the difference and write the last line `Reviewed: <new commit> approved`. T17OS14's matrix file runs once at its own commit (`stacktests.sh`).
+5. `resume`, `next`, then for each step: its commit in, report (`Stack:`, `Step commit:`, `Verify:`, the docs difference), `git fetch /home/user/System_infra +t17o-stack:refs/stack/t17o`, gate, `pause` where something must come in, review gate.
+6. Alone on the machine: `saved-t17o/outboxtests.sh` (with K1 and K2), measure the 1,000-line receipt, tell the chain session the commit.
+7. T17OS20 to 22 wait for T15I in main.
+
+**Unproven**: every test of the stack on this base until the script's line says `exit 0`; T17OS14's matrix at its own commit; the outbox SQL; browser suites.
+**After a sleep** the database server may be down: `pg_ctlcluster 16 main start`, wait for `pg_isready`. The check-in task is turned off; the chain session calls.
+
+Results written by the script:
