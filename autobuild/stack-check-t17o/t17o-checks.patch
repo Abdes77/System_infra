@@ -1,0 +1,87 @@
+diff --git a/autobuild/steps/t17o-checks.mjs b/autobuild/steps/t17o-checks.mjs
+index 30242015a4..714613fbdc 100644
+--- a/autobuild/steps/t17o-checks.mjs
++++ b/autobuild/steps/t17o-checks.mjs
+@@ -20,7 +20,8 @@
+ //   github <id> [review]    GitHub's run on the pushed head as the full verify (orders 1031 and 1038 of the board): every job
+ //                           green on exactly this code; writes the same log as `verify`
+ //   verified <id>           one full verify ran to its end with exit 0 on the code as it is now, and is in
+-//                           the report (<id>.md, or <id>.review.md for the run after a review)
++//                           the report (<id>.md, or <id>.review.md for the run after a review). Steps that
++//                           stand on each other may share one run (order 1214 of the board): see `stacked`
+ //   beside <test path>...   typecheck, lint and check in one lane beside `pnpm test <paths>`
+ //   start <name> [step]     starts a long run detached (RUNS below: k1, k2, k3, k4, k6, a11y, e2e; k4 and k3 name the
+ //                           step in their reading, T17OS20 without one); one long run at a time
+@@ -159,6 +160,51 @@ async function wait() {
+   console.log(lastLine(text(log)));
+ }
+ 
++/**
++ * One whole run for a stack of steps that stand on each other (order 1214 of the board, this track's
++ * T17OS07a to T17OS17). The step's report then has the two lines
++ *   Stack: <full id of the last commit, the one that run was of>
++ *   Step commit: <full id of the step's own commit in that stack>
++ * and `autobuild/reviews-pending/<step>.review.md` is its own review, approved, with the line
++ *   Reviewed: <the same step commit>
++ * Answers why the run does not count for the step, or null when it does. `ran` is the tree id the run
++ * began on, `now` the one at the gate. The step's own checks run on this same code in the gate itself.
++ */
++function stacked(id, report, ran, now) {
++  const lines = (body, name) => [...body.matchAll(new RegExp(`^${name}: ([0-9a-f]{40})$`, 'gm'))].map((m) => m[1]);
++  const [stacks, steps] = [lines(report, 'Stack'), lines(report, 'Step commit')];
++  if (stacks.length !== 1 || steps.length !== 1) return 'the report needs one line "Stack: <commit>" and one "Step commit: <commit>"';
++  const [stack, step] = [stacks[0], steps[0]];
++  const git = (env, ...a) => spawnSync('git', a, { cwd: root, env: { ...process.env, ...env }, encoding: 'utf8' });
++  const treeOf = (commit) => {
++    const index = join(root, `.tmp/t17o-stack-${process.pid}`);
++    try {
++      for (const a of [['read-tree', commit], ['rm', '-r', '-q', '-f', '--cached', '--ignore-unmatch', '--', 'autobuild', 'docs'], ['write-tree']]) {
++        const r = git({ GIT_INDEX_FILE: index }, ...a);
++        if (r.status !== 0) stop(`git ${a[0]} of ${commit} failed: ${r.stderr}`);
++        if (a[0] === 'write-tree') return r.stdout.trim();
++      }
++    } finally {
++      rmSync(index, { force: true });
++    }
++  };
++  // The step stands under the last commit by first parents, and nothing is merged in between.
++  const line = git({}, 'rev-list', '--first-parent', '--parents', stack);
++  if (line.status !== 0) return `the commit ${stack} is not here`;
++  const above = line.stdout.trim().split('\n').map((l) => l.split(' '));
++  const at = above.findIndex(([commit]) => commit === step);
++  if (at < 0) return `${step} is not a commit the stack ${stack} stands on`;
++  if (above.slice(0, at).some((ids) => ids.length > 2)) return `something is merged between ${step} and ${stack}`;
++  if (ran !== treeOf(stack)) return `the run is not one of the code of ${stack}`;
++  if (now !== treeOf(step)) return `the code is not that of the step's commit ${step}`;
++  const file = `autobuild/reviews-pending/${id}.review.md`;
++  const review = read(file);
++  if (review === null) return `${file} is missing: a step of a stack has its own review before the run counts`;
++  if (!/^(?:\*\*)?Verdict:(?:\*\*)? *approved\b/im.test(review)) return `${file} has no line "Verdict: approved"`;
++  if (!lines(review, 'Reviewed').includes(step)) return `${file} does not say "Reviewed: ${step}"`;
++  return null;
++}
++
+ /** The report's line; a list mark, bold, backticks and a full stop around it do not matter. */
+ const VERIFY_LINE = /^\s*(?:[-*]\s+)?[*_`]*Verify:[*_`]*\s*[*_`]*exit 0 in (\d+) s[*_`]*\.?[*_`]*\s*$/m;
+ 
+@@ -213,11 +259,18 @@ function verified() {
+     }
+     const end = /^exit 0 in (\d+) s$/.exec(lastLine(body));
+     const said = VERIFY_LINE.exec(read(report) ?? '');
++    const ran = /^tree ([0-9a-f]{40})$/.exec(body.split('\n', 1)[0])?.[1];
++    // A run of other code counts only for a step of a stack, and only for its first report.
++    const inStack = ran !== now && report === `autobuild/reports/${id}.md` && /^Stack:/m.test(read(report) ?? '');
+     if (!end) why.push(`the last line of ${log} is "${lastLine(body)}", want "exit 0 in <n> s"`);
+-    else if (body.split('\n', 1)[0] !== `tree ${now}`) why.push(`${log} is stale: files outside autobuild/ and docs/ changed since that run began`);
++    else if (ran !== now && !inStack) why.push(`${log} is stale: files outside autobuild/ and docs/ changed since that run began`);
+     else if (!said) why.push(`${report} lacks the line "Verify: exit 0 in ${end[1]} s"`);
+     else if (said[1] !== end[1]) why.push(`${report} says ${said[1]} s, ${log} ${end[1]} s`);
+-    else return ok(`full pnpm verify of this code exited 0 in ${end[1]} s (${log})`);
++    else {
++      const no = inStack ? stacked(id, read(report), ran, now) : null;
++      if (no) why.push(`${log} does not count for ${id}: ${no}`);
++      else return ok(`full pnpm verify of ${inStack ? 'the stack this step is a commit of' : 'this code'} exited 0 in ${end[1]} s (${log})`);
++    }
+   }
+   stop(why.join('; '));
+ }
