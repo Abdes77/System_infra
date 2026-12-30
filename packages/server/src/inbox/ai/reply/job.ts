@@ -509,6 +509,8 @@ export async function leftUnanswered(ctx: JobContext, conversationId: string): P
   const lease = await holdLease(ctx, conversationId);
   // A run of the customer's next message has it.
   if (lease === null) return;
+  // One may have answered before the lease was taken, or a member taken over: then nothing waits.
+  if (!(await readGate(ctx.db, conversationId))) return releaseLease(ctx, lease);
   const notice = await handoffRecipients(ctx.db, records, conversationId, ctx.actor.requestId);
   await tellUnanswered(ctx, conversationId, 'unreachable', notice);
   await releaseLease(ctx, lease);

@@ -16,6 +16,7 @@ import { stageInbound } from '../../src/inbox/stage.ts';
 import { sweepInbox } from '../../src/inbox/sweep.ts';
 import type { TenantState } from '../../src/middleware/tenant-state.ts';
 import { crmWorkspace, type Workspace } from '../procedures/support.ts';
+import { say } from './ai/conversations.ts';
 import { TEST_BUSINESS } from './ai/fixtures.ts';
 import {
   addChannel,
@@ -29,7 +30,12 @@ import {
 } from './support.ts';
 
 // The real code; while `lost.now` no notification can be written.
-const lost = vi.hoisted(() => ({ now: false, strangers: false }));
+const lost = vi.hoisted(() => ({
+  now: false,
+  strangers: false,
+  /** Runs once, right before the sweep takes a lease. */
+  beforeHold: null as (() => Promise<void>) | null,
+}));
 vi.mock('../../src/notifications/notify.ts', async (original) => {
   const real = await original<typeof import('../../src/notifications/notify.ts')>();
   const notify: typeof real.notify = async (tx, input, options) => {
@@ -46,7 +52,13 @@ vi.mock('../../src/inbox/ai/reply/claim.ts', async (original) => {
     if (lost.strangers) throw new Error('connection lost');
     return real.waitingStrangers(...args);
   };
-  return { ...real, waitingStrangers };
+  const holdLease: typeof real.holdLease = async (...args) => {
+    const before = lost.beforeHold;
+    lost.beforeHold = null;
+    await before?.();
+    return real.holdLease(...args);
+  };
+  return { ...real, waitingStrangers, holdLease };
 });
 
 const actor = { userId: null, staffId: null, requestId: 'given-up-test' };
@@ -96,6 +108,32 @@ const told = (conversationId: string) =>
     [conversationId, ws.members.admin.userId],
   );
 
+/** The last attempt of a reply run for the message. */
+function lastRun(conversationId: string, messageId: string) {
+  const id = newId();
+  return runReply({
+    ...jobContext(t, newId()),
+    attempt: 3,
+    lastAttempt: true,
+    job: INBOX_REPLY_JOB,
+    event: {
+      id,
+      topic: INBOX_MESSAGE_STORED,
+      payload: { conversationId, messageId, direction: 'in', author: 'customer' },
+      createdAt: new Date(),
+    },
+    idempotencyKey: `${INBOX_REPLY_JOB}:${id}`,
+  });
+}
+/** Eleven minutes pass. */
+const later = () =>
+  threads(
+    `reply_lease_until = reply_lease_until - interval '12 minutes',
+     last_inbound_at = last_inbound_at - interval '13 minutes'`,
+  );
+const sweep = () =>
+  sweepInbox(jobContext(t, newId()), { featuresOf: async () => ['inbox.ai.reply'] });
+
 /** A conversation, and its run's last attempt, which can reach no model nor tell anybody. */
 async function givenUp(): Promise<string> {
   const channel = await addChannel(t, 'test');
@@ -108,23 +146,8 @@ async function givenUp(): Promise<string> {
   const { messageId } = await stageInbound(t.db, channel, testMessage());
   await ingestStaged(jobContext(t, messageId), { schemaOf: async () => t.schema });
   const conversationId = (await messageRow(t, messageId))?.conversation_id as string;
-  const id = newId();
   lost.now = true;
-  await expect(
-    runReply({
-      ...jobContext(t, newId()),
-      attempt: 3,
-      lastAttempt: true,
-      job: INBOX_REPLY_JOB,
-      event: {
-        id,
-        topic: INBOX_MESSAGE_STORED,
-        payload: { conversationId, messageId, direction: 'in', author: 'customer' },
-        createdAt: new Date(),
-      },
-      idempotencyKey: `${INBOX_REPLY_JOB}:${id}`,
-    }),
-  ).rejects.toThrow();
+  await expect(lastRun(conversationId, messageId)).rejects.toThrow();
   Object.assign(lost, { now: false, strangers: false });
   return conversationId;
 }
@@ -138,16 +161,37 @@ it.each([
     lost.strangers = early;
     const conversationId = await givenUp();
     expect(await told(conversationId)).toEqual([]);
-    // Eleven minutes later.
-    await threads(
-      `reply_lease_until = reply_lease_until - interval '12 minutes',
-     last_inbound_at = last_inbound_at - interval '13 minutes'`,
-    );
-    const sweep = () =>
-      sweepInbox(jobContext(t, newId()), { featuresOf: async () => ['inbox.ai.reply'] });
+    await later();
     await sweep();
     expect(await told(conversationId)).toEqual([{ cause: 'unreachable' }]);
     await sweep();
     expect(await told(conversationId)).toHaveLength(1);
   },
 );
+
+it('F-TINB4-C-1: nobody is told of a message that a run answers while the sweep turns to it', async () => {
+  const conversationId = await givenUp();
+  await later();
+  const none = modelHooks.languageModel;
+  let answered = false;
+  lost.beforeHold = async () => {
+    modelHooks.languageModel = new MockLanguageModelV4({
+      doGenerate: async () => say('Yes, somebody can.'),
+    });
+    await lastRun(conversationId, newId());
+    modelHooks.languageModel = none;
+    answered = true;
+  };
+  await sweep();
+  expect(answered).toBe(true);
+  expect(await told(conversationId)).toEqual([]);
+  // The sweep gave its lease back.
+  expect(
+    await rows(
+      t,
+      `select reply_lease_until as lease, handled_through_seq = message_seq as handled
+         from tenant.inbox_threads where tenant_id = $1::uuid and conversation_id = $2::uuid`,
+      [conversationId],
+    ),
+  ).toEqual([{ lease: null, handled: true }]);
+});
