@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-29T22:21:59Z",
   "runner": "01Mqro991g19JJS2SYsFTR8r",
   "lean": true,
-  "current": {
-    "id": "TIMPURS01R",
-    "phase": "review",
-    "attempt": 1,
-    "base": "670d809f9dec251afa0ebb56106cceaddce635d7",
-    "issued": false,
-    "issued_at": "2026-12-30T00:06:10Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPURS01": {
       "status": "todo",
@@ -69,9 +60,13 @@
       "attempts": 0
     },
     "TIMPURS01R": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescue_child": true
+      "rescue_child": true,
+      "done_at": "2026-12-30T05:21:39Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TIMPURS10": {
       "status": "todo",
@@ -108,5 +103,6 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIMPURS01.md) says:\n`drawCuts` is built, wired and tested. One target of the brief does not hold and cannot hold as written, so four cases\nof `packages/intake-docs/test/cuts.test.ts` fail and the full verify ends with exit 1. The limit was not moved.\n\n## What is missing: the limit of 4 of 255 for four noisy scans\n\nQ40.700 and the brief ask for a mean difference of at most 4 of 255 against today's `cutBands`, `wholeImage` and\n`cropPlace`, for every drawable document at turns 0 and 90. At turn 0 every picture is within it. At turn 90 five\npictures of four documents are over it:\n\n| Document, turned by 90 | Picture | Difference |\n| --- | --- | --- |\n| scan-04 | first band / one of its places | 5.76 / 4.03 |\n| scan-14 | first band | 4.53 |\n| scan-11 | first band | 4.49 |\n| scan-06 | first band | 4.13 |\n\nThe cut is right; the difference is JPEG loss:\n- Moving those bands by one pixel already gives 7.1 to 10.6. There is no bias (mean signed difference at most 0.09).\n- Today's functions cut out of a JPEG of quality 92 and encode again at 85; the reader encodes once at 85, as the\n  brief demands. Plain noise encoded in these two ways, without any code of ours, differs by up to 8.4 when both rounds\n  have the s",
     "log": null,
     "at": "2026-12-29T23:52:47Z"
-  }
+  },
+  "reason": "Q40.715 settled before TIMPURS01A"
 }
