@@ -452,6 +452,11 @@ test('no file of the build is lost on its way to the page while the worker colle
       await expect(page.locator('#root'), `load ${load}, lost: ${lost}`).not.toBeEmpty();
       // The next navigation would cut off a font that is still on its way: that is no lost file.
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      // Nor is the library of the messages, which comes when the browser is idle; it must come.
+      await expect(
+        page.locator('[data-slot="messages"] > section'),
+        `load ${load}, lost: ${lost}`,
+      ).toBeAttached();
     }
     expect(lost).toEqual([]);
   } finally {

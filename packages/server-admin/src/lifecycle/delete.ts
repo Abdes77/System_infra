@@ -470,6 +470,12 @@ export async function deleteTenant(
     // lock `ads_alarm_note` takes: a call under way has ended by now, a later one writes nothing.
     await tx.query('delete from platform.ads_alarms where tenant_id = $1::uuid', [tenantId]);
     await tx.query('delete from platform.ads_pace_tenants where tenant_id = $1::uuid', [tenantId]);
+    // Automations (TSI1S03): the counts of its days and its switches, no foreign key. An
+    // `automation_totals_put` under way holds the tenant's row, for which `lockTenant` above waited,
+    // so what it wrote is seen here; a later one finds no tenant.
+    for (const table of ['automation_totals', 'automation_switches']) {
+      await tx.query(`delete from platform.${table} where tenant_id = $1::uuid`, [tenantId]);
+    }
     // Posting (TPO1S04, TPO1S04b): the tenant's off switch, its life spans and what it cost, no foreign
     // key. After the tenant's own row, whose lock `post_expiry_put`, `post_cost_begin` and
     // `post_cost_end` take: a call under way has ended by now and its row goes too, a later one finds

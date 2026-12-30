@@ -78,6 +78,8 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
   'platform.payment_accounts': { treatment: 'keep', reason: "the provider's account is an outside fact: a restore must not bring back a disconnected account or an old state, and every closed one stays so that late refunds and disputes still find their tenant" },
   'platform.experiment_switches': { treatment: 'keep', reason: 'switching testing off is a staff decision a tenant moment does not change' },
   'platform.experiment_index': { treatment: 'keep', reason: 'a signpost to the tests of the tenant, which are kept live, so their index rows stay with them' },
+  'platform.automation_switches': { treatment: 'keep', reason: 'a freeze or a return to the text of the code is a decision of staff or of the tick, outside the tenant database; restoring the tenant data must not rewind it' },
+  'platform.automation_totals': { treatment: 'keep', reason: 'counts of what a version of an automation did for the tenant on a day; the work was done, and a version is judged by it, whatever moment the tenant data returns to' },
   'platform.rollout_targets': { treatment: 'keep', reason: 'what a rollout planned and applied is history a tenant restore does not rewind' },
   'platform.ads_pace_tenants': { treatment: 'keep', reason: 'counts requests already sent to an advertising platform in the last hour; a restore cannot unsend them' },
   'platform.ads_alarms': { treatment: 'keep', reason: 'counts of what happened at an advertising platform, behind the staff alarm; a restore must not silence it' },
