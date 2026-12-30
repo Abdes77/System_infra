@@ -20,11 +20,9 @@
 // plain node cannot load, so they come through tsx, as in tools/settings/docs.mjs.
 import { timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-
-const packages = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'packages');
 
 export const USAGE = `usage: node tools/ads/manager-sign-in.mjs <platform> --external-id <id>
          [--billing-id <id>] --admin <https URL> [--paste] [--dry-run]
@@ -114,27 +112,7 @@ const load = () => {
 };
 async function loadLibrary() {
   const { tsImport } = await import('tsx/esm/api');
-  const from = (rel) => tsImport(pathToFileURL(join(packages, rel)).href, import.meta.url);
-  const [types, flow, dialects, pkce, state, redirect, platforms, managers] = await Promise.all([
-    from('server/src/connectors/types/index.ts'),
-    from('server/src/connectors/oauth/flow.ts'),
-    from('server/src/connectors/oauth/dialects.ts'),
-    from('server/src/connectors/oauth/pkce.ts'),
-    from('server/src/connectors/oauth/state.ts'),
-    from('server/src/connectors/oauth/redirect.ts'),
-    from('server/src/advertising/transport/platforms.ts'),
-    from('api-contract-admin/src/advertising/managers.ts'),
-  ]);
-  return {
-    ...types,
-    ...flow,
-    ...dialects,
-    ...pkce,
-    ...state,
-    ...redirect,
-    ...platforms,
-    ...managers,
-  };
+  return tsImport('./manager-library.ts', import.meta.url);
 }
 
 // ---- the arguments ----
