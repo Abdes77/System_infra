@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-30T02:27:50Z",
   "runner": "01Mqro98wq4veWER5seYkyRG",
   "lean": true,
@@ -98,6 +98,7 @@
     "TUI26S02c",
     "TUI26S02b",
     "TUI26S02d",
+    "TUI26S02e",
     "TUI26S03",
     "TUI26S04a",
     "TUI26S05",
@@ -108,6 +109,5 @@
     "TUI26S08"
   ],
   "watchdog": "trig_01TfPSPxBm5wshDPuT3y1XLq",
-  "runner_started_at": "2026-12-30T02:27:51Z",
-  "reason": "after S02d: step S02e by the ruling of 15:39"
+  "runner_started_at": "2026-12-30T02:27:51Z"
 }
