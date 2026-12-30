@@ -255,10 +255,18 @@ describe('existing documents', () => {
       '0190f200-0000-7000-8000-000000018310': 'block',
     },
   };
-  // The number patterns a document sets on purpose: the CRM quote's number (step T10DS01).
-  // Every other field of every document has none.
+  // The number patterns a document sets on purpose: the CRM quote's number (step T10DS01) and the
+  // number of a journal entry (step T18LS09). Every other field of every document has none.
   const AUTO_NUMBERS: Record<string, Record<string, unknown>> = {
-    'template crm': { '0190f200-0000-7000-8000-000000011601': { pattern: 'Q-{YYYY}-{seq:4}' } },
+    'template crm': {
+      '0190f200-0000-7000-8000-000000011601': { pattern: 'Q-{YYYY}-{seq:4}' },
+      '0190f200-0000-7000-8000-000000018203': {
+        pattern: 'JE-{FY}-{seq:6}',
+        perFieldId: '0190f200-0000-7000-8000-000000018204',
+        dateFieldId: '0190f200-0000-7000-8000-000000018205',
+        at: 'post',
+      },
+    },
   };
 
   // The fields of a newer type a document has on purpose: the CRM template's message

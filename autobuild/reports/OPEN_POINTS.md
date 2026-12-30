@@ -132,3 +132,17 @@ Written by the orchestrator from each closed step's report and review; read by T
 - For the coordinator: `takeLock` also refuses when any process of the machine runs vitest, and it sees those of another network namespace. While a whole run goes on in the second worktree, `beside`, `alone` and `kl` in the main tree are refused, and the other
   way round a whole run does not start while tests run here. The lock was not changed. A repair would compare `/proc/<pid>/ns/net` with the own one before it refuses.
 - For the coordinator: a review that `ab.mjs` drops after three attempts closes its step without a gate, so without the whole run (`NEEDS.md`, "The full verify", 4).
+
+## For the next merge of `main` (order 1079, 30 December 2026)
+
+`main` since e7da8fba17 carries the run files of another track outside the archive (`autobuild/plan.json`, `state.json`, `SPEC.md`, `PLAN_REVIEW.md`, `FABLE_OWED.md`, `steps`, `reports`), until that track takes them out. In the merge keep OUR `plan.json`, `state.json`, `SPEC.md` and `PLAN_REVIEW.md`, look at each of them afterwards, and take no step brief or report of the other track over one of ours.
+
+## From T18LS09 to T18LS15 and their reviews (30 December 2026)
+
+- **T18LS09.** `checkEntryFor` does not say that a period is closed; the posting does. A person whose rules no longer show the entry once it is posted gets `NOT_FOUND` although it is posted (documented above the function). For T18A: a refusal of `createSystemEntry` ends the change, so look at the row of the source first; two entries of different entities in one change can deadlock with a change of the default entity.
+- **T18LS09, a gap of our checks.** The closed list of number patterns in `packages/config/test/format/field-options.test.ts` was not among the step's tests; a step that changes `templates/crm` runs `packages/config` too.
+- **T18LS12b.** `ledgerSums` for a restricted reader on a very large line type can meet the store's time limit (`QueryLimitError` passes through). Its re-reading leans on posted lines only becoming more.
+- **T18LS10.** An entry of about 1,000 lines costs about 6,000 single inserts to reverse (in the brief of T18LS21). `reverseSystemEntry` does not compare the given `source` with the original's: T18A takes it from the entry it reverses. The description of a reversal names the original's number, also for a role from which `number` is hidden: T18LS26 says so.
+- **T18LS08b.** A CSV file cannot name a legal entity, so accounts cannot be imported in a workspace with several packs (`pack_required` per row). The assistant's check before a proposal does not ask for the pack; the save refuses.
+- **T18LS14.** The language given to `reverseEntry` has no test, because there is one catalog. The world of K1 applies the country pack: its cost is in the report as `K1 seconds:`.
+- **T18LS15.** `ledger.chart.install` tells a person who may customize but reads no accounts which account numbers are taken: judge it in T18LS21.
