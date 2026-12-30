@@ -232,10 +232,8 @@ const FILES = [
 const text = (en) => ({ en });
 const choice = (id, label) => ({ id, label: text(label) });
 const column = (field) => ({ field });
-const ofUser = (field, variable) => ({
-  v: 1,
-  root: { op: 'eq', left: { field }, right: { var: variable } },
-});
+const eq = (field, variable) => ({ op: 'eq', left: { field }, right: { var: variable } });
+const ofUser = (field, variable) => ({ v: 1, root: eq(field, variable) });
 const all = { allow: true };
 
 /**
@@ -293,7 +291,18 @@ function layerObjects(published, company) {
   const via = (...fields) => ({ allow: true, via: fields.map((f) => ({ field: f })) });
   const portalRole = (key, name, rules) =>
     want(key, 'role', { name: text(name), grants: {}, rules, audience: 'portal' });
-  const own = { allow: true, when: ofUser('createdBy', 'user.id') };
+  // The company too, which is asked of the changed row as well (permissions.md §4.3): with the maker
+  // alone, a customer could move their ticket to another customer's company, who would then read it.
+  const own = {
+    allow: true,
+    when: {
+      v: 1,
+      root: {
+        op: 'and',
+        args: [eq('createdBy', 'user.id'), eq(id.x_company, 'user.portalRecord')],
+      },
+    },
+  };
   portalRole('x_customer', 'Customer', {
     [TEMPLATE_TYPES.company]: {
       read: { allow: true, when: ofUser('id', 'user.portalRecord') },
@@ -588,7 +597,13 @@ async function seedData(m, company, tdb, actor, schema) {
         return [field.id, value];
       }),
     );
-    await store.create(type.id, { id: id[key], values: byFieldId });
+    try {
+      await store.create(type.id, { id: id[key], values: byFieldId });
+    } catch (error) {
+      // Somebody deleted it (Anna's ticket page has a button for that): it stays deleted, and the
+      // next `pnpm dev:stack` still starts.
+      if (!error?.issues?.some((i) => i.path === 'id' && i.code === 'id_taken')) throw error;
+    }
   };
   const stage = typeOf('deal').fields.find((f) => f.key === 'stage')?.options?.[0]?.id;
 
@@ -630,8 +645,10 @@ async function seedData(m, company, tdb, actor, schema) {
         kind: 'portal_user',
         id: id[key],
         missing: {
-          sql: 'select 1 from tenant.portal_users where tenant_id = $1::uuid and email = $2',
-          params: [person.email],
+          // By the id too: somebody may have given the person another address.
+          sql: `select 1 from tenant.portal_users
+                 where tenant_id = $1::uuid and (email = $2 or id = $3::uuid)`,
+          params: [person.email, id[key]],
         },
         sql: `insert into tenant.portal_users
                 (tenant_id, id, email, name, status, record_type_id, record_id, invited_by, role_ids)
@@ -676,7 +693,15 @@ async function seedFiles(m, company, tdb, actor) {
   const id = portalSeed[company];
   const store = m.objectStore();
   if (!store) throw new Error('seed:portal: no object store is configured');
-  for (const file of FILES) {
+  const made = await tdb.read((tx) =>
+    tx.query(
+      `select id::text as id from tenant.file_objects
+        where tenant_id = $1::uuid and id = any($2::uuid[])`,
+      [tx.tenantId, FILES.map((f) => id[f.key])],
+    ),
+  );
+  // A file that has its row keeps the bytes it has, or has lost (the blocked one, a swept one).
+  for (const file of FILES.filter((f) => !made.some((row) => row.id === id[f.key]))) {
     const bytes = new TextEncoder().encode(`${file.name}: a file of the demonstration portal.\n`);
     await store.write({
       tenantId: tdb.tenantId,

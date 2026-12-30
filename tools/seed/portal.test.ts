@@ -216,4 +216,39 @@ describe('seed:portal', () => {
     expect(menu).toContain(id.x_portal_home);
     expect(menu).toContain(id.x_portal_tickets);
   });
+
+  it('keeps a ticket of Anna with her company, whatever she writes into it', async () => {
+    const id = portalSeed.nordic;
+    const { store } = await portalStore('anna');
+    const ticket = await store.get(id.x_ticket, id.alpha_ticket);
+    const expectedVersion = ticket?.version as number;
+    await expect(
+      store.update(id.x_ticket, id.alpha_ticket, {
+        expectedVersion,
+        values: { [id.x_company]: id.beta },
+      }),
+    ).rejects.toMatchObject({ name: 'ForbiddenError' });
+    const { store: bo } = await portalStore('bo');
+    expect(await listed(bo, id.x_ticket)).toEqual([id.beta_ticket]);
+    // What is hers to change, she changes.
+    const saved = await store.update(id.x_ticket, id.alpha_ticket, {
+      expectedVersion,
+      values: { [id.x_text]: 'Does it arrive this week?' },
+    });
+    expect(saved.values[id.x_text]).toBe('Does it arrive this week?');
+  });
+
+  // Last: it takes Anna's ticket away.
+  it('runs again after Anna deleted her ticket, and leaves it deleted', async () => {
+    const id = portalSeed.nordic;
+    const { store } = await portalStore('anna');
+    const ticket = await store.get(id.x_ticket, id.alpha_ticket);
+    await store.remove(id.x_ticket, id.alpha_ticket, {
+      expectedVersion: ticket?.version as number,
+    });
+    const before = await rows();
+    await seedPortal(companies);
+    expect(await rows()).toEqual(before);
+    expect(await store.get(id.x_ticket, id.alpha_ticket)).toBeNull();
+  });
 });

@@ -1,6 +1,7 @@
 // The first page of a portal, and that the helpers of the suite see what they are there to see and
 // do what they say.
 import { type BrowserContext, expect, test } from '@playwright/test';
+import { literal, psql } from '../../tools/db/lib.mjs';
 import { NORDIC_COLORS } from '../../tools/seed/portal.mjs';
 import { browserFetch } from '../helpers';
 import {
@@ -100,18 +101,35 @@ test('a customer of a test is signed in twice and not a third time', async ({ pa
   expect(codesAsked('nordic', customer.email)).toBe(2);
 });
 
-test('a link that ended does not open', async ({ page }) => {
-  const { token } = expiredLink({ company: 'nordic', id: portalSeed.nordic.alpha_quote });
+test('a link that ended does not open, and only its end keeps it closed', async ({ page }) => {
+  const { quote, alpha_quote, beta_quote } = portalSeed.nordic;
+  const { id, token } = expiredLink({ company: 'nordic', id: alpha_quote });
   await page.goto(`http://${NORDIC}/api/health`);
-  const status = await page.evaluate(async (token) => {
-    const answer = await fetch('/api/rpc/portal/linkOpen', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-portal-link': token },
-      body: '{}',
-    });
-    return answer.status;
-  }, token);
-  expect(status).toBe(404);
+  const ask = (procedure: string, input: unknown) =>
+    page.evaluate(
+      async ({ path, token, input }) => {
+        const answer = await fetch(path, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-portal-link': token },
+          body: JSON.stringify({ json: input }),
+        });
+        return { status: answer.status, text: await answer.text() };
+      },
+      { path: `/api/rpc/${procedure.split('.').join('/')}`, token, input },
+    );
+  expect((await ask('portal.linkOpen', {})).status).toBe(404);
+  // The same row with an end to come opens, so the refusal above is not one of a link of nobody;
+  // its role reads the one quote.
+  psql(
+    `update tenant.portal_links set expires_at = now() + interval '1 hour' where id = ${literal(id)}`,
+    { db: 'erp_e2e' },
+  );
+  expect((await ask('portal.linkOpen', {})).status).toBe(200);
+  const read = await ask('portal.records.get', { typeId: quote, id: alpha_quote });
+  expect(read.status).toBe(200);
+  expect(read.text).toContain(alpha_quote);
+  const other = await ask('portal.records.get', { typeId: quote, id: beta_quote });
+  expect(other.text).not.toContain('values');
 });
 
 test('time passes on the clock of the page', async ({ page }) => {
