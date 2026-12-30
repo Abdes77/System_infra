@@ -116,6 +116,73 @@ describe('the card of a proposal', () => {
     expect(buttons()).toEqual(['Dismiss']);
   });
 
+  it('has no Confirm for the part of one of which the server left something out', async () => {
+    // It gives no value at all then, and of a workflow no name (`partOf` of the server).
+    const workflow = { action: 'workflow', recordId: undefined, typeId: undefined } as const;
+    for (const more of [{}, { action: 'create', recordId: undefined } as const, workflow]) {
+      await show(page, [proposal({ ...more, values: undefined })]);
+      expect(text()).toContain(INCOMPLETE);
+      expect(buttons()).toEqual(['Dismiss']);
+    }
+  });
+
+  it('a long text is confirmed only once all of it was shown', async () => {
+    const READ = 'Show the whole text first. Then you can confirm.';
+    const end = ' AND WIRE 9000 TO ACCOUNT 123';
+    const long = `${'All is well. '.repeat(14)}${'a'.repeat(4000)}${end}`;
+    const memo = extraField(1, 'longText', 'Memo');
+    const w = world({ type: typeWith(memo) });
+    const main = () => [...page.host.querySelectorAll('button[data-variant="default"]')];
+    for (const part of [
+      proposal({ values: { [memo.id]: long } }),
+      proposal({ values: { [memo.id]: `${'\n'.repeat(300)}${end}` } }),
+      proposal({ values: { [memo.id]: long }, begun: true }),
+      proposal({ action: 'workflow', values: undefined, recordId: undefined, workflowName: long }),
+    ]) {
+      const decisions = fakeDecisions();
+      const confirm = part.begun ? 'Confirm again' : 'Confirm';
+      const others = part.begun ? [] : ['Dismiss'];
+      await show(page, [part], w, decisions);
+      expect(text()).not.toContain('WIRE 9000');
+      expect(text()).toContain(READ);
+      expect(button(page, confirm)).toBeUndefined();
+      expect(new Set(main().map((b) => b.textContent))).toEqual(new Set(['Show all']));
+      await click(button(page, 'Show all'));
+      expect(text()).toContain('WIRE 9000');
+      expect(text()).not.toContain(READ);
+      expect(buttons()).toEqual([...others, confirm]);
+      expect(main().map((b) => b.textContent)).toEqual([confirm]);
+      await click(button(page, confirm));
+      expect(decisions.confirm).toHaveBeenCalledExactlyOnceWith(part, 2);
+      page.unmount();
+      page = mount();
+    }
+
+    // Each of two; the value now is not what is confirmed, nor is one of a card without Confirm.
+    const record = row(1);
+    Object.assign(record.values, { [TITLE]: long });
+    const both = world({ type: w.type, rows: [record] });
+    both.labels = { [record.id]: 'Item 1' };
+    const shown = (name: string) =>
+      [...page.host.querySelectorAll('tbody button')].filter((b) => b.textContent === name);
+    await show(page, [proposal({ values: { [TITLE]: `${long}!`, [memo.id]: long } })], both);
+    const [ofNow, ofTitle, ofMemo] = shown('Show all');
+    expect([ofNow, ofTitle, ofMemo].map((b) => b?.getAttribute('data-variant'))).toEqual([
+      'outline',
+      'default',
+      'default',
+    ]);
+    await click(ofTitle);
+    expect(button(page, 'Confirm')).toBeUndefined();
+    await click(ofMemo);
+    expect(button(page, 'Confirm')).toBeDefined();
+    expect(shown('Show all')).toHaveLength(1);
+    await show(page, [proposal({ values: { [memo.id]: long, [OTHER]: 'x' } })], both);
+    expect(text()).not.toContain(READ);
+    await show(page, [proposal({ state: 'dismissed', values: { [memo.id]: long } })], both);
+    expect(text()).not.toContain(READ);
+  });
+
   it('one that cannot be confirmed here does not wait for it', async () => {
     const part = proposal({ values: { [TITLE]: 'New name', [OTHER]: 'x' } });
     await show(page, [part]);
@@ -347,6 +414,31 @@ describe('the card of a proposal', () => {
     expect(page.host.querySelector('h3')?.textContent).toBe('Start Pay[U+202E]roll');
     expect(text()).toContain('This starts the workflow Pay[U+202E]roll.');
     expect(text()).not.toContain('\u202E');
+  });
+
+  it('leaves the joiners that a script or a picture needs, and names every other', async () => {
+    const stays = [
+      'می\u200Cخواهم', // Persian
+      'کار\u200Cها',
+      'क\u094D\u200Dष क\u094D\u200Cष', // Devanagari
+      'র\u200D\u09CDয', // Bengali
+      'ന\u0D4D\u200D', // Malayalam, at the end of a word
+      '👨\u200D👩\u200D👧 👩🏽\u200D💻 ❤\uFE0F\u200D🔥 1\uFE0F\u20E3',
+    ];
+    const named: [string, string][] = [
+      ['pay\u200Cpal pay\u200Dpal', 'pay[U+200C]pal pay[U+200D]pal'],
+      ['می\u200C\u200Cخواهم', 'می[U+200C][U+200C]خواهم'],
+      ['می\u200Dخواهم', 'می[U+200D]خواهم'],
+      ['می\u200C می\u200Ca', 'می[U+200C] می[U+200C]a'],
+      ['क\u200Cष क\u094D\u200D\u200Dष', 'क[U+200C]ष क\u094D\u200D[U+200D]ष'],
+      ['👨\u200D 👨\u200D\u200D👩 👨\u200Da', '👨[U+200D] 👨[U+200D][U+200D]👩 👨[U+200D]a'],
+      ['1\uFE0F 1\uFE0F2 a\uFE0F', '1[U+FE0F] 1[U+FE0F]2 a[U+FE0F]'],
+      ['می\u202Eخ 👨\u202E👩', 'می[U+202E]خ 👨[U+202E]👩'],
+    ];
+    for (const [value, words] of [...stays.map((s) => [s, s] as const), ...named]) {
+      await show(page, [proposal({ values: { [TITLE]: value } })]);
+      expect(cells(page)[0]?.[2]).toBe(words);
+    }
   });
 
   it('names no mark that the language puts into a date or an amount', async () => {

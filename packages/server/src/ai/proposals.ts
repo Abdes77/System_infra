@@ -579,16 +579,21 @@ async function shownWorkflows(
   return shown;
 }
 
-/** What the part of a workflow start says beyond its state. */
+/**
+ * What the part of a workflow start says beyond its state. While it can be confirmed (`open`), one
+ * whose record is left out has no name either: a card without the name has no Confirm.
+ */
 function workflowPartOf(
   row: ProposalRow,
   workflow: ShownWorkflow | undefined,
+  open: boolean,
 ): Partial<ProposalPart> {
   const { workflowId, workflowRecordId, state, result } = row;
   if (workflowId === null) return {};
+  const recordLeftOut = workflowRecordId !== null && workflow?.typeId === undefined;
   return {
     workflowId,
-    ...(workflow ? { workflowName: workflow.name } : {}),
+    ...(workflow && !(open && recordLeftOut) ? { workflowName: workflow.name } : {}),
     ...(workflow?.typeId !== undefined && workflowRecordId !== null
       ? { typeId: workflow.typeId, recordId: workflowRecordId }
       : {}),
@@ -596,7 +601,11 @@ function workflowPartOf(
   };
 }
 
-/** The part of one proposal as the person may see it now. */
+/**
+ * The part of one proposal as the person may see it now. The part has no member for "something is
+ * left out", so while the proposal can be confirmed it holds all the values or none: a card without
+ * values has no Confirm, and nobody confirms a value that was not shown.
+ */
 function partOf(
   ctx: TenantContext,
   row: ProposalRow,
@@ -614,7 +623,8 @@ function partOf(
     ...(state === 'failed' && row.result && 'code' in row.result ? { code: row.result.code } : {}),
   };
   if (row.kind === 'workflow') {
-    return { ...part, ...workflowPartOf(row, workflows.get(row.workflowId ?? '')) };
+    const workflow = workflows.get(row.workflowId ?? '');
+    return { ...part, ...workflowPartOf(row, workflow, state === 'proposed') };
   }
   const type = ctx.config.recordTypes.find((t) => t.id === row.typeId);
   if (!type) return part;
@@ -629,9 +639,11 @@ function partOf(
   }
   if (row.values) {
     const writable = new Set(type.fields.filter((f) => !f.readonly).map((f) => f.id));
-    part.values = Object.fromEntries(
-      Object.entries(row.values).filter(([fieldId]) => writable.has(fieldId)),
-    );
+    const all = Object.entries(row.values);
+    const shown = all.filter(([fieldId]) => writable.has(fieldId));
+    if (state !== 'proposed' || shown.length === all.length) {
+      part.values = Object.fromEntries(shown);
+    }
   }
   return part;
 }

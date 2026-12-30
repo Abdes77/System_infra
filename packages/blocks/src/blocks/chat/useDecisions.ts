@@ -11,8 +11,16 @@ import {
   useAsk,
   useRecordTypes,
 } from '../../hooks.ts';
-import { codeOf, NOT_STORED, proposalErrorKey } from './conversation.ts';
-import { type Decision, type Decisions, isRefusal, UNDECIDED, UNKNOWN_KEY } from './decisions.ts';
+import { NOT_STORED, proposalErrorKey } from './conversation.ts';
+import {
+  type Decision,
+  type Decisions,
+  isRefusal,
+  isUnsure,
+  refusalCode,
+  UNDECIDED,
+  UNKNOWN_KEY,
+} from './decisions.ts';
 import { isOpen, type ProposalPart } from './proposal.ts';
 import type { ShownMessage } from './shown.ts';
 import type { ConversationView } from './useConversation.ts';
@@ -99,7 +107,7 @@ function decisionActions(now: Now, out: Tell) {
 
   const refused = (part: ProposalPart, seq: number | null, from: string, error: unknown) => {
     const id = part.proposalId;
-    const code = codeOf(error);
+    const code = refusalCode(error);
     const tell = hasCard(from, seq) || standsGone(id);
     if (code === NOT_STORED) {
       // The cards go; in the place of this one stands that it can no longer be decided.
@@ -112,7 +120,7 @@ function decisionActions(now: Now, out: Tell) {
       tell,
       ...(isRefusal(code)
         ? { code, errorKey: proposalErrorKey(code), changedFields: seenFields(part, error) }
-        : { unknown: true }),
+        : { unknown: true, ...(isUnsure(code) ? { code } : {}) }),
     });
     void readAgain(id, from);
   };
@@ -164,6 +172,10 @@ function decisionActions(now: Now, out: Tell) {
       if (!entry?.tell) return;
       put(id, { tell: false });
       out.told({ conversationId: now.view.id, seq: entry.seq, text, plain });
+    },
+    /** Another conversation, or a new one: what was said of a decision is not said again. */
+    left() {
+      out.told(null);
     },
     /** The conversation is opened again: what it brings was read after every answer before. */
     opened(conversationId: string) {
@@ -221,6 +233,8 @@ export interface DecisionsView {
   decisions: Decisions | null;
   /** What the live region says of the last decision; empty when there is nothing to say. */
   told: string;
+  /** Whether a press on a card of this conversation still waits for its answer. */
+  waitsIn(conversationId: string): boolean;
 }
 
 export function useDecisions(view: ConversationView): DecisionsView {
@@ -253,8 +267,11 @@ export function useDecisions(view: ConversationView): DecisionsView {
 
   const { id, kept, messages, pending, send, state, status } = view;
   useEffect(() => {
-    if (status === 'loading' && id !== null) actions.opened(id);
-  }, [status, id, actions]);
+    if (status === 'loading' && id !== null) {
+      actions.left();
+      actions.opened(id);
+    } else if (kept && id === null) actions.left();
+  }, [status, id, kept, actions]);
   useEffect(() => {
     actions.learn(proposalsIn(messages));
   }, [messages, actions]);
@@ -297,5 +314,7 @@ export function useDecisions(view: ConversationView): DecisionsView {
           }
         : null,
     told: stands ? told.text : '',
+    waitsIn: (conversationId) =>
+      [...entries.values()].some((e) => e.conversationId === conversationId && e.busy !== null),
   };
 }

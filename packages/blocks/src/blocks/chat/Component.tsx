@@ -21,7 +21,7 @@ export default function ChatBlock({ id, settings }: BlockProps<ChatSettings>) {
   const { t, i18n } = useTranslation('records');
   const available = useAsk() !== null;
   const view = useConversation();
-  const { decisions, told } = useDecisions(view);
+  const { decisions, told, waitsIn } = useDecisions(view);
   const said = useSaid(view, told);
   const [draft, setDraft] = useState('');
   const input = useRef<HTMLInputElement>(null);
@@ -90,7 +90,9 @@ export default function ChatBlock({ id, settings }: BlockProps<ChatSettings>) {
       className="bg-card text-card-foreground @container relative flex w-full min-w-0 flex-col rounded-xl border p-4.5"
     >
       <div className="flex min-w-0 flex-col gap-3.5 @3xl:flex-row @3xl:items-start">
-        {view.kept ? <ConversationList view={view} onNew={startFromList} /> : null}
+        {view.kept ? (
+          <ConversationList view={view} onNew={startFromList} waitsIn={waitsIn} />
+        ) : null}
         <div className="flex min-w-0 flex-1 flex-col gap-3.5">
           <div className="flex items-center gap-2.5">
             <h2 className="min-w-0 text-base font-bold wrap-anywhere">{heading}</h2>

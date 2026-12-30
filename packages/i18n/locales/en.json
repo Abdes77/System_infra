@@ -1033,6 +1033,7 @@
         "unknown": "It is not known whether this was done.",
         "check": "Check again",
         "askAgain": "Ask again",
+        "readFirst": "Show the whole text first. Then you can confirm.",
         "changedSince": "This record changed after the proposal was made.",
         "changed": "Changed",
         "begunIncomplete": "This proposal cannot be shown in full, so it cannot be confirmed again here.",

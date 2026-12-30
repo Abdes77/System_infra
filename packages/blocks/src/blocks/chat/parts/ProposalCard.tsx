@@ -35,7 +35,7 @@ import { PlainValue } from './PlainValue.tsx';
 import { ProposalButtons, useCardFocus } from './ProposalButtons.tsx';
 import { RecordChip } from './RecordChip.tsx';
 import { useValueWords, type ValueWords } from './value-words.ts';
-import { beginningOf, isFormatted, LongText, visibleText } from './visible-text.tsx';
+import { beginningOf, isCut, isFormatted, LongText, visibleText } from './visible-text.tsx';
 
 /** Stands where a name goes into a catalog text, so that the name gets its own element. */
 const SLOT = '\u0001';
@@ -136,6 +136,7 @@ export function ProposalCard(props: ProposalCardProps) {
           card={cardOf(part, type, row, { ...words, proposed })}
           loading={loading}
           naming={lines.some((l) => proposed.get(l.fieldId)?.status === 'pending')}
+          cut={cutTexts(part, lines, proposed)}
           gone={read && row === null}
           retry={failed ? record.refetch : null}
         />
@@ -143,6 +144,18 @@ export function ProposalCard(props: ProposalCardProps) {
     </Words>
   );
 }
+
+/** The keys of the texts Confirm would write or start that show only their beginning at first. */
+const cutTexts = (part: ProposalPart, lines: readonly CardLine[], words: Proposed): string[] =>
+  part.action === 'workflow'
+    ? isCut(part.workflowName ?? '')
+      ? ['workflow']
+      : []
+    : lines.flatMap(({ fieldId, field, proposed }) =>
+        !isFormatted(field, proposed) && isCut(words.get(fieldId)?.text ?? '')
+          ? [`proposed:${fieldId}`]
+          : [],
+      );
 
 interface ShownProps extends ProposalCardProps {
   /** The part as it stands after the presses. */
@@ -157,6 +170,8 @@ interface ShownProps extends ProposalCardProps {
   loading: boolean;
   /** The names a proposed value stands for are being read. */
   naming: boolean;
+  /** The texts to be confirmed that show only their beginning until they are opened. */
+  cut: readonly string[];
   /** The record to be changed is not there for this person. */
   gone: boolean;
   /** Set when the record could not be read. */
@@ -176,6 +191,7 @@ function Shown({
   card,
   loading,
   naming,
+  cut,
   gone,
   retry,
 }: ShownProps) {
@@ -186,6 +202,7 @@ function Shown({
     <LongText
       text={text}
       open={opened.has(key)}
+      main={toRead && main === 'confirm' && cut.includes(key)}
       onOpen={() => setOpened((set) => new Set(set).add(key))}
     />
   );
@@ -206,6 +223,8 @@ function Shown({
   const lost = instead !== null && decision?.unread === true;
   const known = !loading && !naming && retry === null;
   const confirmable = card.complete && known && !lost;
+  // What the model wrote below the beginning of a long text is not confirmed unseen.
+  const toRead = open && confirmable && decisions !== null && cut.some((key) => !opened.has(key));
   // Its own write may be what changed the record: then only the server's word counts.
   const changed = touched.length > 0 && open && !begun && !busy && instead === null && !reading;
   const conflict = part.state === 'failed' && part.code === 'conflict';
@@ -249,7 +268,7 @@ function Shown({
             type: visibleText(beginningOf(name)),
             name: visibleText(beginningOf(card.label)),
           });
-  const result = done || (open && note && !begun ? '' : says);
+  const result = done || (open && note && !begun && instead === null ? '' : says);
   const sentence = [result, note ? t(`chat.${note}`) : ''].filter((s) => s !== '').join(' ');
   // The name of the record is waited for, unless the answer goes before it comes.
   const waits = part.state === 'confirmed' && !workflow && loading;
@@ -352,6 +371,8 @@ function Shown({
             </div>
           ) : null}
 
+          {toRead ? <p className="text-sm">{t('chat.proposal.readFirst')}</p> : null}
+
           {decisions ? (
             <ProposalButtons
               focus={focus}
@@ -359,7 +380,7 @@ function Shown({
               disabled={busy !== null || reading}
               again={begun}
               dismiss={open && !begun && !lost ? () => decisions.dismiss(read, seq) : null}
-              confirm={open && confirmable ? () => decisions.confirm(read, seq) : null}
+              confirm={open && confirmable && !toRead ? () => decisions.confirm(read, seq) : null}
               check={
                 lost || (begun && known && !confirmable)
                   ? () => decisions.checkAgain(read, seq)

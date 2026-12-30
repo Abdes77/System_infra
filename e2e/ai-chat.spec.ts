@@ -157,6 +157,9 @@ test('a person keeps, opens again and deletes a conversation, and reads its answ
     await expect(page).toHaveURL(`http://${FJORD}/chat`);
     await expect(page.getByRole('heading', { name: 'AI chat', level: 1 })).toBeVisible();
     await expect(chat.entry('New conversation')).toBeVisible();
+    // The menu gives the focus back to its button when its closing is over, about 0.2 s after the
+    // press, and takes it from an input somebody types in by then (autobuild/FINDINGS.md, TUI16S14).
+    await expect(page.locator('[data-slot="user-menu"]')).toBeFocused();
     expect(askedOfAi().length).toBeGreaterThan(0);
   });
 

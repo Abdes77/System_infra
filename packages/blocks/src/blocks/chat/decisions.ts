@@ -1,8 +1,8 @@
 // What stands between the card of a proposed change and the presses on it. The hook behind
 // `Decisions` (`useDecisions`) lives above the messages, keyed by proposal id, so that what was
 // decided outlives a card that goes. The pure rules here say how the card stands after a press.
-import type { ProposalOutcome } from '../../hooks.ts';
-import { proposalErrorKey } from './conversation.ts';
+import type { BlockDataError, ProposalOutcome } from '../../hooks.ts';
+import { codeOf, proposalErrorKey } from './conversation.ts';
 import { isOpen, type ProposalPart, reasonKey } from './proposal.ts';
 
 export interface Decision {
@@ -16,7 +16,7 @@ export interface Decision {
   code: string | null;
   /** Under `records:chat.`. */
   errorKey: string | null;
-  /** No answer came: the outcome is not known. */
+  /** No answer came, or none that says what was done: the outcome is not known. */
   unknown: boolean;
   /** Of a CONFLICT, only fields the person sees. */
   changedFields: readonly string[];
@@ -71,8 +71,19 @@ const REFUSED_AS: Readonly<Record<string, Pick<ProposalPart, 'state' | 'code'>>>
   PROPOSAL_EXPIRED: { state: 'expired' },
 };
 
-/** Refusals after which the proposal can be confirmed as before. */
-const STAYS_OPEN: ReadonlySet<string> = new Set(['QUOTA_EXCEEDED', 'TENANT_READ_ONLY']);
+/** Refusals after which the proposal can be confirmed as before; the last two come before any work. */
+const STAYS_OPEN: ReadonlySet<string> = new Set([
+  'QUOTA_EXCEEDED',
+  'TENANT_READ_ONLY',
+  'TENANT_LOCKED',
+  'UNAUTHENTICATED',
+]);
+
+/** The answer of a workspace that is being moved: it can come in the middle of the work. */
+const MOVING = 'TENANT_MOVING';
+
+/** A refusal that says nothing of the change itself, under a code of the block's own. */
+const REFUSED = 'PROPOSAL_REFUSED';
 
 /** Refusals that name no state: what became of the proposal, only a reading tells. */
 const NAMES_NO_STATE: ReadonlySet<string> = new Set([
@@ -80,7 +91,23 @@ const NAMES_NO_STATE: ReadonlySet<string> = new Set([
   'PROPOSAL_NOT_OPEN',
   'PROPOSAL_WITHHELD',
   'CONVERSATION_CLOSED',
+  REFUSED,
 ]);
+
+/**
+ * The code of a refused press. A `VALIDATION` at the proposal itself (a feature that was switched
+ * off) and a `CONFLICT` with a reason (a command id somebody else used) have the codes of a change
+ * that is not valid and of a record that changed, but are neither.
+ */
+export function refusalCode(error: unknown): string | undefined {
+  const code = codeOf(error);
+  const { issues, reason } = (error ?? {}) as Partial<BlockDataError>;
+  const ofProposal = code === 'VALIDATION' && issues?.some((i) => i.path === 'proposalId');
+  return ofProposal || (code === 'CONFLICT' && reason !== undefined) ? REFUSED : code;
+}
+
+/** Whether the outcome is not known although the server answered: `code` says only why. */
+export const isUnsure = (code: string | undefined): code is string => code === MOVING;
 
 /** Whether the server refused the press with `code`; any other failure is no answer. */
 export const isRefusal = (code: string | undefined): code is string =>
@@ -134,7 +161,9 @@ export function standingOf(read: ProposalPart, decision: Decision | undefined): 
   // Another reading, begun before the press was given up, can have brought the end already.
   const ended = part.state === 'confirmed' || part.state === 'dismissed';
   if (reread !== 'done') {
-    if (unknown && !ended) return { part, instead: UNKNOWN_KEY, note: null };
+    if (unknown && !ended) {
+      return { part, instead: UNKNOWN_KEY, note: code === null ? null : proposalErrorKey(code) };
+    }
     if (code !== null && isOpen(part)) {
       const as = Object.hasOwn(REFUSED_AS, code) ? REFUSED_AS[code] : undefined;
       if (as) return { part: { ...part, ...as }, instead: null, note: null };
@@ -142,14 +171,14 @@ export function standingOf(read: ProposalPart, decision: Decision | undefined): 
     }
   }
   // A begun one says itself that the result is not known.
-  if (unknown)
+  if (unknown && code === null)
     return { part, instead: null, note: isOpen(part) && !part.begun ? UNKNOWN_KEY : null };
   return { part, instead: null, note: codeNote(part, code) };
 }
 
 /** The refusal beside the state, unless the state says as much or has left it behind. */
 function codeNote(part: ProposalPart, code: string | null): string | null {
-  if (code === null || (STAYS_OPEN.has(code) && !isOpen(part))) return null;
+  if (code === null || ((STAYS_OPEN.has(code) || code === MOVING) && !isOpen(part))) return null;
   // A dismiss is refused so while another tab's Confirm is begun, and that can be confirmed again.
   if (code === 'PROPOSAL_NOT_OPEN' && isOpen(part)) return null;
   const key = proposalErrorKey(code);

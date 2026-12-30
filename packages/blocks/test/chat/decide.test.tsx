@@ -418,6 +418,117 @@ describe('what the server answers', () => {
     expect(fake.got).toHaveLength(1);
   });
 
+  it('a refusal that is not about the change says neither that it is not valid nor that the record changed', async () => {
+    const FAILED = 'This did not work. Try again.';
+    const untrue = /not valid|record changed|no longer be confirmed/;
+    const workflow = {
+      action: 'workflow',
+      typeId: undefined,
+      recordId: undefined,
+      values: undefined,
+      workflowName: 'Close the task',
+    } as const;
+    const rows: [
+      Partial<ProposalPart>,
+      () => Promise<void>,
+      Partial<ProposalPart>,
+      string,
+      string[],
+    ][] = [
+      // The workspace lost a feature: the server did not even look at the proposal.
+      [
+        {},
+        () =>
+          last(fake.confirmed).fail('VALIDATION', [{ path: 'proposalId', code: 'feature_off' }]),
+        {},
+        'Waiting for you to confirm.',
+        ['Dismiss', 'Confirm'],
+      ],
+      [
+        workflow,
+        () => last(fake.confirmed).fail('CONFLICT', undefined, { reason: 'command_used' }),
+        { ...workflow, state: 'failed', code: 'command_used' },
+        `Failed. ${FAILED}`,
+        ['Ask again'],
+      ],
+    ];
+    for (const [part, refuse, then, state, offered] of rows) {
+      await start(part);
+      await click(button('Confirm'));
+      await refuse();
+      expect(line()?.textContent).toBe(FAILED);
+      expect(cardText()).not.toMatch(untrue);
+      await reads(then);
+      expect(line()?.textContent).toBe(state);
+      expect(cardText().split(FAILED)).toHaveLength(2);
+      expect(cardText()).not.toMatch(untrue);
+      expect(buttons()).toEqual(offered);
+      page.unmount();
+      page = mount();
+      fake = decideRunner();
+    }
+    // What is wrong with a value of it still says so.
+    await start();
+    await click(button('Confirm'));
+    await last(fake.confirmed).fail('VALIDATION', [{ path: `values.${TITLE}`, code: 'required' }]);
+    expect(line()?.textContent).toContain('This change is not valid');
+  });
+
+  it('a locked workspace or a session that ended did nothing, and the card says why', async () => {
+    for (const [code, why] of [
+      ['TENANT_LOCKED', 'This workspace is locked.'],
+      ['UNAUTHENTICATED', 'This did not work. Try again.'],
+    ] as const) {
+      await start();
+      await click(button('Confirm'));
+      await last(fake.confirmed).fail(code);
+      // The reading is refused as well.
+      await last(fake.got).fail(code);
+      expect(line()?.textContent, code).toBe('Waiting for you to confirm.');
+      expect(cardText(), code).toContain(why);
+      expect(cardText(), code).not.toContain(UNKNOWN);
+      expect(buttons(), code).toEqual(['Dismiss', 'Confirm']);
+      expect(said(), code).toBe(why);
+      page.unmount();
+      page = mount();
+      fake = decideRunner();
+    }
+  });
+
+  it('a workspace that is being moved says so, and nothing it does not know', async () => {
+    const MOVING = 'This workspace is being moved. Try again in a minute.';
+    const moved = async () => {
+      await start();
+      await click(button('Confirm'));
+      await last(fake.confirmed).fail('TENANT_MOVING');
+    };
+    // The move can begin in the middle of the work, so this answer does not say what was done.
+    await moved();
+    await last(fake.got).fail('TENANT_MOVING');
+    expect(line()?.textContent).toBe(UNKNOWN);
+    expect(cardText()).toContain(MOVING);
+    expect(cardText()).not.toContain('Nothing changes');
+    expect(buttons()).toEqual(['Check again']);
+    expect(said()).toBe(`${UNKNOWN} ${MOVING}`);
+    // The next reading knows.
+    for (const [then, state, note, offered] of [
+      [{}, 'Waiting for you to confirm.', MOVING, ['Dismiss', 'Confirm']],
+      [{ begun: true }, 'Confirm was pressed', MOVING, ['Confirm again']],
+      [{ state: 'confirmed' }, 'Confirmed.', null, []],
+    ] as const) {
+      page.unmount();
+      page = mount();
+      fake = decideRunner();
+      await moved();
+      await reads(then);
+      expect(line()?.textContent).toContain(state);
+      expect(cardText()).not.toContain(UNKNOWN);
+      if (note) expect(cardText()).toContain(note);
+      else expect(cardText()).not.toContain(MOVING);
+      expect(buttons()).toEqual(offered);
+    }
+  });
+
   it('stays open after a quota', async () => {
     await start();
     await click(button('Confirm'));
@@ -951,6 +1062,43 @@ describe('a card that goes', () => {
     }
   });
 
+  it('a conversation is not deleted while a press on one of its cards waits for its answer', async () => {
+    const remove = vi.fn(async () => {});
+    const items = ['c1', 'c2'].map((id) => ({
+      id,
+      title: `Title of ${id}`,
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      closed: false,
+    }));
+    fake.runner = { ...fake.runner, list: async () => ({ items, nextCursor: null }), remove };
+    const dialog = () => document.querySelector('[role="dialog"]');
+    const inDialog = (name: string) =>
+      [...(dialog()?.querySelectorAll('button') ?? [])].find((b) => b.textContent === name);
+    const askToDelete = (id: string) =>
+      click(page.host.querySelector(`button[aria-label="Delete: Title of ${id}"]`));
+    const SENT = 'Sent. Waiting for the answer.';
+    await start();
+    await click(button('Confirm'));
+    // Another one can go.
+    await askToDelete('c2');
+    expect(inDialog('Delete')?.disabled).toBe(false);
+    await click(inDialog('Cancel'));
+    await wait(10);
+    await askToDelete('c1');
+    expect(inDialog('Delete')?.disabled).toBe(true);
+    expect(dialog()?.textContent).toContain(SENT);
+    await click(inDialog('Delete'));
+    expect(remove).not.toHaveBeenCalled();
+    await last(fake.confirmed).resolve(DONE);
+    // The card behind the question says what was done, and the person decides anew.
+    expect(line()?.textContent).toBe('Confirmed.');
+    expect(dialog()?.textContent).not.toContain(SENT);
+    await click(inDialog('Delete'));
+    expect(remove).toHaveBeenCalledExactlyOnceWith('c1');
+    await wait(10);
+    expect(dialog()).toBeNull();
+  });
+
   it('an answer after the block is gone throws nothing', async () => {
     const errors = vi.spyOn(console, 'error');
     for (const settle of ['resolve', 'fail'] as const) {
@@ -977,6 +1125,25 @@ describe('announcement and focus', () => {
     expect(heard).toEqual(['Dismissed. Nothing was changed.']);
     await open('c2');
     expect(said()).toBe('');
+  });
+
+  it('says an old result no more when its conversation is opened again', async () => {
+    await start();
+    await click(button('Confirm'));
+    await last(fake.confirmed).resolve(DONE);
+    await reads({ state: 'confirmed' });
+    expect(said()).toBe('Updated Item: Item 1.');
+    const heard = listen();
+    await open('c2');
+    await last(fake.got).resolve(conversation('c2', [question(1, 'Two?'), reply(2, words('x'))]));
+    await open('c1');
+    await reads({ state: 'confirmed' });
+    expect(said()).toBe('Title of c1');
+    // Nor after a new one was begun in between.
+    await act(async () => now().startNew());
+    await open('c1');
+    await reads({ state: 'confirmed' });
+    expect(heard).toEqual(['Title of c2', 'Title of c1', 'Title of c1']);
   });
 
   it('moves the focus to the state when the buttons go, only from them', async () => {

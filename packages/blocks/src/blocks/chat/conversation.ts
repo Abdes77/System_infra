@@ -66,6 +66,10 @@ export function proposalErrorKey(code: string | undefined): string {
       return 'proposal.error.withheld';
     case 'TENANT_READ_ONLY':
       return 'error.readOnly';
+    case 'TENANT_LOCKED':
+      return 'error.locked';
+    case 'TENANT_MOVING':
+      return 'error.moving';
     case 'CONVERSATION_CLOSED':
       return 'history.closed';
     default:

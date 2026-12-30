@@ -23,9 +23,11 @@ export interface ConversationListProps {
   view: ConversationView;
   /** Empties the view and puts the focus into the question. */
   onNew(): void;
+  /** Whether a Confirm or Dismiss of the conversation is on its way: it is not deleted before. */
+  waitsIn(conversationId: string): boolean;
 }
 
-export function ConversationList({ view, onNew }: ConversationListProps) {
+export function ConversationList({ view, onNew, waitsIn }: ConversationListProps) {
   const { t, i18n } = useTranslation('records');
   const list = useConversations(view);
   const [open, setOpen] = useState(false);
@@ -117,6 +119,10 @@ export function ConversationList({ view, onNew }: ConversationListProps) {
     newButton.current?.focus();
   };
 
+  // The server finishes what was pressed, also when the conversation goes meanwhile; the person would
+  // take the change for cancelled, and no card would be left to say otherwise.
+  const waits = asked !== null && waitsIn(asked.id);
+
   const ask = (item: ConversationItem, button: HTMLButtonElement) => {
     opener.current = button;
     deleted.current = false;
@@ -125,7 +131,7 @@ export function ConversationList({ view, onNew }: ConversationListProps) {
     setAsking(true);
   };
   const remove = async () => {
-    if (!asked || deleting) return;
+    if (!asked || deleting || waits) return;
     setDeleting(true);
     setFailed(false);
     const result = await list.remove(asked.id);
@@ -278,6 +284,9 @@ export function ConversationList({ view, onNew }: ConversationListProps) {
               </div>
             </DialogDescription>
           </DialogHeader>
+          <p role="status" className="text-sm empty:hidden">
+            {waits ? t('chat.proposal.state.sent') : null}
+          </p>
           {failed ? (
             <p role="alert" className="text-destructive text-sm">
               {t('chat.list.deleteFailed')}
@@ -287,7 +296,12 @@ export function ConversationList({ view, onNew }: ConversationListProps) {
             <Button variant="outline" disabled={deleting} onClick={() => setAsking(false)}>
               {t('chat.list.cancel')}
             </Button>
-            <Button ref={deleteButton} variant="destructive" disabled={deleting} onClick={remove}>
+            <Button
+              ref={deleteButton}
+              variant="destructive"
+              disabled={deleting || waits}
+              onClick={remove}
+            >
               {t('chat.list.remove')}
             </Button>
           </DialogFooter>
