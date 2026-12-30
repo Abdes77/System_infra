@@ -547,7 +547,7 @@ Check-in: trig_01T24TA7UHy36tEBZRBnENwp, minute 20. The old one (trig_01CAPWsVxz
 
 | Track | Session | Branch (start) | What it does now |
 |---|---|---|---|
-| TIMPVG + TIMPVM (234, 238) | session_01Mqro9795BWwa9cvmtVTBKp | claude/final-build-timpvg | merges main, sources: ['import']; writes PR_BODY.md for the bundle |
+| TUI26 (new; entry and spec on this branch) | session_01Mqro98wq4veWER5seYkyRG | claude/final-build-tui26 (from TUI08 d1fd20dfe4) | the owner's answers 974 and 976: a cancelled workspace ends on its last paid day, kept 90 days; check-in trig_01TfPSPxBm5wshDPuT3y1XLq |
 | TUI08 (232) | session_01Mqro97SAawujznrhY568RP | claude/final-build-tui08 | merges main; the join with chain F's payment events needs an independent money review, arranged here when it reports the commit |
 | TWS1 | session_01Mqro98ShsW5JcpgVULimLH | claude/final-build-tws1 | 10 of 20, builds on |
 | TWS11 | session_01Mqro99hSRPHaixRZornZFd | claude/final-build-tws11 | 14 of 28, builds on |
@@ -558,7 +558,7 @@ Check-in: trig_01T24TA7UHy36tEBZRBnENwp, minute 20. The old one (trig_01CAPWsVxz
 | TIMPU | session_01Mqro95Fyd13YuDFmZJbw8j | claude/final-build-timpu (main) | early: S01 to S05; from S06 waits for TIMPS |
 | TIMPUR (new, not in the catalog yet) | session_01Mqro991g19JJS2SYsFTR8r | claude/final-build-timpur (main) | the document reader outside the server (order 976): first its spec and catalog entry, then the build against a stand-in |
 | TADR | session_01Mqro97TBcawWycJcLUFwe1 | claude/final-build-tadr-d (chain E's 3d90d18d49) | the free steps from 01d's review on; the rest waits for TADS, TADM |
-| TADQ | session_01Mqro987is2h5Jmp7RnschL | claude/final-build-tadq-d (chain E's 3e0c037c97) | closes S06 only, then parks for TADS: its place is then free |
+| TADQ | session_01Mqro987is2h5Jmp7RnschL | claude/final-build-tadq-d (chain E's 3e0c037c97) | closes S06 only, then parks for TADS: its place is then free | (parked; its place is taken by TIMPSC, session_01Mqro99JDQmjVuR8Bdjs5Vh, claude/final-build-timpsc)
 | TIP8 | session_01Mqro97LF9DHkkWMMnYEmSh | claude/final-build-tip8-d (chain F's 7ef94e76af) | review of the draft plan, then builds; TIP1 is chain C's, not in main |
 | TPREP1 | session_01Mqro95wTv83u2RCH5zTywY | claude/final-build-tprep1 (main) | new |
 
@@ -610,3 +610,4 @@ TADI and TADV: no step is free before TADS is in main (their own hand-overs). TA
 - 00:28 UTC. TIMPS2: plan reviewed (9 steps), S01 built, first full run red in 3 files of main, second run on. Causes of two found and given to chain A: the old signup of tools/db/prune-test-tenants.test.ts (deletion.test.ts), and a regular expression that fills the stack in ads-wire-google/test/fields.ts:50 (replayed by the chain session).
 - 00:28 UTC. TUI08 6266d89d95: S16c done (129 pictures, faults repaired); READ BY THE CHAIN SESSION and right: the sign-up label e86ddb5416 (label only) and the four billing columns the archive leaves out 83e9e7ec08. No change in events.ts or the migrations since the closed money review. Waits for 234 and 292 in main, then K1, push and whole verify side by side.
 - 00:41 UTC. TUI08 d1fd20dfe4: the long server run (e87bde4a4f, four projects): 37,768 passed, 5 failed: 3 its own, repaired since; 2 of main by load, given to chain A. Revenue measurement exit 0, 0 of 1,000 histories differ. Only main (234, 292), K1, push and the whole verify are left for 232.
+- 01:10 UTC. 234 IS IN MAIN, 18e051dd6d (15 jobs green, K1 0 leaks, orders read to 1044); 238 merged with it. TIMPVG's check-in is off, the session is archived when it answers that nothing is left to push. Its place: TUI26 (order 1045). The run on main itself is to be looked at (deploy and migrate skipped). Next: 292 (chain A), then the word to TUI08. The records pull request waits until 232 is in, since every push of records would start GitHub's jobs.
