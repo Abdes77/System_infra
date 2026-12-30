@@ -24,6 +24,16 @@ const post = (path: string, body: unknown, more: RequestInit): Promise<Response>
 
 type Body = Record<string, unknown>;
 
+/** The code of a refusal; one that is about the whole page is told to it. */
+function refusalCode(body: Body): string | undefined {
+  // The sign-in routes write their own refusals plainly, the rest of the API under `json`.
+  const code = errorCode(body) ?? errorCode(body.json);
+  if (code === 'REFRESH_REQUIRED') emitAppEvent('refresh-required');
+  // There is no portal here any more, or it is shut: the root view asks and says which.
+  if (code === 'NOT_FOUND' || code === 'TENANT_LOCKED') emitAppEvent('gone');
+  return code;
+}
+
 /** Posts to a sign-in route: the body of a `200`, or why there is none. */
 async function ask(path: string, sent: Body): Promise<Body | SignInRefusal> {
   let response: Response;
@@ -35,13 +45,9 @@ async function ask(path: string, sent: Body): Promise<Body | SignInRefusal> {
     return 'unreachable';
   }
   if (response.ok) return body;
-  // The sign-in routes write their own refusals plainly, the rest of the API under `json`.
-  const code = errorCode(body) ?? errorCode(body.json);
+  const code = refusalCode(body);
   if (code === 'BAD_REQUEST') return 'address';
   if (code === 'CODE_INVALID') return 'code';
-  if (code === 'REFRESH_REQUIRED') emitAppEvent('refresh-required');
-  // There is no portal here any more, or it is shut: the root view asks and says which.
-  if (code === 'NOT_FOUND' || code === 'TENANT_LOCKED') emitAppEvent('gone');
   if (response.status === 429) return 'busy';
   return response.status === 503 ? 'unavailable' : 'unreachable';
 }
@@ -72,7 +78,11 @@ export async function endSession(): Promise<boolean> {
   try {
     // `keepalive`: it goes on when the page is closed right after the press.
     const more = { keepalive: true, signal: AbortSignal.timeout(SIGN_OUT_LIMIT_MS) };
-    return (await post('signout', {}, more)).ok;
+    const response = await post('signout', {}, more);
+    // An old build is refused every time: without the line that offers the new one, "Sign out again"
+    // would never work.
+    if (!response.ok) refusalCode(Object(await response.json().catch(() => null)));
+    return response.ok;
   } catch {
     return false;
   }

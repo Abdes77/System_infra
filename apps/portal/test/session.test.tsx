@@ -296,6 +296,28 @@ describe('a sign-out', () => {
     expect(document.body.textContent).toContain(LEFT);
   });
 
+  it('refused to an old build offers the new one, for "Sign out again" cannot work before', async () => {
+    server.signout = () => refusal(409, 'REFRESH_REQUIRED', { minBuild: 'build-next' });
+    await mountPortal('/profile');
+    await pressAnd('Sign out');
+    expect(document.body.textContent).toContain(LEFT);
+    expect(document.querySelector('[data-slot="refresh-line"]')?.textContent).toContain(
+      'A new version is there.',
+    );
+    expect(shown()).not.toMatch(ANNAS);
+  });
+
+  it('refused because the portal is shut shows that, and nobody', async () => {
+    await mountPortal('/profile');
+    server.signout = () => refusal(402, 'TENANT_LOCKED');
+    server.bootstrap = () => Response.json({ name: 'Acme Trading', locked: true });
+    await pressAnd('Sign out');
+    expect(heading()).toBe('The portal is not available at the moment');
+    // The address still says it when the portal is there again.
+    expect(address()).toBe('/signin?left=1');
+    expect(shown()).not.toMatch(ANNAS);
+  });
+
   it('is asked once for a double press, and does not cross a sign-in under way', async () => {
     const wait = later();
     server.signout = wait.reply;
@@ -314,6 +336,44 @@ describe('a sign-out', () => {
     await press('Send code');
     await press('Sign out again');
     expect(server.count(SIGN_OUT)).toBe(1);
+  });
+});
+
+describe('what the page runtime keeps of a person', () => {
+  /** How often the runtime's caches were emptied, and whether work begun now is still this person's. */
+  const watchRuntime = async () => {
+    const { onRuntimeCacheCleared, ownCache } = await import('@erp/runtime');
+    const { queryClient } = await import('../src/api');
+    const emptied = vi.fn();
+    onRuntimeCacheCleared(emptied);
+    return { emptied, work: ownCache(queryClient) };
+  };
+
+  it.each<[string, () => Promise<void>]>([
+    ['a sign-out nobody answers', () => pressAnd('Sign out')],
+    [
+      'a refused session',
+      async () => {
+        server.cookie = null;
+        await pass(30_000);
+      },
+    ],
+    [
+      'another person',
+      async () => {
+        server.cookie = BO;
+        await pass(30_000);
+      },
+    ],
+  ])('goes with %s', async (_name, ends) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await mountPortal('/profile');
+    server.signout = noAnswer;
+    const { emptied, work } = await watchRuntime();
+    expect(work.mine()).toBe(true);
+    await ends();
+    expect(emptied).toHaveBeenCalled();
+    expect(work.mine()).toBe(false);
   });
 });
 
