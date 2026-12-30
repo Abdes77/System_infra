@@ -1,4 +1,4 @@
-From 9b2246643c8059536fefd79d67ad78fdd98b5fa1 Mon Sep 17 00:00:00 2001
+From 644288d2f6888d90dea1d00e659a6d7ad27acd11 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 00:14:50 +0000
 Subject: [PATCH 1/6] TPO1S14: build
@@ -67,10 +67,10 @@ index 0000000000..35ab011744
 +For the live check: none
 +Plan changes needed: none
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index b739e59dd1..842e24dcc1 100644
+index 94c09e95c7..f8c78374f5 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
-@@ -7638,7 +7638,7 @@ A connector with an `oauth` member (`ConnectorDef.oauth`, `packages/server/src/c
+@@ -7639,7 +7639,7 @@ A connector with an `oauth` member (`ConnectorDef.oauth`, `packages/server/src/c
  
  1. Start: `connections.oauth.start` makes a one-time state and a PKCE verifier (S256), stores the state hash and the sealed verifier through `platform_api.oauth_state_put` (10 minutes), and answers the vendor's authorize URL. The redirect URL is always `https://<platformAppHost()>/api/connections/oauth/callback`, built from the environment only.
  2. The vendor sends the browser to the callback on the app host. The route reads the state with `oauth_state_peek` (nothing consumed) and forwards the browser to `/api/connections/oauth/finish` on the tenant's own host. A bad or unknown state answers `400` with `{"code":"oauth_state_invalid"}`.
@@ -80,13 +80,13 @@ index b739e59dd1..842e24dcc1 100644
  5. Refresh: `callConnector` refreshes a token that runs out within 60 seconds before the call; the job `connections.oauth.refresh` refreshes every token that runs out within the hour. Client-credentials connections get their token the same way, with no person. Start, finish, refresh, the job and every `callConnector` of an OAuth connector apply one feature rule, `oauthFlowUsable` (`registry.ts`): `connectors.core`, `connectors.oauth` and the connector's own feature; with `connectors.core` off nothing is refreshed and the vendor is not called (chain review S2). Revoke on `connections.remove` needs only the procedure's own `connectors.core`: it is not gated on `connectors.oauth`, so a tenant that lost that feature can still end its grants at the vendor.
  6. Revoke: removing the connection calls the connector's `revokeUrl` (RFC 7009) when it has one, then deletes the tokens with the connection.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 21b1ac3890..f888fd1a05 100644
+index 9b92434815..90e672657d 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -16500,3 +16500,6 @@ The corrections of the payment events after their required review (R14c), decide
- - TPO1, briefs after the merge of main 4117a9995, the assistant and the ten procedures of TPO1S13: `list`, `usable`, `found`, `removePreview` are `read`; `pause`, `set`, `test`, `remove` are asked every time; `connect` (its answer is a link that works by itself) and `add` (what was found is ticked on the page) are `never`, and get their `page` in TPO1S15, where the address begins to exist. A channel for posts is a kind of id of its own, `postChannel`; `channel` is the inbox's.
- - TPO1, briefs after the merge of main 4117a9995, the entry "Channels for posts" in Settings has the icon `megaphone`: `share-2` is the one of "Shared screens" now, in the same list.
- - TPO1, briefs after the merge of main 4117a9995: no agent of a step runs the full verify, in the groups of one step (2 and 11) too; the track session runs it and writes the entries of `tools/test/count-baseline.json` anew once a group, before that run (`autobuild/RUN.md`).
+@@ -17146,3 +17146,6 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+ - TPO1, sixth merge of main (287ac68c80, 30 December 2026): main's entries stand first and this track's behind them, in the feature keys, their texts, the imports of `connectors/types/index.ts` and the lists of the tests, because the tests compare with the order of the registry; `microsoft_contacts` therefore stands before `meta_social`.
+ - TPO1, sixth merge of main: `tools/test/count-baseline.json` is main's file; the entries of this track's test files need a run with the database, which another session was using, and are written after that run.
+ - TPO1, sixth merge of main: main counts 250 browser tests, so `BEFORE` in `autobuild/steps/tpo1-e2e.mjs` is 250.
 +- TPO1S14: the way back `connections` is the default and is written nowhere, neither in the sealed box nor in the outcome of the finish, although Q58.112 names it as a key: two unchanged tests compare both exactly (`connections-oauth.test.ts`, `oauth-golden.json`), and a state of the release before then has the form of a default one. `startOAuthFlow` refuses the word `connections` like any other text that is no key; who wants the default leaves `back` out.
 +- TPO1S14: the closed table of key and page (`OAUTH_BACK_PATHS`) stands once, in `connectors/oauth/start.ts`, which `callback.ts` already imports; the start checks against it and the finish reads the constant from it. The outcome carries the page, not the key, and gets it in one place, after everything that can refuse, so that a later refusal cannot forget it.
 +- TPO1S14: a box sealed with a key of 2,000 characters cannot be stored: `oauth_states_box_check` holds a box to 2,048 bytes. The test holds that refusal, and that a key of 1,000 characters, which fits, goes to `/settings/connections`.
@@ -1319,12 +1319,12 @@ index 0000000000..8a988075d2
 +  });
 +});
 
-base-commit: 97de28d637f8f6081756cc83ca850eae2a209412
+base-commit: eb5a9e31a24020ad2de5ef6071b528fef0e75c9c
 -- 
 2.43.0
 
 
-From 1f89276e7553b4f94da99ac032c222a1ba31a95c Mon Sep 17 00:00:00 2001
+From ee2a98adf361c04b3ba93238e6f03350d7782cfb Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 00:19:50 +0000
 Subject: [PATCH 2/6] TPO1S14: review
@@ -1370,7 +1370,7 @@ index 0000000000..1cfce97530
 2.43.0
 
 
-From 62a1741130544602fd0aa0b4cb07492b09080cf7 Mon Sep 17 00:00:00 2001
+From 9e1541aab74ee2352a6fdf6c79633560d590fe5c Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 01:05:03 +0000
 Subject: [PATCH 3/6] TPO1S10: build
@@ -1465,10 +1465,10 @@ index 0000000000..9559ba4382
 +For the live check: none
 +Plan changes needed: TPO1S17: `posts.status` answers `{ switches, tenants, networks: [{ network, configured, configuredAt, tenants }], costs: [{ purpose, month, ceilingMicroUsd, usedMicroUsd, unsettledMicroUsd, rev }] }`; `month` is `YYYY-MM` and goes back as it came; `switches` holds only those in force, with `tenantName` and `setByName` (null when unknown).
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index f888fd1a05..b97d7ebdd9 100644
+index 90e672657d..5ee2dafaec 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -16503,3 +16503,10 @@ The corrections of the payment events after their required review (R14c), decide
+@@ -17149,3 +17149,10 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S14: the way back `connections` is the default and is written nowhere, neither in the sealed box nor in the outcome of the finish, although Q58.112 names it as a key: two unchanged tests compare both exactly (`connections-oauth.test.ts`, `oauth-golden.json`), and a state of the release before then has the form of a default one. `startOAuthFlow` refuses the word `connections` like any other text that is no key; who wants the default leaves `back` out.
  - TPO1S14: the closed table of key and page (`OAUTH_BACK_PATHS`) stands once, in `connectors/oauth/start.ts`, which `callback.ts` already imports; the start checks against it and the finish reads the constant from it. The outcome carries the page, not the key, and gets it in one place, after everything that can refuse, so that a later refusal cannot forget it.
  - TPO1S14: a box sealed with a key of 2,000 characters cannot be stored: `oauth_states_box_check` holds a box to 2,048 bytes. The test holds that refusal, and that a key of 1,000 characters, which fits, goes to `/settings/connections`.
@@ -1973,10 +1973,10 @@ index 3ffeb367bd..f89f26b405 100644
 +  });
 +});
 diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
-index 71cfc52b3b..30aa360202 100644
+index 3249e18fc9..ca13a19e2c 100644
 --- a/packages/i18n/locales/ar-XB.json
 +++ b/packages/i18n/locales/ar-XB.json
-@@ -2462,6 +2462,14 @@
+@@ -2902,6 +2902,14 @@
          "label": "⟦Ṁáñáĝé þŕé-çöɱþüţéð ţöţáļš⟧",
          "description": "⟦Åðð, ŕéƀüíļð áñð šŵíţçĥ öñ öŕ öƒƒ ţĥé þŕé-çöɱþüţéð ţöţáļš öƒ á ţéñáñţ.⟧"
        },
@@ -1992,10 +1992,10 @@ index 71cfc52b3b..30aa360202 100644
          "label": "⟦Ṁáñáĝé áðṽéŕţíšíñĝ ɱöñéý⟧",
          "description": "⟦Šéţ ɱáñáĝéŕ çŕéðéñţíáļš, ƒééš áñð ŕéƒüñðš.⟧"
 diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
-index 43c8f30a7f..a750ec6e1d 100644
+index b896fb0d6d..1a38fee9f4 100644
 --- a/packages/i18n/locales/en.json
 +++ b/packages/i18n/locales/en.json
-@@ -2462,6 +2462,14 @@
+@@ -2902,6 +2902,14 @@
          "label": "Manage pre-computed totals",
          "description": "Add, rebuild and switch on or off the pre-computed totals of a tenant."
        },
@@ -3756,7 +3756,7 @@ index e19085a1c7..899f9d0fb2 100644
 2.43.0
 
 
-From ed2fe687d17e0e180d75cd6a2a7f8b8c2816b3f0 Mon Sep 17 00:00:00 2001
+From d0c36e0b2853a44d9c233cb923088de772932a2e Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 01:22:20 +0000
 Subject: [PATCH 4/6] TPO1S10: review
@@ -3883,7 +3883,7 @@ index 4cf4d3d002..2dc6ed53c5 100644
 2.43.0
 
 
-From 059a9b6af6c7e3389672719bdcff43c6f42b715a Mon Sep 17 00:00:00 2001
+From 5c06046c7e639efac00815246645204031ecbe13 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 03:22:33 +0000
 Subject: [PATCH 5/6] TPO1S01b: build
@@ -3967,10 +3967,10 @@ index 0000000000..4d169134a7
 +
 +Plan changes needed: TPO1S07: `pageRefused` is a member of the call that `sendAsPage` takes (`PageCall`, exported by the door), not a fourth argument; `sendThrough` does not take it. `Connection.vendor` is required.
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index b97d7ebdd9..caef0dd95d 100644
+index 5ee2dafaec..16b3a0701d 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -16510,3 +16510,11 @@ The corrections of the payment events after their required review (R14c), decide
+@@ -17156,3 +17156,11 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
  - TPO1S10: an answer that comes more than 2 seconds after its read began counts for nobody, also not for one who came later and has waited less; who comes between the second and the tenth second of a read that hangs hears "off" at once. The brief allows a second reading (each waits its own 2 seconds); this one can only stop more.
  - TPO1S10: a switch that cannot be read is reported to our own error log (`throttledReport`, one per code in ten minutes, no id of a company): nothing is sent then for anybody, and the reader itself says no reason. No company and no person is told.
  - TPO1S10: the audit row of a ceiling also holds the one before it (`previousCeilingMicroUsd`), and the one of a switch its reason whole; the summary of the input cuts it at 200 characters.
@@ -6130,7 +6130,7 @@ index c8443089cd..148dbb9005 100644
 2.43.0
 
 
-From 4866f7f6c9990c0ae95b359a6c510ec7e035af66 Mon Sep 17 00:00:00 2001
+From 75e0b1969ad6abbcde79bc6b2d077757d75b3739 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 03:42:00 +0000
 Subject: [PATCH 6/6] TPO1S01b: review
