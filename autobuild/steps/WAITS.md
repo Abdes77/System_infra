@@ -43,7 +43,6 @@ line `Verify: exit <n>` into `autobuild/reports/<id>.md` before `gate`: each ste
 - **At the next merge of `main`** (from e7da8fba17 on it carries TUI08's own run files): keep OUR `autobuild/plan.json`, `state.json`, `SPEC.md`, `PLAN_REVIEW.md`; no step or report of TUI08 is ours.
 - T16CS01b gets a form that locks many rows by key at once (sorted, one statement), because T16CS07a must post 1,000 lines inside the 5 s of a transaction; measure 200, 500 and 1,000 lines early.
 - Built ahead of their turn: `autobuild/wip/T16CS06b-draft.patch` (on T16CS03's content) and then `T16CS15-draft.patch` (on T16CS06b's): finished and tested by their builders, reports inside, not reviewed, no full verify yet. `T16CS01b-draft.patch` and `T16CS07a-draft.patch` are drafts, never tested. Each patch is deleted when its step is built.
-- Before T16CS13: its case 2 expects `document_posted` for the role `warehouse` on a posted move; the role's own rule (only drafts) answers `FORBIDDEN` first (seen while drafting T16CS15). Correct the brief from the design, not the check.
 - Finding outside the track, from reading only: somebody moved out of a unit may still download a report export made before, until it expires. Goes to the chain session with "ready".
 
 ## Which spec step became which plan step
