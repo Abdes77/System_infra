@@ -52,7 +52,9 @@ const BATCH = 50;
 /**
  * How often one pass fetches a queue again. A fetch gives a tenant's jobs one or a few at a time, so
  * with one fetch a pass `maxPasses` would count the jobs of one tenant instead of the rounds of work.
- * A job that queues itself for ever still ends the run, after `maxPasses` times as many.
+ * A job that queues itself for ever still ends the run, after `maxPasses` times as many. A test that
+ * needs a job left waiting at the end of a pass gives its tenant more jobs than one pass takes
+ * (delivery.test.ts, "settles the events").
  */
 const FETCHES_PER_PASS = 20;
 const DEFAULT_MAX_PASSES = 200;
