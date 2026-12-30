@@ -6,7 +6,8 @@ import { commitChange } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { purgeTenant } from '@erp/db/testing';
 import type { RoleDef } from '@erp/permissions';
-import type { RecordRow } from '@erp/records';
+import { setUserRoles } from '@erp/permissions/server';
+import { ConflictError, type RecordRow } from '@erp/records';
 import type { SystemCtx } from '@erp/records/system';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { lockPeriod } from '../../src/finance/periods.ts';
@@ -24,6 +25,7 @@ import { overrideFeatures } from '../permissions/support.ts';
 import {
   adminWithout,
   asOwner,
+  bySystem,
   type DocumentMaker,
   documentMaker,
   expectConsistentOrders,
@@ -31,10 +33,13 @@ import {
   fieldId,
   insertPostedReceipt,
   invoiceBySystem,
+  leftIn,
   memberOf,
   orderEvents,
   type PurchasingWorkspace,
+  paperOnly,
   place,
+  plainWorkspace,
   plantLines,
   purchasingAudit,
   purchasingWorkspace,
@@ -51,15 +56,24 @@ type Command = keyof typeof COMMANDS;
 const EACH = Object.keys(COMMANDS) as Command[];
 
 let w: PurchasingWorkspace;
+/** Another tenant, for ids that are somebody else's. */
+let elsewhere: PurchasingWorkspace;
 let to: DocumentMaker;
 let tenantId = '';
+const tenants: string[] = [];
 beforeAll(async () => {
   w = await purchasingWorkspace();
   tenantId = w.ws.tenantId;
+  elsewhere = await purchasingWorkspace();
+  tenants.push(tenantId, elsewhere.ws.tenantId);
   to = documentMaker(w);
 }, 120_000);
-afterEach(() => expectConsistentOrders(tenantId));
-afterAll(() => purgeTenant(tenantId), 60_000);
+afterEach(async () => {
+  for (const id of [tenantId, elsewhere.ws.tenantId]) await expectConsistentOrders(id);
+});
+afterAll(async () => {
+  for (const id of tenants) await purgeTenant(id);
+}, 60_000);
 
 const as = (role: RoleDef) => memberOf(w.ws, role);
 const orderOf = (id: string) => storedOrder(tenantId, id);
@@ -105,8 +119,12 @@ async function refused(
 
 const received = (id: string, line: string, quantity: number) =>
   insertPostedReceipt(tenantId, id, [{ orderLineId: line, quantity }], { workspace: w });
+/** What an invoice will write (track T17I): the quantity of the line and the state of the order. */
 const invoiced = (id: string, line: string, quantity: number, state: 'partial' | 'full') =>
   invoiceBySystem(w, id, line, quantity, state);
+
+/** A member who reads only the lines `Paper` of an order. */
+const onlyPaper = () => as(paperOnly(w));
 
 // ---------- closing ----------
 
@@ -201,13 +219,26 @@ describe('closing an order', () => {
     expect((await orderEvents(tenantId, id)).at(-1)?.payload).toEqual({ id, lineIds: [] });
   });
 
-  it('that is closed already writes nothing: the same row, version and events', async () => {
+  it('that is closed already changes no record, and its event names no line', async () => {
     const { id, lines } = await placed(10);
     const first = await run('close', id);
-    const before = await traces(tenantId, id);
+    const stored = async () => [await orderOf(id), await storedLines(tenantId, id)];
+    const before = await stored();
     expect(await run('close', id)).toEqual(first);
     expect(await run('close', id, { lineIds: lines })).toEqual(first);
-    expect(await traces(tenantId, id)).toEqual(before);
+    expect(await stored()).toEqual(before);
+    // The commands are kept: each has its audit row, which holds no change, and its event.
+    expect((await purchasingAudit(tenantId, id)).slice(2)).toEqual(
+      [1, 2].map(() => ({
+        action: CLOSE_ACTION,
+        actor: w.ws.members.admin.userId,
+        detail: { typeId: w.types.order.id, version: first.version, changes: {} },
+      })),
+    );
+    expect((await orderEvents(tenantId, id)).slice(2)).toEqual(
+      [1, 2].map(() => ({ topic: 'purchasing.order.closed', payload: { id, lineIds: [] } })),
+    );
+    await expectEventPerVersion(tenantId, id);
   });
 
   it('closes 1,000 lines', async () => {
@@ -332,13 +363,18 @@ describe('closing and cancelling', () => {
     expect((await orderOf(id)).closed_at).not.toBeNull();
   });
 
-  it('ask for the right `post` of the locked order again', async () => {
+  it.each([
+    ['the right `post`', 'FORBIDDEN'],
+    ['the order itself', 'NOT_FOUND'],
+  ])('ask for %s again when the order is locked', async (taken, said) => {
     const reference = fieldId(w.types.order, 'supplier_reference');
     const role = adminWithout(w.types, {});
     const rule = role.rules[w.types.order.id];
     if (!rule) throw new Error('no rule');
     const root = { op: 'eq', left: { field: reference }, right: { value: 'mine' } };
-    rule.actions = { post: { allow: true, when: { v: 1, root } } } as typeof rule.actions;
+    const mine = { allow: true, when: { v: 1, root } };
+    if (taken === 'the order itself') rule.read = mine as typeof rule.read;
+    else rule.actions = { post: mine } as typeof rule.actions;
     const ctx = await as(role);
     const { store } = ctx;
     for (const command of EACH) {
@@ -363,7 +399,7 @@ describe('closing and cancelling', () => {
       const error = await errorOf(() =>
         run(command, id, {}, { ...ctx, store: { ...store, allows } }),
       );
-      expect(refusal(error), command).toBe('FORBIDDEN');
+      expect(refusal(error), command).toBe(said);
       expect(await orderOf(id), command).toMatchObject({ status: 'posted', closed_at: null });
       await refer('mine');
       await run(command, id, {}, ctx);
@@ -396,20 +432,7 @@ describe('closing and cancelling', () => {
   it('take a line the caller may not read for no line, and close it with the whole order', async () => {
     const { id, lines } = await to.order({}, [{}, { description: 'Secret' }]);
     await place(w.admin, id);
-    const shown = {
-      read: {
-        allow: true,
-        when: {
-          v: 1,
-          root: {
-            op: 'eq',
-            left: { field: fieldId(w.types.orderLine, 'description') },
-            right: { value: 'Paper' },
-          },
-        },
-      },
-    } as RoleDef['rules'][string];
-    const ctx = await as(adminWithout(w.types, {}, { orderLine: shown }));
+    const ctx = await onlyPaper();
     expect(await refused('close', id, { lineIds: [...lines].reverse() }, ctx)).toEqual(
       issue('lineIds.0', 'unknown_line'),
     );
@@ -419,6 +442,27 @@ describe('closing and cancelling', () => {
       [10, 0, 0, 10, 0],
       [10, 0, 0, 10, 0],
     ]);
+  });
+
+  it('tell nothing of what was received on a line the caller may not read', async () => {
+    const { id, lines } = await to.order({}, [{}, { description: 'Secret' }]);
+    await place(w.admin, id);
+    await received(id, lines[1] as string, 3);
+    const ctx = await onlyPaper();
+    expect(await refused('cancel', id, {}, ctx)).toEqual(HIDDEN);
+    expect(await refused('close', id, { lineIds: lines }, ctx)).toEqual(
+      issue('lineIds.1', 'unknown_line'),
+    );
+  });
+
+  it('answer a real line and none alike to who may read no line at all', async () => {
+    const { id, lines } = await placed(10);
+    const ctx = await as(adminWithout(w.types, {}, { orderLine: null }));
+    for (const line of [lines[0] as string, newId()]) {
+      expect(await refused('close', id, { lineIds: [line] }, ctx)).toEqual(
+        issue('lineIds.0', 'unknown_line'),
+      );
+    }
   });
 
   it('ask for no open period: neither changes a dated amount', async () => {
@@ -461,6 +505,46 @@ describe('a command sent again', () => {
     expect(await refused('close', id, cancel)).toEqual(issue('commandId', 'key_reused'));
   });
 
+  it('that found nothing open closes nothing that is open by then', async () => {
+    const { id, lines } = await placed(10, 4);
+    const line = lines[0] as string;
+    const receipt = await received(id, line, 10);
+    const sent = { commandId: newId(), lineIds: [line] };
+    await run('close', id, sent);
+    expect((await orderEvents(tenantId, id)).at(-1)).toEqual({
+      topic: 'purchasing.order.closed',
+      payload: { id, lineIds: [] },
+    });
+    // The receipt is taken back, as the reversal does it (T17OS10): the line is open again.
+    await asOwner(
+      tenantId,
+      (c) =>
+        c.query("update tenant.rt_purchase_receipt set status = 'reversed' where id = $1::uuid", [
+          receipt.id,
+        ]),
+      true,
+    );
+    await bySystem(
+      w,
+      id,
+      line,
+      { received_quantity: 0, open_quantity: 10 },
+      { receipt_state: 'none' },
+    );
+    const before = await traces(tenantId, id);
+    expect(await run('close', id, sent)).toMatchObject({ id });
+    expect(await traces(tenantId, id)).toEqual(before);
+    // The control: another command closes it.
+    await run('close', id, { lineIds: [line] });
+    expect(await counters(id)).toEqual([
+      [10, 0, 0, 10, 0],
+      [4, 0, 0, 0, 4],
+    ]);
+    // And after a cancel the first one is answered still.
+    const gone = await run('cancel', id);
+    expect(await run('close', id, sent)).toEqual(gone);
+  });
+
   it('twice at once is carried out once', async () => {
     for (const command of EACH) {
       const { id } = await placed(10);
@@ -500,11 +584,40 @@ describe('at the same time', () => {
   }, 60_000);
 
   it('two closings by two commands: one writes, the other finds nothing open', async () => {
-    const { id } = await placed(10);
+    const { id, lines } = await placed(10);
     const both = await Promise.all([run('close', id), run('close', id)]);
     expect(both[0]).toEqual(both[1]);
-    expect((await orderEvents(tenantId, id)).slice(1)).toHaveLength(1);
+    // Each says what it closed; which of them began first is not said.
+    const named = (await orderEvents(tenantId, id))
+      .filter(({ topic }) => topic === 'purchasing.order.closed')
+      .map(({ payload }) => payload.lineIds as string[]);
+    expect(named.sort((a, b) => a.length - b.length)).toEqual([[], lines]);
+    expect((await storedLines(tenantId, id)).map((line) => line.version)).toEqual([3]);
+    await expectEventPerVersion(tenantId, id);
   });
+
+  it('a cancel and a member saving a line, 20 rounds: the save is refused, never a deadlock', async () => {
+    for (let round = 0; round < 20; round += 1) {
+      const { id, lines } = await placed(10, 4);
+      const save = (line: string) => errorOf(() => to.change('orderLine', line, { quantity: 2 }));
+      const [cancelling, ...saves] = await Promise.all([
+        errorOf(() => run('cancel', id)),
+        ...[...lines].reverse().map(save),
+      ]);
+      expect(cancelling).toBe('no error was thrown');
+      for (const error of saves) {
+        // The cancelling gave the line another version after the member had read it.
+        if (error instanceof ConflictError) continue;
+        expect(refusal(error)).toEqual([expect.objectContaining({ code: 'document_posted' })]);
+      }
+      expect((await orderOf(id)).status).toBe('reversed');
+      expect(await counters(id)).toEqual([
+        [10, 0, 0, 10, 0],
+        [4, 0, 0, 4, 0],
+      ]);
+      await expectEventPerVersion(tenantId, id);
+    }
+  }, 60_000);
 });
 
 describe('lockOrders', () => {
@@ -528,7 +641,8 @@ describe('lockOrders', () => {
   it('gives each order once with its lines by position, and no line of a draft', async () => {
     const [a, b] = [await placed(10, 4), await placed(1)];
     const draft = await to.order();
-    const ids = [b.id, a.id, newId(), draft.id, a.id];
+    // The same order in capitals is no other order.
+    const ids = [b.id, a.id.toUpperCase(), newId(), draft.id, a.id];
     const found = await locked((c) => lockOrders(c, ids));
     expect([...found.keys()]).toEqual([a.id, b.id, draft.id].sort());
     const said = (id: string) => {
@@ -556,12 +670,12 @@ describe('lockOrders', () => {
 
 describe('purchasing.orders.close and purchasing.orders.cancel', () => {
   const call = async (
-    who: 'admin' | 'sales' | 'viewer',
-    command: Command,
+    who: 'admin' | 'sales' | 'viewer' | 'mover',
+    command: Command | 'place',
     sent: Record<string, unknown>,
   ) =>
     (await testApp()
-      .as(w.ws.members[who].session, w.ws.host)
+      .as((who === 'mover' ? w.ws.mover : w.ws.members[who]).session, w.ws.host)
       .call(`purchasing.orders.${command}`, sent)) as {
       status: number;
       data: { code?: string; data?: unknown };
@@ -590,6 +704,76 @@ describe('purchasing.orders.close and purchasing.orders.cancel', () => {
       expect((await call('admin', 'close', { ...strange, lineIds })).status).toBe(400);
     }
   });
+
+  it('take a line of another workspace for no line', async () => {
+    const theirs = await documentMaker(elsewhere).order();
+    await place(elsewhere.admin, theirs.id);
+    const foreign = theirs.lines[0] as string;
+    const { id, lines } = await placed(10);
+    const stored = async () => [
+      await traces(tenantId, id),
+      await traces(elsewhere.ws.tenantId, theirs.id),
+    ];
+    const before = await stored();
+    for (const line of [foreign, newId()]) {
+      const sent = { id, commandId: newId(), lineIds: [line, lines[0]] };
+      const { status, data } = await call('admin', 'close', sent);
+      expect({ status, data }).toMatchObject({
+        status: 422,
+        data: { code: 'VALIDATION', data: { issues: issue('lineIds.0', 'unknown_line') } },
+      });
+      expect(JSON.stringify(data)).not.toContain(line);
+    }
+    expect(await stored()).toEqual(before);
+  });
+
+  it('and the placing: another member`s command id is refused, and answers nothing of theirs', async () => {
+    const { mover } = w.ws;
+    await setUserRoles(w.ws.db, w.admin.actor, mover.userId, [templateRole('purchasing').id]);
+    const { id } = await to.order();
+    const commandId = newId();
+    const { version: expectedVersion } = await orderOf(id);
+    await place(w.admin, id, { commandId, expectedVersion });
+    const before = await traces(tenantId, id);
+    for (const [command, sent] of [
+      ['place', { id, commandId, expectedVersion }],
+      ['close', { id, commandId }],
+      ['cancel', { id, commandId }],
+    ] as const) {
+      const { status, data } = await call('mover', command, sent);
+      expect({ status, issues: data.data }, command).toEqual({
+        status: 422,
+        issues: { issues: issue('commandId', 'key_reused') },
+      });
+    }
+    expect(await traces(tenantId, id)).toEqual(before);
+    // The control: with an id of their own they may.
+    expect((await call('mover', 'close', { id, commandId: newId() })).status).toBe(200);
+  });
+
+  it('and the placing: where the workspace has no such types, each says so', async () => {
+    const plain = await plainWorkspace();
+    tenants.push(plain.tenantId);
+    const before = await leftIn(plain.tenantId);
+    for (const [command, more] of [
+      ['place', { expectedVersion: 1 }],
+      ['close', {}],
+      ['cancel', {}],
+    ] as const) {
+      const sent = { id: newId(), commandId: newId(), ...more };
+      const answer = await testApp()
+        .as(plain.session, plain.host)
+        .call(`purchasing.orders.${command}`, sent);
+      expect(answer, command).toMatchObject({
+        status: 404,
+        data: { code: 'NOT_FOUND', data: { reason: 'purchasing_not_installed' } },
+      });
+      // The control: the reason is told of no order that is only not there.
+      const unknown = await call('admin', command, sent);
+      expect([unknown.status, unknown.data.data], command).toEqual([404, undefined]);
+    }
+    expect(await leftIn(plain.tenantId)).toEqual(before);
+  }, 30_000);
 
   it('are not there without the feature', async () => {
     const { id } = await placed(10);

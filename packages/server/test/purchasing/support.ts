@@ -5,11 +5,12 @@
 // No hook is registered here: a file that writes orders or receipts calls `expectConsistentOrders`
 // in its own `afterEach`.
 import { type ConfigObject, effectiveConfig } from '@erp/config';
-import { loadConfigInput, toSchemaView } from '@erp/config/server';
-import { commitChange, type SqlRunner, type TenantDb } from '@erp/db';
+import { commitVersion, loadConfigInput, toSchemaView } from '@erp/config/server';
+import { commitChange, getTenantDb, type SqlRunner, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { buildAccessPolicy, type RoleDef } from '@erp/permissions';
+import { setUserRoles } from '@erp/permissions/server';
 import {
   createRecordStore,
   type FieldValue,
@@ -51,8 +52,10 @@ import {
   type ReceiptLine,
   receiptIssues,
 } from '../../src/purchasing/rules.ts';
+import { seedTenant, signInAs, type TestSession } from '../../src/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { crmWorkspace, objectOf, type Workspace } from '../procedures/support.ts';
+import { unique } from '../request-path/support.ts';
 
 /** Runs `fn` as the owner of the tenant's tables, in one transaction of the tenant. */
 export async function asOwner<T>(
@@ -719,11 +722,8 @@ export async function expectEventPerVersion(tenantId: string, id: string): Promi
   for (const { record, history, events } of rows) expect(events, record).toEqual(history);
 }
 
-/**
- * Everything a refused or repeated command could leave of the order `id`, of its receipts and of its
- * workspace.
- */
-export async function traces(tenantId: string, id: string): Promise<unknown> {
+/** What a command could leave in the logs of a workspace: how many rows, and the numbers taken. */
+export async function leftIn(tenantId: string): Promise<unknown> {
   const [left] = await asOwner(tenantId, (c) =>
     c.query(
       `select (select count(*) from tenant.command_log where tenant_id = $1::uuid)::int as commands,
@@ -738,8 +738,16 @@ export async function traces(tenantId: string, id: string): Promise<unknown> {
       [tenantId],
     ),
   );
+  return left;
+}
+
+/**
+ * Everything a refused or repeated command could leave of the order `id`, of its receipts and of its
+ * workspace.
+ */
+export async function traces(tenantId: string, id: string): Promise<unknown> {
   return {
-    left,
+    left: await leftIn(tenantId),
     header: await storedOrder(tenantId, id),
     lines: await storedLines(tenantId, id),
     receipts: await storedReceipts(tenantId, id),
@@ -814,33 +822,55 @@ export const reversed = (
   commandId: string = newId(),
 ): Promise<RecordRow> => reverseReceipt(ctx, { id, commandId });
 
-/** What an invoice will write (track T17I): the quantity of the line and the state of the order. */
-export async function invoiceBySystem(
+type Columns = Parameters<typeof valuesByField>[1];
+/** Writes system columns of one line and of its order, as the system does it for another document. */
+export async function bySystem(
   w: PurchasingWorkspace,
   id: string,
   line: string,
-  quantity: number,
-  state: 'partial' | 'full',
+  ofLine: Columns,
+  ofOrder: Columns,
 ): Promise<void> {
   const { order, orderLine } = w.types;
   const { actor, schema } = w.admin;
   await commitChange(w.ws.db, {
     actor,
-    action: 'test.invoice',
+    action: 'test.system',
     object: { kind: 'record', id },
     authorize: async () => {},
     validate: async () => {},
     apply: async (tx) => {
       const c: SystemCtx = { tx, schema, actor };
       await lockDocument(c, order.id, id);
-      const values = valuesByField(orderLine, { invoiced_quantity: quantity });
-      await writeSystemRows(c, orderLine.id, [{ id: line, values }]);
-      await writeSystemColumns(c, order.id, id, valuesByField(order, { invoice_state: state }));
+      await writeSystemRows(c, orderLine.id, [
+        { id: line, values: valuesByField(orderLine, ofLine) },
+      ]);
+      await writeSystemColumns(c, order.id, id, valuesByField(order, ofOrder));
     },
     audit: () => ({}),
-    events: () => [{ topic: 'test.invoice', payload: {} }],
+    events: () => [{ topic: 'test.system', payload: {} }],
   });
 }
+/** What an invoice will write (track T17I): the quantity of the line and the state of the order. */
+export const invoiceBySystem = (
+  w: PurchasingWorkspace,
+  id: string,
+  line: string,
+  quantity: number,
+  state: 'partial' | 'full',
+): Promise<void> =>
+  bySystem(w, id, line, { invoiced_quantity: quantity }, { invoice_state: state });
+
+/** The admin, who reads only the lines `Paper` of an order. */
+export const paperOnly = ({ types }: PurchasingWorkspace): RoleDef => {
+  const root = {
+    op: 'eq',
+    left: { field: fieldId(types.orderLine, 'description') },
+    right: { value: 'Paper' },
+  };
+  const shown = { read: { allow: true, when: { v: 1, root } } };
+  return adminWithout(types, {}, { orderLine: shown as RoleDef['rules'][string] });
+};
 
 /** A unit of a workspace; archived on demand. */
 export async function unitIn(tenant: string, archived = false): Promise<string> {
@@ -857,4 +887,37 @@ export async function unitIn(tenant: string, archived = false): Promise<string> 
     true,
   );
   return id;
+}
+
+/**
+ * A tenant without a template, so without the purchasing types, whose one member may do everything
+ * and has the feature `purchasing.orders`.
+ */
+export async function plainWorkspace(): Promise<{
+  tenantId: string;
+  host: string;
+  session: TestSession;
+}> {
+  const email = `${unique('plain')}@example.test`;
+  const { tenantId, host, users } = await seedTenant({
+    subdomain: unique('plain'),
+    plan: 'standard',
+    users: [email],
+  });
+  const role = newId();
+  const actor = { userId: null, staffId: null, requestId: 'test.purchasing' };
+  const db = getTenantDb(tenantId);
+  const body = { name: { en: 'All' }, grants: { customize: true }, rules: {} };
+  await commitVersion(db, actor, {
+    source: 'provision',
+    expectedVersion: null,
+    pins: [],
+    doc: {
+      schemaVersion: 1,
+      objects: [{ id: role, kind: 'role', key: 'x_all', rev: 1, body } as ConfigObject],
+    },
+  });
+  await setUserRoles(db, actor, users[email] as string, [role]);
+  await overrideFeatures(tenantId, { 'purchasing.orders': true });
+  return { tenantId, host, session: await signInAs(email, host) };
 }

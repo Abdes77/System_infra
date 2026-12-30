@@ -33,7 +33,7 @@ import {
   requirePurchasingTypes,
 } from './context.ts';
 import {
-  assertMayPost,
+  assertStillMayPost,
   callerAs,
   carryOut,
   columnAt,
@@ -52,7 +52,6 @@ import {
   type OrderCommand,
   type Outcome,
   ofDocument,
-  type PlaceInput,
   type Rests,
   refuse,
   refused,
@@ -86,7 +85,9 @@ export interface FromOrderInput {
   /** A lower-case UUID per action of a person: sent again, it answers the same receipt. */
   commandId: string;
 }
-export interface PostReceiptInput extends PlaceInput {
+export interface PostReceiptInput extends OrderCommand {
+  /** The version of the receipt the caller saw. */
+  expectedVersion: number;
   /** The rate of the order's currency to the company's; only the stock hook uses it. */
   exchangeRate?: string | undefined;
 }
@@ -213,7 +214,8 @@ async function draft(
 ): Promise<Outcome> {
   const { order, orderLine, receipt, receiptLine } = types;
   const held = (await lockOrders(c, [id])).get(id);
-  if (held === undefined || !(await c.store.allows(order.id, 'read', id))) {
+  // Deleted, or out of the caller's sight by now.
+  if (held === undefined || (await c.store.getMany(order.id, [id])).length === 0) {
     throw new InvoicingNotFound();
   }
   assertOpen(types, held, 'orderId');
@@ -290,7 +292,6 @@ export async function receiptFromOrder(
     const made = await carryOut(ctx, types, FROM_ORDER_ACTION, { id, commandId }, (c) =>
       draft(c, ctx, types, id, now),
     );
-    if (made === null) throw new Error('the command has no receipt');
     return { id: made };
   } catch (error) {
     throw await forMember(ctx, types, FROM_ORDER, id, error, 'orderId');
@@ -303,7 +304,7 @@ export async function receiptFromOrder(
 async function lockReceipt(c: PurchasingChangeCtx, { receipt }: PurchasingTypes, id: string) {
   const locked = await lockDocument(c, receipt.id, id);
   if (locked === null) throw new InvoicingNotFound();
-  await assertMayPost(c.store, receipt, id);
+  await assertStillMayPost(c.store, receipt, id);
   const { status, ...header } = locked;
   return { status, header, order: cellsOf(receipt, header).text('order_id') };
 }
@@ -394,7 +395,8 @@ async function post(
   const held =
     orderId !== null && found.readable ? (await lockOrders(c, [orderId])).get(orderId) : undefined;
   // Deleted, or out of the caller's sight by now.
-  if (orderId === null || !held || !(await c.store.allows(order.id, 'read', orderId))) {
+  const seen = held === undefined ? [] : await c.store.getMany(order.id, [held.header.id]);
+  if (orderId === null || held === undefined || seen.length === 0) {
     throw refused('order', 'unknown_order');
   }
   assertOpen(types, held, 'order');

@@ -3,6 +3,7 @@
 // `purchasing.orders` (else NOT_FOUND). The handlers only map: the rules live in `../purchasing/`,
 // and what those refuse becomes the contract's code through `mapped`.
 import type { schemas } from '@erp/api-contract';
+import { ValidationError } from '@erp/db';
 import { InvoicingConflict, InvoicingNotFound } from '../invoicing/errors.ts';
 import type { RequestContext } from '../middleware/context.ts';
 import { tenantContext } from '../middleware/context.ts';
@@ -54,7 +55,14 @@ export const purchasing = {
       ),
     ),
     place: impl.purchasing.orders.place.handler(({ input, context, errors }) =>
-      mapped(errors, () => placeOrder(memberContext(context), input)),
+      mapped(errors, () => {
+        // The assistant places only an order whose amount its card showed: without one it has no
+        // card, and no confirmation makes up for that. A person places from the page that shows it.
+        if (context.toModel === true && input.expectedTotal === undefined) {
+          throw new ValidationError([{ path: 'expectedTotal', code: 'required' }]);
+        }
+        return placeOrder(memberContext(context), input);
+      }),
     ),
     close: impl.purchasing.orders.close.handler(({ input, context, errors }) =>
       mapped(errors, () => closeOrder(memberContext(context), input)),

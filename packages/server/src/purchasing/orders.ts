@@ -199,6 +199,12 @@ export interface OrderCommand {
 export interface PlaceInput extends OrderCommand {
   /** The version of the order the caller saw. */
   expectedVersion: number;
+  /**
+   * The total the caller was shown. A line changed by somebody else does not raise the version of
+   * the header, so this is what tells that the order is another one by now. It does not tell of a
+   * change that comes to the same total: another product at the same price, another description.
+   */
+  expectedTotal?: { amount: number; currency: string } | undefined;
 }
 export interface CloseInput extends OrderCommand {
   /** Only these lines; every line without it. */
@@ -212,13 +218,10 @@ export const refuse = (issues: Issue[]): void => {
   if (issues.length > 0) throw new ValidationError(issues);
 };
 
-/**
- * Ends the change with nothing written: carried out before, then with the id it answered, or nothing
- * to change. Stays here.
- */
+/** Ends the change of a command that was carried out before, with the id it answered. Stays here. */
 class Ended extends Error {
-  constructor(readonly answered: string | null) {
-    super('nothing was written');
+  constructor(readonly answered: string) {
+    super('the command was carried out before');
   }
 }
 
@@ -294,9 +297,9 @@ export interface LockedOrder {
 
 /**
  * Locks the orders `ids` and then their lines, in the one order everybody locks several documents
- * in; an id that is no order is not in the answer. The lines of a draft are not read: a draft may
- * have more of them than `readChildren` takes, and whoever moves the counters of an order refuses a
- * draft by its status.
+ * in; an id that is no order is not in the answer, whose keys are the ids as stored. The lines of a
+ * draft are not read: a draft may have more of them than `readChildren` takes, and whoever moves the
+ * counters of an order refuses a draft by its status.
  */
 export async function lockOrders(
   c: SystemCtx,
@@ -304,11 +307,12 @@ export async function lockOrders(
 ): Promise<Map<string, LockedOrder>> {
   const { order, orderLine } = requirePurchasingTypes(c.schema);
   const locked = new Map<string, LockedOrder>();
-  for (const id of [...new Set(ids)].sort()) {
+  // As stored: in capitals an id would sort elsewhere, and one order under two spellings be two.
+  for (const id of [...new Set(ids.map((sent) => sent.toLowerCase()))].sort()) {
     const row = await lockDocument(c, order.id, id);
     if (row === null) continue;
     const { status, ...header } = row;
-    locked.set(id, { header, status, lines: [] });
+    locked.set(header.id, { header, status, lines: [] });
   }
   const parent = columns(orderLine).order_id as string;
   for (const [id, one] of locked) {
@@ -321,7 +325,7 @@ export async function lockOrders(
 async function lockPlaced(c: PurchasingChangeCtx, types: PurchasingTypes, id: string) {
   const held = (await lockOrders(c, [id])).get(id);
   if (held === undefined) throw new InvoicingNotFound();
-  await assertMayPost(c.store, types.order, id);
+  await assertStillMayPost(c.store, types.order, id);
   if (held.status !== 'posted') throw refused('id', 'not_placed');
   return { ...held, plain: held.lines.map((row) => orderLineOf(row, types)) };
 }
@@ -336,18 +340,31 @@ export async function assertMayPost(
 }
 
 /**
+ * The same of the locked record. `allows` says no of one that is taken from the caller by now as of
+ * one they may only read, so what they may not read is asked first: it is not there for them.
+ */
+export async function assertStillMayPost(
+  store: Pick<RecordStore, 'allows' | 'getMany'>,
+  type: RecordTypeDef,
+  id: string,
+): Promise<void> {
+  if ((await store.getMany(type.id, [id])).length === 0) throw new InvoicingNotFound();
+  await assertMayPost(store, type, id);
+}
+
+/**
  * Carries out the command `commandId` on the record `id` once: one change with the claim first and
  * `completeCommand` last. Answers the id of the record the command answers, also when it was carried
- * out before; null when `act` found nothing to write and the change was given up: without a write
- * there is no event, and `commitChange` takes no change without one.
+ * out before. `act` answers at least one event: `commitChange` takes no change without one, and a
+ * command that is carried out is kept, also when there was nothing to write.
  */
 export async function carryOut(
   { actor, db, features, policy }: PurchasingContext,
   types: PurchasingTypes,
   action: string,
   { id, commandId }: OrderCommand,
-  act: (c: PurchasingChangeCtx) => Promise<Outcome | null>,
-): Promise<string | null> {
+  act: (c: PurchasingChangeCtx) => Promise<Outcome>,
+): Promise<string> {
   const object = { kind: 'record', id };
   const change: Change<Outcome> = {
     actor,
@@ -355,7 +372,11 @@ export async function carryOut(
     object,
     authorize: async (tx) => {
       const claim = await claimCommand(tx, { commandId, actor, action, object });
-      if (claim.replay) throw new Ended((claim.result as { id: string } | null)?.id ?? null);
+      if (!claim.replay) return;
+      const { id: answered } = (claim.result ?? {}) as { id?: string };
+      // Every command that commits stores its result.
+      if (answered === undefined) throw new Error(`the command ${commandId} has no result`);
+      throw new Ended(answered);
     },
     validate: async () => {},
     apply: async (tx) => {
@@ -372,7 +393,6 @@ export async function carryOut(
         features,
         tenantId: tx.tenantId,
       });
-      if (done === null) throw new Ended(null);
       const { typeId, id: answered, version } = done.made ?? done.after;
       await completeCommand(tx, commandId, { typeId, id: answered, version });
       return done;
@@ -413,7 +433,7 @@ export async function command<T>(
     types: PurchasingTypes,
     id: string,
     prepared: T,
-  ) => Promise<Outcome | null>,
+  ) => Promise<Outcome>,
 ): Promise<RecordRow> {
   const types = requirePurchasingTypes(ctx.schema);
   const type = types[subject.kind];
@@ -468,7 +488,7 @@ export const columnAt = ({ path }: Issue): string => {
 
 /** What the caller sent and the configuration: no refusal of these rests on a document. */
 export const isBeside = ({ path, code }: Issue): boolean =>
-  path === 'commandId' || code === NO_NUMBER;
+  path === 'commandId' || path === 'expectedTotal' || code === NO_NUMBER;
 
 /** The columns a refusal rests on, by type; a type that is not named says nothing. */
 export type Rests = Partial<Record<DocumentKind, readonly string[]>>;
@@ -692,20 +712,25 @@ export function moved(
   return read.find((column) => !isDeepStrictEqual(value(before, column), value(after, column)));
 }
 
+/** What the caller saw of the order, and whether its total is hidden from them. */
+type Seen = Pick<PlaceInput, 'expectedVersion' | 'expectedTotal'> & { totalHidden: boolean };
+
 async function place(
   c: PurchasingChangeCtx,
   types: PurchasingTypes,
   id: string,
-  expectedVersion: number,
+  { expectedVersion, expectedTotal, totalHidden }: Seen,
   found: Findings,
 ): Promise<Outcome> {
   const { order, orderLine } = types;
   const locked = await lockDocument(c, order.id, id);
   if (locked === null) throw new InvoicingNotFound();
   const { status, ...before } = locked;
-  await assertMayPost(c.store, order, id);
+  await assertStillMayPost(c.store, order, id);
   if (status !== 'draft') throw refused('id', 'not_draft');
   if (before.version !== expectedVersion) throw stale();
+  // Before anything is computed, so a right and a wrong amount get one answer.
+  if (expectedTotal !== undefined && totalHidden) throw refused('expectedTotal', 'hidden_field');
   // Asked first, for `readChildren` throws above `MAX_LINES`.
   if ((await countLines(c.tx, systemAs(c), types, id)) > MAX_LINES) {
     throw refused('lines', 'too_many_lines');
@@ -737,6 +762,14 @@ async function place(
 
   const figures = draftFigures(c.schema, types, before, lines);
   refuse(figures.issues);
+  // The order is not the one the caller was shown; it is not said which it is.
+  if (
+    expectedTotal !== undefined &&
+    (expectedTotal.amount !== figures.netTotal?.amount ||
+      expectedTotal.currency !== figures.netTotal.currency)
+  ) {
+    throw stale();
+  }
   const nets = new Map(figures.lines.map((line) => [line.id, line.net]));
   const written = await writeSystemRows(
     c,
@@ -787,8 +820,9 @@ async function place(
 /**
  * Places the draft `id` for a member, or refuses and changes nothing; answers the order as they may
  * see it. `InvoicingNotFound` for an order they may not read, `ForbiddenError` without the right
- * `post` on it, `InvoicingConflict` when it is not the version they saw or names another supplier or
- * other products by now, `ValidationError` for everything that stands against the order.
+ * `post` on it, `InvoicingConflict` when it is not the version they saw, comes to another total than
+ * the one they were shown (when they name it) or names another supplier or other products by now,
+ * `ValidationError` for everything that stands against the order.
  */
 export const placeOrder = (ctx: PurchasingContext, input: PlaceInput): Promise<RecordRow> =>
   command(
@@ -797,7 +831,13 @@ export const placeOrder = (ctx: PurchasingContext, input: PlaceInput): Promise<R
     PLACE_ACTION,
     input,
     (types, id) => findingsOf(ctx, types, id),
-    (c, types, id, found) => place(c, types, id, input.expectedVersion, found),
+    (c, types, id, found) => {
+      const { expectedVersion, expectedTotal } = input;
+      // As the store applies it: a computed field over a hidden one is hidden too.
+      const policy = effectivePolicy(ctx.policy, ctx.schema);
+      const totalHidden = hides(policy, types.order, ['net_total']);
+      return place(c, types, id, { expectedVersion, expectedTotal, totalHidden }, found);
+    },
   );
 
 // ---------- closing and cancelling ----------
@@ -845,7 +885,7 @@ async function close(
   types: PurchasingTypes,
   id: string,
   lineIds: readonly string[] | undefined,
-): Promise<Outcome | null> {
+): Promise<Outcome> {
   const held = await lockPlaced(c, types, id);
   // As stored: an id may be sent in capitals.
   const named = lineIds?.map((line) => line.toLowerCase());
@@ -868,7 +908,9 @@ async function close(
     invoice_state: invoiceState,
     ...(ends ? { closed_at: new Date().toISOString() } : {}),
   });
-  if (done.events.length === 0) return null;
+  // Sent also when nothing was open: the command is kept then as any other, so one sent again closes
+  // nothing that is open by that time. `lineIds` names the lines this command closed. None says that
+  // it closed none, not that the order ended: `closed_at` of the order says that.
   const closed = {
     topic: 'purchasing.order.closed',
     payload: { id, lineIds: [...changed.keys()] },
@@ -878,8 +920,9 @@ async function close(
 
 /**
  * Closes the placed order `id`, or the lines named: nothing more is expected on them. The order has
- * ended when no line is open any more, and stays a placed one. Where nothing is open, nothing is
- * written. Refusals as `placeOrder`, with `not_placed` and `unknown_line`.
+ * ended when no line is open any more, and stays a placed one. Where nothing is open, no record is
+ * written, and the command is kept all the same. Refusals as `placeOrder`, with `not_placed` and
+ * `unknown_line`.
  */
 export const closeOrder = (ctx: PurchasingContext, input: CloseInput): Promise<RecordRow> =>
   command(ctx, ORDER, CLOSE_ACTION, input, NOTHING, (c, types, id) =>

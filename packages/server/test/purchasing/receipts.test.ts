@@ -1,7 +1,7 @@
 // Goods receipts (step T17OS10; design part 17, 4.3): the draft made from an order, its posting and
 // its reversal: what each writes, every refusal with nothing left behind, a command sent again, what
 // the caller may learn, and all of it at the same time as other work. What the stock hooks are given:
-// `receipt-stock.test.ts`.
+// `receipt-stock.test.ts`; every refusal through the procedures: `receipt-refusals.test.ts`.
 import { ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { purgeTenant } from '@erp/db/testing';
@@ -38,6 +38,7 @@ import {
   ORDERED,
   orderEvents,
   type PurchasingWorkspace,
+  paperOnly,
   place,
   plantLines,
   postDraft,
@@ -151,30 +152,6 @@ async function onlyWhere(
   else rule.create = when as unknown as typeof rule.create;
   return as(role);
 }
-/** The admin who reads only the lines of an order with the text `Paper`. */
-const paperOnly = () =>
-  as(
-    adminWithout(
-      w.types,
-      {},
-      {
-        orderLine: {
-          read: {
-            allow: true,
-            when: {
-              v: 1,
-              root: {
-                op: 'eq',
-                left: { field: fieldId(w.types.orderLine, 'description') },
-                right: { value: 'Paper' },
-              },
-            },
-          },
-        } as RoleDef['rules'][string],
-      },
-    ),
-  );
-
 // ---------- the draft from an order ----------
 
 describe('a receipt made from an order', () => {
@@ -307,7 +284,7 @@ describe('a receipt made from an order', () => {
     }
     const secret = await to.order({}, [{}, { description: 'Secret' }]);
     await place(w.admin, secret.id);
-    const some = await paperOnly();
+    const some = await as(paperOnly(w));
     expect(await refused(secret.id, () => make(some, secret.id))).toBe('FORBIDDEN');
     // Why the order takes no goods is told only to who sees it.
     await close(secret.id);
@@ -758,6 +735,21 @@ describe('an order with receipts', () => {
     expect((await orderOf(id)).closed_at).not.toBeNull();
   });
 
+  it('a close that found nothing open closes nothing a reversal opened since', async () => {
+    const { order, receipt } = await drafted([10, 4], [10]);
+    await postDraft(w.admin, receipt.id);
+    const sent = { id: order.id, commandId: newId(), lineIds: [order.lines[0] as string] };
+    await closeOrder(w.admin, sent);
+    await reversed(w.admin, receipt.id);
+    const before = await traces(tenantId, order.id);
+    await closeOrder(w.admin, sent);
+    expect(await traces(tenantId, order.id)).toEqual(before);
+    expect(await counters(order.id)).toEqual([
+      [0, 0, 10],
+      [0, 0, 4],
+    ]);
+  });
+
   it('is not cancelled while one counts, and is once it is reversed', async () => {
     const { order, receipt } = await drafted([10], [6]);
     await postDraft(w.admin, receipt.id);
@@ -914,7 +906,7 @@ describe('what is hidden from the caller', () => {
     const { id, lines } = await to.order({}, [{}, { description: 'Secret' }]);
     await place(w.admin, id);
     const [paper, secret] = lines as [string, string];
-    const some = await paperOnly();
+    const some = await as(paperOnly(w));
     const faulty = await to.receipt(id, [
       [paper, 1],
       [secret, 99],
@@ -1015,6 +1007,102 @@ describe('what changes between the reading and the lock', () => {
     expect(refusal(taken)).toBe('FORBIDDEN');
     expect((await receiptOf(receipt.id)).header.status).toBe('draft');
     await note('mine');
+    await postDraft(ctx, receipt.id);
+  });
+});
+
+describe('what is taken from the caller before the lock', () => {
+  /** The caller, for whom `change` happens once, right before the store is asked inside the change. */
+  const taking = (ctx: PurchasingContext, change: () => Promise<unknown>) => {
+    let done = false;
+    const { store } = ctx;
+    const once = async <T>(answer: Promise<T>, last: boolean): Promise<T> => {
+      const value = await answer;
+      if (last && !done) {
+        done = true;
+        await change();
+      }
+      return value;
+    };
+    // The last question outside the change: of the receipt's lines when one is made, else of `post`.
+    const allows: typeof store.allows = (typeId, action, id) =>
+      once(
+        store.allows(typeId, action, id),
+        action === 'post' || typeId === w.types.receiptLine.id,
+      );
+    return { ...ctx, store: { ...store, allows } };
+  };
+  /** The admin, who reads a type only where its text field `key` says `mine`. */
+  const readsMine = async (kind: 'order' | 'receipt', key: string) => {
+    const role = adminWithout(w.types, {});
+    const rule = role.rules[w.types[kind].id];
+    if (!rule) throw new Error('no rule');
+    const root = {
+      op: 'eq',
+      left: { field: fieldId(w.types[kind], key) },
+      right: { value: 'mine' },
+    };
+    rule.read = { allow: true, when: { v: 1, root } } as typeof rule.read;
+    return as(role);
+  };
+
+  it('the order a receipt is made of: it is not there for them', async () => {
+    const ctx = await readsMine('order', 'supplier_reference');
+    const refer = (id: string, text: string) =>
+      plant('order', id, 'supplier_reference = $2', [text]);
+    const { id } = await placed([10]);
+    await refer(id, 'mine');
+    const taken = taking(ctx, () => refer(id, 'theirs'));
+    expect(refusal(await errorOf(() => fromOrder(taken, id)))).toBe('NOT_FOUND');
+    // As the same order asked for again.
+    expect(await refused(id, () => fromOrder(ctx, id))).toBe('NOT_FOUND');
+    await refer(id, 'mine');
+    const gone = taking(ctx, () => plant('order', id, 'deleted_at = now()'));
+    expect(refusal(await errorOf(() => fromOrder(gone, id)))).toBe('NOT_FOUND');
+    await plant('order', id, 'deleted_at = null');
+    expect(await storedReceipts(tenantId, id)).toEqual([]);
+    await fromOrder(ctx, id);
+  });
+
+  it('the receipt: it is not there for them, whatever they might do with it', async () => {
+    const ctx = await readsMine('receipt', 'delivery_note');
+    const { order, receipt } = await drafted([10], [6]);
+    const note = (text: string) => plant('receipt', receipt.id, 'delivery_note = $2', [text]);
+    for (const [act, status] of [
+      [(by: PurchasingContext) => postDraft(by, receipt.id), 'draft'],
+      [(by: PurchasingContext) => reversed(by, receipt.id), 'posted'],
+    ] as const) {
+      await note('mine');
+      const taken = taking(ctx, () => note('theirs'));
+      expect(refusal(await errorOf(() => act(taken)))).toBe('NOT_FOUND');
+      expect(await refused(order.id, () => act(ctx))).toBe('NOT_FOUND');
+      expect((await receiptOf(receipt.id)).header.status).toBe(status);
+      await note('mine');
+      await act(ctx);
+    }
+  });
+
+  it('the order of the receipt: a posting says that it knows no such order', async () => {
+    const ctx = await readsMine('order', 'supplier_reference');
+    const { order, receipt } = await drafted([10], [6]);
+    const refer = (text: string) => plant('order', order.id, 'supplier_reference = $2', [text]);
+    await refer('mine');
+    // Read before the change, so it is asked again of the locked one.
+    let done = false;
+    const getMany: typeof ctx.store.getMany = async (typeId, ids) => {
+      const rows = await ctx.store.getMany(typeId, ids);
+      if (typeId === w.types.order.id && !done) {
+        done = true;
+        await refer('theirs');
+      }
+      return rows;
+    };
+    const taken = { ...ctx, store: { ...ctx.store, getMany } };
+    expect(refusal(await errorOf(() => postDraft(taken, receipt.id)))).toEqual(
+      issue('order', 'unknown_order'),
+    );
+    expect(await counters(order.id)).toEqual([[0, 0, 10]]);
+    await refer('mine');
     await postDraft(ctx, receipt.id);
   });
 });
