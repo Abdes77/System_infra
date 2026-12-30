@@ -1,5 +1,7 @@
 # Hand-over of track T17O (30 December 2026, 04:40 UTC)
 
+**Last state without T15I: commit 406444dfc5** (holds main 79c123d8e). By the chain session's decision of 30 December 2026, 04:35 UTC, T15I's branch `claude/final-build-t15i-f-a` is merged after it (merge commit, nothing pushed to that branch, nothing changed in its files) and T17OS04 to T17OS18 are built on it. If the full run of the three waiting steps is red only because of T15I's unfinished work, they are run on this commit plus main in a second worktree.
+
 **Closed:** T17OS01, T17OS02a, T17OS06a. **Built and independently reviewed, not closed:** T17OS02, T17OS03, T17OS06b (code at 9197e91d9; main 79c123d8e merged). They wait for one full run at exit 0.
 
 **Full runs so far** (none counts): 5 red of 146,054 on af9c92ed0 (`revenue/deletion`, since repaired in main; T17O-F1); stopped at a red one on 9197e91d9 (T17O-F2); a third on 9197e91d9 with `packages/ads-wire-google/test/media.test.ts`, a limit in time (order 1043, repaired in pull request 304). No failure in this track's code.
