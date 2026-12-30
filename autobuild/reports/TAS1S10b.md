@@ -1,4 +1,4 @@
-STATUS: BLOCKED
+STATUS: DONE
 
 # TAS1S10b: speed, many tenants, switched off (KAS3, KAS6, KAS8, KAS10)
 
@@ -50,6 +50,8 @@ So the repair takes about half off the clean-up, and about a tenth off a `send`.
 ## After the review (written by the track's session)
 
 The review of the repair read KAS8 again on its final code: `send` p95 149.72 ms (median 122.03, the same 164 statements), clean-up 825 ms. So the send is missed at 82 to 150 ms, and the clean-up is met with less room than one reading says: 520 and 825 ms of 1,000. `docs/KPI_LOG.md` holds all rows. Ruling of chain A: the step in `packages/db` is the keeper's (finding TAS1-V6); the target stays, KAS8 stays recorded as missed and is named in `docs/HUMAN_TODO.md`, 46.TAS1-4.
+
+The first line said BLOCKED until this ruling; it says DONE because the step goes as far as it can, not because KAS8 is met: **KAS8 is missed.** The gate of the step was changed by `replan` as `docs/DECISIONS.md` says.
 
 ## The repair of KAS8
 
