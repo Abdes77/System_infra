@@ -335,13 +335,17 @@ export interface Placement {
   last_error: unknown;
   copy_started_at: string | null;
   ready_at: string | null;
+  failed_windows: number;
+  switch_started_at: string | null;
+  moved_at: string | null;
 }
 /** The placement of the type, read as the migrator. */
 export const placementOf = (db: TenantDb, type: RecordTypeDef): Promise<Placement> =>
   asMigrator(db, async (c) => {
     const [row] = await c.query<Omit<Placement, 'progress'> & { progress: unknown }>(
       `select state, rev::text as rev, progress, last_error, copy_started_at::text as copy_started_at,
-              ready_at::text as ready_at
+              ready_at::text as ready_at, failed_windows,
+              switch_started_at::text as switch_started_at, moved_at::text as moved_at
          from tenant.record_type_placements where type_id = $1::uuid`,
       [type.id],
     );

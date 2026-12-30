@@ -16,6 +16,7 @@ import {
   GeneratedPlanError,
   isWriteHeldUp,
   type JsonObject,
+  type OutboxEvent,
   parseTypeTablePlan,
   type TenantDb,
   type TenantReadTx,
@@ -63,7 +64,12 @@ export interface MoveSlice {
 
 /** `last_error` of a placement: a code and ids, never a value or the text of an error. */
 export interface MoveError {
-  code: 'value_not_castable' | 'plan_mismatch' | 'check_failed' | 'vacuum_waiting';
+  code:
+    | 'value_not_castable'
+    | 'plan_mismatch'
+    | 'check_failed'
+    | 'vacuum_waiting'
+    | 'window_timeout';
   recordId?: string;
   fieldId?: string;
 }
@@ -77,6 +83,9 @@ export interface MovePlacement {
   lastError: unknown;
   /** `copy_started_at`, as the database writes a time. */
   copyStartedAt: string | null;
+  /** `switch_started_at`, ISO 8601 with microseconds: it names one window. */
+  switchStartedAt: string | null;
+  failedWindows: number;
 }
 
 /** What a stage writes on the placement, and what it counted. */
@@ -92,6 +101,14 @@ export interface MoveWrite {
   copyStarted?: true;
   /** Sets `ready_at`. */
   ready?: true;
+  /** Sets `switch_started_at`. */
+  switchStarted?: true;
+  /** Sets `moved_at`. */
+  moved?: true;
+  /** Absent leaves it. */
+  failedWindows?: number;
+  /** Events beside the one of the change itself. */
+  events?: readonly OutboxEvent[];
   /**
    * What the change did, for the audit row and the event. Every number is a member of its own, so
    * that `auditDetailsFor` can cut it for a reader of a part of the type.
@@ -140,16 +157,24 @@ export function batchFor(columns: number, base: number): number {
 
 // ---------- the placement and its columns ----------
 
-const LOCK_PLACEMENT = `select p.state, p.table_name as "table", p.plan, p.progress,
-       p.last_error as "lastError", p.copy_started_at::text as "copyStartedAt"
+/** The same text in every session, whatever its time zone. */
+const SWITCH_STARTED = `to_char(p.switch_started_at at time zone 'UTC',
+         'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as "switchStartedAt"`;
+const READ_PLACEMENT = `select p.state, p.table_name as "table", p.plan, p.progress,
+       p.last_error as "lastError", p.copy_started_at::text as "copyStartedAt",
+       ${SWITCH_STARTED}, p.failed_windows as "failedWindows"
   from tenant.record_type_placements p
- where p.tenant_id = $1::uuid and p.type_id = $2::uuid
-   for update`;
+ where p.tenant_id = $1::uuid and p.type_id = $2::uuid`;
 
 type PlacementRow = Omit<MovePlacement, 'progress'> & { progress: unknown };
 
-async function lockPlacement(tx: TenantWriteTx, typeId: string): Promise<MovePlacement | null> {
-  const [row] = await tx.query<PlacementRow & Record<string, unknown>>(LOCK_PLACEMENT, [
+/** The placement as it is now, for a look that decides nothing: a stage reads it under its lock. */
+export async function readPlacement(
+  tx: TenantReadTx,
+  typeId: string,
+  lock: '' | ' for update' = '',
+): Promise<MovePlacement | null> {
+  const [row] = await tx.query<PlacementRow & Record<string, unknown>>(READ_PLACEMENT + lock, [
     tx.tenantId,
     typeId,
   ]);
@@ -268,11 +293,15 @@ async function writePlacement(
     state: states.at(-1) ?? at.state,
     progress: write.progress ?? at.progress,
     lastError: write.lastError === undefined ? at.lastError : write.lastError,
+    failedWindows: write.failedWindows ?? at.failedWindows,
   };
   const same =
     next.state === at.state &&
     write.copyStarted === undefined &&
     write.ready === undefined &&
+    write.switchStarted === undefined &&
+    write.moved === undefined &&
+    next.failedWindows === at.failedWindows &&
     isDeepStrictEqual(next.progress, at.progress) &&
     isDeepStrictEqual(next.lastError, at.lastError);
   if (same) {
@@ -288,14 +317,22 @@ async function writePlacement(
       [...key, state],
     );
   }
-  await tx.query(
-    `update tenant.record_type_placements
+  // The switch takes the time of the clock: `now()` is from before the wait for the locks, and a
+  // window is stale so long after it began.
+  const [written] = await tx.query<{ switchStartedAt: string | null }>(
+    `update tenant.record_type_placements p
         set state = $3, progress = $4::jsonb, last_error = $5::jsonb,
             copy_started_at = case when $6::boolean then coalesce($7::timestamptz, now())
                                    else copy_started_at end,
             ready_at = case when $8::boolean then coalesce($7::timestamptz, now())
-                            else ready_at end
-      where tenant_id = $1::uuid and type_id = $2::uuid`,
+                            else ready_at end,
+            switch_started_at = case when $9::boolean then coalesce($7::timestamptz, clock_timestamp())
+                                     else switch_started_at end,
+            moved_at = case when $10::boolean then coalesce($7::timestamptz, now())
+                            else moved_at end,
+            failed_windows = $11::int
+      where tenant_id = $1::uuid and type_id = $2::uuid
+      returning ${SWITCH_STARTED}`,
     [
       ...key,
       next.state,
@@ -304,9 +341,13 @@ async function writePlacement(
       write.copyStarted === true,
       ctx.now?.().toISOString() ?? null,
       write.ready === true,
+      write.switchStarted === true,
+      write.moved === true,
+      next.failedWindows,
     ],
   );
-  return next;
+  if (!written) throw new Error('writePlacement: the locked placement is gone');
+  return { ...next, switchStartedAt: written.switchStartedAt };
 }
 
 /** Commits as `ctx` says; a change that has nothing to write is an outcome and no error. */
@@ -332,6 +373,7 @@ function changeOf(
   // hold the type, the state, a code and numbers; the record and the field are in `last_error`.
   let detail: JsonObject = {};
   let topic = '';
+  let more: readonly OutboxEvent[] = [];
   return {
     actor: ctx.actor,
     action: `recordTypeMoves.${stage.name}`,
@@ -343,7 +385,7 @@ function changeOf(
       // copy would be missed.
       if (tx.storage.records !== 'split') throw new MoveNotSplitError(tx.tenantId);
       await before?.(tx);
-      const at = await lockPlacement(tx, ctx.type.id);
+      const at = await readPlacement(tx, ctx.type.id, ' for update');
       const write = at && stage.from.includes(at.state) ? await apply(tx, at) : null;
       if (!at || !write) throw new NothingToWrite({ wrote: false, at });
       const next = await writePlacement(ctx, tx, at, write);
@@ -354,10 +396,11 @@ function changeOf(
         typeId: ctx.type.id,
       };
       topic = `recordTypeMoves.${write.event}`;
+      more = write.events ?? [];
       return { wrote: true, at: next };
     },
     audit: () => detail,
-    events: () => [{ topic, payload: detail }],
+    events: () => [{ topic, payload: detail }, ...more],
   };
 }
 

@@ -58,7 +58,7 @@ import {
 
 const READY: readonly PlacementState[] = ['ready'];
 /** How often what differs is copied again before the move fails. */
-const CHECK_ROUNDS = 3;
+export const CHECK_ROUNDS = 3;
 /**
  * So many notes are read, per record a window may look at, to see whether too many records are noted.
  * More notes than that are worked off however few records they are of: nobody counts them all.
@@ -313,7 +313,12 @@ export function finishCheck(ctx: MoveContext): Promise<MoveSlice> {
 // ---------- keeping ready ----------
 
 /** Whether more records are noted after the line than a window may look at. */
-async function tooManyNoted(tx: TenantReadTx, typeId: string, line: string, most: number) {
+export async function tooManyNoted(
+  tx: TenantReadTx,
+  typeId: string,
+  line: string,
+  most: number,
+): Promise<boolean> {
   const notes = most * NOTES_PER_RECORD;
   const [row] = await tx.query<{ notes: number; ids: number }>(
     `with noted as materialized (

@@ -35,8 +35,14 @@ export {
   MoveNotSplitError,
   type MoveOutcome,
   type MoveSlice,
+  resetStaleWindow,
+  runWindow,
   startCheck,
   startCopy,
+  type WindowOptions,
+  type WindowOutcome,
+  type WindowReason,
+  type WindowResult,
 } from './move/index.ts';
 export { afterRemove, afterSave, type WriteChanges } from './store/after-write.ts';
 export {

@@ -15,3 +15,11 @@ export {
   type MoveOutcome,
   type MoveSlice,
 } from './engine.ts';
+export {
+  resetStaleWindow,
+  runWindow,
+  type WindowOptions,
+  type WindowOutcome,
+  type WindowReason,
+  type WindowResult,
+} from './window.ts';

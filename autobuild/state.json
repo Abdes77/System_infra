@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T00:09:29Z",
   "runner": "016VpDmjwb5yH8whsiYYDi6r",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS10BS22",
+    "phase": "review",
+    "attempt": 1,
+    "base": "bd002bfe6904db2550710cc12755975452c9777e",
+    "issued": false,
+    "issued_at": "2026-12-30T12:31:24Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS10BS01": {
       "status": "done",
@@ -169,7 +178,7 @@
     },
     "TS10BS22": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TS10BS23": {
       "status": "todo",
@@ -364,6 +373,5 @@
   ],
   "watchdog": "trig_01EPMYqr8wErAmThHeipVgPJ",
   "runner_started_at": "2026-12-23T00:09:32Z",
-  "taken_over_at": "2026-12-29T16:07:44Z",
-  "reason": "stop after TS10BS21: look at main and the full verify owed"
+  "taken_over_at": "2026-12-29T16:07:44Z"
 }
