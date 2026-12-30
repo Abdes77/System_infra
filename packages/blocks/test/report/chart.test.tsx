@@ -235,6 +235,8 @@ describe('"Show figures"', () => {
     expect(region?.closest('.sr-only')).not.toBeNull();
     // What nobody sees is no stop of the Tab key.
     expect(region?.hasAttribute('tabindex')).toBe(false);
+    // A browser makes a region that scrolls a stop without being asked, so it does not scroll.
+    expect(region?.className).not.toMatch(/overflow-(auto|scroll)/);
     expect(press?.getAttribute('aria-expanded')).toBe('false');
     const held = document.getElementById(press?.getAttribute('aria-controls') ?? '');
     expect(held?.contains(region)).toBe(true);
@@ -242,6 +244,7 @@ describe('"Show figures"', () => {
     expect(press?.getAttribute('aria-expanded')).toBe('true');
     expect(region?.closest('.sr-only')).toBeNull();
     expect(region?.getAttribute('tabindex')).toBe('0');
+    expect(region?.className).toContain('overflow-auto');
     await act(async () => press?.click());
     expect(region?.closest('.sr-only')).not.toBeNull();
   });

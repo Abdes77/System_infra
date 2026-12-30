@@ -27,7 +27,10 @@ export interface ReportTableProps {
   stickFirst?: boolean;
   /** Rows the caller draws itself (`TableRow`s) in place of those of `node`. */
   rows?: ReactNode;
-  /** False: hidden from the eye by the caller, for a reader only, so no stop of the Tab key. */
+  /**
+   * False: hidden from the eye by the caller, for a reader only, so no stop of the Tab key. It does
+   * not scroll either: a browser makes a region that scrolls a stop by itself.
+   */
   seen?: boolean;
 }
 
@@ -98,9 +101,11 @@ export function ReportTable({
     <section
       data-slot="report-table"
       aria-label={caption}
-      // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region has to be reachable by keyboard
+      // A scrolling region has to be reachable by keyboard.
       tabIndex={seen ? 0 : undefined}
-      className="max-h-[70dvh] overflow-auto rounded-xl border bg-card outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [&>div]:overflow-visible"
+      className={`rounded-xl border bg-card outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 [&>div]:overflow-visible ${
+        seen ? 'max-h-[70dvh] overflow-auto' : ''
+      }`}
     >
       <Table>
         <TableCaption className="sr-only">{caption}</TableCaption>
