@@ -595,20 +595,31 @@ describe('a database that hangs, and one that refuses', () => {
     const beaten: string[] = [];
     let late: (queue: unknown) => void = () => {};
     let closedLate = 0;
+    /** What h2 was asked and never answers. */
+    const hangs: string[] = [];
+    const hang = (what: string) => {
+      hangs.push(what);
+      return never;
+    };
     const passed = (id: string) => ({
       ...idleQueue(),
       databaseId: id,
-      liveWorker: () => (id === 'h2' ? never : Promise.resolve(false)),
+      liveWorker: () => (id === 'h2' ? hang('liveWorker') : Promise.resolve(false)),
       beat: async () => void beaten.push(id),
       supervise: async () => {},
       claimDue: async () => [],
       deleteDue: async () => 0,
       liveBuilds: async () => [],
-      close: () => (id === 'h2' ? never : Promise.resolve()),
+      close: () => (id === 'h2' ? hang('close') : Promise.resolve()),
     });
     seen.queueOf = (id) =>
       id === 'h1' ? new Promise((resolve) => (late = resolve)) : Promise.resolve(passed(id));
     for (const id of ['h1', 'h2']) await at.register(id);
+    // The clock runs as always, and is put forward only while the pass does nothing but wait for h2.
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'Date', 'performance'],
+      shouldAdvanceTime: true,
+    });
     try {
       const began = performance.now();
       // The minute is that of the hanging ones: h1 first, then h2, and the others wait for both.
@@ -616,7 +627,15 @@ describe('a database that hangs, and one that refuses', () => {
       expect(beaten).toEqual(['main']);
       late({ ...passed('h1'), close: async () => void closedLate++ });
       await until('what opened too late is closed', () => closedLate === 1);
-      await drain({ budgetMs: 200, databaseIds: ['h2'], now: new Date(0) });
+      const pass = drain({ budgetMs: 200, databaseIds: ['h2'], now: new Date(0) });
+      for (const [asked, waitedMs] of [
+        ['liveWorker', 2_200],
+        ['close', 2_000],
+      ] as const) {
+        await until(`h2 is asked: ${asked}`, () => hangs.at(-1) === asked);
+        await vi.advanceTimersByTimeAsync(waitedMs);
+      }
+      await pass;
       expect(performance.now() - began).toBeLessThan(4_800);
       const failed = lines.filter((l) => l.startsWith('drain.error '));
       expect(failed.map((l) => /"databaseId":"(\w+)","code":"(\w+)"/.exec(l)?.slice(1))).toEqual([
