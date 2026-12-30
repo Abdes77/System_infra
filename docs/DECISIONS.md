@@ -15745,6 +15745,7 @@ The corrections of the payment events after their required review (R14c), decide
 - TIMPCS01: a wish over 1 MiB by itself counts in `more` and does not stop those after it: it would else keep them waiting in every round.
 - TIMPCS01: once source info is swept, the stored label is taken only where the plan's label is still the column's name, as with the platform itself, so that a name a person gave since wins; a stored wish for options only the platform had is no wish of the plan and is not taken.
 - TIMPCS01: control characters and direction marks in a label count as white space, besides what `cleanText` does.
+- TIMPCS01 review: the 1,048,576 bytes of the wishes are counted as the text of their `jsonb` column (a space after each `:` and `,`), since the check of the table (TIMPCS02) counts that text; many small options would else pass here and be refused at saving.
 
 ## Final build, track T15D
 

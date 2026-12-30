@@ -472,6 +472,25 @@ describe('platform:', () => {
     ]);
   });
 
+  it('finds the stages of a platform whose ids are the labels, in a field that lists them', () => {
+    const plan = planOf(table('deals', toNew('job'), choice('Step', 'New', 'Won')));
+    const names = ['New', 'Won', 'Lost'];
+    const stages = names.map((name, i) => stage(name, name, i, name === 'Won' ? 'won' : null));
+    const { wishes, passedOver } = wish(plan, [
+      fieldsPage('deals', said('Step', { type: 'choice', options: labelled(...names) })),
+      pipelinesPage({ id: 'p', label: 'Sales', object: 'deals', field: 'pipeline_id', stages }),
+    ]);
+    expect(passedOver).toBe(0);
+    expect(fieldOf(wishes, 'step')).toMatchObject({
+      role: 'stage',
+      options: [
+        { key: 'new', label: 'New', order: 0 },
+        { key: 'won', label: 'Won', order: 1, outcome: 'won' },
+        { key: 'lost', label: 'Lost', order: 2 },
+      ],
+    });
+  });
+
   it('gives the stages of a field that exists their outcomes', () => {
     const to = planned({ fieldKey: 'stage' }, 'Step', one(fresh('New', 'Done')));
     const plan = planOf(table('deals', { typeKey: 'deal' }, to));
@@ -719,7 +738,36 @@ describe('hostile:', () => {
   });
 });
 
+/** The text of a `jsonb` as PostgreSQL gives it, for values without `:` or `,` in a text. */
+const stored = (value: unknown) => JSON.stringify(value).replace(/[:,]/g, '$& ');
+
 describe('limits:', () => {
+  it('takes more stages than a call takes arguments', () => {
+    const stages = Array.from({ length: 1_000 }, (_, i) => stage(`${i}`, `Stage ${i}`, i));
+    const many = Array.from({ length: 200 }, (_, p) => ({
+      id: `p${p}`,
+      label: `Pipeline ${p}`,
+      object: 'deals',
+      field: 'pipeline_id',
+      stages: stages.map((one) => ({ ...one, id: `${p}-${one.id}` })),
+    }));
+    const plan = planOf(table('deals', toNew('job'), choice('stage_id', '0-0', '7-7')));
+    const { wishes, passedOver } = wish(plan, [pipelinesPage(...many)]);
+    const { role, options } = fieldOf(wishes, 'stage_id');
+    expect([role, (options?.length ?? 0) + passedOver]).toEqual(['stage', 200_000]);
+  });
+
+  it('counts the bytes as the column of the wishes does, with the spaces of jsonb', () => {
+    const map = fresh(...Array.from({ length: 200 }, (_, i) => `${i}`));
+    const fields = Array.from({ length: 180 }, (_, f) => added(`c${f}`, 'choice', one(map)));
+    const { wishes, more } = wish(planOf(table('a', toNew('a'), ...fields)));
+    const bytes = Buffer.byteLength(stored(wishes));
+    expect(bytes).toBeLessThanOrEqual(1_048_576);
+    expect(bytes + Buffer.byteLength(stored(wishes.fields[0])) + 200).toBeGreaterThan(1_048_576);
+    expect(wishes.fields.length + more).toBe(180);
+    expect(more).toBeGreaterThan(0);
+  });
+
   it('gives 500 wishes of 10,000 new fields, and counts the rest', () => {
     const tables = Array.from({ length: 50 }, (_, t) =>
       table(`t${t}`, toNew(`t${t}`), ...Array.from({ length: 200 }, (_, f) => text(`c${f}`))),

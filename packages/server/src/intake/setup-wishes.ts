@@ -29,7 +29,7 @@ export interface SourceInfoPage {
   items: readonly unknown[];
 }
 
-/** The most wishes of one set-up, and bytes of their JSON; a further round brings the rest. */
+/** The most wishes of one set-up, and bytes of their stored JSON; a further round brings the rest. */
 const WISHES_MAX = 500;
 const BYTES_MAX = 1_048_576;
 /** The most characters of a label, as in a plan. */
@@ -49,7 +49,16 @@ const tidy = (text: string): string =>
   cut(cleanText(text).replace(BLANK, ' ').trim(), LABEL_MAX).trimEnd();
 
 const idOf = (...names: readonly string[]): string => JSON.stringify(names);
-const bytesOf = (value: unknown): number => Buffer.byteLength(JSON.stringify(value));
+/** The spaces the text of a `jsonb` has more than `JSON.stringify`: one after each `:` and `,`. */
+function spacesOf(value: unknown): number {
+  if (typeof value !== 'object' || value === null) return 0;
+  const members: unknown[] = Object.values(value);
+  const own = Math.max(0, members.length - 1) + (Array.isArray(value) ? 0 : members.length);
+  return members.reduce((sum: number, member) => sum + spacesOf(member), own);
+}
+/** The bytes of a value as its `jsonb` column counts them (`octet_length(wishes::text)`). */
+const bytesOf = (value: unknown): number =>
+  Buffer.byteLength(JSON.stringify(value)) + spacesOf(value);
 
 function getOr<K, V>(map: Map<K, V>, key: K, make: () => V): V {
   const old = map.get(key);
@@ -133,22 +142,28 @@ const columnOf = ({ from }: PlanField): string | undefined =>
 /** A label as `choiceCell` writes it into a cell. */
 const cellOf = (label: string): string => label.replaceAll('|', '/');
 
+/** The ids and the labels of stages or pipelines, as `labelKey`. */
+interface Names {
+  ids: ReadonlySet<string>;
+  labels: ReadonlySet<string>;
+}
+const namesOf = (items: readonly { id: string; label: string }[]): Names => ({
+  ids: new Set(items.map(({ id }) => labelKey(id))),
+  labels: new Set(items.map(({ label }) => labelKey(cellOf(label)))),
+});
+
 /**
- * Whether the rows of a column hold the ids or the labels of `items` (some platforms give a stage by
- * its id), and how many entries of its map of choices are one of them.
+ * How many entries of a column's map of choices are one of these names: by the ids and by the labels,
+ * for some platforms give a stage by its id.
  */
-function heldAs(map: Record<string, OptionRef>, items: readonly { id: string; label: string }[]) {
+function heldAs(map: Record<string, OptionRef>, { ids, labels }: Names) {
   const entries = Object.entries(map).map(([cell, ref]) => [
     labelKey(cell),
     ...('newOption' in ref ? [labelKey(ref.newOption)] : []),
   ]);
-  const count = (names: string[]): number => {
-    const known = new Set(names.map(labelKey));
-    return entries.filter((held) => held.some((one) => known.has(one))).length;
-  };
-  const ids = count(items.map(({ id }) => id));
-  const labels = count(items.map(({ label }) => cellOf(label)));
-  return { byId: ids > 0 && ids >= labels, hits: Math.max(ids, labels), of: entries.length };
+  const count = (known: ReadonlySet<string>): number =>
+    entries.filter((held) => held.some((one) => known.has(one))).length;
+  return { ids: count(ids), labels: count(labels), of: entries.length };
 }
 
 const saidOf = (
@@ -174,13 +189,17 @@ class Pipelines {
   /** Answers how many of them have stages that no column of the plan holds. */
   put(): number {
     const byColumn = new Map<string, InfoPipeline[]>();
-    for (const one of this.pipelines) getOr(byColumn, this.columnOf(one), () => []).push(one);
+    const columnOfKey = new Map<string, string>();
+    for (const { key, column } of this.fields.values()) getOr(columnOfKey, key, () => column);
+    for (const one of this.pipelines) {
+      getOr(byColumn, columnOfKey.get(one.field) ?? one.field, () => []).push(one);
+    }
     for (const [column, those] of byColumn) {
       const maps = this.table.fields.filter((f) => columnOf(f) === column).map(mapOf);
       const map = maps.find((one) => one !== undefined);
-      const held = map && heldAs(map, those);
+      const { ids, labels } = map ? heldAs(map, namesOf(those)) : { ids: 0, labels: 0 };
       // Without a known value: a field that lists its options has labels in its rows.
-      const byId = held?.hits ? held.byId : !this.fields.get(column)?.options?.length;
+      const byId = ids + labels > 0 ? ids >= labels : !this.fields.get(column)?.options?.length;
       this.give(
         column,
         'pipeline',
@@ -201,15 +220,11 @@ class Pipelines {
     return 0;
   }
 
-  private columnOf({ field }: InfoPipeline): string {
-    for (const { key, column } of this.fields.values()) if (key === field) return column;
-    return field;
-  }
-
   private give(name: string, role: 'stage' | 'pipeline', options: Said[]): void {
     const column = this.column(name);
     column.role = role;
-    column.options.unshift(...options);
+    // Not `unshift(...)`: a call takes only so many arguments.
+    column.options = [...options, ...column.options];
   }
 
   /**
@@ -220,13 +235,15 @@ class Pipelines {
     stages: InfoPipeline['stages'],
     taken: ReadonlyMap<string, unknown>,
   ): { column: string; byId: boolean } | undefined {
+    const names = namesOf(stages);
     let best: { column: string; byId: boolean; hits: number } | undefined;
     for (const field of this.table.fields) {
       const column = columnOf(field);
       if (column === undefined || taken.has(column) || field.transform.kind !== 'choice') continue;
-      const { byId, hits, of } = heldAs(field.transform.map, stages);
-      // Its rows hold labels: that these look like ids of stages is chance.
-      if (byId && this.fields.get(column)?.options?.length) continue;
+      const { ids, labels, of } = heldAs(field.transform.map, names);
+      // The rows of a field that lists its options hold labels: that these look like ids is chance.
+      const byId = !this.fields.get(column)?.options?.length && ids >= labels;
+      const hits = byId ? ids : labels;
       if (hits > (best?.hits ?? 0) && hits * 5 >= of * 4) best = { column, byId, hits };
     }
     return best;
@@ -546,7 +563,8 @@ class Room {
   }
 
   take<T>(list: T[], wish: T): void {
-    const size = bytesOf(wish) + 1;
+    // With the comma and the space before the next one.
+    const size = bytesOf(wish) + 2;
     // One that fits into no round must not keep the others waiting for ever.
     const isTooLarge = this.empty + size > BYTES_MAX;
     if (!isTooLarge && (this.count === WISHES_MAX || this.bytes + size > BYTES_MAX)) {
