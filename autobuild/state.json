@@ -67,5 +67,5 @@
   ],
   "watchdog": "trig_01GMFfmBWTwWhUqjSZ4iufKo",
   "runner_started_at": "2026-12-29T22:10:24Z",
-  "reason": "main and the repairs of three slow tests come between S02 and S02b"
+  "reason": "rest of chain D for the week's usage, from 30 December 2026, 14:45 UTC; resumes when the chain session wakes the track (Tuesday). First: merge main, compare the count baseline, one whole run; check-in trig_01GMFfmBWTwWhUqjSZ4iufKo on again"
 }
