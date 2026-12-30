@@ -9,10 +9,13 @@
 //                                  differs from the commit of its gate (state.json, current.built). Else, whatever the reports
 //                                  say: the log when the review report says "Verify: exit 0", if not a run on GitHub
 //   github [<step>]                a complete green run of ci of a pull request of the plan's branch on a commit with this code;
-//                                  each red run or earlier attempt on this code needs in the report or review report (of the step
-//                                  under way when none is named) a line "Red before green: <run id> <job>: <cause>"
+//                                  for the reds before it see below; the step is the one under way when none is named
+//                                  Both proofs, GitHub and local, ask for each red on this code for a line in the report or the
+//                                  review report: "Red before green: <run id> <job>: <cause>" for each failed job of a run or an
+//                                  attempt, a cancelled one too, and "Red before green: local <n>: <cause>" for each local run
+//                                  that did not end green (.tmp/<step>-verify.red-<n>.log)
 //   run-verify <step>              the local full run, for the session: pnpm verify on a commit, into .tmp/<step>-verify.log, with
-//                                  the commit and the state of the tree at its start and its end
+//                                  the commit and the state of the tree at its start and its end; keeps an earlier log that is not green
 //   pictures <name> ... | all [--stored]  each picture at desktop and phone width: stored for the owner's page, and made by
 //                                  this gate's own browser run (.tmp/gate-pictures, not older than three hours) unless --stored
 //   budget <json> <max s> <spec> ...  Playwright's JSON report: the seconds of these spec files together
@@ -27,7 +30,7 @@
 //   changed-since <step>           exit 0 when code changed after that step's last commit, 1 when not, 2 when unknown
 //   fable                          TUI02S17 was reviewed on fable, or autobuild/FABLE_OWED.md has its line
 import { execFileSync, spawnSync } from 'node:child_process';
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, statSync, writeSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, statSync, writeSync } from 'node:fs';
 
 const [what, ...args] = process.argv.slice(2);
 const stop = (message, code = 1) => {
@@ -61,6 +64,7 @@ const logOf = (step) => `.tmp/${step}-verify.log`;
 const current = () => JSON.parse(read('autobuild/state.json')).current;
 const few = (files) => files.slice(0, 5).join(', ') + (files.length > 5 ? ` and ${files.length - 5} more` : '');
 const isCommit = (sha) => /^[0-9a-f]{40}$/.test(sha ?? '') && tryGit('cat-file', '-e', `${sha}^{commit}`) !== null;
+const sameCode = (one, other) => git('diff', '--name-only', '--no-renames', one, other, ...NOT_AUTOBUILD) === '';
 /** The files outside autobuild/ in which the working tree differs from a commit: changed, deleted, staged and untracked ones. */
 const differs = (commit) =>
   [git('diff', '--name-only', '--no-renames', commit, ...NOT_AUTOBUILD), git('ls-files', '--others', '--exclude-standard', ...NOT_AUTOBUILD)]
@@ -87,10 +91,26 @@ const mark = (when) => {
   return { open, line: `${MARK} ${when}: commit ${git('rev-parse', 'HEAD')}, outside autobuild/ ${open.length ? `changed: ${few(open)}` : 'clean'}` };
 };
 
+/** The step's local runs that did not end green, by number; the log in place has the number it is kept under. A refusal ran nothing. */
+function localReds(step) {
+  const kept = existsSync('.tmp')
+    ? readdirSync('.tmp').filter((f) => f.startsWith(`${step}-verify.red-`)).map((f) => ({ n: Number(f.match(/red-(\d+)\.log$/)?.[1]), file: `.tmp/${f}` })).filter((r) => r.n)
+    : [];
+  const reds = kept.sort((a, b) => a.n - b.n);
+  if (existsSync(logOf(step))) {
+    const text = plain(read(logOf(step))).trimEnd().split('\n');
+    const refused = text.at(-1) === 'exit 2 in 0 s' && text[1]?.startsWith('refused: ');
+    if (!refused && !/^exit 0 in \d+ s$/.test(text.at(-1))) reds.push({ n: (reds.at(-1)?.n ?? 0) + 1, file: logOf(step), here: true });
+  }
+  return reds;
+}
+
 /** The one local full run. It always ends its log with "exit <code> in <n> s", so whoever waits for that line is told of a refusal. */
 function runVerify(step) {
   if (!/^TUI02S\w+$/.test(step ?? '')) stop('name the step: run-verify <step>');
   mkdirSync('.tmp', { recursive: true });
+  const red = localReds(step).find((r) => r.here);
+  if (red) renameSync(red.file, `.tmp/${step}-verify.red-${red.n}.log`);
   const log = openSync(logOf(step), 'w');
   const from = Date.now();
   const end = (code) => {
@@ -102,7 +122,9 @@ function runVerify(step) {
   writeSync(log, `${start.line}\n`);
   if (start.open.length) {
     writeSync(log, 'refused: the run proves a commit; commit these files first\n');
-    end(2);
+    writeSync(log, 'exit 2 in 0 s\n');
+    closeSync(log);
+    process.exit(2);
   }
   const r = spawnSync('pnpm', ['verify'], { stdio: ['ignore', log, log] });
   writeSync(log, `\n${r.error ? `${r.error.message}\n` : ''}${mark('end').line}\n`);
@@ -124,6 +146,8 @@ function proven(step, file) {
   if (!isCommit(start)) stop(`${log}: its commit ${start} is not in this repository`);
   const other = differs(start);
   if (other.length) stop(`${log} proves ${start.slice(0, 9)}, and this code differs from it: ${few(other)}`);
+  const { branch } = JSON.parse(read('autobuild/plan.json'));
+  explained(step, start, runsOfThisCode(branch, start));
   console.log(`${log} proves this code (${start.slice(0, 9)})`);
 }
 
@@ -131,7 +155,7 @@ const api = (path) => {
   try {
     return JSON.parse(execFileSync('gh', ['api', `repos/${REPO}/${path}`], { encoding: 'utf8', maxBuffer: 1 << 28 }));
   } catch {
-    return stop(`GitHub did not answer: ${path}`, 2);
+    return stop(`GitHub did not answer (${path}); nothing is proven, by a local log neither, while a red run on this code could be hidden. Ask again later`, 2);
   }
 };
 
@@ -147,7 +171,7 @@ const jobsOf = (path) => {
 };
 
 /** Every ci run for a pull request on a commit with exactly this code, on whatever branch; `known: false` when git lacks the commit. */
-function runsOfThisCode(branch) {
+function runsOfThisCode(branch, code) {
   const found = new Map();
   const list = (query, take) => {
     for (let page = 1; ; page += 1) {
@@ -156,17 +180,51 @@ function runsOfThisCode(branch) {
       if (runs.length < 100) return;
     }
   };
-  for (const sha of git('rev-list', '--first-parent', '-n', '30', 'HEAD').split('\n')) {
-    if (git('diff', '--name-only', '--no-renames', sha, 'HEAD', ...NOT_AUTOBUILD)) break;
-    list(`head_sha=${sha}`, (run) => found.set(run.id, { ...run, known: true }));
+  const asked = new Set();
+  for (const tip of ['HEAD', code]) {
+    for (const sha of git('rev-list', '--first-parent', '-n', '30', tip).split('\n')) {
+      if (asked.has(sha) || !sameCode(sha, code)) break;
+      asked.add(sha);
+      list(`head_sha=${sha}`, (run) => found.set(run.id, { ...run, known: true }));
+    }
   }
   // The same code can also stand on a commit further back, or on one that a later push took off the branch.
   list(`branch=${encodeURIComponent(branch)}`, (run) => {
     if (found.has(run.id)) return;
     const known = isCommit(run.head_sha);
-    if (!known || !git('diff', '--name-only', '--no-renames', run.head_sha, 'HEAD', ...NOT_AUTOBUILD)) found.set(run.id, { ...run, known });
+    if (!known || sameCode(run.head_sha, code)) found.set(run.id, { ...run, known });
   });
   return [...found.values()];
+}
+
+/** A red on this code that went away by itself is explained by cause, never passed over: every proof, on GitHub or local, asks here. */
+function explained(step, code, runs) {
+  const files = step ? [reportOf(step), reviewOf(step)].filter((f) => existsSync(f)) : [];
+  const told = files.flatMap((f) => readFileSync(f, 'utf8').split('\n')).map((l) => l.replace(/^[-*]\s+/, ''));
+  const untold = new Set();
+  const ask = (red, where) => {
+    const line = `Red before green: ${red}:`;
+    if (!told.some((l) => l.startsWith(line) && l.slice(line.length).trim())) untold.add(`"${line} <cause>" (${where})`);
+  };
+  for (const run of runs) {
+    const last = run.run_attempt ?? 1;
+    for (let n = 1; n <= last; n += 1) {
+      const { conclusion } = n === last ? run : api(`actions/runs/${run.id}/attempts/${n}`);
+      if (n === last && conclusion === 'success') continue;
+      const red = jobsOf(`actions/runs/${run.id}/attempts/${n}`).filter((j) => RED(j.conclusion)).map((j) => j.name);
+      // `verify` and `e2e` only repeat what another job said; in a cancelled run they are red because the others were cancelled.
+      const own = red.filter((name) => name !== 'verify' && name !== 'e2e');
+      const names = own.length ? own : !RED(conclusion) ? [] : red.length ? red : ['ci'];
+      const where = `attempt ${n}${run.known ? '' : `; its commit is not in this clone, "git fetch origin ${run.head_sha}" tells whether it is this code`}`;
+      for (const name of names) ask(`${run.id} ${name}`, where);
+    }
+  }
+  for (const { n, file } of step ? localReds(step) : []) {
+    // A log that does not name its commit could be of this code.
+    const at = plain(read(file)).match(new RegExp(`^${MARK} start: commit ([0-9a-f]{40}),`))?.[1];
+    if (!isCommit(at) || sameCode(at, code)) ask(`local ${n}`, file);
+  }
+  if (untold.size) stop(`this code was red before; the report or the review report needs a line ${[...untold].join(' and ')}`);
 }
 
 /** Order 1031: a green run of ci of the track's pull request is the full verify of exactly this code. */
@@ -174,7 +232,7 @@ function onGithub(step) {
   const open = differs('HEAD');
   if (open.length) stop(`not committed, so no run on GitHub can hold it: ${few(open)}`);
   const { branch } = JSON.parse(read('autobuild/plan.json'));
-  const runs = runsOfThisCode(branch);
+  const runs = runsOfThisCode(branch, git('rev-parse', 'HEAD'));
   const seen = [];
   let green = null;
   for (const run of runs.filter((r) => r.known)) {
@@ -191,27 +249,7 @@ function onGithub(step) {
     seen.push(`${run.id} on ${run.head_sha.slice(0, 9)}: ${why}`);
   }
   if (!green) stop(`no complete green run of ci holds this code (${seen.join('; ') || 'no run at all'})`);
-
-  // A red that went away by itself is explained by cause, never passed over.
-  const files = step ? [reportOf(step), reviewOf(step)].filter((f) => existsSync(f)) : [];
-  const told = files.flatMap((f) => readFileSync(f, 'utf8').split('\n')).map((l) => l.replace(/^[-*]\s+/, ''));
-  const untold = [];
-  for (const run of runs) {
-    const last = run.run_attempt ?? 1;
-    for (let n = 1; n <= last; n += 1) {
-      if (n === last && !RED(run.conclusion)) continue;
-      const red = jobsOf(`actions/runs/${run.id}/attempts/${n}`).filter((j) => RED(j.conclusion)).map((j) => j.name);
-      // `verify` and `e2e` only repeat what another job said.
-      const own = red.filter((name) => name !== 'verify' && name !== 'e2e');
-      for (const name of own.length ? own : red.length ? red : ['ci']) {
-        const line = `Red before green: ${run.id} ${name}:`;
-        if (!told.some((l) => l.startsWith(line) && l.slice(line.length).trim())) {
-          untold.push(`"${line} <cause>" (attempt ${n}${run.known ? '' : `; its commit is not in this clone, "git fetch origin ${run.head_sha}" tells whether it is this code`})`);
-        }
-      }
-    }
-  }
-  if (untold.length) stop(`run ${green.run.id} is green, but this code was red before; the report or the review report needs a line ${[...new Set(untold)].join(' and ')}`);
+  explained(step, git('rev-parse', 'HEAD'), runs);
   console.log(`GitHub run ${green.run.id} is green on ${green.run.head_sha} (${green.jobs} jobs), the same code as here`);
 }
 

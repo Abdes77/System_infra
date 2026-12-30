@@ -28,8 +28,13 @@ const GH = `#!/usr/bin/env node
 const { runs, jobs } = JSON.parse(require('fs').readFileSync(process.env.FAKE_GH, 'utf8'));
 const url = new URL('https://x/' + process.argv[3]);
 const q = url.searchParams;
+const one = url.pathname.match(/runs\\/(\\d+)\\/attempts\\/(\\d+)$/);
+if (process.env.FAKE_GH_DOWN) process.exit(1);
 const m = url.pathname.match(/runs\\/(\\d+)(?:\\/attempts\\/(\\d+))?\\/jobs$/);
-if (m) {
+if (one) {
+  const run = runs.find((r) => r.id === Number(one[1]));
+  console.log(JSON.stringify({ ...run, conclusion: run.before[one[2] - 1], run_attempt: Number(one[2]) }));
+} else if (m) {
   const run = runs.find((r) => r.id === Number(m[1]));
   const list = jobs[m[1] + '/' + (m[2] ?? run.run_attempt)] ?? [];
   console.log(JSON.stringify({ total_count: list.length, jobs: list }));
@@ -99,7 +104,7 @@ function repo({ review = { model: 'x', effort: 'high' } } = {}) {
     dir, git, write, add, commit, run, state,
     report: (...lines) => write(REPORT, ['STATUS: DONE', 'Browser seconds: 3', ...lines, ''].join('\n')),
     review: (...lines) => write(REVIEW, ['Read it all.', ...lines, ''].join('\n')),
-    gate: () => run(['report', STEP, 'Browser seconds:']),
+    gate: (env) => run(['report', STEP, 'Browser seconds:'], env),
     /** What the build's gate does when it passes: it commits, then writes that commit into the state. */
     built: () => {
       state({ phase: 'review' });
@@ -117,7 +122,7 @@ function repo({ review = { model: 'x', effort: 'high' } } = {}) {
     ci: (id, sha, { conclusion = 'success', branch = BRANCH, jobs = {}, before = [] } = {}) => {
       const list = (change) => JOBS.filter((n) => change[n] !== null)
         .map((name) => ({ name, conclusion: change[name] ?? (/^(migrate|deploy)$/.test(name) ? 'skipped' : 'success') }));
-      db.runs.unshift({ id, head_sha: sha, head_branch: branch, event: 'pull_request', status: 'completed', conclusion, run_attempt: before.length + 1 });
+      db.runs.unshift({ id, head_sha: sha, head_branch: branch, event: 'pull_request', status: 'completed', conclusion, run_attempt: before.length + 1, before: before.map((b) => (Object.values(b).includes('failure') ? 'failure' : 'cancelled')) });
       [...before, jobs].forEach((change, i) => { db.jobs[`${id}/${i + 1}`] = list(change); });
     },
   };
@@ -399,10 +404,70 @@ test('B3: a failed run on the same code that is no ancestor any more, or whose c
   t.ci(20, '2'.repeat(40), { conclusion: 'failure', jobs: { e2e: 'failure' } });
   refuses(t.gate(), /Red before green: 20 e2e:.*git fetch origin 2222/);
 });
+const local = (t, env) => t.run(['run-verify', STEP], env);
+test('C1: red on GitHub, then a green local log', () => {
+  const { t, sha } = waiting();
+  t.ci(21, sha, { conclusion: 'failure', jobs: { 'tests (4)': 'failure', verify: 'failure' } });
+  assert.equal(local(t).code, 0);
+  t.review('Verify: exit 0');
+  refuses(t.gate(), /Red before green: 21 tests \(4\):/);
+  t.review('Verify: exit 0', 'Red before green: 21 tests (4): a cause');
+  passes(t.gate());
+});
+test('C1: a job failed in a run that was then cancelled, then a green run', () => {
+  const { t, sha } = waiting();
+  t.ci(21, sha, { conclusion: 'cancelled', jobs: { 'tests (4)': 'failure', 'tests (5)': 'cancelled', verify: 'failure', e2e: 'failure' } });
+  t.ci(22, sha);
+  refuses(t.gate(), /line "Red before green: 21 tests \(4\): <cause>" \(attempt 1\)$/m);
+  t.review('Red before green: 21 tests (4): a cause');
+  passes(t.gate());
+});
+test('C1: a local red, then a local green; a refusal in between keeps nothing', () => {
+  const t = repo();
+  t.report('Verify: exit 0');
+  t.commit('for the full verify');
+  assert.equal(local(t, { FAKE_EXIT: '3' }).code, 3);
+  t.write('new.config.ts', 'export default {};\n');
+  assert.equal(local(t).code, 2);
+  rmSync(join(t.dir, 'new.config.ts'));
+  assert.equal(local(t).code, 0);
+  assert.match(readFileSync(join(t.dir, `.tmp/${STEP}-verify.red-1.log`), 'utf8'), /exit 3 in \d+ s\n$/);
+  assert.ok(!existsSync(join(t.dir, `.tmp/${STEP}-verify.red-2.log`)));
+  refuses(t.gate(), /line "Red before green: local 1: <cause>"/);
+  t.report('Verify: exit 0', 'Red before green: local 1: a cause');
+  passes(t.gate());
+});
+test('C1: a local red, then green on GitHub; a red of other code needs no line', () => {
+  const { t, sha } = waiting();
+  assert.equal(local(t, { FAKE_EXIT: '3' }).code, 3);
+  t.ci(22, sha);
+  refuses(t.gate(), /line "Red before green: local 1: <cause>"/);
+  t.review('Red before green: local 1: a cause');
+  passes(t.gate());
+  t.write('packages/a/index.ts', 'export const a = 3;\n');
+  t.review('No changes needed.');
+  t.ci(23, t.commit('repairs'));
+  passes(t.gate());
+});
+test('C1: a local run that was killed is a red too', () => {
+  const { t, sha } = waiting();
+  t.write(LOG, `${RUN} start: commit ${sha}, outside autobuild/ clean\n FAIL  a.test.ts\n`);
+  t.ci(22, sha);
+  refuses(t.gate(), /Red before green: local 1:/);
+});
+test('C1: without an answer of GitHub a local log proves nothing', () => {
+  const t = repo();
+  t.report('Verify: exit 0');
+  t.log(t.commit('for the full verify'));
+  const r = t.gate({ FAKE_GH_DOWN: '1' });
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /GitHub did not answer .*nothing is proven/);
+  passes(t.gate());
+});
 test('B3: a cancelled run and a red run of other code are nothing to explain', () => {
   const { t, sha } = waiting();
   t.ci(20, t.git('rev-parse', `${sha}~1`), { conclusion: 'failure', jobs: { static: 'failure' } });
-  t.ci(21, sha, { conclusion: 'cancelled', jobs: { 'tests (1)': 'cancelled' } });
+  t.ci(21, sha, { conclusion: 'cancelled', jobs: { 'tests (1)': 'cancelled', verify: 'failure', e2e: 'failure' } });
   t.ci(22, sha);
   passes(t.gate());
 });
