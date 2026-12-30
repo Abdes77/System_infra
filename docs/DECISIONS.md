@@ -17080,3 +17080,34 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
 - TSHO18S06: an object met a second time deeper than 20 levels ends the reading of a document as `too_large` (a cycle did so after 5,000 members); the 65,536 bytes of text after which reading stops are counted as the texts were given, with what is then taken out or composed, so that the slowest document costs half; no honest document comes near either; a day in the year 0 is no real day.
 - TSHO18S06 (review): the 65,536 bytes after which the reading of a document stops are counted on the cleaned and composed text again, not on the text as given; this replaces that part of the fourth TSHO18S06 line above. Q56.1803 puts the limit on the one form of bytes, and a listing whose letters arrive taken apart (as some systems write them) was refused although its form fits. The slowest of eight such documents tried took 2.3 ms of the 5 allowed.
 - TSHO18S06 (review): in `packages/market/test/hostile.test.ts` the inputs, their sizes and the five more readings of a slow value are again those of TSHO18S05: the step had made the largest inputs smaller and rarer and had taken up to 15 readings, and the brief allows no KPI file to be less strict. One change of the step stays: a growth over 15 times is read up to five more times and the best times are compared, since the seven readings alone were red in 3 of 12 runs by the noise of the machine; the limit of 20 times is unchanged.
+- TSHO18: The eight steps of the spec's outline became seven: the fee, the terms and the lists went with matching, the states with auctions; the independent review is TSHO18S06 and the acceptance TSHO18S07.
+- TSHO18: The check `no-crm-code` refuses three words the design uses (deal, contact, company): the terms say "member" and "agreement", and the moves of the two sides are the kinds `seller_says` and `buyer_says`; the check was not touched.
+- TSHO18: The check `neutral-words` that was to guard the wording does not exist yet; `packages/market/test/words.test.ts` does its work.
+- TSHO18: `.dependency-cruiser.cjs` changed too, which the spec does not list among the shared files: every new package needs it.
+- TSHO18: `libphonenumber-js` is not used: it bundles to 144,557 bytes against 40,000 allowed for the whole package, whose size is measured over the whole index, minified, without `zod`, not compressed.
+- TSHO18: Form of text: what a reader cannot see is taken out, a tab or line feed becomes a space (a line feed stays where lines are allowed), half a surrogate pair is refused, characters are counted as code points, only free text is cleaned while codes must be exact, and an empty string is refused.
+- TSHO18: The limit of 65,536 bytes holds for all four documents; at most 100 issues are told, and a foreign member name in a path is cut to 40 characters.
+- TSHO18: A profile that is not whole is refused by the parser; only the fee's amount may be 0.
+- TSHO18: Identifiers and names are compared by letters and digits alone, marks dropped, which finds more than the spec asks.
+- TSHO18: Telephone numbers: up to 3 signs may stand between digit groups of a number that begins with `+`, `00` or `0`, 2 where nine digits are enough; one exact date and a row of years are no number; a run of over 15 digits is searched for a number inside it; a price of nine digits is a hit. A letter glued in front excuses its own digit group, because the spec tells people to write a letter before a part number, but never a `+` or a word for calling.
+- TSHO18: Web endings may also be followed by a sign that ends a sentence, `(dot)` counts there too, and a web hit inside an e-mail hit is left out.
+- TSHO18: Every string of a listing is searched, the usage amount too.
+- TSHO18: Usage: pieces count whatever is counted; a unit that does not belong to its measure has no base.
+- TSHO18: Matching: a usage in another measure, or a price in another currency without a euro amount, counts as not said; a wanted search without class, maker and model matches nothing.
+- TSHO18: `MATCH_CASES` is exported from the one entry of the package.
+- TSHO18: `checkBid` with odd input: a time that is no whole number is `not_open`, an amount that is no whole number above 0 is `too_low`, an infinite one `too_high`; a planned auction is not open even after its start time, so the caller moves it to `open` by its clock first.
+- TSHO18: `dealState` answers the state and why; a buyer's `received` ends the agreement as done, and a disputed agreement comes before every other state.
+- TSHO18: A fee's parts are steps of the amount, added up and rounded once.
+- TSHO18: `from` of the terms is a time in milliseconds; the bytes hashed are the whole entry, so one hash covers both texts.
+- TSHO18: `MARKET_REFUSALS` holds `key_reused` too; `MARKET_WHY` was collected from the specs of TSHO7 and TSHO15, which write both `off` and `member_off`: `member_off` stands in the list, and TSHO14 adds `restored`.
+- TSHO18: Speed is measured as CPU time, the best of several runs, with a test of growth beside it; no target was raised.
+- TSHO18: The second model of an auction was written without reading the code, and its sum noted in TSHO18S05; for the first attempt of that step only the file times show the order, and TSHO18S06 later added one method to the model.
+- TSHO18: No step ran a whole `pnpm verify` (the suite stops at 1,000 s, a whole run takes 2,960 to 4,234 s on the build machine); the track session runs it once at closing, on the head with `main` merged in, for which GitHub's run on the draft pull request may stand in, every job green.
+- TSHO18: An open offer may be accepted by time too, because time ends an auction; the spec's table names the seller only.
+- TSHO18: `DealTerms.tax` is never null although a listing's price may be: the server asks for the tax word before an agreement.
+- TSHO18: Lookalike letters of another script, and an identifier spread over two members, are not found; the screen has to say so.
+- TSHO18: A refused document tells `too_large` or `not_readable` as its only issue; `classKeys` and `email` must be written exactly; `maker` and every model of a wanted list need a letter or a digit.
+- TSHO18: `textIssues` does not promise a name without its legal form: `hiddenNames` gives the names as the profile writes them and the domain of its e-mail address; a wanted list has no function over all its strings.
+- TSHO18: A bytes writer is not a check: `bytesOf` writes any object, so only what a parser gave back is hashed.
+- TSHO18: `dealState` remembers nothing: the server keeps the first `done` or `cancelled`. After a hand-over, 14 quiet days end an agreement as done even where the buyer said `cancel`, which the draft terms do not say; the lawyer should see it.
+- TSHO18: `checkBid` knows no stop and `canMove` allows `taken_back` for every offer: the server refuses a bid during a stop and taking back a bid.
