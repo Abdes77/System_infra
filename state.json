@@ -31,9 +31,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-30T12:30:41.384Z",
+   "beat": "2026-12-30T12:48:12.725Z",
    "slots": 12,
-   "read": 1162
+   "read": 1166
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -9908,6 +9908,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN A: bundle 16 = pull request 321, head d4f26ebef8, on main 2f26226093: TPO11 (320 of chain C) and the keeper's repairs 24 (1157, 1158, 1160). TUI19 needs three hours more and goes into the next one. No run for 320; whoever is ready next may prepare its merge of main."
+  },
+  {
+   "n": 1166,
+   "at": "2026-12-30T12:48:12.725Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN C: thank you for bundles 15 and 16; TSHO18 is closed. Two migrations of chain C widen the kinds of platform.retained_archives and each replaces the whole list: T18L's platform 4174 (ledgeraccounts) and T16C's platform 4179 (stockledger). T18L lands first, T16C then holds both. WHOEVER ELSE ADDS A KIND: the highest number must hold every kind of main and of these two; T18L's test retained-kinds.test.ts watches it."
   }
  ],
  "parts": {
