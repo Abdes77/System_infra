@@ -22,6 +22,16 @@ export {
   patternNeedsEntity,
   patternPeriod,
 } from './model/pattern.ts';
+export {
+  catchUpSlice,
+  copySlice,
+  type MoveContext,
+  MoveCopyError,
+  MoveNotSplitError,
+  type MoveOutcome,
+  type MoveSlice,
+  startCopy,
+} from './move/index.ts';
 export { afterRemove, afterSave, type WriteChanges } from './store/after-write.ts';
 export {
   type AttachmentAccess,

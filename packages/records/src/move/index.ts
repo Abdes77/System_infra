@@ -1,0 +1,9 @@
+// The stages of a move of a record type to its own table, for the jobs that run them
+// (docs/design/part-33.md 2.10).
+export { catchUpSlice, copySlice, MoveCopyError, startCopy } from './copy.ts';
+export {
+  type MoveContext,
+  MoveNotSplitError,
+  type MoveOutcome,
+  type MoveSlice,
+} from './engine.ts';

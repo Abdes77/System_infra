@@ -215,6 +215,15 @@ export {
   purgeTenantData,
   setTransactionLimitMs,
 } from './tenant-db.ts';
+// The fence of a type's move (TS10BS20, part 33 2.8): the caller hands in how a change is committed.
+// Taking the lock without a change to commit stays internal.
+export {
+  type Commit,
+  type CommitFencedOptions,
+  commitFenced,
+  type Fenced,
+  FenceNotGrantedError,
+} from './tenant-lock.ts';
 export {
   type RestoreKind,
   TENANT_TABLES,

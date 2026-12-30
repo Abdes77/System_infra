@@ -282,11 +282,30 @@ export async function deleteGone(
  * input for the column, money without an amount or a currency, or a value that reads back
  * differently. Null when all fit.
  */
-export async function findUnfit(
+export function findUnfit(
   tx: TenantReadTx,
   pair: MovePair,
   after: string | null,
   limit: number,
+): Promise<UnfitField | null> {
+  return unfitIn(tx, pair, nextRows(4, 5), [after, limit]);
+}
+
+/** `findUnfit` among the source rows of `ids`: names the value that made `copyIds` fail. */
+export function findUnfitIds(
+  tx: TenantReadTx,
+  pair: MovePair,
+  ids: readonly string[],
+): Promise<UnfitField | null> {
+  return unfitIn(tx, pair, rowsOfIds(idList(4)), [ids]);
+}
+
+/** The look of the two above over the source rows `rows` selects; `$3` are the field ids. */
+async function unfitIn(
+  tx: TenantReadTx,
+  pair: MovePair,
+  rows: Rows,
+  more: unknown[],
 ): Promise<UnfitField | null> {
   const columns = fieldColumns(pair.target);
   if (columns.length === 0) return null;
@@ -298,7 +317,7 @@ export async function findUnfit(
   ];
   // `r` in `read` is the row the copy would write, read as the target table is read.
   const text = `with batch as materialized (
-    ${batchSql(tx, pair, nextRows(4, 5))}
+    ${batchSql(tx, pair, rows)}
   ), read as materialized (
     select r.stored, r.id as row_id, ${rowColumns(pair.target)}
       from (select ${row.join(', ')} from batch r) r
@@ -309,7 +328,7 @@ export async function findUnfit(
    order by x.row_id, array_position($3::text[], v.key)
    limit 1`;
   const keys = placedFields(pair.target).map((f) => f.id);
-  const params = [tx.tenantId, pair.source.id, keys, after, limit];
+  const params = [tx.tenantId, pair.source.id, keys, ...more];
   return (await tx.query<UnfitField & Record<string, unknown>>(text, params))[0] ?? null;
 }
 

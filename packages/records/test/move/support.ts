@@ -42,6 +42,8 @@ import {
   type Values,
 } from '../../src/index.ts';
 import { columnsOf } from '../../src/move/columns.ts';
+import type { MoveContext } from '../../src/move/engine.ts';
+import { type MoveProgress, progressOf } from '../../src/move/progress.ts';
 import { copyAfter, movePair } from '../../src/move/sql.ts';
 import { systemPolicy } from '../../src/system.ts';
 import { sampleSchema } from '../../src/testing.ts';
@@ -228,6 +230,81 @@ export const rawRows = (
   );
 /** The shared table of the split layout. */
 export const SHARED = 'records_v2';
+
+// ---------- the stages ----------
+
+/** A budget that never ends. */
+export const NO_LIMIT = { remainingMs: () => 60_000, expired: () => false };
+
+/** What a stage of the move of `type` gets. */
+export const contextOf = (
+  db: TenantDb,
+  type: RecordTypeDef,
+  over: Partial<MoveContext> = {},
+): MoveContext => ({
+  db,
+  type,
+  actor: { userId: null, staffId: null, requestId: 'test.move' },
+  budget: NO_LIMIT,
+  ...over,
+});
+
+export interface Placement {
+  state: string;
+  rev: string;
+  progress: MoveProgress;
+  last_error: unknown;
+  copy_started_at: string | null;
+}
+/** The placement of the type, read as the migrator. */
+export const placementOf = (db: TenantDb, type: RecordTypeDef): Promise<Placement> =>
+  asMigrator(db, async (c) => {
+    const [row] = await c.query<Omit<Placement, 'progress'> & { progress: unknown }>(
+      `select state, rev::text as rev, progress, last_error, copy_started_at::text as copy_started_at
+         from tenant.record_type_placements where type_id = $1::uuid`,
+      [type.id],
+    );
+    if (!row) throw new Error('no placement');
+    return { ...row, progress: progressOf(row.progress) };
+  });
+
+/** The notes of the type, in the order of their numbers. */
+export const notesOf = (
+  db: TenantDb,
+  type: RecordTypeDef,
+): Promise<{ seq: string; id: string }[]> =>
+  asMigrator(db, (c) =>
+    c.query<{ seq: string; id: string }>(
+      `select seq::text as seq, id::text as id from tenant.record_type_move_dirty d
+        where d.type_id = $1::uuid order by d.seq`,
+      [type.id],
+    ),
+  );
+
+export interface Trace {
+  action: string;
+  object_id: string;
+  detail: Record<string, unknown>;
+}
+/** The audit rows of the move of the type in the order they were written, and its events. */
+export const tracesOf = (
+  db: TenantDb,
+  type: RecordTypeDef,
+): Promise<{ audit: Trace[]; events: { topic: string; payload: Record<string, unknown> }[] }> =>
+  asMigrator(db, async (c) => ({
+    audit: await c.query<Trace & Record<string, unknown>>(
+      `select a.action, a.object_id, a.detail from (
+         select * from tenant.audit_log union all select * from tenant.audit_log_v2) a
+        where a.object_kind = 'record_type_move' and a.object_id = $1::text order by a.id`,
+      [type.id],
+    ),
+    events: await c.query<{ topic: string; payload: Record<string, unknown> }>(
+      `select o.topic, o.payload from (
+         select * from tenant.outbox union all select * from tenant.outbox_v2) o
+        where o.topic like 'recordTypeMoves.%' and o.payload->>'typeId' = $1::text order by o.id`,
+      [type.id],
+    ),
+  }));
 
 // ---------- types ----------
 

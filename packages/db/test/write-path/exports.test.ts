@@ -81,6 +81,9 @@ const ENTRY_FUNCTIONS = [
   // transaction after it was set read only, says so.
   'closeTenantUnless',
   'commitChange',
+  // TS10BS20 (part 33, 2.8): commits a change behind the exclusive records lock through the `commit`
+  // the caller hands in (`commitChange`); it opens no transaction and hands out no handle.
+  'commitFenced',
   'completeCommand',
   // T06AS03: the ids of the tenant databases of the environment; it reaches no database.
   'configuredDatabaseIds',
