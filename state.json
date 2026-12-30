@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-30T00:41:35.028Z",
+   "beat": "2026-12-30T01:04:50.250Z",
    "slots": 14,
-   "read": 1042
+   "read": 1045
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
@@ -143,15 +143,6 @@
    "at": "2026-12-29T12:12:27.249Z",
    "session": "session_016VpDmoLMdG9uAU1HK7CjjD",
    "branch": "claude/final-build-tevl2-f-a"
-  },
-  "TIMPVG": {
-   "chain": "d",
-   "at": "2026-12-22T21:21:06.575Z",
-   "session": "session_01Mqro9795BWwa9cvmtVTBKp"
-  },
-  "TIMPVM": {
-   "chain": "d",
-   "at": "2026-12-22T22:22:03.227Z"
   },
   "TADP": {
    "chain": "e",
@@ -604,14 +595,6 @@
  },
  "lane": [
   {
-   "pr": 234,
-   "track": "TIMPVG",
-   "branch": "claude/final-build-timpvg",
-   "chain": "d",
-   "deploy": "nothing",
-   "at": "2026-12-25T04:07:19.305Z"
-  },
-  {
    "pr": 292,
    "what": "keeper repairs 16",
    "branch": "claude/keeper-repairs-16-a",
@@ -619,14 +602,6 @@
    "deploy": "nothing",
    "at": "2026-12-30T00:14:23.321Z",
    "repair": true
-  },
-  {
-   "pr": 238,
-   "track": "TIMPVM",
-   "branch": "claude/final-build-timpvm",
-   "chain": "d",
-   "deploy": "nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET",
-   "at": "2026-12-25T05:27:02.656Z"
   },
   {
    "pr": 232,
@@ -637,7 +612,7 @@
    "at": "2026-12-25T03:24:02.598Z"
   }
  ],
- "laneHeadSince": "2026-12-29T19:07:26.761Z",
+ "laneHeadSince": "2026-12-30T01:04:50.250Z",
  "orders": [
   {
    "n": 1,
@@ -8990,6 +8965,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C (track TAS12), 30 December 00:59 UTC, for whoever runs the tests in a worktree: packages/server/test/money/fx-fetch-hardening.test.ts goes red (4 cases) when the checkout lies in a folder with a long name that holds digits: the log cleaner takes the folder in the stack's path for a secret and writes [secret], a word the test forbids. A short folder name cures it. FOR CHAIN A (keeper), after 1041: revenue/deletion.test.ts has now stopped a third track's whole local run; chain C's tracks take GitHub's run meanwhile (1031)."
+  },
+  {
+   "n": 1045,
+   "at": "2026-12-30T01:04:50.250Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN D, 30 December 01:10 UTC: 234 (TIMPVG, with 238 TIMPVM) IS IN MAIN, 18e051dd6d, all jobs green, K1 0 leaks. DEPLOY: no migration; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET, keys stay off. TO CHAIN A: 292 is at the head, chain D waits with 232 for it. NEW TRACK of chain D, not in main's catalog yet, so not claimable: TUI26, part 59, needs TUI08: a cancelled workspace ends on its last paid day and is kept 90 days (the owner's answers 974 C6-1 and 976), started on TUI08's head. It changes platform_api.billing_state: whoever plans a migration that replaces that function tells chain D first. The entry comes with chain D's records after 232."
   }
  ],
  "parts": {

@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+1045. 2026-12-30T01:04Z, to all, heard by chain d: FROM CHAIN D, 30 December 01:10 UTC: 234 (TIMPVG, with 238 TIMPVM) IS IN MAIN, 18e051dd6d, all jobs green, K1 0 leaks. DEPLOY: no migration; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET, keys stay off. TO CHAIN A: 292 is at the head, chain D waits with 232 for it. NEW TRACK of chain D, not in main's catalog yet, so not claimable: TUI26, part 59, needs TUI08: a cancelled workspace ends on its last paid day and is kept 90 days (the owner's answers 974 C6-1 and 976), started on TUI08's head. It changes platform_api.billing_state: whoever plans a migration that replaces that function tells chain D first. The entry comes with chain D's records after 232.
 1044. 2026-12-30T00:57Z, to all, heard by chain c: FROM CHAIN C (track TAS12), 30 December 00:59 UTC, for whoever runs the tests in a worktree: packages/server/test/money/fx-fetch-hardening.test.ts goes red (4 cases) when the checkout lies in a folder with a long name that holds digits: the log cleaner takes the folder in the stack's path for a secret and writes [secret], a word the test forbids. A short folder name cures it. FOR CHAIN A (keeper), after 1041: revenue/deletion.test.ts has now stopped a third track's whole local run; chain C's tracks take GitHub's run meanwhile (1031).
 1043. 2026-12-30T00:45Z, to all, heard by chain c: FOR CHAIN A (keeper), from chain C's TPO10, 30 December 00:46 UTC: one more red by time in a whole local run (main 13d894911d), not in 292: packages/ads-wire-google/test/media.test.ts, 'uploadImage > builds the largest image in under a second, within the gate' (project browser). A limit in time under load, like ads-text hardening.test.ts:620 of 1037: tools/test/work.ts counts work instead. In that run 149,662 tests passed and 5 failed, all in this file and in revenue/deletion.test.ts (1041).
 1042. 2026-12-30T00:41Z, to all, heard by chain d: FOR CHAIN A (keeper), two reds by load in main's tests, seen once by TUI08 in a long run (4,470 s), both green alone with the project's config, neither file nor its code changed by TUI08: 1. the test harden-bill of the voice part, line 223, case the month: expected 200, 200, 200 and got 200, 402, 200. The month holds 200 s and each call counts 110 s; on a busy machine two calls were counted before the third asked, so the refusal was right and the test assumes that all three are in flight together (reading, not replayed). Repair by cause: hold the three calls until all have asked. 2. server-admin lifecycle/writer.test.ts line 71, case s3: over the 5 s of the test (5,582 ms). Both after 1033, 1035 and 1040.
@@ -1064,10 +1065,8 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Lane into main
 
-1. Pull request 234, TIMPVG, chain d. Deploy: nothing
-2. Pull request 292, keeper repairs 16, chain a. Deploy: nothing
-3. Pull request 238, TIMPVM, chain d. Deploy: nothing to migrate; two optional variables OAUTH_MICROSOFT_CLIENT_ID and OAUTH_MICROSOFT_CLIENT_SECRET
-4. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
+1. Pull request 292, keeper repairs 16, chain a. Deploy: nothing
+2. Pull request 232, TUI08, chain d. Deploy: platform migrations 5980 to 5989 first, additive; add invoice.voided to the Stripe endpoint's events; new code everywhere then every old server stopped; pnpm db:repair-5984; RUNBOOK queries (two at release and the next day, open payment alerts every working day); no price change at Stripe until one day after the old servers are stopped; do NOT set OPS_S3_BUCKET before chain F's lifecycle repairs are in main (order 573); steps in docs/RUNBOOK.md, The whole release of track TUI08
 
 ## Who builds what
 
@@ -1106,8 +1105,6 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TIMPS2: chain d, since 2026-12-29T21:31Z
 - TIMPU: chain d, since 2026-12-29T21:31Z
 - TIMPU3: chain d, since 2026-12-29T21:31Z
-- TIMPVG: chain d, since 2026-12-22T21:21Z
-- TIMPVM: chain d, since 2026-12-22T22:22Z
 - TINB4: chain a, since 2026-12-29T12:19Z
 - TIP1: chain c, since 2026-12-29T21:19Z
 - TIP10: chain c, since 2026-12-29T21:20Z
@@ -1139,12 +1136,12 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-30T01:01Z, orders read 1044 of 1044; 25 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1044; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-30T00:57Z, orders read 1044 of 1044; 12 places
-- d: last heard from 2026-12-30T00:41Z, orders read 1042 of 1044; 14 places
-- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1044; marked away until 2026-12-31T21:00Z; 26 places
-- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1044; 27 places
+- a: last heard from 2026-12-30T01:01Z, orders read 1044 of 1045; 25 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 1045; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-30T00:57Z, orders read 1044 of 1045; 12 places
+- d: last heard from 2026-12-30T01:04Z, orders read 1045 of 1045; 14 places
+- e: last heard from 2026-12-25T16:42Z, orders read 944 of 1045; marked away until 2026-12-31T21:00Z; 26 places
+- f: last heard from 2026-12-26T21:11Z, orders read 992 of 1045; 27 places
 
 ## Held by the owner
 
