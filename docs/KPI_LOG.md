@@ -3259,5 +3259,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-25 | S081 | K6 | navigation p95 72 ms; shell 323.38 kB gzip | target met; visited p95 72 ms, hovered p95 45.5 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-25 | S081 | K6 | navigation p95 110.6 ms; shell 347.95 kB gzip | target met; visited p95 110.6 ms, hovered p95 109.8 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-29 | S081 | K6 | navigation p95 95 ms; shell 344.26 kB gzip | target met; visited p95 88.1 ms, hovered p95 95 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-29 | S081 | K6 | navigation p95 104.1 ms; shell 344.85 kB gzip | target met; visited p95 89.8 ms, hovered p95 104.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-29 | T17OS02 | K4 | 0 failed of 5652; old session worked; jobs 1696 events, 0 lost, 0 twice; 0300_record_versions 510 rows, 0301_record_links 640 rows; latency p50 11207 ms, p95 13556 ms; queue empty after 37 s | target met; pnpm rehearse:upgrade |
 | 2026-12-29 | T17OS02 | K4 | 0 failed of 5348; old session worked; jobs 1605 events, 0 lost, 0 twice; 0300_record_versions 510 rows, 0301_record_links 640 rows; latency p50 8633 ms, p95 11656 ms; queue empty after 33 s | target met; pnpm rehearse:upgrade |
