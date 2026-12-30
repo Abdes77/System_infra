@@ -16,6 +16,7 @@
 //
 // Thrown on, for the caller to end the call by `reasonOf` of `tools.ts`: a busy tenant or database,
 // `TurnLostError`, `TurnFullError`, and what is none of these.
+import type { TenantDb } from '@erp/db';
 import { localDay } from '@erp/money';
 import { canonicalJson } from '@erp/workflow';
 import {
@@ -26,6 +27,7 @@ import {
 } from '../../adapters/model.ts';
 import { confirmProposal, ProposalRefusal } from '../../ai/actions.ts';
 import {
+  type ConversationState,
   closedFor,
   digestOf,
   findConversation,
@@ -54,6 +56,7 @@ import {
   type Lease,
   MODEL_CALLS,
   type NewCall,
+  readTogether,
   type TurnCall,
   type TurnRow,
 } from './store.ts';
@@ -97,9 +100,8 @@ async function settledProposals(
   ctx: TenantContext,
   lease: Lease,
   clock: CallClock,
+  rows: ProposalRow[],
 ): Promise<ProposalRow[]> {
-  const read = () => turnProposals(ctx.db, ctx.user.id, lease.turnId);
-  const rows = await read();
   const begun = rows.filter(isBegun);
   for (const row of begun) {
     const { id, decidedBy } = row;
@@ -116,7 +118,7 @@ async function settledProposals(
       if (!(error instanceof ProposalRefusal)) throw error;
     }
   }
-  return begun.length > 0 ? read() : rows;
+  return begun.length > 0 ? turnProposals(ctx.db, ctx.user.id, lease.turnId) : rows;
 }
 
 /** The call that would make the proposal, for one that has no entry in `calls`. */
@@ -163,9 +165,12 @@ const rowsOf = (grounds: Grounds) =>
   Object.entries(grounds).flatMap(([typeId, ids]) => ids.map((id) => ({ typeId, id })));
 
 /** What the conversation of the turn holds for this user; nothing when it is gone or closed. */
-async function historyOf(ctx: TenantContext, { conversationId }: TurnRow) {
+async function historyOf(
+  ctx: TenantContext,
+  { conversationId }: TurnRow,
+  conversation: ConversationState | null,
+) {
   if (conversationId === null) return [];
-  const conversation = await findConversation(ctx.db, ctx.user.id, conversationId);
   if (!conversation || (await closedFor(ctx, conversation, digestOf(ctx)))) return [];
   return readHistory(readerOf(ctx), ctx.db, conversationId);
 }
@@ -303,9 +308,14 @@ function doneMessages(calls: readonly TurnCall[], done: readonly Done[]): ModelM
   ];
 }
 
+/** What stands around the question: its conversation, and the user's time zone. */
+const aroundOf = async (db: TenantDb, { userId, conversationId }: TurnRow) => ({
+  conversation: conversationId === null ? null : await findConversation(db, userId, conversationId),
+  timeZone: (await db.read((tx) => readUserSettings(tx, userId))).timeZone,
+});
+
 /** The question with the user's date at the time they asked it, whenever it is worked on. */
-async function questionOf(ctx: TenantContext, { text, place, createdAt }: TurnRow) {
-  const { timeZone } = await ctx.db.read((tx) => readUserSettings(tx, ctx.user.id));
+function questionOf({ text, place, createdAt }: TurnRow, timeZone: string) {
   const today = localDay(new Date(createdAt), timeZone);
   return turnMessage({ text, today, timeZone, ...(place ? { place } : {}) });
 }
@@ -326,7 +336,12 @@ export async function resumeTurn(
     row.accessDigest === digestOf(ctx) && (await checkGrounds(readerOf(ctx), row.grounds));
   if (!inReach) return { ended: 'access_changed' };
 
-  const proposals = await settledProposals(ctx, lease, clock);
+  // With a proposal the turn may be written or a record saved first, and the rest is read after it.
+  const first = await readTogether(ctx.db, async (db) => {
+    const rows = await turnProposals(db, ctx.user.id, lease.turnId);
+    return { rows, around: rows.length === 0 ? await aroundOf(db, row) : null };
+  });
+  const proposals = await settledProposals(ctx, lease, clock, first.rows);
   const entered = new Set(row.calls.map(({ outcome }) => outcome));
   const missing = proposals.filter(({ id }) => !entered.has(id)).map(callOf);
   if (missing.length > 0) {
@@ -341,8 +356,9 @@ export async function resumeTurn(
   const run = { grounds: collectGrounds(), holdsValues };
   noteGiven(run.grounds, rowsOf(row.grounds));
   if (row.groundsOverflow) run.grounds.markOverflow();
-  const history = givenHistory(await historyOf(ctx, row), run);
-  const question = await questionOf(ctx, row);
+  const around = first.around ?? (await readTogether(ctx.db, (db) => aroundOf(db, row)));
+  const history = givenHistory(await historyOf(ctx, row, around.conversation), run);
+  const question = questionOf(row, around.timeZone);
 
   // A call past the last one asks no model.
   const asks = row.attempts <= MODEL_CALLS;

@@ -776,6 +776,41 @@ describe('the entries of a turn', () => {
     });
   });
 
+  it('are not measured while no number in them could fill `calls`, and always near it', async () => {
+    const user = someone();
+    const { row, lease } = await leasedTurn(user);
+    // The number that grows most: 6 characters in JSON, 326 in `jsonb`.
+    const least = (n: number) => ({ ...read, input: Array.from({ length: n }, () => 5e-324) });
+    const said: string[] = [];
+    const add2 = async (n: number) => {
+      said.length = 0;
+      return commitTurn(user.db, user.actor, 'calls', row.id, (tx) => {
+        const query = ((sql, params) => {
+          said.push(sql);
+          return tx.query(sql, params);
+        }) as typeof tx.query;
+        return addCalls({ ...tx, query }, lease, [least(n)], {});
+      });
+    };
+    const isMeasured = () => said.some((sql) => sql.includes('octet_length'));
+    // As many as go in unmeasured take less than the limit in the database.
+    await add2(560);
+    expect(isMeasured()).toBe(false);
+    const [stored] = await asOwner<{ n: number }>(
+      user.tenantId,
+      `select octet_length(calls::text) as n from tenant.assistant_turns
+        where tenant_id = $1 and id = $2`,
+      [row.id],
+    );
+    expect(Number(stored?.n)).toBeGreaterThan(180_000);
+    expect(Number(stored?.n)).toBeLessThan(CALLS_MAX_BYTES);
+    // What the turn holds already counts.
+    expect(await refusal(add2(300))).toMatchObject({ code: 'calls_full' });
+    expect(isMeasured()).toBe(true);
+    await add2(100);
+    expect(isMeasured()).toBe(true);
+  });
+
   it('are refused as `calls_full` too when a write takes the place of the stored ones', async () => {
     const user = someone();
     const { row, lease } = await leasedTurn(user);

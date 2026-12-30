@@ -37,6 +37,7 @@ import {
   type Lease,
   type LeftTurn,
   ownTurn,
+  readTogether,
   readTurn,
   saveTurn,
   stillOwes,
@@ -57,8 +58,8 @@ export interface EndPort {
   actor: Actor;
   /** Days a conversation is kept (`conversationDaysOf`). */
   keepDays: number;
-  /** The catalog text of an end without an answer. */
-  stoppedText: string;
+  /** The catalog text of an end without an answer; asked for only when it is written. */
+  stoppedText: string | (() => Promise<string>);
   /** The access digest a new conversation gets: the caller's of now; a job gives the row's own. */
   digest: string;
   /** The digest differs from the row's, or `resumeTurn` said `access_changed`. */
@@ -92,13 +93,15 @@ function refusalOf(error: unknown): string | undefined {
   return error instanceof ValidationError ? error.issues[0]?.code : undefined;
 }
 
-/** The turn's proposals; one that was begun and carried out, but not marked, is marked first. */
-async function proposalsNow(at: EndPort, { id, userId }: TurnRow): Promise<ProposalRow[]> {
-  const read = () => turnProposals(at.db, userId, id);
-  const rows = await read();
+/** The turn's proposals (`rows`); one that was begun and carried out, but not marked, is marked first. */
+async function settled(
+  at: EndPort,
+  { id, userId }: TurnRow,
+  rows: ProposalRow[],
+): Promise<ProposalRow[]> {
   const begun = rows.filter(isBegun);
   for (const row of begun) await settle({ db: at.db, actor: at.actor, user: { id: userId } }, row);
-  return begun.length > 0 ? read() : rows;
+  return begun.length > 0 ? turnProposals(at.db, userId, id) : rows;
 }
 
 /**
@@ -121,11 +124,13 @@ export async function endTurn(
     ...(freeForMs === undefined ? {} : { freeForMs }),
   };
   // As last written: the caller's row may be older. While the turn is the caller's it stays so.
-  const row =
-    by.leaseId === null ? await readTurn(at.db, userId, turnId) : await ownTurn(at.db, by);
+  const [row, stored] = await readTogether(at.db, async (db) => [
+    by.leaseId === null ? await readTurn(db, userId, turnId) : await ownTurn(db, by),
+    await turnProposals(db, userId, turnId),
+  ]);
   if (row?.state !== 'working' && row?.state !== 'cancelled') throw new TurnLostError('ended');
 
-  const proposals = await proposalsNow(at, row);
+  const proposals = await settled(at, row, stored);
   const owes = proposals.some(isOwed);
   const answered = end.state === 'done' && !at.accessChanged;
   const patch: TurnPatch = {
@@ -153,7 +158,8 @@ export async function endTurn(
   };
   if (!answered && !owes) return alone();
 
-  const text = cutAnswerText(answered ? end.text : at.stoppedText);
+  const stopped = () => (typeof at.stoppedText === 'string' ? at.stoppedText : at.stoppedText());
+  const text = cutAnswerText(answered ? end.text : await stopped());
   const shown = answered ? [...row.parts, ...(end.last?.parts ?? [])] : [];
   const told = [...(answered ? (end.about ?? []) : []), ...proposals.map(({ id }) => id)];
   const parts: StoredPart[] = [

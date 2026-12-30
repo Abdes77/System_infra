@@ -29,6 +29,7 @@ import {
   type TenantDb,
   type TenantReadTx,
   type TenantWriteTx,
+  writeAuditEntry,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { NotFoundError } from '@erp/records';
@@ -312,6 +313,14 @@ async function findTurn(
   );
   return raw ? rowOf(raw) : null;
 }
+
+/**
+ * Several looks in one read transaction, in the order they are asked. Each statement sees what was
+ * committed before it, as it would in a transaction of its own; only the way in and out is saved. `db`
+ * reads and never writes. It is not for the record store, which opens its own transaction beside this.
+ */
+export const readTogether = <T>(db: TenantDb, look: (db: TenantDb) => Promise<T>): Promise<T> =>
+  db.read((tx) => look({ ...db, read: (fn) => fn(tx) }));
 
 /** The user's own turn; null for an unknown id, another user's and another tenant's alike. */
 export function readTurn(db: TenantDb, userId: string, turnId: string): Promise<TurnRow | null> {
@@ -698,6 +707,15 @@ interface Beside {
   release?: boolean;
 }
 
+/** A patch as the assignments of an update; `param` takes a value into its parameters. */
+const setsOf = (patch: TurnPatch, param: (value: unknown, type: string) => string): string[] =>
+  (Object.keys(PATCHED) as (keyof TurnPatch)[]).flatMap((key) => {
+    const value = patch[key];
+    if (value === undefined) return [];
+    const [column, type] = PATCHED[key];
+    return [`${column} = ${param(type === 'jsonb' ? jsonOrNull(value) : value, type)}`];
+  });
+
 /**
  * The one update of a locked row. It names state and lease of `row` once more and changes exactly
  * one row, or throws: a caller that forgot the lock cannot write past another call.
@@ -712,13 +730,8 @@ async function update(
   const param = (value: unknown, type: string) => `$${params.push(value)}::${type}`;
   // A cancelled turn keeps the time of its cancel, which `lockUser` counts from: its end, minutes
   // later perhaps, takes no place.
-  const sets = [`updated_at = ${row.state === 'cancelled' ? 't.updated_at' : 'now()'}`];
-  for (const key of Object.keys(PATCHED) as (keyof TurnPatch)[]) {
-    const value = patch[key];
-    if (value === undefined) continue;
-    const [column, type] = PATCHED[key];
-    sets.push(`${column} = ${param(type === 'jsonb' ? jsonOrNull(value) : value, type)}`);
-  }
+  const time = row.state === 'cancelled' ? 't.updated_at' : 'now()';
+  const sets = [`updated_at = ${time}`, ...setsOf(patch, param)];
   for (const key of ['calls', 'parts'] as const) {
     const added = beside[key];
     // Joined by the database: the stored entries do not pass through this process.
@@ -833,6 +846,15 @@ export function hasRoom(
   return fits(tx, turn.id, numbered(calls, turn.calls.length), parts);
 }
 
+/**
+ * How many times longer a JSON can get as the database writes it: a space after each sign, and every
+ * digit of a number (326 characters for the `5e-324` of `JSON.stringify`).
+ */
+const GROWS_AT_MOST = 64;
+/** Whether the list fits whatever the database makes of it, so that it need not be asked (`fits`). */
+const isSmall = (list: readonly unknown[]): boolean =>
+  Buffer.byteLength(jsonText(list)) * GROWS_AT_MOST <= CALLS_MAX_BYTES;
+
 /** What a call used, read and cut since its last write, joined to what the row has. */
 export function joinedTo(
   row: TurnRow,
@@ -865,7 +887,9 @@ async function join(
   beside: Beside = {},
 ): Promise<TurnRow> {
   const parts = more.parts ?? [];
-  if (!(await hasRoom(tx, row, calls, parts))) throw new TurnFullError();
+  // The row is locked, so what it holds is what is stored.
+  const small = isSmall([...row.calls, ...calls]) && isSmall([...row.parts, ...parts]);
+  if (!small && !(await hasRoom(tx, row, calls, parts))) throw new TurnFullError();
   const joined: TurnPatch = { ...patch, ...joinedTo(row, more) };
   return update(tx, row, joined, { ...beside, calls: numbered(calls, row.calls.length), parts });
 }
@@ -959,7 +983,14 @@ export interface ExpiredTurn {
   userId: string;
   /** It is to be ended before it may go: left while working, or cancelled and still owing its end. */
   toEnd: boolean;
+  /** It was left while working and owes nothing: perhaps its end has nothing to tell (`endQuiet`). */
+  quiet: boolean;
 }
+
+/** The condition that a turn has no proposal at all, whatever became of it. */
+const proposedNothing = (turn: string): string => `not exists (
+  select from tenant.ai_proposals p
+   where p.tenant_id = ${turn}.tenant_id and p.turn_id = ${turn}.id)`;
 
 /**
  * The turns past their day that are to be ended or deleted, the longest expired first. Nothing is
@@ -967,9 +998,10 @@ export interface ExpiredTurn {
  */
 export async function expiredTurns(db: TenantDb, limit: number): Promise<ExpiredTurn[]> {
   const rows = await db.read((tx) =>
-    send<{ id: string; user_id: string; to_end: boolean }>(
+    send<{ id: string; user_id: string; to_end: boolean; quiet: boolean }>(
       tx,
-      `select d.id::text as id, d.user_id::text as user_id, d.owes or d.state = 'working' as to_end
+      `select d.id::text as id, d.user_id::text as user_id, d.owes or d.state = 'working' as to_end,
+              d.state = 'working' and not d.owes as quiet
          from (select t.id, t.user_id, t.state, t.expires_at, t.lease_until,
                       ${owesEnd('t')} as owes
                  from tenant.assistant_turns t
@@ -982,7 +1014,74 @@ export async function expiredTurns(db: TenantDb, limit: number): Promise<Expired
       [tx.tenantId, limit],
     ),
   );
-  return rows.map((r) => ({ turnId: r.id, userId: r.user_id, toEnd: r.to_end }));
+  return rows.map((r) => ({
+    turnId: r.id,
+    userId: r.user_id,
+    toEnd: r.to_end,
+    quiet: r.quiet,
+  }));
+}
+
+/**
+ * Ends together those of the turns past their day that were left while working and have proposed
+ * nothing; answers their ids. Nothing is to be told of them, so each gets what `endTurn` writes of such
+ * a turn: the state `stopped` with this code, and `EMPTIED`; and an audit row and an event of its own. Any
+ * other is left as it is, also one that another transaction holds: this waits for no turn. When one
+ * of them cannot be written, none is.
+ */
+export async function endQuiet(
+  db: TenantDb,
+  actor: Actor,
+  turnIds: readonly string[],
+  code: string,
+): Promise<string[]> {
+  try {
+    const ended = await commitChange(db, {
+      actor,
+      action: 'assistant.turns_end',
+      object: { kind: 'assistant_turn', id: db.tenantId },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx) => {
+        const locked = await send<{ id: string }>(
+          tx,
+          `select t.id::text as id from tenant.assistant_turns t
+            where t.tenant_id = $1::uuid and t.id = any($2::uuid[]) and t.state = 'working'
+              and t.expires_at <= now() and coalesce(t.lease_until <= now(), true)
+            order by t.id
+              for update skip locked`,
+          [tx.tenantId, turnIds],
+        );
+        const params: unknown[] = [tx.tenantId, locked.map(({ id }) => id)];
+        const patch: TurnPatch = { ...EMPTIED, state: 'stopped', code };
+        const sets = setsOf(patch, (value, type) => `$${params.push(value)}::${type}`);
+        // Whether something was proposed is asked under the locks, in a statement of its own (see the
+        // head of this file); from then on nothing can be, because that takes the lock of the turn.
+        const raws = await send<RawTurn>(
+          tx,
+          `update tenant.assistant_turns t
+              set updated_at = now(), ${sets.join(', ')}, lease_id = null, lease_until = null
+            where t.tenant_id = $1::uuid and t.id = any($2::uuid[]) and ${proposedNothing('t')}
+           returning ${COLUMNS}`,
+          params,
+        );
+        if (raws.length === 0) throw new NothingToWrite();
+        const rows = raws.map(rowOf);
+        for (const row of rows) {
+          const object = { kind: 'assistant_turn', id: row.id };
+          const entry = { actor, action: 'assistant.turn_end', object, detail: turnDetail(row) };
+          await writeAuditEntry(tx, entry);
+        }
+        return rows;
+      },
+      audit: (rows) => ({ turns: rows.length }),
+      events: (rows) => rows.map(turnEvent),
+    });
+    return ended.map(({ id }) => id);
+  } catch (error) {
+    if (error instanceof NothingToWrite) return [];
+    throw error;
+  }
 }
 
 /**

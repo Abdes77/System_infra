@@ -41,6 +41,7 @@ import {
   type LastWrite,
   type Lease,
   leftTurns,
+  readTogether,
   readTurn,
   releaseTurn,
   type TurnRow,
@@ -52,6 +53,8 @@ type AssistantTurn = schemas.AssistantTurn;
 
 /** How long a turn is left alone before the user's next message ends it. */
 export const LEFT_MS = 120_000;
+/** The code of a turn that was left alone. */
+export const LEFT = 'left';
 /** The most turns that one message ends. */
 export const LEFT_AT_ONCE = 5;
 
@@ -79,7 +82,7 @@ const without = (state: 'stopped' | 'cancelled' | 'failed', code?: string): Turn
 function portOf(
   ctx: TenantContext,
   row: TurnRow,
-  stoppedText: string,
+  stoppedText: EndPort['stoppedText'],
   accessChanged = false,
 ): EndPort {
   const digest = digestOf(ctx);
@@ -113,9 +116,14 @@ export async function startTurn(
   counted: () => Promise<schemas.TurnRefusal | null>,
 ): Promise<{ row: TurnRow; lease: Lease | null } | { answer: AssistantTurn }> {
   const { turnId, conversationId, text, files, typed, place } = input;
-  const before = await readTurn(ctx.db, ctx.user.id, turnId);
+  const { before, asked, calls } = await readTogether(ctx.db, async (db) => {
+    const before = await readTurn(db, ctx.user.id, turnId);
+    const asked = before ? null : await findAsked(db, ctx.user.id, turnId);
+    // Only a new message is looked at.
+    const calls = before || asked ? [] : await yesCalls({ ...ctx, db }, input);
+    return { before, asked, calls };
+  });
   if (before) return { row: before, lease: null };
-  const asked = await findAsked(ctx.db, ctx.user.id, turnId);
   if (asked) {
     if (!asked.mine) throw new NotFoundError('no message of this user with that id');
     // How the turn ended went with its row; `stopped` of the message says it too.
@@ -130,7 +138,7 @@ export async function startTurn(
     files: files ?? [],
     typed: typed ?? null,
     place: placeOf(place),
-    calls: await yesCalls(ctx, input),
+    calls,
     accessDigest: digestOf(ctx),
     counting: true,
   });
@@ -204,7 +212,7 @@ export async function workOn(
     let end = first;
     for (let tries = 1; ; tries += 1) {
       try {
-        const port = portOf(ctx, row, await deps.text('stopped'), accessChanged);
+        const port = portOf(ctx, row, () => deps.text('stopped'), accessChanged);
         const ended = await endTurn(port, { row, lease }, end);
         await atPoint('ended');
         return ended;
@@ -296,7 +304,7 @@ async function giveBackUnused(ctx: TenantContext, held: { row: TurnRow; lease: L
 export const leftEnd = (row: TurnRow, accessChanged = false): TurnEnd =>
   row.state === 'cancelled'
     ? without('cancelled')
-    : without('stopped', accessChanged ? 'access_changed' : 'left');
+    : without('stopped', accessChanged ? 'access_changed' : LEFT);
 
 /** Ends a turn of the user that was cancelled or left alone. */
 async function endFree(
@@ -305,7 +313,7 @@ async function endFree(
   deps: Pick<TurnDeps, 'text'>,
   freeForMs?: number,
 ): Promise<TurnRow> {
-  const port = portOf(ctx, row, await deps.text('stopped'));
+  const port = portOf(ctx, row, () => deps.text('stopped'));
   const end = leftEnd(row, port.accessChanged);
   const free = { row, lease: null, ...(freeForMs === undefined ? {} : { freeForMs }) };
   return (await endTurn(port, free, end)).row;

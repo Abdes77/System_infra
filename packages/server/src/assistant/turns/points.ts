@@ -30,7 +30,7 @@ export const TURN_POINTS = [
   'ended',
   /** 11: a "yes" has saved; its turn has no answer. */
   'yes',
-  /** 12: the clean-up has dealt with one turn of its batch. */
+  /** 12: the clean-up has dealt with one turn of its batch, or with those that end together. */
   'cleanup',
   /** 13: the turn is cancelled and owes its end. */
   'cancelled',

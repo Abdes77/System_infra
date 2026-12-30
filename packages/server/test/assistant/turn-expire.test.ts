@@ -42,6 +42,7 @@ import {
 } from '../../src/assistant/turns/store.ts';
 import { cancelAndEnd, endLeft, LEFT_MS } from '../../src/assistant/turns/work.ts';
 import {
+  QUIET_AT_ONCE,
   registerAssistantTurnsExpireJob,
   TURNS_EXPIRE_BATCH,
   type TurnsExpireOptions,
@@ -779,6 +780,156 @@ describe('a batch', () => {
     expect(await count('assistant_turns')).toBe(2);
     expect(await dailyToEnd()).toBe(1);
     await allTold(cards);
+  });
+
+  describe('turns with nothing to tell', () => {
+    const QUIET = 'assistant.turns_end';
+    /** So many turns that were left past their day, without a proposal. */
+    const quiet = async (n: number) => {
+      const turns: Held[] = [];
+      for (let i = 0; i < n; i += 1) {
+        turns.push(await start({ counting: true }));
+        await longLeft(turns[i] as Held);
+      }
+      return turns;
+    };
+    const endsOf = (turnIds: string[]) =>
+      asOwner<{ id: string; detail: unknown; actor_user_id: string | null }>(
+        ws.tenantId,
+        `select object_id as id, detail, actor_user_id from tenant.audit_log
+          where tenant_id = $1 and action = 'assistant.turn_end' and object_id = any($2)`,
+        [turnIds],
+      );
+    const eventsOf = async (turnIds: string[]) =>
+      (
+        await asOwner<{ id: string }>(
+          ws.tenantId,
+          `select payload->>'turnId' as id from tenant.outbox
+            where tenant_id = $1 and topic = 'assistant.turn' and payload->>'state' = 'stopped'
+              and payload->>'turnId' = any($2)`,
+          [turnIds],
+        )
+      ).map(({ id }) => id);
+    /** The changes of a run, in their order. */
+    const changesOf = async (run: () => Promise<unknown>) => {
+      const seen: string[] = [];
+      const stop = registerPreCommitCheck(async ({ action }) => void seen.push(action));
+      try {
+        await run();
+      } finally {
+        stop();
+      }
+      return seen;
+    };
+
+    it('end together, each with its audit row and its event, and are empty', async () => {
+      const ids = (await quiet(3)).map(({ row }) => row.id);
+      // The run dies before it deletes, so that the ended rows can be looked at.
+      before.set('assistant.turns_expire', dies);
+      const seen = await changesOf(() => expect(daily()).rejects.toThrow('killed'));
+      // The deletion died before it was heard here.
+      expect(seen).toEqual([QUIET]);
+      for (const id of ids) {
+        expect(await rowOf(id)).toMatchObject({
+          ...{ state: 'stopped', code: 'left', leaseId: null, leaseUntil: null },
+          ...EMPTY,
+        });
+      }
+      const ends = await endsOf(ids);
+      expect(ends.map(({ id }) => id).sort()).toEqual([...ids].sort());
+      for (const { id, detail, actor_user_id } of ends) {
+        expect(detail).toMatchObject({ turnId: id, state: 'stopped', code: 'left' });
+        expect(JSON.stringify(detail)).not.toContain('SECRET-MARK');
+        expect(actor_user_id).toBeNull();
+      }
+      expect((await eventsOf(ids)).sort()).toEqual([...ids].sort());
+      // The next run finds them ended, and ends none twice.
+      expect(await changesOf(daily)).toEqual(['assistant.turns_expire']);
+      expect([await count('assistant_turns'), (await endsOf(ids)).length]).toEqual([0, 3]);
+      expect([await count('ai_conversations'), logged]).toEqual([0, []]);
+    });
+
+    it('taken, held or with a save since the look: left, or told, and the others end', async () => {
+      const turns = await quiet(5);
+      const [taken, held, saves, dismissed, plain] = turns.map(({ row }) => row.id) as string[];
+      await withConn('client', 'tenant', async (c) => {
+        await c.query('begin');
+        await c.query(`select set_config('app.tenant_id', $1, true)`, [ws.tenantId]);
+        let card = '';
+        before.set(QUIET, async () => {
+          const lease = `lease_id = gen_random_uuid(), lease_until = now() + interval '30 seconds'`;
+          await changeRow(user, String(taken), lease);
+          await c.query(
+            `select 1 from tenant.assistant_turns where tenant_id = $1 and id = $2 for update`,
+            [ws.tenantId, held],
+          );
+          card = await proposalOf(user, String(saves), 'confirmed');
+          await proposalOf(user, String(dismissed), 'dismissed');
+        });
+        // Whoever waits for a turn that is held says so, here by an error.
+        const limited = registerPreCommitCheck(async (_, tx) => {
+          await tx.query(`select set_config('lock_timeout', '500ms', true)`);
+        });
+        try {
+          await daily();
+        } finally {
+          limited();
+          await c.query('rollback');
+        }
+        await toldOnce(card);
+      });
+      expect(await rowOf(String(taken))).toMatchObject({ state: 'working', text: QUESTION });
+      expect(await rowOf(String(held))).toMatchObject({ state: 'working', text: QUESTION });
+      for (const id of [saves, dismissed, plain]) expect(await rowOf(String(id))).toBeNull();
+      expect(await count('ai_conversations')).toBe(1);
+      // The one that was held was passed over; its own try after that waited in vain.
+      expect(logged.map((line) => JSON.parse(line).turnId)).toEqual([held]);
+    });
+
+    it('one that cannot be written stops none of the others', async () => {
+      const ids = (await quiet(4)).map(({ row }) => row.id);
+      const [bad] = ids as [string];
+      const refuses = registerPreCommitCheck(async ({ action, object }) => {
+        if (action === QUIET || object.id === bad) throw new Error('no SECRET-MARK');
+      });
+      try {
+        expect(await daily()).toBeUndefined();
+      } finally {
+        refuses();
+      }
+      expect(await rowOf(bad)).toMatchObject({ state: 'working', text: QUESTION });
+      expect(await count('assistant_turns')).toBe(1);
+      expect(logged.map((line) => JSON.parse(line))).toEqual([
+        { msg: 'assistant.turn_not_ended', turnId: bad, error: 'Error', code: null },
+      ]);
+    });
+
+    it('no room in the database, or out of time: the run is tried again, or goes on later', async () => {
+      const ids = (await quiet(QUIET_AT_ONCE + 2)).map(({ row }) => row.id);
+      before.set(QUIET, async () => {
+        throw new TenantBusyError();
+      });
+      await expect(daily()).rejects.toBeInstanceOf(TenantBusyError);
+      expect(await count('assistant_turns')).toBe(ids.length);
+      // The clock of the slice says at the second look that the time is over.
+      let now = 0;
+      const clock = () => {
+        now += 1000;
+        return now;
+      };
+      expect(await daily({ sliceMs: 1000, clock })).toEqual({ again: { afterSeconds: 1 } });
+      expect(await count('assistant_turns')).toBe(2);
+      expect(await daily()).toBeUndefined();
+      expect([await count('assistant_turns'), (await endsOf(ids)).length]).toEqual([0, ids.length]);
+    }, 60_000);
+
+    it('two runs at once: each is ended once', async () => {
+      const ids = (await quiet(24)).map(({ row }) => row.id);
+      await Promise.all([daily({ batch: 10 }), daily({ batch: 10 }), daily()]);
+      await dailyToEnd();
+      expect([await count('assistant_turns'), (await endsOf(ids)).length]).toEqual([0, 24]);
+      expect(logged).toEqual([]);
+    }, 60_000);
   });
 
   it('cut off by the runner it starts no further end and deletes nothing', async () => {
