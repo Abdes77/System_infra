@@ -4,16 +4,7 @@
   "started_at": "2026-12-24T23:52:01Z",
   "runner": "016VpDmp58cV4L5Xu48h17sJ",
   "lean": true,
-  "current": {
-    "id": "TAS1S10a",
-    "phase": "review",
-    "attempt": 2,
-    "base": "5153aed959d3c996e23fcf8b9dbc2cbca235155e",
-    "issued": false,
-    "issued_at": "2026-12-30T11:51:07Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAS1S01": {
       "status": "done",
@@ -203,8 +194,12 @@
       "review": "applied"
     },
     "TAS1S10a": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-30T12:44:50Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TAS1S10b": {
       "status": "todo",
@@ -274,13 +269,5 @@
   ],
   "watchdog": "trig_01VhiJTG4fk4g3ethYBY4pE9",
   "runner_started_at": "2026-12-24T23:52:04Z",
-  "taken_over_at": "2026-12-30T11:15:30Z",
-  "last_failure": {
-    "id": "TAS1S10a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"pg_ctlcluster 16 main start >/dev/null 2>&1; for f in tools/kpi/test packages/server/test/assistant/kill-points.test.ts; do test -e $f || { echo \"missing $f\"; exit 1; }; done; pnpm test tools/kpi/test packages/server/test/assistant/kill-points.test.ts\" exited with code 1 (twice in a row). Last output:\n…laude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯\n\n FAIL  |node| tools/kpi/test/experiment-rules.test.ts > the histories (KTB6) > all 24 planted faults are found, each by the rule it breaks\nTestTimeoutError: Test timed out in 5000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with \"testTimeout\".\n ❯ tools/kpi/test/experiment-rules.test.ts:437:3\n    435|   });\n    436|\n    437|   it('all 24 planted faults are found, each by the rule it breaks', ()…\n       |   ^\n    438|     const { lines, areAllFound } = findPlants(Object.keys(FAULTS));\n    439|     expect(lines.at(-1)).toBe('24 of 24 found');\n\n⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯\n\n\n Test Files  1 failed | 56 passed (57)\n      Tests  1 failed | 1477 passed (1478)\n   Start at  11:46:44\n   Duration  262.21s (tests 91%, import 6%, transform 2%)\n\nglobal setup: PostgreSQL: fsync=off full_page_writes=off synchronous_commit=off; since 2026-12-23 17:57 UTC checkpoints 96 timed, 2133 asked for, writing 14383.6 s, flushing 2.3 s; log of changes 177701 MB, writing 94.4 s, flushing 0.0 s; in this run the machine stood still for its disk 0.5 s\n ELIFECYCLE  Test failed. See above for more details.",
-    "log": "autobuild/logs/TAS1S10a.build.1.log",
-    "at": "2026-12-30T11:51:07Z"
-  }
+  "taken_over_at": "2026-12-30T11:15:30Z"
 }
