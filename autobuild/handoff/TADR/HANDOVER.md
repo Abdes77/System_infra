@@ -55,3 +55,20 @@ Where this section differs from the text above, it wins.
 - Board order 1031 lets a green GitHub run on the head of a track's draft pull request stand for the local full run. Not used: this session was told to open no pull request.
 
 - `main` 79c123d8e was merged on 30 December 2026 by the word of the chain session, before the plan wanted it; what that changed is in `MERGE-30DEC.md`. The merge after the free steps stays as planned.
+
+## Resting since 30 December 2026, 15:55 UTC
+
+**11 of 39 steps are closed.** Closed since the takeover: 01d (its review), 02a, 02b, 02c, 02d, 02f. The run is paused and the tree is pushed; no patch is owed. The chain session wakes the track on Tuesday 5 January 2027, 21:00 UTC (the account's usage of the week). The check-in is switched off.
+
+To go on:
+
+1. The same session: switch the check-in on again. A new one: "How to go on" above, with `takeover`.
+2. While the run is still paused: merge `main` (2f26226093 or newer; it holds TADY). Keep our `autobuild/plan.json`, `state.json`, `SPEC.md`, `PLAN_REVIEW.md`, `steps/` and `reports/`. In `docs/DECISIONS.md` and `autobuild/FINDINGS.md` keep both sides, ours last. Then `pnpm install`, `pnpm db:setup`, `pnpm db:migrate`, and `tadr-checks.mjs quick PS/ CT/`, `types`, `free`.
+3. `node autobuild/ab.mjs resume`, `next`. Free steps left, in this order: 02e, 06a, 12a, 07a, 03, 05a. After the last one: pause, push, tell the chain session.
+4. When a builder or reviewer ends with `VERIFY STARTED`: `autobuild/handoff/TADR/full.sh <step> build` (or `review`) as the one background command. A full run takes about 80 minutes here. `start` refuses when the text of the shell that calls it holds a test command: call it alone.
+5. A red test outside the track: read it, run it alone, look whether `main` already repairs it, note it in `FINDINGS.md`, start again. Commits from outside only between two steps, except a repair of a test that is not under the step's `protect`.
+
+What later steps must know:
+
+- **The cap rule is not proven** (board orders 1130 and 1131). TADS changes it: a sentence about raising a limit while a platform is not confirmed, and the money left as received less spent less the platform's fee, at the dearest rate, on what is spent and not booked yet. Then comes a new frozen round. TADRS02g waits for TADS's word "proven" on the board; build nothing on the old text, and do not take the booked country fee as a small refund.
+- What the reviews of 02c, 02d and 02f leave open is under "Left open" of their review reports.
