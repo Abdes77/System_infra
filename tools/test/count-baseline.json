@@ -383417,6 +383417,524 @@
     ]
    }
   },
+  "packages/server/test/advertising/transport/figures-read.test.ts": {
+   "tests": 128,
+   "skipped": 0,
+   "names": {
+    "google: the list > holds of all that its wire builds the two levels, and at Microsoft poll and download": [
+     1,
+     0
+    ],
+    "google: the list > holds none of the pauses, of discovery and of the other samples": [
+     1,
+     0
+    ],
+    "google: the list > not: metrics.clicks, -> metrics.clicks, metrics.ctr,": [
+     1,
+     0
+    ],
+    "google: the list > not: segments.date, -> segments.date, segments.device,": [
+     1,
+     0
+    ],
+    "google: the list > not: metrics.clicks,  -> ": [
+     1,
+     0
+    ],
+    "google: the list > not: '\" -> ' AND campaign.id = 111\"": [
+     1,
+     0
+    ],
+    "google: the list > not: '\" -> ' LIMIT 5\"": [
+     1,
+     0
+    ],
+    "google: the list > not: / WHERE [^\"]*/ -> ": [
+     1,
+     0
+    ],
+    "google: the list > not: /BETWEEN '[\\d-]+' AND/ -> BETWEEN '2026-02-30' AND": [
+     1,
+     0
+    ],
+    "google: the list > not: /BETWEEN '[\\d-]+' AND/ -> BETWEEN '2026-09-12' AND": [
+     1,
+     0
+    ],
+    "google: the list > not: /BETWEEN '[\\d-]+' AND/ -> BETWEEN '2026-12-22' AND": [
+     1,
+     0
+    ],
+    "google: the list > not: /BETWEEN .*'\"/ -> IN ('2026-12-01', '2026-12-02', '2026-12-03')\"": [
+     1,
+     0
+    ],
+    "google: the list > not: /FROM \\w+/ -> FROM ad_group": [
+     1,
+     0
+    ],
+    "google: the list > not: /FROM \\w+/ -> FROM geographic_view": [
+     1,
+     0
+    ],
+    "google: the list > not: /\\}$/ -> ,\"pageSize\":5}": [
+     1,
+     0
+    ],
+    "google: the list > not: /(?:,\"pageToken\":\"\\w+\")?\\}$/ -> ,\"pageToken\":\"\"}": [
+     1,
+     0
+    ],
+    "google: the list > not: /(?:,\"pageToken\":\"\\w+\")?\\}$/ -> ,\"pageToken\":[\"a\"]}": [
+     1,
+     0
+    ],
+    "google: the list > not: /(?:,\"pageToken\":\"\\w+\")?\\}$/ -> ,\"pageToken\":\"a\",\"pageToken\":\"b\"}": [
+     1,
+     0
+    ],
+    "google: the list > not: googleAds:search -> googleAds:mutate": [
+     1,
+     0
+    ],
+    "google: the list > not: googleAds:search -> googleAds:searchStream": [
+     1,
+     0
+    ],
+    "google: the list > not: googleAds:search -> googleAds:search?alt=json": [
+     1,
+     0
+    ],
+    "google: the list > not: customers/1234567890 -> customers/1234567890/customers/1234567891": [
+     1,
+     0
+    ],
+    "google: the list > not with another method, host, version or header": [
+     1,
+     0
+    ],
+    "google: the list > not at another platform": [
+     1,
+     0
+    ],
+    "meta: the list > holds of all that its wire builds the two levels, and at Microsoft poll and download": [
+     1,
+     0
+    ],
+    "meta: the list > holds none of the pauses, of discovery and of the other samples": [
+     1,
+     0
+    ],
+    "meta: the list > not: spend -> spend%2Creach": [
+     1,
+     0
+    ],
+    "meta: the list > not: /level=\\w+/ -> level=ad": [
+     1,
+     0
+    ],
+    "meta: the list > not: /level=\\w+/ -> level=adset": [
+     1,
+     0
+    ],
+    "meta: the list > not: time_increment=1 -> time_increment=all_days": [
+     1,
+     0
+    ],
+    "meta: the list > not: &limit -> &breakdowns=country&limit": [
+     1,
+     0
+    ],
+    "meta: the list > not: limit=250 -> limit=500": [
+     1,
+     0
+    ],
+    "meta: the list > not: &appsecret -> &async=1&appsecret": [
+     1,
+     0
+    ],
+    "meta: the list > not: &appsecret -> &after=&appsecret": [
+     1,
+     0
+    ],
+    "meta: the list > not: &appsecret -> &after=a&after=b&appsecret": [
+     1,
+     0
+    ],
+    "meta: the list > not: 2026-12-01 -> 2026-08-29": [
+     1,
+     0
+    ],
+    "meta: the list > not: 2026-12-01 -> 2026-12-08": [
+     1,
+     0
+    ],
+    "meta: the list > not: 2026-12-01 -> 2026-13-01": [
+     1,
+     0
+    ],
+    "meta: the list > not: act_1001 -> act_1001,1002": [
+     1,
+     0
+    ],
+    "meta: the list > not: act_1001 -> 4001": [
+     1,
+     0
+    ],
+    "meta: the list > not: a body": [
+     1,
+     0
+    ],
+    "meta: the list > not with another method, host, version or header": [
+     1,
+     0
+    ],
+    "meta: the list > not at another platform": [
+     1,
+     0
+    ],
+    "microsoft: the list > holds of all that its wire builds the two levels, and at Microsoft poll and download": [
+     1,
+     0
+    ],
+    "microsoft: the list > holds none of the pauses, of discovery and of the other samples": [
+     1,
+     0
+    ],
+    "microsoft: the list > not: \"Spend\" -> \"Spend\",\"Ctr\"": [
+     1,
+     0
+    ],
+    "microsoft: the list > not: \"Spend\", -> ": [
+     1,
+     0
+    ],
+    "microsoft: the list > not: /\"\\w+PerformanceReportRequest\"/ -> \"AdGroupPerformanceReportRequest\"": [
+     1,
+     0
+    ],
+    "microsoft: the list > not: /\"\\w+PerformanceReportRequest\"/ -> \"SearchQueryPerformanceReportRequest\"": [
+     1,
+     0
+    ],
+    "microsoft: the list > not: \"Aggregation\":\"Daily\" -> \"Aggregation\":\"Hourly\"": [
+     1,
+     0
+    ],
+    "microsoft: the list > not: [\"9000000101\"] -> [\"9000000101\",\"9000000102\"]": [
+     1,
+     0
+    ],
+    "microsoft: the list > not: [\"9000000101\"] -> [\"9000000101\"],\"Campaigns\":[]": [
+     1,
+     0
+    ],
+    "microsoft: the list > not: [\"9000000101\"] -> []": [
+     1,
+     0
+    ],
+    "microsoft: the list > not: [\"9000000101\"] -> null": [
+     1,
+     0
+    ],
+    "microsoft: the list > not: }}} -> },\"Filter\":null}}": [
+     1,
+     0
+    ],
+    "microsoft: the list > not: }}} -> }},\"Other\":1}": [
+     1,
+     0
+    ],
+    "microsoft: the list > not: /\"Year\":\\d{4}/ -> \"Year\":2025": [
+     1,
+     0
+    ],
+    "microsoft: the list > not: /\"Day\":\\d+,\"Month\":\\d+/ -> \"Day\":31,\"Month\":2": [
+     1,
+     0
+    ],
+    "microsoft: the list > not: /\"Day\":\\d+,\"Month\":\\d+,\"Year\":\\d+/ -> \"Day\":31,\"Month\":12,\"Year\":2027": [
+     1,
+     0
+    ],
+    "microsoft: the list > not: Submit -> Submit?x=1": [
+     1,
+     0
+    ],
+    "microsoft: the list > not: Submit -> Other": [
+     1,
+     0
+    ],
+    "microsoft: the list > not with another method, host, version or header": [
+     1,
+     0
+    ],
+    "microsoft: the list > not at another platform": [
+     1,
+     0
+    ],
+    "tiktok: the list > holds of all that its wire builds the two levels, and at Microsoft poll and download": [
+     1,
+     0
+    ],
+    "tiktok: the list > holds none of the pauses, of discovery and of the other samples": [
+     1,
+     0
+    ],
+    "tiktok: the list > not: %22spend%22 -> %22spend%22%2C%22cpc%22": [
+     1,
+     0
+    ],
+    "tiktok: the list > not: %22stat_time_day%22 -> %22stat_time_day%22%2C%22country_code%22": [
+     1,
+     0
+    ],
+    "tiktok: the list > not: /data_level=\\w+/ -> data_level=AUCTION_AD": [
+     1,
+     0
+    ],
+    "tiktok: the list > not: report_type=BASIC -> report_type=BC": [
+     1,
+     0
+    ],
+    "tiktok: the list > not: report_type=BASIC -> report_type=AUDIENCE": [
+     1,
+     0
+    ],
+    "tiktok: the list > not: &start_date -> &bc_id=7100000000000000001&start_date": [
+     1,
+     0
+    ],
+    "tiktok: the list > not: ?advertiser_id -> ?advertiser_ids=%5B%227000000000000000001%22%5D&advertiser_id": [
+     1,
+     0
+    ],
+    "tiktok: the list > not: ?advertiser_id -> ?advertiser_id=7000000000000000001&advertiser_id": [
+     1,
+     0
+    ],
+    "tiktok: the list > not: start_date=2026-12-01 -> start_date=2026-11-30": [
+     1,
+     0
+    ],
+    "tiktok: the list > not: start_date=2026-12-01 -> start_date=2026-12-31": [
+     1,
+     0
+    ],
+    "tiktok: the list > not: page=1& -> page=0&": [
+     1,
+     0
+    ],
+    "tiktok: the list > not: page_size=1000 -> page_size=10": [
+     1,
+     0
+    ],
+    "tiktok: the list > not: a member more": [
+     1,
+     0
+    ],
+    "tiktok: the list > not: a body": [
+     1,
+     0
+    ],
+    "tiktok: the list > not with another method, host, version or header": [
+     1,
+     0
+    ],
+    "tiktok: the list > not at another platform": [
+     1,
+     0
+    ],
+    "linkedin: the list > holds of all that its wire builds the two levels, and at Microsoft poll and download": [
+     1,
+     0
+    ],
+    "linkedin: the list > holds none of the pauses, of discovery and of the other samples": [
+     1,
+     0
+    ],
+    "linkedin: the list > not: impressions -> impressions,reach": [
+     1,
+     0
+    ],
+    "linkedin: the list > not: impressions, -> ": [
+     1,
+     0
+    ],
+    "linkedin: the list > not: /pivot=\\w+/ -> pivot=CREATIVE": [
+     1,
+     0
+    ],
+    "linkedin: the list > not: /pivot=\\w+/ -> pivot=MEMBER_COUNTRY_V2": [
+     1,
+     0
+    ],
+    "linkedin: the list > not: q=analytics -> q=statistics": [
+     1,
+     0
+    ],
+    "linkedin: the list > not: DAILY -> ALL": [
+     1,
+     0
+    ],
+    "linkedin: the list > not: )&fields -> ,urn%3Ali%3AsponsoredAccount%3A510000002)&fields": [
+     1,
+     0
+    ],
+    "linkedin: the list > not: accounts=List( -> campaigns=List(urn%3Ali%3AsponsoredCampaign%3A140000001)&accounts=List(": [
+     1,
+     0
+    ],
+    "linkedin: the list > not: /start:\\(year:\\d+,month:\\d+,day:\\d+\\)/ -> start:(year:2026,month:11,day:14)": [
+     1,
+     0
+    ],
+    "linkedin: the list > not: /start:\\(year:\\d+,month:\\d+,day:\\d+\\)/ -> start:(year:2026,month:12,day:31)": [
+     1,
+     0
+    ],
+    "linkedin: the list > not: /start:\\(year:\\d+,month:\\d+,day:\\d+\\)/ -> start:(year:2026,month:2,day:30)": [
+     1,
+     0
+    ],
+    "linkedin: the list > not: /dateRange=[^&]*&/ -> ": [
+     1,
+     0
+    ],
+    "linkedin: the list > not: a member more": [
+     1,
+     0
+    ],
+    "linkedin: the list > not: a body": [
+     1,
+     0
+    ],
+    "linkedin: the list > not with another method, host, version or header": [
+     1,
+     0
+    ],
+    "linkedin: the list > not at another platform": [
+     1,
+     0
+    ],
+    "the next page: with the platform’s own token, whatever it holds": [
+     1,
+     0
+    ],
+    "Microsoft: the poll and the download > says which report a poll asks for": [
+     1,
+     0
+    ],
+    "Microsoft: the poll and the download > no poll: } -> ,\"Other\":1}": [
+     1,
+     0
+    ],
+    "Microsoft: the poll and the download > no poll: /\"\\d+\"/ -> [\"30000000000000901\"]": [
+     1,
+     0
+    ],
+    "Microsoft: the poll and the download > no poll: /\"\\d+\"/ -> 30000000000000901": [
+     1,
+     0
+    ],
+    "Microsoft: the poll and the download > no poll: /\"\\d+\"/ -> \"\"": [
+     1,
+     0
+    ],
+    "Microsoft: the poll and the download > no poll: { -> {\"ReportRequestId\":\"1\",": [
+     1,
+     0
+    ],
+    "Microsoft: the poll and the download > no poll: Poll -> Poll?x=1": [
+     1,
+     0
+    ],
+    "Microsoft: the poll and the download > no poll: a header": [
+     1,
+     0
+    ],
+    "Microsoft: the poll and the download > no poll: another method": [
+     1,
+     0
+    ],
+    "Microsoft: the poll and the download > no poll: no body": [
+     1,
+     0
+    ],
+    "Microsoft: the poll and the download > no download: a secret": [
+     1,
+     0
+    ],
+    "Microsoft: the poll and the download > no download: sig=example -> sig={{secret:oauthAccessToken}}": [
+     1,
+     0
+    ],
+    "Microsoft: the poll and the download > no download: a header": [
+     1,
+     0
+    ],
+    "Microsoft: the poll and the download > no download: a body": [
+     1,
+     0
+    ],
+    "Microsoft: the poll and the download > no download: another method": [
+     1,
+     0
+    ],
+    "Microsoft: the poll and the download > no download: example0001.blob.core.windows.net -> reporting.api.bingads.microsoft.com": [
+     1,
+     0
+    ],
+    "Microsoft: the poll and the download > no download: example0001.blob.core.windows.net -> blob.core.windows.net.example.test": [
+     1,
+     0
+    ],
+    "Microsoft: the poll and the download > no download: https:// -> http://": [
+     1,
+     0
+    ],
+    "google: the account > leaves for an account the workspace holds, and for no other": [
+     1,
+     0
+    ],
+    "google: the account > planted: the route not asked, the level not asked, the method alone asked": [
+     1,
+     0
+    ],
+    "meta: the account > leaves for an account the workspace holds, and for no other": [
+     1,
+     0
+    ],
+    "meta: the account > planted: the route not asked, the level not asked, the method alone asked": [
+     1,
+     0
+    ],
+    "microsoft: the account > leaves for an account the workspace holds, and for no other": [
+     1,
+     0
+    ],
+    "microsoft: the account > planted: the route not asked, the level not asked, the method alone asked": [
+     1,
+     0
+    ],
+    "tiktok: the account > leaves for an account the workspace holds, and for no other": [
+     1,
+     0
+    ],
+    "tiktok: the account > planted: the route not asked, the level not asked, the method alone asked": [
+     1,
+     0
+    ],
+    "linkedin: the account > leaves for an account the workspace holds, and for no other": [
+     1,
+     0
+    ],
+    "linkedin: the account > planted: the route not asked, the level not asked, the method alone asked": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/advertising/transport/importers.test.ts": {
    "tests": 17,
    "skipped": 0,
@@ -383798,7 +384316,7 @@
    }
   },
   "packages/server/test/advertising/transport/managed.test.ts": {
-   "tests": 152,
+   "tests": 197,
    "skipped": 0,
    "names": {
     "google: the account check alone keeps two tenants apart > every swapped form of the samples sends nothing and raises one alarm for the tenant": [
@@ -384138,6 +384656,186 @@
      0
     ],
     "with a row of our manager > a pause or a removal at every billing stage > linkedin: not while it is stopped": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > read-only > google: the read-back leaves with our credential": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > read-only > meta: the read-back leaves with our credential": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > read-only > microsoft: the read-back leaves with our credential": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > read-only > tiktok: the read-back leaves with our credential": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > read-only > linkedin: the read-back leaves with our credential": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > read-only > google: the figures leave, a closed account’s too": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > read-only > meta: the figures leave, a closed account’s too": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > read-only > microsoft: the figures leave, a closed account’s too": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > read-only > tiktok: the figures leave, a closed account’s too": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > read-only > linkedin: the figures leave, a closed account’s too": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > read-only > google: a change shaped like a read stays in": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > read-only > meta: a change shaped like a read stays in": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > read-only > microsoft: a change shaped like a read stays in": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > read-only > tiktok: a change shaped like a read stays in": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > read-only > linkedin: a change shaped like a read stays in": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > read-only > google: not an account that is not held": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > read-only > meta: not an account that is not held": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > read-only > microsoft: not an account that is not held": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > read-only > tiktok: not an account that is not held": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > read-only > linkedin: not an account that is not held": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > advertising not in the plan > google: the read-back leaves with our credential": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > advertising not in the plan > meta: the read-back leaves with our credential": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > advertising not in the plan > microsoft: the read-back leaves with our credential": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > advertising not in the plan > tiktok: the read-back leaves with our credential": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > advertising not in the plan > linkedin: the read-back leaves with our credential": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > advertising not in the plan > google: the figures leave, a closed account’s too": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > advertising not in the plan > meta: the figures leave, a closed account’s too": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > advertising not in the plan > microsoft: the figures leave, a closed account’s too": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > advertising not in the plan > tiktok: the figures leave, a closed account’s too": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > advertising not in the plan > linkedin: the figures leave, a closed account’s too": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > advertising not in the plan > google: a change shaped like a read stays in": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > advertising not in the plan > meta: a change shaped like a read stays in": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > advertising not in the plan > microsoft: a change shaped like a read stays in": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > advertising not in the plan > tiktok: a change shaped like a read stays in": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > advertising not in the plan > linkedin: a change shaped like a read stays in": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > advertising not in the plan > google: not an account that is not held": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > advertising not in the plan > meta: not an account that is not held": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > advertising not in the plan > microsoft: not an account that is not held": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > advertising not in the plan > tiktok: not an account that is not held": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > advertising not in the plan > linkedin: not an account that is not held": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > google: figures that name another account": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > meta: figures that name another account": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > microsoft: figures that name another account": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > tiktok: figures that name another account": [
+     1,
+     0
+    ],
+    "with a row of our manager > a pause or a removal at every billing stage > the read-back of a pause, and the figures > linkedin: figures that name another account": [
      1,
      0
     ],
@@ -386061,6 +386759,352 @@
     ]
    }
   },
+  "packages/server/test/advertising/transport/read-back.test.ts": {
+   "tests": 85,
+   "skipped": 0,
+   "names": {
+    "google: the list > holds of all that its wire builds the read of one campaign alone": [
+     1,
+     0
+    ],
+    "google: the list > holds none of the pauses, and no other read of the samples": [
+     1,
+     0
+    ],
+    "google: the list > not: campaign.name, -> campaign.name, campaign.start_date_time,": [
+     1,
+     0
+    ],
+    "google: the list > not:  FROM -> , metrics.cost_micros FROM": [
+     1,
+     0
+    ],
+    "google: the list > not: campaign.name,  -> ": [
+     1,
+     0
+    ],
+    "google: the list > not:  LIMIT ->  AND campaign.status = 'PAUSED' LIMIT": [
+     1,
+     0
+    ],
+    "google: the list > not: = 111 -> IN (111, 112)": [
+     1,
+     0
+    ],
+    "google: the list > not: = 111 -> = 111 OR campaign.id = 112": [
+     1,
+     0
+    ],
+    "google: the list > not: = 111 -> != 111": [
+     1,
+     0
+    ],
+    "google: the list > not:  LIMIT 1 -> ": [
+     1,
+     0
+    ],
+    "google: the list > not: LIMIT 1 -> LIMIT 10": [
+     1,
+     0
+    ],
+    "google: the list > not: FROM campaign  -> FROM ad_group ": [
+     1,
+     0
+    ],
+    "google: the list > not: \"} -> \",\"pageToken\":\"x\"}": [
+     1,
+     0
+    ],
+    "google: the list > not: \"} -> \",\"validateOnly\":false}": [
+     1,
+     0
+    ],
+    "google: the list > not: {\"query\" -> {\"query\":\"SELECT customer.id FROM customer\",\"query\"": [
+     1,
+     0
+    ],
+    "google: the list > not: googleAds:search -> googleAds:searchStream": [
+     1,
+     0
+    ],
+    "google: the list > not: googleAds:search -> googleAds:mutate": [
+     1,
+     0
+    ],
+    "google: the list > not: googleAds:search -> googleAds:search?alt=json": [
+     1,
+     0
+    ],
+    "google: the list > not with another method, host, version or header": [
+     1,
+     0
+    ],
+    "google: the list > not at another platform": [
+     1,
+     0
+    ],
+    "meta: the list > holds of all that its wire builds the read of one campaign alone": [
+     1,
+     0
+    ],
+    "meta: the list > holds none of the pauses, and no other read of the samples": [
+     1,
+     0
+    ],
+    "meta: the list > not: fields=id -> fields=id%2Cspend": [
+     1,
+     0
+    ],
+    "meta: the list > not: issues_info -> issues_info%2Cinsights": [
+     1,
+     0
+    ],
+    "meta: the list > not: %2Cissues_info -> ": [
+     1,
+     0
+    ],
+    "meta: the list > not: ?fields -> ?ids=4002&fields": [
+     1,
+     0
+    ],
+    "meta: the list > not: &appsecret -> &limit=5&appsecret": [
+     1,
+     0
+    ],
+    "meta: the list > not: 4001? -> 4001,4002?": [
+     1,
+     0
+    ],
+    "meta: the list > not: 4001? -> 4001/adsets?": [
+     1,
+     0
+    ],
+    "meta: the list > not: 4001? -> act_4001?": [
+     1,
+     0
+    ],
+    "meta: the list > not: appsecret_proof -> appsecret%5Fproof": [
+     1,
+     0
+    ],
+    "meta: the list > not: a body": [
+     1,
+     0
+    ],
+    "meta: the list > not with another method, host, version or header": [
+     1,
+     0
+    ],
+    "meta: the list > not at another platform": [
+     1,
+     0
+    ],
+    "microsoft: the list > holds of all that its wire builds the read of one campaign alone": [
+     1,
+     0
+    ],
+    "microsoft: the list > holds none of the pauses, and no other read of the samples": [
+     1,
+     0
+    ],
+    "microsoft: the list > not: [\"9000000301\"] -> [\"9000000301\",\"9000000302\"]": [
+     1,
+     0
+    ],
+    "microsoft: the list > not: [\"9000000301\"] -> []": [
+     1,
+     0
+    ],
+    "microsoft: the list > not: [\"9000000301\"] -> \"9000000301\"": [
+     1,
+     0
+    ],
+    "microsoft: the list > not: \"CampaignIds\" -> \"CampaignId\":\"1\",\"CampaignIds\"": [
+     1,
+     0
+    ],
+    "microsoft: the list > not: App,  -> ": [
+     1,
+     0
+    ],
+    "microsoft: the list > not: ManualCpc,  -> ManualCpc, Other, ": [
+     1,
+     0
+    ],
+    "microsoft: the list > not: Campaigns/QueryByIds -> Campaigns/QueryByAccountId": [
+     1,
+     0
+    ],
+    "microsoft: the list > not: Campaigns/QueryByIds -> Campaigns": [
+     1,
+     0
+    ],
+    "microsoft: the list > not: QueryByIds -> QueryByIds?x=1": [
+     1,
+     0
+    ],
+    "microsoft: the list > not with another method, host, version or header": [
+     1,
+     0
+    ],
+    "microsoft: the list > not at another platform": [
+     1,
+     0
+    ],
+    "tiktok: the list > holds of all that its wire builds the read of one campaign alone": [
+     1,
+     0
+    ],
+    "tiktok: the list > holds none of the pauses, and no other read of the samples": [
+     1,
+     0
+    ],
+    "tiktok: the list > not: %5D%7D -> %2C%227300000000000000002%22%5D%7D": [
+     1,
+     0
+    ],
+    "tiktok: the list > not: %5D%7D -> %5D%2C%22campaign_name%22%3A%22x%22%7D": [
+     1,
+     0
+    ],
+    "tiktok: the list > not: STATUS_ALL -> STATUS_NOT_DELETE": [
+     1,
+     0
+    ],
+    "tiktok: the list > not: campaign_ids -> adgroup_ids": [
+     1,
+     0
+    ],
+    "tiktok: the list > not: &filtering -> &page=1&filtering": [
+     1,
+     0
+    ],
+    "tiktok: the list > not: a field more": [
+     1,
+     0
+    ],
+    "tiktok: the list > not: smart_plus/campaign -> smart_plus/adgroup": [
+     1,
+     0
+    ],
+    "tiktok: the list > not: smart_plus/campaign -> campaign": [
+     1,
+     0
+    ],
+    "tiktok: the list > not: no filter": [
+     1,
+     0
+    ],
+    "tiktok: the list > not: a body": [
+     1,
+     0
+    ],
+    "tiktok: the list > not with another method, host, version or header": [
+     1,
+     0
+    ],
+    "tiktok: the list > not at another platform": [
+     1,
+     0
+    ],
+    "linkedin: the list > holds of all that its wire builds the read of one campaign alone": [
+     1,
+     0
+    ],
+    "linkedin: the list > holds none of the pauses, and no other read of the samples": [
+     1,
+     0
+    ],
+    "linkedin: the list > not: a query": [
+     1,
+     0
+    ],
+    "linkedin: the list > not: an empty query": [
+     1,
+     0
+    ],
+    "linkedin: the list > not: two ids": [
+     1,
+     0
+    ],
+    "linkedin: the list > not: the list": [
+     1,
+     0
+    ],
+    "linkedin: the list > not: the account": [
+     1,
+     0
+    ],
+    "linkedin: the list > not: a path more": [
+     1,
+     0
+    ],
+    "linkedin: the list > not: adCampaignGroups -> adCampaigns": [
+     1,
+     0
+    ],
+    "linkedin: the list > not: a body": [
+     1,
+     0
+    ],
+    "linkedin: the list > not with another method, host, version or header": [
+     1,
+     0
+    ],
+    "linkedin: the list > not at another platform": [
+     1,
+     0
+    ],
+    "a request in its parts: bytes as their text, and nothing that cannot be read": [
+     1,
+     0
+    ],
+    "google: the journal > makes a read the read-back of a pause under way, and of nothing else": [
+     1,
+     0
+    ],
+    "google: the journal > planted: the journal not asked, the campaign not compared, the state not asked": [
+     1,
+     0
+    ],
+    "meta: the journal > makes a read the read-back of a pause under way, and of nothing else": [
+     1,
+     0
+    ],
+    "meta: the journal > planted: the journal not asked, the campaign not compared, the state not asked": [
+     1,
+     0
+    ],
+    "microsoft: the journal > makes a read the read-back of a pause under way, and of nothing else": [
+     1,
+     0
+    ],
+    "microsoft: the journal > planted: the journal not asked, the campaign not compared, the state not asked": [
+     1,
+     0
+    ],
+    "tiktok: the journal > makes a read the read-back of a pause under way, and of nothing else": [
+     1,
+     0
+    ],
+    "tiktok: the journal > planted: the journal not asked, the campaign not compared, the state not asked": [
+     1,
+     0
+    ],
+    "linkedin: the journal > makes a read the read-back of a pause under way, and of nothing else": [
+     1,
+     0
+    ],
+    "linkedin: the journal > planted: the journal not asked, the campaign not compared, the state not asked": [
+     1,
+     0
+    ],
+    "Google: an id of an ad group, an ad or a keyword names no campaign": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/advertising/transport/reduces.test.ts": {
    "tests": 158,
    "skipped": 0,
@@ -387050,7 +388094,7 @@
    }
   },
   "packages/server/test/advertising/transport/send-wire.test.ts": {
-   "tests": 170,
+   "tests": 298,
    "skipped": 0,
    "names": {
     "a request of the tenant’s own account > google: goes out with the token of the connection": [
@@ -387326,6 +388370,518 @@
      0
     ],
     "a pause or a removal at every billing stage > advertising not in the plan: the token of the sign-in > is not renewed once it has run out, or was refused": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > read-only > google: leaves, once": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > read-only > meta: leaves, once": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > read-only > microsoft: leaves, once": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > read-only > tiktok: leaves, once": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > read-only > linkedin: leaves, once": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > read-only > google: every other read, start and write stays in": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > read-only > meta: every other read, start and write stays in": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > read-only > microsoft: every other read, start and write stays in": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > read-only > tiktok: every other read, start and write stays in": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > read-only > linkedin: every other read, start and write stays in": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > read-only > google: with a token that has run out it stays in, and no token is asked for": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > read-only > meta: with a token that has run out it stays in, and no token is asked for": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > read-only > microsoft: with a token that has run out it stays in, and no token is asked for": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > read-only > tiktok: with a token that has run out it stays in, and no token is asked for": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > read-only > linkedin: with a token that has run out it stays in, and no token is asked for": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > advertising not in the plan > google: leaves, once": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > advertising not in the plan > meta: leaves, once": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > advertising not in the plan > microsoft: leaves, once": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > advertising not in the plan > tiktok: leaves, once": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > advertising not in the plan > linkedin: leaves, once": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > advertising not in the plan > google: every other read, start and write stays in": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > advertising not in the plan > meta: every other read, start and write stays in": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > advertising not in the plan > microsoft: every other read, start and write stays in": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > advertising not in the plan > tiktok: every other read, start and write stays in": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > advertising not in the plan > linkedin: every other read, start and write stays in": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > advertising not in the plan > google: with a token that has run out it stays in, and no token is asked for": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > advertising not in the plan > meta: with a token that has run out it stays in, and no token is asked for": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > advertising not in the plan > microsoft: with a token that has run out it stays in, and no token is asked for": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > advertising not in the plan > tiktok: with a token that has run out it stays in, and no token is asked for": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > advertising not in the plan > linkedin: with a token that has run out it stays in, and no token is asked for": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > google: not of what is not the account’s own": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > meta: not of what is not the account’s own": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > microsoft: not of what is not the account’s own": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > tiktok: not of what is not the account’s own": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > linkedin: not of what is not the account’s own": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > google: not while it is stopped or not available": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > meta: not while it is stopped or not available": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > microsoft: not while it is stopped or not available": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > tiktok: not while it is stopped or not available": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > linkedin: not while it is stopped or not available": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > google: with the features every read leaves as before, and nobody asks the journal": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > meta: with the features every read leaves as before, and nobody asks the journal": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > microsoft: with the features every read leaves as before, and nobody asks the journal": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > tiktok: with the features every read leaves as before, and nobody asks the journal": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > linkedin: with the features every read leaves as before, and nobody asks the journal": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > a journal that does not answer throws, and nothing was sent": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the read-back of a pause under way > neither as a Page nor through discovery": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > read-only > google: leave at both levels, every page": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > read-only > meta: leave at both levels, every page": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > read-only > microsoft: leave at both levels, every page": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > read-only > tiktok: leave at both levels, every page": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > read-only > linkedin: leave at both levels, every page": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > read-only > microsoft: the three requests of a report leave in turn": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > read-only > microsoft: not with the report of another account or without its id": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > read-only > google: every other read stays in": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > read-only > meta: every other read stays in": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > read-only > microsoft: every other read stays in": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > read-only > tiktok: every other read stays in": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > read-only > linkedin: every other read stays in": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > read-only > google: a change shaped like a read stays in": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > read-only > meta: a change shaped like a read stays in": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > read-only > microsoft: a change shaped like a read stays in": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > read-only > tiktok: a change shaped like a read stays in": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > read-only > linkedin: a change shaped like a read stays in": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > read-only > google: with a token that has run out they stay in, and no token is asked for": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > read-only > meta: with a token that has run out they stay in, and no token is asked for": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > read-only > microsoft: with a token that has run out they stay in, and no token is asked for": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > read-only > tiktok: with a token that has run out they stay in, and no token is asked for": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > read-only > linkedin: with a token that has run out they stay in, and no token is asked for": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > read-only > google: not another workspace’s account": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > read-only > meta: not another workspace’s account": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > read-only > microsoft: not another workspace’s account": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > read-only > tiktok: not another workspace’s account": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > read-only > linkedin: not another workspace’s account": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > read-only > google: not an account that was given back": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > read-only > meta: not an account that was given back": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > read-only > microsoft: not an account that was given back": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > read-only > tiktok: not an account that was given back": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > read-only > linkedin: not an account that was given back": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > advertising not in the plan > google: leave at both levels, every page": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > advertising not in the plan > meta: leave at both levels, every page": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > advertising not in the plan > microsoft: leave at both levels, every page": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > advertising not in the plan > tiktok: leave at both levels, every page": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > advertising not in the plan > linkedin: leave at both levels, every page": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > advertising not in the plan > microsoft: the three requests of a report leave in turn": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > advertising not in the plan > microsoft: not with the report of another account or without its id": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > advertising not in the plan > google: every other read stays in": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > advertising not in the plan > meta: every other read stays in": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > advertising not in the plan > microsoft: every other read stays in": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > advertising not in the plan > tiktok: every other read stays in": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > advertising not in the plan > linkedin: every other read stays in": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > advertising not in the plan > google: a change shaped like a read stays in": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > advertising not in the plan > meta: a change shaped like a read stays in": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > advertising not in the plan > microsoft: a change shaped like a read stays in": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > advertising not in the plan > tiktok: a change shaped like a read stays in": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > advertising not in the plan > linkedin: a change shaped like a read stays in": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > advertising not in the plan > google: with a token that has run out they stay in, and no token is asked for": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > advertising not in the plan > meta: with a token that has run out they stay in, and no token is asked for": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > advertising not in the plan > microsoft: with a token that has run out they stay in, and no token is asked for": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > advertising not in the plan > tiktok: with a token that has run out they stay in, and no token is asked for": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > advertising not in the plan > linkedin: with a token that has run out they stay in, and no token is asked for": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > advertising not in the plan > google: not another workspace’s account": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > advertising not in the plan > meta: not another workspace’s account": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > advertising not in the plan > microsoft: not another workspace’s account": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > advertising not in the plan > tiktok: not another workspace’s account": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > advertising not in the plan > linkedin: not another workspace’s account": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > advertising not in the plan > google: not an account that was given back": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > advertising not in the plan > meta: not an account that was given back": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > advertising not in the plan > microsoft: not an account that was given back": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > advertising not in the plan > tiktok: not an account that was given back": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > advertising not in the plan > linkedin: not an account that was given back": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > google: a read that names another account is told to staff": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > meta: a read that names another account is told to staff": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > microsoft: a read that names another account is told to staff": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > tiktok: a read that names another account is told to staff": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > linkedin: a read that names another account is told to staff": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > google: not while it is stopped or not available": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > meta: not while it is stopped or not available": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > microsoft: not while it is stopped or not available": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > tiktok: not while it is stopped or not available": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > linkedin: not while it is stopped or not available": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > google: with the features they leave as before, and nobody asks for routes or reports": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > meta: with the features they leave as before, and nobody asks for routes or reports": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > microsoft: with the features they leave as before, and nobody asks for routes or reports": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > tiktok: with the features they leave as before, and nobody asks for routes or reports": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > linkedin: with the features they leave as before, and nobody asks for routes or reports": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > a database that does not answer throws, and nothing was sent": [
+     1,
+     0
+    ],
+    "a pause or a removal at every billing stage > the figures of an account the workspace holds > neither as a Page nor through discovery": [
      1,
      0
     ],
@@ -596330,6 +597886,6 @@
    }
   }
  },
- "tests": 148500,
+ "tests": 148886,
  "skipped": 86
 }

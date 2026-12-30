@@ -67,9 +67,10 @@ export function registerPlatformStop(
 
 /**
  * The features of the tenant, then the platform, then its stop; null when all allow the call.
- * `safety` is no way round any of them. `reduces`, the answer of `onlyReduces` and of nothing else,
- * skips the features: a pause must leave at every billing stage. A check of the stop that answers
- * anything but `false` stops, and one that throws ends the call: nothing has been sent.
+ * `safety` is no way round any of them. `reduces` skips the features: a pause must leave at every
+ * billing stage. It is the answer of `onlyReduces`, or true for one of the two reads that the door
+ * itself proves (`readsBack`, `isFiguresRead`), never a word of the caller. A check of the stop that
+ * answers anything but `false` stops, and one that throws ends the call: nothing has been sent.
  */
 export async function closedFor(
   tenantId: string,
@@ -176,7 +177,7 @@ export interface Connection {
   actor: Actor;
   platform: BuiltAdsPlatform;
   connectionId: string;
-  /** The answer of `onlyReduces` for the request the token is for; left out: no. */
+  /** Whether the request the token is for skips the features, as in `closedFor`; left out: no. */
   reduces?: boolean;
 }
 
@@ -247,9 +248,9 @@ async function refresh(
 /**
  * The token for the first try: whose connection it is comes before any call to refresh it.
  *
- * `refreshConnection` asks the features too, even when the token is still good. A request that only
- * reduces spending then takes the token as long as it lives. It is never renewed without the
- * features: once it has run out, such a request is `feature_off` as well.
+ * `refreshConnection` asks the features too, even when the token is still good. A request that
+ * skips them then takes the token as long as it lives. It is never renewed without the features:
+ * once it has run out, such a request is `feature_off` as well.
  */
 async function firstToken(call: Connection): Promise<Token | NotSent> {
   const held = await readToken(call);

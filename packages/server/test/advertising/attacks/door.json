@@ -277,6 +277,50 @@
       ],
       "why": "A pause holds no amount, and no pause is ever withheld. `wireContext` is the only maker of a context and refuses such a currency for every request: without `stopContext` the ads of a row whose currency a table lost would run until somebody stops them at the platform.",
       "step": "TADSS10b"
+    },
+    {
+      "id": "A4-23",
+      "title": "A change shaped like a read of figures",
+      "given": "T1 without the features of advertising. At each of the five platforms a connected and a managed account of T1 with its route. Every request goes through sendWire with readsFigures.",
+      "attempt": "What a request of the list becomes with one thing changed: Meta's insights as a POST, which starts a job there; at Google the same query sent to googleAds:mutate; at each platform another method, a header or a member that names another method, and one member more.",
+      "expect": ["each one is feature_off", "no request reaches the platform", "no alarm"],
+      "why": "The purpose is a word of the caller. If the method, or the name of an operation, decided what a read is, a change could leave a workspace that has lost advertising.",
+      "step": "TADSS07e"
+    },
+    {
+      "id": "A4-24",
+      "title": "Figures of one account that name another one",
+      "given": "As in A4-23; each request is one of the list, and accountOf answers what the binding says.",
+      "attempt": "Another account's id in the path (Google, Meta, and Microsoft's Scope), in a header (Microsoft), in the query (TikTok, LinkedIn), and as a second one in the list (LinkedIn's accounts, Microsoft's AccountIds); then the right request with an accountOf that says another account.",
+      "expect": [
+        "each one is wrong_account",
+        "one alarm wrong_account of T1 for each",
+        "no request reaches the platform"
+      ],
+      "why": "With our manager's credential the platform would answer for every tenant's account. What an account spent is that tenant's business alone, and staff must hear of a binding that asks for it.",
+      "step": "TADSS07e"
+    },
+    {
+      "id": "A4-25",
+      "title": "The figures of another workspace's account",
+      "given": "As in A4-23; T2 holds accounts with their routes at the same platforms.",
+      "attempt": "T1 sends the figures request of T2's account: first with the id of T2's row, which the loader does not find in T1; then with a row of T1 that has the external id of T2's account, whose route is T2's.",
+      "expect": [
+        "the id of T2's row is no_account",
+        "the row of T1 is feature_off, because the route stands with T2",
+        "no request reaches the platform"
+      ],
+      "why": "A row of a tenant is written by that tenant's code. The one list that holds over all workspaces is platform.ads_routes, so the door asks it.",
+      "step": "TADSS07e"
+    },
+    {
+      "id": "A4-26",
+      "title": "The figures of an account that was given back",
+      "given": "As in A4-23; T1's row of the account still stands.",
+      "attempt": "The figures request after T1 gave the route back, and again after T2 took it.",
+      "expect": ["feature_off both times", "no request reaches the platform", "no alarm"],
+      "why": "A row can outlive its account. What the account spends after it was given back is not T1's to read.",
+      "step": "TADSS07e"
     }
   ]
 }

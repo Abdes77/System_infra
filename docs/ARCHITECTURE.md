@@ -12311,6 +12311,8 @@ use, the one in use before it and imports newer than the one in use.
 - `accounts.ts`: the second look at which accounts, objects and identities a finished request names.
 - `reach.ts`: what an account under our manager may ask at all, method and path per platform.
 - `reduces.ts`: whether a request can only reduce spending (a pause or a removal).
+- `read-back.ts`: whether a request is the read-back of a pause of ours that is under way.
+- `figures-read.ts`: whether a request reads the spending of an account the workspace holds.
 - `request.ts`: the shape of a finished request (address, hosts, placeholders, body).
 - `secrets.ts`: the secret values of a request and every form they can come back in; cleaning of answers.
 - `pacing.ts`: pacing, stops and `noteRate`.
@@ -12325,7 +12327,7 @@ use, the one in use before it and imports newer than the one in use.
 Nothing is sent when a step fails. Never call a door inside a database transaction.
 
 1. Load the account with `account.load(db, account.id)`; else `no_account`.
-2. Features of the tenant: `advertising.core`, `advertising.<platform>`, and `advertising.managed` (managed) or `connectors.core` and `connectors.oauth` (connected); else `feature_off`. A request that `onlyReduces` proves to be a pause or a removal skips this step and no other.
+2. Features of the tenant: `advertising.core`, `advertising.<platform>`, and `advertising.managed` (managed) or `connectors.core` and `connectors.oauth` (connected); else `feature_off`. A request that `onlyReduces` proves to be a pause or a removal skips this step and no other. So do two reads, only at `sendWire` and only after this step said `feature_off` ("Two reads without the features" below).
 3. `platformAvailable` (else `not_available`), then the registered stop (else `platform_stopped`).
 4. The shape of the request (`request.ts`) and the account (`accountOf`, `objects`, `accounts.ts`, and for a managed row `reach.ts`); else `wrong_account` with an alarm, or a `TypeError` with a fixed text.
 5. The credential, chosen by the row's `origin` alone.
@@ -12373,6 +12375,13 @@ A stop holds per platform and account after HTTP `429` or `noteRate` (`retry-aft
 ### A pause at every billing stage
 
 `reduces.ts` lists the exact method, address, headers and body of the wires' `setStatus` pauses and removals. Such a request leaves whatever the plan or the billing stage is. A budget, a bid, an end day, Google's criteria of an ad group or campaign, the end of a Microsoft insertion order or Google account budget and Meta's `DELETED` keep the feature check.
+
+### Two reads without the features
+
+The caller names the purpose, which proves nothing; the door proves it. Each has its own list of whole requests (method, address, query, header names and body, word for word), never the HTTP method alone. Steps 3 to 9 hold for both as for every request, a connection's token is used while it lives and never renewed, and with the features there nothing below is asked.
+
+- **The read-back of a pause under way** (`SendInput.readBackOf`, the id of our change; `read-back.ts`): the read of one campaign. `tenant.ads_changes` of the workspace must have that change, of this account and this campaign, setting `paused` or `removed`, in state `sending` or `unknown` with an `open_step`.
+- **The spending figures of an account the workspace holds** (`SendInput.readsFigures`; `figures-read.ts`): the wires' figures of the levels account and campaign. `platform.ads_routes` must give the account to this workspace and this row; the kept route of a closed managed account counts, one given back does not. Microsoft's poll and download leave only while `tenant.ads_reads` has a report of the account under way, for the poll that very report.
 
 **Not solved:** a connected account whose token has run out cannot be paused once the plan has no advertising, because the refresh in `connectors/` asks for the features (TADH-F8 in `autobuild/FINDINGS.md`). A Google keyword and a Microsoft insertion order keep the feature check.
 
