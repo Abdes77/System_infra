@@ -33,6 +33,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/ads-wire-tiktok` | the wire of TikTok's advertising API v1.3: pure request builders, answer readers and the lead notification; it sends nothing (track TADT, section "The TikTok wire") | pure (browser and server) |
 | `packages/finder` | the kernel of lead finding: plan check, business keys, the law table and approach guard, share and money model, letter checks (track TLFK) | pure (browser and server) |
 | `packages/inbox-widget-client` | the logic of the website chat in a visitor's browser: session, sending, polling, recovery; no screen, no DOM, no framework, no run-time dependency (track TWEM, "Website chat client" below) | browser-safe (only tests of `packages/server` import it so far) |
+| `packages/inbox-widget-chat` | the chat a visitor sees on a customer's website: one script with the client inside, drawn in a shadow root (track TUI18, "Website chat client" below) | browser; no app or package imports it |
 | `packages/intake-files` | the readers of the files a customer has (CSV, Excel, vCard, JSON, zip) into tables of text cells, inside fixed limits (track TIMPR, section 6k) | server (Node only; no app or package imports it yet) |
 | `packages/ads-wire-microsoft` | requests to Microsoft Advertising's REST interface, version 13, and the reading of its answers and report files; opens no connection (track TADB, section 6m) | pure (no app or package imports it yet) |
 | `apps/worker` | the client job worker, `pnpm worker`; the staff worker is `apps/admin/server/worker.ts` (track T02A, section 20.7) | a long-running Node process |
@@ -48,6 +49,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/units` | the pure rules of a unit: states, identifiers, holdings, readings, costs and margin, the side-field map and the interface `UnitsApi`, with a stand-in and a shared suite (track TIP9, "The pure rules of a unit" below) | pure (browser and server; no app or package imports it yet) |
 | `packages/posts-wire-google` | requests to Google Business Profile for a post (accounts, places, post, look, change, removal) and the reading of their answers; opens no connection and holds no token (track TPO12, section "Posts on channels: the wire for Google Business Profile") | pure (no app or package imports it yet) |
 | `packages/industry-packs` | industry packs: data that gives a company its industry's words, classes and fields; their format, check, registry and three packs (track TIP1, "Industry packs: the format" below) | pure (no app or package imports it yet) |
+| `packages/posts-wire-meta` | the two wires for posts on a Facebook Page and an Instagram account through Meta's Graph API (accounts, posts, look, change, removal, comments, notices, figures) and the reading of their answers; opens no connection and holds no token (track TPO10, section "Posts on channels: the wire for Facebook and Instagram") | pure (no app or package imports it yet) |
 
 ### Regions (track TS7B)
 
@@ -78,6 +80,7 @@ ads-wire-linkedin -> (none)
 ads-wire-meta -> (none)
 ads-wire-tiktok -> (none)
 inbox-widget-client -> (none)   (track TWEM; browser-safe; only tests of `server` import it so far)
+inbox-widget-chat -> inbox-widget-client   (track TUI18; browser code of other people's websites; no app may import it)
 intake-files  -> (none)
 intake-docs   -> (none)
               + intake (TIMPU2S08Ba; its table types only, `import type` or `export type`, a dev dependency)
@@ -86,6 +89,7 @@ ads-wire-microsoft -> (none)
 ads-wire-google -> (none)
 industry-packs -> (none)          (track TIP1; imports only `zod`; no package may import it yet)
 posts-wire-google -> posts         (track TPO12; no app or package imports it yet)
+posts-wire-meta -> posts           (track TPO10; no app or package imports it yet)
 ledger        -> (none)
 purchasing    -> (none)
 posts         -> (none)
@@ -3195,6 +3199,8 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `portalSettings` (feature `portal`, grant `manageMembers`) | `get`, `set` (T20AS11, design part 20 4.4: the tenant's customer portal on or off, its title and session limits; `set` is one `commitChange` with a `version` check (0 = no row), shorter limits cut existing sessions and `enabled: false` deletes every portal session and code of the tenant) |
 | `portalUsers` (feature `portal`, grant `manageMembers`) | `list`, `invite`, `update`, `disable`, `enable`, `remove`, `resendInvitation`, `resetSignIn`, `sessionsEnd` (T20AS12, design part 20 2.6, 4.4: the people outside the workspace invited to its customer portal; each write is one `commitChange` whose audit detail and payload `{ portalUserId }` never hold an address; a disabled, removed or re-addressed user loses every session and code in the same transaction; the linked record is read through the caller's own store; the invitation is sent in the request, at most 5 to a user in 24 hours) |
 | `portalDomains` (feature `portal.domains`, grant `customize`) | `list`, `request`, `verify`, `remove` (T20ES03a, design part 20 2.23, 3.3, 4.4: the portal on names of the tenant's own, inputs, outputs and errors as `domains.*`; one implementation with the workspace's, the surface `PORTAL_DOMAINS` of `custom-domains.ts`, on `platform_api.portal_domain_*` and the hosting project `portal` (`HOSTING_PORTAL_PROJECT_ID`); `request` and `verify` answer `NOT_FOUND` while that project is unavailable; removal drops the name from this process's resolve cache and ends the portal sessions made on it in one `commitChange` (`portal.domain.removed`), and activation ends any left on it) |
+| `portalLinks` (feature `portal.links`, any member; `portal` too, else `NOT_FOUND`) | `options`, `create`, `list` (track T20D, design part 20 2.19 to 2.21, 4.4: a member shares one record they may export through a portal role they cover; `create` answers the address once and is `FORBIDDEN` in a support session and in a preview; `list` gives a holder of `manageMembers` everybody's links and anybody else their own; "Public links (track T20D)") |
+| `portalLinks` (feature `core`, any member, lock-exempt) | `revoke` (ends a link for good, its creator's or, with `manageMembers`, anybody's; it answers in every payment stage and with `portal` or `portal.links` off) |
 | `limits` (grant `manageMembers`) | `status` |
 | `shell` (feature `core`, no grant) | `module` (`packages/server/src/procedures/shell.ts`: a module that `me.shell` shows locked: what it does, the public plans with it and their prices, whether the caller may buy, else whom to ask; anything else is `NOT_FOUND`) |
 | `payments.account` (feature `payments.tenant`, grant `customize`) | `get`, `connect`, `disconnect` (track TWS9: the tenant's own Stripe account; `get` answers `{ configured, testMode, state, updatedAt }`, also to a support session, and never an account id; `connect` with `{ country }` answers `{ state, url }`, the address of Stripe's page, and needs a sign-in of the last 15 minutes: `CONFLICT` `payments_connected`, `VALIDATION` path `account`; `disconnect` answers as `get`; both are `FORBIDDEN` for a support session) |
@@ -4259,6 +4265,7 @@ The writes and the two links are audited. **Alerts** (`lifecycle/alert-rules.ts`
   online while one waits, it takes over, removes the caches of other builds, and the page
   reloads once.
 - **The worker's navigation fall-back (track T21C).** A navigation goes to the network, and when the network has not answered within 4 seconds, or fails, the precached shell answers (`apps/client/src/pwa/sw-navigate.ts`, `NAVIGATION_FALLBACK_MS`; a late network answer is then dropped). This replaces the sentence above that navigations fall back to the shell "only offline". `/api`, non-GET and cross-origin requests are still never answered by the worker.
+- **Not in the worker's list (TUI18S19).** `precache` leaves out everything under `widget/`: the website chat's script is for other people's websites ("Website chat client").
 - **Build id and refresh.** `tools/build/build-id.mjs` makes the id `<UTC timestamp>-<short
   hash>` (`BUILD_ID` keeps a given one). The page sends it as `x-build-id`; the client API
   answers `REFRESH_REQUIRED` (409) below `MIN_CLIENT_BUILD`. That answer, a failed preload
@@ -7245,7 +7252,7 @@ Contract: `packages/api-contract/src/contract/inbox.ts`; handlers: `packages/ser
 
 | Procedure | Feature | Grant | Input -> output |
 | --- | --- | --- | --- |
-| `inbox.settings.get` | `inbox.core` | admin | none -> `{ bound, bindings, issues }` |
+| `inbox.settings.get` | `inbox.core` | admin | none -> `{ bound, bindings, issues, origin }`; `origin` is the caller's own workspace at its registered platform address (`tenantOrigin(tenantId)` of `domain.ts`), never the request's host |
 | `inbox.settings.bind` | `inbox.core` | admin | none -> `{ bindings }` |
 | `inbox.channels.list` | `inbox.core` | admin | none -> `{ items: channel[] }` |
 | `inbox.channels.create` | `inbox.core` | admin | `{ kind, name, externalId, settings?, secrets? }` -> channel |
@@ -8915,7 +8922,7 @@ renewal). Sign-out deletes the row.
 **Portal contract.** `portalContract` (`packages/api-contract/src/portal/`) has `portal.me` and
 `portal.profileSet`; every procedure starts from `portalProcedure({ feature, access, effect })`.
 `portalRpcStage` (`portal/rpc.ts`) runs in this order: unknown path 404, access (`session` reads
-`erp_portal` of this host, else 401; `session-or-link` behaves as `session` until T20D), tenant state
+`erp_portal` of this host, else 401; `session-or-link` takes a public link too, "Public links (track T20D)"), tenant state
 and feature (404), the billing stage (`restricted` refuses `change`), then the oRPC router
 (`portalRouter` in `portal/procedures.ts`). Only the portal contract is served on a portal host.
 `pnpm contract:export` writes `contract-<date>-<build>-portal.json` beside the tenant and admin
@@ -8940,7 +8947,7 @@ Neither logs an address or a code (`withoutSecrets`). Locally both land in the f
 (`FAKE_INBOX_DIR`, default `.tmp/inbox`).
 
 **What T20B to T20E add.** T20B: see "Portal roles and data (track T20B)" below;
-T20C: see "Portal fair use (track T20C)" below; T20D: public links (`session-or-link`);
+T20C: see "Portal fair use (track T20C)" below; T20D: public links, see "Public links (track T20D)";
 T20E: custom portal domains and `HOSTING_PORTAL_PROJECT_ID`. The portal screens come from the owner's mockups.
 
 ## Custom portal domains (track T20E)
@@ -9070,7 +9077,7 @@ blocks it draws, `PORTAL_BLOCK_FEATURES` (now `core`); the configuration is reso
 `views.core` when the tenant has it (`portalConfigFeatures`). So a page of any other feature is no page of the
 portal.
 
-**Procedures** (`portal/data.ts`; feature `portal`; `session-or-link` behaves as `session` until T20D):
+**Procedures** (`portal/data.ts`; feature `portal`; `session-or-link` also takes a public link, "Public links (track T20D)"):
 
 | Procedure | Access, effect | Feature | Notes |
 | --- | --- | --- | --- |
@@ -9134,6 +9141,8 @@ variable. `packages/server/src/portal/rate.ts` holds the portal's side of it.
   switched off); answers given before the portal host is resolved (403 of a foreign origin, 413, 409 of
   an old build, 503 of unfit settings); a 500 or `503 SERVICE_UNAVAILABLE` of a settings read that
   failed for another reason than those two refusals.
+- **Link requests** (track T20D) draw on buckets of their own in place of `rate.tenant`, one of them per client
+  address, and those refuse in `observe` too: "Public links (track T20D)", "Headers, limits, usage".
 - **Tenant only.** `/api/portal/bootstrap`, `/api/portal/logo` and unknown paths (the change feed's
   `/api/rpc/changes/since` among them) charge the tenant only, also for a signed-in visitor: no session
   is read there, and reading one only to charge it would cost a database read on routes that need none.
@@ -9146,7 +9155,7 @@ variable. `packages/server/src/portal/rate.ts` holds the portal's side of it.
   usage (`api_calls`) as on the member API. The gate itself charges only when the database cap or the
   tenant's database (a move or restore) refuses its settings read.
 - **The visitor's bucket.** `portalRateSubject` names it `u:<portal user id>` or `l:<link id>` (kind
-  `portal`; links come with T20D), so a user and a link never share one, nor do two tenants.
+  `portal`; `l:` is the bucket of one public link, `rate.perLink`), so a user and a link never share one, nor do two tenants.
   `portal/rpc.ts` charges it (`rate.portal`) right after the session read and before the access of the
   request is loaded; only a portal procedure call with a valid session charges a subject, each procedure
   of track T20B (configuration, records, files) included.
@@ -9164,13 +9173,165 @@ variable. `packages/server/src/portal/rate.ts` holds the portal's side of it.
   assignments), then takes the tenant's advisory lock of portal users, counts the rows and judges them
   with `ceilingRefusal` (`limits/quota.ts`): at the ceiling `enforce` answers `402 QUOTA_EXCEEDED`
   `{ key: 'portal.users', used, limit }` and nothing is written or sent; `observe` counts
-  `over.portal.users` and lets the invitation through. `portal.links` is only a key here; T20D's
-  `portalLinks.create` is to call the same function. `limits.status` lists both; `portal.links` has
-  `used: null` until T20D.
+  `over.portal.users` and lets the invitation through. `portalLinks.create` judges `portal.links` by the same
+  function. `limits.status` lists both; `used` of `portal.links` counts the links neither expired nor revoked.
 - **Tests.** `packages/server/test/portal/rate.test.ts` (KP6) and `quota.test.ts` (not in
   the acceptance run yet; part of `pnpm verify`), the `T20C attack` cases of `test/isolation/portal.test.ts` and
   `test/portal/signin.test.ts`; KL3's portal part is `portal.me` in `tools/kpi/limits.mjs`
   (`pnpm kpi:limits --only KL3`), with and without the limiter.
+
+## Public links (track T20D)
+
+A member shares one record and gets an address that opens it read-only, without a sign-in, until a date.
+The rules are `docs/contracts/permissions.md` §5.9, the design `docs/design/part-20.md` 2.18 to 2.22, the
+attacks and residual risks `docs/THREAT_MODEL.md`, "Public links (track T20D)". Feature `portal.links`
+(off; it needs `portal` too). Migration `tenant/2001_portal_links.sql` (additive). There is no screen yet
+(track TUI23).
+
+**The table** `tenant.portal_links`: `tenant_id`, `id`, `token_hash` (SHA-256 of the token), `record_type_id`,
+`record_id`, `role_id`, `page_id`, `param_name`, `note` (at most 200 characters), `expires_at`, `revoked_at`,
+`created_by`, `created_at`. Primary key `(tenant_id, id)`, unique `(tenant_id, token_hash)`, indexes by record
+and by creator, protected by `tenant_fn.protect`, no foreign key (a link outlives its record, role, page and
+creator and is judged on each request). It is `keep` in the restore manifest, so a restore brings no revoked
+link back. An export of the workspace holds its rows without `token_hash`.
+
+The token is 43 characters of base64url. `portalLinks.create` answers it once, in the address
+`https://<portal host>/l#<token>`; the browser sends no fragment to a server. A request carries it in the
+header `x-portal-link`. Only its hash is stored, and it stands in no log, audit row, event, error or cache key.
+
+**Members' procedures** (`procedures/portal-links.ts`; the rows are in section 10).
+
+- `options` `{ typeId, recordId }`: the portal roles and pages `create` accepts for this record, what else of
+  other types each shows (`shownTypeIds`) or leaves out (`leftOutTypeIds`), why the other roles cannot be taken
+  (`unusable`), `minHours` (1), `maxDays` and `portalOn`.
+- `create`: needs the right to read and to `export` the record and a role the member covers. It judges the link
+  by `loadLinkAccess`, and again under the lock of role assignments (published version, roles held then); the
+  ceiling `portal.links` is counted under a second lock. One `commitChange` (`portal.link.create`, event
+  `portal.link.created`); audit detail and payload hold ids, never the token or its hash.
+- `list`: newest first, 50 a page (at most 100). A row has `label`, `roleName`, `pageTitle`, `note`,
+  `expiresAt`, `revokedAt`, `createdBy` and `state`.
+- `revoke`: sets `revoked_at` (`portal.link.revoke`, event `portal.link.revoked`); a second call answers the row.
+
+The four states: `revoked` and `expired` are for good; `active` opens; `suspended` does not open now and opens
+again when its ground is back, with `suspendedBy` the first cause of `portal_off`, `not_portal_role`,
+`role_cannot_read`, `exceeds_own_rights`, `unknown_page`, `page_has_no_record_param`, `record_gone`.
+
+For the assistant `options`, `create` and `revoke` are `never` (`assistant/rules/portalLinks.ts`): a link works
+by itself. `list` is `read` with the grounds `overflow`, because what it answers depends on `manageMembers`,
+which nobody asks again when a kept answer is shown.
+
+**A link request** is a request under `/api/rpc/` of a portal host that carries `x-portal-link`, whatever its
+value. The header alone decides: the portal cookie is neither read nor set, and nothing falls back to it. It
+reaches `session-or-link` procedures only (`portal.me`, `portal.linkOpen`, `portal.config`, `portal.records.list`,
+`.get`, `.totals`, `.labels`, `.computed`, `portal.files.info`, `.download`); a `session` procedure answers `401`.
+The order is: the portal host and the state gate (`404`; `503` for a moving tenant); the two buckets of all link
+requests (below), before anything about the link is read; the stage `shut` (`402`, whatever the token is); an
+unknown path and the access of the procedure; `portal.links` and the procedure's feature; `readPortalLink` (one statement: the row by the hash of the
+token, not revoked and not expired by the database's clock, the portal switched on, and the creator's roles of
+now); the link's own bucket; the tenant's state, feature and stage once more; `withLinkAccess`; the handler.
+
+**The six conditions**, all judged on every request: (1) the portal is switched on (read with the row), the
+features `portal` and `portal.links` are on and the tenant is served (from the gate, up to 30 s old in each
+process); (2) the row exists in this tenant by the hash, is not revoked and has not expired; (3) the role is a
+live portal role and the narrowed policy allows `read` of the linked type, which is published; (4) the creator,
+by the roles held now, covers the role and holds `export` on the linked type; (5) the page is live, kept for that
+role, something of it is left for a link, and it has the `id` parameter `param_name`; (6) the record is read
+through the link's own policy. Every failure of the link is the same `404 NOT_FOUND`. A shut tenant (`402
+TENANT_LOCKED`), a moving one (`503 TENANT_MOVING`) and an empty bucket (`429 RATE_LIMITED`) say so in their
+own code.
+
+**The policy** (`config/src/server/portal-link.ts`, `loadLinkAccess`; `create`, `options`, `list` and every
+request ask it, so a link that can be made opens). In this order: `buildAccessPolicy` of the one role;
+`restrictRecord(policy, typeId, recordId)` (`@erp/permissions`); the rules the store refuses before narrowing
+stay refused (`ruleAllows`, given by the server, because `@erp/config` makes no record store);
+`closeUnreachable`; fields that name members are hidden; `portalPolicy` (stored totals); `readOnlyPolicy`; the
+store applies `effectivePolicy` last. Every step only narrows.
+
+- `restrictRecord` adds `id eq <record>` to every rule of the linked type and to each `via` branch. Another type
+  stays readable only where every way its `read` allows is *tied* to the linked record (a condition that compares
+  a field with the record's id, or a `via` to a type readable so); any other type shows nothing.
+- A branch keeps its `action`. A rule with an action nobody knows is refused. A branch that asks for `update`
+  leads nowhere for a link, which updates nothing.
+- The creator is judged with `applied` (their policy as the store applies it), so a condition on a field hidden
+  from them is not covered.
+- No answer names a member: `ownerId`, `createdBy`, `updatedBy` are null (`linkStore` of `server/src/portal/link.ts`),
+  fields of type `user` or `orgUnit` and formulas that name one are hidden, a query that names one is refused.
+- A link writes nothing: its actor is read-only, and the pre-commit check refuses its change.
+
+**The configuration** (`config/src/link-config.ts`) is the portal resolution cut down to the link's page and the
+record types it reads, by a list of what may stand in it. Of the blocks: `board`, `button`, `chart`, `detail`,
+`figure`, `form` (only showing its record), `list`, `tabs`, `text`; of the actions `setVariable`. An id of
+something the configuration does not hold is taken out. **A new part of a configuration, a new block setting or
+a new portal block needs a line there**. Without one a link is not shown the block that has the setting (the
+part takes along what holds it, since it may be what narrows it); three tests fail by its name
+(`config/test/server/portal-link.test.ts`, `api-contract/test/link-config.test.ts`,
+`blocks/test/link-config.test.ts`). Left out alone, because a block shows no more without them: `autoNumber`,
+`convertMoney`, `showDelete`, `copyFrom`, `defaults`, `createLabel`. A block that names a saved view (`viewId`) is
+no block of a link. A tab with a `feature` is there only while the feature is on for the tenant and is one a
+portal is told of (`portalFeaturesOf`: `core`, `portal*`), as in a session of the portal.
+What reads a page variable, and tabs with one id twice, are judged by the page as its author stored it
+(`LinkGround.stored`): the portal resolution takes a variable or a tab out whole when it names a field the link
+is not shown, and the resolved page alone no longer tells that a first value or a feature went with it.
+
+**What ends a link.** For good: its end (1 hour to `portal.linkMaxDays` days after it was made), `revoke`, and
+the removal of its creator from the workspace (`revokeLinksOf`, `auth/left-roles.ts`; a change of roles only
+suspends). Everything else suspends: the portal or a feature off, the role, page or record gone, the creator's
+rights reduced. A restore by staff is a residual risk (T20D-F5, `docs/THREAT_MODEL.md`).
+
+**Caches.** Kept, by the loaded version object and never by a link: what the version says of its fields, the
+judgement of a creator (by role, linked type and set of roles, at most 500), and the configuration of a role and
+page. The gate keeps features, limits and tenant state 30 s. Never kept: the row, the portal's switch, the
+creator's roles, the record, whether a rule is within the store's bounds.
+
+**Headers, limits, usage.** Answers carry `cache-control: private, no-store` and `x-robots-tag: noindex,
+nofollow`, and no `access-control-*` header. A link request is charged to `rate.links` (600 a minute for a
+tenant and client address, an IPv6 address by its /64) and `rate.linksTenant` (6,000 a minute for all links of
+a tenant) in place of `rate.tenant`, then to `rate.perLink` (120 a minute); all three act in every mode, 0
+refuses all, and they count per process. The `RateLimit-*` headers of the link's own bucket are sent only with
+its `429`. Ceilings: `portal.links` (1,000 links neither expired nor revoked; refuses when limits are enforced,
+else counts `over.portal.links`) and `portal.linkMaxDays` (90; 0 allows no new link). Usage counts
+`portal_link_opens` for each answer of `portal.linkOpen`, besides the request's `api_calls`.
+
+**Cost, also at 5,000 tenants.** A link request reads its row by the unique index on tenant and hash: with
+1,000,000 rows (5,000 tenants of 200 links) one index scan, 5 pages, 0.03 ms, 590 MB with the indexes.
+`portal.me` of a link runs 6 statements, an unknown token 1, a malformed one none. On the build machine, database
+beside it, the middle of 200 warm requests: `portal.me` 12.1 ms, `records.get` 9.6, `records.list` 11.8,
+`records.computed` 20.6, `portal.config` 6.2, an unknown token 2.5; a page of 100 links in the members' list 442
+to 601 ms. No request works across tenants and there is no job. Memory is bounded: 100,000 rate buckets a
+process, 500 judgements a loaded version. A page of the app does nothing for links.
+
+### For the screens (track TUI23)
+
+Design 4.7, `apps/portal`, route `/l`: read the token from the fragment, keep it in `sessionStorage`, remove it
+from the address, send it as `x-portal-link` with every call, and no cookie is needed. No navigation.
+
+- `portal.linkOpen` gives `link`: `pageId`, `paramName`, `recordId`, `typeId`, `expiresAt`. Open that page with
+  `paramName` set to the record id. `portal.me` gives the record's label and the tenant's name; its `locked` is
+  never true for a link, because a shut tenant answers `402 TENANT_LOCKED` instead. `GET /api/portal/bootstrap`
+  answers then too, with `locked: true`, and needs no link.
+- `portal.config` holds that one page and the types it reads; `navigation`, `roles`, `heldRoleIds` are empty, every
+  grant false, no `homePageId`, `views` or `dataSources`. A form is drawn read-only; a row click does nothing.
+- A page whose blocks name saved views shows less through a link than to a portal user: a `list`, `board`, `chart`
+  or `figure` with a `viewId` is not there, and neither is a tab whose feature is off or is none of the portal's. A
+  page of such blocks only is no page of a link (`portalLinks.options` does not offer it). Say so where the
+  page of a link is chosen; the author writes the filter into the block instead.
+- Data by `portal.records.*` (`list` has `nextCursor`, never `notice`) and `portal.files.info` / `.download`
+  (the address works for 60 s).
+- On `NOT_FOUND` of `portal.linkOpen` show "This link has ended"; `429`, `TENANT_LOCKED` and `TENANT_MOVING` are
+  not that. `portal.records.*` and `portal.files.*` also answer `NOT_FOUND` for a type, field or file the link does
+  not show while it is open: ask `portal.linkOpen` again before saying that it has ended.
+
+Design 4.8, `apps/client`, route `/settings/portal/links`:
+
+- The list: `portalLinks.list` (`includeEnded` for ended ones; pass `nextCursor` back until null). `label`,
+  `roleName`, `pageTitle` may be null; `createdBy` is a user id (`people.list`). A `suspended` link "does not open
+  now", it has not ended. `revoke` for every link that is not `revoked`; it cannot be undone.
+- "New link": choose type and record from what the member reads, then `portalLinks.options` for the role, the page,
+  its `paramNames`, `shownTypeIds` (say what else anybody with the address sees), the expiry bounds
+  (`minHours`, `maxDays`; send `expiresAt` in UTC) and `portalOn`. The note is optional, 200 characters.
+- `portalLinks.create` answers `url` once: offer to copy it then. Issues stand at `portal`, `recordId`, `roleId`,
+  `pageId`, `paramName`, `expiresAt`, `note`; `QUOTA_EXCEEDED` has `key: 'portal.links'`.
+- Say before a member is removed that the links they made end with them.
 
 ## CRM depth: quotes and interactions (track T10D)
 
@@ -10759,7 +10920,7 @@ in its own concurrency group with a 15 minute limit, and does nothing without th
 | `src/ports.ts` | what the caller passes in: `StoragePort`, `FetchPort`, `ClockPort` |
 | `src/wire.ts` | paths, limits and body types of the three calls |
 | `src/input.ts` | what may be sent: text, start form, API address, widget key |
-| `src/store.ts` | the token, and nothing else, in the given storage |
+| `src/store.ts` | the session's token and the opaque `seen` cursor of `peek`, and nothing else, in the given storage |
 | `src/errors.ts`, `src/index.ts` | `WidgetClientError` and its codes; the public exports |
 | `src/transport.ts` | the three calls, each answered as one value; 15 s timeout; no cookie, no redirect |
 | `src/client.ts`, `src/messages.ts` | `createWidgetClient` and the one ordered message list |
@@ -10785,6 +10946,30 @@ in its own concurrency group with a 15 minute limit, and does nothing without th
 - D11. No files are sent by this client.
 
 **The contract.** The cases `W01` to `W19` (`src/testing/contract-cases.ts`) run on the fake server in the package and on TINB2's real routes in `packages/server/test/inbox/widget/client-contract.test.ts`, which also compares the limits (`constants:`), what the client sends with what the server keeps (`shapes:`), and runs the client against the routes (`client-real:`). That file guards the contract: a change of the routes that the client would not follow turns it red.
+
+**Added by TUI18S13.** The storage entry may hold, beside the token, `seen`: the list's own opaque cursor up to which the visitor was shown the conversation. `peek` asks one list after that cursor and never makes a session. The status `profile` exists only with the option `nameRequired`. The contract cases go to `W20`. The entry `@erp/inbox-widget-client/browser` gives `createClient` to a script that bundles the client.
+
+**Added by TUI18S14.** `sendFile` and `cancelFile`; D11 no longer holds. New files: `src/files.ts` (which files the server takes, checked before any call), `src/upload.ts` (one attempt to bring a file to the server, and which places it holds there), `src/pace.ts` (all pauses and time limits). `ports.ts` gains `PutPort`; `browser.ts` gives it with the page's `fetch` and hashes with `crypto.subtle`. One file at a time is hashed, started (`uploadStart`), put to its signed address without token or cookie, and then its message with the `fileId` joins the queue of texts. A retry uses the same address until `expiresAt`, judged in the server's time; there a `412` or `409` after an earlier `PUT` means that the bytes are stored. A message with a file whose answer was lost is `unknown`: never matched with the list and never sent again. The signed address is `https:` or on a local host, and stands in no error, listener argument or storage. The contract cases go to `W23`; `FILE_SAMPLES` are judged by the client, the fake and the server alike.
+
+**Added by TUI18S15.** `packages/inbox-widget-chat` is what the visitor sees, and depends on this client only. `pnpm build:widget` also writes its `dist/chat.js` (KW3: at most 15,360 bytes gzipped, client included). The client app serves it since TUI18S19 (below).
+
+| File | Holds |
+| --- | --- |
+| `src/entry.ts` | the only file that names a global of the page or a constant of the build: finds its own tag, makes the client, draws once the page is read. Whatever fails, a wrong key and a second copy included, ends in one `console.warn` and nothing drawn |
+| `src/tag.ts` | `data-key`, `data-title`, `data-color`; the API's address is the origin of the script's own `src` |
+| `src/mount.ts` | the element `vanyre-chat` at the end of `body`, its shadow root, the bubble and the panel |
+| `src/chat.css` | the styles, brought in as one constructed sheet. A `var(--name)` it does not set itself is filled by the build with the light value of the design pack `vanyre` |
+| `locales/en.json` | its texts |
+
+**Added by TUI18S16.** The panel: `src/form.ts` (the start form), `src/talk.ts` (greeting, messages, the field), `src/dom.ts` (how elements are made; text enters only as `textContent`). `src/mount.ts` holds the state and decides when the client is asked: nothing without a stored session; with one a `peek` when the page loads, for the unread mark, and one at each opening, whose `alive` leads to `start()` and anything else to the form; no session before the visitor presses start. The client is made with `nameRequired` and counts as visible only while the panel is open and the page can be seen, so a started and closed chat asks every 30 s and the mark comes from the client's memory. Offline, refused and ended have one text, because a page on another site cannot tell them apart. A `429` is counted down without a call.
+
+**Added by TUI18S17.** The chat for everybody. The panel is a `dialog`, `aria-modal` only below 480 px, where it is the screen: Tab stays inside (`src/focus.ts`), the page behind is held by one constructed sheet on the document (no attribute of the page changes) and the panel follows the `visualViewport`. Opening puts the focus in the first field, closing returns it to the bubble; keys stop at the host element. `src/announce.ts` speaks through two elements only a screen reader meets: a `log` for each new message of the team or the assistant, a `status` for each change of state. `src/color.ts` works out from the company's colour the text on it (4.5:1), a hover shade and the edge that is also the focus ring (3:1), for both schemes; the dark pack's values stand there as numbers because the build gives the light ones alone. `src/direction.ts` reads the page's `dir`, else its `lang`.
+
+**Added by TUI18S18.** One file in the chat: `src/attach.ts` (a button with a hidden file input, a pasted file, the line above the field) checks type, size and emptiness at once from `FILE_TYPES` and `MAX_FILE_BYTES`, and hands the client a `WidgetFile` with an empty `type`, so that the name decides. A dropped file is refused on the panel, so the browser does not open it. `src/mount.ts` follows each attempt: what the client refuses before any message goes back into the composer, and `failed`, `unknown` and sent are told once in the announcer's log. A listed message without words is "File sent" or "The team sent a file", because the list has no sign of a file. No preview, object URL or copy of a file is made.
+
+**Added by TUI18S18A.** `bundleChat()` makes the script smaller twice: esbuild also shortens the member names of `SHORT_NAMES` (own objects of the two packages only), and the minifier of `@swc/core` goes over its result, without an `unsafe` option and with ASCII output, because the script may be read in the page's own encoding. The metafile is esbuild's. KW2 is made by esbuild alone and keeps its names. Elements are made by the plain functions of `src/dom.ts`, which take the document from the parent. The ending of a file's name is judged in one place, `typeOf` of the client. When the panel opens, a file that was not sent (or of which nobody can know) and what stands in red above the field are told again.
+
+**Added by TUI18S19.** The client app serves the script as the static file `/widget/v1/chat.js`: the bytes of `bundleChat()`, the same on every host, with no cookie read or set and no route of the server. The Vite plugin `tools/build/chat-plugin.mjs` emits it into the build, which fails when KW3 is passed, and answers it in the development server (made again when a source changes) and in the preview. `apps/client/vercel.json` gives that one path its type, `max-age=3600`, `nosniff` and `Cross-Origin-Resource-Policy: cross-origin`; it has no `Access-Control-Allow-Origin`, which a classic script does not need. Any other path under `/widget/` is a 404: the rewrite to `/index.html` leaves the folder out. The file is not in the service worker's list, so nobody who signs in downloads it. `v1` changes only when a page that embeds the chat would break. `apps/client/turbo.json` names the script's sources, so that `pnpm build` does not reuse a client built with an older script.
 
 ## Set-up proposals of an import (track TIMPCB)
 
@@ -15807,6 +15992,245 @@ has a case); `pattern*.test.ts` (with a second matcher over random patterns); `o
 `condition.test.ts`, `registry*.test.ts`; `attempts.test.ts` (40 attempts to be more than data);
 `shipped.test.ts` and `test/packs/` (the three packs); KIP1 and KIP2 for the whole. Work that must stay linear is
 counted or compared at n and 4n, never timed against a clock.
+
+## Channels, AI replies, knowledge and the website chat (track TUI18)
+
+### The pages
+
+| Page | Feature, grant | Entry | Where (`apps/client/src/views/settings/inbox-setup/`) |
+| --- | --- | --- | --- |
+| `/settings/channels` | `inbox.core`, `customize` | `channels`, order 92 | `channels-page.tsx`, `readiness.tsx`, `channel-list.tsx`, `mailbox/`, `test-channel/`, `meta/`, `templates/`, `website/` |
+| `/settings/ai-replies` | `inbox.ai.reply`, `customize` | `ai-replies`, order 94 | `ai/` |
+| `/settings/knowledge` | `knowledge.core`, `customize` | `knowledge`, order 96 | `knowledge/` (its website part only with `knowledge.crawl`) |
+
+The pages are settings entries of the shell (`procedures/inbox.ts`, `procedures/knowledge.ts`) and screens
+found by file (`apps/client/src/screens/settings.{channels,ai-replies,knowledge}.tsx`). `routes.ts` of the
+folder is the pages' own table (titles, their own check, the links between them);
+`packages/server/test/shell/setup-pages.test.ts` proves that it says what the entries say. A member without
+the feature or the grant gets the not-found page (`parts/page-frame.tsx`). Data comes only from the API's own
+procedures; an answer is written into the app's cache only through `ownCache`, and a call whose answer got
+lost is judged by reading again (`parts/use-send.ts`, `parts/error-text.ts`).
+
+### What is saved by which call, at which version
+
+| Change | Call | Version named |
+| --- | --- | --- |
+| Connect the inbox | `inbox.settings.bind` | none |
+| Pause, resume, switch off, AI mode of a channel | `inbox.channels.update`, never with `settings` | the channel's, of the row pressed |
+| Remove, test a channel | `inbox.channels.remove`, `.test` | remove: the channel's |
+| Mailbox, test channel, website chat: add, edit | `inbox.channels.create`, `.update` (an edit sends back the settings it does not show) | update: the channel's |
+| Proof of a mailbox | `inbox.channels.verify` | none |
+| End all running chats and renew the secret | `inbox.widget.rotateKey` | the channel's |
+| WhatsApp, Messenger, Instagram: add | `connections.create` or `.update`, then `inbox.channels.create` | the connection's, for an update |
+| Their name; a new token | `inbox.channels.update`; `connections.update` | the channel's; the connection's |
+| Templates | `inbox.whatsapp.templates.sync` (queues), then `.list` again | none |
+| Test console | `inbox.test.receive`, then `records.get` and `inbox.messages.list` | none |
+| AI settings, one "Save" for all of them | `inbox.ai.settings.set` (replaces every setting) | the settings', as loaded |
+| Facts | `knowledge.items.create`, `.update`, `.archive`, `.pin`; a move is several `.update` calls | the fact's, except `create` |
+| Website | `knowledge.sources.add`, `.crawl`, `.remove` | remove: the source's |
+
+**The Meta channels take two calls** (`meta/meta-flow.ts`, a state machine that keeps no token): the connection
+holds the ids and the token, the channel names it. When the second call is refused the connection is kept, a
+retry updates it and makes no second one, and a cancel removes it if this form made it; a connection that was
+chosen from the list is never removed. A lost answer is looked up in the lists before anything is sent again.
+
+**The form model of the AI settings** (`ai/form.ts`, no React): `EDITED_KEYS` are the dotted keys the tabs
+edit; `toForm` reads them from the answer of `inbox.ai.settings.get`, and `toSettings` writes them over the
+settings as loaded, so a key no tab shows goes back unchanged. After a conflict `merge` keeps what the person
+touched and marks a field the server changed too; after a lost answer the settings are read again and judged
+by version and values. `apps/client/test/inbox-setup/ai-keys.test.ts` compares the keys with the schema's.
+
+### The website chat
+
+**Package and build.** `packages/inbox-widget-chat` (what the visitor sees) depends only on
+`@erp/inbox-widget-client` ("Website chat client" above, which also lists its files). `bundleChat()` of
+`tools/build/widget.mjs` makes one script of both, with the styles and the light values of the design pack as
+constants of the build (`__CHAT_CSS__`, `__CHAT_COLORS__`); KW3 is at most 15,360 bytes gzipped. The client's
+limits are `src/wire.ts` (compared with the server's by `client-contract.test.ts`), its pauses `src/pace.ts`.
+
+**When which call is made** (`src/mount.ts`):
+
+| Moment | Calls |
+| --- | --- |
+| The page loads, nothing stored | none |
+| The page loads, a token stored | one `GET messages` (`peek`), for the unread mark |
+| The panel opens, a token stored | one `peek`; only when it says alive, `start()` (`POST session`) |
+| The visitor presses start | `POST session` with the form |
+| A conversation runs | `GET messages` every 3 s while the panel is open and the page visible, else every 30 s; the session is renewed every 12 hours |
+
+**The storage entry** is `localStorage`, key `vanyre-widget:<origin of the API>:<widget key>`, holding `v`, the
+token and at most `seen` (the list's opaque cursor up to which the visitor was shown the conversation). No
+name, address, phone or message is stored; where the storage throws, both live in memory.
+
+**`profile`.** The chat makes its client with `nameRequired`: where a new session would begin without a name
+(an ended one, after a reload) the status is `profile`, nothing is sent or listed, and the form asks again.
+
+**`sendFile`.** Type, size, emptiness and name are checked before any call; then hash, `uploadStart`, a `PUT`
+to the signed address without token or cookie, and the message with the `fileId`. A retry uses the same
+address until it expires, where `412` or `409` after an earlier `PUT` means stored. A message whose answer was
+lost is `unknown` and is never sent again. A session holds at most 3 unfinished uploads. A file listed after a
+reload has no name.
+(`unknown` is only for a message with a file: a text alone is `failed` then and can be sent again.)
+
+**The served script.** `/widget/v1/chat.js` is a static file of the client app (`tools/build/chat-plugin.mjs`),
+the same bytes on every host, with no route of the server. `apps/client/vercel.json` gives it
+`Content-Type: text/javascript; charset=utf-8`, `Cache-Control: public, max-age=3600`,
+`X-Content-Type-Options: nosniff` and `Cross-Origin-Resource-Policy: cross-origin`, and keeps `/widget/` out of
+the rewrite to the app's page. `v1` is a promise to pages nobody here can edit: the name changes only when an
+embedded page would break. The service worker leaves `widget/` out (`apps/client/vite.config.ts`).
+
+**Development server.** `server.cors` is off (`tools/dev/vite-app.mjs`), so a preflight from another site
+reaches the API (`tools/dev/test/vite-app.test.ts`).
+
+### What an anonymous visitor can and cannot do
+
+The script adds nothing a visitor may call: there are the three calls of "The website chat", unchanged.
+
+| A visitor | Proven by (`packages/server/test/isolation/chat-script.test.ts`, one of K1's, unless named) |
+| --- | --- |
+| can start or resume a session on a listed site, write, send a file and read the own conversation | `packages/server/test/inbox/widget/client-contract.test.ts`, `e2e/website-chat.spec.ts` |
+| sends no cookie or other credential, also not to the signed upload address; only the API gets the token | "credentials" |
+| leaves nothing on the page but the one storage entry | "storage", "page" |
+| gets nothing of another workspace with its key or a copied or forged token, and cannot send there a file started here | "TINB2 attack 8", "files" |
+| on a site that is not listed gets the one refusal and the one text; an unknown key and a forged token look the same | "TINB2 attack 9", "attack 14" |
+| does not find the words of an ended session in the panel, and with a poisoned cursor sees only the own messages | "TINB2 attack 10", "attack 12", "attack 17" |
+| loads the same script on every workspace, with no secret or session name in it | `tools/build/test/chat-bytes.test.ts`, `chat-served.test.ts`, `e2e/pwa/widget-script.spec.ts` |
+
+"Allowed sites" binds browsers only, and the limits have gaps: the open findings of TUI18S23 in
+`autobuild/FINDINGS.md`.
+
+### Where a later part attaches on the knowledge page
+
+`knowledge/knowledge-page.tsx` draws the sections in this order: `WebsiteSource` (with `knowledge.crawl`),
+`TryQuestion`, the facts. In `knowledge/WebsiteSource.tsx` the form for a new website is the address field,
+its help text and the button `add-source`: one more control goes under the address, before the button. "Read
+the site now" stands in one row (`flex flex-wrap gap-2`) with "Remove", under the facts about the source.
+
+## Posts on channels: the wire for Facebook and Instagram (track TPO10)
+
+Design `docs/design/part-58.md`, sections 3.1 to 3.5, 6 and 7.2. What Meta's pages say, each fact with page, day and
+`confirmed`, is in `docs/research/posting-meta.md`. Meta was never called.
+
+**What it is.** `packages/posts-wire-meta` (`@erp/posts-wire-meta`) exports exactly two objects, `facebook` and
+`instagram`, each a `PostWire` of `@erp/posts` (`packages/posts/src/wire.ts`): pure functions that turn a post into
+requests to Meta's Graph API (`v27.0`, `src/constants.ts`) and read the answers. It opens no connection and holds no
+token. It imports types from `@erp/posts`, its values `rulesOf` and `NO_ACCOUNT_FACTS`, and `@noble/hashes` in
+`src/notice.ts`; no Node module, clock or chance (`test/pure.test.ts`). A request carries the token as
+`{{secret:oauthAccessToken}}` in the header `authorization` and the proof as `{{secret:appSecretProof}}`, the last
+member of the query; the gate that sends fills them in the address and the headers, never in a body. No app and no
+other package imports the wires yet.
+
+| Files in `src` | Hold |
+| --- | --- |
+| `index.ts`, `constants.ts` | the two wires; version and the two hosts (`graph.facebook.com`, `rupload.facebook.com` for the file of a Reel) |
+| `request.ts`, `read.ts`, `json.ts`, `time.ts` | the only code that writes an address; forms of ids; JSON with long numbers kept; instants |
+| `errors.ts` | `errorOf`, `readAnswer`, the table of codes |
+| `accounts.ts`, `account-of.ts` | accounts, permissions, the limit of the day; `accountOfFacebook`, `accountOfInstagram` |
+| `notice.ts` | the two notices about comments and their signature |
+| `facebook/{wire,post,reel,look,change,comments,fields,figures}.ts` | the object `facebook` and its parts |
+| `instagram/{wire,post,look,change,comments,figures}.ts` | the object `instagram` and its parts |
+
+**What each form of a post asks of Meta**, call by call:
+
+- **Facebook, words with or without a link:** `POST /<page>/feed` with `message` and `link`. One call; no unseen step.
+- **Facebook, one to ten pictures** (JPEG, no link beside them): for each, `POST /<page>/photos` with `url`,
+  `published: false` and `alt_text_custom`; then `POST /<page>/feed` with `message` and `attached_media`. No mark for
+  AI is sent with a picture. The unpublished pictures are counted as kept for 24 hours.
+- **Facebook, a Reel:** `POST /<page>/video_reels` `upload_phase: start` (Meta names a video and an upload address);
+  `POST` to that address with `authorization` and `file_url`, so that Meta fetches the file itself;
+  `GET /<video>?fields=status` until the upload is seen complete; `POST /<page>/video_reels` `upload_phase: finish`
+  with `video_state: PUBLISHED`, `description` and, for a file made with AI, `is_ai_generated`. The answer to the
+  finish is `accepted`: a look says when it is public.
+- **Instagram:** `POST /<ig>/media` makes a container: one JPEG (`image_url`, `caption`, `alt_text`); a row of two to
+  ten, first one child for each (`is_carousel_item`, `alt_text`), then `media_type: CAROUSEL` with `children`; or a
+  Reel (`media_type: REELS`, `video_url`). `is_ai_generated` stands on the container, never on a child. Then
+  `GET /<container>?fields=status_code,status` and `GET /<ig>/content_publishing_limit` (50 a day is the ceiling
+  also when Meta says more), then `POST /<ig>/media_publish` with `creation_id`. A state older than a minute and a
+  limit older than 10 minutes are asked again. A `config_issue` beside an id is a published post.
+
+**The unseen first step and how a look asks for it.**
+
+| Form | What nobody sees | What a look asks |
+| --- | --- | --- |
+| Facebook words, link | nothing | the Page's feed (`fields`: time, text, `from`, `application`, addresses), 50 a page |
+| Facebook pictures | uploaded pictures | the Page's feed, as above; the pictures cannot be asked |
+| Facebook Reel | the upload that is not finished | the status of the video: `published`, `not_yet`, `not_public`, `refused` or `draft_gone` |
+| Instagram | the container | its `status_code`; after `PUBLISHED`, and without a container, `GET /<ig>/media` |
+
+The other calls: `edit` (Facebook only: `POST /<post>` with `message`, or `description` for a Reel) and `remove`
+(`DELETE` of the post); comments (lists of 50, one comment, answer, hide and show) and their notices (`feed` of a Page,
+`comments` of Instagram, signature `x-hub-signature-256`); figures, one post for each request (Facebook post:
+`post_media_view`, `post_total_media_view_unique`, `post_clicks`; Reel: `fb_reels_total_plays` alone; Instagram:
+`views`, `viewers`, `total_interactions`; what is not given is null); the webhook fields of a Page
+(`/<page>/subscribed_apps`, Facebook wire only); `GET /me/accounts`, `GET /me/permissions`, and `facts`.
+
+**The classes of an error.** `errorOf` is asked first by every reader, and no word of Meta goes into an error.
+
+| Class | When |
+| --- | --- |
+| `later` | a 429 with a readable body; codes 4, 17, 32, 613, 80001, 80002 (`rate`); 9/2207042 (`quota`, also when the limit read says the day is full); 9007/2207027 (`not_ready`) |
+| `sign_in` | 102, 190, 459, 463, 464, 467, 483 (but 492 is `refused`, `role_missing`, and 190/2069032 `wrong_token`) |
+| `not_found` | 803 and 100/33 (`gone_or_no_right`), -2/2207020 and a container or video that says it is gone (`draft_gone`). On a `DELETE` the three codes are `refused` |
+| `refused` | the other rows of the table in `errors.ts` (on a `DELETE` a missing right or role is `by_hand`); a 4xx of the upload host with `retriable: false` |
+| `unclear` | everything else: every 5xx, 408, 3xx, an unreadable body, a code in no row, `is_transient` (except with `later`) |
+
+`later` and `not_found` are so few because both let the caller send or make something again, or book a post as removed:
+a wrong one is a second post, or a post that stands there and nobody looks for.
+
+Two rows the table above does not show: 4/2207051 is `refused` (`blocked`), not `later`; and on a `DELETE` the codes of
+`not_supported` are `by_hand`, as those of a missing right or role are.
+
+**Whose account** (`accountOf`): read back from the address and the body, else from `account`; a `TypeError` when the
+two name different accounts; null, and nothing is sent, for a request this package does not write (the upload and the
+two lists of the person are sent all the same). Where an id names no account (a Reel's video, a container, a medium, a
+comment, a post that does not begin with the Page's id, the ids in `attached_media`, `video_id`, `children` and
+`creation_id`), **the token alone is the guard**: `accountOf` repeats the `account` handed in, also for a foreign
+object. The list by name is `TOKEN_ALONE` in `test/whole.test.ts`.
+
+To be exact about `accountOf`: an id of an account is read from the address alone (a body only tells which request it
+is). Where the address names the account (`/<page>/feed`, `/<page>/video_reels`, `/<ig>/media`, `/<ig>/media_publish`
+and the like), `accountOf` answers that one; the ids in the body of such a request are not looked at, so the token alone
+guards them. For a post `<a>_<b>`, an `account` that is set is the answer and no error is thrown when it differs from `a`.
+
+One request has another form than "What it is" says: the upload of a Reel (`uploadOf: 'reel'`) goes to the address Meta
+handed out, sign for sign, with `OAuth {{secret:oauthAccessToken}}` in `authorization` and **no proof**; its `secrets`
+names `oauthAccessToken` alone, and `accountOf` answers null for it.
+
+**What the caller must do himself.**
+
+- Do the second step again only after `not_public` at two looks 5 minutes apart, and run `prepare` until it is null
+  before it.
+- Begin anew only after `draft_gone`, or after `not_found` while preparing, and only so many times. After a sending
+  whose end is not known, at Instagram only when the list was read once more without a fit; one fitting post then is a
+  suggestion to a person. A Reel at Facebook that was never sent is begun anew also after its fifth wait.
+- Look after `already_public`.
+- Take a wait of a Reel once a sending has begun as "not yet", and after the fifth look for it instead of beginning
+  anew.
+- Use an id only when it is stored for this channel.
+- Ask `accountOf` before a placeholder is filled.
+- Sign and seal the addresses of files, and serve the files so that Meta may fetch them (`facebookexternalhit/1.1`
+  is not kept out by `robots.txt`, no sign-in).
+- Hand `sent` to `errorOf` for `edit`, `remove`, `hide` and `fields.write`.
+- Ask `comments.one` for a notice that carries no comment.
+- Use the Facebook wire, with the Page behind it, for the webhook fields of an Instagram account.
+- Look again after `refused`, `duplicate`.
+- Take an error in answer to a look for no word about the post.
+- Read on past the first old comment at Facebook: the order is not certain.
+- Stop after 100 pages of a list: cursors can go round.
+- At Facebook take only a candidate with `ours: true` for found.
+- Look once more before a person's *send it again*.
+- Clean and cut the names of `readAccounts` before they are stored or shown: they come as Meta gives them, of any
+  length and with control and direction signs.
+
+**Recorded answers.** For each of the 38 keys of `test/recorded/keys.ts` a folder of `test/recorded/` holds the
+request, the good answers and the errors (a notice: the good answers alone), each with `page`, `read` and `confirmed`;
+`test/recorded.test.ts` runs them. They are written from the pages, not recorded from Meta. Beside them
+`test/pretended.test.ts` runs the shared cases of `@erp/posts` against a small Graph (`test/graph/`), and
+`test/caller.test.ts` a caller that keeps the rules above, with faults at every call. How a fact or the version is
+changed: `docs/HOWTO.md`, "Move the posting wire of Meta to a new API version".
+
+**Live check.** `tools/posts/live-meta.mjs` asks the open questions against a Page of our own
+(`docs/HUMAN_TODO.md`, 12.TPO-8); it was not run against Meta.
 
 ## Advertising: managed accounts (track TADM)
 
