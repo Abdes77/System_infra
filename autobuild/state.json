@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TAS1S08",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "faa63c45ec8f78c070f7b2245a51d04588712bfb",
     "issued": false,
-    "issued_at": "2026-12-30T07:21:47Z"
+    "issued_at": "2026-12-30T11:15:32Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TAS1S01": {
@@ -262,7 +264,7 @@
     "TAS1S14",
     "TAS1S15"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01VhiJTG4fk4g3ethYBY4pE9",
   "runner_started_at": "2026-12-24T23:52:04Z",
   "taken_over_at": "2026-12-30T11:15:30Z"
 }
