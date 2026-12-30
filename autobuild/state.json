@@ -1,20 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-29T13:22:19Z",
   "runner": "016VpDmoc4SEMTermKBAcQhi",
   "lean": true,
-  "current": {
-    "id": "TBLK1S06",
-    "phase": "review",
-    "attempt": 1,
-    "base": "1f4acf26afedfcb0ac6296d2da3e53f0d7848ba0",
-    "issued": true,
-    "issued_at": "2026-12-30T05:29:30Z",
-    "idle": 0,
-    "review_try": 2,
-    "built": "a5e1285ebadc41ced62126c5bf289fb84352bff5"
-  },
+  "current": null,
   "steps": {
     "TBLK1S01": {
       "status": "done",
@@ -57,8 +47,12 @@
       "review": "applied"
     },
     "TBLK1S06": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T07:26:13Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TBLK1S07": {
       "status": "todo",
@@ -91,14 +85,5 @@
   ],
   "watchdog": "trig_016XhwkLuNmYWjPi4VNpdq7h",
   "runner_started_at": "2026-12-29T13:22:22Z",
-  "last_failure": {
-    "id": "TBLK1S06",
-    "phase": "review",
-    "attempt": 1,
-    "review_try": 1,
-    "summary": "\"bash autobuild/steps/tblk1.sh verified TBLK1S06\" exited with code 1 (twice in a row). Last output:\nthe full verify here did not end with exit 0: .tmp/tblk1/verify-TBLK1S06.log\n FAIL  |node-fresh| tools/test/verify-no-browser.test.ts > the fast gate starts no browser > no test file that a Vitest project collects starts a browser\nverify: FAILED at \"pnpm test\"\nVERIFY-END exit 1 in 5994 s",
-    "log": "autobuild/logs/TBLK1S06.review.1.r1.log",
-    "no_report": false,
-    "at": "2026-12-30T05:28:14Z"
-  }
+  "reason": "the shell figure follows main"
 }
