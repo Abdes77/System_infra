@@ -495214,7 +495214,7 @@
    }
   },
   "packages/server/test/security/two-factor-tries.test.ts": {
-   "tests": 6,
+   "tests": 7,
    "skipped": 0,
    "names": {
     "wrong passwords inside a session > ten an hour for one person over all routes and sessions, then 429 for the right one too": [
@@ -495233,7 +495233,11 @@
      1,
      0
     ],
-    "wrong second-step codes inside a session > codes and passwords are two counts, and a session the guards refuse adds to neither": [
+    "wrong second-step codes inside a session > a session the guards refuse adds to neither count": [
+     1,
+     0
+    ],
+    "wrong second-step codes inside a session > codes and passwords are two counts": [
      1,
      0
     ],
@@ -594486,6 +594490,6 @@
    }
   }
  },
- "tests": 148056,
+ "tests": 148057,
  "skipped": 89
 }
