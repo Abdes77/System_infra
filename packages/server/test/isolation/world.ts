@@ -29,7 +29,8 @@
 // minutes, one meeting its owner booked through `schedule.book`, a `google_calendar` connection
 // not signed in (TSCH2S06), and a `calendly` connection with its token sealed, not linked (TSCHS09). Each tenant has a customer portal: an enabled
 // settings row, an invited portal user, and an active one signed in on the tenant's portal host
-// (`portalHostFor`) the way a person signs in, by an emailed code (T20AS11, T20AS12, T20AS14).
+// (`portalHostFor`) the way a person signs in, by an emailed code (T20AS11, T20AS12, T20AS14), and an
+// active public link of the owner to a record, whose token the world keeps (T20DS03a).
 // Each tenant has a default legal entity, as provisioning makes it, and a manual USD to SEK rate of
 // its own (T14ES05, T14ES06), and that entity a Swedish tax registration (T15KS06). Each has an
 // intake project of its owner (`seedIntake`, TIMPS1S03): a finished collect run, an uploaded file
@@ -90,6 +91,7 @@ import { setRate } from '../../src/money/manual-rates.ts';
 import { commitNotify } from '../../src/notifications/notify.ts';
 import { subscribePush } from '../../src/notifications/push-subscriptions.ts';
 import { portalHostFor } from '../../src/portal/domain.ts';
+import { newPortalToken, portalTokenHash } from '../../src/portal/session.ts';
 import { createOutput } from '../../src/print/outputs.ts';
 import { bindSchedule } from '../../src/schedule/binding.ts';
 import { readScheduleSettings, setScheduleSettings } from '../../src/schedule/settings.ts';
@@ -121,6 +123,8 @@ export const APP_DOMAIN = process.env.APP_DOMAIN ?? 'erp.test';
 export const APP_HOST = `app.${APP_DOMAIN}`;
 /** The plan of the world's tenants: every tenant feature key. */
 export const PLAN = 'isolation';
+/** The plan of a world's signup: public, since only a plan that is sold starts a trial. */
+export const SIGNUP_PLAN = 'isolation-signup';
 
 const actor = { userId: null, staffId: null, requestId: 'k1-isolation-seed' };
 
@@ -231,6 +235,8 @@ export interface Tenant {
    * request header of its session (`erp_portal=<token>`) and its address.
    */
   portal: { cookie: string; portalUserId: string; email: string };
+  /** The token of the public link `ids.portalLinkId` (its row holds the hash only). */
+  portalLink: { token: string };
 }
 export interface World {
   a: Tenant;
@@ -268,6 +274,11 @@ async function ensurePlan(): Promise<void> {
     await c.query(
       'insert into platform.plans (key, name) values ($1, $1) on conflict (key) do nothing',
       [PLAN],
+    );
+    await c.query(
+      `insert into platform.plans (key, name, public) values ($1, $1, true)
+       on conflict (key) do nothing`,
+      [SIGNUP_PLAN],
     );
     await c.query(
       'insert into platform.features (key) select unnest($1::text[]) on conflict do nothing',
@@ -485,6 +496,19 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
           params: [],
           vars: [],
           root: { id: newId(), type: 'text', v: 1, settings: { text: en(`${sentinel} text`) } },
+        },
+      },
+      {
+        id: own.portalLinkPageId,
+        kind: 'page',
+        key: 'x_own_link_page',
+        rev: 1,
+        body: {
+          title: en(`${sentinel} link page`),
+          roles: [own.portalRoleId as string],
+          params: [{ name: 'item', type: 'id', required: true }],
+          vars: [],
+          root: { id: newId(), type: 'text', v: 1, settings: { text: en(`${sentinel} link`) } },
         },
       },
       {
@@ -866,6 +890,7 @@ async function buildTenant(
     printEmailPageId: newId(),
     reportPageId: newId(),
     portalRoleId: newId(),
+    portalLinkPageId: newId(),
     dataSourceId: newId(),
   };
   await commitVersion(db, actor, {
@@ -994,7 +1019,7 @@ async function buildTenant(
     userId: user(ownerEmail),
     companyName: `${sentinel} signup`,
     subdomain: `${sentinel}s`,
-    planKey: PLAN,
+    planKey: SIGNUP_PLAN,
     seats: 1,
   });
   // An `http` connection with a secret, made the way `connections.create` makes it.
@@ -1232,6 +1257,21 @@ async function buildTenant(
        values ('tenant:' || $1::text, $1::uuid, false, $2, $3::uuid)`,
       [seeded.tenantId, `${sentinel} reason`, newId()],
     );
+    // What a version of an automation did for the tenant on a day, and its switch (track TSI1): a
+    // key no code registers, and a switch that switches nothing.
+    await c.query(
+      `insert into platform.automation_totals
+         (key, number, trial_id, stage, tenant_id, day, seq, units, counted, runs, failures,
+          touches, mosts, quiet, figures)
+       values ('isolation.world', 1, '00000000-0000-0000-0000-000000000000', 0, $1::uuid,
+               (timezone('UTC', now()))::date, 1, 1, 1, 1, 0, 0, 0, '{}', '{}')`,
+      [seeded.tenantId],
+    );
+    await c.query(
+      `insert into platform.automation_switches (scope, key, tenant_id)
+       values ('tenant', 'isolation.world', $1::uuid)`,
+      [seeded.tenantId],
+    );
     // An open offer of the tenant to the shelf of learned import profiles (TIMPL1S03): its text and
     // its unfamiliar header are the sentinel.
     await c.query(
@@ -1328,6 +1368,15 @@ async function buildTenant(
        (tenant_id, id, legal_entity_id, country, scheme, vat_number, valid_from)
      values ($1::uuid, $2::uuid, $3::uuid, 'SE', 'vat', $4, '2020-01-01')`,
     [seeded.tenantId, taxRegistrationId, entity.id, sentinel],
+  );
+
+  // What a version of an automation did for the tenant (track TSI1): the row its totals above count,
+  // so that a change or a removal of another tenant's units is seen, not only a new one.
+  await asBuildOwner(
+    seeded.tenantId,
+    `insert into tenant.automation_units (tenant_id, key, unit, number, runs)
+     values ($1::uuid, 'isolation.world', $2, 1, 1)`,
+    [seeded.tenantId, sentinel],
   );
 
   // A notification of the owner about the tenant's own record, whose label carries the sentinel.
@@ -1476,6 +1525,29 @@ async function buildTenant(
   if (portalSession.portalUserId !== portalActiveUserId) {
     throw new Error('world: the portal sign-in signed in another portal user');
   }
+  // An active public link of the owner to that record through that role (T20DS03a), with the page
+  // `portalLinks.create` would take; its note carries the sentinel. The row holds the token's hash,
+  // the world keeps the token.
+  const portalLinkId = newId();
+  const portalLinkToken = newPortalToken();
+  await seedWorkflowRows(seeded.tenantId, [
+    {
+      table: 'portal_links',
+      values: {
+        id: portalLinkId,
+        token_hash: portalTokenHash(portalLinkToken),
+        record_type_id: shared.sharedTypeId,
+        record_id: recordId,
+        role_id: own.portalRoleId,
+        page_id: own.portalLinkPageId,
+        param_name: 'item',
+        note: `${sentinel} link`,
+        expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+        revoked_at: null,
+        created_by: user(ownerEmail),
+      },
+    },
+  ]);
   // A print output the owner asked for (part 10), `queued`: the job `print.render` makes it.
   const printOutputId = newId();
   await commitChange(db, {
@@ -1866,6 +1938,8 @@ async function buildTenant(
     portalActiveUserId,
     portalRoleId: own.portalRoleId,
     portalRecordId: recordId,
+    portalLinkPageId: own.portalLinkPageId,
+    portalLinkId,
     apiKeyId,
     ...webhooks,
   };
@@ -1972,6 +2046,9 @@ async function buildTenant(
       ids.portalUserId,
       ids.portalActiveUserId,
       ids.portalRoleId,
+      ids.portalLinkPageId,
+      ids.portalLinkId,
+      portalLinkToken,
       ids.apiKeyId,
       ids.webhookEndpointId,
       ids.webhookDeliveryId,
@@ -1981,6 +2058,7 @@ async function buildTenant(
     ],
     draftTypeId: draftType.id,
     portal: { cookie: portalSession.cookie, portalUserId: portalActiveUserId, email: portalEmail },
+    portalLink: { token: portalLinkToken },
   };
   await refresh(tenant);
   return tenant;
@@ -2730,6 +2808,22 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'x::text',
       'platform.signups x where x.tenant_id = $1::uuid or x.user_id = $2::uuid',
     ],
+    // The payment page of B's signup: the table names the signup only (migration 5981).
+    'platform.signup_checkouts': [
+      'x::text',
+      `platform.signup_checkouts x where x.signup_id in (
+         select s.id from platform.signups s
+          where s.tenant_id = $1::uuid or s.user_id = $2::uuid)`,
+    ],
+    // The alerts the client role writes about a payment (migrations 5980 to 5987), under
+    // `subject_id`. The other rules are those of the fleet tick, which reads every tenant at once.
+    'platform.alerts': [
+      'x::text',
+      `platform.alerts x where x.rule like 'billing%' and x.subject_id in (
+         select $1::uuid::text union all
+         select s.id::text from platform.signups s
+          where s.tenant_id = $1::uuid or s.user_id = $2::uuid)`,
+    ],
     // Also what a deleted company of B's owner paid: such a row names the person alone.
     'platform.revenue_entries': [
       'x::text',
@@ -2822,6 +2916,14 @@ async function readFingerprint(t: Tenant): Promise<Record<string, string>> {
       'x::text',
       'platform.experiment_switches x where x.tenant_id = $1::uuid',
     ],
+    'platform.automation_totals': [
+      'x::text',
+      'platform.automation_totals x where x.tenant_id = $1::uuid',
+    ],
+    'platform.automation_switches': [
+      'x::text',
+      'platform.automation_switches x where x.tenant_id = $1::uuid',
+    ],
     'platform.intake_profile_offers': [
       'x::text',
       'platform.intake_profile_offers x where x.tenant_id = $1::uuid',
@@ -2859,10 +2961,12 @@ export const fingerprint = (t: Tenant): Promise<Fingerprint> =>
     () => readFingerprint(t),
     () => onHeld('tenant', catalogTables),
     // One entry of each schema the second statement of the reading covers, and the tables that hold a
-    // tenant's id as text, which no catalog finds.
+    // tenant's id as text or under a name that no catalog finds.
     [
       'auth.organization',
       'platform.tenants',
+      'platform.alerts',
+      'platform.signup_checkouts',
       'platform.experiment_units',
       'platform.experiment_totals',
     ],

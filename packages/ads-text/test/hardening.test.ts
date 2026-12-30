@@ -1,8 +1,10 @@
 // @vitest-environment node
 // Texts that try to get past the checker (TADWS12): each way that was tried, whether it got through
 // before or not, with the code that holds it now, and the ordinary lines that look like one and must
-// pass. The last part holds the checker to 200 ms for 100,000 characters of any of these shapes.
-import { describe, expect, it } from 'vitest';
+// pass. The last part holds the checker to 200 ms for 100,000 characters of any of these shapes, or to
+// the work that takes as long: a busy machine does not decide.
+import { describe, expect, it, vi } from 'vitest';
+import { type Room, WorkCounter, WorkLimitError } from '../../../tools/test/work.ts';
 import {
   type AdsPlatform,
   type AdText,
@@ -540,9 +542,14 @@ describe('fields, kinds and what is planted in them', () => {
 describe('100,000 characters within 200 ms', () => {
   const LENGTH = 100_000;
   const LIMIT_MS = 200;
-  const RUNS = 5;
-  /** Between two runs that were too slow, so that they do not all meet the same busy moment. */
-  const PAUSE_MS = 250;
+  const RUNS = 2;
+  /**
+   * The most work of one check, in millions (`tools/test/work.ts`): a quarter more than the most today
+   * of all shapes, which is 1,105 ("letters of another script"), 82.5 and 9.2 ("fractions"), and 106.
+   * A check of these takes about 60 ms on an idle machine.
+   */
+  const MOST: Room = { code: 1_400, matching: 105, builtIn: 11.6, memory: 135 };
+  const MOST_STEPS = 1_000_000 * (MOST.matching + MOST.builtIn);
   const SHAPES: [name: string, piece: string][] = [
     ['a man and a joiner', '\u{1f468}\u200d'],
     ['letters of another script', 'Fr\u0435\u0435 '],
@@ -596,30 +603,63 @@ describe('100,000 characters within 200 ms', () => {
     otherBrands: ['Coca-Cola', 'FitHarbor', 'aaaa bbbb'],
   };
 
-  /** The fastest of five runs, or the first within the limit: a busy machine must not decide. */
-  async function fastest(platform: AdsPlatform, change: Partial<AdText>): Promise<number> {
+  type Check = typeof checkAdText;
+  type Checked = (check: Check) => unknown;
+  const checking = (platform: AdsPlatform, change: Partial<AdText>): Checked => {
     const textKind = KINDS[platform];
     const text = { ...frameText(platform, textKind, 'en'), ...change };
-    let best = Number.POSITIVE_INFINITY;
-    for (let run = 0; run < RUNS && best > LIMIT_MS; run++) {
-      const start = performance.now();
-      const categories: Category[] = ['credit', 'housing', 'employment'];
-      checkAdText({ platform, textKind, language: 'en', categories, text, facts });
-      best = Math.min(best, performance.now() - start);
-      if (best > LIMIT_MS) await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
+    const categories: Category[] = ['credit', 'housing', 'employment'];
+    return (check) => check({ platform, textKind, language: 'en', categories, text, facts });
+  };
+
+  /** What of the work of `run` is more than `MOST`, in millions; `{}` for none. */
+  async function tooMuch(run: Checked): Promise<Partial<Room>> {
+    const counter = new WorkCounter();
+    counter.start();
+    try {
+      vi.resetModules();
+      const { checkAdText: counted } = await import('../src/index.ts');
+      const work = counter.countLarge(
+        () => run(counted),
+        () => run(checkAdText),
+        MOST_STEPS,
+      );
+      const kinds = Object.keys(MOST) as (keyof Room)[];
+      const over = kinds.filter((kind) => !(work[kind] <= 1e6 * MOST[kind]));
+      return Object.fromEntries(over.map((kind) => [kind, work[kind] / 1e6]));
+    } finally {
+      counter.stop();
     }
-    return best;
   }
 
-  it.each(SHAPES)('%s', { timeout: 30_000 }, async (_, piece) => {
-    const line = piece.repeat(Math.ceil(LENGTH / piece.length)).slice(0, LENGTH);
-    expect(await fastest('google', { descriptions: [line] }), 'a description').toBeLessThan(
-      LIMIT_MS,
-    );
-    expect(await fastest('google', { businessName: line }), 'a name').toBeLessThan(LIMIT_MS);
-    expect(await fastest('meta', { primaryTexts: [line] }), 'a primary text').toBeLessThan(
-      LIMIT_MS,
-    );
+  /**
+   * One run within the limit is enough. The clock never says no: when all runs were slower, the
+   * machine may have been busy, and the work of the check, which is the same everywhere, decides.
+   */
+  async function slow(platform: AdsPlatform, change: Partial<AdText>): Promise<Partial<Room>> {
+    const run = checking(platform, change);
+    for (let left = RUNS; left > 0; left--) {
+      const start = performance.now();
+      run(checkAdText);
+      if (performance.now() - start < LIMIT_MS) return {};
+    }
+    return tooMuch(run);
+  }
+
+  const lineOf = (piece: string) => piece.repeat(Math.ceil(LENGTH / piece.length)).slice(0, LENGTH);
+
+  // Each field is a case, so that a machine that is slow for all of them counts one within its time.
+  const FIELDS: [where: string, AdsPlatform, (line: string) => Partial<AdText>][] = [
+    ['', 'google', (line) => ({ descriptions: [line] })],
+    [', in a name', 'google', (line) => ({ businessName: line })],
+    [', in a primary text', 'meta', (line) => ({ primaryTexts: [line] })],
+  ];
+  it.each(
+    SHAPES.flatMap(([name, piece]) =>
+      FIELDS.map(([where, platform, put]) => ({ title: `${name}${where}`, piece, platform, put })),
+    ),
+  )('$title', { timeout: 30_000 }, async ({ piece, platform, put }) => {
+    expect(await slow(platform, put(lineOf(piece)))).toEqual({});
   });
 
   it('thousands of lines', { timeout: 30_000 }, async () => {
@@ -627,7 +667,55 @@ describe('100,000 characters within 200 ms', () => {
       `Sinks and drains ${at}`.padEnd(50, ' and pipes'),
     );
     expect(lines.join('')).toHaveLength(LENGTH);
-    expect(await fastest('google', { headlines: lines })).toBeLessThan(LIMIT_MS);
+    expect(await slow('google', { headlines: lines })).toEqual({});
+  });
+
+  // Counted at every run, so that the count is known to work on the day the clock says nothing. The
+  // time limits of these cases leave room for the counting and decide nothing.
+  const shape = (name: string): Checked => {
+    const piece = SHAPES.find(([one]) => one === name)?.[1] as string;
+    return checking('google', { descriptions: [lineOf(piece)] });
+  };
+  it.each(['letters of another script', 'fractions'])(
+    'the work of %s is within the limit',
+    { timeout: 60_000 },
+    async (name) => expect(await tooMuch(shape(name))).toEqual({}),
+  );
+
+  it('the count finds a check that does all twice', { timeout: 60_000 }, async () => {
+    const run = shape('letters of another script');
+    const twice = await tooMuch((check) => [run(check), run(check)]);
+    expect(twice).toEqual({
+      code: expect.any(Number),
+      builtIn: expect.any(Number),
+      memory: expect.any(Number),
+    });
+  });
+
+  it('the count finds an expression that goes back', { timeout: 60_000 }, async () => {
+    const run = shape('line breaks');
+    // From every space on over the next 500 and back; without a bound it would take minutes.
+    const search = tooMuch((check) => [run(check), / {1,500}x/.test(lineOf(' '))]);
+    await expect(search).rejects.toThrow(WorkLimitError);
+  });
+
+  // The contents of typed arrays are not in the memory that is counted; to make and to fill them is.
+  it('the count finds typed arrays that grow by little and are copied', {
+    timeout: 60_000,
+  }, async () => {
+    const run = shape('line breaks');
+    const grown = () => {
+      let units = new Uint16Array(16);
+      while (units.length < LENGTH / 4) {
+        const more = new Uint16Array(units.length + 8);
+        more.set(units);
+        units = more;
+      }
+      return units.length;
+    };
+    expect(await tooMuch((check) => [run(check), grown()])).toEqual({
+      builtIn: expect.any(Number),
+    });
   });
 
   it('is more than any platform takes', () => {

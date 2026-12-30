@@ -1,0 +1,16 @@
+{
+  "page": "https://developers.facebook.com/documentation/video-api/guides/insights.md",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "No sample shows a metric of a Reel, and whether it is served today is not confirmed.",
+  "request": {
+    "method": "GET",
+    "path": "/8001/video_insights",
+    "query": {
+      "metric": "fb_reels_total_plays",
+      "period": "lifetime"
+    },
+    "headers": {},
+    "account": "3001"
+  }
+}

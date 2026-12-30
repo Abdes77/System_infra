@@ -6,7 +6,7 @@ import { type ListSettings, listSettings } from './settings.ts';
 
 export const listBlock = defineBlock<ListSettings>({
   type: 'list',
-  version: 1,
+  version: 2,
   feature: 'core',
   audiences: ['members', 'portal'],
   settings: listSettings,
