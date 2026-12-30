@@ -1,0 +1,135 @@
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 15e217f5ca..cc41372f2b 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -18967,3 +18967,4 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+ - TUP3S02: people's own pages are in no full export of a workspace (`UNEXPORTED_PERSONAL_TABLES`); the archive's manifest names the table as left out, the same for every workspace. This is a default, not the owner's answer (docs/OPEN_QUESTIONS.md C47-7); why: whoever gets the company's archive must not learn of a colleague's pages, and a page holds a layout and the person's own texts, no data of the company.
+ - TUP3S02: the functions of `packages/server/src/personal/pages.ts` take a `PersonalUser` alone and no request; why: the staff procedure `personalData.export` (track TUP2) can then give one person their own pages, with the user from the maker `exportUser`. Nothing is built for it here.
+ - TUP3S02: `MOVE_POLICIES` (`packages/db/src/copy/policies.ts`) does not exist yet, so `personal_pages` has no entry there; once track TS6D is in `main` it is `whole`.
++- TUP3S02: the full export of a workspace leaves out the rows of `tenant.change_log` with the subject `personal` and a user (found by the review); why: a member's own change writes one, and it told whoever gets the archive which colleague has made something for themselves, while its audit row and its event were left out already. A row `personal` without a user is about the workspace's setting and stays.
+diff --git a/packages/server-admin/src/lifecycle/export.ts b/packages/server-admin/src/lifecycle/export.ts
+index f7156b4dd9..0a23005ae9 100644
+--- a/packages/server-admin/src/lifecycle/export.ts
++++ b/packages/server-admin/src/lifecycle/export.ts
+@@ -46,8 +46,9 @@
+ // rows about one: its `file_objects` row, its audit rows and its events (`ROWS_KEPT_OUT`).
+ // Nor does it tell what a member changed of the app for themselves (part 47, TUP5S09): the file goes
+ // to the customer, whose admin does not get these rows in the log either. Left out are the audit
+-// rows of `hiddenFromTenant` and the events `personal.*`; the table that says who has such a layer
+-// is out whole (`UNEXPORTED_PERSONAL_TABLES`).
++// rows of `hiddenFromTenant`, the events `personal.*` and the rows `personal` of the change feed that
++// name a member; the tables that say who has such a layer and hold the pages people made are out
++// whole (`UNEXPORTED_PERSONAL_TABLES`).
+ //
+ // A deleted or unknown tenant fails `tenant_gone`; no ops store fails `no_store`; a deletion of the
+ // tenant that is running (checked at every slice) fails it `deletion_running`. Its `cleanup`
+@@ -261,16 +262,20 @@ const ABOUT_RECORDING = {
+ /**
+  * The rows about what a member made of the app for themselves, in the tables that hold other rows
+  * too, on the row `t` of a page: the audit rows a tenant's own readers do not get
+- * (`hiddenFromTenant`, the one predicate of the log), and the events of the personal layer.
++ * (`hiddenFromTenant`, the one predicate of the log), the events of the personal layer, and the rows
++ * of the change feed that tell one member of their own change. A row without a user is about the
++ * workspace's setting and stays; the `coalesce` keeps the rows of records, which have no subject.
+  */
+ const ABOUT_PERSONAL = {
+   audit: hiddenFromTenant('t'),
+   event: `t.topic like 'personal.%'`,
++  feed: `t.user_id is not null and coalesce(t.subject, '') = 'personal'`,
+ };
+ const ROWS_KEPT_OUT: ReadonlyMap<string, string> = new Map([
+   ['file_objects', ABOUT_RECORDING.file],
+   ['audit_log', `${ABOUT_RECORDING.audit} or ${ABOUT_PERSONAL.audit}`],
+   ['audit_log_v2', `${ABOUT_RECORDING.audit} or ${ABOUT_PERSONAL.audit}`],
++  ['change_log', ABOUT_PERSONAL.feed],
+   ['outbox', `${ABOUT_RECORDING.event} or ${ABOUT_PERSONAL.event}`],
+   ['outbox_v2', `${ABOUT_RECORDING.event} or ${ABOUT_PERSONAL.event}`],
+ ]);
+diff --git a/packages/server-admin/test/export-delete/personal-layer.test.ts b/packages/server-admin/test/export-delete/personal-layer.test.ts
+index 3ec94ca0ab..c28ace20ff 100644
+--- a/packages/server-admin/test/export-delete/personal-layer.test.ts
++++ b/packages/server-admin/test/export-delete/personal-layer.test.ts
+@@ -8,9 +8,11 @@
+ import { mkdtempSync } from 'node:fs';
+ import { tmpdir } from 'node:os';
+ import { join } from 'node:path';
++import { getTenantDb, personalUser } from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { seedTenant } from '@erp/server/testing';
+ import { afterAll, beforeAll, expect, it, vi } from 'vitest';
++import { removeOwnPage } from '../../../server/src/personal/pages.ts';
+ import { asMigrator } from '../../../server/test/settings-module/fixtures.ts';
+ import { createOperation } from '../../src/lifecycle/operations.ts';
+ import { APPLIED_ACTION, RUN_OBJECT } from '../../src/restore/swap.ts';
+@@ -267,3 +269,32 @@ it('holds no page a member made for themselves, and says the same of it for ever
+   const text = [...archive].map(([name, e]) => `${name}\n${e.toString('latin1')}`).join('\n');
+   for (const word of [sentinel, pageId, commandId, owner]) expect(text, word).not.toContain(word);
+ }, 120_000);
++
++it("holds nothing of a member's own change: not its audit row, its event or its row of the change feed", async () => {
++  const [pageId, owner, setting] = [newId(), newId(), newId()];
++  await asMigrator(
++    ws.tenantId,
++    `insert into tenant.personal_pages (tenant_id, id, user_id, title, screen, position, command_id)
++     values ($1::uuid, $2::uuid, $3::uuid, 'own', '{}', 0, $4::uuid)`,
++    [ws.tenantId, pageId, owner, newId()],
++  );
++  await removeOwnPage(
++    getTenantDb(ws.tenantId),
++    { userId: owner, staffId: null, requestId: 'export-tests' },
++    personalUser(ws.tenantId, owner),
++    pageId,
++  );
++  // The control: the workspace's own setting of the part tells every member, and names nobody.
++  await asMigrator(
++    ws.tenantId,
++    `insert into tenant.change_log (tenant_id, id, subject, kind)
++     values ($1::uuid, $2::uuid, 'personal', 'subject')`,
++    [ws.tenantId, setting],
++  );
++  const operation = await createOperation(ws.tenantId, 'export', { notBefore: new Date() });
++  const archive = untar(await exportFile(operation.id));
++  const own = tableLines(archive, 'change_log').filter((r) => r.subject === 'personal');
++  expect(own.map((r) => [r.id, r.user_id])).toEqual([[setting, null]]);
++  const text = [...archive].map(([name, e]) => `${name}\n${e.toString('latin1')}`).join('\n');
++  for (const word of [owner, pageId]) expect(text, word).not.toContain(word);
++}, 120_000);
+diff --git a/packages/server/test/personal/pages-part.test.ts b/packages/server/test/personal/pages-part.test.ts
+index 4c9c9ac316..9593f7748b 100644
+--- a/packages/server/test/personal/pages-part.test.ts
++++ b/packages/server/test/personal/pages-part.test.ts
+@@ -1,6 +1,7 @@
+ // The part `pages` of the personal layer (TUP3S02): what the start of the app gets of a user's own
+ // pages, their removal one at a time, and forgetting them all. The statements stand in
+ // `packages/server/src/personal/pages.ts`; the parts that run here are the product's.
++import { PERSONAL_LIMITS } from '@erp/config';
+ import {
+   type Actor,
+   commitChange,
+@@ -415,6 +416,26 @@ describe('forgetting', () => {
+     expect(await feedOf(t)).toEqual([]);
+   });
+ 
++  it('pages part: one batch takes no more rows than `PERSONAL_LIMITS.batchRows`', async () => {
++    const t = await sweepTenant();
++    const { batchRows } = PERSONAL_LIMITS;
++    await writePages(t, t.member, blank(batchRows + 1));
++    const batch = () =>
++      commitChange(t.db, {
++        actor: actorOf(t.member),
++        action: 'test.forget',
++        object: { kind: 'test', id: 'forget' },
++        authorize: async () => {},
++        validate: async () => {},
++        apply: (tx) => forgetPages(tx, personalUser(t.tenantId, t.member)),
++        audit: () => ({}),
++        events: () => [{ topic: 'test.forgotten', payload: {} }],
++      });
++    expect(await batch()).toEqual({ read: batchRows, deleted: batchRows });
++    expect(await batch()).toEqual({ read: 1, deleted: 1 });
++    expect(await batch()).toEqual({ read: 0, deleted: 0 });
++  }, 60_000);
++
+   it('pages part: a page that is removed while a batch reads is not counted as one it lost', async () => {
+     const t = await sweepTenant();
+     const ids = await writePages(t, t.member, blank(3));
