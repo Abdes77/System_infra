@@ -1,0 +1,3914 @@
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index aae4c606a5..6223e22514 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -18685,6 +18685,10 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+ - TIMPVWS05: in the lists `expected/*.json` a place is a field of the record the row becomes, since a table becomes records of one type. A lead of Pipedrive and a request of Jobber become deals (the vendor notes say so); of columns that say the same thing one has the place and the others say which: the amount's own currency column, the parts of a name instead of the whole, the whole address instead of its parts.
+ - TIMPVWS05 (review; decided by the track session): the lists follow the merged profiles for the files of the same vendors, new fields included (`tools/seed/crm-new-fields.ts`): who connects an account gets no less than who uploads that vendor's file. A new field is named with its type (`"new": "text"`), and `compare` counts it as the place, made by the plan or there from an earlier import. The company of a Google, Microsoft or Jobber contact is `company_name`, a text and no link; the number of employees is `company.employees` and no longer `size`. What the profile for files leaves out on purpose stays "none".
+ - TIMPVWS05 (review): a column with a whole list goes to the text field the profiles for files use for the rest (`more_emails`, `more_phones`, `other_address`, `custom_fields`, `chat`), and holds the list as JSON text. `memberships` of Google stays `tags`, not `labels` as in the file: the source leaves out the group of everybody, which was the reason there. The service addresses of Jobber stay "none": they are rows of their own, and a plan cannot bring them into the contact.
++- TIMPVWS05c: a lead of Pipedrive gets the stage `lead` by a constant field: it has no stage of its own, the record is a deal, and a deal without a stage is refused, so no lead would come in.
++- TIMPVWS05c: of the quote statuses of Jobber `awaiting_response` is `sent`, `approved` and `converted` are `accepted`, the others new options. The stages and tags of Pipedrive keep the equal words of the profile for files, so that names put in place of the ids join ours.
++- TIMPVWS05c: the profile of Pipedrive names `owner_id` and `priority` of activities, which a real account's list of fields has and the fake's has not; `title` and `message` of a Jobber quote are both `quote.notes`, one line after the other.
++- TIMPVWS05c: a README section of a connected profile says `none: no place` or `none: open` where none of the four words for exports fits, and its limits and rows are held by `tools/seed/crm-connected.test.ts`.
+ 
+ ## The public links end with a restore (T20D-F5, 30 December 2026)
+ 
+diff --git a/packages/server/test/intake/connected/profiles.test.ts b/packages/server/test/intake/connected/profiles.test.ts
+new file mode 100644
+index 0000000000..c0d8165220
+--- /dev/null
++++ b/packages/server/test/intake/connected/profiles.test.ts
+@@ -0,0 +1,406 @@
++// The profiles of the four connected platforms (autobuild/SPEC.md Q40.342, KIMP1): each fake is read
++// whole through the source kit, nothing is staged, and the rows are planned with the profile of the
++// source and the record types of the CRM template. The plan is held against the lists of `expected/`,
++// and applied to every row, since `compare` does not look at values.
++import { mkdirSync, writeFileSync } from 'node:fs';
++import { fileURLToPath } from 'node:url';
++import { closeConnections } from '@erp/db/testing';
++import {
++  type AppliedRow,
++  applyPlan,
++  detectColumns,
++  type IntakePlan,
++  loadDictionary,
++  matchProfile,
++  normalizeHeader,
++  type OpenItem,
++  type Profile,
++  planFromProfile,
++  profileSchema,
++  type SourceTable,
++} from '@erp/intake';
++import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
++import { PROFILES } from '../../../../../templates/crm/intake/connected.ts';
++import { crmTargets } from '../../../../../tools/seed/crm-exports-run.ts';
++import { getIntakeSource } from '../../../src/intake/sources/index.ts';
++import {
++  objectsTaken,
++  profilesFor,
++  setTemplateProfiles,
++} from '../../../src/intake/template-profiles.ts';
++import { crmWorkspace } from '../../procedures/support.ts';
++import { googleContactsFake } from '../sources/fakes/google-contacts.ts';
++import { gid, jobberFake } from '../sources/fakes/jobber.ts';
++import { microsoftFake } from '../sources/fakes/microsoft.ts';
++import { pipedriveFake } from '../sources/fakes/pipedrive.ts';
++import { prepareKit, type SourceFake, startSource } from '../sources/kit.ts';
++import { type Compared, compare, expectedOf, LISTED } from './expected.ts';
++
++// This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
++vi.hoisted(() => vi.resetModules());
++
++type Source = (typeof LISTED)[number];
++const FAKES: Record<Source, SourceFake> = {
++  pipedrive: pipedriveFake,
++  jobber: jobberFake,
++  google_contacts: googleContactsFake,
++  microsoft_contacts: microsoftFake,
++};
++const OPTIONS = { defaultCountry: 'US', defaultCurrency: 'USD', zone: 'Europe/Stockholm' };
++
++/** What a list gives a place to and no plan can fill; the step's report says why. */
++const OPEN: Record<Source, string[]> = {
++  // They lead to a deal as `deal_id` does, but to rows of another table.
++  pipedrive: ['activities.lead_id', 'notes.lead_id'],
++  jobber: [],
++  // A list of addresses as one JSON text: a field for one address refuses every value of it.
++  google_contacts: ['contacts.urls'],
++  microsoft_contacts: [],
++};
++/** Columns a profile knows that the fake's list of fields does not name, the vendor's does. */
++const BEYOND_THE_FAKE: Partial<Record<Source, Record<string, string[]>>> = {
++  pipedrive: { activities: ['owner id', 'priority'] },
++};
++
++interface Read {
++  tables: SourceTable[];
++  /** The normalized standard columns of each object. */
++  standard: Record<string, string[]>;
++}
++const read = {} as Record<Source, Read>;
++
++/** Every object of a source to its end, with the fields it saves; nothing is staged. */
++async function readWhole(key: Source): Promise<Read> {
++  const source = getIntakeSource(key);
++  if (!source) throw new Error(`the source ${key} is not registered`);
++  const s = await startSource(source, FAKES[key]);
++  try {
++    const result: Read = { tables: [], standard: {} };
++    for (const { key: object } of FAKES[key].objects) {
++      const fields = await s.fields(object);
++      const { rows, end } = await s.drive(object, { fields });
++      if (end.state !== 'done') throw new Error(`${key}: ${object} ends as ${end.state}`);
++      const columns = fields.map(({ column }) => column);
++      result.tables.push({
++        name: object,
++        columns,
++        rows: [...rows.values()].map(({ cells }) => columns.map((c) => cells.get(c) ?? null)),
++      });
++      result.standard[object] = fields
++        .filter(({ custom }) => !custom)
++        .map(({ column }) => normalizeHeader(column));
++    }
++    return result;
++  } finally {
++    await s.close();
++  }
++}
++
++const connectedProfile = (key: string): Profile => {
++  const [template] = Object.values(PROFILES);
++  return profileSchema.parse(template?.connected[key]);
++};
++const fileProfiles = (): Profile[] => {
++  const [template] = Object.values(PROFILES);
++  return (template?.files ?? []).map((data) => profileSchema.parse(data));
++};
++
++interface Planned {
++  profile: Profile;
++  plan: IntakePlan;
++  open: OpenItem[];
++  recognised: Record<string, string>;
++}
++const planned = new Map<Source, Planned>();
++
++function planOf(key: Source): Planned {
++  const known = planned.get(key);
++  if (known) return known;
++  const { tables } = read[key];
++  const profile = connectedProfile(key);
++  const match = matchProfile(tables, [profile]);
++  if (!match) throw new Error(`${profile.id} knows no table`);
++  const made = planFromProfile(
++    profile,
++    match,
++    tables.map((table) => ({ table, profiles: detectColumns(table) })),
++    crmTargets(),
++    { dictionary: loadDictionary(['en', 'sv']), hints: { ...OPTIONS, allowNewFields: true } },
++  );
++  const recognised = Object.fromEntries(match.tables.map((t) => [t.table, t.profileTable]));
++  const result = { profile, ...made, recognised };
++  planned.set(key, result);
++  return result;
++}
++
++/** Of each object of the plan its rows by id, and what of them could not be read. */
++function appliedOf(key: Source) {
++  const { plan } = planOf(key);
++  const rows = new Map<string, Map<string, AppliedRow>>();
++  const issues = new Set<string>();
++  for (const object of plan.objects) {
++    const table = read[key].tables.find(({ name }) => name === object.source);
++    if (!table) throw new Error(`no table ${object.source}`);
++    const byId = new Map<string, AppliedRow>();
++    for (const row of table.rows) {
++      const applied = applyPlan(object, table.columns, row, OPTIONS);
++      for (const { column, code } of applied.issues) {
++        issues.add(`${object.source}.${column}: ${code}`);
++      }
++      byId.set(applied.sourceId ?? '', applied);
++    }
++    rows.set(object.source, byId);
++  }
++  const values = (object: string, id: string) => rows.get(object)?.get(id)?.values;
++  return { rows, issues, values };
++}
++
++/** The links of which not one row finds its target, and the objects they should be found in. */
++function deadLinks(key: Source): string[] {
++  const { plan } = planOf(key);
++  const { rows } = appliedOf(key);
++  return plan.objects.flatMap(({ source, fields }) =>
++    fields.flatMap(({ to, transform }) => {
++      if (transform.kind !== 'reference') return [];
++      const name = 'newField' in to ? to.newField.key : 'fieldKey' in to ? to.fieldKey : '';
++      const there = rows.get(transform.object);
++      const found = [...(rows.get(source)?.values() ?? [])].some(({ values }) => {
++        const value = values[name];
++        return (
++          typeof value === 'object' &&
++          value !== null &&
++          'reference' in value &&
++          there?.has(value.reference.key) === true
++        );
++      });
++      return found ? [] : [`${source}.${name} -> ${transform.object}`];
++    }),
++  );
++}
++
++const figures: Partial<Record<Source, Pick<Compared, 'standard' | 'withPlace' | 'mapped'>>> = {};
++
++beforeAll(async () => {
++  await prepareKit();
++  // One after the other: the gate of the kit is one for the process.
++  for (const key of LISTED) read[key] = await readWhole(key);
++}, 420_000);
++
++afterAll(async () => {
++  const folder = fileURLToPath(new URL('../../../../../.tmp/intake-connected/', import.meta.url));
++  mkdirSync(folder, { recursive: true });
++  writeFileSync(`${folder}KIMP1-profiles.json`, `${JSON.stringify({ sources: figures })}\n`);
++  setTemplateProfiles({});
++  vi.unstubAllEnvs();
++  await closeConnections();
++  vi.resetModules();
++});
++
++describe.each(LISTED)('%s', (key) => {
++  const slow = { timeout: 60_000 };
++  it(`KIMP1: ${key}: at least 95 % of the fields with a place are mapped, none wrong`, slow, () => {
++    const { plan, recognised } = planOf(key);
++    const expected = expectedOf(key);
++    // Every object is known by the profile's table of its own name, and every standard column is
++    // one of that table's groups, with no other than those the vendor names beyond the fake.
++    expect(recognised).toEqual(Object.fromEntries(read[key].tables.map((t) => [t.name, t.name])));
++    for (const { id, recognise } of planOf(key).profile.tables) {
++      const groups = [...recognise.required, ...(recognise.optional ?? [])].flat();
++      const columns = [...(read[key].standard[id] ?? []), ...(BEYOND_THE_FAKE[key]?.[id] ?? [])];
++      expect(groups.sort(), id).toEqual(columns.sort());
++    }
++
++    const { standard, withPlace, mapped, wrong } = compare(expected, plan);
++    figures[key] = { standard, withPlace, mapped };
++    expect(wrong).toEqual([]);
++    expect(mapped).toBeGreaterThanOrEqual(0.95 * withPlace);
++    // By name: what is not mapped is what no plan can fill, and nothing else.
++    const unmapped = Object.entries(expected).flatMap(([object, entries]) =>
++      Object.entries(entries).flatMap(([column, entry]) => {
++        if (!('field' in entry)) return [];
++        const one = { [object]: { [column]: entry } };
++        return compare(one, plan).mapped === 1 ? [] : [`${object}.${column}`];
++      }),
++    );
++    expect(unmapped).toEqual(OPEN[key]);
++    expect(withPlace - mapped).toBe(OPEN[key].length);
++  });
++
++  it(`taken: ${key}: the objects with a place, and no other`, () => {
++    const objects = FAKES[key].objects.map((object) => object.key);
++    const withPlace = Object.entries(expectedOf(key)).flatMap(([object, entries]) =>
++      Object.values(entries).some((entry) => 'field' in entry) ? [object] : [],
++    );
++    const taken = objectsTaken(connectedProfile(key), objects);
++    expect(taken.sort()).toEqual(withPlace.sort());
++  });
++
++  it(`links: ${key}: every link finds rows in the object it points at`, slow, () => {
++    expect(deadLinks(key)).toEqual([]);
++  });
++});
++
++const link = (object: string, key: string) => ({ reference: { object, key } });
++const user = (key: string) => ({ user: { by: 'sourceId', key } });
++const option = (optionId: string) => ({ option: { optionId } });
++const word = (newOption: string) => ({ option: { newOption } });
++const usd = (amount: number) => ({ amount, currency: 'USD' });
++
++/** The id of the row of an object whose column holds `text`. */
++function idOf(key: Source, object: string, column: string, text: string): string {
++  const table = read[key].tables.find(({ name }) => name === object);
++  const at = table?.columns.indexOf(column) ?? -1;
++  const id = table?.rows.find((cells) => cells[at] === text)?.[table.columns.indexOf('id')];
++  if (!id) throw new Error(`${object} has no row with ${column} ${text}`);
++  return id;
++}
++
++// Each owner, link, amount and time as the fake's rows have them: `compare` cannot see them.
++describe('applied:', () => {
++  it('pipedrive: ids as ids, the amount with its currency, the times of the source', () => {
++    const { values, issues } = appliedOf('pipedrive');
++    expect(values('deals', '201')).toMatchObject({
++      name: 'New pier',
++      amount: { amount: 9_850_075, currency: 'SEK' },
++      pipeline: word('1'),
++      stage: word('21'),
++      contact: link('persons', '1'),
++      company: link('organizations', '101'),
++      owner: user('11'),
++      ownerId: user('11'),
++      expected_close: '2026-06-30',
++    });
++    expect(values('deals', '202')).toMatchObject({
++      stage: option('won'),
++      won_at: '2026-03-02T14:40:05.000Z',
++    });
++    expect(values('deals', '203')).toMatchObject({
++      stage: option('lost'),
++      lost_at: '2026-03-02T14:50:05.000Z',
++      lost_reason: 'Too expensive',
++    });
++    const lead = idOf('pipedrive', 'leads', 'title', 'Boat lift for spring');
++    expect(values('leads', lead)).toMatchObject({
++      amount: { amount: 1_500_000, currency: 'SEK' },
++      stage: option('lead'),
++      contact: link('persons', '1'),
++      company: link('organizations', '101'),
++      owner: user('11'),
++      expected_close: '2026-04-15',
++    });
++    expect(values('persons', '1')).toMatchObject({
++      email: 'alva@example.com',
++      phone: '+46315550101',
++      owner: user('12'),
++    });
++    expect(values('activities', '301')).toMatchObject({
++      due: '2026-03-20',
++      done: false,
++      deal: link('deals', '201'),
++      contact: link('persons', '1'),
++      company: link('organizations', '101'),
++    });
++    expect(values('activities', '302')).toMatchObject({ done: true });
++    expect(values('notes', '401')).toMatchObject({
++      author: user('11'),
++      deal: link('deals', '201'),
++      contact: link('persons', '1'),
++    });
++    expect([...issues]).toEqual([]);
++  });
++
++  it('jobber: ids as ids, the addresses in one, the day a quote was sent', () => {
++    const { values, issues } = appliedOf('jobber');
++    const [client, quote, request] = [gid('Client', 1), gid('Quote', 1), gid('Request', 1)];
++    expect(values('clients', gid('Client', 51))).toMatchObject({
++      is_company: true,
++      company_name: 'Kajens Fastigheter AB',
++      salutation: 'Dr',
++      phone: '+46701740605',
++      billing_address: 'Varvsvägen 2, Floor 3, Göteborg, Västra Götaland, 417 64, Sweden',
++      archived: false,
++      account_balance: usd(123_450),
++      tags: [option('vip'), word('North')],
++    });
++    expect(values('quotes', quote)).toMatchObject({
++      status: option('sent'),
++      contact: link('clients', client),
++      deal: link('requests', request),
++      issued_on: '2026-02-01',
++      notes: 'Quote 1\nThank you for asking.',
++    });
++    expect(values('quote_lines', gid('LineItem', 1))).toMatchObject({
++      quote: link('quotes', quote),
++      product: 'Pier boards',
++      quantity: 12.5,
++      unit_price: usd(8_000),
++    });
++    expect(values('requests', request)).toMatchObject({
++      name: 'Request 1',
++      stage: word('assessment_completed'),
++      contact: link('clients', client),
++      lead_source: word('Website'),
++    });
++    expect(values('client_notes', gid('Note', 1))).toMatchObject({
++      contact: link('clients', client),
++    });
++    expect([...issues]).toEqual([]);
++  });
++
++  it('google_contacts: both given names, the main number, the groups as tags', () => {
++    const { values, issues } = appliedOf('google_contacts');
++    expect(values('contacts', '4f2a9c0000000001')).toMatchObject({
++      salutation: 'Dr.',
++      first_name: 'Anna Maria',
++      last_name: 'Lindqvist',
++      email: 'anna.lindqvist@example.com',
++      phone: '+46701740601',
++      company_name: 'Påhittade Bygg AB',
++      website: 'https://example.com/anna',
++      tags: [word('Kunder')],
++    });
++    expect([...issues]).toEqual([]);
++  });
++
++  it('microsoft_contacts: three addresses apart, and only two numbers in one list are refused', () => {
++    const { values, issues } = appliedOf('microsoft_contacts');
++    const vera = idOf('microsoft_contacts', 'contacts', 'email', 'vera.lindqvist@example.com');
++    expect(values('contacts', vera)).toMatchObject({
++      first_name: 'Vera Ingrid',
++      last_name: 'Lindqvist',
++      phonetic_name: 'Bera Rindokuvisuto',
++      phone: '+46701740611',
++      address: 'Kajvägen 3, Uddevalla, Västra Götaland, 451 34, Sverige',
++      home_address: 'Tallstigen 8, Lysekil, Bohuslän, 453 30, Sverige',
++      other_address: 'Bryggan 2, Smögen, Sotenäs, 456 51, Sverige',
++      website: 'https://nordkaj.example.com',
++    });
++    expect([...issues].sort()).toEqual([
++      'contacts.businessPhones: invalid_phone',
++      'contacts.homePhones: invalid_phone',
++    ]);
++  });
++});
++
++describe('own profile only:', () => {
++  it.each(LISTED)('%s: no other platform’s profile and none of files knows its tables', (key) => {
++    const others = [
++      ...LISTED.filter((other) => other !== key).map(connectedProfile),
++      ...fileProfiles(),
++    ];
++    expect(others.length).toBeGreaterThan(8);
++    expect(matchProfile(read[key].tables, others)).toBeNull();
++  });
++
++  it('a connected project is given the profile of its source, and files those of files', async () => {
++    setTemplateProfiles(PROFILES);
++    const { tenantId } = await crmWorkspace();
++    for (const source of LISTED) {
++      const sourceConfig = { source, params: {}, objects: [], account: null };
++      const given = await profilesFor(tenantId, { sourceKind: 'connector', sourceConfig });
++      expect(given.map(({ id }) => id)).toEqual([`${source}-connected`]);
++    }
++    const files = await profilesFor(tenantId, { sourceKind: 'files', sourceConfig: null });
++    expect(files.map(({ id }) => id)).toEqual(fileProfiles().map(({ id }) => id));
++  }, 120_000);
++});
+diff --git a/templates/crm/intake/README.md b/templates/crm/intake/README.md
+index 70882fe987..c846ef7bbf 100644
+--- a/templates/crm/intake/README.md
++++ b/templates/crm/intake/README.md
+@@ -1,9 +1,10 @@
+ # Import data of the CRM template
+ 
+-What an import into this template needs to know beside the record types of `objects/`. The template itself does not read this folder: `tools/seed/template-intake.ts` does.
++What an import into this template needs to know beside the record types of `objects/`. The template itself does not read this folder. The client and the worker take the profiles from `connected.ts`, and a profile that file does not name is used by nobody; `tools/seed/template-intake.ts` reads the concepts and the profiles of files for the tests.
+ 
+ - `concepts.json`: which field holds which general concept of the header dictionary.
+ - `profiles/`: one file for each known system, saying what the columns of its export become.
++- `connected/`: one file for each platform read through its connection, saying what the columns of its objects become.
+ - `fixtures/`: export files as these systems write them, with the values a careful person would want in the records. They measure the profiles.
+ 
+ ## Fixtures
+@@ -226,6 +227,8 @@ A column nobody names in a table a profile knows is not left alone: in a workspa
+ 
+ "memory" in `From` means that no page of the notes has the name. Such a name is a further alias, a column of its own or a second choice for a field; it never goes before a name of the notes. The notes are in `docs/design/part-40-vendors/`; a name they mark [M] comes from a third party or from memory and was not seen at the vendor.
+ 
++A connected profile, `connected/<source>.json` with the id `<source>-connected`, has a section of that name too, and `tools/seed/crm-connected.test.ts` holds it as above. Its columns are those of the source, so `From` names the file of `packages/server/src/intake` that writes them. Two words more say why a column has no field: `none: no place` (the template has no field or record type for it) and `none: open` (it has one, which a plan cannot fill from this column). Such a profile reads ids, never names: a link by `sourceId`, a person by the vendor’s id.
++
+ 
+ ## hubspot
+ 
+@@ -1716,3 +1719,390 @@ The table is known by `full_name`, `email_1`, `phone_1_type` and `uid`; all its
+ Limits:
+ 
+ - missing-required: a contact without a last name (one word as a name, or a company only) is refused by the store.
++
++## pipedrive-connected
++
++No live account was available. The columns are the keys of the standard fields as the source writes them; a custom field has its label and goes to the rules.
++
++### organizations
++
++| Column | Aliases | Goes to | From |
++| --- | --- | --- | --- |
++| `id` | | `sourceId` | `sources/pipedrive.ts` |
++| `name` | | `name` | `sources/pipedrive.ts` |
++| `owner_id` | | `owner`, `ownerId` | `sources/pipedrive.ts` |
++| `address` | | `address` | `sources/pipedrive.ts` |
++| `address_country` | | none: duplicate | `sources/pipedrive.ts` |
++| `address_admin_area_level_1` | | none: duplicate | `sources/pipedrive.ts` |
++| `address_admin_area_level_2` | | none: duplicate | `sources/pipedrive.ts` |
++| `address_locality` | | none: duplicate | `sources/pipedrive.ts` |
++| `address_sublocality` | | none: duplicate | `sources/pipedrive.ts` |
++| `address_route` | | none: duplicate | `sources/pipedrive.ts` |
++| `address_street_number` | | none: duplicate | `sources/pipedrive.ts` |
++| `address_subpremise` | | none: duplicate | `sources/pipedrive.ts` |
++| `address_postal_code` | | none: duplicate | `sources/pipedrive.ts` |
++| `website` | | `website` | `sources/pipedrive.ts` |
++| `annual_revenue` | | `annual_revenue` | `sources/pipedrive.ts` |
++| `employee_count` | | `employees` | `sources/pipedrive.ts` |
++| `label_ids` | | `tags` | `sources/pipedrive.ts` |
++| `add_time` | | none: system | `sources/pipedrive.ts` |
++| `update_time` | | none: system | `sources/pipedrive.ts` |
++
++### persons
++
++| Column | Aliases | Goes to | From |
++| --- | --- | --- | --- |
++| `id` | | `sourceId` | `sources/pipedrive.ts` |
++| `name` | | none: duplicate | `sources/pipedrive.ts` |
++| `first_name` | | `first_name` | `sources/pipedrive.ts` |
++| `last_name` | | `last_name` | `sources/pipedrive.ts` |
++| `org_id` | | `company` | `sources/pipedrive.ts` |
++| `owner_id` | | `owner`, `ownerId` | `sources/pipedrive.ts` |
++| `emails` | | `email` | `sources/pipedrive.ts` |
++| `emails_all` | | `more_emails` | `sources/pipedrive.ts` |
++| `phones` | | `phone` | `sources/pipedrive.ts` |
++| `phones_all` | | `more_phones` | `sources/pipedrive.ts` |
++| `label_ids` | | `tags` | `sources/pipedrive.ts` |
++| `add_time` | | none: system | `sources/pipedrive.ts` |
++| `update_time` | | none: system | `sources/pipedrive.ts` |
++
++### deals
++
++| Column | Aliases | Goes to | From |
++| --- | --- | --- | --- |
++| `id` | | `sourceId` | `sources/pipedrive.ts` |
++| `title` | | `name` | `sources/pipedrive.ts` |
++| `value` | | `amount` | `sources/pipedrive.ts` |
++| `value_currency` | | `currency` | `sources/pipedrive.ts` |
++| `currency` | | none: duplicate | `sources/pipedrive.ts` |
++| `status` | | `stage` | `sources/pipedrive.ts` |
++| `pipeline_id` | | `pipeline` | `sources/pipedrive.ts` |
++| `stage_id` | | `stage` | `sources/pipedrive.ts` |
++| `person_id` | | `contact` | `sources/pipedrive.ts` |
++| `org_id` | | `company` | `sources/pipedrive.ts` |
++| `owner_id` | | `owner`, `ownerId` | `sources/pipedrive.ts` |
++| `expected_close_date` | | `expected_close` | `sources/pipedrive.ts` |
++| `won_time` | | `won_at` | `sources/pipedrive.ts` |
++| `lost_time` | | `lost_at` | `sources/pipedrive.ts` |
++| `lost_reason` | | `lost_reason` | `sources/pipedrive.ts` |
++| `label_ids` | | `tags` | `sources/pipedrive.ts` |
++| `add_time` | | none: system | `sources/pipedrive.ts` |
++| `update_time` | | none: system | `sources/pipedrive.ts` |
++| `is_archived` | | none: no place | `sources/pipedrive.ts` |
++
++### leads
++
++| Column | Aliases | Goes to | From |
++| --- | --- | --- | --- |
++| `id` | | `sourceId` | `sources/pipedrive.ts` |
++| `title` | | `name` | `sources/pipedrive.ts` |
++| `value` | | `amount` | `sources/pipedrive.ts` |
++| `value_currency` | | `currency` | `sources/pipedrive.ts` |
++| `person_id` | | `contact` | `sources/pipedrive.ts` |
++| `organization_id` | | `company` | `sources/pipedrive.ts` |
++| `owner_id` | | `owner`, `ownerId` | `sources/pipedrive.ts` |
++| `expected_close_date` | | `expected_close` | `sources/pipedrive.ts` |
++| `source_name` | | `lead_source` | `sources/pipedrive.ts` |
++| `add_time` | | none: system | `sources/pipedrive.ts` |
++| `update_time` | | none: system | `sources/pipedrive.ts` |
++| `label_ids` | | `tags` | `sources/pipedrive.ts` |
++| `is_archived` | | none: no place | `sources/pipedrive.ts` |
++
++### activities
++
++| Column | Aliases | Goes to | From |
++| --- | --- | --- | --- |
++| `id` | | `sourceId` | `sources/pipedrive.ts` |
++| `subject` | | `title` | `sources/pipedrive.ts` |
++| `type` | | `activity_type` | `sources/pipedrive.ts` |
++| `due_date` | | `due` | `sources/pipedrive.ts` |
++| `due_time` | | none: no place | `sources/pipedrive.ts` |
++| `done` | | `done` | `sources/pipedrive.ts` |
++| `deal_id` | | `deal` | `sources/pipedrive.ts` |
++| `person_id` | | `contact` | `sources/pipedrive.ts` |
++| `org_id` | | `company` | `sources/pipedrive.ts` |
++| `note` | | `description` | `sources/pipedrive.ts` |
++| `add_time` | | none: system | `sources/pipedrive.ts` |
++| `update_time` | | none: system | `sources/pipedrive.ts` |
++| `lead_id` | | none: open | `sources/pipedrive.ts` |
++| `owner_id` | | `assignee`, `ownerId` | `sources/pipedrive.ts` |
++| `priority` | | `priority` | `sources/pipedrive.ts` |
++
++### notes
++
++| Column | Aliases | Goes to | From |
++| --- | --- | --- | --- |
++| `id` | | `sourceId` | `sources/pipedrive.ts` |
++| `content` | | `body` | `sources/pipedrive.ts` |
++| `user_id` | | `author`, `ownerId` | `sources/pipedrive.ts` |
++| `person_id` | | `contact` | `sources/pipedrive.ts` |
++| `org_id` | | `company` | `sources/pipedrive.ts` |
++| `add_time` | | none: system | `sources/pipedrive.ts` |
++| `update_time` | | none: system | `sources/pipedrive.ts` |
++| `deal_id` | | `deal` | `sources/pipedrive.ts` |
++| `lead_id` | | none: open | `sources/pipedrive.ts` |
++
++| Left out | Reason |
++| --- | --- |
++| `products` | A price list: the CRM template has no record type for products. |
++| `deal_products` | The products of a deal: the CRM template keeps lines only in a quote. |
++
++- `stage_id` and `pipeline_id` hold the vendor’s ids. A word `Won` or `Lost` of `status` decides the stage; any other deal gets its `stage_id` as a new option until the names of the stages are put in its place.
++- A lead becomes a deal in the stage `lead`: it has no stage of its own, and a deal without one is refused.
++- `emails_all` and `phones_all` are the whole list as JSON text, the main address or number among them.
++- The text of a note and of an activity is HTML and stays so.
++- `lead_id` of an activity or a note leads to a deal as `deal_id` does, but to rows of another table, and one field reads one table: the link to a lead stays open.
++- `owner_id` and `priority` of activities are in the fields of a real account; the fake names neither.
++
++Limits:
++
++- split-parent: a link is made only to an object that is read into the same project; without it the column stays open.
++- missing-required: a person without a last name, an organization without a name, a deal or lead without a title, a deal without a stage, an activity without a subject and a note without text are refused by the store.
++- currency: the annual revenue of an organization has no currency column, and a value may come without one; the currency of the workspace is taken.
++
++## jobber-connected
++
++No live account was available. The columns are those of the source; a custom field has its label and goes to the rules.
++
++### clients
++
++| Column | Aliases | Goes to | From |
++| --- | --- | --- | --- |
++| `id` | | `sourceId` | `sources/jobber-fields.ts` |
++| `isCompany` | | `is_company` | `sources/jobber-fields.ts` |
++| `companyName` | | `company_name` | `sources/jobber-fields.ts` |
++| `title` | | `salutation` | `sources/jobber-fields.ts` |
++| `firstName` | | `first_name` | `sources/jobber-fields.ts` |
++| `lastName` | | `last_name` | `sources/jobber-fields.ts` |
++| `name` | | none: duplicate | `sources/jobber-fields.ts` |
++| `secondaryName` | | none: duplicate | `sources/jobber-fields.ts` |
++| `emails` | | `email` | `sources/jobber-fields.ts` |
++| `emails_all` | | `more_emails` | `sources/jobber-fields.ts` |
++| `phones` | | `phone` | `sources/jobber-fields.ts` |
++| `phones_all` | | `more_phones` | `sources/jobber-fields.ts` |
++| `billingAddress_street1` | | `billing_address` | `sources/jobber-fields.ts` |
++| `billingAddress_street2` | | `billing_address` | `sources/jobber-fields.ts` |
++| `billingAddress_city` | | `billing_address` | `sources/jobber-fields.ts` |
++| `billingAddress_province` | | `billing_address` | `sources/jobber-fields.ts` |
++| `billingAddress_postalCode` | | `billing_address` | `sources/jobber-fields.ts` |
++| `billingAddress_country` | | `billing_address` | `sources/jobber-fields.ts` |
++| `isLead` | | none: no place | `sources/jobber-fields.ts` |
++| `isArchived` | | `archived` | `sources/jobber-fields.ts` |
++| `balance` | | `account_balance` | `sources/jobber-fields.ts` |
++| `tags` | | `tags` | `sources/jobber-fields.ts` |
++| `createdAt` | | none: system | `sources/jobber-fields.ts` |
++| `updatedAt` | | none: system | `sources/jobber-fields.ts` |
++| `jobberWebUri` | | none: system | `sources/jobber-fields.ts` |
++
++### requests
++
++| Column | Aliases | Goes to | From |
++| --- | --- | --- | --- |
++| `id` | | `sourceId` | `sources/jobber-fields.ts` |
++| `title` | | `name` | `sources/jobber-fields.ts` |
++| `requestStatus` | | `stage` | `sources/jobber-fields.ts` |
++| `source` | | `lead_source` | `sources/jobber-fields.ts` |
++| `client` | | `contact` | `sources/jobber-fields.ts` |
++| `property` | | none: no place | `sources/jobber-fields.ts` |
++| `contactName` | | none: no place | `sources/jobber-fields.ts` |
++| `companyName` | | none: no place | `sources/jobber-fields.ts` |
++| `email` | | none: no place | `sources/jobber-fields.ts` |
++| `phone` | | none: no place | `sources/jobber-fields.ts` |
++| `createdAt` | | none: system | `sources/jobber-fields.ts` |
++| `updatedAt` | | none: system | `sources/jobber-fields.ts` |
++
++### quotes
++
++| Column | Aliases | Goes to | From |
++| --- | --- | --- | --- |
++| `id` | | `sourceId` | `sources/jobber-fields.ts` |
++| `quoteNumber` | | none: no place | `sources/jobber-fields.ts` |
++| `title` | | `notes` | `sources/jobber-fields.ts` |
++| `message` | | `notes` | `sources/jobber-fields.ts` |
++| `quoteStatus` | | `status` | `sources/jobber-fields.ts` |
++| `client` | | `contact` | `sources/jobber-fields.ts` |
++| `property` | | none: no place | `sources/jobber-fields.ts` |
++| `request` | | `deal` | `sources/jobber-fields.ts` |
++| `amounts_subtotal` | | none: no place | `sources/jobber-fields.ts` |
++| `amounts_discountAmount` | | none: no place | `sources/jobber-fields.ts` |
++| `amounts_taxAmount` | | none: no place | `sources/jobber-fields.ts` |
++| `amounts_depositAmount` | | none: no place | `sources/jobber-fields.ts` |
++| `amounts_total` | | none: no place | `sources/jobber-fields.ts` |
++| `discount_rate` | | none: no place | `sources/jobber-fields.ts` |
++| `discount_type` | | none: no place | `sources/jobber-fields.ts` |
++| `sentAt` | | `issued_on` | `sources/jobber-fields.ts` |
++| `createdAt` | | none: system | `sources/jobber-fields.ts` |
++| `updatedAt` | | none: system | `sources/jobber-fields.ts` |
++
++### quote_lines
++
++| Column | Aliases | Goes to | From |
++| --- | --- | --- | --- |
++| `id` | | `sourceId` | `sources/jobber-fields.ts` |
++| `quote` | | `quote` | `sources/jobber-fields.ts` |
++| `name` | | `product` | `sources/jobber-fields.ts` |
++| `description` | | `description` | `sources/jobber-fields.ts` |
++| `quantity` | | `quantity` | `sources/jobber-fields.ts` |
++| `unitPrice` | | `unit_price` | `sources/jobber-fields.ts` |
++| `totalPrice` | | none: duplicate | `sources/jobber-fields.ts` |
++| `category` | | none: no place | `sources/jobber-fields.ts` |
++| `taxable` | | none: no place | `sources/jobber-fields.ts` |
++| `optional` | | none: no place | `sources/jobber-fields.ts` |
++| `recommended` | | none: no place | `sources/jobber-fields.ts` |
++| `textOnly` | | none: no place | `sources/jobber-fields.ts` |
++
++### client_notes
++
++| Column | Aliases | Goes to | From |
++| --- | --- | --- | --- |
++| `id` | | `sourceId` | `sources/jobber-fields.ts` |
++| `client` | | `contact` | `sources/jobber-fields.ts` |
++| `message` | | `body` | `sources/jobber-fields.ts` |
++| `createdAt` | | none: system | `sources/jobber-fields.ts` |
++
++| Left out | Reason |
++| --- | --- |
++| `properties` | Places of work: the CRM template has no record type for them, and as contacts they would be the same clients a second time. |
++| `jobs` | Jobs: the CRM template has no record type for them. |
++| `visits` | Visits: the CRM template has no record type for them. |
++| `invoices` | Invoices: the CRM template has no record type for them. |
++| `users` | Colleagues are members of the workspace, not records. |
++
++- The statuses of a quote become ours where they say the same: `awaiting_response` is `sent`, `approved` and `converted` are `accepted`. A status of a request becomes a new stage of the same word.
++- The day a quote was sent is the day in UTC.
++- A client has no service address here: those are the rows of `properties`, which are left out. The clients file of Jobber brings them.
++
++Limits:
++
++- split-parent: a link is made only to an object that is read into the same project; without it the column stays open.
++- missing-required: a client without a last name (a company entered without a person), a request without a title, a quote line without its quote, name, quantity or price, and a note without text are refused by the store.
++- currency: Jobber names no currency; every amount is in that of the workspace.
++
++## google_contacts-connected
++
++No live account was available. The columns are those of the source.
++
++### contacts
++
++| Column | Aliases | Goes to | From |
++| --- | --- | --- | --- |
++| `contact_source_id` | | `sourceId` | `sources/google_contacts.ts` |
++| `resourceName` | | none: duplicate | `sources/google_contacts.ts` |
++| `displayName` | | none: duplicate | `sources/google_contacts.ts` |
++| `honorificPrefix` | | `salutation` | `sources/google_contacts.ts` |
++| `givenName` | | `first_name` | `sources/google_contacts.ts` |
++| `middleName` | | `first_name` | `sources/google_contacts.ts` |
++| `familyName` | | `last_name` | `sources/google_contacts.ts` |
++| `honorificSuffix` | | `name_suffix` | `sources/google_contacts.ts` |
++| `nickname` | | `nickname` | `sources/google_contacts.ts` |
++| `email` | | `email` | `sources/google_contacts.ts` |
++| `emailAddresses` | | `more_emails` | `sources/google_contacts.ts` |
++| `phone` | | `phone` | `sources/google_contacts.ts` |
++| `phoneNumbers` | | `more_phones` | `sources/google_contacts.ts` |
++| `organization` | | `company_name` | `sources/google_contacts.ts` |
++| `jobTitle` | | `job_title` | `sources/google_contacts.ts` |
++| `department` | | `department` | `sources/google_contacts.ts` |
++| `organizations` | | none: duplicate | `sources/google_contacts.ts` |
++| `address` | | `address` | `sources/google_contacts.ts` |
++| `streetAddress` | | none: duplicate | `sources/google_contacts.ts` |
++| `extendedAddress` | | none: duplicate | `sources/google_contacts.ts` |
++| `poBox` | | none: duplicate | `sources/google_contacts.ts` |
++| `postalCode` | | none: duplicate | `sources/google_contacts.ts` |
++| `city` | | none: duplicate | `sources/google_contacts.ts` |
++| `region` | | none: duplicate | `sources/google_contacts.ts` |
++| `country` | | none: duplicate | `sources/google_contacts.ts` |
++| `addresses` | | `other_address` | `sources/google_contacts.ts` |
++| `birthday` | | none: private | `sources/google_contacts.ts` |
++| `birthdayText` | | none: private | `sources/google_contacts.ts` |
++| `note` | | `notes` | `sources/google_contacts.ts` |
++| `url` | | `website` | `sources/google_contacts.ts` |
++| `urls` | | none: open | `sources/google_contacts.ts` |
++| `events` | | none: private | `sources/google_contacts.ts` |
++| `relations` | | none: private | `sources/google_contacts.ts` |
++| `userDefined` | | `custom_fields` | `sources/google_contacts.ts` |
++| `memberships` | | `tags` | `sources/google_contacts.ts` |
++| `updateTime` | | none: system | `sources/google_contacts.ts` |
++
++| Left out | Reason |
++| --- | --- |
++| `contact_groups` | Labels: each contact brings its own as tags, and the CRM template has no record type for a label. |
++
++- `emailAddresses`, `phoneNumbers`, `addresses` and `userDefined` are whole lists as JSON text.
++- `urls` is a list of web addresses as JSON text, and a field for one address would refuse every value of it: it stays open. `url` brings the main one.
++
++Limits:
++
++- missing-required: a contact without a family name is refused by the store.
++
++## microsoft_contacts-connected
++
++No live account was available. The columns are those of the source.
++
++### contacts
++
++| Column | Aliases | Goes to | From |
++| --- | --- | --- | --- |
++| `id` | | `sourceId` | `sources/microsoft-contacts-parts.ts` |
++| `parentFolderId` | | none: system | `sources/microsoft-contacts-parts.ts` |
++| `folder` | | none: system | `sources/microsoft-contacts-parts.ts` |
++| `displayName` | | none: duplicate | `sources/microsoft-contacts-parts.ts` |
++| `fileAs` | | none: duplicate | `sources/microsoft-contacts-parts.ts` |
++| `givenName` | | `first_name` | `sources/microsoft-contacts-parts.ts` |
++| `middleName` | | `first_name` | `sources/microsoft-contacts-parts.ts` |
++| `surname` | | `last_name` | `sources/microsoft-contacts-parts.ts` |
++| `nickName` | | `nickname` | `sources/microsoft-contacts-parts.ts` |
++| `initials` | | none: duplicate | `sources/microsoft-contacts-parts.ts` |
++| `title` | | `salutation` | `sources/microsoft-contacts-parts.ts` |
++| `generation` | | `name_suffix` | `sources/microsoft-contacts-parts.ts` |
++| `yomiGivenName` | | `phonetic_name` | `sources/microsoft-contacts-parts.ts` |
++| `yomiSurname` | | `phonetic_name` | `sources/microsoft-contacts-parts.ts` |
++| `yomiCompanyName` | | none: duplicate | `sources/microsoft-contacts-parts.ts` |
++| `email` | | `email` | `sources/microsoft-contacts-parts.ts` |
++| `emailAddresses` | | `more_emails` | `sources/microsoft-contacts-parts.ts` |
++| `phone` | | `phone` | `sources/microsoft-contacts-parts.ts` |
++| `mobilePhone` | | none: duplicate | `sources/microsoft-contacts-parts.ts` |
++| `businessPhones` | | `business_phone` | `sources/microsoft-contacts-parts.ts` |
++| `homePhones` | | `home_phone` | `sources/microsoft-contacts-parts.ts` |
++| `businessStreet` | | `address` | `sources/microsoft-contacts-parts.ts` |
++| `businessCity` | | `address` | `sources/microsoft-contacts-parts.ts` |
++| `businessState` | | `address` | `sources/microsoft-contacts-parts.ts` |
++| `businessPostalCode` | | `address` | `sources/microsoft-contacts-parts.ts` |
++| `businessCountryOrRegion` | | `address` | `sources/microsoft-contacts-parts.ts` |
++| `homeStreet` | | `home_address` | `sources/microsoft-contacts-parts.ts` |
++| `homeCity` | | `home_address` | `sources/microsoft-contacts-parts.ts` |
++| `homeState` | | `home_address` | `sources/microsoft-contacts-parts.ts` |
++| `homePostalCode` | | `home_address` | `sources/microsoft-contacts-parts.ts` |
++| `homeCountryOrRegion` | | `home_address` | `sources/microsoft-contacts-parts.ts` |
++| `otherStreet` | | `other_address` | `sources/microsoft-contacts-parts.ts` |
++| `otherCity` | | `other_address` | `sources/microsoft-contacts-parts.ts` |
++| `otherState` | | `other_address` | `sources/microsoft-contacts-parts.ts` |
++| `otherPostalCode` | | `other_address` | `sources/microsoft-contacts-parts.ts` |
++| `otherCountryOrRegion` | | `other_address` | `sources/microsoft-contacts-parts.ts` |
++| `companyName` | | `company_name` | `sources/microsoft-contacts-parts.ts` |
++| `department` | | `department` | `sources/microsoft-contacts-parts.ts` |
++| `jobTitle` | | `job_title` | `sources/microsoft-contacts-parts.ts` |
++| `officeLocation` | | `office_location` | `sources/microsoft-contacts-parts.ts` |
++| `profession` | | `profession` | `sources/microsoft-contacts-parts.ts` |
++| `businessHomePage` | | `website` | `sources/microsoft-contacts-parts.ts` |
++| `manager` | | `manager` | `sources/microsoft-contacts-parts.ts` |
++| `assistantName` | | `assistant` | `sources/microsoft-contacts-parts.ts` |
++| `spouseName` | | none: private | `sources/microsoft-contacts-parts.ts` |
++| `children` | | none: private | `sources/microsoft-contacts-parts.ts` |
++| `imAddresses` | | `chat` | `sources/microsoft-contacts-parts.ts` |
++| `categories` | | `tags` | `sources/microsoft-contacts-parts.ts` |
++| `birthday` | | none: private | `sources/microsoft-contacts-parts.ts` |
++| `birthdayText` | | none: private | `sources/microsoft-contacts-parts.ts` |
++| `personalNotes` | | `notes` | `sources/microsoft-contacts-parts.ts` |
++| `createdDateTime` | | none: system | `sources/microsoft-contacts-parts.ts` |
++| `lastModifiedDateTime` | | none: system | `sources/microsoft-contacts-parts.ts` |
++
++| Left out | Reason |
++| --- | --- |
++| `contact_groups` | Lists of contacts: the CRM template has no record type for them. |
++
++- `businessPhones` and `homePhones` are lists as JSON text. One number is read; two or more are refused as `invalid_phone` and named in the row.
++- `emailAddresses` is the whole list as JSON text, the main address among them.
++
++Limits:
++
++- missing-required: a contact without a surname is refused by the store.
+diff --git a/templates/crm/intake/connected.ts b/templates/crm/intake/connected.ts
+index 2ff0aba11c..516bad7f82 100644
+--- a/templates/crm/intake/connected.ts
++++ b/templates/crm/intake/connected.ts
+@@ -3,6 +3,10 @@
+ // for platforms read through their connection, by the key of the source. The entry of each process
+ // that runs the jobs hands them over, so what is not named here is known to nobody.
+ import template from '../template.json' with { type: 'json' };
++import googleContactsConnected from './connected/google_contacts.json' with { type: 'json' };
++import jobberConnected from './connected/jobber.json' with { type: 'json' };
++import microsoftContactsConnected from './connected/microsoft_contacts.json' with { type: 'json' };
++import pipedriveConnected from './connected/pipedrive.json' with { type: 'json' };
+ import googleContacts from './profiles/google-contacts.json' with { type: 'json' };
+ import hubspot from './profiles/hubspot.json' with { type: 'json' };
+ import jobber from './profiles/jobber.json' with { type: 'json' };
+@@ -19,7 +23,12 @@ interface Profiles {
+ 
+ const profiles: Profiles = {
+   files: [googleContacts, hubspot, jobber, outlookContacts, pipedrive, salesforce, vcard, zohoCrm],
+-  connected: {},
++  connected: {
++    google_contacts: googleContactsConnected,
++    jobber: jobberConnected,
++    microsoft_contacts: microsoftContactsConnected,
++    pipedrive: pipedriveConnected,
++  },
+ };
+ 
+ /** By the id of the template. */
+diff --git a/templates/crm/intake/connected/google_contacts.json b/templates/crm/intake/connected/google_contacts.json
+new file mode 100644
+index 0000000000..bb8468b1c7
+--- /dev/null
++++ b/templates/crm/intake/connected/google_contacts.json
+@@ -0,0 +1,358 @@
++{
++  "id": "google_contacts-connected",
++  "version": 1,
++  "system": {
++    "name": "Google contacts",
++    "kind": "address_book"
++  },
++  "tables": [
++    {
++      "id": "contacts",
++      "recognise": {
++        "required": [["contact source id"], ["resourcename"], ["familyname"]],
++        "optional": [
++          ["displayname"],
++          ["honorificprefix"],
++          ["givenname"],
++          ["middlename"],
++          ["honorificsuffix"],
++          ["nickname"],
++          ["email"],
++          ["emailaddresses"],
++          ["phone"],
++          ["phonenumbers"],
++          ["organization"],
++          ["jobtitle"],
++          ["department"],
++          ["organizations"],
++          ["address"],
++          ["streetaddress"],
++          ["extendedaddress"],
++          ["pobox"],
++          ["postalcode"],
++          ["city"],
++          ["region"],
++          ["country"],
++          ["addresses"],
++          ["birthday"],
++          ["birthdaytext"],
++          ["note"],
++          ["url"],
++          ["urls"],
++          ["events"],
++          ["relations"],
++          ["userdefined"],
++          ["memberships"],
++          ["updatetime"]
++        ],
++        "fileNames": ["contacts"]
++      },
++      "object": {
++        "source": "contacts",
++        "target": {
++          "typeKey": "contact"
++        },
++        "sourceId": "contact source id",
++        "match": {
++          "by": "link"
++        },
++        "fields": [
++          {
++            "to": {
++              "newField": {
++                "key": "salutation",
++                "type": "text",
++                "label": "Salutation"
++              }
++            },
++            "from": {
++              "column": "honorificprefix"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "first_name"
++            },
++            "from": {
++              "columns": ["givenname", "middlename"],
++              "join": " "
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "last_name"
++            },
++            "from": {
++              "column": "familyname"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "name_suffix",
++                "type": "text",
++                "label": "Name suffix"
++              }
++            },
++            "from": {
++              "column": "honorificsuffix"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "nickname",
++                "type": "text",
++                "label": "Nickname"
++              }
++            },
++            "from": {
++              "column": "nickname"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "email"
++            },
++            "from": {
++              "column": "email"
++            },
++            "transform": {
++              "kind": "email"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "more_emails",
++                "type": "text",
++                "label": "More emails"
++              }
++            },
++            "from": {
++              "column": "emailaddresses"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "phone"
++            },
++            "from": {
++              "column": "phone"
++            },
++            "transform": {
++              "kind": "phone"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "more_phones",
++                "type": "text",
++                "label": "More phones"
++              }
++            },
++            "from": {
++              "column": "phonenumbers"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "company_name",
++                "type": "text",
++                "label": "Company name"
++              }
++            },
++            "from": {
++              "column": "organization"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "job_title"
++            },
++            "from": {
++              "column": "jobtitle"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "department",
++                "type": "text",
++                "label": "Department"
++              }
++            },
++            "from": {
++              "column": "department"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "address",
++                "type": "longText",
++                "label": "Address"
++              }
++            },
++            "from": {
++              "column": "address"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "other_address",
++                "type": "longText",
++                "label": "Other address"
++              }
++            },
++            "from": {
++              "column": "addresses"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "notes",
++                "type": "longText",
++                "label": "Notes"
++              }
++            },
++            "from": {
++              "column": "note"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "website",
++                "type": "url",
++                "label": "Website"
++              }
++            },
++            "from": {
++              "column": "url"
++            },
++            "transform": {
++              "kind": "url"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "custom_fields",
++                "type": "longText",
++                "label": "Custom fields"
++              }
++            },
++            "from": {
++              "column": "userdefined"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "tags"
++            },
++            "from": {
++              "column": "memberships"
++            },
++            "transform": {
++              "kind": "multiChoice",
++              "separator": "|",
++              "map": {
++                "Customer": {
++                  "optionId": "customer"
++                },
++                "Partner": {
++                  "optionId": "partner"
++                },
++                "VIP": {
++                  "optionId": "vip"
++                },
++                "Newsletter": {
++                  "optionId": "newsletter"
++                },
++                "Cold": {
++                  "optionId": "cold"
++                }
++              },
++              "other": "new"
++            },
++            "onError": "skip_value"
++          }
++        ]
++      }
++    },
++    {
++      "id": "contact_groups",
++      "recognise": {
++        "required": [["resourcename"], ["grouptype"]],
++        "optional": [["name"], ["membercount"], ["updatetime"]],
++        "fileNames": ["contact groups"]
++      },
++      "leaveOut": true,
++      "reason": "Labels: each contact brings its own as tags, and the CRM template has no record type for a label."
++    }
++  ]
++}
+diff --git a/templates/crm/intake/connected/jobber.json b/templates/crm/intake/connected/jobber.json
+new file mode 100644
+index 0000000000..1bc519e56a
+--- /dev/null
++++ b/templates/crm/intake/connected/jobber.json
+@@ -0,0 +1,741 @@
++{
++  "id": "jobber-connected",
++  "version": 1,
++  "system": {
++    "name": "Jobber",
++    "kind": "field_service"
++  },
++  "tables": [
++    {
++      "id": "clients",
++      "recognise": {
++        "required": [["id"], ["firstname"], ["lastname"]],
++        "optional": [
++          ["iscompany"],
++          ["companyname"],
++          ["title"],
++          ["name"],
++          ["secondaryname"],
++          ["emails"],
++          ["emails all"],
++          ["phones"],
++          ["phones all"],
++          ["billingaddress street1"],
++          ["billingaddress street2"],
++          ["billingaddress city"],
++          ["billingaddress province"],
++          ["billingaddress postalcode"],
++          ["billingaddress country"],
++          ["islead"],
++          ["isarchived"],
++          ["balance"],
++          ["tags"],
++          ["createdat"],
++          ["updatedat"],
++          ["jobberweburi"]
++        ],
++        "fileNames": ["clients"]
++      },
++      "object": {
++        "source": "clients",
++        "target": {
++          "typeKey": "contact"
++        },
++        "sourceId": "id",
++        "match": {
++          "by": "link"
++        },
++        "fields": [
++          {
++            "to": {
++              "newField": {
++                "key": "is_company",
++                "type": "boolean",
++                "label": "Is company"
++              }
++            },
++            "from": {
++              "column": "iscompany"
++            },
++            "transform": {
++              "kind": "boolean",
++              "trueValues": ["true"],
++              "falseValues": ["false"]
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "company_name",
++                "type": "text",
++                "label": "Company name"
++              }
++            },
++            "from": {
++              "column": "companyname"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "salutation",
++                "type": "text",
++                "label": "Salutation"
++              }
++            },
++            "from": {
++              "column": "title"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "first_name"
++            },
++            "from": {
++              "column": "firstname"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "last_name"
++            },
++            "from": {
++              "column": "lastname"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "email"
++            },
++            "from": {
++              "column": "emails"
++            },
++            "transform": {
++              "kind": "email"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "more_emails",
++                "type": "text",
++                "label": "More emails"
++              }
++            },
++            "from": {
++              "column": "emails all"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "phone"
++            },
++            "from": {
++              "column": "phones"
++            },
++            "transform": {
++              "kind": "phone"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "more_phones",
++                "type": "text",
++                "label": "More phones"
++              }
++            },
++            "from": {
++              "column": "phones all"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "billing_address",
++                "type": "longText",
++                "label": "Billing address"
++              }
++            },
++            "from": {
++              "columns": [
++                "billingaddress street1",
++                "billingaddress street2",
++                "billingaddress city",
++                "billingaddress province",
++                "billingaddress postalcode",
++                "billingaddress country"
++              ],
++              "join": ", "
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "archived",
++                "type": "boolean",
++                "label": "Archived"
++              }
++            },
++            "from": {
++              "column": "isarchived"
++            },
++            "transform": {
++              "kind": "boolean",
++              "trueValues": ["true"],
++              "falseValues": ["false"]
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "account_balance",
++                "type": "money",
++                "label": "Account balance"
++              }
++            },
++            "from": {
++              "column": "balance"
++            },
++            "transform": {
++              "kind": "money",
++              "decimal": ".",
++              "currency": {
++                "fixed": ""
++              }
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "tags"
++            },
++            "from": {
++              "column": "tags"
++            },
++            "transform": {
++              "kind": "multiChoice",
++              "separator": "|",
++              "map": {
++                "Customer": {
++                  "optionId": "customer"
++                },
++                "Partner": {
++                  "optionId": "partner"
++                },
++                "VIP": {
++                  "optionId": "vip"
++                },
++                "Newsletter": {
++                  "optionId": "newsletter"
++                },
++                "Cold": {
++                  "optionId": "cold"
++                }
++              },
++              "other": "new"
++            },
++            "onError": "skip_value"
++          }
++        ]
++      }
++    },
++    {
++      "id": "properties",
++      "recognise": {
++        "required": [["id"], ["client"], ["isbillingaddress"]],
++        "optional": [
++          ["name"],
++          ["address street1"],
++          ["address street2"],
++          ["address city"],
++          ["address province"],
++          ["address postalcode"],
++          ["address country"]
++        ],
++        "fileNames": ["properties"]
++      },
++      "leaveOut": true,
++      "reason": "Places of work: the CRM template has no record type for them, and as contacts they would be the same clients a second time."
++    },
++    {
++      "id": "requests",
++      "recognise": {
++        "required": [["id"], ["requeststatus"]],
++        "optional": [
++          ["title"],
++          ["source"],
++          ["client"],
++          ["property"],
++          ["contactname"],
++          ["companyname"],
++          ["email"],
++          ["phone"],
++          ["createdat"],
++          ["updatedat"]
++        ],
++        "fileNames": ["requests"]
++      },
++      "object": {
++        "source": "requests",
++        "target": {
++          "typeKey": "deal"
++        },
++        "sourceId": "id",
++        "match": {
++          "by": "link"
++        },
++        "fields": [
++          {
++            "to": {
++              "fieldKey": "name"
++            },
++            "from": {
++              "column": "title"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "stage"
++            },
++            "from": {
++              "column": "requeststatus"
++            },
++            "transform": {
++              "kind": "choice",
++              "map": {},
++              "other": "new"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "lead_source",
++                "type": "choice",
++                "label": "Lead source"
++              }
++            },
++            "from": {
++              "column": "source"
++            },
++            "transform": {
++              "kind": "choice",
++              "map": {},
++              "other": "new"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "contact"
++            },
++            "from": {
++              "column": "client"
++            },
++            "transform": {
++              "kind": "reference",
++              "object": "clients",
++              "by": "sourceId"
++            },
++            "onError": "skip_value"
++          }
++        ]
++      }
++    },
++    {
++      "id": "quotes",
++      "recognise": {
++        "required": [["id"], ["quotestatus"]],
++        "optional": [
++          ["quotenumber"],
++          ["title"],
++          ["message"],
++          ["client"],
++          ["property"],
++          ["request"],
++          ["amounts subtotal"],
++          ["amounts discountamount"],
++          ["amounts taxamount"],
++          ["amounts depositamount"],
++          ["amounts total"],
++          ["discount rate"],
++          ["discount type"],
++          ["sentat"],
++          ["createdat"],
++          ["updatedat"]
++        ],
++        "fileNames": ["quotes"]
++      },
++      "object": {
++        "source": "quotes",
++        "target": {
++          "typeKey": "quote"
++        },
++        "sourceId": "id",
++        "match": {
++          "by": "link"
++        },
++        "fields": [
++          {
++            "to": {
++              "fieldKey": "notes"
++            },
++            "from": {
++              "columns": ["title", "message"],
++              "join": "\n"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "status"
++            },
++            "from": {
++              "column": "quotestatus"
++            },
++            "transform": {
++              "kind": "choice",
++              "map": {
++                "draft": {
++                  "optionId": "draft"
++                },
++                "awaiting_response": {
++                  "optionId": "sent"
++                },
++                "approved": {
++                  "optionId": "accepted"
++                },
++                "converted": {
++                  "optionId": "accepted"
++                }
++              },
++              "other": "new"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "contact"
++            },
++            "from": {
++              "column": "client"
++            },
++            "transform": {
++              "kind": "reference",
++              "object": "clients",
++              "by": "sourceId"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "deal"
++            },
++            "from": {
++              "column": "request"
++            },
++            "transform": {
++              "kind": "reference",
++              "object": "requests",
++              "by": "sourceId"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "issued_on"
++            },
++            "from": {
++              "column": "sentat"
++            },
++            "transform": {
++              "kind": "date",
++              "format": "yyyy-MM-dd'T'HH:mm:ss'Z'"
++            },
++            "onError": "skip_value"
++          }
++        ]
++      }
++    },
++    {
++      "id": "quote_lines",
++      "recognise": {
++        "required": [["id"], ["quote"], ["unitprice"]],
++        "optional": [
++          ["name"],
++          ["description"],
++          ["quantity"],
++          ["totalprice"],
++          ["category"],
++          ["taxable"],
++          ["optional"],
++          ["recommended"],
++          ["textonly"]
++        ],
++        "fileNames": ["quote lines"]
++      },
++      "object": {
++        "source": "quote_lines",
++        "target": {
++          "typeKey": "quote_line"
++        },
++        "sourceId": "id",
++        "match": {
++          "by": "link"
++        },
++        "fields": [
++          {
++            "to": {
++              "fieldKey": "quote"
++            },
++            "from": {
++              "column": "quote"
++            },
++            "transform": {
++              "kind": "reference",
++              "object": "quotes",
++              "by": "sourceId"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "product"
++            },
++            "from": {
++              "column": "name"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "description"
++            },
++            "from": {
++              "column": "description"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "quantity"
++            },
++            "from": {
++              "column": "quantity"
++            },
++            "transform": {
++              "kind": "number",
++              "decimal": "."
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "unit_price"
++            },
++            "from": {
++              "column": "unitprice"
++            },
++            "transform": {
++              "kind": "money",
++              "decimal": ".",
++              "currency": {
++                "fixed": ""
++              }
++            },
++            "onError": "skip_value"
++          }
++        ]
++      }
++    },
++    {
++      "id": "jobs",
++      "recognise": {
++        "required": [["id"], ["jobnumber"]],
++        "optional": [
++          ["title"],
++          ["instructions"],
++          ["jobstatus"],
++          ["jobtype"],
++          ["billingtype"],
++          ["client"],
++          ["property"],
++          ["quote"],
++          ["request"],
++          ["startat"],
++          ["endat"],
++          ["completedat"],
++          ["total"],
++          ["createdat"],
++          ["updatedat"]
++        ],
++        "fileNames": ["jobs"]
++      },
++      "leaveOut": true,
++      "reason": "Jobs: the CRM template has no record type for them."
++    },
++    {
++      "id": "visits",
++      "recognise": {
++        "required": [["id"], ["visitstatus"]],
++        "optional": [
++          ["title"],
++          ["instructions"],
++          ["startat"],
++          ["endat"],
++          ["allday"],
++          ["iscomplete"],
++          ["completedat"],
++          ["job"],
++          ["client"],
++          ["property"],
++          ["invoice"],
++          ["assignedusers"],
++          ["createdat"]
++        ],
++        "fileNames": ["visits"]
++      },
++      "leaveOut": true,
++      "reason": "Visits: the CRM template has no record type for them."
++    },
++    {
++      "id": "invoices",
++      "recognise": {
++        "required": [["id"], ["invoicenumber"]],
++        "optional": [
++          ["subject"],
++          ["message"],
++          ["invoicestatus"],
++          ["issueddate"],
++          ["duedate"],
++          ["receiveddate"],
++          ["client"],
++          ["jobs"],
++          ["amounts subtotal"],
++          ["amounts discountamount"],
++          ["amounts taxamount"],
++          ["amounts depositamount"],
++          ["amounts tipstotal"],
++          ["amounts paymentstotal"],
++          ["amounts invoicebalance"],
++          ["amounts total"],
++          ["createdat"],
++          ["updatedat"]
++        ],
++        "fileNames": ["invoices"]
++      },
++      "leaveOut": true,
++      "reason": "Invoices: the CRM template has no record type for them."
++    },
++    {
++      "id": "users",
++      "recognise": {
++        "required": [["id"], ["isaccountowner"]],
++        "optional": [
++          ["name first"],
++          ["name last"],
++          ["name full"],
++          ["email"],
++          ["phone"],
++          ["status"],
++          ["isaccountadmin"]
++        ],
++        "fileNames": ["users"]
++      },
++      "leaveOut": true,
++      "reason": "Colleagues are members of the workspace, not records."
++    },
++    {
++      "id": "client_notes",
++      "recognise": {
++        "required": [["id"], ["client"], ["message"]],
++        "optional": [["createdat"]],
++        "fileNames": ["client notes"]
++      },
++      "object": {
++        "source": "client_notes",
++        "target": {
++          "typeKey": "note"
++        },
++        "sourceId": "id",
++        "match": {
++          "by": "link"
++        },
++        "fields": [
++          {
++            "to": {
++              "fieldKey": "contact"
++            },
++            "from": {
++              "column": "client"
++            },
++            "transform": {
++              "kind": "reference",
++              "object": "clients",
++              "by": "sourceId"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "body"
++            },
++            "from": {
++              "column": "message"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          }
++        ]
++      }
++    }
++  ]
++}
+diff --git a/templates/crm/intake/connected/microsoft_contacts.json b/templates/crm/intake/connected/microsoft_contacts.json
+new file mode 100644
+index 0000000000..6a3af5d955
+--- /dev/null
++++ b/templates/crm/intake/connected/microsoft_contacts.json
+@@ -0,0 +1,515 @@
++{
++  "id": "microsoft_contacts-connected",
++  "version": 1,
++  "system": {
++    "name": "Outlook contacts",
++    "kind": "address_book"
++  },
++  "tables": [
++    {
++      "id": "contacts",
++      "recognise": {
++        "required": [["id"], ["surname"], ["parentfolderid"]],
++        "optional": [
++          ["folder"],
++          ["displayname"],
++          ["fileas"],
++          ["givenname"],
++          ["middlename"],
++          ["nickname"],
++          ["initials"],
++          ["title"],
++          ["generation"],
++          ["yomigivenname"],
++          ["yomisurname"],
++          ["yomicompanyname"],
++          ["email"],
++          ["emailaddresses"],
++          ["phone"],
++          ["mobilephone"],
++          ["businessphones"],
++          ["homephones"],
++          ["businessstreet"],
++          ["businesscity"],
++          ["businessstate"],
++          ["businesspostalcode"],
++          ["businesscountryorregion"],
++          ["homestreet"],
++          ["homecity"],
++          ["homestate"],
++          ["homepostalcode"],
++          ["homecountryorregion"],
++          ["otherstreet"],
++          ["othercity"],
++          ["otherstate"],
++          ["otherpostalcode"],
++          ["othercountryorregion"],
++          ["companyname"],
++          ["department"],
++          ["jobtitle"],
++          ["officelocation"],
++          ["profession"],
++          ["businesshomepage"],
++          ["manager"],
++          ["assistantname"],
++          ["spousename"],
++          ["children"],
++          ["imaddresses"],
++          ["categories"],
++          ["birthday"],
++          ["birthdaytext"],
++          ["personalnotes"],
++          ["createddatetime"],
++          ["lastmodifieddatetime"]
++        ],
++        "fileNames": ["contacts"]
++      },
++      "object": {
++        "source": "contacts",
++        "target": {
++          "typeKey": "contact"
++        },
++        "sourceId": "id",
++        "match": {
++          "by": "link"
++        },
++        "fields": [
++          {
++            "to": {
++              "newField": {
++                "key": "salutation",
++                "type": "text",
++                "label": "Salutation"
++              }
++            },
++            "from": {
++              "column": "title"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "first_name"
++            },
++            "from": {
++              "columns": ["givenname", "middlename"],
++              "join": " "
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "last_name"
++            },
++            "from": {
++              "column": "surname"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "name_suffix",
++                "type": "text",
++                "label": "Name suffix"
++              }
++            },
++            "from": {
++              "column": "generation"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "nickname",
++                "type": "text",
++                "label": "Nickname"
++              }
++            },
++            "from": {
++              "column": "nickname"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "phonetic_name",
++                "type": "text",
++                "label": "Phonetic name"
++              }
++            },
++            "from": {
++              "columns": ["yomigivenname", "yomisurname"],
++              "join": " "
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "email"
++            },
++            "from": {
++              "column": "email"
++            },
++            "transform": {
++              "kind": "email"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "more_emails",
++                "type": "text",
++                "label": "More emails"
++              }
++            },
++            "from": {
++              "column": "emailaddresses"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "phone"
++            },
++            "from": {
++              "column": "phone"
++            },
++            "transform": {
++              "kind": "phone"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "business_phone",
++                "type": "phone",
++                "label": "Business phone"
++              }
++            },
++            "from": {
++              "column": "businessphones"
++            },
++            "transform": {
++              "kind": "phone"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "home_phone",
++                "type": "phone",
++                "label": "Home phone"
++              }
++            },
++            "from": {
++              "column": "homephones"
++            },
++            "transform": {
++              "kind": "phone"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "address",
++                "type": "longText",
++                "label": "Address"
++              }
++            },
++            "from": {
++              "columns": [
++                "businessstreet",
++                "businesscity",
++                "businessstate",
++                "businesspostalcode",
++                "businesscountryorregion"
++              ],
++              "join": ", "
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "home_address",
++                "type": "longText",
++                "label": "Home address"
++              }
++            },
++            "from": {
++              "columns": [
++                "homestreet",
++                "homecity",
++                "homestate",
++                "homepostalcode",
++                "homecountryorregion"
++              ],
++              "join": ", "
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "other_address",
++                "type": "longText",
++                "label": "Other address"
++              }
++            },
++            "from": {
++              "columns": [
++                "otherstreet",
++                "othercity",
++                "otherstate",
++                "otherpostalcode",
++                "othercountryorregion"
++              ],
++              "join": ", "
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "company_name",
++                "type": "text",
++                "label": "Company name"
++              }
++            },
++            "from": {
++              "column": "companyname"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "department",
++                "type": "text",
++                "label": "Department"
++              }
++            },
++            "from": {
++              "column": "department"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "job_title"
++            },
++            "from": {
++              "column": "jobtitle"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "office_location",
++                "type": "text",
++                "label": "Office location"
++              }
++            },
++            "from": {
++              "column": "officelocation"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "profession",
++                "type": "text",
++                "label": "Profession"
++              }
++            },
++            "from": {
++              "column": "profession"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "website",
++                "type": "url",
++                "label": "Website"
++              }
++            },
++            "from": {
++              "column": "businesshomepage"
++            },
++            "transform": {
++              "kind": "url"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "manager",
++                "type": "text",
++                "label": "Manager"
++              }
++            },
++            "from": {
++              "column": "manager"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "assistant",
++                "type": "text",
++                "label": "Assistant"
++              }
++            },
++            "from": {
++              "column": "assistantname"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "chat",
++                "type": "text",
++                "label": "Chat"
++              }
++            },
++            "from": {
++              "column": "imaddresses"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "notes",
++                "type": "longText",
++                "label": "Notes"
++              }
++            },
++            "from": {
++              "column": "personalnotes"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "tags"
++            },
++            "from": {
++              "column": "categories"
++            },
++            "transform": {
++              "kind": "multiChoice",
++              "separator": "|",
++              "map": {
++                "Customer": {
++                  "optionId": "customer"
++                },
++                "Partner": {
++                  "optionId": "partner"
++                },
++                "VIP": {
++                  "optionId": "vip"
++                },
++                "Newsletter": {
++                  "optionId": "newsletter"
++                },
++                "Cold": {
++                  "optionId": "cold"
++                }
++              },
++              "other": "new"
++            },
++            "onError": "skip_value"
++          }
++        ]
++      }
++    },
++    {
++      "id": "contact_groups",
++      "recognise": {
++        "required": [["id"], ["members"]],
++        "optional": [
++          ["displayname"],
++          ["notes"],
++          ["categories"],
++          ["createddatetime"],
++          ["lastmodifieddatetime"]
++        ],
++        "fileNames": ["contact groups"]
++      },
++      "leaveOut": true,
++      "reason": "Lists of contacts: the CRM template has no record type for them."
++    }
++  ]
++}
+diff --git a/templates/crm/intake/connected/pipedrive.json b/templates/crm/intake/connected/pipedrive.json
+new file mode 100644
+index 0000000000..c4322eeb78
+--- /dev/null
++++ b/templates/crm/intake/connected/pipedrive.json
+@@ -0,0 +1,1140 @@
++{
++  "id": "pipedrive-connected",
++  "version": 1,
++  "system": {
++    "name": "Pipedrive",
++    "kind": "crm"
++  },
++  "tables": [
++    {
++      "id": "organizations",
++      "recognise": {
++        "required": [["id"], ["name"], ["address"]],
++        "optional": [
++          ["owner id"],
++          ["address country"],
++          ["address admin area level 1"],
++          ["address admin area level 2"],
++          ["address locality"],
++          ["address sublocality"],
++          ["address route"],
++          ["address street number"],
++          ["address subpremise"],
++          ["address postal code"],
++          ["website"],
++          ["annual revenue"],
++          ["employee count"],
++          ["label ids"],
++          ["add time"],
++          ["update time"]
++        ],
++        "fileNames": ["organizations"]
++      },
++      "object": {
++        "source": "organizations",
++        "target": {
++          "typeKey": "company"
++        },
++        "sourceId": "id",
++        "match": {
++          "by": "link"
++        },
++        "fields": [
++          {
++            "to": {
++              "fieldKey": "name"
++            },
++            "from": {
++              "column": "name"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "owner"
++            },
++            "from": {
++              "column": "owner id"
++            },
++            "transform": {
++              "kind": "user",
++              "by": "sourceId"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "system": "ownerId"
++            },
++            "from": {
++              "column": "owner id"
++            },
++            "transform": {
++              "kind": "user",
++              "by": "sourceId"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "address"
++            },
++            "from": {
++              "column": "address"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "website"
++            },
++            "from": {
++              "column": "website"
++            },
++            "transform": {
++              "kind": "url"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "annual_revenue",
++                "type": "money",
++                "label": "Annual revenue"
++              }
++            },
++            "from": {
++              "column": "annual revenue"
++            },
++            "transform": {
++              "kind": "money",
++              "decimal": ".",
++              "currency": {
++                "fixed": ""
++              }
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "employees",
++                "type": "number",
++                "label": "Number of employees"
++              }
++            },
++            "from": {
++              "column": "employee count"
++            },
++            "transform": {
++              "kind": "number",
++              "decimal": "."
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "tags",
++                "type": "multiChoice",
++                "label": "Tags"
++              }
++            },
++            "from": {
++              "column": "label ids"
++            },
++            "transform": {
++              "kind": "multiChoice",
++              "separator": "|",
++              "map": {},
++              "other": "new"
++            },
++            "onError": "skip_value"
++          }
++        ]
++      }
++    },
++    {
++      "id": "persons",
++      "recognise": {
++        "required": [["id"], ["first name"], ["emails"]],
++        "optional": [
++          ["name"],
++          ["last name"],
++          ["org id"],
++          ["owner id"],
++          ["emails all"],
++          ["phones"],
++          ["phones all"],
++          ["label ids"],
++          ["add time"],
++          ["update time"]
++        ],
++        "fileNames": ["persons"]
++      },
++      "object": {
++        "source": "persons",
++        "target": {
++          "typeKey": "contact"
++        },
++        "sourceId": "id",
++        "match": {
++          "by": "link"
++        },
++        "fields": [
++          {
++            "to": {
++              "fieldKey": "first_name"
++            },
++            "from": {
++              "column": "first name"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "last_name"
++            },
++            "from": {
++              "column": "last name"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "company"
++            },
++            "from": {
++              "column": "org id"
++            },
++            "transform": {
++              "kind": "reference",
++              "object": "organizations",
++              "by": "sourceId"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "owner"
++            },
++            "from": {
++              "column": "owner id"
++            },
++            "transform": {
++              "kind": "user",
++              "by": "sourceId"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "system": "ownerId"
++            },
++            "from": {
++              "column": "owner id"
++            },
++            "transform": {
++              "kind": "user",
++              "by": "sourceId"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "email"
++            },
++            "from": {
++              "column": "emails"
++            },
++            "transform": {
++              "kind": "email"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "more_emails",
++                "type": "text",
++                "label": "More emails"
++              }
++            },
++            "from": {
++              "column": "emails all"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "phone"
++            },
++            "from": {
++              "column": "phones"
++            },
++            "transform": {
++              "kind": "phone"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "more_phones",
++                "type": "text",
++                "label": "More phones"
++              }
++            },
++            "from": {
++              "column": "phones all"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "tags"
++            },
++            "from": {
++              "column": "label ids"
++            },
++            "transform": {
++              "kind": "multiChoice",
++              "separator": "|",
++              "map": {
++                "Customer": {
++                  "optionId": "customer"
++                },
++                "Partner": {
++                  "optionId": "partner"
++                },
++                "VIP": {
++                  "optionId": "vip"
++                },
++                "Newsletter": {
++                  "optionId": "newsletter"
++                },
++                "Cold": {
++                  "optionId": "cold"
++                }
++              },
++              "other": "new"
++            },
++            "onError": "skip_value"
++          }
++        ]
++      }
++    },
++    {
++      "id": "deals",
++      "recognise": {
++        "required": [["id"], ["title"], ["stage id"]],
++        "optional": [
++          ["value"],
++          ["value currency"],
++          ["currency"],
++          ["status"],
++          ["pipeline id"],
++          ["person id"],
++          ["org id"],
++          ["owner id"],
++          ["expected close date"],
++          ["won time"],
++          ["lost time"],
++          ["lost reason"],
++          ["label ids"],
++          ["add time"],
++          ["update time"],
++          ["is archived"]
++        ],
++        "fileNames": ["deals"]
++      },
++      "object": {
++        "source": "deals",
++        "target": {
++          "typeKey": "deal"
++        },
++        "sourceId": "id",
++        "match": {
++          "by": "link"
++        },
++        "fields": [
++          {
++            "to": {
++              "fieldKey": "name"
++            },
++            "from": {
++              "column": "title"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "amount"
++            },
++            "from": {
++              "column": "value"
++            },
++            "transform": {
++              "kind": "money",
++              "decimal": ".",
++              "currency": {
++                "column": "value currency"
++              }
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "pipeline",
++                "type": "choice",
++                "label": "Pipeline"
++              }
++            },
++            "from": {
++              "column": "pipeline id"
++            },
++            "transform": {
++              "kind": "choice",
++              "map": {},
++              "other": "new"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "stage"
++            },
++            "from": {
++              "column": "stage id"
++            },
++            "transform": {
++              "kind": "choice",
++              "map": {
++                "Lead": {
++                  "optionId": "lead"
++                },
++                "Qualified": {
++                  "optionId": "qualified"
++                },
++                "Proposal": {
++                  "optionId": "proposal"
++                },
++                "Negotiation": {
++                  "optionId": "negotiation"
++                },
++                "Won": {
++                  "optionId": "won"
++                },
++                "Lost": {
++                  "optionId": "lost"
++                }
++              },
++              "other": "new"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "contact"
++            },
++            "from": {
++              "column": "person id"
++            },
++            "transform": {
++              "kind": "reference",
++              "object": "persons",
++              "by": "sourceId"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "company"
++            },
++            "from": {
++              "column": "org id"
++            },
++            "transform": {
++              "kind": "reference",
++              "object": "organizations",
++              "by": "sourceId"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "owner"
++            },
++            "from": {
++              "column": "owner id"
++            },
++            "transform": {
++              "kind": "user",
++              "by": "sourceId"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "system": "ownerId"
++            },
++            "from": {
++              "column": "owner id"
++            },
++            "transform": {
++              "kind": "user",
++              "by": "sourceId"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "expected_close"
++            },
++            "from": {
++              "column": "expected close date"
++            },
++            "transform": {
++              "kind": "date",
++              "format": "yyyy-MM-dd"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "won_at",
++                "type": "dateTime",
++                "label": "Won time"
++              }
++            },
++            "from": {
++              "column": "won time"
++            },
++            "transform": {
++              "kind": "dateTime",
++              "format": "yyyy-MM-dd'T'HH:mm:ss'Z'",
++              "zone": "UTC"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "lost_at",
++                "type": "dateTime",
++                "label": "Lost time"
++              }
++            },
++            "from": {
++              "column": "lost time"
++            },
++            "transform": {
++              "kind": "dateTime",
++              "format": "yyyy-MM-dd'T'HH:mm:ss'Z'",
++              "zone": "UTC"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "lost_reason",
++                "type": "text",
++                "label": "Lost reason"
++              }
++            },
++            "from": {
++              "column": "lost reason"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "tags",
++                "type": "multiChoice",
++                "label": "Tags"
++              }
++            },
++            "from": {
++              "column": "label ids"
++            },
++            "transform": {
++              "kind": "multiChoice",
++              "separator": "|",
++              "map": {},
++              "other": "new"
++            },
++            "onError": "skip_value"
++          }
++        ]
++      },
++      "override": [
++        {
++          "to": "stage",
++          "by": "status",
++          "map": {
++            "won": "won",
++            "lost": "lost"
++          }
++        }
++      ]
++    },
++    {
++      "id": "leads",
++      "recognise": {
++        "required": [["id"], ["title"], ["organization id"]],
++        "optional": [
++          ["value"],
++          ["value currency"],
++          ["person id"],
++          ["owner id"],
++          ["expected close date"],
++          ["source name"],
++          ["add time"],
++          ["update time"],
++          ["label ids"],
++          ["is archived"]
++        ],
++        "fileNames": ["leads"]
++      },
++      "object": {
++        "source": "leads",
++        "target": {
++          "typeKey": "deal"
++        },
++        "sourceId": "id",
++        "match": {
++          "by": "link"
++        },
++        "fields": [
++          {
++            "to": {
++              "fieldKey": "name"
++            },
++            "from": {
++              "column": "title"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "amount"
++            },
++            "from": {
++              "column": "value"
++            },
++            "transform": {
++              "kind": "money",
++              "decimal": ".",
++              "currency": {
++                "column": "value currency"
++              }
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "stage"
++            },
++            "from": {
++              "constant": "lead"
++            },
++            "transform": {
++              "kind": "choice",
++              "map": {
++                "lead": {
++                  "optionId": "lead"
++                }
++              },
++              "other": "new"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "contact"
++            },
++            "from": {
++              "column": "person id"
++            },
++            "transform": {
++              "kind": "reference",
++              "object": "persons",
++              "by": "sourceId"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "company"
++            },
++            "from": {
++              "column": "organization id"
++            },
++            "transform": {
++              "kind": "reference",
++              "object": "organizations",
++              "by": "sourceId"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "owner"
++            },
++            "from": {
++              "column": "owner id"
++            },
++            "transform": {
++              "kind": "user",
++              "by": "sourceId"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "system": "ownerId"
++            },
++            "from": {
++              "column": "owner id"
++            },
++            "transform": {
++              "kind": "user",
++              "by": "sourceId"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "expected_close"
++            },
++            "from": {
++              "column": "expected close date"
++            },
++            "transform": {
++              "kind": "date",
++              "format": "yyyy-MM-dd"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "lead_source",
++                "type": "choice",
++                "label": "Lead source"
++              }
++            },
++            "from": {
++              "column": "source name"
++            },
++            "transform": {
++              "kind": "choice",
++              "map": {},
++              "other": "new"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "tags",
++                "type": "multiChoice",
++                "label": "Tags"
++              }
++            },
++            "from": {
++              "column": "label ids"
++            },
++            "transform": {
++              "kind": "multiChoice",
++              "separator": "|",
++              "map": {},
++              "other": "new"
++            },
++            "onError": "skip_value"
++          }
++        ]
++      }
++    },
++    {
++      "id": "activities",
++      "recognise": {
++        "required": [["id"], ["subject"], ["due date"]],
++        "optional": [
++          ["type"],
++          ["due time"],
++          ["done"],
++          ["deal id"],
++          ["person id"],
++          ["org id"],
++          ["note"],
++          ["add time"],
++          ["update time"],
++          ["lead id"],
++          ["owner id"],
++          ["priority"]
++        ],
++        "fileNames": ["activities"]
++      },
++      "object": {
++        "source": "activities",
++        "target": {
++          "typeKey": "task"
++        },
++        "sourceId": "id",
++        "match": {
++          "by": "link"
++        },
++        "fields": [
++          {
++            "to": {
++              "fieldKey": "title"
++            },
++            "from": {
++              "column": "subject"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "activity_type",
++                "type": "choice",
++                "label": "Activity type"
++              }
++            },
++            "from": {
++              "column": "type"
++            },
++            "transform": {
++              "kind": "choice",
++              "map": {},
++              "other": "new"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "due"
++            },
++            "from": {
++              "column": "due date"
++            },
++            "transform": {
++              "kind": "date",
++              "format": "yyyy-MM-dd"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "done"
++            },
++            "from": {
++              "column": "done"
++            },
++            "transform": {
++              "kind": "boolean",
++              "trueValues": ["Done", "Yes", "True", "1"],
++              "falseValues": ["To do", "No", "False", "0"]
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "deal"
++            },
++            "from": {
++              "column": "deal id"
++            },
++            "transform": {
++              "kind": "reference",
++              "object": "deals",
++              "by": "sourceId"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "contact"
++            },
++            "from": {
++              "column": "person id"
++            },
++            "transform": {
++              "kind": "reference",
++              "object": "persons",
++              "by": "sourceId"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "company",
++                "type": "reference",
++                "label": "Company"
++              }
++            },
++            "from": {
++              "column": "org id"
++            },
++            "transform": {
++              "kind": "reference",
++              "object": "organizations",
++              "by": "sourceId"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "newField": {
++                "key": "description",
++                "type": "longText",
++                "label": "Description"
++              }
++            },
++            "from": {
++              "column": "note"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "assignee"
++            },
++            "from": {
++              "column": "owner id"
++            },
++            "transform": {
++              "kind": "user",
++              "by": "sourceId"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "system": "ownerId"
++            },
++            "from": {
++              "column": "owner id"
++            },
++            "transform": {
++              "kind": "user",
++              "by": "sourceId"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "priority"
++            },
++            "from": {
++              "column": "priority"
++            },
++            "transform": {
++              "kind": "choice",
++              "map": {
++                "Low": {
++                  "optionId": "low"
++                },
++                "Medium": {
++                  "optionId": "medium"
++                },
++                "High": {
++                  "optionId": "high"
++                }
++              },
++              "other": "new"
++            },
++            "onError": "skip_value"
++          }
++        ]
++      }
++    },
++    {
++      "id": "notes",
++      "recognise": {
++        "required": [["id"], ["content"]],
++        "optional": [
++          ["user id"],
++          ["person id"],
++          ["org id"],
++          ["add time"],
++          ["update time"],
++          ["deal id"],
++          ["lead id"]
++        ],
++        "fileNames": ["notes"]
++      },
++      "object": {
++        "source": "notes",
++        "target": {
++          "typeKey": "note"
++        },
++        "sourceId": "id",
++        "match": {
++          "by": "link"
++        },
++        "fields": [
++          {
++            "to": {
++              "fieldKey": "body"
++            },
++            "from": {
++              "column": "content"
++            },
++            "transform": {
++              "kind": "text"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "author"
++            },
++            "from": {
++              "column": "user id"
++            },
++            "transform": {
++              "kind": "user",
++              "by": "sourceId"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "system": "ownerId"
++            },
++            "from": {
++              "column": "user id"
++            },
++            "transform": {
++              "kind": "user",
++              "by": "sourceId"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "contact"
++            },
++            "from": {
++              "column": "person id"
++            },
++            "transform": {
++              "kind": "reference",
++              "object": "persons",
++              "by": "sourceId"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "company"
++            },
++            "from": {
++              "column": "org id"
++            },
++            "transform": {
++              "kind": "reference",
++              "object": "organizations",
++              "by": "sourceId"
++            },
++            "onError": "skip_value"
++          },
++          {
++            "to": {
++              "fieldKey": "deal"
++            },
++            "from": {
++              "column": "deal id"
++            },
++            "transform": {
++              "kind": "reference",
++              "object": "deals",
++              "by": "sourceId"
++            },
++            "onError": "skip_value"
++          }
++        ]
++      }
++    },
++    {
++      "id": "products",
++      "recognise": {
++        "required": [["id"], ["code"]],
++        "optional": [
++          ["name"],
++          ["description"],
++          ["unit"],
++          ["tax"],
++          ["prices"],
++          ["add time"],
++          ["update time"]
++        ],
++        "fileNames": ["products"]
++      },
++      "leaveOut": true,
++      "reason": "A price list: the CRM template has no record type for products."
++    },
++    {
++      "id": "deal_products",
++      "recognise": {
++        "required": [["id"], ["deal id"], ["product id"]],
++        "optional": [
++          ["name"],
++          ["quantity"],
++          ["item price"],
++          ["item price currency"],
++          ["discount"],
++          ["sum"],
++          ["sum currency"],
++          ["add time"],
++          ["update time"]
++        ],
++        "fileNames": ["deal products"]
++      },
++      "leaveOut": true,
++      "reason": "The products of a deal: the CRM template keeps lines only in a quote."
++    }
++  ]
++}
+diff --git a/tools/seed/crm-connected.test.ts b/tools/seed/crm-connected.test.ts
+new file mode 100644
+index 0000000000..35352985cd
+--- /dev/null
++++ b/tools/seed/crm-connected.test.ts
+@@ -0,0 +1,258 @@
++// The profiles of the connected platforms (`templates/crm/intake/connected/`), checked as
++// `crm-profiles.test.ts` checks those of the exports where the check fits: the format and the
++// template, owners, options, one label for each new field, and the README. What they plan from the
++// vendors' fakes is `packages/server/test/intake/connected/profiles.test.ts`.
++import { readdirSync, readFileSync } from 'node:fs';
++import { describe, expect, it } from 'vitest';
++import {
++  normalizeHeader,
++  type PlanObject,
++  type Profile,
++  type ProfileTable,
++  profileSchema,
++} from '../../packages/intake/src/index.ts';
++import { PROFILES } from '../../templates/crm/intake/connected.ts';
++import { crmProfiles, crmTargets } from './crm-exports-run.ts';
++import { groupIds, profileIssues, valueKey } from './profile-issues.ts';
++
++type RecordTable = Extract<ProfileTable, { object: PlanObject }>;
++
++const INTAKE = new URL('../../templates/crm/intake/', import.meta.url);
++const README = readFileSync(new URL('README.md', INTAKE), 'utf8');
++const SOURCES = readdirSync(new URL('connected/', INTAKE))
++  .filter((file) => file.endsWith('.json'))
++  .map((file) => file.slice(0, -'.json'.length))
++  .sort();
++const written = (source: string): unknown =>
++  JSON.parse(readFileSync(new URL(`connected/${source}.json`, INTAKE), 'utf8'));
++const CONNECTED = SOURCES.map((source) => ({
++  source,
++  profile: profileSchema.parse(written(source)),
++}));
++
++const recordTables = ({ tables }: Profile) =>
++  tables.filter((table): table is RecordTable => 'object' in table);
++const fieldsOf = (type: string) => crmTargets().find(({ key }) => key === type)?.fields ?? [];
++
++function typeKeyOf({ object: { target } }: RecordTable): string {
++  if (!('typeKey' in target)) throw new Error('a profile makes no new type');
++  return target.typeKey;
++}
++
++/** Group id -> the value keys it fills, `sourceId` and `currency` among them. */
++function usesOf({ object, override = [] }: RecordTable): Map<string, Set<string>> {
++  const uses = new Map<string, Set<string>>();
++  const use = (group: string, key: string) =>
++    uses.set(group, (uses.get(group) ?? new Set<string>()).add(key));
++  if (object.sourceId !== undefined) use(object.sourceId, 'sourceId');
++  for (const { to, from, transform } of object.fields) {
++    const groups = 'column' in from ? [from.column] : 'columns' in from ? from.columns : [];
++    for (const group of groups) use(group, valueKey(to));
++    if (transform.kind === 'money' && 'column' in transform.currency) {
++      use(transform.currency.column, 'currency');
++    }
++  }
++  for (const { to, by } of override) use(by, to);
++  return uses;
++}
++
++// ---------- owners ----------
++
++/** A column that names a colleague: in charge of a row, or who wrote it. */
++const OWNER = /^(?:owner|user|author|assignee) id$/;
++
++function ownerFaults(profile: Profile): string[] {
++  return recordTables(profile).flatMap((table) => {
++    const users = fieldsOf(typeKeyOf(table)).flatMap((f) => (f.type === 'user' ? [f.key] : []));
++    const wanted = [...users, 'ownerId'].sort().join();
++    const uses = usesOf(table);
++    const columns = groupIds(table.recognise).flatMap((id) =>
++      !OWNER.test(id) || [...(uses.get(id) ?? [])].sort().join() === wanted
++        ? []
++        : [`${table.id}: ${id}`],
++    );
++    // A colleague is found by the vendor's id, never by a name or an address.
++    const byName = table.object.fields.flatMap(({ to, transform }) =>
++      transform.kind === 'user' && transform.by !== 'sourceId'
++        ? [`${table.id}: ${valueKey(to)}: not by id`]
++        : [],
++    );
++    const links = table.object.fields.flatMap(({ to, transform }) =>
++      transform.kind === 'reference' && transform.by !== 'sourceId'
++        ? [`${table.id}: ${valueKey(to)}: not by id`]
++        : [],
++    );
++    return [...columns, ...byName, ...links];
++  });
++}
++
++// ---------- options ----------
++
++/** The words of a stage or an industry that fill an option with another label, won and lost apart. */
++function joinedWords(profile: Profile): string[] {
++  return recordTables(profile).flatMap((table) =>
++    table.object.fields.flatMap(({ to, transform }) => {
++      const key = valueKey(to);
++      if (!['stage', 'industry'].includes(key) || transform.kind !== 'choice') return [];
++      // A constant is our own word, no customer's.
++      const options = fieldsOf(typeKeyOf(table)).find((f) => f.key === key)?.options ?? [];
++      return Object.entries(transform.map).flatMap(([word, ref]) => {
++        const id = 'optionId' in ref ? ref.optionId : '';
++        if (key === 'stage' && (id === 'won' || id === 'lost')) return [];
++        const labels = options.find((option) => option.id === id)?.labels ?? [];
++        return labels.some((label) => normalizeHeader(label) === normalizeHeader(word))
++          ? []
++          : [`${profile.id}: ${table.id}: ${key}: ${word}`];
++      });
++    }),
++  );
++}
++
++// ---------- the README ----------
++
++const REASON = /^none: (system|duplicate|private|scale|no place|open)$/;
++const quoted = (cell: string) => [...cell.matchAll(/`([^`]+)`/g)].map(([, text]) => text ?? '');
++
++/** The rows of the section `## <id>`, by the `###` table above them, and its limits. */
++function sectionOf(id: string) {
++  const text = README.split(/^## /m).find((section) => section.startsWith(`${id}\n`));
++  if (text === undefined) throw new Error(`README.md has no section ## ${id}`);
++  const rows: { table: string; cells: string[] }[] = [];
++  const leftOut: string[] = [];
++  const limits: string[] = [];
++  let table = '';
++  let head = '';
++  let inLimits = false;
++  for (const line of text.split('\n')) {
++    if (line.startsWith('### ')) table = line.slice(4).trim();
++    if (line.trim() === 'Limits:') inLimits = true;
++    if (inLimits && line.startsWith('- ')) limits.push(/^- ([a-z-]+): \S/.exec(line)?.[1] ?? line);
++    if (!line.startsWith('|')) {
++      head = '';
++      continue;
++    }
++    const cells = line
++      .split('|')
++      .slice(1, -1)
++      .map((cell) => cell.trim());
++    if (head === '') head = cells.join(' | ').toLowerCase();
++    else if (cells.every((cell) => /^-+$/.test(cell))) continue;
++    else if (head === 'left out | reason') leftOut.push(cells.join(' | '));
++    else if (head === 'column | aliases | goes to | from') rows.push({ table, cells });
++  }
++  return { rows, leftOut, limits };
++}
++
++/** The limits a connected profile shows itself; its section must name them. */
++function limitsOf(profile: Profile): string[] {
++  const limits = new Set(['missing-required']); // every type has a required field
++  for (const { object } of recordTables(profile)) {
++    for (const { transform } of object.fields) {
++      if (transform.kind === 'money') limits.add('currency');
++      if (transform.kind === 'reference' && transform.object !== object.source) {
++        limits.add('split-parent');
++      }
++    }
++  }
++  return [...limits].sort();
++}
++
++function readmeFaults(profile: Profile): string[] {
++  const { rows, leftOut, limits } = sectionOf(profile.id);
++  const faults: string[] = [];
++  const ids = recordTables(profile).map(({ id }) => id);
++  for (const { table } of rows) if (!ids.includes(table)) faults.push(`no such table: ${table}`);
++  for (const table of recordTables(profile)) {
++    const uses = usesOf(table);
++    const named: string[] = [];
++    for (const { cells } of rows.filter((row) => row.table === table.id)) {
++      const [column = '', , goesTo = '', from = ''] = cells;
++      const [name = ''] = quoted(column);
++      const group = normalizeHeader(name);
++      const at = `${table.id}: ${name}`;
++      if (named.includes(group)) faults.push(`${at}: twice`);
++      named.push(group);
++      const keys = [...(uses.get(group) ?? [])].sort();
++      const said =
++        keys.length > 0 ? quoted(goesTo).sort().join() === keys.join() : REASON.test(goesTo);
++      if (!said) faults.push(`${at}: goes to "${goesTo}", the profile: ${keys.join() || 'none'}`);
++      if (!/^`sources\/[\w-]+\.ts`$/.test(from)) faults.push(`${at}: from "${from}"`);
++    }
++    for (const id of groupIds(table.recognise)) {
++      if (!named.includes(id)) faults.push(`${table.id}: ${id}: not in the README`);
++    }
++    for (const name of named) {
++      if (!groupIds(table.recognise).includes(name)) {
++        faults.push(`${table.id}: ${name}: no group of the profile`);
++      }
++    }
++  }
++  const wanted = profile.tables.flatMap((table) =>
++    'leaveOut' in table && table.leaveOut ? [`\`${table.id}\` | ${table.reason}`] : [],
++  );
++  if (leftOut.sort().join('\n') !== wanted.sort().join('\n')) {
++    faults.push('left out: not the tables and reasons of the profile');
++  }
++  const unnamed = limitsOf(profile).filter((key) => !limits.includes(key));
++  const unknown = limits.filter((key) => !limitsOf(profile).includes(key));
++  return [
++    ...faults,
++    ...unnamed.map((key) => `limit not named: ${key}`),
++    ...unknown.map((key) => `no such limit: ${key}`),
++  ];
++}
++
++// ---------- the checks ----------
++
++it('the files are those of the four platforms, and `connected.ts` names each by its source', () => {
++  expect(SOURCES).toEqual(['google_contacts', 'jobber', 'microsoft_contacts', 'pipedrive']);
++  const [template, ...others] = Object.values(PROFILES);
++  expect(others).toEqual([]);
++  expect(template?.connected).toEqual(
++    Object.fromEntries(SOURCES.map((source) => [source, written(source)])),
++  );
++});
++
++describe.each(CONNECTED)('$source', ({ source, profile }) => {
++  it(`static: ${source}: the format and its limits, the template and the new fields`, () => {
++    expect(profile.id).toBe(`${source}-connected`);
++    expect(profileIssues(profile, crmTargets())).toEqual([]);
++  });
++
++  it(`objects: ${source}: each table is known by its object and by its own columns`, () => {
++    for (const { id, recognise } of profile.tables) {
++      expect(recognise.fileNames, id).toEqual([normalizeHeader(id)]);
++      // The id and one or two standard columns beside it.
++      expect([2, 3], id).toContain(recognise.required.length);
++    }
++    for (const { id, object } of recordTables(profile)) {
++      expect(object.source).toBe(id);
++      expect(object.sourceId, id).toBeDefined();
++    }
++  });
++
++  it(`owner: ${source}: colleagues and links by the vendor’s ids`, () => {
++    expect(ownerFaults(profile)).toEqual([]);
++  });
++
++  it(`options: ${source}: a stage or an industry joins no words that are not equal`, () => {
++    expect(joinedWords(profile)).toEqual([]);
++  });
++
++  it(`readme: ${source}: every column, every table left out and every limit`, () => {
++    expect(readmeFaults(profile)).toEqual([]);
++  });
++});
++
++it('labels: one key of a new field has one label in every profile of the template', () => {
++  const labels = new Map<string, Set<string>>();
++  const all = [...crmProfiles(), ...CONNECTED.map(({ profile }) => profile)];
++  for (const table of all.flatMap(recordTables)) {
++    for (const { to } of table.object.fields) {
++      if (!('newField' in to)) continue;
++      const { key, label } = to.newField;
++      labels.set(key, (labels.get(key) ?? new Set<string>()).add(label));
++    }
++  }
++  expect([...labels].filter(([, said]) => said.size > 1)).toEqual([]);
++});
