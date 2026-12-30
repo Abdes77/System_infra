@@ -1084,6 +1084,52 @@
       ]
     },
     {
+      "id": "TS6BS14e",
+      "title": "The isolation tests do not depend on what other files write to the registry",
+      "milestone": "M5",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "The first attempt of TS6BS15 found K1 red by one case of this track's own registry-worker.test.ts, which passes alone. The cause is proven before the test is touched, and the test of an isolation function must not get weaker, so opus builds and an independent opus review reads it (docs/REQUIREMENTS.md section 12).",
+      "depends_on": [
+        "TS6BS14d"
+      ],
+      "covers": [
+        "Q30.27"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs tests packages/server/test/isolation/registry-worker.test.ts packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/dispatch-role.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs static",
+          "timeout_s": 2100
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "autobuild/steps/ts6b-checks.mjs",
+        "packages/db/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "packages/db/src",
+        "packages/server/src",
+        "packages/server-admin/src",
+        "packages/jobs/src",
+        "tools",
+        "vitest.config.ts"
+      ]
+    },
+    {
       "id": "TS6BS15",
       "title": "Acceptance: run and record",
       "milestone": "M5",
@@ -1092,7 +1138,7 @@
       "effort": "medium",
       "why": "Runs commands once and records readings, repairs nothing; the gate reads the records (GitHub's run in place of the local full verify, order 1031; strict run, readings, caps) and repeats only K1, K2, the split runs, the files of the two new suites and the cheap parts, so no review.",
       "depends_on": [
-        "TS6BS14d"
+        "TS6BS14e"
       ],
       "covers": [
         "Q30.20",
