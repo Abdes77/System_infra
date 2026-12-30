@@ -13,3 +13,6 @@
 - TADMS14: also stores the name it sent as advertiser.legalName. TADMS25b: SPENDING_REFUSED -> managedSpendingRefusal().
 - TADMS27 (20d): settleDeposit takes `timeZone`. TADMS20c, 21: read the balance again in the same run whenever money back is found.
 - One step for small ones of one package (order 1031, point 2): plan step TADMS06b holds 23c and 24a; drop those two from plan.json, their briefs' Owns/Done when into the brief of 06b, dependencies repointed.
+- TADMS13c (11b review): on the event `advertising.details.changed` call `followDetails` with `changed: payload.members`: nothing else puts a task lost by a crash after the commit. The step that records `made` (14, 15b) looks at data changed while the request was `sending` or `unknown`.
+- TADMS16a (11b): keeps the Page's name in `identity_wanted`. TADMS13c, 26 call `followDetails` after every change of the data.
+- packages/server-admin/test/cron/parts.test.ts: main has the same fault (route without lifecycleTick: false) until this lands: tell chain session.
