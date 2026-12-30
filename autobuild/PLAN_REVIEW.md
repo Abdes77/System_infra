@@ -848,6 +848,17 @@ Found on the way:
 - **Why a constant and no switch in the staff app** (CLAUDE.md wants settings in the registry): the value is a sentence the customer accepts. Where staff could change it by itself, the terms would say something else than is charged. The owner's answer changes one value and picks one of two prepared sentences.
 - **Not perfect:** see the brief of 22f, "What is not perfect". For the accountant (TADY-4): the invoice shows the fee as charged, the shift stands in the ledger alone.
 
+**30 December 2026: review of "our percentage on the ads"** (independent; `1b991ceff1`, against `fbbadb9285`). **Verdict: it holds after the changes below.**
+
+- **The formula is right and not circular.** One charge A at p: A + x = ads + country fee + what is left, and we keep A × p - x, which is p × ads exactly when x = b × p ÷ (1 + p). It does not matter whether x is then spent on ads, spent on a country fee or paid back with its percentage. By hand at 15 %: 115.00 paid, 0.64 and 0.10 back, so 114.26 = 95.23 + 4.76 + 14.27.
+- **Wrong, repaired in 22f:** a country fee stayed tied to the charge that paid it, also after that charge had been paid back. Then our percentage was taken back from the customer although it still paid the country fee from another charge. In a model written anew for this review (40,000 histories, own refunds one charge at a time) 198 broke the brief's own sentence (3), and 1,942 with refunds and disputes made outside, by up to 1.08. With `bornBy`: none, and one by rounding. "Never too little" was therefore not true, and a builder could not have made the case green.
+- **The shift breaks no rule of TADY that was found:** refunds, disputes and the invoice add up `received`, `refunded` and `disputed` alone; the version a sync looks at is that of the charge's row, which nobody writes here; total and tax stay, both lines have one tax code. The money received rises only by a fee that was really paid and is still held. No loop: what decides leaves out the rows `fee_back`.
+- **`syncOnce` as second caller is safe:** same change, lock of the funding first, no lock after it, worked out from the ledger alone, so a crash, a repeat or an overtaken answer changes nothing; it needs no feature key, as the sync itself.
+- **A constant instead of the settings registry:** good enough, and written in CF13 and docs/DECISIONS.md: the value is a clause a customer accepted. Stored at the acceptance it never works backwards against a customer; after `all`, `ads`, `all` a day booked late can only be cheaper. "One number never has two values" could not be tested by a constant alone: a list in the test, which only grows.
+- **The proposed paragraph:** four corrections in 19d. It is for accounts we manage alone; "add nothing to it" was not true with `all`; a correction upwards within 35 days was not said; money already paid back goes to the customer. The owner decides alone, he is a lawyer.
+- **22f:** size, dependency, model of the review, `scope` and 4118 shared with 22e are right; nothing was lowered. `bornBy` makes it larger by one pure function.
+- **Left as it is:** after a partial refund or dispute made outside the percentage can stay with the customer, in its favour; the invoice keeps the fee as charged (TADY-4).
+
 **For the orchestrator, before it issues a step:**
 
 - Section 12 (board order 1011): give its readers the event "a country fee is booked" (contract section 11).
