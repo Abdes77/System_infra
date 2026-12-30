@@ -8,6 +8,7 @@ import { text as pickText, useTranslation } from '@erp/i18n';
 import { Button, Card, Skeleton } from '@erp/ui';
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { BlockProps } from '../../contract.ts';
+import { Filling } from '../../fields/index.ts';
 import {
   useBlockRuntime,
   usePageScope,
@@ -236,8 +237,10 @@ function Timeline({
   }
   const loading = sources.some((s) => s.standing === 'loading');
   const failed = sources.filter((s) => s.standing === 'failed');
+  const filling = sources.filter((s) => s.standing === 'filling');
   const more = hidden || next !== null;
-  const empty = threads.length === 0 && !more && !loading && failed.length === 0;
+  const empty =
+    threads.length === 0 && !more && !loading && failed.length === 0 && filling.length === 0;
   const onMore = () => {
     const step = showMore(sources, limit, pageSize);
     setLimit(step.limit);
@@ -394,6 +397,13 @@ function Timeline({
         {failed.map((s) => (
           <Failed key={s.name} name={s.name} text={s.failedText} retry={s.refetch} />
         ))}
+        {filling.length > 0 ? (
+          <Filling
+            onRetry={() => {
+              for (const s of filling) s.refetch();
+            }}
+          />
+        ) : null}
         {loading ? <Loading /> : null}
         {empty ? (
           <p data-slot="timeline-empty" className="text-sm text-muted-foreground">

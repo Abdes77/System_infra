@@ -3,14 +3,16 @@
 // a feed of the timeline stands.
 import { text as pickText, useTranslation } from '@erp/i18n';
 import { type ReactNode, useMemo, useState } from 'react';
-import { type BlockDataError, useRecords } from '../../hooks.ts';
+import { modesOf, useFilling } from '../../fields/index.ts';
+import { type BlockDataError, useFormulaPlans, useRecords } from '../../hooks.ts';
 import { type Feed, relatedFeed } from './entries.ts';
 import { relatedQuery, type VisibleRelated } from './related.ts';
 
 /** Answers that say the user may not read the record now, or that it is gone. */
 const UNREADABLE = new Set(['NOT_FOUND', 'FORBIDDEN']);
 
-export type Standing = 'ready' | 'loading' | 'failed' | 'gone';
+/** `filling`: its date is a computed field that is still being calculated. */
+export type Standing = 'ready' | 'loading' | 'filling' | 'failed' | 'gone';
 
 /**
  * How a feed stands. One that was refused stays so while it is read again (every 30 seconds, or by
@@ -53,7 +55,15 @@ export function RelatedChain(props: ChainProps) {
 function Link(props: LinkProps) {
   const source = props.sources[props.index];
   if (!source) return <>{props.children(props.loaded)}</>;
-  return <SourceRecords key={source.index} {...props} source={source} />;
+  return <StoredSource key={source.index} {...props} source={source} />;
+}
+
+/** A source whose date is known to be computed on read is left out: the server cannot sort by it. */
+function StoredSource(props: LinkProps & { source: VisibleRelated }) {
+  const modes = modesOf(useFormulaPlans(props.source.type.id));
+  if (modes[props.source.date.field.id] === 'read')
+    return <Link {...props} index={props.index + 1} />;
+  return <SourceRecords {...props} />;
 }
 
 function SourceRecords({ source, ...props }: LinkProps & { source: VisibleRelated }) {
@@ -64,6 +74,7 @@ function SourceRecords({ source, ...props }: LinkProps & { source: VisibleRelate
   );
   const records = useRecords(query);
   const standing = useStanding(records.error, records.status === 'pending');
+  const filling = useFilling(records, JSON.stringify(query));
   const failed = records.status === 'error';
   // The rows of a refused read are not the user's to see any more, whether or not the runtime still
   // hands them on (that of `packages/runtime` does not).
@@ -72,7 +83,7 @@ function SourceRecords({ source, ...props }: LinkProps & { source: VisibleRelate
     // A failed source has no further page to wait for: it would cut off the other feeds.
     ...relatedFeed({ rows, hasMore: !failed && records.hasMore }, source),
     // A related type that may not be read is one failed line: the record itself is still there.
-    standing: standing === 'gone' ? 'failed' : standing,
+    standing: filling ? 'filling' : standing === 'gone' ? 'failed' : standing,
     failedText: t('timeline.failed.related', {
       type: pickText(source.type.name, i18n.language) || source.type.key,
     }),

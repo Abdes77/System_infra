@@ -1,6 +1,7 @@
 // The related records of the timeline in the page: their entries, the two events, the buttons, the
 // states of a source and one `useRecords` call per visible source.
 import type { ResolvedRecordType } from '@erp/config';
+import { act } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   BlockBoundary,
@@ -8,6 +9,7 @@ import {
   createRegistry,
   loadBlock,
   registerStandardBlocks,
+  type TypePlans,
 } from '../../src';
 import { timelineBlock } from '../../src/blocks/timeline/definition.ts';
 import { i18n, type Mounted, mount } from '../contract/helpers.tsx';
@@ -25,6 +27,7 @@ import {
 } from './helpers.tsx';
 import {
   CALL,
+  CALL_DATE,
   CALL_DEAL,
   CALL_OTHER,
   CALL_PLANNED,
@@ -258,6 +261,68 @@ describe('sources', () => {
     await show(rt, { related });
     expect(ids(h)).toContain('related-0-rec-1');
     expect(failed(h)).toHaveLength(0);
+  });
+
+  it('says that a computed date is being calculated, asks again and shows the records then', async () => {
+    const records = recordsFeed([]);
+    // As the server refuses a filter on a stored computed field that is not ready.
+    const notReady = {
+      ...refusal('VALIDATION'),
+      issues: [{ path: 'filter', code: 'field_not_ready' }],
+    };
+    records.error = notReady;
+    const rt = timelineRuntime({ types: types(), records: { [CALL_DEAL]: records } });
+    const related = [callSource()];
+    const filling = (h: HTMLElement) => h.querySelector('[data-slot="list-filling"]')?.textContent;
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const h = await show(rt, { related });
+      expect(filling(h)).toMatch(/^This field is being calculated/);
+      expect(failed(h)).toEqual([]);
+      expect(h.querySelector('[data-slot="timeline-empty"]')).toBeNull();
+      await act(async () => void (await vi.advanceTimersByTimeAsync(5_000)));
+      expect(records.refetch).toHaveBeenCalledTimes(1);
+      // The new try has no answer yet: neither an error nor skeleton lines in between.
+      Object.assign(records, { error: null, loading: true });
+      await show(rt, { related });
+      expect(filling(h)).toMatch(/^This field is being calculated/);
+      expect(h.querySelector('[data-slot="timeline-loading"]')).toBeNull();
+      const rows = [callRow('rec-1', '2026-12-15T09:00:00.000Z')];
+      Object.assign(records, { loading: false, entries: rows });
+      await show(rt, { related });
+      expect(filling(h)).toBeUndefined();
+      expect(ids(h)).toEqual(['related-0-rec-1']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('leaves out a source whose date is computed on read: the server cannot sort by it', async () => {
+    const dated = (mode: 'read' | 'job') => ({
+      computed: { [CALL_DATE]: { plan: {} as never, mode } },
+      defaults: {},
+      showWhen: {},
+      rules: [],
+    });
+    const rt = timelineRuntime({ types: types() });
+    const withPlans = (plans: TypePlans | null) => ({
+      ...rt.runtime(),
+      formulas: {
+        usePlans: () => plans,
+        useComputed: () => ({ values: {}, loading: false, error: null }),
+      },
+    });
+    const related = [callSource(), callSource({ dateFieldId: CALL_PLANNED })];
+    const h = await show(rt, { related }, withPlans(dated('read')));
+    expect(rt.askedRecords.length).toBeGreaterThan(0);
+    for (const q of rt.askedRecords) expect(q.sort?.[0]?.field).toBe(CALL_PLANNED);
+    expect(failed(h)).toEqual([]);
+    // One that is stored, or whose mode is not known yet, is asked.
+    for (const plans of [dated('job'), null]) {
+      rt.askedRecords.length = 0;
+      await show(rt, { related }, withPlans(plans));
+      expect(rt.askedRecords.map((q) => q.sort?.[0]?.field)).toContain(CALL_DATE);
+    }
   });
 
   it('loads the next page of the one feed the merge names', async () => {
