@@ -688,3 +688,17 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
 - TWS9 merge at the head (TWS18's b01011cb8 into 0f94d4f09): the review of the joins ran on Opus on 25 December 2026, still owed on Fable (money, tenant isolation) — commits: 354ec32ef2, 7e160c7bba; reports `autobuild/reports/TWS9head.md`, `autobuild/reports/TWS9head.review.md`
 - T12H merge of main 5067f0a71 (3f606898a): the review of tenant isolation and permissions (the reach in purge, migrate, jobs; tenancy.md §1.7, §2.5) ran on opus high because the account's Fable usage could not be read; approved, no finding of medium or more — `autobuild/reports/T12HmergeMain2.md`, `autobuild/reports/T12HmergeMain2.review.md`
 - T12H merge of main 13d894911 (b1a85b39d and the commit after it): the review of tenant isolation and permissions (regions with the reach, the questions of a deletion, tenancy.md §1.7, §2.5, §4.1) ran on opus high because the account's Fable usage could not be read; approved, two low findings repaired — `autobuild/reports/T12HmergeMain4.md`, `autobuild/reports/T12HmergeMain4.review.md`
+
+## Track TIMPVG: Google Sheets and Google Contacts
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TIMPVG | TIMPVGS09 (review) | independent review of the hardening of both Google sources, by an agent that saw neither the build nor the step (runs on Opus at high). Read by the chain session on the stronger model with TIMPVGS08a (`git show 80fe906a5:autobuild/handoff/reviews/timpvg-fable-s09.md`); its list is built in TIMPVGS10a and 10b | 39a1f182c, 4f41d90f3 (base b4628d121; from S08a on: bdcaf5422) |
+| TIMPVG | TIMPVGS10a, 10c (call.ts) | second reading of the cleaning in `connectors/call.ts` on the stronger model, done by the chain session (`git show d2c0a59bc:autobuild/handoff/reviews/timpvg-fable-s10a.md`); its list is TIMPVGS10c, of which the chain read `cleanOf` and `cleanOutput` itself | 126806750, eef7fe02c; da274de24, a887c02a3 |
+| TIMPVG | join 2 (review) | independent review of the joined cleaning of secrets in `connectors/call.ts` and of `sources` of the Google and Microsoft connectors, by an agent that did not see the work (runs on Opus at high): `autobuild/handoff/TIMPVG/JOIN2.review.md` | 9e5bc430b6 |
+
+## Track TIMPVM: Outlook contacts
+
+| Track | Step | What Fable was to do | Commits / where |
+| --- | --- | --- | --- |
+| TIMPVM | TIMPVMS03 (review) | independent review of the connector `microsoft_contacts`: the sign-in to Microsoft (addresses, scopes, refresh and rotation), only GET, only the fixed host, links cut to their token (runs on Opus at high) | 3e3fb9aa2, 9cfa0ae61 |
