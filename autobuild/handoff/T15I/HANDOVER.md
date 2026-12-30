@@ -55,3 +55,11 @@ Each migration writes the WHOLE list. Main: 1517, 4172. Ours: **4175** = main's 
 - **Questions of the owner, defaults built:** C15I-1 (language of an invoice), C15I-2 (VAT left on a reversed invoice with a discount; also: credits without the discount pass the base total by about one minor unit each, 28 after about 40). Name both in the ready message for the board.
 - **Hard rule for the Deploy text:** no workspace gets posting before S5a of T15D and T15IS17b are in main and released on every server; `invoicing.payments.record` to nobody before that.
 - Track T17O builds on closed steps of this track: tell its chain before one of them changes.
+
+## Added by chain C's session, 30 December 2026 (branch `claude/final-build-t15i-f-a-c`)
+
+- **Two findings of T17O about our code** (for a gap between two steps, or T15IS20):
+  1. The folder `invoicing` is missing in `ACCESS_CODE` of `tools/checks/personal-tables.mjs`. Adding it makes the check stricter: a commit of its own between two steps, reviewed; what it then finds is repaired in the code.
+  2. `docs/contracts/permissions.md` 6.2 says less than the code does since T15IS17 and 17a; nothing in it is false.
+- **First whole verify of T15IS17b** (started 18:11 UTC on the code of `7ae09d6857`): red, NOT a pass. Seen while it ran, none in files of this track, causes not yet known:
+  `packages/server/test/intake/ai-map-attack.test.ts` (attack 6, ten references: 5.3 s against its own 3 s), `packages/server/test/adapters/t15v-dodges.test.ts` ("one gate", 22.5 s), `packages/server-admin/test/payments-cancel.test.ts` ("100 rounds against the job", 52 s).
