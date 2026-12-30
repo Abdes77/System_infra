@@ -4148,8 +4148,8 @@ The runners open the tenant themselves (`getTenantDb`).
 | --- | --- |
 | `export` | `tenants.export`; `lifecycle.exportLink`, each time a link is made |
 | `audit_read` | `audit.list` (staff); `lifecycle.archiveLink`, each time a link is made |
-| `config_read` | `tenantConfig.draftGet`, `versions` |
-| `config_write` | `tenantConfig.draftApply`, `draftDiscard`, `publish`, `rollback` |
+| `config_read` | `tenantConfig.draftGet`, `versions`; `advertisingFunds.funds.get`, `list`, `compare` |
+| `config_write` | `tenantConfig.draftApply`, `draftDiscard`, `publish`, `rollback`; `advertisingFunds.fees.setTenant`, `advertisingFunds.funds.adjust`, `refund` |
 | `upgrade` | `upgrades.plan`, `apply`, `rollback`; `rollouts.rollback` |
 | `job_retry` | `jobs.retry` |
 | `job_discard` | `jobs.discard` |
@@ -4226,7 +4226,7 @@ What one tenant's deletion, export, audit archive and retention are built of (co
 
 **Deletion phases and the certificate:** `check`, `retain`, `objects`, `purge`, `platform` (see the section at the end). The certificate, `platform.deletion_certificates`, holds the workspace's name and subdomain, `closed_at`, `deleted_at`, the rows purged per table, the number of files removed, the retained files (key, rows, bytes, SHA-256) and the Stripe ids. A subscription Stripe does not cancel ends the operation before anything is removed.
 
-**Retained data.** `writeRetainedFile` (`lifecycle/retained.ts`) is the one writer: gzip JSON lines under `retained/<tenant>/<kind>/`, registered in `platform.retained_archives` with rows, bytes, SHA-256 and `expires_at` (end of the period plus `audit_keep_years`). The audit log is always kept; `RETAINED_ON_DELETION` there names further tables a deletion keeps (empty today; `docs/HOWTO.md`, "Keep a table after deletion"). The posted financial documents are kept by `lifecycle/documents.ts` (step S5a), through the same writer: kind `documents` (JSON lines, one per document with its lines, after a first line with the tenant's companies and the names of the fields) and kind `documentfiles` (`.tar.gz`, their stored files, each compared with its size and SHA-256). Their years count from `retained_archives.counted_from`, the end of the year after the posting.
+**Retained data.** `writeRetainedFile` (`lifecycle/retained.ts`) is the one writer: gzip JSON lines under `retained/<tenant>/<kind>/`, registered in `platform.retained_archives` with rows, bytes, SHA-256 and `expires_at` (end of the period plus `audit_keep_years`). The audit log is always kept; `RETAINED_ON_DELETION` there names further tables a deletion keeps (the ledger, charges and refunds of prepaid advertising money: kinds `adsfunds`, `adscharges`, `adsrefunds`, platform migration `4172`; `docs/HOWTO.md`, "Keep a table after deletion"). The posted financial documents are kept by `lifecycle/documents.ts` (step S5a), through the same writer: kind `documents` (JSON lines, one per document with its lines, after a first line with the tenant's companies and the names of the fields) and kind `documentfiles` (`.tar.gz`, their stored files, each compared with its size and SHA-256). Their years count from `retained_archives.counted_from`, the end of the year after the posting; so do those of a table marked `books`, as the three of advertising money are.
 
 **Export.** Phases `source`, `tables`, `files`, `platform`, `manifest`, `finish`; the archive is `format: 2` and its `manifest.json` says whether the tenant rows were read from a branch of the database (`snapshot: 'branch'`) or live in pages (`'live'`, each page its own read transaction, so not one consistent moment); its `notClean` counts the stored files in the archive that the scanner has not found clean, by status. Platform and sign-in rows are always read live. The file goes to the customer, so it holds named columns only: `TENANT_COLUMNS` (`lifecycle/export-columns.ts`, one line a table), `PLATFORM_TABLES` (`export.ts`) and `AUTH_COLUMNS` (`auth/tenant-data.ts`). A table or column nobody named is out at run time, and a test compares the lists with the database's catalog, so a migration that adds one turns it red until it is named or gets its line in `COLUMNS_LEFT_OUT` (table, column, reason): sealed secrets, hashes of tokens and codes, addresses that are a secret. `REPLACED_VALUES` writes the word `staff` for the id of a staff member and nothing for the hash of a visitor's token. The manifest names both (`leftOut`, `replaced`). An export begun by a release of before these names starts over. The retained files of a deletion are the law's copy, read by staff only, and hold the audit rows whole. The branch source (`lifecycle/branch.ts`) reuses TRST1's `neonSource` (branch prefix `erp-export-`) and `snapshotTenantDb`; it is used when `NEON_API_KEY` and the Neon project of the tenant's database (`NEON_PROJECT_ID_<ID>`; for `main` `NEON_PROJECT_ID`) and of the platform database are set and the environment names the database's admin connection; a database only the registry knows is read live. The hourly `exportBranches` removes `erp-export-*` branches older than 24 hours.
 
@@ -4251,7 +4251,7 @@ What one tenant's deletion, export, audit archive and retention are built of (co
 | `lifecycle.archives` | `audit.read` |
 | `lifecycle.setRetention`, `cancel`, `exportLink`, `archiveLink`; `tenants.export`, `tenants.delete` | `tenants.write` |
 
-The writes and the two links are audited. **Alerts** (`lifecycle/alert-rules.ts`, evaluated by the fleet tick's `rules` part): `lifecycle_failed` (warning, a failed operation of the last 7 days with no later done one), `archive_refused` (critical, a drop refused `unexpected_rows`), `partitions_short` and `default_rows` (warning, the thresholds of the dated parts report), `deletion_due` (info, an automatic deletion within 7 days; not a paused one), `deletion_untold` (warning, the key is on and the day has passed, but nobody could be told, so the tenant is not deleted), `deletion_withheld` (warning, the key is on, but the tenant is kept for a posted financial document), `deletion_refunds` (warning, a deletion has waited 30 days for refunds nobody settled) and `deletion_undone` (critical, a tenant on the list of deletions stands in the platform database again). `lifecycle_failed` stays open past its 7 days for a deletion that failed after its first removal, until a later one is done.
+The writes and the two links are audited. **Alerts** (`lifecycle/alert-rules.ts`, evaluated by the fleet tick's `rules` part): `lifecycle_failed` (warning, a failed operation of the last 7 days with no later done one), `archive_refused` (critical, a drop refused `unexpected_rows`), `partitions_short` and `default_rows` (warning, the thresholds of the dated parts report), `deletion_due` (info, an automatic deletion within 7 days; not a paused one), `deletion_untold` (warning, the key is on and the day has passed, but nobody could be told, so the tenant is not deleted), `deletion_withheld` (warning, the key is on, but the tenant is kept for a posted financial document), `deletion_refunds` (warning, a deletion has waited 30 days for refunds nobody settled), `deletion_advertising` (warning, a deletion has waited 14 days for a refund of prepaid advertising money, or 40 days for its settling) and `deletion_undone` (critical, a tenant on the list of deletions stands in the platform database again). `lifecycle_failed` stays open past its 7 days for a deletion that failed after its first removal, until a later one is done.
 
 ## 14. Client platform
 
@@ -9596,6 +9596,16 @@ Track T06B (design `docs/design/part-06.md`) makes the plans and what a tenant m
 
 **Deleting a tenant cancels its subscriptions.** `deleteTenant` (`packages/server-admin/src/procedures/delete.ts`) reads the open Stripe subscriptions (`openStripeSubscriptionIds`, `server-admin/src/auth/tenant-data.ts`), cancels each with `cancelSubscription` before anything is removed, removes `billing_notices` and keeps `trial_uses`. A failed cancel answers `CONFLICT` `stripe_cancel_failed` and deletes nothing. Test and pruning tools pass `{ cancelSubscriptions: false }` (`tools/db/prune-test-tenants.mjs`); `tenants.delete` never does.
 
+**A closed workspace gets its advertising money back.** The daily job `advertising.funds-closeout` is `account: 'settles'`, so it also comes to a closed workspace until its deletion began to remove rows. Its first run there ends collection (`funds/closing.ts`), as a stop with `refundNow` does: no renewal, every unpaid charge void at Stripe too, and what is left due back 7 days later; the runs after that pay it back once no spending is open. It charges and renews nothing, and needs neither staff nor a deletion. A workspace that was stopped before keeps the day of that stop. Money that arrives after the end has the day of every late payment, 30 days later. Opened again, collection stays ended until the customer sets a budget; a budget set while the run was about to end collection stands (`agreed_at`, compared under the lock).
+
+**Deleting a tenant settles its advertising money first.** In the phase `check` of the operation, for staff and automatic deletions alike, after the looks that only read (closed, store, restore, export, open refunds) and before a subscription is cancelled, the runner calls `settleFundsForDeletion` (`packages/server/src/advertising/funds/deletion.ts`) through `packages/server-admin/src/lifecycle/open-funds.ts`, with the time its slice has left. It stops collection, voids what can still be paid, reads every advertising invoice at Stripe, follows every open refund, and pays back what is left once spending and lead finding are over. Until that is done the operation waits: it goes back to `queued` for an hour (`DELETE_FUNDS_WAIT_MS`), with `waitingFor: 'advertising'`, `advertising` (the reason) and `waitingSince` in its progress, and nothing is cancelled or removed. A wait is no failed attempt, whether money is open or Stripe gives no answer, so no number of them ends the deletion. `tenants.delete` answers `CONFLICT` `advertising_not_settled` or `advertising_refund_open` with the operation's id then, and the deletion stands. It is over 35 days after the stop at the latest, except for a refund that waits at Stripe or failed (alert `deletion_advertising`). What came in since is asked for twice more: before the first removal in `objects` when the last settling is over an hour old, and in the transaction that ends the tenant's writes (`fundsUnsettled`, database only), which takes the closing back; then the deletion waits and settles again, and the kept rows are written anew. After the closing nothing of the money needs a write. In a database that an earlier deletion closed for good nothing can be settled: it goes on, with the reason as `fundsUnsettled` in the result and in the staff audit. A tenant without a row in `ads_funds` and `ads_charges` passes without a call to Stripe. `{ cancelSubscriptions: false }` skips it.
+
+With many invoices it takes several calls: each begins nothing new after 14 seconds, reads or pays back four invoices at a time, and refuses until all were read within the last 7 days and nothing is left (300 invoices that all go back: about 19 calls of at most 17 seconds, with answers of 150 ms). Calls a day apart get there too. The last call reads again as many invoices as its time allows, the one read longest ago first.
+
+**Staff are told once of one invoice and one cause.** `ads_funding.alarms` (migration 4109, `packages/server/src/advertising/funds/alarmed.ts`) keeps the alarms `invoice_mismatch` and `paid_without_money` that stand, as `<code>:<invoice>`, written in the transaction of the sync. A sync that finds the invoice right takes the entry away, so the same fault can be told of again.
+
+**How an alarm of the money reaches a person.** `startFundsPort` runs in the client app, the staff app and the worker and registers `tellStaff` (`funds/tell-staff.ts`) as the listener, unless one listens already. It writes the ids to the log, counts the code for the tenant in `platform.ads_alarms` under the platform `stripe` (`ads_alarm_note`, migration 4173; an invoice that leads to no tenant under the nil id), and sends an error report, at most one in ten minutes for a tenant and a code. The fleet rules `ads_funds_alarm` and `ads_funds_stranger` (`packages/server-admin/src/fleet/funds-rules.ts`) make one critical alert and one mail of the counts of today and yesterday. What stands in `ads_funding.alarms` is answered by `funds.get` (`alarms`) and shown on `/money/<tenant id>`. A process that dies between the commit and the alarm loses the alert; of an invoice the entry on the page stays.
+
 ## Tenant limits (track T06C)
 
 Track T06C keeps one tenant from slowing the others (roadmap S4, design part 6 sections 2.8 to
@@ -10423,7 +10433,7 @@ Money wins: after money came in a payment is never `expired` or `waiting`, and `
 **A closed workspace and its deletion.** A closed workspace settles its payments until its deletion began to remove rows (step TWS9F1S01). "Began" is the moment the tenant's own database was closed for writes and the removal goes on (`filesRemoved` is set, or the phase is `purge` or `platform`), also when that deletion failed there, and not for one that was cancelled or still counts. The mark alone (`removalStartedAt`) is not enough since step 2: until the closing transaction has decided, the deletion may still find an open refund and wait, and an event of that moment must not be answered as if it were over. The client app asks `platform_api.tenant_settles` (4534), which says yes or no and nothing else.
 
 - *Events* (`takesEvents` in `events.ts`): every event about a payment is worked off as in an open workspace, with the purpose's handler. From the line on the answer is 200, nobody is asked and nothing is stored. Events of the account itself are stored throughout; they write in the platform database only. The hooks of the inbox and of Calendly take nothing for a closed workspace, as before.
-- *Jobs*: the four jobs name `account: 'settles'` (section 20.2). A late payment is found, a refund that was asked for is sent, a returned one or a dispute is told. The tellings are mails of the platform to the admins, also for a workspace with the notification centre: nobody can open the centre of a closed workspace. No other job runs in it, so a job that a purpose's handler queues is skipped there.
+- *Jobs*: the four jobs name `account: 'settles'` (section 20.2; a fifth of that kind is not of payments: `advertising.funds-closeout`, below "A closed workspace gets its advertising money back"). A late payment is found, a refund that was asked for is sent, a returned one or a dispute is told. The tellings are mails of the platform to the admins, also for a workspace with the notification centre: nobody can open the centre of a closed workspace. No job of another kind runs in it, so a job that a purpose's handler queues is skipped there.
 - *What runs while the line is passed.* The gate reads the platform and the rows are in another database, so an event or a job can pass it just before the line. The deletion then takes the tenant's lock in its own database, waits for the changes under way and shuts the tenant for writes (`closeTenantToChanges`, tenancy.md §2.5) before it removes the first row. So a change that began is committed first and its rows go with the others, its audit row being kept; a change that comes later is refused with `TenantMovingError` and leaves nothing. An event refused like this asks the gate again and answers 200, a job ends as `skipped`: no alarm and no repeat. When the gate still says yes, the event answers 500 and comes again: the refusal had another reason (a move, a restore), or the deletion has closed the tenant and not yet saved its count of files, which is what the gate asks for. A deletion that failed for good exactly there leaves it so until the next one: no row and no money is lost, but each such job and event reports a failure.
 - *Money.* The limit on refunds is the same one, under the payment's lock and in the guard of `payment_refunds`, so a closing changes nothing about it. A refund that failed here although its money left becomes `done` at the next look or event (4533) and holds its amount again.
 - *Opened again* the workspace carries on as if it had never been closed.
@@ -10432,9 +10442,9 @@ Money wins: after money came in a payment is never `expired` or `waiting`, and `
 
 *Staff end a refund nobody can settle* with `payments.refunds.cancel` (`packages/server-admin/src/payments/cancel-refund.ts`): a closed tenant only, permission `payments.refunds` (`owner` only), a sign-in of at most 15 minutes, a reason. The provider is looked at first. What it has is stored as it stands and not cancelled; when this process does not know the payment's purpose, the job of the refund stores it (`settling`), also one that was `account_closed` when the account answers again. No job stores it for a tenant that an earlier deletion had begun to remove, whose database the owner opened again: that answers `provider_unasked` with `cannot_settle`. Whether the workspace is still closed is asked again right before the change. What it does not have becomes `failed` with `cancelled_by_staff`. When it cannot be asked, `CONFLICT` `provider_unasked`, and only `withoutProvider: true` cancels. A sender may be under way at that moment: it finds its refund and the row goes from `failed` to `done` (4533); if it dies first, the job `payments.refund.send`, planned two minutes later, looks for a cancelled refund and never sends it. A refund cancelled less than 15 minutes ago still holds the deletion. `payments.refunds.open` lists the open ones, without a person.
 
-*All last questions stand in one transaction* (`endWritesUnless` in `lifecycle/delete.ts`), the one that ends the tenant's writes: a posted document (an automatic deletion only), an open refund, the posted documents against what was written (section on T15D), the kept rows. The first that finds something undoes the closing and takes the mark back.
+*All last questions stand in one transaction* (`endWritesUnless` in `lifecycle/delete.ts`), the one that ends the tenant's writes: a posted document (an automatic deletion only), an open refund, advertising money that is not settled, the posted documents against what was written (section on T15D), the kept rows. The first that finds something undoes the closing and takes the mark back.
 
-*Rows of tables the deletion keeps* (`RETAINED_ON_DELETION`, still empty). `retain` notes how many rows each has and a sum over their ids and times of change (`lifecycle/kept-tables.ts`); the closing transaction compares. Different: the mark goes back and a new pass writes them again (`-rows-<pass>`), at most three, then the deletion fails with `kept_rows_changed` and nothing is removed.
+*Rows of tables the deletion keeps* (`RETAINED_ON_DELETION`: `ads_funds`, `ads_charges`, `ads_refunds`). `retain` notes how many rows each has and a sum over their ids and times of change (`lifecycle/kept-tables.ts`); the closing transaction compares. Different: the mark goes back and a new pass writes them again (`-rows-<pass>`), at most three, then the deletion fails with `kept_rows_changed` and nothing is removed.
 
 The deletion removes the three tables with the other rows of the tenant and the accounts in its last transaction, and keeps the audit rows with the rest of the audit log. The account at Stripe is the tenant's own and stays.
 
@@ -12368,7 +12378,7 @@ the module's own `proposalHeld` (all in `proposals.ts`); and the constraints
 
 ## Deleting a tenant as an operation (track T11F)
 
-**Deleting a tenant is an operation (T11FS05).** `tenants.delete` keeps its checks (closed, typed subdomain, `restore_open`), makes (or takes over a queued automatic) `delete` operation of `platform.tenant_operations` and runs it in the request for up to 8 s (`runOperationInline`); it answers `{ deleted, operationId }`, `deleted` true only when it finished, else the lifecycle tick goes on. The runner (`packages/server-admin/src/lifecycle/delete.ts`, where `deleteTenant` now lives; `procedures/delete.ts` re-exports it) works in phases kept in its cursor, each resumable: `check` (closed, an ops store or it ends `no_store`, no open restore run, no running export or it waits a minute, then Stripe subscriptions cancelled before anything goes), `retain` (every audit row older than a bound fixed at the start, both tables and a twin once through `AUDIT_LOG_SOURCE`, to one gzip JSON-lines file per UTC month in the ops store, `retained/<tenant>/audit/<YYYY-MM>-deletion-<operation>.jsonl.gz`, registered in `platform.retained_archives` with `expires_at` = end of month + `audit_keep_years`; `writeRetainedFile` of `lifecycle/retained.ts` writes and registers one file, `correctExpiry` then sets it to the years staff have set meanwhile (under a share lock on the tenant's row, so a `lifecycle.setRetention` in progress is waited for), and `RETAINED_ON_DELETION` there names further tables), `documents` (the posted financial documents of every document table of the registry, or the deletion ends `failed` with nothing removed; `lifecycle/documents.ts`), `objects` (`removeTenant` of the object store, `removeExports` of the ops store; `retain` in each slice and `objects` before it removes anything ask again whether the tenant may be deleted, see "The line" below), `purge` (`purge_tenant_batch` per table of `purge_order`, the audit tables last after a `-tail` file of the rows at or after the bound), `platform` (`deleteTenant` whose `beforeCommit` writes `platform.deletion_certificates`, the staff audit row `lifecycle.delete` and the operation `done` in one transaction). The restore guard `lifecycle.operation_open` (registered when `@erp/server-admin` loads, and by `pnpm tenant:restore`) refuses a restore of a tenant with a queued or running deletion or export, but not for a paused automatic deletion.
+**Deleting a tenant is an operation (T11FS05).** `tenants.delete` keeps its checks (closed, typed subdomain, `restore_open`), makes (or takes over a queued automatic) `delete` operation of `platform.tenant_operations` and runs it in the request for up to 8 s (`runOperationInline`); it answers `{ deleted, operationId }`, `deleted` true only when it finished, else the lifecycle tick goes on. The runner (`packages/server-admin/src/lifecycle/delete.ts`, where `deleteTenant` now lives; `procedures/delete.ts` re-exports it) works in phases kept in its cursor, each resumable: `check` (closed, an ops store or it ends `no_store`, no open restore run, no running export or it waits a minute, then the prepaid advertising money settled, or it waits an hour, then Stripe subscriptions cancelled before anything goes), `retain` (every audit row older than a bound fixed at the start, both tables and a twin once through `AUDIT_LOG_SOURCE`, to one gzip JSON-lines file per UTC month in the ops store, `retained/<tenant>/audit/<YYYY-MM>-deletion-<operation>.jsonl.gz`, registered in `platform.retained_archives` with `expires_at` = end of month + `audit_keep_years`; `writeRetainedFile` of `lifecycle/retained.ts` writes and registers one file, `correctExpiry` then sets it to the years staff have set meanwhile (under a share lock on the tenant's row, so a `lifecycle.setRetention` in progress is waited for), and `RETAINED_ON_DELETION` there names further tables), `documents` (the posted financial documents of every document table of the registry, or the deletion ends `failed` with nothing removed; `lifecycle/documents.ts`), `objects` (`removeTenant` of the object store, `removeExports` of the ops store; `retain` in each slice and `objects` before it removes anything ask again whether the tenant may be deleted, see "The line" below), `purge` (`purge_tenant_batch` per table of `purge_order`, the audit tables last after a `-tail` file of the rows at or after the bound), `platform` (`deleteTenant` whose `beforeCommit` writes `platform.deletion_certificates`, the staff audit row `lifecycle.delete` and the operation `done` in one transaction). The restore guard `lifecycle.operation_open` (registered when `@erp/server-admin` loads, and by `pnpm tenant:restore`) refuses a restore of a tenant with a queued or running deletion or export, but not for a paused automatic deletion.
 
 **The line (chain-f-lifecycle-1).** `mayDelete` is the one question whether a deletion may go on. For every deletion: the tenant is `closed`, by the same closing as the operation's own (`cursor.closing`, written with the request under the lock on the tenant's row, and replaced when staff take the operation over), and no restore run is open. For an automatic one also: the key is on, the operation is not paused, the day is reached and the notice was sent at least 7 days ago (`notice_sent_at`, the database's time after the send), all on the database's clock. In `check` a day not reached, or the key off, makes the operation wait; later either ends it. It is asked in `check` before Stripe, at the start of each slice of `retain`, and a last time by `beginRemoval`, right before the first removal: one transaction that locks the tenant's row, asks, and writes the mark `removalStartedAt` (cursor and `progress`) with the operation's lease checked (`checkpointOn`), so a holder that lost its lease stops. A change of the tenant comes either before that lock, and is seen, or after the mark. After the mark the operation asks nothing more and runs to its end, but for an automatic one before its first removal: it asks once more for posted documents while it ends the tenant's writes (below, and "Financial documents" in section 13), and takes its mark back when there is one, or when that failed and the tenant is proven to be open still. Only its own mark (or a phase past `objects`, or a file count saved by an earlier release) spares an operation the question; every later operation asks it in full. `removalBegun(tenantId, conn)` (`removalBegunSql`) says whether any deletion of the tenant that was not cancelled has crossed the line; a reopening must ask it under the same lock. It stays true after a deletion that failed half-way, also after a restore, so such a tenant can never be reopened, only deleted again; a reopening that asks it is not in the code yet (`docs/RUNBOOK.md`, "Delete a tenant").
 
@@ -16236,3 +16246,183 @@ changed: `docs/HOWTO.md`, "Move the posting wire of Meta to a new API version".
 
 **Live check.** `tools/posts/live-meta.mjs` asks the open questions against a Page of our own
 (`docs/HUMAN_TODO.md`, 12.TPO-8); it was not run against Meta.
+
+## Advertising funds (track TADY)
+
+A tenant pays a monthly advertising budget and our fee in advance, on one Stripe invoice with two lines. The money
+is kept as a ledger in the tenant's database, spending is booked against it, and what was not used goes back. All of
+it is behind the feature key `advertising.funds`, which is off unless granted. The code is
+`packages/server/src/advertising/funds/`. Advertising stops when the money runs out: a charge that fails is no debt,
+and a booking that would pass what is there is carried by us (`absorbed`). The customer never owes us money.
+
+Already described, in "Plans, trials and billing stages (track T06B)": the paragraphs "A closed workspace gets its
+advertising money back", "Deleting a tenant settles its advertising money first" (and the paragraph on many invoices
+below it), "Staff are told once of one invoice and one cause" and "How an alarm of the money reaches a person". The
+kept rows of a deleted tenant are in "Rows of tables the deletion keeps". In short: with T11F in main, the deletion
+calls this track from `lifecycle/open-funds.ts`, in the phase `check`; many invoices take several calls, and an invoice
+counts as read for 7 days (`READ_DAYS` of `deletion.ts`).
+
+### What is kept where
+
+| Where | What |
+| --- | --- |
+| `tenant.ads_funds` | the ledger. Both app roles may only insert and read. One row for each `source_key` and tenant. No balance is stored anywhere: every total is a sum (`ledgerOf`) |
+| `tenant.ads_charges` | one row for each charge: `first`, `renewal` or `raise`; state `draft`, `open`, `paid`, `failed` or `void`; the invoice's id and payment page; `tries`, `next_at`, `lease_until`, `synced_at`; `paid_at` (migration 4108), the moment the money was there, by the clock of the code |
+| `tenant.ads_funding` | one row for each tenant and the row every change locks (`lockFunding`): budget in force, budget asked for, the next month's budget, `renew`, `stopped_at`, `refund_after`, the tenant's own fee, what was agreed, `alarms` (4109) |
+| `tenant.ads_refunds` | our refunds, written before Stripe is called: `sending`, `waiting`, `done`, `failed` |
+| `platform.ads_fees` | the fee of each plan in basis points (4106); the client role reads one through `platform_api.ads_fee_of`. No row is "not set", which is not 0 |
+| `platform.ads_alarms` | the counts of alarms, platform `stripe` (4173) |
+| Stripe | invoices (`metadata.kind = 'advertising_funds'`, `tenantId`, `chargeId`; lines with `metadata.part` `advertising` and `fee`), payments, credit notes, refunds, disputes |
+
+The four tenant tables stay as they are in a restore. An export holds them without `ads_charges.payment_url` and
+`ads_funds.note`. Migrations: 4105, 4107, 4108, 4109 (tenant), 4106, 4172, 4173 (platform), all additive. Amounts are
+whole minor units with a currency; one tenant's ledger has one currency; months are UTC months; spending days are in
+the zone of the advertising account.
+
+### The way of a payment, from `setBudget` to the ledger
+
+1. `setBudget` (`set-budget.ts`) asks first: the key is on and the account may be charged (else `FundsError`
+   `feature_off` or `account_not_open`), the actor is a person of the tenant, the budget is a safe integer above 0.
+   It answers `{ ok: false }` with `currency`, `fee_not_set` or `no_customer`.
+2. One transaction under `lockFunding` voids every unpaid charge the call replaces, writes the agreement, the budget
+   asked for and `renew`, and inserts the new charge (`first`, or `raise` for the difference; `amounts.ts` rounds each
+   part up, and a charge under the currency's floor counts as 0). A lower budget holds at once and charges nothing.
+3. Stripe is told of the voids (`settleVoids`). Without an answer nothing is charged yet and the job goes on.
+4. `attemptCharge` claims the charge (a lease of 10 minutes), then `ensureInvoice` (a draft with
+   `auto_advance: false`, two invoice items, finalise) and `payInvoice` with the saved card. Each call to Stripe has
+   an idempotency key that holds the invoice or the try, and reads what is there first.
+5. `syncInvoice` reads the invoice and its payments from Stripe and, in one change under the lock, books `received`
+   once (`paid:<invoice>`), sets the charge `paid` with `paid_at` and puts the budget in force
+   (`advertising.funds.received`). Only an invoice that fits its charge and that real payments cover is booked.
+
+The webhook (`events.ts`, before main's own handling and its claim of the event) and the job call the same
+`syncInvoice`, so a lost, late or repeated event does no harm. No call to Stripe is inside a transaction. A failed
+try keeps its code (`card_declined`, `action_needed`, `no_card`, `tax_location`, `stripe`) and tells the admins. A
+first charge or a raise is tried again 1 and 3 days after it was made, a renewal 5, 3 and 1 days before its month and
+1 day after it began; after `action_needed` only the customer can go on.
+
+**The one seam of every charge** is `attemptCharge` in `attempt.ts`: its `mayTry` under the lock, and `pay` between
+`ensureInvoice` and `payInvoice`. `setBudget` and the job (retries and renewals) both pass it. There TADS's question
+`chargeRefusal` belongs once it is in main (board order 688). Until then a retry can charge a tenant that TADS alone
+stopped, and managed charging stays closed in code.
+
+### The ledger's rules
+
+| Kind | Media | Fee and tax | Booked by | Source key |
+| --- | --- | --- | --- | --- |
+| `received` | above 0 | above 0 or 0 | `syncInvoice` only | `paid:<invoice>` |
+| `spent` | below 0 or 0 | 0 | `bookSpend`, the first total of a day | `spent:<account>:<day>:<n>` |
+| `corrected` | below 0 when the spending rose, above when it fell | 0 | `bookSpend`, a later total | `spent:<account>:<day>:<n>` |
+| `refunded` | below 0; above 0 when money comes back | sign of the media | our refunds and `syncInvoice` | `refund:<ads_refunds.id>`, `refund_failed:<id>`; from outside `refund:<re>:<n>`, `credit:<cn>:<n>`, `refund_failed:<re>:<n>` |
+| `disputed` | below 0; above 0 when won or partly returned | sign of the media | `syncInvoice` | `dispute:<dp>:<n>`, `dispute_won:<dp>:<n>` |
+| `absorbed` | above 0; below 0 when taken back | 0 | follows another row | `absorbed:<key>` |
+| `adjusted` | either | 0 | staff (`funds.adjust`); rows of 0 as markers | `adjust:<request id>` |
+| `shared` | below 0 or 0 | 0 | lead finding (part 39), with no charge and no account | `finder:<day>:<n>` |
+
+- What is left is the sum of `media_minor` and never below 0. A `spent`, `corrected`, `refunded`, `disputed` or
+  `shared` row for more than is left is followed by `absorbed`: our loss. Money that comes back through `corrected`,
+  `refunded` or `disputed` takes that back first; a new payment never does.
+- `adjusted` below what is left is refused (`below_zero`). A loss above what the charge still holds, or a gain above
+  what was taken from it, is refused (`over_rest`). Another currency is refused. A source key that exists books nothing.
+- Rows of 0 that only remember something have the keys `share_open:`, `fee_missing:`, `key_off:` and `key_on:`
+  (`MARKERS` of `ledger.ts`). They change no total and bind no currency.
+- `ads_funding.alarms` keeps `invoice_mismatch` and `paid_without_money` that stand, so one invoice and one cause is
+  told of once.
+
+**Lock order:** `ads_settings`, `ads_months` (both of TADS), then `ads_funding`, then `finder_shares` (part 39, only
+inside its port). This track takes only `ads_funding`.
+
+### The two jobs
+
+| Job | Key, how often, account kind | What a run does |
+| --- | --- | --- |
+| `advertising.funds` | `advertising.funds`, every 900 s, `records` | finishes what is unfinished at Stripe; tries what is due (a `first` unpaid for 14 days ends collection); makes the renewal 5 days before its month; pays back what is due; reads paid invoices once a day. Nothing new is charged for a `restricted` or `shut` workspace |
+| `advertising.funds-closeout` | `core`, daily, `settles` | for a tenant without the key, and for a closed workspace: finishes, voids what can still be paid, pays back; never tries or renews |
+
+A run starts nothing new after 4 seconds and then goes on in another one. Paid invoices are read while they are young
+(150 days), for 90 days after a refund of ours, and for 300 days after the charge when it was disputed.
+
+**The feature key is taken away** (`key-off.ts`): the closing job notes it (`key_off:<time>`). Away for 7 days without
+a break, collection ends as after a stop (`windDown`), and what is left goes back 30 days later.
+
+### The renewal's `need`
+
+The renewal of month M charges `max(0, wanted - max(0, left - need))` as media; one made after the second day of its
+own month takes the share of `wanted` for the days left. `need` is what the budget in force can still cost up to the
+last day before M, less what is booked of those days: `ads(b)` for a budget `b`. Days count after the last settled day
+of the accounts (at the most 35 days back, and never before the money was there). While lead finding claims a share,
+`need = max(ads(inForce), ads(inForce - claimed) + open)`; with no account booked for 14 days under an older order it
+is `open` alone; a month that is paid already uses `ads(inForce)`. Example (budget 1,000.00, share 400.00, 27
+December, paid 1,000.00, advertising settled to 25 December at 500.00, lead finding used 100.00, `open` 300.00):
+`left` 400.00, `ads(1,000.00)` 193.56, `ads(600.00) + open` 416.16, so `need` 416.16, nothing is carried over and the
+charge is 1,000.00. Without the share it would be 793.56, and January 206.44 short.
+
+### Refunds and disputes
+
+- A stop (`stopFunds`) ends collection: no renewal, every unpaid charge void, and what is left due back after 30 days,
+  or 7 with `refundNow`. A dispute, an abandoned `first`, and a first charge or renewal that Stripe counts as paid
+  without money end it the same way, with 30 days.
+- Nothing goes back while spending may still be booked: for 7 days after the stop, then until each account is
+  booked up to `lastDayOfStop` (the UTC day 14 hours after the stop), at the most 35 days. Lead finding is asked to
+  settle (`settleShare`) before every refund, the deletion's too.
+- A refund is a credit note on the paid invoice; four are made at a time. A refund that failed is money in the ledger
+  again and waits for staff (`funds.refund`, "Try again"). Never more goes to the card than it paid.
+- Refunds and credit notes made outside, and disputes, are compared with what Stripe has taken, not counted: what is
+  missing is booked, what came back is booked back. A dispute takes the money out of the ledger; what was spent of it
+  already is `absorbed`, our loss, also when the dispute is lost.
+
+### The port, and what TADS and TADM must do with it
+
+`funds-port.ts` is the interface of `docs/design/part-41.md` 14.8 (`view`, `setBudget`, `summary`, `stop`,
+`bookSpend`); `startFundsPort` registers it, `fundsPort()` hands it out. Events (ids and codes only):
+`advertising.funds.received` `{ chargeId, purpose }`, `advertising.funds.failed` `{ chargeId, code }`,
+`advertising.funds.lowered` `{ cause: 'ended' | 'refund' | 'dispute' | 'adjusted' }`, `advertising.funds.updated`
+`{ what }`.
+
+TADS:
+
+- Call `setBudget` only after the terms are accepted: the call is the agreement. It takes no expected fee, so compare
+  the fee the page showed before calling.
+- What holds now is `budgetInForce(tx)`, not `paid` of `setBudget`. `receivedMinor` of `view` is already lowered by the
+  `shared` rows; subtract the share port's `openMinor` yourself, once.
+- **Book every day of every managed account up to and including `lastDayOfStop`, 0 included** (and 0 for the day
+  before an account's first day), else a refund waits up to 35 days. No job of TADS runs in a closed workspace, so the
+  last days before a closing have to be booked before it; what is booked after the money went back is our loss.
+- Run the watchdog on `advertising.funds.lowered` and `failed`.
+- Ask `chargeRefusal` at the seam named above.
+
+TADM:
+
+- Compare a platform's invoices with our ledger by `advertisingFunds.funds.compare`; this track only compares the
+  numbers it is given and moves no money to a platform.
+- `setFundsAlarm` sets the one listener of a process. `tellStaff` listens from the start; a listener set in its place
+  has to do its work too, or the fleet alerts and the counts stop. To react to alarms, read `platform.ads_alarms`.
+
+**Lead finding's share** (part 39). Part 39 books the kind `shared` and no other, through `bookEntry`, and calls
+`lockFunding` before it locks its own tables. It registers a `BudgetSharePort` (`share-port.ts`:
+`registerBudgetShare`, `view`, `settle`) in every process that runs code of the advertising money: the client app, the
+staff app and the worker. `share.ts` is the only caller: the renewal asks `view` (`claimedMinor`, `openMinor`), every
+refund and the deletion ask `settle` first. `view` and `settle` lock nothing but `finder_shares` and finder tables
+after it. Without a port, a `shared` row or the key `finder.core` keeps refunds back (`open`), so a process that forgot
+to register pays nothing back for work already done. An answer that stays `open` raises `share_open` 2 days after the
+stop and is taken as settled after 35. `paidDays(tx, month)` (`coverage.ts`) answers how many days of a month the money
+covers, from `paid_at` of the `first` and `renewal` charges of the present order; after a stop it is 0.
+
+### The staff page
+
+`/money` (fees per plan, find a workspace, compare with platform invoices) and `/money/<tenant id>` (alarms, budget
+and fee, totals, unfinished charges, waiting and failed refunds, ledger, correct, pay back, own fee), in
+`apps/admin/src/routes/money/`: `page.tsx`, `tenant.tsx`, `fees.tsx`, `compare.tsx`, `actions.tsx`, `queries.ts`.
+`advertising.read` shows them (`support` and `owner`), `advertising.money` acts (`owner`). The procedures are
+`advertisingFunds.fees.list`, `setPlan`, `setTenant` and `advertisingFunds.funds.get`, `list`, `adjust`, `refund`,
+`compare`.
+
+### Where this differs from the design, and what is not built
+
+The design is `docs/design/part-41.md`; the list of corrections, one line each, is in `docs/DECISIONS.md`, "Final
+build, track TADY". The main ones: a second job for tenants without the key and for closed workspaces; a table
+`ads_refunds` and more columns; the webhook looks at advertising invoices before it claims an event; a void charge
+that was paid makes its replacement cheaper; the end of collection is one function (`windDown`); a failed refund is
+tried again with `refunds.create`; lead finding's share; `funds.compare` and the cause `adjusted` of
+`advertising.funds.lowered`. Not built here (board orders 609, 618, 648, 688): the price with tax before paying, a
+budget with an agreed total, the open charge after a reload, and the question to TADS before each charge.

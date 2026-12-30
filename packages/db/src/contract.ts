@@ -1105,6 +1105,11 @@ export interface PlatformApi {
    */
   module_setting_preset_name(tenantId: string): Promise<string | null>;
   /**
+   * The advertising fee of a plan in basis points (`platform.ads_fees`, track TADY); null when none
+   * is set or the plan is unknown. A fee of 0 is a value. Platform data of no tenant.
+   */
+  ads_fee_of(planKey: string): Promise<number | null>;
+  /**
    * The published industry playbook of a segment (a trade): its version and document only; null
    * when the segment has none. Platform data of no tenant, the same for every caller (TKNW2).
    */
@@ -1307,9 +1312,15 @@ export interface PlatformApi {
   ads_hold_clear(platform: PaceVendorKey, account: string): Promise<void>;
   /**
    * Adds one to the tenant's count of the code on today (UTC), for the staff alarm, and removes the
-   * tenant's counts older than 30 days. Writes nothing for an id that names no tenant.
+   * tenant's counts older than 30 days. Writes nothing for an id that names no tenant. Under
+   * `stripe` (prepaid advertising money) the tenant may be null: counted under the nil id.
    */
   ads_alarm_note(platform: PaceVendorKey, tenantId: string, code: AdsAlarmCode): Promise<void>;
+  ads_alarm_note(
+    platform: 'stripe',
+    tenantId: string | null,
+    code: AdsFundsAlarmCode,
+  ): Promise<void>;
   /**
    * Notes that the vendor of a connector type refused the platform's own OAuth client now, for the
    * staff alert `oauth_client_refused`; one row per connector type, naming no tenant.
@@ -1448,8 +1459,16 @@ export type AdsPlatformKey = 'google' | 'meta' | 'microsoft' | 'tiktok' | 'linke
  * (migration 5801), so a new key needs a line here and one in the rule `ads_wrong_account`.
  */
 export type PaceVendorKey = AdsPlatformKey | 'google_business' | 'tiktok_social' | 'youtube' | 'x';
-/** What `platform.ads_alarms` counts. */
+/** What `platform.ads_alarms` counts for a vendor. */
 export type AdsAlarmCode = 'wrong_account';
+/** What it counts under `stripe`: the alarms of prepaid advertising money (migration 4173). */
+export type AdsFundsAlarmCode =
+  | 'invoice_mismatch'
+  | 'paid_without_money'
+  | 'refund_failed'
+  | 'dispute'
+  | 'fee_missing'
+  | 'share_open';
 /** The input of `ads_pace_take`; `tenant: null` skips the tenant's share. */
 export interface AdsPaceTake {
   platform: PaceVendorKey;
