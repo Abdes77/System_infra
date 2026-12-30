@@ -653,7 +653,7 @@ catalog of `pnpm-workspace.yaml` by the step that first needs it, which checks o
 | HEIC photos | none | | left out: every decoder found builds on `libheif` (LGPL-3.0); the person saves the photo as JPEG |
 | The model's structured answers | `ai` 7 through the model adapter | Apache-2.0 | installed |
 | Shapes of vendors' answers | `@hubspot/api-client` (ISC), `pipedrive` (MIT), `jsforce` (MIT), `googleapis` (Apache-2.0), `@microsoft/microsoft-graph-client` (MIT), `airtable` (MIT), `@notionhq/client` (MIT) | as named | read for types and endpoints; they cannot make the calls, which go through the gate. A copied type file gets its `THIRD_PARTY.md` row |
-| A mapping screen, when the mockups come | `react-spreadsheet-import` 4.7 | MIT | looked at then, not now (builder rule 16) |
+| A mapping screen | `react-spreadsheet-import` 4.7 | MIT | not used: since board order 79 (23 December 2026) each track builds the screens of its feature from the app's own parts; the mapping is TIMPSC's |
 
 Not used, whatever they offer: n8n (builder rule 14), Nango (Elastic-2.0), any AGPL, GPL or
 source-available importer or connector collection, and the projects `docs/SPEC.md` section 4

@@ -27,7 +27,8 @@ nothing here can write to it.
 Out: understanding the tables (TIMPK, TIMPP, TIMPA); staging, preview, load, undo (TIMPS); turning
 pipelines and custom fields into configuration (TIMPC); the bytes of files (TIMPF); the schedule of
 "fetch what changed" and the cut-over (TIMPD); HubSpot, GoHighLevel and Housecall Pro (section 9);
-every screen (section 8).
+the screens of this part (section 8): since board order 79 (23 December 2026) TIMPVW builds them on
+TIMPSC's import page.
 
 ## 2. What is true in the code today (checked on f9f71a50)
 

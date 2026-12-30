@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-30T11:05:59Z",
+  "runner": "01Mqro985C4dLXpKpVfBjo52",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TIMPVWS01",
+    "TIMPVWS02",
+    "TIMPVWS03",
+    "TIMPVWS05",
+    "TIMPVWS05c",
+    "TIMPVWS04",
+    "TIMPVWS04a",
+    "TIMPVWS05a",
+    "TIMPVWS05b",
+    "TIMPVWS07",
+    "TIMPVWS06",
+    "TIMPVWS06a",
+    "TIMPVWS06b",
+    "TIMPVWS06c",
+    "TIMPVWS08"
+  ],
+  "watchdog": null
+}
