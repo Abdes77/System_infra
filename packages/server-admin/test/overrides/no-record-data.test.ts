@@ -33,6 +33,7 @@ import {
 } from '../../src/testing.ts';
 import { ROOFING_PLAYBOOK } from '../fixtures/playbooks/documents.ts';
 import { fakeIsolationSeam } from '../fleet/isolation-seam.ts';
+import { REFUSED_POSTS } from '../posts/inputs.ts';
 import { REFUSED_SETTINGS } from '../record-type-moves/inputs.ts';
 import { COMPANY, COMPANY_FIELDS, crmWorkspace, unique, type Workspace } from './support.ts';
 
@@ -422,6 +423,9 @@ describe('no record data in a staff answer', () => {
       'finder.removals.list': {},
       // Refused too: a dataset without the id in it.
       'finder.removals.add': { source: 'meta', reason: 'sentinel test' },
+      // Posting holds switches, counts and one ceiling for all: read; both changes are refused.
+      'posts.status': undefined,
+      ...REFUSED_POSTS,
     };
     // A procedure added to the contract must be listed here.
     const paths = procedurePaths(adminContract).filter(
@@ -563,6 +567,14 @@ describe('no record data in a staff answer', () => {
         'finder.removals.list',
       ]),
     );
+
+    // No switch and no ceiling was stored.
+    expect(succeeded).toContain('posts.status');
+    expect(refusal('posts.switch')).toMatchObject({ status: 422, data: issue('scope', 'format') });
+    expect(refusal('posts.costs.set')).toMatchObject({
+      status: 422,
+      data: issue('month', 'format'),
+    });
 
     // No move was asked for and the settings stay: only the two reads succeeded.
     expect(succeeded).toEqual(

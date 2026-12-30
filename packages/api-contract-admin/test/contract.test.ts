@@ -3,10 +3,12 @@
 import { oc } from '@orpc/contract';
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
+import { NETWORKS } from '../../posts/src/rules.ts';
 import {
   adminContract,
   contractToJson,
   permissionProblems,
+  postNetworkSchema,
   procedurePaths,
   ROLE_VOCABULARY,
   STAFF_PERMISSIONS,
@@ -18,7 +20,7 @@ const inputOf = (procedure: unknown): z.ZodType =>
 const jobFailuresInput = inputOf(adminContract.jobs.failures);
 
 describe('staff contract', () => {
-  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, recordTypeMoves, totalsRollups, reporting, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, assistantSwitch, lifecycle, rollouts, changeSets, experiments, finder, advertisingManagers and payments', () => {
+  it('has the groups staff, staffRoles, staffUsers, tenants, templates, upgrades, tenantConfig, overrides, support, signin, audit, usage, limits, recordStorage, recordTypeMoves, totalsRollups, reporting, credits, jobs, connectorTypes, emailOps, tenantRestore, plans, billingPolicies, trials, fleet, alerts, isolation, design, assistantSwitch, lifecycle, rollouts, changeSets, experiments, finder, advertisingManagers, payments and posts', () => {
     expect(Object.keys(adminContract).sort()).toEqual(
       [
         'advertisingManagers',
@@ -41,6 +43,7 @@ describe('staff contract', () => {
         'overrides',
         'payments',
         'plans',
+        'posts',
         'recordStorage',
         'recordTypeMoves',
         'totalsRollups',
@@ -191,6 +194,7 @@ describe('staff roles', () => {
         'experiments.read',
         'fleet.read',
         'jobs.read',
+        'posts.read',
         'recordTypeMoves.read',
         'support.signin',
         'templates.read',
@@ -234,6 +238,62 @@ describe('staff roles', () => {
     );
     expect(STAFF_ROLES.support).toContain('advertising.read');
     expect(STAFF_ROLES.support).not.toContain('advertising.money');
+  });
+});
+
+describe('the posts group', () => {
+  const inputs = {
+    'posts.switch': inputOf(adminContract.posts.switch),
+    'posts.costs.set': inputOf(adminContract.posts.costs.set),
+  };
+  const valid = {
+    'posts.switch': { scope: 'all', off: true, reason: 'why', staffId: 's' },
+    'posts.costs.set': {
+      purpose: 'x',
+      month: '2026-12',
+      ceilingMicroUsd: 0,
+      rev: 0,
+      staffId: 's',
+    },
+  };
+
+  it('is read with posts.read (owner and support) and changed with posts.manage (owner only)', () => {
+    const json = contractToJson(adminContract).procedures.filter((p) =>
+      p.path.startsWith('posts.'),
+    );
+    expect(Object.fromEntries(json.map((p) => [p.path, p.meta]))).toEqual({
+      'posts.status': { feature: 'admin.core', permission: 'posts.read' },
+      'posts.switch': { feature: 'admin.core', permission: 'posts.manage' },
+      'posts.costs.set': { feature: 'admin.core', permission: 'posts.manage' },
+    });
+    expect(STAFF_ROLES.owner).toEqual(expect.arrayContaining(['posts.read', 'posts.manage']));
+    expect(STAFF_ROLES.support).toContain('posts.read');
+    expect(STAFF_ROLES.support).not.toContain('posts.manage');
+  });
+
+  it('names the networks of the rules, in their order', () => {
+    expect(postNetworkSchema.options).toEqual([...NETWORKS]);
+  });
+
+  it.each(['posts.switch', 'posts.costs.set'] as const)(
+    '%s refuses a member nobody knows',
+    (path) => {
+      expect(inputs[path].safeParse(valid[path]).success).toBe(true);
+      expect(inputs[path].safeParse({ ...valid[path], note: 'x' }).success).toBe(false);
+    },
+  );
+
+  it('a ceiling is a whole number from 0 or null, and never left out', () => {
+    const takes = (over: Record<string, unknown>) =>
+      inputs['posts.costs.set'].safeParse({ ...valid['posts.costs.set'], ...over }).success;
+    for (const ceilingMicroUsd of [0, 12_340_000, Number.MAX_SAFE_INTEGER, null]) {
+      expect(takes({ ceilingMicroUsd }), String(ceilingMicroUsd)).toBe(true);
+    }
+    for (const ceilingMicroUsd of [-1, 0.1, Number.MAX_SAFE_INTEGER + 1, '5', undefined]) {
+      expect(takes({ ceilingMicroUsd }), String(ceilingMicroUsd)).toBe(false);
+    }
+    expect(takes({ purpose: 'facebook' })).toBe(false);
+    expect(takes({ rev: -1 })).toBe(false);
   });
 });
 

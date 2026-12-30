@@ -267,6 +267,46 @@ describe('two staff transactions on one tenant', () => {
     expect(await left(tenantId)).toBe(0);
   });
 
+  it('posts.switch and a deletion, whoever comes first: the switch finds no tenant or goes with it', async () => {
+    const turn = (tenantId: string) =>
+      staff.call(
+        'posts.switch',
+        {
+          scope: `tenant:${tenantId}`,
+          off: true,
+          reason: 'Asked for by the customer',
+          staffId: owner.staffId,
+        },
+        owner.cookie,
+      );
+    const switches = (tenantId: string) =>
+      sql('select off from platform.post_switches where tenant_id = $1::uuid', [tenantId]);
+
+    const late = await trialTenant();
+    const [deleted, turned] = await interleaved(
+      'tenant_domains',
+      late,
+      () => remove(late),
+      () => turn(late),
+    );
+    expect(deleted).toMatchObject({ status: 'fulfilled' });
+    expect(turned).toMatchObject({ status: 'fulfilled', value: { status: 404 } });
+    expect([await left(late), await switches(late)]).toEqual([0, []]);
+
+    // Its row is there already, so that the second change is held at it, with the tenant in hand.
+    const early = await trialTenant();
+    expect((await turn(early)).status).toBe(200);
+    const [again, gone] = await interleaved(
+      'post_switches',
+      early,
+      () => turn(early),
+      () => remove(early),
+    );
+    expect(again).toMatchObject({ status: 'fulfilled', value: { status: 200 } });
+    expect(gone).toMatchObject({ status: 'fulfilled' });
+    expect([await left(early), await switches(early)]).toEqual([0, []]);
+  });
+
   it('a deletion under way and trials.extend: the tenant goes, the extension finds none', async () => {
     const tenantId = await trialTenant();
     const [deleted, extended] = await interleaved(

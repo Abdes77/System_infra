@@ -97,6 +97,7 @@ import {
 import { paymentsRefundsCancel, paymentsRefundsOpen } from './payments.ts';
 import { plansGet, plansList, plansSave, plansSetFeature, plansSetLimit } from './plans.ts';
 import { playbooksEdit, playbooksGenerate, playbooksList, playbooksPublish } from './playbooks.ts';
+import { postsCostsSet, postsStatus, postsSwitch } from './posts.ts';
 import { recordStorageTenant } from './record-storage.ts';
 import {
   recordTypeMovesCancel,
@@ -372,6 +373,7 @@ export const implemented: Tree = {
   payments: {
     refunds: { open: paymentsRefundsOpen, cancel: paymentsRefundsCancel },
   },
+  posts: { status: postsStatus, switch: postsSwitch, costs: { set: postsCostsSet } },
 };
 
 type Implementer = {

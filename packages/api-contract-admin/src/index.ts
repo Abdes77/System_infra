@@ -179,6 +179,18 @@ export {
 export { STAFF_ONLY_MARKER } from './marker';
 export { ADMIN_ERRORS, type AdminMeta, adminProcedure } from './meta.ts';
 export {
+  type PostCost,
+  type PostSwitch,
+  type PostSwitchInForce,
+  type PostsStatus,
+  postCostPurposeSchema,
+  postCostSchema,
+  postNetworkSchema,
+  postSwitchInForceSchema,
+  postSwitchSchema,
+  postsStatusSchema,
+} from './posts.ts';
+export {
   type RecordTypeMoveItem,
   type RecordTypeMoveSettings,
   type RecordTypeMoveSettingsInput,

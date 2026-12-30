@@ -2902,6 +2902,14 @@
         "label": "Manage pre-computed totals",
         "description": "Add, rebuild and switch on or off the pre-computed totals of a tenant."
       },
+      "posts.read": {
+        "label": "See posting on social networks",
+        "description": "See where posting is switched off, which networks are set up and what posting costs this month."
+      },
+      "posts.manage": {
+        "label": "Stop posting and set its cost ceiling",
+        "description": "Switch posting off and on for everybody, one network or one workspace, and set the monthly ceiling of what it may cost."
+      },
       "advertising.money": {
         "label": "Manage advertising money",
         "description": "Set manager credentials, fees and refunds."

@@ -85,6 +85,7 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'finder.removals.list',
   'advertisingManagers.list',
   'payments.refunds.open',
+  'posts.status',
 ]);
 
 /** True when the procedure (dotted path, `tenants.create`) changes something and is audited. */

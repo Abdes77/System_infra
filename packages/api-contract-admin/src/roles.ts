@@ -32,6 +32,8 @@ export const STAFF_PERMISSIONS = [
   'experiments.limits',
   'staff.manage',
   'totals.manage',
+  'posts.read',
+  'posts.manage',
   'advertising.read',
   'advertising.manage',
   'advertising.money',
@@ -46,8 +48,9 @@ export type StaffPermission = (typeof STAFF_PERMISSIONS)[number];
  * alerts and runs the isolation check (`alerts.manage`), sees the moves of large record types
  * (`recordTypeMoves.read`) without acting on them (`recordTypeMoves.manage`), reads the tests with
  * real visitors (`experiments.read`) without moving them or switching them off
- * (`experiments.manage`), and sees advertising, its managers, funds and fees, and lead finding
- * (`advertising.read`) without changing how they run (`advertising.manage`) or their money
+ * (`experiments.manage`), sees where posting is switched off and what it may cost (`posts.read`)
+ * without changing either (`posts.manage`), and sees advertising, its managers, funds and fees,
+ * and lead finding (`advertising.read`) without changing how they run (`advertising.manage`) or their money
  * (`advertising.money`). A name added here for `support` reaches existing databases through a
  * migration, since the seed never changes a row.
  */
@@ -66,6 +69,7 @@ export const STAFF_ROLES = {
     'alerts.manage',
     'recordTypeMoves.read',
     'experiments.read',
+    'posts.read',
     'advertising.read',
   ],
 } as const satisfies Record<string, readonly StaffPermission[]>;
