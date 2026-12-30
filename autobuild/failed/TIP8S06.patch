@@ -1,0 +1,499 @@
+diff --git a/autobuild/SPEC.md b/autobuild/SPEC.md
+index 52fd6359de..9ae073bee9 100644
+--- a/autobuild/SPEC.md
++++ b/autobuild/SPEC.md
+@@ -99,7 +99,7 @@ Models follow the chain's rule of 29 December 2026, which is newer than the tabl
+ | TIP8S04 | Composing | build | `compose.ts`, `composeStack`; property test: order of input, no input changed | Opus, high | Opus, high | 803 804 |
+ | TIP8S02 | Migration and functions | build | `4800`; `pnpm db:migrate`, migration check | Opus, high | Opus, high | 801 |
+ | TIP8S05 | One door | build | `layersOf`, memory, copies removed, check with fixtures | Opus, high | Opus, high | 804 |
+-| TIP8S06 | Several pins in the stores | build | both storages, order, refusals of `commitVersion` | Opus, high | Opus, high | 805 |
++| TIP8S06b | Several pins in the stores | build | both storages, order, refusals of `commitVersion` | Opus, high | Opus, high | 805 |
+ | TIP8S08 | One plan for all changes | build | `planLayers`; frozen tests of `planUpgrade` unchanged | Opus, high | Opus, high | 806 |
+ | TIP8S09 | Installing with roles | build | `4801`, `installLayers`, delegation rules, the same command again after a stop at every step; refuses where a changed role is held. **The parts that wait may start** | Opus, high | Opus, high | 807 |
+ | TIP8S09c | Installing among roles that are held, and the repair | build | `installRoleIssues`, `retireDeadAssignments`, the repair that can be tried again | Opus, high | Opus, high | 807 805 |
+diff --git a/docs/contracts/configuration.md b/docs/contracts/configuration.md
+index a67ceb786f..e9b702bafe 100644
+--- a/docs/contracts/configuration.md
++++ b/docs/contracts/configuration.md
+@@ -51,7 +51,7 @@ Every body has exactly the members listed; `?` marks an optional one, which is a
+ - **3.7** The document of a pin (design part 48, D3). Wherever this contract speaks of the document of a pin, and so of the `doc` of a tenant's `ConfigLayer`, it means the *composed* document: what `composeLayers(raw: readonly RawLayer[])` of `@erp/config` makes of the published document of that version for the tenant's own list of pins. A `RawLayer` is a `ConfigLayer` with `kind`, `key`, `manifest` and `pack`: a manifest stands on a module (`LayerManifest`), and on a base for `when` (`BaseManifest`), never on a pack; `pack` is the pack's document on a pack, else null. The function is pure and changes nothing given to it. It reads the layers of the pins and nothing else: not the tenant document, not the features, not a clock. The answer has the layers given, in the order given, each with all its members; only `doc` may be another one. The *modules that are there* are the layers of kind `module`. The *active pack* is the last layer of kind `pack`, the *earlier packs* are the ones before it, and the newest of them is the one nearest to it. The place of any other layer in the list changes no document. Three steps, in this order:
+   1. *Leave out* what is about a module that is not there. It reads which modules there are, and `manifest.when`: its keys are the id of an object, the id of a block node or, for one rule of a role, `<role id>:<type id>`, and each value lists module keys that must **all** be there. When one is missing, the object, the node with everything under it, or that rule is not in the composed document. Then go, for a type that no layer has (one that was just left out counts as such): the rules of a role for it, in a layer with a manifest, and the fields of a pack on it. Everything else keeps its order, and a `children` or a slot that became empty stays as an empty list. The `root` of a page always stays: `when` names the page instead. A reference to something that was left out is not repaired here; publishing proves every combination (§9.4).
+   2. *Fill in the options* that come from packs. It reads all packs, and `manifest.options`: the id of a field of the layer to a list of the pack (`PACK_LISTS`). For `unit.classes` the options are: the classes of the packs, `{ id: <key of the class>, label: <its name> }`, the active pack first, then the earlier packs from the newest to the oldest, each in the order of its document and retired classes included (a condition of a pack's field names them, and `stackIssues` refuses an option that is missing); then the options written in the layer's own document that no pack named, which are the neutral ones. For `unit.states` no pack adds an option: the options of the layer's own document stay, in their order, a state that a pack hides too, and the label of each takes the languages of the name that the first pack in the same order (`unit.states.words`) has for it. An id that two packs name counts for the first of them. Without a pack only the options of the layer's own document are there.
+-  3. *Put in the words*, in a layer whose `manifest.words` is true. It reads the active pack. `$t(words:<word>.<form>)` becomes that form of the word: the active pack's, or the neutral one where it has none or no pack is there (`wordsFor` and `resolveWords` of `@erp/industry-packs`). It is looked for in the language maps of §2 (names, plural names, labels, titles, messages of rules, labels of options, names of columns; of a workflow its `name` and `description` only), each text in the language it stands under, and in the strings inside the `settings` of a block node. There an object is a language map when every one of its names is a language tag (§2.1), `en` is among them and every value is a text; any other string is read in English, and names of members are never looked at. Anywhere else, and where it names no word or form, a placeholder stays as it is written; publishing refuses both.
++  3. *Put in the words*, in a layer whose `manifest.words` is true. It reads the active pack. `$t(words:<word>.<form>)` becomes that form of the word: the active pack's, or the neutral one where it has none or no pack is there (`wordsFor` and `resolveWords` of `@erp/industry-packs`). It is looked for in the language maps of §2 (names, plural names, labels, titles, messages of rules, labels of options, names of columns; of a workflow its `name` and `description` only), each text in the language it stands under, and in the strings inside the `settings` of a block node. There an object is a language map when every one of its names is a language tag (§2.1), `en` is among them and every value is a text; any other string is read in English, and names of members are never looked at. When a text of one of those language maps would get longer with the words of the active pack than its place allows (200 characters; the `description` of a workflow 1,000), that whole text takes the neutral words instead, which are never longer than their placeholders, so a composed document always opens; a text in `settings` has no such limit. Anywhere else, and where it names no word or form, a placeholder stays as it is written; publishing refuses both.
+ 
+   **What was put in is not looked at again**: a word or the name of a class that itself holds `$t(words:` stays that text. **A layer without words, `when` and `options`, and any layer in which nothing is replaced, is handed on as the same object** (`===`), so a tenant with one base pays nothing. The **tenant document is never composed**: what a person typed stays as it was typed. Composing has **no error**: it answers for every list of layers, and what would make a bad document is refused when a layer is published (§9.4), so a composed document always opens with `parseConfigDoc`. Every reader of a tenant's layers gets the composed ones (the overlay, §4.2, §4.4, the draft and its rebase, §7, the preview, §8, and both stacks of a plan, §10.1); only the template store shows a template as it is written.
+ 
+@@ -399,7 +399,7 @@ Appended by S036 (integration of S029 to S035). No clause above changed; these a
+ - §2.5, §2.7, §2.8: the keys of an action's `params` follow the page parameter name pattern, and the keys of `values` and of a rule's `fields` must be lower-case UUIDs. A `visibleWhen` or `when` that is not an object is `invalid_shape`; an object `parseExpr` refuses is `invalid_condition`.
+ - §7.7, §7.15: a rollback or upgrade that rebases an open draft raises `draft_rev` and leaves `draft_updated_by` and `draft_updated_at` as they were.
+ - §7.16: two concurrent provisions of one tenant: the second fails on the primary key of the state row and is refused as `ConfigConflictError` `stale_base`.
+-- §7.10, §10.7: the template-layer cache is kept per package. `@erp/config/server` and `packages/server-admin/src/config/upgrade.ts` each keep their own process-lifetime cache of published template versions, both read through `platformApi().template_version`.
++- §7.10, §10.7: the cache of template layers is one for all packages. `@erp/config/server` (`packages/config/src/server/layers.ts`) keeps the published template versions, read through `platformApi().layer_versions`, and the composed layers made of them, at most 500 of each per role and environment for the life of the process; `packages/server-admin/src/config/upgrade.ts` asks there and keeps none of its own.
+ - §10.7: tenants are upgraded one after another. A tenant id that is no UUID gives that tenant an `ERROR` outcome. An open draft whose base is not the published version read just before gives `CONFLICT` `stale_base`.
+ - §5, §8.3: `@erp/config/server` also exports a loader that the contract does not name. `loadConfigInput(tenantId, { preview })` returns the stack with `version`, `pins` and `draft`. `loadAccess({ tenantId, user, features, preview?, roles? })` returns `{ config, schema, policy }`, and with `preview` also `drawn`, what `config.resolved` answers: `config` with the fields only the draft has (§8.3). The caller of `loadAccess` checks the three conditions of §8.2 before it passes `preview`, which is `{ stack: 'full' | 'pages'; readOnly: boolean }` (§8.3): the stack that is drawn, and whether the policy returned is `readOnlyPolicy` of the user's published policy; `schema` and `policy` always come from the published version. Without `preview` the published version answers.
+ - Part 4 (track T04) edits clauses in place under the owner's standing consent (D11, `docs/DECISIONS.md`); every changed file has its record line there.
+diff --git a/packages/config/src/contract.ts b/packages/config/src/contract.ts
+index 29f7a5a0c2..de6f49d904 100644
+--- a/packages/config/src/contract.ts
++++ b/packages/config/src/contract.ts
+@@ -74,7 +74,8 @@ export const PAGE_NODES_MAX = 500;
+ export const PAGE_DEPTH_MAX = 12;
+ /** @deprecated A fair-use limit per plan now (`config.navDepth`, §6.7); nothing enforces this. */
+ export const NAV_DEPTH_MAX = 4;
+-export const PINS_MAX = 1;
++/** The most pins of a tenant (§3.1); as many versions as one query for layers takes. */
++export const PINS_MAX = 40;
+ export const DRAFT_OPS_MAX = 200;
+ export const NOTE_MAX = 500;
+ 
+diff --git a/packages/config/src/index.ts b/packages/config/src/index.ts
+index 4c842d7e30..99b3251a30 100644
+--- a/packages/config/src/index.ts
++++ b/packages/config/src/index.ts
+@@ -92,6 +92,7 @@ export { applyOps, rebaseDraft } from './ops.ts';
+ export { appIds } from './personal/ids.ts';
+ export { PERSONAL_LIMITS } from './personal/limits.ts';
+ export type { PersonalOwn } from './personal/own.ts';
++export { pinIssues } from './pins.ts';
+ export {
+   isMemberRole,
+   isPortalRole,
+diff --git a/packages/config/src/pins.ts b/packages/config/src/pins.ts
+new file mode 100644
+index 0000000000..029c82bc1b
+--- /dev/null
++++ b/packages/config/src/pins.ts
+@@ -0,0 +1,51 @@
++// What is wrong with a tenant's list of pins (configuration.md §3.1, §7.16; design part 48, D1). Pure
++// and safe for the browser; both stores ask it before they write a version with given pins.
++import { type ConfigIssue, type LayerKind, type LayerRef, PINS_MAX } from './contract.ts';
++import { byCodeUnit } from './format/issues.ts';
++
++/** The base is the lowest, then the modules, then the packs. */
++const PLACE: Record<LayerKind, number> = { base: 0, module: 1, pack: 2 };
++
++/** Below zero when `a` stands under `b`; packs stand in any order, the last one is the active one. */
++function comparePlace(a: LayerRef, b: LayerRef): number {
++  const byKind = PLACE[a.kind] - PLACE[b.kind];
++  if (byKind !== 0 || a.kind !== 'module') return byKind;
++  return (a.rank ?? 0) - (b.rank ?? 0) || byCodeUnit(a.key, b.key);
++}
++
++const versionsOf = (pins: readonly LayerRef[]): Map<string, number> =>
++  new Map(pins.map((pin) => [pin.templateId, pin.version]));
++
++function firstFault(
++  next: readonly LayerRef[],
++  before: readonly LayerRef[],
++): ConfigIssue['code'] | null {
++  if (next.length > PINS_MAX) return 'out_of_range';
++  const versions = versionsOf(next);
++  if (versions.size < next.length) return 'already_pinned';
++  if (next.filter((pin) => pin.kind === 'base').length > 1) return 'two_bases';
++  const [lowest] = next;
++  if (lowest && lowest.kind !== 'base') return 'invalid_order';
++  if (next.some((pin, i) => i > 0 && comparePlace(next[i - 1] as LayerRef, pin) > 0)) {
++    return 'invalid_order';
++  }
++  // Every pin is looked for before any version is compared: one that is gone counts first.
++  if (before.some((pin) => !versions.has(pin.templateId))) return 'pin_removed';
++  if (before.some((pin) => (versions.get(pin.templateId) as number) < pin.version)) {
++    return 'older_version';
++  }
++  return null;
++}
++
++/**
++ * The issues of a list of pins, at `pins`: at most one, the first that holds in the order of §7.16.
++ * `before` are the pins of the version it takes the place of. That a pin names no published version
++ * is not among them: such a pin has no kind, so the stores refuse it while they look the pins up.
++ */
++export function pinIssues(
++  next: readonly LayerRef[],
++  before: readonly LayerRef[] = [],
++): ConfigIssue[] {
++  const code = firstFault(next, before);
++  return code === null ? [] : [{ path: 'pins', code }];
++}
+diff --git a/packages/config/src/server/object-store.ts b/packages/config/src/server/object-store.ts
+index a464d89381..26920340ad 100644
+--- a/packages/config/src/server/object-store.ts
++++ b/packages/config/src/server/object-store.ts
+@@ -37,7 +37,6 @@ import {
+   changeIssues,
+   isPatchEntry,
+   type PatchEntry,
+-  PINS_MAX,
+   type Pin,
+   parseConfigDoc,
+   rebaseDraft,
+@@ -694,8 +693,7 @@ export function commitVersion(
+       if ((current?.state.publishedVersion ?? null) !== expectedVersion)
+         throw conflict('stale_base');
+       const pins = Array.isArray(input.pins) ? [...input.pins] : [];
+-      if (pins.length > PINS_MAX) throw invalid('pins', 'out_of_range');
+-      const layers = await layersToPin(pins);
++      const layers = await layersToPin(pins, current?.published.pins ?? null);
+       checkNote(input.note);
+       let doc: ConfigDoc;
+       try {
+diff --git a/packages/config/src/server/tenant-store.ts b/packages/config/src/server/tenant-store.ts
+index d1b642bf10..25659972ad 100644
+--- a/packages/config/src/server/tenant-store.ts
++++ b/packages/config/src/server/tenant-store.ts
+@@ -25,12 +25,14 @@ import {
+   changeIssues,
+   ID_PATTERN,
+   isPatchEntry,
++  type LayerRef,
+   type LiveObject,
+   NOTE_MAX,
+   type PatchEntry,
+   PINS_MAX,
+   type Pin,
+   parseConfigDoc,
++  pinIssues,
+   rebaseDraft,
+   stackIssues,
+   type VersionSource,
+@@ -49,7 +51,7 @@ import type {
+   VersionInfo,
+ } from './contract.ts';
+ import { lastFieldsIn } from './last-fields.ts';
+-import { layersOf, MissingLayerError } from './layers.ts';
++import { layerRefsOf, layersOf, MissingLayerError } from './layers.ts';
+ import { takeConfigTurn } from './turn.ts';
+ import { ConfigStorageMoved, ROWS_MARKER, readVersionDoc, type TenantTx } from './version-doc.ts';
+ 
+@@ -123,14 +125,28 @@ async function loadVersion(q: TenantTx, version: number): Promise<PublishedConfi
+ 
+ // ---------- template layers ----------
+ 
+-/** The layers of the pins a version is written with: one that names no published version is refused. */
+-export async function layersToPin(pins: readonly Pin[]): Promise<ConfigLayer[]> {
++/**
++ * The layers of the pins a version is written with, once nothing is wrong with the list (§7.16).
++ * `published` are the pins of the version it takes the place of, read under the lock of the state
++ * row; null for a first version.
++ */
++export async function layersToPin(
++  pins: readonly Pin[],
++  published: readonly Pin[] | null,
++): Promise<ConfigLayer[]> {
++  // `pinIssues` says this too, but a list that is too long is not even looked up.
++  if (pins.length > PINS_MAX) throw invalid('pins', 'out_of_range');
++  let next: LayerRef[];
+   try {
+-    return await layersOf(pins);
++    next = await layerRefsOf(pins);
+   } catch (error) {
+     if (error instanceof MissingLayerError) throw invalid('pins', 'unknown_template_version');
+     throw error;
+   }
++  // Outside the `try`: a published pin that names no version is a broken store, not a bad list.
++  const issues = pinIssues(next, published ? await layerRefsOf(published) : undefined);
++  if (issues.length > 0) throw new ValidationError(issues);
++  return layersOf(pins);
+ }
+ 
+ // ---------- the view ----------
+@@ -824,8 +840,7 @@ export function commitVersion(
+       if ((current?.state.publishedVersion ?? null) !== expectedVersion)
+         throw conflict('stale_base');
+       const pins = Array.isArray(input.pins) ? [...input.pins] : [];
+-      if (pins.length > PINS_MAX) throw invalid('pins', 'out_of_range');
+-      const layers = await layersToPin(pins);
++      const layers = await layersToPin(pins, current?.published.pins ?? null);
+       checkNote(input.note);
+       let doc: ConfigDoc;
+       try {
+diff --git a/packages/config/test/contract/layers/pins.test.ts b/packages/config/test/contract/layers/pins.test.ts
+new file mode 100644
+index 0000000000..e11cdf31f2
+--- /dev/null
++++ b/packages/config/test/contract/layers/pins.test.ts
+@@ -0,0 +1,5 @@
++// configuration.md §3.1, §7.16: `pinIssues` of `@erp/config` against the frozen cases.
++import { pinIssues } from '../../../src/index.ts';
++import { describePinIssues } from './pins-cases.ts';
++
++describePinIssues(pinIssues);
+diff --git a/packages/config/test/contract/lifecycle.test.ts b/packages/config/test/contract/lifecycle.test.ts
+index 4c1b926a3c..c36ce3969c 100644
+--- a/packages/config/test/contract/lifecycle.test.ts
++++ b/packages/config/test/contract/lifecycle.test.ts
+@@ -195,7 +195,7 @@ const created = { createdAt: expect.stringMatching(ISO_UTC) };
+ // The store part runs once per storage (1 whole documents, 2 rows per object), with the same
+ // cases and the same expected results.
+ describe.each([1, 2] as const)('the tenant store (§7, §8.1), storage %i', (storage) => {
+-  beforeAll(() => publishFixtures('crm-template-v1', 'crm-template-v2'));
++  beforeAll(() => publishFixtures('crm-template-v1', 'crm-template-v2', 'nested-nav-template'));
+   afterAll(() => purgeTenants());
+ 
+   it('before the first version there is nothing to read or change (§7.10 to §7.14, §7.16)', async () => {
+@@ -262,7 +262,8 @@ describe.each([1, 2] as const)('the tenant store (§7, §8.1), storage %i', (sto
+       [{ source: 'provision', expectedVersion: 1 }, invalid(['source', 'invalid_shape'])],
+       [{ source: 'provision', expectedVersion: null }, conflict('stale_base')],
+       [{ expectedVersion: 2 }, conflict('stale_base')],
+-      [{ pins: [P2, { templateId: NAV, version: 1 }] }, invalid(['pins', 'out_of_range'])],
++      [{ pins: Array.from({ length: 41 }, () => P2) }, invalid(['pins', 'out_of_range'])],
++      [{ pins: [P2, { templateId: NAV, version: 1 }] }, invalid(['pins', 'two_bases'])],
+       [{ pins: [{ templateId: CRM, version: 99 }] }, invalid(['pins', 'unknown_template_version'])],
+       [{ note: 'x'.repeat(501) }, invalid(['note', 'too_long'])],
+       [{ doc: { schemaVersion: 1, objects: 'none' } }, invalid(['objects', 'invalid_shape'])],
+diff --git a/packages/config/test/layers/stores.test.ts b/packages/config/test/layers/stores.test.ts
+new file mode 100644
+index 0000000000..587ef687e6
+--- /dev/null
++++ b/packages/config/test/layers/stores.test.ts
+@@ -0,0 +1,224 @@
++// Several pins in the stores (Q48.805; configuration.md §3.1, §7.16): `commitVersion` of both forms
++// takes every list in the order of design D1 and refuses every other one by name, without a trace.
++import { newId } from '@erp/db/id';
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import type { ConfigDoc, LayerManifest, Pin, RawLayer } from '../../src/contract.ts';
++import { effectiveConfig, PINS_MAX } from '../../src/index.ts';
++import {
++  applyDraftOps,
++  commitVersion,
++  getDraft,
++  getPublished,
++  listVersions,
++  loadConfigInput,
++} from '../../src/server/index.ts';
++import {
++  asAdmin,
++  invalid,
++  purgeTenants,
++  refuses,
++  staffActor,
++  type Tenant,
++  tenantWith,
++  traceOf,
++  userActor,
++} from '../contract/helpers.ts';
++import { changed, objectOf, ownSamples, packLayer, pinOf, publishLayer } from './publish.ts';
++
++const EMPTY: ConfigDoc = { schemaVersion: 2, objects: [] };
++const tail = newId().replaceAll('-', '').slice(-10);
++const { alpha, beta, pack } = ownSamples();
++
++const base = (name: string): RawLayer => ({
++  templateId: newId(),
++  version: 1,
++  kind: 'base',
++  key: `${name}_${tail}`,
++  doc: EMPTY,
++  manifest: null,
++  pack: null,
++});
++/** A module with one record type and nothing that depends on another layer. */
++function part(n: number, rank: number): RawLayer {
++  const [templateId, typeId] = [newId(), newId()];
++  const key = `part_${n}_${tail}`;
++  const name = { en: `Part ${n}` };
++  const type = { name, pluralName: name, storage: 'json' };
++  return {
++    templateId,
++    version: 1,
++    kind: 'module',
++    key,
++    doc: {
++      schemaVersion: 2,
++      objects: [{ id: typeId, kind: 'record_type', key: `part_${n}`, rev: 1, body: type }],
++    },
++    manifest: {
++      ...(alpha.manifest as LayerManifest),
++      ...{ id: templateId, key, name, rank, requires: {}, roles: [], when: {}, words: false },
++      ...{ types: { [typeId]: 'unit' }, options: {}, extensible: {} },
++    },
++    pack: null,
++  };
++}
++
++const [start, other] = [base('start'), base('other')];
++/** Ranks 20 to 23, two parts on each: the second of a rank stands by its key alone. */
++const parts = Array.from({ length: 8 }, (_, i) => part(i, 20 + Math.floor(i / 2)));
++const [first, second, third] = parts as [RawLayer, RawLayer, RawLayer];
++const third2 = changed(third, 2, (copy) => {
++  objectOf(copy, 'part_2').body.name = { en: 'Part 2, second version' };
++});
++if (!pack.pack) throw new Error('no pack');
++const earlier = packLayer(pack.pack, `earlier_${tail}`, [alpha, beta]);
++// The fields of two packs have one key; here only the words matter.
++earlier.doc = EMPTY;
++
++beforeAll(async () => {
++  const all = [start, other, alpha, beta, ...parts, third2, earlier, pack];
++  for (const raw of all) await publishLayer(raw);
++});
++afterAll(() => purgeTenants());
++
++const pins = (...raws: RawLayer[]): Pin[] => raws.map(pinOf);
++const TWELVE = pins(start, alpha, beta, ...parts, pack);
++
++describe.each([1, 2] as const)('commitVersion with several pins, storage %i', (storage) => {
++  const tenantOn = (list: Pin[]) => tenantWith(EMPTY, list, storage);
++  const provision = (t: Tenant, list: Pin[]) =>
++    commitVersion(t.db, staffActor, {
++      ...{ source: 'provision', expectedVersion: null, pins: list, doc: EMPTY, storage },
++    });
++  const upgrade = (t: Tenant, expectedVersion: number, list: Pin[], note?: string) =>
++    commitVersion(t.db, staffActor, {
++      ...{ source: 'upgrade', expectedVersion, pins: list, doc: EMPTY },
++      ...(note === undefined ? {} : { note }),
++    });
++  /** A company on `now` is refused each list, and so is, with `asFirstVersion`, one without a version. */
++  async function refusesLists(
++    now: Pin[],
++    lists: Pin[][],
++    code: string,
++    asFirstVersion = true,
++  ): Promise<void> {
++    const t = await tenantOn(now);
++    const none = asFirstVersion ? await tenantWith(null, undefined, storage) : null;
++    const before = await traceOf(t);
++    // The pins are judged before the note.
++    const tooLong = 'x'.repeat(501);
++    for (const list of lists) {
++      await refuses(() => upgrade(t, 1, list, tooLong), invalid(['pins', code]));
++      if (none) await refuses(() => provision(none, list), invalid(['pins', code]));
++    }
++    expect(await traceOf(t)).toEqual(before);
++    expect((await listVersions(t.db)).map((v) => v.pins)).toEqual([now]);
++    if (none) expect(await getPublished(none.db)).toBeNull();
++  }
++
++  it(`stored: storage ${storage} 12 layers`, async () => {
++    const t = await tenantOn(pins(start, alpha));
++    const mine = { id: newId(), kind: 'record_type', key: 'x_mine', body: {} };
++    const name = { en: 'Mine' };
++    mine.body = { name, pluralName: name, storage: 'json' };
++    const op = { op: 'add', object: mine } as never;
++    await applyDraftOps(t.db, userActor, { expectedRev: 0, ops: [op] });
++
++    expect(TWELVE).toHaveLength(12);
++    expect(await upgrade(t, 1, TWELVE)).toMatchObject({ version: 2, pins: TWELVE });
++    expect(await getPublished(t.db)).toMatchObject({ version: 2, pins: TWELVE, doc: EMPTY });
++    const rows = await asAdmin(t, 'select storage from tenant.config_state');
++    expect(rows.map((r) => Number(r.storage))).toEqual([storage]);
++
++    // What the company sees: the types of every layer, with the words of its pack.
++    const { layers, doc } = await loadConfigInput(t.tenantId);
++    expect(layers.map(({ templateId, version }) => ({ templateId, version }))).toEqual(TWELVE);
++    const types = effectiveConfig({ layers, doc }).objects.filter((o) => o.kind === 'record_type');
++    const keys = ['alpha_unit', 'beta_job', ...parts.map((_, i) => `part_${i}`)];
++    expect(types.map((o) => o.key)).toEqual(expect.arrayContaining(keys));
++    expect(objectOf(layers[1] as RawLayer, 'alpha_units').body.title.en).toBe('Machines');
++
++    // The open draft came along with what it had changed.
++    const draft = await getDraft(t.db);
++    expect(draft).toMatchObject({ open: true, baseVersion: 2, pins: TWELVE, issues: [] });
++    expect(draft?.doc.objects.map((o) => o.id)).toEqual([mine.id]);
++
++    // One of the twelve in a newer version, in its place.
++    const newer = TWELVE.map((pin) => (pin.templateId === third.templateId ? pinOf(third2) : pin));
++    expect(await upgrade(t, 2, newer)).toMatchObject({ version: 3, pins: newer });
++  });
++
++  it(`stored: storage ${storage} 41`, async () => {
++    // Refused for their number, whatever else is wrong with them.
++    const unknown = Array.from({ length: PINS_MAX }, () => ({ templateId: newId(), version: 1 }));
++    const twice = Array.from({ length: PINS_MAX }, () => pinOf(first));
++    const lists = [unknown, twice].map((rest) => [pinOf(start), ...rest]);
++    expect(lists.map((list) => list.length)).toEqual([41, 41]);
++    await refusesLists(pins(start), lists, 'out_of_range');
++    // Forty are looked up.
++    await refusesLists(pins(start), [unknown], 'unknown_template_version');
++    await refusesLists(pins(start), [twice], 'already_pinned');
++  });
++
++  it(`stored: storage ${storage} two bases`, async () => {
++    const lists = [pins(start, other), pins(start, first, other), pins(other, start, pack)];
++    await refusesLists(pins(start), lists, 'two_bases');
++  });
++
++  it(`stored: storage ${storage} wrong order`, async () => {
++    const lists = [
++      // By rank, by key within a rank, the packs above, the base below, and never without a base.
++      pins(start, third, first),
++      pins(start, second, first),
++      pins(start, pack, first),
++      pins(first, start),
++      pins(first),
++      pins(pack),
++    ];
++    await refusesLists(pins(start), lists, 'invalid_order');
++  });
++
++  it(`stored: storage ${storage} unknown version`, async () => {
++    const missing = [
++      { ...pinOf(third), version: 3 },
++      { templateId: newId(), version: 1 },
++      { templateId: 'no id', version: 1 },
++      { ...pinOf(third), version: 1.5 },
++    ];
++    // Ahead of the second base.
++    const lists = missing.map((pin) => [...pins(start, first), pin, pinOf(other)]);
++    await refusesLists(pins(start), lists, 'unknown_template_version');
++  });
++
++  it(`stored: storage ${storage} a pin gone`, async () => {
++    const now = pins(start, first, third2, earlier, pack);
++    const lists = [
++      ...now.slice(1).map(({ templateId }) => now.filter((pin) => pin.templateId !== templateId)),
++      pins(other, first, third2, earlier, pack),
++      // Ahead of the older version.
++      pins(start, third, earlier, pack),
++      [],
++    ];
++    await refusesLists(now, lists, 'pin_removed', false);
++  });
++
++  it(`stored: storage ${storage} an older version`, async () => {
++    const now = pins(start, first, third2);
++    await refusesLists(now, [pins(start, first, third)], 'older_version', false);
++    // The same list again, and one more layer, are no step back.
++    const t = await tenantOn(now);
++    expect(await upgrade(t, 1, now)).toMatchObject({ version: 2, pins: now });
++    const more = pins(start, first, second, third2);
++    expect(await upgrade(t, 2, more)).toMatchObject({ version: 3, pins: more });
++  });
++
++  it(`stored: storage ${storage} provision with three`, async () => {
++    const t = await tenantWith(null, undefined, storage);
++    const three = pins(start, alpha, pack);
++    expect(await provision(t, three)).toMatchObject({ version: 1, source: 'provision' });
++    expect(await getPublished(t.db)).toMatchObject({ version: 1, pins: three, doc: EMPTY });
++    const rows = await asAdmin(t, 'select storage from tenant.config_state');
++    expect(rows.map((r) => Number(r.storage))).toEqual([storage]);
++    const { layers } = await loadConfigInput(t.tenantId);
++    expect(objectOf(layers[1] as RawLayer, 'alpha_units').body.title.en).toBe('Machines');
++  });
++});
+diff --git a/tools/contract-frozen.json b/tools/contract-frozen.json
+index cbbcc4bd0f..6ffd73fbf3 100644
+--- a/tools/contract-frozen.json
++++ b/tools/contract-frozen.json
+@@ -2,7 +2,7 @@
+   "version": 1,
+   "hash": "sha256",
+   "files": {
+-    "docs/contracts/configuration.md": "d601bcaadea845fb04abf12a4bcf4364f54d069c289a98a1551a759c4700eb47",
++    "docs/contracts/configuration.md": "e86aca5a29b32e8f5d5b6e88167348fc0ece8105ad73a1a278a09034a00b1dfe",
+     "docs/contracts/permissions.md": "e3e60959059ca2d3d89c352fc91d435f7ac4a772a11014f59924c58434511cd4",
+     "docs/contracts/records.md": "05d2d008949cf2612b0de9ba37b2c83f75010a6e4ae78623532f5ae6d1590447",
+     "docs/contracts/tenancy.md": "cd495861c84259d9ef63ec0fe97556a07f5edb6a5be04cbaf8f59b82d5372b8c",
+@@ -17,9 +17,10 @@
+     "packages/config/test/contract/layers/compose-cases.ts": "c085d69a5a48d0703faf7f9963411e3fc792900f98edb7e4bcd999831b027042",
+     "packages/config/test/contract/layers/compose.test.ts": "f5599241571485b1bce4e709d1fcf9b59ddaf62299af0ec29a6fd841e2e74cdf",
+     "packages/config/test/contract/layers/pins-cases.ts": "b13922f43c5dad65e2498cfbbda910e19b7d7ea215d94998829e72e1d241f2cc",
++    "packages/config/test/contract/layers/pins.test.ts": "2441ee1631054ca4827772024a203f10c2c25529a97f5a9261126b89596d4bb9",
+     "packages/config/test/contract/layers/plan-cases.ts": "75f7a21e22af1082664ce2c70744e68cfc72090cb1c42a46dc63ac0468215244",
+     "packages/config/test/contract/layers/self.test.ts": "02ac399245678caf3d34e0ed0d0217fdd2e6e0b8fd4e46d63165c391fa93faf9",
+-    "packages/config/test/contract/lifecycle.test.ts": "43f37112db016a08755dbe2db4a4aa58e56267f3f624e4b9072dd291f3caa30a",
++    "packages/config/test/contract/lifecycle.test.ts": "e911dc6b0e3de98aa604b8e291cd1dbe5baa800f4b3bf72408e9285627fb8454",
+     "packages/config/test/contract/resolve-cases.json": "7dd62a8da2241456049b74479ca559d1e490582d5690596e810ced5dab9839a4",
+     "packages/config/test/contract/resolve.test.ts": "73aa6eec700ad4b93a558fa0bc79ba70ece36d34717243b0b19c5f94fcd6b673",
+     "packages/config/test/contract/upgrade-cases.json": "6da28cf84657cc1dab16e7540a55a096bb4626ff09b854afd3987a5ae3cb020f",

@@ -14,7 +14,7 @@ Needs of a later part of TIP1: none; what is held in this branch (TIP1S01 to S07
 - `packages/config/src/server/tenant-store.ts` 768 to 822 (`rollback`), `object-store.ts` 622 to 673 (`rollback`), `turn.ts`, `store.ts` (the dispatcher), `layers.ts` (`rawLayersOf`), `contract.ts` there (`RollbackInput`, the check)
 - `packages/db/src/tenant-db.ts` 67 to 127 (limits of a transaction) and where a statement's time limit is set (about 659); `packages/records/src/store/get.ts` around 87 (`tableOf`), `packages/records/package.json` (exports), `.dependency-cruiser.cjs` 132 to 151 and 416 to 423; `tools/checks/record-tables.mjs`
 - `packages/builder/src/store.ts` 66 to 134 (`PUBLISH_ISSUES`, `publishIssueText`, `describeError`), `packages/builder/src/versions/VersionsSection.tsx` 65 to 113; `apps/admin/src/routes/upgrades/rollback.tsx`; `packages/server/src/procedures/publishing.ts` 340 to 380; `packages/server/src/emails/text.ts` 26 to 45
-- the reports of TIP8S06 and TIP8S09
+- the reports of TIP8S06b and TIP8S09
 
 ## Owns
 
@@ -38,6 +38,7 @@ No file of TIP1 (the list in `autobuild/SPEC.md`, "What TIP1 owns"): a fault the
 - `presence.ts` stands in `packages/records/src/`, not in `store/`: the folder rules match `packages/records/src/<name>`. Add `'presence'` to the `subs` of the one `T('records', …)` of `packages/config` and a rule of its own that allows it from `src/server/layer-data.ts` only (pattern: `config-parser-only-in-workflow-check`).
 - Both stores take the turn of the configuration (`takeConfigTurn`, `turn.ts`) before they lock the state row, and record writes wait for it. So the full reads come before the change opens and the indexed ones stay short.
 - `describeError` shows a text only for codes in `PUBLISH_ISSUES`, else the general message and `path: code`; `apps/admin/src/routes/upgrades/rollback.tsx` reads only the code of the error. Both get a branch that shows the `message` of a `layer_has_data` issue.
+- `packages/server/test/procedures/builder-rollback-features.test.ts` rolls back between versions of a base that is pinned from the start; that goes on as today (TIP8-F06-2).
 
 ## Tests, by title
 

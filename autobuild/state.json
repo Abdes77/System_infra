@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-29T22:42:23Z",
   "runner": "01Mqro97LF9DHkkWMMnYEmSh",
   "lean": true,
@@ -50,7 +50,8 @@
     },
     "TIP8S06": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "TIP8S08": {
       "status": "todo",
@@ -111,6 +112,11 @@
     "TIP8S19": {
       "status": "todo",
       "attempts": 0
+    },
+    "TIP8S06b": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -119,7 +125,7 @@
     "TIP8S04",
     "TIP8S02",
     "TIP8S05",
-    "TIP8S06",
+    "TIP8S06b",
     "TIP8S08",
     "TIP8S09",
     "TIP8S09c",
@@ -138,5 +144,12 @@
   ],
   "watchdog": "trig_01N8FakZHbvJKtYvYNVyQmmS",
   "runner_started_at": "2026-12-29T22:42:25Z",
-  "reason": "between S05 and S06: main merged"
+  "last_failure": {
+    "id": "TIP8S06",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIP8S06.md) says:\n# TIP8S06: Several pins in the stores\n\nThe code of the step is built and its own tests pass. What blocks: **six existing test files write lists of pins that the frozen clause 7.16 refuses**, and this step may not change them (five are under `packages/server` and `packages/server-admin` in `protect`; the sixth is an existing test of `packages/config`, which the brief says passes unchanged). They fail alone too, every time, so no `pnpm verify` can end with 0 and **no whole verify was run**.\n\n## What is wrong with the files\n\n| File | What it does | Refused as |\n| --- | --- | --- |\n| `packages/config/test/server/layers.test.ts` (`memory: two companies share one text`) | provisions on a module without a base | `invalid_order` |\n| `packages/server/test/packs/layers.test.ts` | the same | `invalid_order` |\n| `packages/server-admin/test/layers/readers.test.ts` | the same | `invalid_order` |\n| `packages/server/test/procedures/builder-data-sources.test.ts` | an upgrade that puts another template in the place of the pinned CRM template | `pin_removed` |\n| `packages/server/test/procedures/builder-access-rules.test.ts` (through `builder-last-known.cases.ts`) | the same | `pin_removed` |\n| `packa",
+    "log": null,
+    "at": "2026-12-30T17:02:15Z"
+  }
 }
