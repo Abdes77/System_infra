@@ -334,6 +334,7 @@
       "settings": {
         "module": {
           "get": "Show module settings",
+          "list": "List the modules with settings",
           "reset": "Reset a module setting",
           "set": "Change a module setting"
         }
