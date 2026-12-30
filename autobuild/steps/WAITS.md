@@ -40,6 +40,9 @@ line `Verify: exit <n>` into `autobuild/reports/<id>.md` before `gate`: each ste
   merge of 30 December has 03:00 UTC there, a value typed by hand that is later than its commit.
 - An open step is saved as a patch in `autobuild/wip/<id>-open.patch` ("WIP, not reviewed") while its verify runs; the patch goes with the gate.
 - `main` 79c123d8e2 is merged (merge 5, reviewed).
+- Drafts made ahead of their turn, never tested: `autobuild/wip/T16CS06b-draft.patch`, `T16CS15-draft.patch`, each on T16CS03's content. The step's builder starts from its draft, runs everything and deletes the patch.
+- Before T16CS13: its case 2 expects `document_posted` for the role `warehouse` on a posted move; the role's own rule (only drafts) answers `FORBIDDEN` first (seen while drafting T16CS15). Correct the brief from the design, not the check.
+- Finding outside the track, from reading only: somebody moved out of a unit may still download a report export made before, until it expires. Goes to the chain session with "ready".
 
 ## Which spec step became which plan step
 
