@@ -24,7 +24,8 @@
     "10. VERIFY (since 30 December 2026, orders 1007 and 1031). No agent runs a full pnpm verify. Per step: build, then the one independent review of the working tree, then ONE full run by the session over both (local, or GitHub's on the draft pull request 293 with every job green), whose line 'Verify: exit 0 in <n> s' the session writes into the report; then the gate, and the same reviewer writes the formal review file. A red run is never written as passed. main is merged only between two steps, never while one is issued (S06b's first gate failed by that).",
     "11. SCREENS (rulings of the chain session, 24 December 2026, 14:54 and 14:56 UTC; board order 79). S10c to S10f are steps of this track on TUI18's knowledge page: they start only when TUI18 (with its S12 and S21) is in main and main is merged here; before their next, read the four briefs against the names main has then, e2e/channels.spec.ts and e2e/a11y/channels.spec.ts included. TUI18 not there when they come up: pause, never let one be built without it. S11a does not depend on them: when everything else is closed first, the server part may go into the lane as an early part (ask the chain session), and the track is ready only with the screens.",
     "12. S06b (25 December 2026, ruling of 24 December, 18:58 UTC): added before S07. It gives knowledge.images.list, hide and remove, so S10f is a screen only; S09c keeps after a restore what a person hid or removed. Main was merged after S07b instead of before S09 (6d5ba172d, 268a83246); merge it again before S10c and at closing. A full verify takes about 3,500 s on the merged tree, not 2,400.",
-    "13. S09 AND S09b ARE ONE STEP (30 December 2026, order 1031): S09's brief holds both parts. S09c has an item 5: pictures whose file is gone after a restore (TWS11-S06b-1, ruling of the chain session)."
+    "13. S09 AND S09b ARE ONE STEP (30 December 2026, order 1031): S09's brief holds both parts. S09c has an item 5: pictures whose file is gone after a restore (TWS11-S06b-1, ruling of the chain session).",
+    "14. S07 AND profile.ts (ruling of the chain session, 30 December 2026, 08:51 UTC): for S07 only, exactly two additions to packages/server/src/knowledge/profile.ts are allowed (changePublicValues, the option first of saveProfile; finding TWS11-S07-1), under the conditions in S07's report. The path is protected in every other step."
   ],
   "requirements": {
     "Q45.1101": "Reading a page for the profile: contact, numbers with check digits, hours, social; each value with its address and how sure it is",
@@ -1276,7 +1277,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/knowledge packages/server/test/procedures packages/server/test/isolation packages/server/test/billing-stage/matrix.test.ts packages/api-contract/test",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/knowledge packages/server/test/procedures packages/server/test/isolation packages/server/test/billing-stage/matrix.test.ts packages/api-contract/test tools/knowledge/test packages/knowledge",
           "timeout_s": 3000
         }
       ],
@@ -1303,7 +1304,6 @@
         "e2e",
         "tools/accept",
         "packages/knowledge/src/profile/fields.ts",
-        "packages/server/src/knowledge/profile.ts",
         "packages/server/src/knowledge/readers.ts",
         "packages/server/src/knowledge/read.ts",
         "packages/server/src/knowledge/may-leave.ts",
