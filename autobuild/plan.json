@@ -271,7 +271,8 @@
       ],
       "fable_usage": {
         "TAB3S07": 0.15,
-        "TAB3S09d": 42
+        "TAB3S09d": 42,
+        "TAB3S14a": "unreadable"
       }
     },
     "lock_order": "One list for every transaction, in TAB3-common.md; the briefs of S02c, S03c, S04, S05, S08a, S08b, S09a and S10a point to it. TAB1's start takes the row before the subject; TAB3S04 turns it round before anything else takes both. The slices, handed-in totals and kept verdicts of TAB2 take the test's row and nothing of this list after it but their own rows.",
