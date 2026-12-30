@@ -10,7 +10,14 @@ export const files = {
   start: impl.intake.files.start.handler(({ input, context, errors }) => {
     const t = tenantContext(context);
     return changing(t, errors, () =>
-      startSource(t.db, t.actor, t.user.id, input, { limits: t.limits, usage: t.usage }),
+      startSource(
+        t.db,
+        t.actor,
+        t.user.id,
+        input,
+        { limits: t.limits, usage: t.usage },
+        { documents: t.features.includes('intake.documents') },
+      ),
     );
   }),
 

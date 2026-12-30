@@ -1,5 +1,6 @@
 // The source files of a project (docs/design/part-40-core.md sections 3 and 4.3, decisions C15 and
-// C16; autobuild/SPEC.md Q40.104): what a person uploads, and what the server adds itself.
+// C16; autobuild/SPEC.md Q40.104, Q40.471): what a person uploads or pastes, and what the server adds
+// itself.
 //
 // - A source file is a row of `tenant.file_objects` of a kind of its own, `intake_source`. The code
 //   of attachments asks for `kind = 'attachment'` everywhere, so such a file never stands on a
@@ -12,6 +13,7 @@
 //   and nowhere else: not in the row of the file, which is never deleted, nor in an audit
 //   entry, an event or a log line.
 import { createHash } from 'node:crypto';
+import { INTAKE_TEXT_MAX } from '@erp/api-contract';
 import { intakeLimitsOf } from '@erp/config';
 import {
   type Actor,
@@ -46,7 +48,10 @@ import {
 export interface SourceType {
   /** The first is the one a file is stored with. */
   mediaTypes: readonly string[];
-  /** Who reads it in the collect: as tables, or as documents (track TIMPU adds those). */
+  /**
+   * Who reads it in the collect: as tables, or as documents. A project takes the latter only while the
+   * workspace has `intake.documents`.
+   */
   reader: 'tables' | 'documents';
 }
 
@@ -65,6 +70,19 @@ export const SOURCE_TYPES: Readonly<Record<string, SourceType>> = {
   vcf: { mediaTypes: ['text/vcard'], reader: 'tables' },
   json: { mediaTypes: ['application/json'], reader: 'tables' },
   zip: { mediaTypes: ['application/zip'], reader: 'tables' },
+  pdf: { mediaTypes: ['application/pdf'], reader: 'documents' },
+  docx: {
+    mediaTypes: ['application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+    reader: 'documents',
+  },
+  eml: { mediaTypes: ['message/rfc822'], reader: 'documents' },
+  html: { mediaTypes: ['text/html'], reader: 'documents' },
+  htm: { mediaTypes: ['text/html'], reader: 'documents' },
+  jpg: { mediaTypes: ['image/jpeg'], reader: 'documents' },
+  jpeg: { mediaTypes: ['image/jpeg'], reader: 'documents' },
+  png: { mediaTypes: ['image/png'], reader: 'documents' },
+  webp: { mediaTypes: ['image/webp'], reader: 'documents' },
+  gif: { mediaTypes: ['image/gif'], reader: 'documents' },
 };
 
 /** The kind of a source file in `tenant.file_objects`. */
@@ -93,17 +111,26 @@ interface Announced {
   sha256: string;
 }
 
+/** What a caller says of the workspace; left out, a project takes no documents. */
+interface Takes {
+  /** The feature `intake.documents` is on. */
+  documents?: boolean;
+}
+/** What a pasted text is read as (`intake_sources.read_as`), whichever reader its ending names. */
+type ReadAs = 'text' | 'html';
+
 /** The checks that need no database: type, size, a store. */
 function announced(
   file: { name: string; size: number; sha256: string },
   limits: QuotaContext['limits'],
+  { documents = false }: Takes,
 ): { file: Announced; store: ObjectStore } {
   const name = cleanFileName(file.name);
   const extension = extensionOf(name);
-  const contentType = Object.hasOwn(SOURCE_TYPES, extension)
-    ? SOURCE_TYPES[extension]?.mediaTypes[0]
-    : undefined;
-  if (contentType === undefined) throw refuse('name', 'file_type');
+  const type = Object.hasOwn(SOURCE_TYPES, extension) ? SOURCE_TYPES[extension] : undefined;
+  const contentType = type?.mediaTypes[0];
+  if (contentType === undefined || (type?.reader === 'documents' && !documents))
+    throw refuse('name', 'file_type');
   if (file.size < 1 || file.size > intakeLimitsOf(limits).fileBytes) {
     throw refuse('size', 'file_size');
   }
@@ -118,6 +145,7 @@ async function insertSource(
   userId: string,
   projectId: string,
   file: Announced,
+  readAs: ReadAs | null = null,
 ): Promise<SourceFile> {
   const { size, sha256 } = file;
   const id = newId();
@@ -143,9 +171,9 @@ async function insertSource(
         [tx.tenantId, fileId, SOURCE_FILE_KIND, file.contentType, size, sha256, userId],
       );
       await tx.query(
-        `insert into tenant.intake_sources (tenant_id, id, project_id, file_id, name, size)
-         values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6::bigint)`,
-        [tx.tenantId, id, project.id, fileId, file.name, size],
+        `insert into tenant.intake_sources (tenant_id, id, project_id, file_id, name, size, read_as)
+         values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5, $6::bigint, $7)`,
+        [tx.tenantId, id, project.id, fileId, file.name, size, readAs],
       );
       return { id, projectId: project.id, fileId, size, sha256, state: 'uploading' as const };
     },
@@ -161,10 +189,11 @@ export async function startSource(
   userId: string,
   input: { projectId: string; name: string; size: number; sha256: string },
   quota: Omit<QuotaContext, 'tenantId'>,
+  takes: Takes = {},
 ) {
   const project = await ownProject(db, userId, input.projectId);
   refuseUnlessOpen(project);
-  const { file, store } = announced(input, quota.limits);
+  const { file, store } = announced(input, quota.limits, takes);
   await checkQuota({ ...quota, tenantId: db.tenantId }, STORAGE_BYTES.key, file.size);
   const source = await insertSource(db, actor, userId, project.id, file);
   const { url, method, headers, expiresAt } = await store.signUpload({
@@ -296,19 +325,24 @@ export async function addSource(
     bytes: Uint8Array;
     /** The workspace's resolved limits. */
     limits: Readonly<Record<string, number>>;
-  },
+    /** The request's counters, when there is a request. */
+    usage?: QuotaContext['usage'];
+    /** Set in the commit that writes the source. */
+    readAs?: ReadAs;
+  } & Takes,
 ): Promise<{ sourceId: string }> {
-  const { bytes, limits } = input;
+  const { bytes, limits, usage, documents, readAs } = input;
   const userId = actor.userId ?? (await projectOwner(db, input.projectId));
   const project = await ownProject(db, userId, input.projectId);
   refuseUnlessOpen(project);
   const { file, store } = announced(
     { name: input.name, size: bytes.byteLength, sha256: hashOf(bytes) },
     limits,
+    { documents },
   );
-  await checkQuota({ tenantId: db.tenantId, limits }, STORAGE_BYTES.key, file.size);
+  await checkQuota({ tenantId: db.tenantId, limits, usage }, STORAGE_BYTES.key, file.size);
   // The rows first: bytes without a row would be found by nobody when the process dies here.
-  const source = await insertSource(db, actor, userId, project.id, file);
+  const source = await insertSource(db, actor, userId, project.id, file, readAs);
   try {
     await store.write({
       tenantId: db.tenantId,
@@ -325,6 +359,38 @@ export async function addSource(
     throw error;
   }
   return { sourceId: source.id };
+}
+
+const TEXT_ENDINGS: Readonly<Record<ReadAs, string>> = { text: 'txt', html: 'html' };
+
+/** `intake.documents.addText`: a pasted text becomes a file of the project of `userId`. */
+export async function addText(
+  db: TenantDb,
+  actor: Actor,
+  userId: string,
+  input: { projectId: string; format: ReadAs; content: string; name?: string | undefined },
+  on: Omit<QuotaContext, 'tenantId'> & {
+    /** What the file is called when `name` leaves nothing. */
+    unnamed: () => Promise<string>;
+  },
+): Promise<{ sourceId: string }> {
+  const project = await ownProject(db, userId, input.projectId);
+  refuseUnlessOpen(project);
+  const { format, content } = input;
+  if (content.length < 1 || content.length > INTAKE_TEXT_MAX) {
+    throw refuse('content', 'text_length');
+  }
+  const ending = TEXT_ENDINGS[format];
+  const name = cleanFileName(input.name ?? '') || (await on.unnamed());
+  return addSource(db, actor, {
+    projectId: project.id,
+    name: extensionOf(name) === ending ? name : `${name}.${ending}`,
+    bytes: new TextEncoder().encode(content),
+    limits: on.limits,
+    usage: on.usage,
+    documents: true,
+    readAs: format,
+  });
 }
 
 // ---------- the way out ----------

@@ -3995,6 +3995,7 @@
       "portal_links": "Public links",
       "portal_rolesPerUser": "Roles per portal user",
       "intake_rows": "Rows of one import project",
+      "intake_document_pages": "Pages of one document the AI may read",
       "intake_projects": "Open import projects",
       "intake_file_bytes": "Bytes of one import file",
       "intake_staged_bytes": "Bytes of the staged data of one import project"

@@ -22,6 +22,7 @@ defineRules('intake', {
   'files.start': { class: 'never', why: LINK },
   'files.complete': { class: 'never', why: LINK },
   'files.remove': { class: 'never', why: DELETES },
+  'documents.addText': { class: 'never', why: WRITES },
   'collect.start': { class: 'never', why: WRITES },
   'tables.get': { class: 'never', why: PRIVATE },
   'plan.get': { class: 'never', why: PRIVATE },

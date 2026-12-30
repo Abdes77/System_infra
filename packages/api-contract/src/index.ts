@@ -51,6 +51,7 @@ export {
   importScheduleDefinitionSchema,
 } from './contract/import-schedules.ts';
 export { contract, type TenantContract } from './contract/index.ts';
+export { INTAKE_TEXT_MAX, INTAKE_TEXT_NAME_MAX } from './contract/intake/documents.ts';
 export { INTAKE_PLAN_OBJECTS_MAX, type IntakePlanIssue } from './contract/intake/plan.ts';
 export { type MeShell, shellSchema } from './contract/me.ts';
 export {

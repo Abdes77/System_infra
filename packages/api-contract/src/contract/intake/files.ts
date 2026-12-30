@@ -10,8 +10,9 @@ const bySource = z.object({ projectId: z.string(), sourceId: z.string() });
 export const files = {
   /**
    * Announces a file and answers the link to send it to. The extension of `name` says what it is:
-   * `csv`, `tsv`, `txt`, `xlsx`, `vcf`, `json` or `zip`, otherwise `VALIDATION` `file_type`; `size` 1
-   * byte to the limit `intake.file_bytes` (25 MB at most), otherwise `file_size`; at most 20 files a
+   * `csv`, `tsv`, `txt`, `xlsx`, `vcf`, `json` or `zip`, and with the feature `intake.documents` also
+   * `pdf`, `docx`, `eml`, `html`, `htm`, `jpg`, `jpeg`, `png`, `webp` or `gif`, otherwise `VALIDATION`
+   * `file_type`; `size` 1 byte to the limit `intake.file_bytes` (25 MB at most), otherwise `file_size`; at most 20 files a
    * project, otherwise `too_many`. `sha256` is the hex SHA-256 of the bytes. The link lasts 10
    * minutes and takes exactly these bytes: send `upload.method` to `upload.url` with
    * `upload.headers`, then call `complete`. `QUOTA_EXCEEDED` when the file does not fit in the

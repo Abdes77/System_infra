@@ -307,9 +307,19 @@ describe('intake.files.start and complete', () => {
   });
 
   it('take every extension of the list in any case, stored as its media type, and an upper-case hash', async () => {
-    expect(Object.keys(SOURCE_TYPES)).toEqual(['csv', 'tsv', 'txt', 'xlsx', 'vcf', 'json', 'zip']);
+    // Those of documents are taken with `intake.documents` only: `document-files.test.ts`.
+    const tables = Object.entries(SOURCE_TYPES).filter(([, type]) => type.reader === 'tables');
+    expect(tables.map(([extension]) => extension)).toEqual([
+      'csv',
+      'tsv',
+      'txt',
+      'xlsx',
+      'vcf',
+      'json',
+      'zip',
+    ]);
     const projectId = await project();
-    for (const [extension, type] of Object.entries(SOURCE_TYPES)) {
+    for (const [extension, type] of tables) {
       const input = announce(projectId, DATA, `a.${extension.toUpperCase()}`);
       const { sourceId } = ok(
         await as(ws, 'files.start', { ...input, sha256: input.sha256.toUpperCase() }),
