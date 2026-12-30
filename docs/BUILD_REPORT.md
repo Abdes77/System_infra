@@ -7485,6 +7485,66 @@ Not verified:
   (`packages/server-admin/test/plans/billing-policies.test.ts`), TADK-F3 (`tools/db/prune-test-tenants.test.ts`,
   120 s time-out on a grown test database).
 
+## Final build, track TUI08
+
+Track TUI08 built the screens for plans, trials, billing, limits and module settings, and repaired the server code that charges money. **This part describes what stands on the branch, not a closed track**: the steps S01 to S05 passed their gates; S06 to S16 and the later work are written and reviewed (`autobuild/reports/TUI08*.review.md`) and their gates have not run. S16c (pictures) and S17 (acceptance run) have not been done. S16b changed nothing: main has no `registerShellEntries`. The newest state is `autobuild/handoff/TUI08/HANDOVER.md`.
+
+### Screens
+
+Feature keys as the contracts name them. All staff pages are of the feature `admin.core`; the right named is the staff permission. There are no pictures yet.
+
+| Route | App | Who sees it | Feature |
+| --- | --- | --- | --- |
+| `/plans`, `/plans/$planKey` | admin | `tenants.read`; changes `plans.write` | `admin.core` |
+| `/billing-policies` | admin | `tenants.read`; changes `plans.write` | `admin.core` |
+| `/trials` | admin | `tenants.read`; changes `plans.write` | `admin.core` |
+| `/limits` | admin | `usage.read` | `admin.core` |
+| `/setting-presets` | admin | `tenants.read`; changes `plans.write` | `admin.core` |
+| `/tenants/$tenantId?tab=plan` (plan, features, limits, preset) | admin | staff with the customer page; changes `plans.write` | `admin.core` |
+| `/tenants/$tenantId?tab=billing` (stage, rules, extend a trial) | admin | staff with the customer page; changes `billing.override` | `admin.core` |
+| `/billing` | client | every member; paying and changing only the billing user; the trial also for `manageMembers` | `core`; plan and seat change `billing.self_service` |
+| `/settings/usage` | client | `manageMembers` | `core` |
+| `/settings/modules`, `/settings/modules/$module` | client | `customize` | `settings.module` |
+| `/signup`, `/signup/done` | client, `app.` host | anybody who signs up | `core` |
+
+Also: `tenants.reopen` on the customer's page opens a closed workspace again (`tenants.write`), and the list of workspaces shows a member his closed ones. New or extended procedures: `settings.module.list`, the plan's name in `billing.status`, `staff.settingPresets.modules`, `settingPreset` in `overrides.get`, an `expectedVersion` on `plans.save` and `trials.offers.save` (without it a save still overwrites), and `alerts.resolve` (`alerts.manage`; its page is TUI19's). The three entries for the shell are in `apps/client/src/views/plan-pages/entries.ts`.
+
+### Server repairs
+
+Platform migrations 5980 to 5989, additive. The release order is in `docs/RUNBOOK.md`, "The whole release of track TUI08 in its order".
+
+- Payments are applied once: one Checkout session per workspace (5980) and per signup (5981), an event is recorded only after it was applied, a second subscription is cancelled with an alert, and a payment that matches no signup makes no workspace (5987).
+- Order of events: a state from Stripe is never written over a newer one (5983); `billing.change` saves only over the state it read.
+- Also: an alert closed by a person stays closed (5982); limits and descriptions stored as a JSON string (5984, `pnpm db:repair-5984`); fixed lock and shut dates end with the debt (5985); plans that are not public, at signup and for their own workspace (5986, 5988); closed workspaces of a person (5989).
+
+### Deviations
+
+- A customer cannot stop a subscription in our app: no procedure does it. It is asked of us.
+- A customer whose plan lacks `billing.self_service` changes his seats only in Stripe's billing portal, within the bounds set there per product (`docs/HUMAN_TODO.md` item 5.3, "Billing portal"). Our checks and the audit log do not see that change.
+- A locked module page says what module settings do and whom to ask, not what they cost. The cost is not proven until the entries are in the shell's registry (S16b).
+
+### Not verified
+
+- The whole browser suite passes on this code, in three parts one after the other: 74, 69 and 70 of 213 (12.7, 20.5 and 10.6 minutes), none failed, skipped or repeated. `test:e2e: not run whole locally`: it does not fit one local run of 2,400 s, so its row in `docs/acceptance/suites.json` stays main's.
+- The slow tests did not run (`stack.slow.test.ts`, "drops the old month", is red on plain main too).
+- `pnpm verify` ended with exit 1 on 33c48b7f0: 112,741 passed, 2 failed, both the 200 ms limit of `packages/ads-text/test/hardening.test.ts`, which is red now and then on plain main too.
+- Run on 33c48b7f0's code on 25 December: `test:a11y` passes (30 of 30, 473 s). The browser journeys of this track's pages and of signup pass (7 of 7, the longest 18.1 s). K6 passes twice: p95 135.9 and 99.9 ms against 150 (main's last readings were 56 to 69 ms, perhaps on another machine: compare the two on one machine). First load 322.24 kB, main f4948a84c 320.82: 1.42 more, 2 allowed. `kpi:billing` meets every target (586 of 586 cases; 176 notices, none twice, none lost).
+- K2: 23,830 of 23,830 cases pass, 100 %, with `pnpm kpi:k2 --gate`. **Not met on time: kpi:k2, 166 s against 100 s**; `accept:run` stopped it, so it stays recorded as failed.
+- K1: 0 leaks in 3,920 cases on 33c48b7f0.
+- Nothing was run against the real Stripe. Do check 9.TUI08-1 of `docs/HUMAN_TODO.md` before the release.
+
+### Known and open
+
+- A cancellation to a day other than the period's end still reads as paid (needs a migration).
+- Bank debit at Stripe stays off (`docs/HUMAN_TODO.md` 1.TUI08-2); no yearly plan beside a monthly one (1.TUI08-5).
+- `signup.start`'s first payment page stays payable after a signup was started again, and two people can take the last place of an offer (1.TUI08-6, 1.TUI08-7).
+- Some states of the alerts `billing_duplicate`, `billing_duplicate_late` and `billing_unprovisioned` cannot be closed by hand and stay open (review of S12d).
+- Amounts in RSD are rounded on the screen by Chromium (review of S13).
+- The server answers `custom` for several refusals of a setting, so the page says only "This value is not allowed" (reviews of S09 and S15). Leaving a module's page drops unsaved changes without a question.
+- A session that ends during signup leads to the list of workspaces, which shows none until the workspace is made.
+- The staff overview calls every closed workspace "payment is overdue", also one whose trial ended (review of reopening).
+- The findings with a home are in `autobuild/FINDINGS.md`.
+
 ## Final build, track T15K
 
 Track T15K built the tax setup from the country pack: three tables (migrations `1500` to `1502`), the server code in `packages/server/src/finance/`, the pack applier `packs/tax.ts`, VAT number checks against VIES, nine procedures `finance.tax.*` and `finance.vat.*`, and the feature key `finance.tax` (off). No screen. Described in `docs/ARCHITECTURE.md` section "Tax setup from the country pack (track T15K)", runbook section "Tax setup and VAT checks (track T15K)" and how-to "Add a country pack".
@@ -9150,3 +9210,203 @@ K2 100 %, 24,545 of 24,545; K6 navigation p95 95 ms, shell 344.26 kB. The suites
 `pnpm accept:run` were stopped at their 240 s and 100 s (known: TUI17-close-21, TWS5-TWS5S15b-1), and
 `docs/acceptance/suites.json` says so; the readings are of `pnpm kpi:k1 --gate` (310 s) and `pnpm kpi:k2 --gate`
 (105 s), run to their end.
+
+## Final build, track TIMPVG
+
+Reading from Google: two connectors and two sources, `google_sheets` (the sheets a person links) and `google_contacts`
+(a person's address book and labels), behind the interface of track TIMPV1 (`docs/ARCHITECTURE.md`, "Reading from Google
+(track TIMPVG)"). The track also made the cleaning of secrets from what an operation read take every secret with one
+search per call (`connectors/call.ts`; joined on 29 December 2026 with main's own repair of the same: main's `secretRedactor` builds the
+search, and the export `replacer` is gone again; `autobuild/handoff/TIMPVG/JOIN2.md`). Nothing changes for people using
+the app: both features are off and nothing starts a read. No migration, no procedure, no job, no screen. No file was
+copied and no dependency added.
+
+**Nobody checked anything against the real Google.** Every proof is against a made-up vendor.
+
+| Step | What | State | Full `pnpm verify` of the step |
+| --- | --- | --- | --- |
+| TIMPVGS01 | What exists, and the vendor facts | done | not run, no code |
+| TIMPVGS02 | The made-up Google Sheets | done | not run, covered by S03 |
+| TIMPVGS03 | The made-up Google Contacts | done | exit 0, 2171 s |
+| TIMPVGS04 | Connector `google_sheets` | done | exit 0, 1973 s |
+| TIMPVGS05 | Connector `google_contacts` | done | exit 0, 1698 s |
+| TIMPVGS05a | Four findings of a stronger reading of S04 and S05 (added) | done | not run |
+| TIMPVGS06 | Links, header, columns and cells of a sheet | done | no green run of its own: red only outside the track |
+| TIMPVGS07 | The source `google_sheets` | done | one run, at its first attempt: red (exit 1, 3743 s) in one timing test of the step, since changed to take the shortest of five runs, and one test outside the track |
+| TIMPVGS08 | The source `google_contacts` | done | one run, at its first attempt: red (exit 1, 3640 s) in one test outside the track |
+| TIMPVGS08a | The cleaning when its mark is cut (added) | done | not run |
+| TIMPVGS09 | Harden both sources | done | the second run exit 0, 3691 s (89,622 passed, 0 failed), after one with 1 failed test; holds the tests of S05a to S08a |
+| TIMPVGS10a | One search for all secrets (added) | done | not run, covered by S10 |
+| TIMPVGS10b | What a wrong looking sheet does is said; texts from the catalog (added) | done | not run, covered by S10 |
+| TIMPVGS10c | A cleaning keeps its placeholder (added) | done | not run, covered by S10 |
+| TIMPVGS10 | Acceptance, live test file, readings | done, at the second run | exit 0, 3269 s (111,300 passed, 65 skipped, 0 failed) |
+| TIMPVGS11 | Documents | this section | not run, documents only |
+
+No step was replaced; S05a, S08a and S10a to S10c were added after readings by a stronger model.
+
+TIMPVGS10 ran twice. Its first full run (24 December 2026, 4234 s) was red in three timing tests outside the track
+(`inbox/ai/kpi.test.ts`, `isolation/reports.test.ts`, `intake/decide/speed.test.ts`). The second, after TIMPVGS10a to
+10c and with `main` fccd63fb6 merged, is green. One green run does not show that those three will stay green.
+The full run stood on `main` fccd63fb6. `main` f4948a84c was merged after it (ae6c18b10); typecheck, lint and check exit 0
+after that merge, and no full run was made on it.
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` (TIMPVGS10) | exit 0 in 3269 s: 2,529 test files (2,494 passed, 35 skipped, 0 failed), 111,365 tests (111,300 passed, 65 skipped, 0 failed) |
+| `pnpm test packages/server/test/intake/sources` (KIMP20 to KIMP22) | exit 0: 20 files, 1,447 tests |
+| `pnpm kpi:k6 --gate` | exit 0; three readings on 25 December: navigation p95 69.5, 95.5 and 89.1 ms (the last), shell 320.88 to 320.89 kB gzip; one on 24 December: 106.8 ms, 319.2 kB |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0, all three pass |
+| `pnpm test:live intake-google` | exit 0, both parts skipped: no token |
+| `node tools/verify.mjs --only check` | exit 0 (TIMPVGS11) |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KIMP20: complete reading, stopped after every page | 100 % of the fake's rows, each once | 100 %: Sheets 3,321 rows, Contacts 1,625 rows; 0 missing, 0 repeated; 12 and 10 pages, each stopped after | target met, made-up vendor only |
+| KIMP21: only reading | 0 requests other than reading; 0 `import_*` operations that build another | 0 and 0 (821 requests for Sheets, 382 for Contacts) | target met, made-up vendor only |
+| KIMP22: secrets | 0 planted secrets in pages, codes, call records and audit rows | 0 found, 2 planted for each source | target met, made-up vendor only |
+| K6 bundle | not worse than at the start | p95 106.8 ms (24 December), 69.5, 95.5 and 89.1 ms (25 December), shell 319.2, then 320.88 to 320.89 kB; no reading from the start of the track was taken | limits (150 ms, 350 kB) met; "not worse" not measured |
+| K1: tenant isolation | 0 leaks | 0 leaks (3,831 cases, 0 failed; tenant tables 130 of 130, procedures 306 of 306, jobs 69 of 69), `pnpm kpi:k1 --gate` after the merge of f4948a84c | target met |
+
+Not verified:
+
+- **No app is registered and Google was never called.** The connectors, the sources and the live test file are built from
+  the types of two npm packages, the vendor notes and memory. The live test skips without its variables (both parts); its
+  body was tried once against the made-up vendors through a temporary file, with the real gate replaced.
+- The open facts are the list "Not confirmed" of `autobuild/archive/TIMPVG/reports/TIMPVGS01.md`, among them: whether `check_access` of
+  Sheets gets a 404, what an answer leaves out, the signs and lengths of the tokens, the status of an expired sync token,
+  the id of a deleted person, the limits and how a refusal for overuse looks. With them: whether a stretch of 64,000 blank
+  rows is answered within 6 s and 4 MiB, and Google's terms (`docs/HUMAN_TODO.md`, 12.TIMPVG-3 to -8).
+- Nothing in the app calls these sources; TIMPVW does.
+
+Deploy: nothing to migrate, two optional variables; intake.google_sheets and intake.google_contacts stay off
+(`docs/HUMAN_TODO.md`, 12.TIMPVG-8).
+
+Frozen clauses changed: none.
+
+Open:
+
+- Notes of the stronger reading of TIMPVGS08a and TIMPVGS09:
+  - N1: rows swapped, moved or deleted during a read of a sheet can leave a row out and give another twice, without a
+    notice. `connectors:google_sheets.importNote` is the only protection.
+  - N2: members of a contact that are never read (`docs/ARCHITECTURE.md`, "What is left out").
+  - N3: of a sheet, merged cells, links behind a text, notes and images are not read, without a notice (from the field
+    masks; not tried at Google).
+  - N4: two page tokens of Google Contacts that take turns are followed until `too_many_rows`, about 250,000 calls and
+    two days. TIMPVW has to bound the calls or the time of a read.
+  - N5: see TIMPVG-F6.
+  - N6 (tests that did not see a secret left uncleaned): closed by TIMPVGS10a, with the test of a secret in an answer
+    header; TIMPVGS10c added the tests of the other holes.
+  - N7: not cleaned, by design: a secret split over two texts. A secret of digits only that comes back as a JSON number is
+    null since the join with main.
+  - N8: money is decimal text beside a currency column; a date with time in an unknown zone has no `Z`. Both are for the
+    importer (TIMPVW).
+  - N9: the gate's rules of an `import_*` call also allow the two sign-in hosts; the address is a constant, so no input
+    can use them.
+- TIMPVG-F1: an answer nested without end makes the cleaning throw `RangeError` out of `callConnector`, as on main before.
+- TIMPVG-F2: closed by TIMPVGS10a.
+- TIMPVG-F3 (medium): a call that changed something at the vendor and then throws while its answer is cleaned looks as if
+  it had failed, so a message could go out twice. Found by reading, not run.
+- TIMPVG-F4: a test of the inbox KPI, outside the track, stopped once in twelve runs; added to T09E-F2.
+- TIMPVG-F5 (low): the limit of 1,000 characters for a number format, blank rows left out and the written minus are to be
+  looked at with the first real sheet.
+- TIMPVG-F6 (low until the first real account): the signs of Google's page and sync tokens are not known. A page token
+  with others than the pattern takes stops every read of more than one page with `bad_answer`; such a sync token stops
+  every read of `contacts`, also one of a single page, since the last page carries it.
+- Cleaning what an operation read runs in one stretch on the server's thread. 1.25 MB of plain JSON takes 17 to 29 ms (207
+  to 6,777 ms on main before this track), 5 MiB 70 to 84 ms, both measured beside a running verify, and twice that
+  with `body.read` (which the Google connectors do not use). Seconds only for an answer made of the token itself: 5 MB of
+  one letter with that letter as the token, 2.7 to 2.8 s for the whole call, 3.4 to 4.0 s with `body.read`.
+  (TIMPVG-F7, low.)
+- A token sent back split, in base64 or in other forms than JSON escapes still reaches a page (TIMPV1-F2, open for those
+  forms; `docs/THREAT_MODEL.md`).
+- `google_calendar` uses the same Google app and has a `revokeUrl`: removing a calendar connection would, from memory of
+  how Google works, end that person's Sheets and Contacts connections too. For the owner of
+  `connectors/types/google-calendar.ts`.
+- Closed by TIMPVH: a workflow step could call an `import_*` operation of a colleague's connection (`docs/THREAT_MODEL.md`).
+
+## Final build, track TIMPVM
+
+Reading a person's Outlook contacts through Microsoft Graph: a connector with sign-in and a source on TIMPV1's
+interface and kit (`docs/ARCHITECTURE.md`, "Reading from Outlook contacts (track TIMPVM)"). For people using the app,
+nothing starts a read; `intake.microsoft_contacts` is off (a workspace that is granted it with `connectors.core` and
+`connectors.oauth` sees "Outlook contacts" among the connectors, and staff see it in their list of connectors). **No
+customer is to get the key yet** (`docs/HUMAN_TODO.md`, 12.TIMPVM-6; that workflow builders could read the signed-in
+person's contacts is closed by TIMPVH). No
+migration, no procedure, no job, no screen. No file was copied and no dependency added.
+
+| Step | What | State | Full `pnpm verify` of the step |
+| --- | --- | --- | --- |
+| TIMPVMS01 | What exists already, and the facts of Outlook contacts | done | not run, documents only |
+| TIMPVMS02 | The made-up Outlook contacts | done | not run, test files only |
+| TIMPVMS03 | The connector, its feature key and labels | done | exit 0, 2963 s |
+| TIMPVMS04 | The source, pure part (second attempt; the first was refused for a commit of the orchestrator) | done | not run |
+| TIMPVMS05 | The source: the first, whole read | done | not run |
+| TIMPVMS06 | The source: what changed, lookups | done | exit 0, 2833 s |
+| TIMPVMS07 | Harden: six findings repaired, one left open at medium in `run.ts` (track TIMPV1, repaired there since) | done | exit 0, 2957 s |
+| TIMPVMS08 | Acceptance and the live test file | done | exit 0, 2890 s |
+| TIMPVMS09 | Documents | done | not run, documents only (`pnpm check`) |
+| TIMPVMS10 | Repairs after an outside reading: a 404 is believed only from a mailbox that answers; an empty answer is not "nothing changed"; 4 s a call | done | not run; check, typecheck, lint and the tests of the sources and connectors |
+| TIMPVMS11 | Texts for the eight notices and the two objects; one sign-in of the registered connector from start to finish | done | not run; the same, and the tests of `packages/i18n` |
+| TIMPVMS12 | These documents after the outside reading, and the feature's description | done | not run; check, typecheck and the tests of `packages/config` and `packages/api-contract` |
+| TIMPVMS13 | Nobody who answers is named as deleted once folders were left out | done | not run; check, typecheck, lint and the tests of the sources and connectors |
+| closing | Main f4948a84 merged in; head 57fbfe145 | done | exit 0, 3123 s: 111,175 passed, 0 failed, 64 skipped; `pnpm test:e2e` 209 passed; K1 red once on a preparation (TIMPVM-F4), then 0 leaks; K6 57.8 ms, 320.9 kB (0.08 kB from this track) |
+
+The review of TIMPVMS11 found that a person in a folder left out by `too_many_folders` was named deleted although
+alive. TIMPVMS13 repaired it: `autobuild/archive/TIMPVM/reports/TIMPVMS13.md`.
+
+| Command (TIMPVMS08, before its review changed the live test file) | Result |
+| --- | --- |
+| `pnpm verify` | exit 0 in 2890 s: 73,527 tests, 73,475 passed, 0 failed, 52 skipped |
+| `pnpm test packages/server/test/intake/sources` | exit 0: 16 files, 1,218 tests |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0 |
+| `pnpm kpi:k6 --gate` | exit 0: navigation p95 71.6 ms, shell 321.34 kB gzip |
+| `pnpm test:live intake-microsoft` | exit 0, the test skipped: no token |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KIMP20: complete reading, stopped after every page | 100 % of the fake's rows, each once | 428 rows, 0 missing, 0 repeated; 20 pages, 20 stops | target met (fake only) |
+| KIMP21: only reading | 0 requests other than reading; 0 `import_*` operations that build another | 0 and 0 (679 requests) | target met (fake only) |
+| KIMP22: secrets | 0 planted secrets in pages, codes, call records and audit rows | 0 of 2 planted | target met (fake only; see "Not verified") |
+| K6 bundle | not worse than at the start | p95 71.6 ms, shell 321.34 kB; the start of the branch was not measured; the reading kept in `autobuild/kpi.json` before TIMPVMS08 was 80.3 ms and 319.71 kB (row TADL of 22 December in `docs/KPI_LOG.md`, also the start of TIMPV1) | limits (150 ms, 350 kB) met; the shell is 1.63 kB larger than that reading. Of this track only lines of `features.ts` are in the shell; where the rest comes from was not measured |
+
+Screens owed (none is built): the platform in the picker with its sign-in, and the words when an administrator must
+allow it, when Conditional Access stops it, and when the mailbox is not in the cloud (use a file); its two objects,
+folders as a choice of what to import, and private matters (birthday, spouse, children) left out until the person asks
+for them; the words for `cursor_expired` ("read again from the start") and for the other codes that end or delay a
+read (the notice codes have theirs since TIMPVMS11); and, when a connection is removed, where the person takes the app
+out of their account at Microsoft.
+
+Not verified:
+
+- **Nothing was checked against Microsoft.** Everything is proven against a made-up vendor. The open facts are
+  `docs/HUMAN_TODO.md`, 12.TIMPVM-4: among them whether the top list names the default folder, the form of
+  `parentFolderId`, whether a removed person is answered by id, the form of the links, the signs of ids and tokens,
+  two preferences in one header, birthdays without a year, and distribution lists.
+- The sign-in, the consent screen, publisher verification and the refusals of a company's rules were never seen.
+- A token sent back split, in base64 or in another form than JSON escapes reaches a page (as for TIMPV1; `docs/THREAT_MODEL.md`).
+- Nothing calls the read from the app; TIMPVW does. The app has no button for an OAuth sign-in yet.
+- `pnpm test:e2e` was run by no step of this track (no screen changed; K6 ran its one navigation test).
+- That a refresh refused for our own wrong or expired client secret marked the connection until somebody signed in on it
+  again is repaired in main (repairs 26); TIMPVM-F3 of `autobuild/FINDINGS.md` is closed.
+- Wrong deletions that remain possible: two outages of the mailbox just around its proof, and the other known limits of
+  `docs/ARCHITECTURE.md`.
+
+Deploy: nothing to migrate, two optional variables (`OAUTH_MICROSOFT_CLIENT_ID`, `OAUTH_MICROSOFT_CLIENT_SECRET`).
+
+Frozen clauses changed: none.
+
+## Final build, track TUI05
+
+The screens of part 59 for calculated values, saved views and AI help while building.
+`docs/ARCHITECTURE.md`, "The builder screens for formulas, views and AI help (track TUI05)", describes
+them. No migration, no online step, no new feature key, no new variable.
+
+- With `records.formulas`: computed value, default, "show when", number pattern and rules in the
+  builder; computed values, rule messages and defaults in the app's forms, lists, boards and record pages.
+- With `views.core`: the builder's section "Views", and a saved view in `list`, `board`, `chart` and
+  `figure` (version 2).
+- With `ai.builder`: "Describe it" in the builder, the proposal with its preview, "Apply to the draft".
+
+The three features stay off and are in no plan. At the release: `MIN_CLIENT_BUILD`
+(`docs/HUMAN_TODO.md` 5.TUI05-1). Not solved: the hosted function's time limit of 30 seconds can cut a
+long question to the AI; a view or a block over an unpublished record type has no preview.
