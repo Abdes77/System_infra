@@ -80,6 +80,10 @@ What a client does: `get`; `next: 'rollback'` → `builder.rollback(toVersion)`;
 
 ## Done when
 
+- The gate counts the passed tests by the start of their names; run this as it stands, it must exit 0 (the numbers are the least; write no test only to reach one):
+  `node autobuild/steps/timpc-checks.mjs tests packages/server/test/intake/setup-revert.test.ts 28 'undo:>=6' 'undo look:>=2' 'rolled back:>=3' 'load stands:>=5' 'revert:>=6' 'revert again:' 'fresh ids:' 'audit:'`
+- A test file stands alone in a fresh database: the plan `isolation` holds `intake.core` only once `createWorld` ran, so a file that makes its places with `makePlace` grants `'intake.core': true` itself
+  (TIMPCS05 was red by this). Proof: delete that plan's rows from `platform.plan_features` in `erp_test`, run the file, put the rows back.
 - `pnpm test packages/server/test/intake/setup-revert.test.ts` passes with tests named `undo:` (each row of the table; after another publish; after a restore as D3 describes, by raising the plan's version and publishing), `undo look:` (only a look,
   with and without a theme before), `rolled back:` (after `builder.rollback` alone; by a colleague; `revert` twice), `load stands:` (the ledger swept by the real sweep; counts of 0; counts missing; undone by a run that is `done`, and by one that failed),
   `revert:` (each refusal; after a new collect that removed a table; during a second proposal; with source info swept), `revert again:` (propose, ops, publish and settle once more, with a new record type), `fresh ids:`, `audit:`

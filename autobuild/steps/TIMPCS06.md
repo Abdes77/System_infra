@@ -72,6 +72,10 @@ Use `commitChange` through the store's helpers, lock the project before the set-
 
 ## Done when
 
+- The gate counts the passed tests by the start of their names; run this as it stands, it must exit 0 (the numbers are the least; write no test only to reach one):
+  `node autobuild/steps/timpc-checks.mjs tests packages/server/test/intake/setup-settle.test.ts 25 'settle:>=7' 'fits:>=5' 'options:' 'settle look:>=4' 'repeat:' 'atomic:' 'checks:' 'audit:'`
+- A test file stands alone in a fresh database: the plan `isolation` holds `intake.core` only once `createWorld` ran, so a file that makes its places with `makePlace` grants `'intake.core': true` itself
+  (TIMPCS05 was red by this). Proof: delete that plan's rows from `platform.plan_features` in `erp_test`, run the file, put the rows back.
 - `pnpm test packages/server/test/intake/setup-settle.test.ts` passes with tests named `settle:` (type, field, option, reference to a new type, map, leave, own `match`), `fits:` (an address into a long text field; a stage into a multiple-choice
   field; a stage or pipeline column the plan reads as text; a field that became text; and over at least 50 set-ups of `gen.ts`, proposed, published and settled, no `transform_not_for_type`), `options:` (a mapped item with an option that is
   not live), `settle look:` (a workspace with a theme; one without; a look never published; only a look), `repeat:`, `atomic:` (a failure in the set-up's update leaves the plan as it was), `checks:` (marks stay), `audit:` (action and detail, no label)

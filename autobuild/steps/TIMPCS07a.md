@@ -57,6 +57,11 @@ The workspace, the hints and the client are those of TIMPCS07.
 
 ## Done when
 
+- The gate counts the passed tests by the start of their names; run this as it stands, it must exit 0 (the numbers are the least; write no test only to reach one):
+  `node autobuild/steps/timpc-checks.mjs tests packages/server/test/intake/setup-back.test.ts 11 'taken back:' 'cut back:>=4' 'colleague back:>=2' 'only a look:>=2' 'load stands:' 'without builder:'`
+  `node autobuild/steps/timpc-checks.mjs tests packages/server/test/intake/setup.test.ts 13 'KIMP44:>=3' 'cut:>=7' 'colleague:>=2'`
+- A test file stands alone in a fresh database: the plan `isolation` holds `intake.core` only once `createWorld` ran, so a file that makes its places with `makePlace` grants `'intake.core': true` itself
+  (TIMPCS05 was red by this). Proof: delete that plan's rows from `platform.plan_features` in `erp_test`, run the file, put the rows back.
 - `pnpm test packages/server/test/intake/setup-back.test.ts packages/server/test/intake/setup.test.ts` passes, with tests named `taken back:`, `cut back:` (at least 4), `colleague back:` (2), `only a look:` (2), `load stands:`, `without builder:`
 - every defect found is repaired with a test, or named in the report under `For the chain session:` when it lies outside the track
 - `node autobuild/steps/timpc-checks.mjs cases 53 54 55 56 57 58` exits 0
