@@ -1,5 +1,5 @@
 // The customer pages for signup by an offer, usage, module settings and billing, as one journey of
-// a new customer (autobuild/specs/TUI08, section 8): a visitor follows the link of an offer, reads
+// a new customer (autobuild/archive/TUI08, section 8): a visitor follows the link of an offer, reads
 // its terms, confirms the address, looks at the usage, changes a module setting, pays on the
 // stand-in during the trial and adds one seat. One sign-in and no reload; the pages of the
 // workspace are opened by the clicks a customer has. Refusals, conflicts and the states without

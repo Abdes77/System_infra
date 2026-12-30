@@ -1,0 +1,35 @@
+{
+  "page": "https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-comment/replies.md",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "The page shows no parameters, no paging and no order on this edge.",
+  "answer": {
+    "status": 200,
+    "headers": {},
+    "body": {
+      "data": [
+        {
+          "timestamp": "2026-12-24T09:10:00+0000",
+          "text": "Yes, from ten.",
+          "id": "17870000000000002"
+        }
+      ]
+    }
+  },
+  "value": {
+    "items": [
+      {
+        "externalId": "17870000000000002",
+        "postExternalId": "17920238422000001",
+        "parentExternalId": "17870000000000001",
+        "authorRef": null,
+        "authorName": null,
+        "text": "Yes, from ten.",
+        "at": "2026-12-24T09:10:00.000Z",
+        "own": false,
+        "hidden": null
+      }
+    ],
+    "next": null
+  }
+}
