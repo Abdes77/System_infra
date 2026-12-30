@@ -1,7 +1,7 @@
 From 472f668c40e363caebdcd2ec5ac7a2550bd6839b Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 15:18:49 +0000
-Subject: [PATCH 1/7] TPO1S07g: build
+Subject: [PATCH 1/8] TPO1S07g: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -2340,7 +2340,7 @@ index aff7205ab2..e1e819dc17 100644
 From 6a4e1f81ff2f9de7cf24c578a5cb82310efe6c78 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 15:28:07 +0000
-Subject: [PATCH 2/7] TPO1S07g: review
+Subject: [PATCH 2/8] TPO1S07g: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -2668,7 +2668,7 @@ index dc0e4c7507..faef82d2a1 100644
 From 0cf0a7ae55c1dcc4c9f267e36920ddaad8423523 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 15:43:32 +0000
-Subject: [PATCH 3/7] TPO1S09: build
+Subject: [PATCH 3/8] TPO1S09: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -6459,7 +6459,7 @@ index 2823f4a1e9..4e806b96fd 100644
 From 9dd01f4a8ec785865579df271384c6523fffa1fa Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 15:43:32 +0000
-Subject: [PATCH 4/7] TPO1S09: review
+Subject: [PATCH 4/8] TPO1S09: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -6937,7 +6937,7 @@ index 9f82bd84e3..6d592ff86d 100644
 From b2151a68799443cf85339ae6fd2776cb79145ff6 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 15:26:42 +0000
-Subject: [PATCH 5/7] TPO1S09d: build
+Subject: [PATCH 5/8] TPO1S09d: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -10028,7 +10028,7 @@ index 0000000000..1b247b75e1
 From 0b76f74eb547cad8b41c4ab300438dbcbdbb4dbe Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 15:39:07 +0000
-Subject: [PATCH 6/7] TPO1S09d: review
+Subject: [PATCH 6/8] TPO1S09d: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -10292,7 +10292,7 @@ index 1b247b75e1..2ccc41854a 100644
 From d010e6ae7e499bc57b795365d981299051343c93 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 16:03:14 +0000
-Subject: [PATCH 7/7] TPO1S11: build
+Subject: [PATCH 7/8] TPO1S11: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
@@ -12736,6 +12736,263 @@ index 8abacbcbee..afd6366c29 100644
      expect(world.reached()).toEqual([0, 0]);
      expect(log).not.toHaveBeenCalled();
    });
+-- 
+2.43.0
+
+
+From 5366604cf0d56f607f8fbf523512150cf252ee7d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 16:12:42 +0000
+Subject: [PATCH 8/8] TPO1S11: review
+
+Co-Authored-By: Claude <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
+---
+ autobuild/reports/TPO1S11.review.md           | 71 +++++++++++++++++++
+ docs/DECISIONS.md                             |  2 +-
+ .../test/fleet/alert-rules.test.ts            |  2 +-
+ packages/server/src/posts/transport.ts        | 22 ++++--
+ packages/server/test/posts/costs-door.test.ts | 25 ++++++-
+ packages/server/test/posts/costs.test.ts      | 34 +++++++++
+ 6 files changed, 146 insertions(+), 10 deletions(-)
+ create mode 100644 autobuild/reports/TPO1S11.review.md
+
+diff --git a/autobuild/reports/TPO1S11.review.md b/autobuild/reports/TPO1S11.review.md
+new file mode 100644
+index 0000000000..5d48efd871
+--- /dev/null
++++ b/autobuild/reports/TPO1S11.review.md
+@@ -0,0 +1,71 @@
++# Review of TPO1S11
++
++Waiting for the database
++
++Verify: not run, `vitest` with a throw-away configuration (every database address at a dead port), file by file: `costs-door.test.ts` (52 passed), `requests.test.ts` (141), `names.test.ts` (10), `connectors/send/importers.test.ts` (295), `connectors/send/rules.test.ts` (22), `fleet/text.test.ts` (9), `tools/test/vitest-projects.test.ts` (93); `tsc` with a tsconfig of its own over `packages/server/src/posts`, `packages/server-admin/src/posts`, `fleet/alert-rules.ts` and the new test files (two errors, both in `packages/server/test/procedures/support.ts`, which this step does not touch); `biome check` on the changed ts files; of `tools/checks`, each exit 0: markers, neutral-words, literal-text, frozen, runbook, db-access, imports, layout, egress-only, connector-call-sources, contract, owner-docs, log-tables
++
++First half. No SQL of this step has met PostgreSQL. The two rules, `costs.test.ts` and `alert.test.ts` were read against 5804 and 5805, not run.
++
++**Verdict: the reservation in the door is good; I found no request with a price that leaves without one, and no way to settle less than was spent. Good after two repairs. Not to be merged before the second half is green.** 5804: no fault found, no new migration needed.
++
++## Found
++
++| # | Weight | What | Done |
++| --- | --- | --- | --- |
++| 1 | medium | `packages/server-admin/test/fleet/alert-rules.test.ts`: the list of rules got its two rows, but the count of the case "evaluates the rules through its deps ..." still said 17. `FLEET_RULES` has 19, so the gate would have failed. The brief names this number; the builder's report calls the list "unproven" and does not mention the count | 19. Both lengths were counted by importing the lists: 19 and 11, so the 30 of `lifecycle/alert-rules.test.ts` is right |
++| 2 | small | Networks without a price, all of today's, did not behave as before: the row and the switch had 2 seconds each and no longer 2 together, so a request could leave up to 4 seconds after its slot and the seal | `beforeAttempt` asks both in one `inTime` again; the priced way is `beforePaid`. Two cases in `costs-door.test.ts` (row and switch of 1.2 seconds each); with the old behaviour planted one fails. DECISIONS line corrected |
++| 3 | small | `timeOf` says it is for who has to fit several requests into a time of its own, but a priced one takes up to 8 seconds more | said in its comment, and under `Plan changes needed:` |
++| 4 | small | No case held the check's `Clock` against slow begin, answer and end | a case in `costs.test.ts` ("the check keeps to its time ..."): **written, never run** |
++| 5 | open | A begin or end that hangs keeps its connection: see `For Fable:` | not changed: the brief wants a late begin to go on and book |
++
++## Read and attacked
++
++- **Leaves without a reservation**: both doors go through `Sending.run`; `costs` is set before the call is made, from the price of the channel's own network, and null only when that price is null. Each `tryOnce` of the sender asks `beforeAttempt`: the repeat after a 401, the read of a Page's token and its repeat, each page of a list. `prepare` with a price has no class, so it is `cost_unknown`. Renewals and revokes do not pass here; the brief and the rule file name no price for them.
++- **Ways out after a good `begin`**: off, no clear answer, a throw, a hang: all through the one `finally`, which ends with 0. After null the sender always tells `afterAttempt`: nothing between the two can throw outside its `try`.
++- **Settled for less than spent**: 0 only for a code of the gate that is thrown before a byte of the request is out. `tls` was the doubtful one: the gate gives it only before the secure connection stands, afterwards it is `connect_failed`, so `lost`. A redirect is an answer. An error without a code is `lost`.
++- **Two calls under one ceiling**: `begin` decides behind the purpose's lock and reads month and sum after the last wait. The attempts of one call come one after the other, so its one field `reservation` is enough.
++- **Age of the switch**: at most 10 seconds from the start of its read, and nothing is waited for after it. Slot and seal can be 6 seconds old at a priced network, before this step 2.
++- **`Clock`**: it stops waiting 2 seconds before its end, whatever a question does, and asks nothing more. The one question that is out goes on, is reserved and settled by itself; if the process dies, it counts in full.
++- **Locks**: `begin` and `end` are single statements on a pooled connection of their own. Order: company, purpose, id, month, ledger; `posts.costs.set` takes purpose, then month; the deletion takes the company first. No ring.
++- **The alert rules**: time from `ctx.now`; `tenantIds` as a parameter, an empty list gives nothing; month now and the one before; keys and params fit the engine's forms, so an alert closes when its key is gone.
++- **The rewritten case of `transport.test.ts`**: honest. It pinned the placeholder that this step replaces. It now proves both: `cost_unknown` without a slot, `cost_ceiling` with one, 0 requests each.
++- **5804 and its commits**: the migration read whole, its tests by their cases (50 at once, rollback of the first, deleted company, change of month in a wait, opposite pairs). No fault found; not run.
++- Frozen contract files changed: none. Copied files: none. No duplicate of something that exists.
++
++## Planted faults, first half (`costs-door.test.ts`, each taken back)
++
++Free network with 2 seconds each: 1 failed. No end in the `finally`: 7. The row not asked before the reservation: 5. Any answer of `begin` counts as booked: 1. A request with a token counted as not left: 15. The builder's own list was not repeated.
++
++## The second half
++
++1. `packages/server/test/posts/costs.test.ts`, then `packages/server-admin/test/posts/alert.test.ts`.
++2. `packages/server-admin/test/fleet/alert-rules.test.ts`, `packages/server-admin/test/lifecycle/alert-rules.test.ts`, `packages/server-admin/test/fleet/{rules,ads-rules,text}.test.ts`.
++3. `packages/server/test/posts/transport.test.ts`, `uploads.test.ts`, `health.test.ts`, `check-job.test.ts`, `channels.test.ts`, then the rest of `packages/server/test/posts`.
++4. `packages/server/test/connectors/send`, `packages/db/test/post-costs.test.ts`, `packages/server-admin/test/posts`.
++5. The gate's list in `autobuild/plan.json`, with typecheck, lint and check.
++
++Look at first if it fails: the case of the deleted company removes only `tenant_domains` and `tenant_overrides` before the company; `seedTenant` may have made other rows that name it. My case of the check waits 4.2 seconds inside a request that may take 5.
++
++A script of its own against 5804: many calls at once from two processes under a ceiling with room for some; a kill between `begin` and its commit (nothing booked, the next one passes); a rollback of the first while the second waits; the company deleted while an `end` waits; the month changed while a caller waits for the purpose's lock.
++
++Faults to plant then, beside the builder's six:
++- in `transport.ts`: the end at 0 also after a lost answer; the `finally` without its end; `beforePaid` without the reservation for `page_token`;
++- in `costs.ts`: a late begin settled at 0 (the case "held for three seconds" must fail); one row whatever the table says;
++- in the measure's own copy of `post_cost_begin`, never in the shared database: without the purpose's lock;
++- in `alert.ts`: `onlyOf` always null; `excess_micro_usd > 0` left out; `e.due_at` compared with the database's clock in place of `now`;
++- in `check.ts`: `within` without its timer (my case must fail).
++
++Open points: `post_cost_excess` scans `platform.post_costs` once an hour, which grows with every priced request. A later migration of 58xx should add an index on `(purpose, month) where excess_micro_usd > 0`. Not needed before X has a wire.
++Open points: a request reserved in the last seconds of a month can be billed by the vendor in the next. `used` over both months stays true.
++Open points: a company whose deletion failed after it began to remove keeps its entry in `post_expiries`, so `post_expiry_overdue` opens for it after six hours. True, but the text of the alert speaks of the database and of an old staff app only.
++
++For Fable: a `begin` or `end` that hangs is not cancelled after its 2 seconds and keeps one of the 4 connections that the process has for the platform (`poolOf` in `packages/db/src/platform-api.ts`). Four of them, behind a staff process that froze while it held the purpose's lock, stop the switch, the slots and every other question to the platform in that process, for all networks and modules. Nothing leaves wrongly. A bound such as `withinLimit` there would end it, but the brief's "held for 3 seconds, then booked" speaks against a cancel below that. To decide before X has a wire.
++For Fable: at a priced network the slot and the seal can be 6 seconds old when the request leaves. A leaked credential that is sealed in these seconds goes out once more. The seal is asked in `connectors/send`, which is protected here.
++For Fable: the `finally` of `beforePaid` and the rule "0 only when `not_sent`": does any code of the gate outside `MAYBE_SENT` stand for a request of which something left?
++
++Plan changes needed: TPO15: a used up ceiling makes each check of an X sign-in `missed`, so its chain comes back within 10 minutes until the month ends, asks for nothing and keeps a database of the company's own awake. Decide on a longer wait for `cost_ceiling`.
++Plan changes needed: TPO15: what the sign-in itself asks X, such as who the person is, does not pass the door of posting and has no reservation. X may bill it as a read.
++Plan changes needed: TPO1S09b and TPO2: a priced attempt takes up to 2 (slot) + 6 (row, reservation, switch) + `timeOf` + 2 (end) seconds, 25 for `publish`. That does not fit a job of 20 seconds; the job has to look at the time before it asks.
++Plan changes needed: those of the builder's report for TPO15 (rows of each read, prices of reading a user and of a delete, rows that settle a read, operations without a class) and TPO13 (a picture above its reservation) are right and stand.
++
++Deviations: none from the brief. The case of finding 4 was written without a run, since the database is another agent's now.
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 18e47628de..54ac8c77d6 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -18368,7 +18368,7 @@ Made when the track was planned (22 December 2026), by the plan's author, withou
+ - TPO1S11: whatever left is settled at the whole reservation, also a read that brought fewer rows and an answer 401, 429 or 5xx: nobody counts the rows here, and whether X bills a refused request nobody has read yet (TPO15).
+ - TPO1S11: an operation without a class of price, or a read without a line in the table of rows, is `cost_unknown` before a slot is taken and before a token is read or renewed, not right before the request: else the read of a Page's token would cost something for a request that never leaves.
+ - TPO1S11: every network with a price is booked under the purpose `x`, the only one of 5804 for a network. X alone has a price; a test pins that, so a second one needs a purpose of its own first.
+-- TPO1S11: the row, the reservation, the switch and the end have 2 seconds each. Before, the row and the switch shared 2. A call can wait 8 seconds between its slot and its refusal; between the last answer of the switch and the request it still waits for nothing.
++- TPO1S11: at a network with a price the row, the reservation, the switch and the end have 2 seconds each: a call can wait 8 seconds between its slot and its refusal, 6 before a request that leaves. Between the last answer of the switch and the request it still waits for nothing. (review) At a network without a price the row and the switch go on sharing 2 seconds, as before this step.
+ - TPO1S11: the table of rows is empty until X has a wire (TPO15), so no read of X could leave today, whatever the ceiling is.
+ - TPO1S11: `post_cost_excess` is a warning about the platform, looked for once an hour: `used` is right and the ceiling holds all the same, only a price of ours is wrong. It names the month now and the one before (UTC), for settled rows stay and the alert would never end.
+ - TPO1S11: `post_expiry_overdue` counts from 6 hours after `due_at`, and only without a put in the last hour. Six hours leave a database time to come back and the sweep some thirty tries; the hour keeps out a busy company, whose `due_at` the sweep leaves alone although its rows are gone. A company that is put all the time and whose emptying fails is therefore not covered. Both times are ours, no rule of a network names them.
+diff --git a/packages/server-admin/test/fleet/alert-rules.test.ts b/packages/server-admin/test/fleet/alert-rules.test.ts
+index 6050467ac5..ca207b1cb5 100644
+--- a/packages/server-admin/test/fleet/alert-rules.test.ts
++++ b/packages/server-admin/test/fleet/alert-rules.test.ts
+@@ -630,7 +630,7 @@ describe('rulesPart', () => {
+       parts: [part],
+     });
+     expect(summary.errors).toEqual([]);
+-    expect(summary.parts.rules).toMatchObject({ ran: true, units: 17 });
++    expect(summary.parts.rules).toMatchObject({ ran: true, units: 19 });
+     const rows = await withConn('admin', 'platform', (c) =>
+       c.query<{ key: string; severity: string }>(
+         `select key, severity from platform.alerts
+diff --git a/packages/server/src/posts/transport.ts b/packages/server/src/posts/transport.ts
+index 41e9d901c3..c8d80d2258 100644
+--- a/packages/server/src/posts/transport.ts
++++ b/packages/server/src/posts/transport.ts
+@@ -261,7 +261,9 @@ const SHORT: ReadonlySet<Operation> = new Set<Operation>([
+ ]);
+ /**
+  * How long one attempt of an operation may take, in milliseconds; the read of a Page's token before it
+- * has the same time. For who has to fit several into a time of its own; no caller changes it.
++ * has the same time. For who has to fit several into a time of its own; no caller changes it. Not in it: the
++ * wait for a slot and the checks before the request, 2 seconds each; at a network with a price the checks, the
++ * reservation and its end take up to 8.
+  */
+ export const timeOf = (operation: Operation): number => (SHORT.has(operation) ? 5_000 : 15_000);
+ 
+@@ -812,17 +814,23 @@ class Sending {
+     });
+   }
+ 
++  /** The row, then the switch, in two seconds together; at a network with a price see `beforePaid`. */
++  private async beforeAttempt(purpose: AttemptPurpose): Promise<Refusal | null> {
++    if (this.costs !== null) return this.beforePaid(this.costs[purpose]);
++    return inTime(async () => {
++      if (!(await this.of.isSame())) return no('channel_changed');
++      return (await this.isOff()) ? no('switched_off') : null;
++    });
++  }
++
+   /**
+    * The row, the reservation, the switch: each has its two seconds, and nothing is waited for after a switch
+    * that is on. Who reserved gives it back: after anything but null the sender calls no `afterAttempt`.
+    */
+-  private async beforeAttempt(purpose: AttemptPurpose): Promise<Refusal | null> {
++  private async beforePaid(microUsd: number): Promise<Refusal | null> {
+     if (!(await inTime(() => this.of.isSame()))) return no('channel_changed');
+-    if (this.costs !== null) {
+-      const { tenantId } = this.db;
+-      this.reservation = await reserve(tenantId, NETWORK_PURPOSE, this.costs[purpose]);
+-      if (this.reservation === null) return no('cost_ceiling');
+-    }
++    this.reservation = await reserve(this.db.tenantId, NETWORK_PURPOSE, microUsd);
++    if (this.reservation === null) return no('cost_ceiling');
+     let isOn = false;
+     try {
+       isOn = (await inTime(this.isOff)) === false;
+diff --git a/packages/server/test/posts/costs-door.test.ts b/packages/server/test/posts/costs-door.test.ts
+index 93a1474632..34c3a1fb02 100644
+--- a/packages/server/test/posts/costs-door.test.ts
++++ b/packages/server/test/posts/costs-door.test.ts
+@@ -20,7 +20,13 @@ import {
+   setPostSeamsForTests,
+ } from '../../src/posts/seams.ts';
+ import { type ChannelAsk, sendForChannel, sendForSignIn } from '../../src/posts/transport.ts';
+-import { answerOf as json, postedAnswer as posted, pricedX, rowsEach } from './costs-support.ts';
++import {
++  answerOf as json,
++  PRICE,
++  postedAnswer as posted,
++  pricedX,
++  rowsEach,
++} from './costs-support.ts';
+ import { graphWire, isPageRead, metaSeam, PAGE, stubPosts } from './support.ts';
+ 
+ /** What stands in for everything around the door, and in which order it was asked. */
+@@ -244,6 +250,23 @@ describe('what is reserved', () => {
+     expect([begun, ended]).toEqual([[], []]);
+   });
+ 
++  it.each([
++    ['with a price: two seconds each, so it leaves', PRICE, PUBLISHED, ['begin', 'switch', 'gate']],
++    ['without one: two seconds together, so nothing leaves', null, no('not_available'), ['switch']],
++  ])('a row and a switch of 1.2 seconds, %s', async (_, price, answer, steps) => {
++    setPostNetworkForTests('x', pricedX({ price }));
++    const slow = <T>(value: T) => new Promise<T>((done) => setTimeout(() => done(value), 1_200));
++    rowReads = [async () => [row], () => slow([row])];
++    let asked = 0;
++    sim.isOff = () => {
++      asked += 1;
++      return asked === 1 ? Promise.resolve(false) : slow(false);
++    };
++    expect(await through(send())).toMatchObject(answer);
++    const again = sim.steps.slice(sim.steps.lastIndexOf('row') + 1);
++    expect(again.filter((step) => step !== 'end')).toEqual(steps);
++  });
++
+   it('X alone has a price, and no read of it has a line yet', () => {
+     // Another one needs a purpose of its own in the ledger (`NETWORK_PURPOSE`).
+     expect(NETWORKS.filter((network) => rulesOf(network).price !== null)).toEqual(['x']);
+diff --git a/packages/server/test/posts/costs.test.ts b/packages/server/test/posts/costs.test.ts
+index e4befb0f05..264ac7c1b8 100644
+--- a/packages/server/test/posts/costs.test.ts
++++ b/packages/server/test/posts/costs.test.ts
+@@ -264,6 +264,40 @@ describe('each read of a row costs 5,000, the ceiling is 12,000', () => {
+     LONG,
+   );
+ 
++  it(
++    'the check keeps to its time when begin, answer and end are all slow, and the read is settled later',
++    async () => {
++      await setCeiling(12_000);
++      const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
++      setPostSeamsForTests({
++        costBegin: async (...given) => {
++          await wait(1_500);
++          return platformApi().post_cost_begin(...given);
++        },
++      });
++      let letGo = async () => {};
++      world.onApi = async (req) => {
++        await wait(4_200);
++        letGo = await holdPurpose();
++        return network(req);
++      };
++      const until = Date.now() + 9_000;
++      const about = { actor: t.actor, connectionId, network: 'x', until } as const;
++      try {
++        // Together over 7.5 seconds, and 7 are there: the look is given up, and its outcome written in time.
++        expect(await checkConnection(t.db, about)).toBe('missed');
++        expect(Date.now()).toBeLessThan(until);
++        await expect.poll(() => world.reached(), { timeout: 10_000 }).toEqual([1, 0]);
++        expect(await ledger()).toEqual([[5_000, null]]);
++      } finally {
++        await letGo();
++      }
++      await expect.poll(() => ledger(), { timeout: 10_000 }).toEqual([[5_000, 5_000]]);
++      expect([await used(), world.reached()]).toEqual([5_000, [1, 0]]);
++    },
++    LONG,
++  );
++
+   it('a list of three pages is three of them, and ends where the ceiling is', async () => {
+     await setCeiling(15_000);
+     world.onApi = ({ query }) => {
 -- 
 2.43.0
 
