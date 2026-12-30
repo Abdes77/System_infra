@@ -20,12 +20,14 @@ import {
 import { newId } from '@erp/db/id';
 import { describe, expect, it } from 'vitest';
 import { readTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
+import { withoutPurchasing } from './purchasing-objects.ts';
 
 const crm = readTemplate(join(templatesDir, 'crm')) as { id: string; doc: ConfigDoc };
 const typeIdOf = (o: ConfigObject): string | undefined => (o.body as { typeId?: string }).typeId;
 /** The types that came after this step (T15IS01b); a line points at `product`, so none is here. */
 const LATER = ['invoice', 'invoice_line', 'invoice_tax'];
-const full = withoutLater(parseConfigDoc(crm.doc));
+/** Purchasing (T17OS04) came later still, and its lines and fields point at `product` too. */
+const full = withoutLater(withoutPurchasing(parseConfigDoc(crm.doc)));
 const find = (kind: ConfigObject['kind'], key: string, typeId?: string): ConfigObject => {
   const found = full.objects.find(
     (o) => o.kind === kind && o.key === key && (typeId === undefined || typeIdOf(o) === typeId),

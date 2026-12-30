@@ -1,0 +1,372 @@
+{
+  "objects": [
+    {
+      "id": "01a2c54f-6f86-7475-827e-fb836f0fc36a",
+      "kind": "record_type",
+      "key": "purchase_order_line",
+      "rev": 1,
+      "body": {
+        "name": {
+          "en": "Purchase order line"
+        },
+        "pluralName": {
+          "en": "Purchase order lines"
+        },
+        "storage": "table",
+        "table": "rt_purchase_order_line",
+        "labelFieldId": "01a2c54f-6f86-748c-ab8b-900e754f4cbc"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-7489-99ad-b52f55f80799",
+      "kind": "field",
+      "key": "order",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7475-827e-fb836f0fc36a",
+        "type": "reference",
+        "name": {
+          "en": "Purchase order"
+        },
+        "order": 10,
+        "required": true,
+        "indexed": true,
+        "targetTypeId": "01a2c54f-6f86-7474-86ea-624bb3f727d8",
+        "onDelete": "cascade",
+        "column": "order_id"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-748a-9c56-010afd017046",
+      "kind": "field",
+      "key": "position",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7475-827e-fb836f0fc36a",
+        "type": "number",
+        "name": {
+          "en": "Position"
+        },
+        "order": 20,
+        "column": "position"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-748b-a047-38aadcfcfb72",
+      "kind": "field",
+      "key": "product",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7475-827e-fb836f0fc36a",
+        "type": "reference",
+        "name": {
+          "en": "Product"
+        },
+        "order": 30,
+        "indexed": true,
+        "targetTypeId": "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534",
+        "column": "product_id"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-748c-ab8b-900e754f4cbc",
+      "kind": "field",
+      "key": "description",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7475-827e-fb836f0fc36a",
+        "type": "text",
+        "name": {
+          "en": "Description"
+        },
+        "order": 40,
+        "required": true,
+        "column": "description"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-748d-954d-5323b54db08f",
+      "kind": "field",
+      "key": "quantity",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7475-827e-fb836f0fc36a",
+        "type": "number",
+        "name": {
+          "en": "Quantity"
+        },
+        "order": 50,
+        "required": true,
+        "column": "quantity"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-748e-baac-a8d8ca519b84",
+      "kind": "field",
+      "key": "unit",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7475-827e-fb836f0fc36a",
+        "type": "choice",
+        "name": {
+          "en": "Unit"
+        },
+        "order": 60,
+        "options": [
+          {
+            "id": "C62",
+            "label": {
+              "en": "Piece"
+            }
+          },
+          {
+            "id": "HUR",
+            "label": {
+              "en": "Hour"
+            }
+          },
+          {
+            "id": "DAY",
+            "label": {
+              "en": "Day"
+            }
+          },
+          {
+            "id": "MON",
+            "label": {
+              "en": "Month"
+            }
+          },
+          {
+            "id": "KGM",
+            "label": {
+              "en": "Kilogram"
+            }
+          },
+          {
+            "id": "MTR",
+            "label": {
+              "en": "Metre"
+            }
+          },
+          {
+            "id": "LTR",
+            "label": {
+              "en": "Litre"
+            }
+          },
+          {
+            "id": "KWH",
+            "label": {
+              "en": "Kilowatt hour"
+            }
+          }
+        ],
+        "column": "unit"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-748f-ad39-24951bf12ab9",
+      "kind": "field",
+      "key": "unit_price",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7475-827e-fb836f0fc36a",
+        "type": "money",
+        "name": {
+          "en": "Unit price"
+        },
+        "order": 70,
+        "required": true,
+        "tags": ["financial"],
+        "column": "unit_price"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-7490-aa87-9848825dc911",
+      "kind": "field",
+      "key": "discount_percent",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7475-827e-fb836f0fc36a",
+        "type": "number",
+        "name": {
+          "en": "Discount (%)"
+        },
+        "order": 80,
+        "column": "discount_percent"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-7491-8a66-70db9f7d1f7f",
+      "kind": "field",
+      "key": "supply",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7475-827e-fb836f0fc36a",
+        "type": "choice",
+        "name": {
+          "en": "Supply"
+        },
+        "order": 90,
+        "options": [
+          {
+            "id": "goods",
+            "label": {
+              "en": "Goods"
+            }
+          },
+          {
+            "id": "services",
+            "label": {
+              "en": "Services"
+            }
+          }
+        ],
+        "defaultValue": {
+          "formula": "\"goods\""
+        },
+        "column": "supply"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-7492-844a-3763168124ec",
+      "kind": "field",
+      "key": "expected_date",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7475-827e-fb836f0fc36a",
+        "type": "date",
+        "name": {
+          "en": "Expected date"
+        },
+        "order": 100,
+        "column": "expected_date"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-7493-af71-49527a91fa1a",
+      "kind": "field",
+      "key": "net_amount",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7475-827e-fb836f0fc36a",
+        "type": "money",
+        "name": {
+          "en": "Net amount"
+        },
+        "order": 110,
+        "tags": ["financial"],
+        "column": "net_amount"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-7494-b11a-fc3d0479f2a3",
+      "kind": "field",
+      "key": "warehouse",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7475-827e-fb836f0fc36a",
+        "type": "orgUnit",
+        "name": {
+          "en": "Warehouse"
+        },
+        "order": 120,
+        "indexed": true,
+        "column": "warehouse_id"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-7495-8c27-dd887e372bc8",
+      "kind": "field",
+      "key": "received_quantity",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7475-827e-fb836f0fc36a",
+        "type": "number",
+        "name": {
+          "en": "Received quantity"
+        },
+        "order": 130,
+        "column": "received_quantity"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-7496-b420-f06fb52e464b",
+      "kind": "field",
+      "key": "invoiced_quantity",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7475-827e-fb836f0fc36a",
+        "type": "number",
+        "name": {
+          "en": "Invoiced quantity"
+        },
+        "order": 140,
+        "column": "invoiced_quantity"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-7497-8c46-947267a201c0",
+      "kind": "field",
+      "key": "cancelled_quantity",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7475-827e-fb836f0fc36a",
+        "type": "number",
+        "name": {
+          "en": "Cancelled quantity"
+        },
+        "order": 150,
+        "column": "cancelled_quantity"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-7498-b280-e8af1c688daa",
+      "kind": "field",
+      "key": "open_quantity",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7475-827e-fb836f0fc36a",
+        "type": "number",
+        "name": {
+          "en": "Open quantity"
+        },
+        "order": 160,
+        "column": "open_quantity"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-7499-845f-9bdf05b4c56c",
+      "kind": "field",
+      "key": "received_value_base",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7475-827e-fb836f0fc36a",
+        "type": "money",
+        "name": {
+          "en": "Received value in base currency"
+        },
+        "order": 170,
+        "tags": ["financial"],
+        "column": "received_value_base"
+      }
+    },
+    {
+      "id": "01a2c54f-6f86-749a-8057-78f4c07b80f7",
+      "kind": "field",
+      "key": "grni_cleared_base",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2c54f-6f86-7475-827e-fb836f0fc36a",
+        "type": "money",
+        "name": {
+          "en": "Received value invoiced in base currency"
+        },
+        "order": 180,
+        "tags": ["financial"],
+        "column": "grni_cleared_base"
+      }
+    }
+  ]
+}

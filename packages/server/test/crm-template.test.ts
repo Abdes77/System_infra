@@ -15,7 +15,7 @@ import {
   stackIssues,
   toSchemaView,
 } from '@erp/config';
-import { ForbiddenError, getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
+import { commitChange, ForbiddenError, getTenantDb, type TenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
 import { buildAccessPolicy, covers, type RoleDef } from '@erp/permissions';
@@ -32,7 +32,7 @@ import {
 import { ensureDefaultEntity } from '@erp/records/entities';
 import { formulaIssues, plansOf } from '@erp/records/formula/server';
 import { columnKindOf, documentTypeOf, fieldOfColumn, typedTable } from '@erp/records/model';
-import { systemPolicy } from '@erp/records/system';
+import { lockDocument, systemPolicy, writeSystemColumns } from '@erp/records/system';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { readTemplate, templatesDir } from '../../../tools/seed/templates.mjs';
 import { inTenant } from '../../db/test/contract/support.ts';
@@ -609,7 +609,7 @@ describe('product', () => {
     await purgeTenant(tenant.tenantId);
   });
 
-  it('has its ids, keys, field types and options, and the company its seven fields', () => {
+  it('has its ids, keys, field types and options, and the company its nine fields', () => {
     expect(objectById(PRODUCT).body).toEqual({
       name: { en: 'Product' },
       pluralName: { en: 'Products' },
@@ -637,6 +637,8 @@ describe('product', () => {
       ['tax_code', 'text', false, false],
       ['kind', 'choice', false, false],
       ['active', 'boolean', false, false],
+      ['purchase_price', 'money', false, false],
+      ['default_supplier', 'reference', false, false],
     ]);
     expect(shape(COMPANY).slice(8)).toEqual([
       ['vat_number', 'text', false, false],
@@ -646,6 +648,8 @@ describe('product', () => {
       ['billing_email', 'email', false, false],
       ['peppol_id', 'text', false, false],
       ['payment_terms_days', 'number', false, false],
+      ['is_supplier', 'boolean', false, false],
+      ['supplier_currency', 'text', false, false],
     ]);
     const options = (key: string) =>
       (
@@ -730,6 +734,7 @@ describe('product', () => {
     const rule = (objectById(COMPANY).body as { rules: { id: string; message: unknown }[] }).rules;
     expect(rule.map((r) => r.message)).toEqual([
       { en: 'Use the two-letter country code, for example SE' },
+      { en: 'Use the three-letter currency code, for example EUR' },
     ]);
     const refused = [{ path: COUNTRY, code: 'rule_failed', ruleId: rule[0]?.id }];
     for (const country of ['se', 'Se', 'sE', 'SWE', 'S', 'S1', '12', 'S-']) {
@@ -1187,6 +1192,13 @@ describe('invoice roles', () => {
   const WHO: readonly Who[] = [...ROLES, 'nobody'];
   const TYPES = ['invoice', 'invoice_line', 'invoice_tax', 'product'] as const;
   type Key = (typeof TYPES)[number];
+  /** The purchasing types: `purchasing roles` below is about them. */
+  const BOUGHT = [
+    'purchase_order',
+    'purchase_order_line',
+    'purchase_receipt',
+    'purchase_receipt_line',
+  ];
   /** `approve` is a key no role names: it must never allow. */
   const ACTIONS = ['read', 'create', 'update', 'delete', 'post', 'pay', 'approve'] as const;
   type Action = (typeof ACTIONS)[number];
@@ -1255,6 +1267,7 @@ describe('invoice roles', () => {
   const productValues = (name: string): Values => ({
     [f('product', 'name')]: name,
     [f('product', 'unit_price')]: EUR(1999),
+    [f('product', 'purchase_price')]: EUR(999),
   });
 
   /**
@@ -1320,7 +1333,7 @@ describe('invoice roles', () => {
         .filter((o) => o.kind === 'role')
         .map((o) => o.key)
         .sort(),
-    ).toEqual([...ROLES].sort());
+    ).toEqual([...ROLES, 'purchasing'].sort());
     const draft = {
       allow: true,
       when: {
@@ -1356,11 +1369,12 @@ describe('invoice roles', () => {
     expect(doc.objects.find((o) => o.id === finance.id)?.body).toMatchObject({
       name: { en: 'Finance' },
     });
-    // `finance` reads the customers and nothing else of the CRM.
+    // `finance` reads the customers and what is bought (T17OS04), and nothing else of the CRM.
+    const bought = BOUGHT.map(idOf);
     expect(Object.keys(finance.rules).sort()).toEqual(
-      [...TYPES.map(idOf), COMPANY, CONTACT].sort(),
+      [...TYPES.map(idOf), COMPANY, CONTACT, ...bought].sort(),
     );
-    for (const id of [COMPANY, CONTACT]) {
+    for (const id of [COMPANY, CONTACT, ...bought]) {
       expect(finance.rules[id]).toEqual({ read: { allow: true } });
     }
   });
@@ -1584,7 +1598,7 @@ describe('invoice roles', () => {
     }
   }, 60_000);
 
-  it('finance reads a company and a contact, and no other type of the CRM', async () => {
+  it('finance reads a company, a contact and what is bought, and no other type of the CRM', async () => {
     const store = as('finance');
     const company = await sys().create(COMPANY, { values: { [fieldId(COMPANY, 'name')]: 'Acme' } });
     expect((await store.get(COMPANY, company.id)).id).toBe(company.id);
@@ -1593,9 +1607,16 @@ describe('invoice roles', () => {
       values: { [fieldId(COMPANY, 'name')]: 'Mine' },
     });
     await expect(change).rejects.toBeInstanceOf(ForbiddenError);
-    const mine = new Set([...TYPES.map(idOf), COMPANY, CONTACT]);
+    for (const key of BOUGHT) {
+      for (const action of ACTIONS) {
+        expect(await store.allows(idOf(key), action), `${action} on ${key}`).toBe(
+          action === 'read',
+        );
+      }
+    }
+    const mine = new Set([...TYPES.map(idOf), COMPANY, CONTACT, ...BOUGHT.map(idOf)]);
     const others = schema.types.filter((t) => !mine.has(t.id));
-    expect(others.length).toBe(schema.types.length - 6);
+    expect(others.length).toBe(schema.types.length - 10);
     for (const type of others) {
       for (const action of ACTIONS) {
         expect(await store.allows(type.id, action), `${action} on ${type.key}`).toBe(false);
@@ -1604,5 +1625,963 @@ describe('invoice roles', () => {
         ForbiddenError,
       );
     }
+  }, 30_000);
+});
+
+// ---------- purchase orders, goods receipts and their lines (step T17OS04) ----------
+
+const PURCHASE_TABLES = {
+  purchase_order: 'rt_purchase_order',
+  purchase_order_line: 'rt_purchase_order_line',
+  purchase_receipt: 'rt_purchase_receipt',
+  purchase_receipt_line: 'rt_purchase_receipt_line',
+} as const;
+type PurchaseKey = keyof typeof PURCHASE_TABLES;
+const PURCHASE_KEYS = Object.keys(PURCHASE_TABLES) as PurchaseKey[];
+const typeIdOf = (key: string): string => {
+  const found = doc.objects.find((o) => o.kind === 'record_type' && o.key === key);
+  if (!found) throw new Error(`the CRM template has no type ${key}`);
+  return found.id;
+};
+/** The money fields of a type, by id; the loop over them covers one added later. */
+const moneyOf = (key: string): string[] =>
+  typeOf(typeIdOf(key))
+    .fields.filter((f) => f.type === 'money')
+    .map((f) => f.id)
+    .sort();
+
+describe('purchasing types', () => {
+  const bodiesOf = (key: PurchaseKey) =>
+    doc.objects
+      .filter((o) => o.kind === 'field' && (o.body as { typeId: string }).typeId === typeIdOf(key))
+      .map((o) => ({ key: o.key, body: o.body as Record<string, unknown> & { order: number } }))
+      .sort((a, b) => a.body.order - b.body.order);
+
+  let tenant: TestTenant;
+  let db: TenantDb;
+  const sys = () => createRecordStore({ db, schema, policy: systemPolicy(), actor: actorOf(USER) });
+  beforeAll(async () => {
+    tenant = await createTestTenant();
+    db = getTenantDb(tenant.tenantId);
+  }, 30_000);
+  afterAll(async () => {
+    await purgeTenant(tenant.tenantId);
+  });
+
+  it('stand on their tables, each found by its table, without an issue or an id used twice', () => {
+    expect(stackIssues(stack)).toEqual([]);
+    expect(new Set(doc.objects.map((o) => o.id)).size).toBe(doc.objects.length);
+    for (const key of PURCHASE_KEYS) {
+      const type = documentTypeOf(schema, PURCHASE_TABLES[key]);
+      expect([type?.id, type?.key, type?.storage], key).toEqual([typeIdOf(key), key, 'table']);
+    }
+    const label = (key: PurchaseKey) => {
+      const body = objectById(typeIdOf(key)).body as {
+        name: { en: string };
+        pluralName: { en: string };
+        labelFieldId: string;
+      };
+      return [objectById(body.labelFieldId).key, body.name, body.pluralName];
+    };
+    expect(PURCHASE_KEYS.map(label)).toEqual([
+      ['number', { en: 'Purchase order' }, { en: 'Purchase orders' }],
+      ['description', { en: 'Purchase order line' }, { en: 'Purchase order lines' }],
+      ['number', { en: 'Goods receipt' }, { en: 'Goods receipts' }],
+      ['description', { en: 'Goods receipt line' }, { en: 'Goods receipt lines' }],
+    ]);
+  });
+
+  it.each(PURCHASE_KEYS)('%s maps every column of its table by one field of its kind', (key) => {
+    const type = typeOf(typeIdOf(key));
+    const columns = Object.entries(typedTable(PURCHASE_TABLES[key])?.columns ?? {});
+    expect(columns.length).toBeGreaterThan(0);
+    for (const [column, declared] of columns) {
+      const mapped = type.fields.filter((f) => f.column === column);
+      expect(mapped, column).toHaveLength(1);
+      const field = fieldOfColumn(type, column);
+      expect(field, column).toBe(mapped[0]);
+      expect(columnKindOf(field?.type ?? 'text'), column).toBe(declared.kind);
+      if (declared.system || declared.operational) {
+        expect(field?.computed, column).toBeUndefined();
+        expect(field?.defaultValue, column).toBeUndefined();
+      }
+    }
+    // No field without a column: nothing of these documents is kept in `extra`.
+    expect(type.fields.map((f) => f.column).sort()).toEqual(columns.map(([c]) => c).sort());
+  });
+
+  it('have the keys, types, targets, defaults and tags of the design', () => {
+    const shape = (key: PurchaseKey) =>
+      bodiesOf(key).map((f, i) => {
+        expect(f.body.order, f.key).toBe((i + 1) * 10);
+        expect(Object.keys(f.body.name as object), f.key).toEqual(['en']);
+        const more = [
+          f.body.column === f.key ? '' : String(f.body.column),
+          f.body.required === true ? 'required' : '',
+          f.body.indexed === true ? 'indexed' : '',
+          f.body.targetTypeId === undefined ? '' : objectById(String(f.body.targetTypeId)).key,
+          String(f.body.onDelete ?? ''),
+          (f.body.defaultValue as { formula: string } | undefined)?.formula ?? '',
+          ((f.body.tags as string[] | undefined) ?? []).join(' '),
+        ].filter(Boolean);
+        return [f.key, f.body.type, ...more].join(' ');
+      });
+    expect(shape('purchase_order')).toEqual([
+      'number text',
+      'status choice',
+      'legal_entity legalEntity legal_entity_id required',
+      'supplier reference supplier_id required indexed company',
+      'order_date date TODAY()',
+      'expected_date date',
+      'deliver_to orgUnit warehouse_id',
+      'currency text',
+      'supplier_reference text',
+      'note longText',
+      'net_total money financial',
+      'receipt_state choice',
+      'invoice_state choice',
+      'closed_at dateTime',
+      'sent_at dateTime',
+      'posted_at dateTime',
+      'posted_by user',
+    ]);
+    expect(shape('purchase_order_line')).toEqual([
+      'order reference order_id required indexed purchase_order cascade',
+      'position number',
+      'product reference product_id indexed product',
+      'description text required',
+      'quantity number required',
+      'unit choice',
+      'unit_price money required financial',
+      'discount_percent number',
+      'supply choice "goods"',
+      'expected_date date',
+      'net_amount money financial',
+      'warehouse orgUnit warehouse_id indexed',
+      'received_quantity number',
+      'invoiced_quantity number',
+      'cancelled_quantity number',
+      'open_quantity number',
+      'received_value_base money financial',
+      'grni_cleared_base money financial',
+    ]);
+    expect(shape('purchase_receipt')).toEqual([
+      'number text',
+      'status choice',
+      // Required for the period in the number's pattern; the system writes it when it posts.
+      'legal_entity legalEntity legal_entity_id required',
+      'order reference order_id required indexed purchase_order',
+      'supplier reference supplier_id company',
+      'receipt_date date TODAY()',
+      'warehouse orgUnit warehouse_id',
+      'delivery_note text',
+      'note longText',
+      'stock_move text stock_move_id',
+      'reversed_at dateTime',
+      'reversed_by user',
+      'posted_at dateTime',
+      'posted_by user',
+    ]);
+    expect(shape('purchase_receipt_line')).toEqual([
+      'receipt reference receipt_id required indexed purchase_receipt cascade',
+      'position number',
+      'order_line reference order_line_id required indexed purchase_order_line',
+      'quantity number required',
+      'note text',
+      'product reference product_id product',
+      'description text',
+      'unit choice',
+      'stock_value money financial',
+    ]);
+    const added = (typeId: string, key: string) => {
+      const {
+        name: _name,
+        order: _order,
+        ...body
+      } = objectById(fieldId(typeId, key)).body as {
+        name: unknown;
+        order: number;
+      };
+      return body;
+    };
+    const PRODUCT = typeIdOf('product');
+    expect([
+      added(COMPANY, 'is_supplier'),
+      added(COMPANY, 'supplier_currency'),
+      added(PRODUCT, 'purchase_price'),
+      added(PRODUCT, 'default_supplier'),
+    ]).toEqual([
+      { typeId: COMPANY, type: 'boolean' },
+      { typeId: COMPANY, type: 'text' },
+      { typeId: PRODUCT, type: 'money', tags: ['financial'] },
+      { typeId: PRODUCT, type: 'reference', targetTypeId: COMPANY },
+    ]);
+  });
+
+  it('carry `financial` on every money field and on no other, and so does the purchase price', () => {
+    expect(PURCHASE_KEYS.flatMap(moneyOf)).toHaveLength(6);
+    for (const key of PURCHASE_KEYS) {
+      for (const f of typeOf(typeIdOf(key)).fields) {
+        expect(f.tags, `${key}.${f.key}`).toEqual(f.type === 'money' ? ['financial'] : undefined);
+      }
+    }
+    const PRICE = fieldId(typeIdOf('product'), 'purchase_price');
+    expect(typeOf(typeIdOf('product')).fields.find((f) => f.id === PRICE)?.tags).toEqual([
+      'financial',
+    ]);
+  });
+
+  it('keep their ids for good, and name each field and option for what it holds', () => {
+    // An upgrade knows an object by its id: another id would be another field, without its values.
+    const PREFIX = '01a2c54f-6f8';
+    const fixed = (key: PurchaseKey) =>
+      [
+        objectById(typeIdOf(key)),
+        ...bodiesOf(key).map((f) => objectById(fieldId(typeIdOf(key), f.key))),
+      ].map((o) => {
+        expect(o.id.startsWith(PREFIX), o.key).toBe(true);
+        const name = (o.body as { name: { en: string } }).name.en;
+        return `${o.id.slice(PREFIX.length)} ${o.kind === 'field' ? o.key : 'type'}: ${name}`;
+      });
+    expect(fixed('purchase_order')).toEqual([
+      '6-7474-86ea-624bb3f727d8 type: Purchase order',
+      '6-7478-a4eb-de3b1077b151 number: Number',
+      '6-7479-800d-174a4efecffc status: Status',
+      '6-747a-b922-e80eca4dec36 legal_entity: Company',
+      '6-747b-97e7-33349a9d7261 supplier: Supplier',
+      '6-747c-8df0-33a40b3b5c33 order_date: Order date',
+      '6-747d-93bd-aba6e1be4259 expected_date: Expected date',
+      '6-747e-acb2-8f71a48e4a3c deliver_to: Deliver to',
+      '6-747f-8560-9e041b79d266 currency: Currency',
+      '6-7480-930c-6b248a531a47 supplier_reference: Supplier reference',
+      '6-7481-9668-e562055c4078 note: Note',
+      '6-7482-89ca-4ae2b82b62bf net_total: Net total',
+      '6-7483-abfb-b7a4cb52304a receipt_state: Receipt state',
+      '6-7484-8a48-344f3148f3b6 invoice_state: Invoice state',
+      '6-7485-b1e0-bf6a4b74c119 closed_at: Closed at',
+      '6-7486-8395-8180378a7d65 sent_at: Sent at',
+      '6-7487-99ec-0df3928c43c7 posted_at: Ordered at',
+      '6-7488-aee7-7772210fc268 posted_by: Ordered by',
+    ]);
+    expect(fixed('purchase_order_line')).toEqual([
+      '6-7475-827e-fb836f0fc36a type: Purchase order line',
+      '6-7489-99ad-b52f55f80799 order: Purchase order',
+      '6-748a-9c56-010afd017046 position: Position',
+      '6-748b-a047-38aadcfcfb72 product: Product',
+      '6-748c-ab8b-900e754f4cbc description: Description',
+      '6-748d-954d-5323b54db08f quantity: Quantity',
+      '6-748e-baac-a8d8ca519b84 unit: Unit',
+      '6-748f-ad39-24951bf12ab9 unit_price: Unit price',
+      '6-7490-aa87-9848825dc911 discount_percent: Discount (%)',
+      '6-7491-8a66-70db9f7d1f7f supply: Supply',
+      '6-7492-844a-3763168124ec expected_date: Expected date',
+      '6-7493-af71-49527a91fa1a net_amount: Net amount',
+      '6-7494-b11a-fc3d0479f2a3 warehouse: Warehouse',
+      '6-7495-8c27-dd887e372bc8 received_quantity: Received quantity',
+      '6-7496-b420-f06fb52e464b invoiced_quantity: Invoiced quantity',
+      '6-7497-8c46-947267a201c0 cancelled_quantity: Cancelled quantity',
+      '6-7498-b280-e8af1c688daa open_quantity: Open quantity',
+      '6-7499-845f-9bdf05b4c56c received_value_base: Received value in base currency',
+      '6-749a-8057-78f4c07b80f7 grni_cleared_base: Received value invoiced in base currency',
+    ]);
+    expect(fixed('purchase_receipt')).toEqual([
+      '6-7476-9fef-6ed9ffc817f6 type: Goods receipt',
+      '7-7327-bf91-e41327e909bd number: Number',
+      '7-7328-afd7-0820bf8bb5ab status: Status',
+      '7-7329-89de-5e497455a94f legal_entity: Company',
+      '7-732a-a28d-bb0e360c9970 order: Purchase order',
+      '7-732b-8951-0fb77d7144eb supplier: Supplier',
+      '7-732c-914d-44be43ccadfa receipt_date: Receipt date',
+      '7-732d-b99d-cd64ce2e2de6 warehouse: Warehouse',
+      '7-732e-8ca5-491894cc06c7 delivery_note: Delivery note number',
+      '7-732f-8cf3-6b10318a9d1d note: Note',
+      '7-7330-92c3-ca9857eb41e7 stock_move: Stock move',
+      '7-7331-943e-2ec1416701f1 reversed_at: Reversed at',
+      '7-7332-be80-945c0ee0903e reversed_by: Reversed by',
+      '7-7333-bcb4-83ccb2f8f8a5 posted_at: Posted at',
+      '7-7334-ba58-05313acf2057 posted_by: Posted by',
+    ]);
+    expect(fixed('purchase_receipt_line')).toEqual([
+      '6-7477-a85d-b216e5085de2 type: Goods receipt line',
+      '8-7446-8e66-b7c7fdcc0568 receipt: Goods receipt',
+      '8-7447-a56c-1ee636a94760 position: Position',
+      '8-7448-ae70-cd2c52ace044 order_line: Purchase order line',
+      '8-7449-9da8-eed23b35f643 quantity: Quantity',
+      '8-744a-a36d-e13317895fda note: Note',
+      '8-744b-94c2-8abe0a8d5644 product: Product',
+      '8-744c-9967-4f2408ce2631 description: Description',
+      '8-744d-bc58-806efeb7d4b7 unit: Unit',
+      '8-744e-8de4-d54a3ad40d3c stock_value: Stock value in base currency',
+    ]);
+    expect(
+      [
+        [COMPANY, 'is_supplier'],
+        [COMPANY, 'supplier_currency'],
+        [typeIdOf('product'), 'purchase_price'],
+        [typeIdOf('product'), 'default_supplier'],
+      ].map(([typeId, key]) => {
+        const { id, body } = objectById(fieldId(typeId as string, key as string));
+        return [id, (body as { name: { en: string } }).name.en];
+      }),
+    ).toEqual([
+      ['01a2c54f-6f88-744f-ae4a-20790475d505', 'Supplier'],
+      ['01a2c54f-6f88-7450-91e2-c8bce3e2596d', 'Supplier currency'],
+      ['01a2c54f-6f88-7452-be34-a6e925a0a19b', 'Purchase price'],
+      ['01a2c54f-6f88-7453-a7f0-78673919d235', 'Default supplier'],
+    ]);
+    const labels = PURCHASE_KEYS.flatMap((key) =>
+      bodiesOf(key).flatMap((f) => {
+        const options = f.body.options as { label: { en: string } }[] | undefined;
+        if (options === undefined || f.key === 'unit') return [];
+        return [[f.key, options.map((o) => o.label.en).join(', ')]];
+      }),
+    );
+    expect(labels).toEqual([
+      ['status', 'Draft, Ordered, Cancelled'],
+      ['receipt_state', 'Not received, Partly received, Received'],
+      ['invoice_state', 'Not invoiced, Partly invoiced, Invoiced'],
+      ['supply', 'Goods, Services'],
+      ['status', 'Draft, Posted, Reversed'],
+    ]);
+  });
+
+  it('number a document when it is posted: per company, by the year of its own date', () => {
+    const numbered = PURCHASE_KEYS.flatMap((key) =>
+      typeOf(typeIdOf(key)).fields.flatMap((f) =>
+        f.autoNumber ? [[`${key}.${f.key}`, f.autoNumber]] : [],
+      ),
+    );
+    const of = (key: PurchaseKey, pattern: string, date: string) => ({
+      pattern,
+      perFieldId: fieldId(typeIdOf(key), 'legal_entity'),
+      dateFieldId: fieldId(typeIdOf(key), date),
+      at: 'post',
+    });
+    expect(numbered).toEqual([
+      ['purchase_order.number', of('purchase_order', 'PO-{FY}-{seq:6}', 'order_date')],
+      ['purchase_receipt.number', of('purchase_receipt', 'GR-{FY}-{seq:6}', 'receipt_date')],
+    ]);
+  });
+
+  it('offer exactly the options the checks of the tables take, units as on a product', async () => {
+    const options = (id: string) =>
+      (objectById(id).body as { options: { id: string; label: { en: string } }[] }).options;
+    const checks = await db.read((tx) =>
+      tx.query<{ name: string; def: string }>(
+        `select conname::text as name, pg_get_constraintdef(oid) as def from pg_constraint
+          where contype = 'c' and conrelid in ('tenant.rt_purchase_order'::regclass,
+            'tenant.rt_purchase_order_line'::regclass, 'tenant.rt_purchase_receipt'::regclass,
+            'tenant.rt_purchase_receipt_line'::regclass)`,
+      ),
+    );
+    let seen = 0;
+    for (const key of PURCHASE_KEYS) {
+      for (const f of typeOf(typeIdOf(key)).fields.filter((x) => x.type === 'choice')) {
+        const check = checks.find((c) => c.name === `${PURCHASE_TABLES[key]}_${f.column}_check`);
+        const allowed = [...(check?.def ?? '').matchAll(/'([^']+)'::text/g)].map((m) => m[1]);
+        expect(allowed.length, `${key}.${f.key}`).toBeGreaterThan(1);
+        expect(
+          options(f.id).map((o) => o.id),
+          `${key}.${f.key}`,
+        ).toEqual(allowed);
+        seen += 1;
+      }
+    }
+    expect(seen).toBe(7);
+    const units = options(fieldId(typeIdOf('product'), 'unit'));
+    for (const key of ['purchase_order_line', 'purchase_receipt_line'] as const) {
+      expect(options(fieldId(typeIdOf(key), 'unit')), key).toEqual(units);
+    }
+  });
+
+  it('take a draft: no number yet, the date of today, goods; the receipt has no company', async () => {
+    const entity = await ensureDefaultEntity(db, actorOf(USER), {
+      name: 'Harbour AB',
+      baseCurrency: 'SEK',
+    });
+    const of = (key: PurchaseKey, values: Record<string, unknown>) =>
+      Object.fromEntries(
+        Object.entries(values).map(([k, v]) => [fieldId(typeIdOf(key), k), v]),
+      ) as Values;
+    const [ORDER, LINE, RECEIPT, RECEIPT_LINE] = PURCHASE_KEYS.map(typeIdOf) as [
+      string,
+      string,
+      string,
+      string,
+    ];
+    const supplier = await sys().create(COMPANY, {
+      values: {
+        [fieldId(COMPANY, 'name')]: 'Supplier AB',
+        [fieldId(COMPANY, 'is_supplier')]: true,
+      },
+    });
+    // As a member who buys, not as the system: what the store asks of a person.
+    const role = doc.objects.find((o) => o.kind === 'role' && o.key === 'purchasing');
+    const buyer = createRecordStore({
+      db,
+      schema,
+      policy: buildAccessPolicy([{ id: role?.id, ...(role?.body as object) } as RoleDef], {
+        id: USER,
+      }),
+      actor: actorOf(USER),
+    });
+    const days = () => new Date().toISOString().slice(0, 10);
+    const before = days();
+    const order = await buyer.create(ORDER, {
+      values: of('purchase_order', {
+        supplier: supplier.id,
+        currency: 'SEK',
+        // The system's own: a sent number, status, total or state is dropped.
+        number: 'PO-1',
+        status: 'posted',
+        net_total: { amount: 1, currency: 'SEK' },
+        receipt_state: 'full',
+      }),
+    });
+    const f = (key: PurchaseKey, field: string) => fieldId(typeIdOf(key), field);
+    expect(Object.keys(order.values).sort()).toEqual(
+      ['status', 'legal_entity', 'supplier', 'order_date', 'currency']
+        .map((k) => f('purchase_order', k))
+        .sort(),
+    );
+    expect(order.values).toMatchObject(
+      of('purchase_order', { status: 'draft', legal_entity: entity.id, supplier: supplier.id }),
+    );
+    expect([before, days()]).toContain(order.values[f('purchase_order', 'order_date')]);
+
+    const line = await buyer.create(LINE, {
+      values: of('purchase_order_line', {
+        order: order.id,
+        description: 'Paper',
+        quantity: 2.5,
+        unit: 'KGM',
+        unit_price: { amount: 9500, currency: 'SEK' },
+        received_quantity: 2,
+      }),
+    });
+    expect(line.values).toEqual(
+      of('purchase_order_line', {
+        order: order.id,
+        description: 'Paper',
+        quantity: 2.5,
+        unit: 'KGM',
+        unit_price: { amount: 9500, currency: 'SEK' },
+        supply: 'goods',
+        received_quantity: 0,
+        invoiced_quantity: 0,
+        cancelled_quantity: 0,
+      }),
+    );
+
+    // `legal_entity` is required and the system's: nobody is asked for it, a sent one is dropped and
+    // the default company is not filled in. It stays empty until the receipt is posted.
+    const receipt = await buyer.create(RECEIPT, {
+      values: of('purchase_receipt', {
+        order: order.id,
+        legal_entity: entity.id,
+        supplier: supplier.id,
+        number: 'GR-1',
+      }),
+    });
+    expect(Object.keys(receipt.values).sort()).toEqual(
+      ['status', 'order', 'receipt_date'].map((k) => f('purchase_receipt', k)).sort(),
+    );
+    expect(receipt.values).toMatchObject(
+      of('purchase_receipt', { status: 'draft', order: order.id }),
+    );
+    const saved = await buyer.update(RECEIPT, receipt.id, {
+      expectedVersion: receipt.version,
+      values: of('purchase_receipt', { delivery_note: 'DN 17', legal_entity: entity.id }),
+    });
+    expect(saved.values).toEqual({
+      ...receipt.values,
+      [f('purchase_receipt', 'delivery_note')]: 'DN 17',
+    });
+    expect(await buyer.get(RECEIPT, receipt.id)).toEqual(saved);
+
+    const received = await buyer.create(RECEIPT_LINE, {
+      values: of('purchase_receipt_line', {
+        receipt: receipt.id,
+        order_line: line.id,
+        quantity: 1,
+        description: 'mine',
+      }),
+    });
+    expect(received.values).toEqual(
+      of('purchase_receipt_line', { receipt: receipt.id, order_line: line.id, quantity: 1 }),
+    );
+  }, 30_000);
+
+  it('a supplier is ordered from in no currency or in one of three capital letters', async () => {
+    const [NAME, CURRENCY] = [fieldId(COMPANY, 'name'), fieldId(COMPANY, 'supplier_currency')];
+    const { rules } = objectById(COMPANY).body as {
+      rules: { id: string; fieldId: string; message: unknown }[];
+    };
+    const rule = rules.find((r) => r.fieldId === CURRENCY);
+    expect(rule?.message).toEqual({ en: 'Use the three-letter currency code, for example EUR' });
+    const refused = [{ path: CURRENCY, code: 'rule_failed', ruleId: rule?.id }];
+    for (const code of [
+      'eur',
+      'Eur',
+      'eUR',
+      'EuR',
+      'EUr',
+      'EU',
+      'EURO',
+      'E',
+      'E1R',
+      '1UR',
+      'EU1',
+      '123',
+      'E R',
+      'E-R',
+    ]) {
+      const made = sys().create(COMPANY, { values: { [NAME]: code, [CURRENCY]: code } });
+      await expect(made, code).rejects.toBeInstanceOf(ValidationError);
+      await expect(made, code).rejects.toMatchObject({ issues: refused });
+    }
+    for (const code of ['EUR', 'SEK', '', null]) {
+      const made = await sys().create(COMPANY, { values: { [NAME]: 'ok', [CURRENCY]: code } });
+      expect(made.values[CURRENCY] ?? '', String(code)).toBe(code ?? '');
+    }
+    // A company as each one is after the upgrade, without a currency, is saved as before.
+    const old = await sys().create(COMPANY, { values: { [NAME]: 'Before' } });
+    const saved = await sys().update(COMPANY, old.id, {
+      expectedVersion: old.version,
+      values: { [NAME]: 'After' },
+    });
+    expect(saved.values[NAME]).toBe('After');
+  });
+});
+
+// ---------- who may do what with purchasing (step T17OS04; design part 17, 4.6 and D9) ----------
+
+describe('purchasing roles', () => {
+  const ROLES = ['admin', 'purchasing', 'finance', 'viewer', 'sales'] as const;
+  type Role = (typeof ROLES)[number];
+  /** A member with no role stands beside the five. */
+  type Who = Role | 'nobody';
+  const WHO: readonly Who[] = [...ROLES, 'nobody'];
+  /** `pay` and `approve` are keys no role names here: they must never allow. */
+  const ACTIONS = ['read', 'create', 'update', 'delete', 'post', 'pay', 'approve'] as const;
+  type Action = (typeof ACTIONS)[number];
+  /** `draft`: only while the document is a draft. */
+  type Reach = 'all' | 'draft';
+  type May = Record<PurchaseKey, Partial<Record<Action, Reach>>>;
+  const each = (document: Partial<Record<Action, Reach>>, line = document): May => ({
+    purchase_order: document,
+    purchase_order_line: line,
+    purchase_receipt: document,
+    purchase_receipt_line: line,
+  });
+  const four = { read: 'all', create: 'all', update: 'all', delete: 'all' } as const;
+  const read = { read: 'all' } as const;
+  /** Who may do what; what is not named here is refused. */
+  const MAY: Record<Who, May> = {
+    admin: each({ ...four, post: 'all' }, four),
+    // The lines have no status: the guard of the documents holds them, not the role.
+    purchasing: each(
+      { read: 'all', create: 'all', update: 'draft', delete: 'draft', post: 'all' },
+      four,
+    ),
+    finance: each(read),
+    viewer: each(read),
+    sales: each({}),
+    nobody: each({}),
+  };
+
+  const PRODUCT = typeIdOf('product');
+  const IS_SUPPLIER = fieldId(COMPANY, 'is_supplier');
+  const COMPANY_NAME = fieldId(COMPANY, 'name');
+  const PURCHASE_PRICE = fieldId(PRODUCT, 'purchase_price');
+  const f = (key: PurchaseKey, field: string) => fieldId(typeIdOf(key), field);
+  const roleObject = (key: Role): ConfigObject => {
+    const found = doc.objects.find((o) => o.kind === 'role' && o.key === key);
+    if (!found) throw new Error(`the CRM template has no role ${key}`);
+    return found;
+  };
+  const roleDef = (key: Role): RoleDef => {
+    const { id, body } = roleObject(key);
+    const { grants, rules } = body as { grants: RoleDef['grants']; rules: RoleDef['rules'] };
+    return { id, grants, rules };
+  };
+  const EUR = (amount: number) => ({ amount, currency: 'EUR' });
+
+  let tenant: TestTenant;
+  let db: TenantDb;
+  let entity = '';
+  let supplier = '';
+  const sys = (): RecordStore =>
+    createRecordStore({ db, schema, policy: systemPolicy(), actor: actorOf(OTHER) });
+  const as = (who: Who): RecordStore =>
+    createRecordStore({
+      db,
+      schema,
+      policy: buildAccessPolicy(who === 'nobody' ? [] : [roleDef(who)], { id: USER }),
+      actor: actorOf(USER),
+    });
+
+  /** System columns of a record, written as a posting does: the document is locked first. */
+  const system = (key: PurchaseKey, id: string, document: string, values: Values) =>
+    commitChange(db, {
+      actor: actorOf(OTHER),
+      action: 'test.system',
+      object: { kind: 'record', id },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async (tx) => {
+        const c = { tx, schema, actor: actorOf(OTHER) };
+        const parent = key.startsWith('purchase_order') ? 'purchase_order' : 'purchase_receipt';
+        await lockDocument(c, typeIdOf(parent), document);
+        await writeSystemColumns(c, typeIdOf(key), id, values);
+      },
+      audit: () => ({}),
+      events: () => [{ topic: 'test.system', payload: {} }],
+    });
+
+  const valuesFor = (
+    key: PurchaseKey,
+    mark: string,
+    at: { order: string; line: string; receipt: string },
+  ): Values => {
+    const of = (values: Record<string, unknown>) =>
+      Object.fromEntries(Object.entries(values).map(([k, v]) => [f(key, k), v])) as Values;
+    switch (key) {
+      case 'purchase_order':
+        return of({
+          legal_entity: entity,
+          supplier,
+          order_date: '2026-03-15',
+          currency: 'EUR',
+          note: mark,
+        });
+      case 'purchase_order_line':
+        return of({ order: at.order, description: mark, quantity: 10, unit_price: EUR(1999) });
+      case 'purchase_receipt':
+        return of({ order: at.order, receipt_date: '2026-03-16', note: mark });
+      case 'purchase_receipt_line':
+        return of({ receipt: at.receipt, order_line: at.line, quantity: 2, note: mark });
+    }
+  };
+  /** The field of each type that a test writes, and that holds what `planted` was given. */
+  const MARK: Record<PurchaseKey, string> = {
+    purchase_order: 'note',
+    purchase_order_line: 'description',
+    purchase_receipt: 'note',
+    purchase_receipt_line: 'note',
+  };
+
+  /**
+   * An order and a receipt of another user, each with a line, both drafts or both posted, with a
+   * value in every money column; `sys` is also how they are read back.
+   */
+  async function planted(state: 'draft' | 'posted'): Promise<Record<PurchaseKey, string>> {
+    const ids = {} as Record<PurchaseKey, string>;
+    const at = { order: '', line: '', receipt: '' };
+    for (const key of PURCHASE_KEYS) {
+      ids[key] = (await sys().create(typeIdOf(key), { values: valuesFor(key, state, at) })).id;
+      if (key === 'purchase_order') at.order = ids[key];
+      if (key === 'purchase_order_line') at.line = ids[key];
+      if (key === 'purchase_receipt') at.receipt = ids[key];
+    }
+    for (const key of PURCHASE_KEYS) {
+      const document = key.startsWith('purchase_order') ? at.order : at.receipt;
+      const amounts = moneyOf(key).filter((id) => id !== f('purchase_order_line', 'unit_price'));
+      const values = Object.fromEntries(amounts.map((id) => [id, EUR(4711)]));
+      if (amounts.length > 0) await system(key, ids[key], document, values);
+    }
+    if (state === 'posted') {
+      for (const key of ['purchase_order', 'purchase_receipt'] as const) {
+        const posting = {
+          status: 'posted',
+          number: `N-${ids[key]}`,
+          posted_at: '2026-03-16T10:00:00.000Z',
+          posted_by: OTHER,
+          ...(key === 'purchase_receipt' ? { legal_entity: entity, supplier } : {}),
+        };
+        const values = Object.entries(posting).map(([k, v]) => [f(key, k), v]);
+        await system(key, ids[key], ids[key], Object.fromEntries(values) as Values);
+      }
+    }
+    return ids;
+  }
+
+  /** What a write answered: `done`, `forbidden`, or the code of the first issue. */
+  async function answer(work: () => Promise<unknown>): Promise<string> {
+    try {
+      await work();
+      return 'done';
+    } catch (e) {
+      if (e instanceof ValidationError) return String(e.issues[0]?.code);
+      return refusal(e);
+    }
+  }
+
+  beforeAll(async () => {
+    tenant = await createTestTenant();
+    db = getTenantDb(tenant.tenantId);
+    entity = (
+      await ensureDefaultEntity(db, actorOf(OTHER), { name: 'Harbour AB', baseCurrency: 'EUR' })
+    ).id;
+    supplier = (
+      await sys().create(COMPANY, {
+        values: { [COMPANY_NAME]: 'Supplier AB', [IS_SUPPLIER]: true },
+      })
+    ).id;
+  }, 30_000);
+  afterAll(async () => {
+    await purgeTenant(tenant.tenantId);
+  });
+
+  it('name exactly these rules', () => {
+    const when = (field: string, value: string | boolean) => ({
+      allow: true,
+      when: { v: 1, root: { op: 'eq', left: { field }, right: { value } } },
+    });
+    for (const role of ROLES) {
+      const { rules } = roleDef(role);
+      for (const key of PURCHASE_KEYS) {
+        if (role === 'sales') {
+          expect(rules, `sales on ${key}`).not.toHaveProperty([typeIdOf(key)]);
+          continue;
+        }
+        const { fields, ...found } = rules[typeIdOf(key)] ?? {};
+        const money = moneyOf(key);
+        expect(fields, `${role} on the fields of ${key}`).toEqual(
+          role === 'viewer' && money.length > 0
+            ? Object.fromEntries(money.map((id) => [id, 'hidden']))
+            : undefined,
+        );
+        const { post, ...actions } = Object.fromEntries(
+          Object.entries(MAY[role][key]).map(([action, reach]) => [
+            action,
+            reach === 'draft' ? when(f(key, 'status'), 'draft') : { allow: true },
+          ]),
+        );
+        expect(found, `${role} on ${key}`).toEqual(
+          post === undefined ? actions : { ...actions, actions: { post } },
+        );
+      }
+    }
+    // The id is what a tenant's members hold: another one would take the role from all of them.
+    const { id, body } = roleObject('purchasing');
+    expect(id).toBe('01a2c54f-6f89-7567-a530-29ae854fab9b');
+    const { rules, ...rest } = body as { rules: RoleDef['rules'] };
+    expect(rest).toEqual({ name: { en: 'Purchasing' }, grants: {} });
+    expect(Object.keys(rules).sort()).toEqual(
+      [COMPANY, PRODUCT, ...PURCHASE_KEYS.map(typeIdOf)].sort(),
+    );
+    expect(rules[PRODUCT]).toEqual({ read: { allow: true } });
+    expect(rules[COMPANY]).toEqual({
+      read: { allow: true },
+      create: when(IS_SUPPLIER, true),
+      update: when(IS_SUPPLIER, true),
+    });
+  });
+
+  it('an admin may hand out purchasing; purchasing and the others may not hand out more', () => {
+    expect(covers([roleDef('admin')], roleDef('purchasing'))).toEqual({ ok: true });
+    for (const role of ['sales', 'viewer', 'finance'] as const) {
+      expect(covers([roleDef(role)], roleDef('purchasing')).ok, role).toBe(false);
+    }
+    for (const role of ['admin', 'sales', 'viewer', 'finance'] as const) {
+      expect(covers([roleDef('purchasing')], roleDef(role)).ok, role).toBe(false);
+    }
+  });
+
+  it('answer every action of every type, on drafts and on posted documents', async () => {
+    for (const state of ['draft', 'posted'] as const) {
+      const ids = await planted(state);
+      for (const who of WHO) {
+        const store = as(who);
+        for (const key of PURCHASE_KEYS) {
+          for (const action of ACTIONS) {
+            const reach = MAY[who][key][action];
+            const at = `${who}: ${action} on ${key}, ${state}`;
+            expect(await store.allows(typeIdOf(key), action), `${at}, the type`).toBe(
+              reach !== undefined,
+            );
+            // Nobody creates a record that is there; the type's answer above is the whole rule.
+            if (action === 'create') continue;
+            expect(await store.allows(typeIdOf(key), action, ids[key]), at).toBe(
+              reach === 'all' || (reach === 'draft' && state === 'draft'),
+            );
+          }
+        }
+      }
+    }
+  }, 60_000);
+
+  it.each(WHO)(
+    '%s writes what the table says, and nothing on a posted document',
+    async (who) => {
+      const store = as(who);
+      for (const state of ['draft', 'posted'] as const) {
+        const ids = await planted(state);
+        const { purchase_order: order, purchase_order_line: line, purchase_receipt: receipt } = ids;
+        const target = { order, line, receipt };
+        /** The rule first, then the guard; what a member may not read does not exist for them. */
+        const expected = (key: PurchaseKey, action: Action) => {
+          const reach = MAY[who][key][action];
+          if (action !== 'create' && MAY[who][key].read === undefined) return 'not_found';
+          if (reach === undefined || (reach === 'draft' && state === 'posted')) return 'forbidden';
+          return state === 'posted' ? 'document_posted' : 'done';
+        };
+        const now = async (key: PurchaseKey) => sys().get(typeIdOf(key), ids[key]);
+        const at = (what: string) => `${who}: ${what}, ${state}`;
+
+        for (const key of PURCHASE_KEYS) {
+          const typeId = typeIdOf(key);
+          const added = await answer(() =>
+            store.create(typeId, { values: valuesFor(key, `by ${who}`, target) }),
+          );
+          // A new document stands on its own; a new line goes into the one that is there.
+          const own = !key.endsWith('_line') && MAY[who][key].create !== undefined;
+          expect(added, at(`create ${key}`)).toBe(own ? 'done' : expected(key, 'create'));
+
+          const before = await now(key);
+          const mark = f(key, MARK[key]);
+          const updated = await answer(() =>
+            store.update(typeId, ids[key], {
+              expectedVersion: before.version,
+              values: { [mark]: `${who} was here` },
+            }),
+          );
+          expect(updated, at(`update ${key}`)).toBe(expected(key, 'update'));
+          const after = await now(key);
+          if (updated === 'done') expect(after.values[mark]).toBe(`${who} was here`);
+          else expect(after, at(`${key} unchanged`)).toEqual(before);
+        }
+        // The lines first: a line goes with its document.
+        for (const key of [...PURCHASE_KEYS].reverse()) {
+          const { version } = await now(key);
+          const removed = await answer(() =>
+            store.remove(typeIdOf(key), ids[key], { expectedVersion: version }),
+          );
+          expect(removed, at(`delete ${key}`)).toBe(expected(key, 'delete'));
+          const left = await now(key).catch((e: unknown) => {
+            if (e instanceof NotFoundError) return null;
+            throw e;
+          });
+          expect(left === null, at(`${key} is gone`)).toBe(removed === 'done');
+        }
+      }
+    },
+    60_000,
+  );
+
+  it('purchasing creates and changes suppliers, and no other company, product or contact', async () => {
+    const store = as('purchasing');
+    const values = (name: string, more: Values = {}): Values => ({ [COMPANY_NAME]: name, ...more });
+    const mine = await store.create(COMPANY, { values: values('New', { [IS_SUPPLIER]: true }) });
+    expect(mine.values[IS_SUPPLIER]).toBe(true);
+    for (const more of [{}, { [IS_SUPPLIER]: false }] as Values[]) {
+      const made = answer(() => store.create(COMPANY, { values: values('Refused', more) }));
+      expect(await made, JSON.stringify(more)).toBe('forbidden');
+    }
+    const rows = (await sys().list({ typeId: COMPANY })).rows;
+    expect(rows.map((r) => r.values[COMPANY_NAME])).not.toContain('Refused');
+
+    const renamed = await store.update(COMPANY, mine.id, {
+      expectedVersion: mine.version,
+      values: values('Renamed'),
+    });
+    expect(renamed.values[COMPANY_NAME]).toBe('Renamed');
+    // The condition holds for the row as it was and as it would be: a buyer cannot take the mark
+    // away, for the company would then be out of their reach. Nothing of the save stays.
+    for (const mark of [false, null]) {
+      const cleared = answer(() =>
+        store.update(COMPANY, mine.id, {
+          expectedVersion: renamed.version,
+          values: values('No longer', { [IS_SUPPLIER]: mark }),
+        }),
+      );
+      expect(await cleared, String(mark)).toBe('forbidden');
+      expect(await sys().get(COMPANY, mine.id)).toEqual(renamed);
+    }
+    // Nor can they make a supplier of a company that is none: it is not theirs to change.
+    const customer = await sys().create(COMPANY, { values: values('Customer') });
+    expect((await store.get(COMPANY, customer.id)).id).toBe(customer.id);
+    const marked = answer(() =>
+      store.update(COMPANY, customer.id, {
+        expectedVersion: customer.version,
+        values: { [IS_SUPPLIER]: true },
+      }),
+    );
+    expect(await marked).toBe('forbidden');
+    const removed = answer(() => store.remove(COMPANY, mine.id, { expectedVersion: 2 }));
+    expect(await removed).toBe('forbidden');
+
+    const allowed = new Set([COMPANY, PRODUCT, ...PURCHASE_KEYS.map(typeIdOf)]);
+    for (const type of schema.types) {
+      const may = await Promise.all(ACTIONS.map((action) => store.allows(type.id, action)));
+      if (type.id === PRODUCT) {
+        expect(may, type.key).toEqual(ACTIONS.map((action) => action === 'read'));
+      } else if (!allowed.has(type.id)) {
+        expect(may, type.key).toEqual(ACTIONS.map(() => false));
+      }
+    }
+  }, 30_000);
+
+  it('viewer gets no money, in get, list and totals; purchasing and finance get it all', async () => {
+    const product = await sys().create(PRODUCT, {
+      values: {
+        [fieldId(PRODUCT, 'name')]: 'Paper',
+        [fieldId(PRODUCT, 'unit_price')]: EUR(1999),
+        [PURCHASE_PRICE]: EUR(999),
+      },
+    });
+    const ids: Record<string, string> = { ...(await planted('posted')), product: product.id };
+    const looked: string[] = [];
+    for (const [key, id] of Object.entries(ids)) {
+      const typeId = typeIdOf(key);
+      const money = moneyOf(key);
+      looked.push(...money);
+      const all = (await sys().get(typeId, id)).values;
+      expect(
+        Object.keys(all)
+          .filter((x) => money.includes(x))
+          .sort(),
+        key,
+      ).toEqual(money);
+      for (const who of ['viewer', 'finance', 'purchasing', 'admin'] as const) {
+        const seen = Object.fromEntries(
+          Object.entries(all).filter(([x]) => who !== 'viewer' || !money.includes(x)),
+        );
+        const store = as(who);
+        expect((await store.get(typeId, id)).values, `${who} gets ${key}`).toEqual(seen);
+        const listed = (await store.list({ typeId })).rows.find((r) => r.id === id);
+        expect(listed?.values, `${who} lists ${key}`).toEqual(seen);
+        for (const field of money) {
+          const sum = store.totals({ typeId, measures: [{ fn: 'sum', field }] });
+          if (who === 'viewer') {
+            await expect(sum, `${who} sums ${key}`).rejects.toMatchObject({
+              issues: [{ code: 'unknown_field' }],
+            });
+          } else {
+            expect(JSON.stringify(await sum), `${who} sums ${key}`).toContain('EUR');
+          }
+        }
+      }
+    }
+    expect(looked).toContain(PURCHASE_PRICE);
+    expect(looked).toEqual(expect.arrayContaining(PURCHASE_KEYS.flatMap(moneyOf)));
+  }, 60_000);
+
+  it('sales and a member without a role read no order; sales reads what a product costs', async () => {
+    const ids = await planted('posted');
+    for (const who of ['sales', 'nobody'] as const) {
+      const store = as(who);
+      for (const key of PURCHASE_KEYS) {
+        const typeId = typeIdOf(key);
+        await expect(store.get(typeId, ids[key]), key).rejects.toBeInstanceOf(ForbiddenError);
+        await expect(store.list({ typeId }), key).rejects.toBeInstanceOf(ForbiddenError);
+      }
+    }
+    const product = await sys().create(PRODUCT, {
+      values: { [fieldId(PRODUCT, 'name')]: 'Ink', [PURCHASE_PRICE]: EUR(999) },
+    });
+    const row = await as('sales').get(PRODUCT, product.id);
+    expect(row.values[PURCHASE_PRICE]).toEqual(EUR(999));
   }, 30_000);
 });

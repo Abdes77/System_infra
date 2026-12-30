@@ -176,6 +176,18 @@ function seal(keyText: string, items: Item[]): Sealed {
 }
 
 const COMPANY_NAME = objectOf('field', 'name', COMPANY).id;
+/** The amounts of purchasing carry the tag `financial` (T17OS04), so they stay off the device. */
+const TAGGED = new Map(
+  Object.entries({
+    product: ['purchase_price'],
+    purchase_order: ['net_total'],
+    purchase_order_line: ['unit_price', 'net_amount', 'received_value_base', 'grni_cleared_base'],
+    purchase_receipt_line: ['stock_value'],
+  }).map(([type, keys]) => {
+    const { id } = objectOf('record_type', type);
+    return [id, keys.map((key) => objectOf('field', key, id).id).sort()] as const;
+  }),
+);
 const money = (amount: number) => ({ amount, currency: 'EUR' });
 const deal = (name: string) => ({ [NAME]: name, [STAGE]: 'lead', [AMOUNT]: money(1000) });
 
@@ -283,8 +295,9 @@ describe('device.open', () => {
     expect(ids).toEqual(expect.arrayContaining([DEAL, COMPANY]));
     for (const t of o.types) {
       expect(t.digest).toMatch(/^[0-9a-f]{16}$/);
-      expect(t.offDevice).toEqual([]);
+      expect(t.offDevice, t.typeId).toEqual(TAGGED.get(t.typeId) ?? []);
     }
+    expect(ids).toEqual(expect.arrayContaining([...TAGGED.keys()]));
   });
 
   it('answers fresh, and asks the store nothing, for a store id of another profile although the index opens', async () => {

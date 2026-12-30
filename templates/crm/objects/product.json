@@ -193,6 +193,36 @@
         },
         "order": 80
       }
+    },
+    {
+      "id": "01a2c54f-6f88-7452-be34-a6e925a0a19b",
+      "kind": "field",
+      "key": "purchase_price",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534",
+        "type": "money",
+        "name": {
+          "en": "Purchase price"
+        },
+        "order": 90,
+        "tags": ["financial"]
+      }
+    },
+    {
+      "id": "01a2c54f-6f88-7453-a7f0-78673919d235",
+      "kind": "field",
+      "key": "default_supplier",
+      "rev": 1,
+      "body": {
+        "typeId": "01a2a1e7-59bb-74bf-b8fd-1f6ff7db1534",
+        "type": "reference",
+        "name": {
+          "en": "Default supplier"
+        },
+        "order": 100,
+        "targetTypeId": "0190f200-0000-7000-8000-000000000101"
+      }
     }
   ]
 }

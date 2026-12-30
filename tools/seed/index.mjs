@@ -181,6 +181,8 @@ export function valueFor(field, type, i, ctx) {
     case 'text':
       // A country is its two-letter code: a type may have a rule that refuses anything else.
       if (field.key.replace(/^x_/, '') === 'country') return 'SE';
+      // The same for the currency a supplier is ordered from in, a three-letter code.
+      if (field.key.replace(/^x_/, '') === 'supplier_currency') return 'EUR';
       return field.id === ctx.labelFieldId
         ? `${cap(type.key.replace(/^x_/, ''))} ${n}`
         : `${field.key.replace(/^x_/, '')} ${n}`;

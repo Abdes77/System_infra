@@ -26,6 +26,8 @@ const typeOf = (key: string): ConfigObject => {
 };
 const INBOX_KEYS = ['inbox_conversation', 'inbox_message', 'lead'];
 const INBOX_IDS = new Set(INBOX_KEYS.map((key) => typeOf(key).id));
+/** The roles that came later (T15IS14, T17OS04), without a rule on the inbox types. */
+const LATER_ROLES = ['finance', 'purchasing'];
 const DEAL = typeOf('deal').id;
 const OWN_FIELD = '0190f300-0000-7000-8000-000000036901';
 const typeIdOf = (o: ConfigObject): string | undefined => (o.body as { typeId?: string }).typeId;
@@ -124,7 +126,7 @@ describe('the CRM upgrade that brings the inbox types', () => {
       onDelete: 'block',
     });
     for (const role of target.doc.objects.filter((o) => o.kind === 'role')) {
-      if (role.key === 'finance') continue; // Came later (T15IS14), without a rule on these types.
+      if (LATER_ROLES.includes(role.key)) continue;
       const rules = (role.body as { rules: Record<string, unknown> }).rules;
       for (const id of INBOX_IDS) expect(Object.keys(rules)).toContain(id);
     }
@@ -221,10 +223,11 @@ describe('the inbox types of the CRM template', () => {
       Object.fromEntries(
         ['read', 'create', 'update', 'delete'].filter((a) => a in rule).map((a) => [a, rule[a]]),
       );
-    // `finance` (T15IS14) came later and has no rule on the inbox types.
-    const later = full.objects.filter((o) => o.kind === 'role' && o.key === 'finance');
+    const later = full.objects.filter((o) => o.kind === 'role' && LATER_ROLES.includes(o.key));
     const named = later.map((o) => Object.keys((o.body as { rules: object }).rules));
-    expect(named.map((ids) => ids.filter((id) => INBOX_IDS.has(id)))).toEqual([[]]);
+    expect(named.map((ids) => ids.filter((id) => INBOX_IDS.has(id)))).toEqual(
+      LATER_ROLES.map(() => []),
+    );
     const roles = full.objects.filter((o) => o.kind === 'role' && !later.includes(o));
     expect(roles.length).toBe(3);
     for (const role of roles) {

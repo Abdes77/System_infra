@@ -1,13 +1,26 @@
 // Helpers of the purchasing tests (docs/design/part-17.md 3.1 and section 9, KP3): the check of the
 // order counters and a posted receipt made in SQL, both as the owner of the tables (the guards let
-// the owner pass) and on the columns of the four tables, not on field ids, so any schema serves.
+// the owner pass) and on the columns of the four tables, not on field ids, so any schema serves; and
+// a CRM workspace with a supplier, two products and a legal entity, one per calling file.
 // No hook is registered here: a file that writes orders or receipts calls `expectConsistentOrders`
 // in its own `afterEach`.
-import type { SqlRunner } from '@erp/db';
+import { type ConfigObject, effectiveConfig } from '@erp/config';
+import { loadConfigInput, toSchemaView } from '@erp/config/server';
+import type { SqlRunner, TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { buildAccessPolicy, type RoleDef } from '@erp/permissions';
+import { createRecordStore, type RecordTypeDef, type ValuesPatch } from '@erp/records';
+import type { LegalEntity } from '@erp/records/entities';
 import { expect } from 'vitest';
 import { inTenant } from '../../../db/test/contract/support.ts';
+import { createEntity, type EntityInput } from '../../src/money/entities.ts';
+import {
+  type PurchasingContext,
+  type PurchasingTypes,
+  purchasingContext,
+  requirePurchasingTypes,
+} from '../../src/purchasing/context.ts';
 import {
   afterReceipt,
   type OrderLine,
@@ -15,6 +28,8 @@ import {
   type ReceiptLine,
   receiptIssues,
 } from '../../src/purchasing/rules.ts';
+import { overrideFeatures } from '../permissions/support.ts';
+import { crmWorkspace, objectOf, type Workspace } from '../procedures/support.ts';
 
 /** Runs `fn` as the owner of the tenant's tables, in one transaction of the tenant. */
 export async function asOwner<T>(
@@ -169,16 +184,25 @@ export async function expectConsistentOrders(tenantId: string): Promise<void> {
   expect(await orderDifferences(tenantId)).toEqual([]);
 }
 
-export interface ReceiptFacts {
-  receiptTypeId: string;
-  receiptLineTypeId: string;
-  /** Owner of the rows, and who posted. */
-  userId: string;
+/** The types of the rows, their owner and who posted: given, or those of a workspace, its admin. */
+type ReceiptMaker =
+  | { receiptTypeId: string; receiptLineTypeId: string; userId: string }
+  | { workspace: PurchasingWorkspace };
+export type ReceiptFacts = ReceiptMaker & {
   /** Default: the order's date. */
   date?: string;
   /** Default: one of its own that no series gives. */
   number?: string;
-}
+};
+const makerOf = (facts: ReceiptFacts) => {
+  if (!('workspace' in facts)) return facts;
+  const { types, ws } = facts.workspace;
+  return {
+    receiptTypeId: types.receipt.id,
+    receiptLineTypeId: types.receiptLine.id,
+    userId: ws.members.admin.userId,
+  };
+};
 
 /**
  * A posted receipt of an order, with the counters and header states it causes, in one transaction;
@@ -192,6 +216,7 @@ export function insertPostedReceipt(
   lines: { orderLineId: string; quantity: number }[],
   more: ReceiptFacts,
 ): Promise<{ id: string; lineIds: string[] }> {
+  const maker = makerOf(more);
   return asOwner(
     tenantId,
     async (c) => {
@@ -252,8 +277,8 @@ export function insertPostedReceipt(
           tenantId,
           orderId,
           id,
-          more.receiptTypeId,
-          more.userId,
+          maker.receiptTypeId,
+          maker.userId,
           more.number ?? `SQL-${newId()}`,
           date,
         ],
@@ -270,8 +295,8 @@ export function insertPostedReceipt(
             tenantId,
             line.orderLineId,
             line.id,
-            more.receiptLineTypeId,
-            more.userId,
+            maker.receiptLineTypeId,
+            maker.userId,
             id,
             String(index + 1),
             String(line.quantity),
@@ -284,7 +309,7 @@ export function insertPostedReceipt(
               set received_quantity = $3::numeric, open_quantity = $4::numeric,
                   version = version + 1, updated_at = now(), updated_by = $5::uuid
             where tenant_id = $1::uuid and id = $2::uuid`,
-          [tenantId, lineId, String(counters.received), String(counters.open), more.userId],
+          [tenantId, lineId, String(counters.received), String(counters.open), maker.userId],
         );
       }
       await c.query(
@@ -292,10 +317,187 @@ export function insertPostedReceipt(
             set receipt_state = $3, invoice_state = $4,
                 version = version + 1, updated_at = now(), updated_by = $5::uuid
           where tenant_id = $1::uuid and id = $2::uuid`,
-        [tenantId, orderId, states.receiptState, states.invoiceState, more.userId],
+        [tenantId, orderId, states.receiptState, states.invoiceState, maker.userId],
       );
       return { id, lineIds: receiptLines.map((line) => line.id) };
     },
     true,
   );
+}
+
+// ---------- a workspace ----------
+
+/** A role of the template, by its key. */
+export function templateRole(
+  key: 'admin' | 'purchasing' | 'finance' | 'viewer' | 'sales',
+): RoleDef {
+  const { id, body } = objectOf('role', key);
+  const { grants, rules } = body as Pick<RoleDef, 'grants' | 'rules'>;
+  return { id, grants, rules };
+}
+
+/** The id of a field of a type by its key. */
+export function fieldId(type: RecordTypeDef, key: string): string {
+  const found = type.fields.find((f) => f.key === key);
+  if (found === undefined) throw new Error(`${type.key} has no field ${key}`);
+  return found.id;
+}
+/** Values by field key as the store takes them, by field id. */
+export const valuesOf = (type: RecordTypeDef, values: ValuesPatch): ValuesPatch =>
+  Object.fromEntries(Object.entries(values).map(([key, value]) => [fieldId(type, key), value]));
+
+/** The features `purchasingWorkspace` grants. */
+const GRANTED = ['purchasing.orders', 'money.entities'] as const;
+
+export interface PurchasingWorkspace {
+  ws: Workspace;
+  /** What the functions of `src/purchasing` are called with; the member `admin` acts. */
+  admin: PurchasingContext;
+  /** The purchasing types of the published template. */
+  types: PurchasingTypes;
+  /** The first entity, the default one: it can never be archived. */
+  entity: LegalEntity;
+  /** One more entity, Swedish unless `over` says otherwise. */
+  addEntity: (over?: Partial<EntityInput>) => Promise<LegalEntity>;
+  /** A company marked as a supplier, ordered from in SEK. */
+  supplier: string;
+  /** Two products of 60.00 and 95.00 SEK that name the supplier. */
+  products: [string, string];
+}
+
+/**
+ * What a member who holds `role` calls the functions of `src/purchasing` with, on the configuration
+ * as it is published now.
+ */
+export async function memberOf(ws: Workspace, role: RoleDef, db: TenantDb = ws.db) {
+  const schema = toSchemaView(effectiveConfig(await loadConfigInput(ws.tenantId)));
+  const actor = {
+    userId: ws.members.admin.userId,
+    staffId: null,
+    requestId: 'test.purchasing',
+  };
+  const policy = buildAccessPolicy([role], { id: actor.userId });
+  return purchasingContext({
+    db,
+    actor,
+    tenant: { id: ws.tenantId, name: 'Workspace AB' },
+    limits: {},
+    schema,
+    policy,
+    store: createRecordStore({ db, schema, policy, actor }),
+    features: GRANTED,
+  });
+}
+
+/**
+ * A tenant on the published CRM template with `purchasing.orders` and `money.entities` on, one legal
+ * entity, a supplier and two products; `extra` objects of the tenant's own are published with it.
+ */
+export async function purchasingWorkspace(
+  extra: ConfigObject[] = [],
+): Promise<PurchasingWorkspace> {
+  const ws = await crmWorkspace('standard', extra);
+  await overrideFeatures(ws.tenantId, Object.fromEntries(GRANTED.map((key) => [key, true])));
+  const admin = await memberOf(ws, templateRole('admin'));
+  const types = requirePurchasingTypes(admin.schema);
+  let made = 0;
+  const addEntity: PurchasingWorkspace['addEntity'] = (over = {}) => {
+    made += 1;
+    return createEntity(admin, {
+      code: `E${made}`,
+      name: `Entity ${made}`,
+      baseCurrency: 'SEK',
+      country: 'SE',
+      ...over,
+    });
+  };
+  const entity = await addEntity();
+  const make = async (type: RecordTypeDef, values: ValuesPatch) =>
+    (await admin.store.create(type.id, { values: valuesOf(type, values) })).id;
+  const supplier = await make(types.supplier, {
+    name: 'Supplier AB',
+    is_supplier: true,
+    supplier_currency: 'SEK',
+  });
+  const product = (name: string, amount: number) =>
+    make(types.product, {
+      name,
+      unit: 'C62',
+      purchase_price: { amount, currency: 'SEK' },
+      default_supplier: supplier,
+    });
+  const products: [string, string] = [await product('Paper', 6000), await product('Ink', 9500)];
+  return { ws, admin, types, entity, addEntity, supplier, products };
+}
+
+/** The date of the orders and receipts of `documentMaker`. */
+export const ORDERED = '2026-06-15';
+
+export type DocumentKind = 'order' | 'orderLine' | 'receipt' | 'receiptLine';
+export interface DocumentMaker {
+  make: (kind: DocumentKind, values: ValuesPatch) => Promise<string>;
+  /** A draft order with these lines, in this order: ten pieces of 60.00 SEK each unless told else. */
+  order: (header?: ValuesPatch, lines?: ValuesPatch[]) => Promise<{ id: string; lines: string[] }>;
+  /** A draft receipt of an order: a quantity by the order line. */
+  receipt: (order: string, lines: [string, number][]) => Promise<{ id: string; lines: string[] }>;
+  /** Changes values of a record as it stands. */
+  change: (kind: DocumentKind, id: string, values: ValuesPatch) => Promise<void>;
+  remove: (kind: DocumentKind, id: string) => Promise<void>;
+}
+
+/** Makes the drafts of a test through the store of `as`, the admin's unless told otherwise. */
+export function documentMaker(w: PurchasingWorkspace, as = w.admin): DocumentMaker {
+  const { store } = as;
+  const { types } = w;
+  const make: DocumentMaker['make'] = async (kind, values) =>
+    (await store.create(types[kind].id, { values: valuesOf(types[kind], values) })).id;
+  const versionOf = async (kind: DocumentKind, id: string) =>
+    (await store.get(types[kind].id, id)).version;
+  return {
+    make,
+    order: async (header = {}, lines = [{}]) => {
+      const id = await make('order', {
+        legal_entity: w.entity.id,
+        supplier: w.supplier,
+        order_date: ORDERED,
+        currency: 'SEK',
+        ...header,
+      });
+      const made: string[] = [];
+      for (const [i, values] of lines.entries()) {
+        const line = {
+          order: id,
+          position: i + 1,
+          product: w.products[0],
+          description: 'Paper',
+          quantity: 10,
+          unit: 'C62',
+          unit_price: { amount: 6000, currency: 'SEK' },
+          ...values,
+        };
+        made.push(await make('orderLine', line));
+      }
+      return { id, lines: made };
+    },
+    receipt: async (order, lines) => {
+      const id = await make('receipt', { order, receipt_date: ORDERED });
+      const made: string[] = [];
+      for (const [i, [order_line, quantity]] of lines.entries()) {
+        made.push(
+          await make('receiptLine', { receipt: id, position: i + 1, order_line, quantity }),
+        );
+      }
+      return { id, lines: made };
+    },
+    change: async (kind, id, values) => {
+      const expectedVersion = await versionOf(kind, id);
+      await store.update(types[kind].id, id, {
+        expectedVersion,
+        values: valuesOf(types[kind], values),
+      });
+    },
+    remove: async (kind, id) => {
+      await store.remove(types[kind].id, id, { expectedVersion: await versionOf(kind, id) });
+    },
+  };
 }

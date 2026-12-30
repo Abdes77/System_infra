@@ -63,11 +63,19 @@ describe('seed order of the CRM schema', () => {
 });
 
 describe('the record types the seed fills', () => {
-  it('are all of the CRM but the invoice, its lines and its tax rows', () => {
+  it('are all of the CRM but the documents, their lines and their tax rows', () => {
     const seeded = seededTypes(schema.types).map((t: { key: string }) => t.key);
     const left = schema.types.map((t) => t.key).filter((k) => !seeded.includes(k));
-    expect(left.sort()).toEqual(['invoice', 'invoice_line', 'invoice_tax']);
-    expect(seeded).toHaveLength(schema.types.length - 3);
+    expect(left.sort()).toEqual([
+      'invoice',
+      'invoice_line',
+      'invoice_tax',
+      'purchase_order',
+      'purchase_order_line',
+      'purchase_receipt',
+      'purchase_receipt_line',
+    ]);
+    expect(seeded).toHaveLength(schema.types.length - 7);
   });
   it('keep a type on a table that holds no document', () => {
     const [quote] = schema.types.filter((t) => t.key === 'quote');
