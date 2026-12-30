@@ -5,10 +5,15 @@
 // the platform's own hosts, calls the gate with no transaction open and writes one call record
 // through `commitChange`. The record holds method, host, the path with its placeholders, status,
 // error code, duration and sizes: never a body, a query, a header or a secret.
-// The gate cleans from an answer only the values it injected; the values a connector names in
-// `cleanSecrets` (the password of a `basic` header a server decodes and echoes) are cleaned here,
-// from the answer's headers and body before the operation reads it, from what it read, and from
-// the call record, with the gate's own placeholder (T08ES08).
+// What is cleaned from what, always with the gate's own placeholder `[secret]`:
+// - the gate cleans the values it injected from the answer's headers and body;
+// - here the values a connector names in `cleanSecrets` (the password of a `basic` header a server
+//   decodes and echoes), the refresh token and the caller's `clean` values are cleaned from the
+//   answer's headers and body before the operation reads it, and from the call record (T08ES08);
+// - what was then read (the output, the detail of an error, the data of `body.read`) is cleaned once
+//   more of all of these and of the secrets the request itself carried, since a secret echoed in
+//   JSON escapes shows only after the parsing (a declared output keeps its name: `cleanOutput`).
+//   The cleanings made here leave a placeholder already there as it is; the gate's own does not.
 // An operation may read a small JSON detail of an error answer (`readError`, returned as `detail`
 // of the failed result) and may ask for the answer's bytes (`raw`, returned as `body` and
 // `contentType`); both come from the cleaned answer and neither is written to the call record
@@ -24,9 +29,12 @@
 // no code of the connector, and are always cleaned, whether or not the request named one: in a pass
 // of their own before every other value, for some of the others are typed by the tenant, and one that
 // overlaps a platform value would show where it was right (`platformCleaner`, TIMPVHS04c).
-// A caller that reads rows (part 9, 2.45) asks for the body (`ConnectorCallInput.body`); what its
-// `read` makes of it is cleaned once more, also of the secrets the request itself carried.
-import { randomInt, randomUUID } from 'node:crypto';
+// What was then read of an answer (the output, the detail of an error, the data of `body.read`) is
+// cleaned once more, in the same two passes, also of the secrets the request itself carried: one
+// echoed in JSON escapes shows only after the parsing (a declared output keeps its name:
+// `cleanOutput`). The second pass leaves a placeholder that is already there as it is.
+// A caller that reads rows (part 9, 2.45) asks for the body (`ConnectorCallInput.body`).
+import { randomUUID } from 'node:crypto';
 import type { Json, JsonObject } from '@erp/config';
 import { type Actor, commitChange, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -154,6 +162,9 @@ const DEFAULT_CONTENT_TYPE = 'application/octet-stream';
 /** A token that runs out within this many seconds is refreshed before the call. */
 export const OAUTH_REFRESH_WITHIN_SECONDS = 60;
 
+/** The text the gate writes in place of a secret (`secretRedactor`), and so does the cleaning here. */
+const CLEANED = '[secret]';
+
 /**
  * Cleans a text of the platform's values, then of every form of the other values a call knows; the
  * identity when there are none.
@@ -182,52 +193,86 @@ function cleanFormsOf(value: string): string[] {
  * The cleaning of the non-empty `values`: those `def.cleanSecrets` names for the opened ones, the
  * platform's OAuth values the gate is not handed, and those the caller names in
  * `ConnectorCallInput.clean`. The second of the two passes: `platformSecrets` go first.
+ *
+ * A text can have been cleaned before, by the gate, by the first pass or here, and a secret can be made
+ * of letters of the placeholder (`e`, `secret`, `]`). The placeholder is therefore looked for too and
+ * replaced by itself: it is never taken apart, so a text does not grow by being cleaned again. A secret
+ * that reaches into one is replaced together with it (`secretRedactor` merges what overlaps).
  */
 function cleanOf(values: readonly string[]): Clean {
   const named = values.filter((v): v is string => typeof v === 'string' && v !== '');
   if (named.length === 0) return (text) => text;
   // The search is built once, when the first text comes, for every text of the call: building it
-  // reads every form of every value, cleaning a short text next to nothing.
+  // reads every form of every value, cleaning a text takes time by its length only. It holds the
+  // secrets of one connection: it lives for one call and is kept nowhere else.
   let search: Clean | undefined;
   return (text) => {
-    search ??= secretRedactor(named.flatMap(cleanFormsOf));
+    search ??= secretRedactor([CLEANED, ...named.flatMap(cleanFormsOf)]);
     return search(text);
   };
 }
 
-/** Every string of a JSON value cleaned; its numbers as they are, or what `number` makes of them. */
-function cleanJson(value: Json, clean: Clean, number: (n: number) => Json = (n) => n): Json {
-  if (typeof value === 'string') return clean(value);
-  if (typeof value === 'number') return number(value);
-  if (Array.isArray(value)) return value.map((item) => cleanJson(item, clean, number));
-  if (value !== null && typeof value === 'object') {
-    // `fromEntries` defines own properties, so a name like `__proto__` stays a plain key.
-    return Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [clean(key), cleanJson(item, clean, number)]),
-    );
-  }
-  return value;
+/**
+ * An object of cleaned names and values. Two names that became equal (`a <secret>` twice, or `[secret]`
+ * beside a secret) lose nothing: a later one gets the first ` (2)`, ` (3)` … that no name has.
+ * Two that the cleaning of the bytes already made equal were one before this: the JSON parser of the
+ * operation keeps the last.
+ */
+function objectOfNames(entries: [name: string, value: Json][]): JsonObject {
+  // `fromEntries` defines own properties, so a name like `__proto__` stays a plain key.
+  const made = Object.fromEntries(entries);
+  if (Object.keys(made).length === entries.length) return made;
+  const taken = new Set(entries.map(([name]) => name));
+  const used = new Map<string, number>();
+  return Object.fromEntries(
+    entries.map(([name, value]) => {
+      let times = (used.get(name) ?? 0) + 1;
+      let own = name;
+      if (times > 1) {
+        while (taken.has(`${name} (${times})`)) times += 1;
+        own = `${name} (${times})`;
+      }
+      used.set(name, times);
+      return [own, value];
+    }),
+  );
 }
 
 /**
- * What `read` of an operation or of `body` made of an answer, cleaned with `cleanJson`. All its texts
- * are searched at once, joined by a mark no answer can foresee. A number that holds a value (a secret
- * of digits, echoed in escapes and converted) becomes null.
+ * What `read` of an operation or of `body` made of an answer, its texts and names cleaned one by one
+ * with the one search of the call; the names of the outermost object with `cleanName`. Joined by a mark
+ * the texts could be searched at once, but a secret made of the mark's characters would cut it
+ * (TIMPVG-F2), and it would save nothing. Not found: a secret split over two texts, or over a name and
+ * its value. A number that holds a value (a secret of digits, echoed in escapes and converted) becomes
+ * null.
  */
-function cleanData(data: Json, clean: Clean): Json {
-  const texts: string[] = [];
-  const note = (text: string): string => {
-    texts.push(text);
-    return text;
-  };
-  cleanJson(data, note, (n) => note(String(n)));
-  // Private-use characters: no form of a value that is not made of them can reach into the mark.
-  const mark = String.fromCharCode(...Array.from({ length: 8 }, () => randomInt(0xe000, 0xf900)));
-  const cleaned = clean(texts.join(mark)).split(mark);
-  if (cleaned.length !== Math.max(1, texts.length)) throw new Error('the cleaned texts do not fit');
-  let at = 0;
-  const next = (): string => cleaned[at++] as string;
-  return cleanJson(data, next, (n) => (next() === String(n) ? n : null));
+function cleanData(data: Json, clean: Clean, cleanName: Clean = clean): Json {
+  if (typeof data === 'string') return clean(data);
+  if (typeof data === 'number') return clean(String(data)) === String(data) ? data : null;
+  if (Array.isArray(data)) return data.map((item) => cleanData(item, clean));
+  if (data === null || typeof data !== 'object') return data;
+  return objectOfNames(
+    Object.entries(data).map(([name, item]) => [cleanName(name), cleanData(item, clean)]),
+  );
+}
+
+/**
+ * What an operation read, cleaned with `cleanRead`. The names the operation or the caller declared
+ * (and the `status` of an operation with declared outputs) are not the vendor's: they are cleaned with
+ * `cleanDeclared`, which knows no token of the call. So a token such as `t` does not rename `status`,
+ * and a name somebody declares does not tell what stands in one.
+ */
+function cleanOutput(
+  answer: Record<string, Json>,
+  op: ConnectorOperation,
+  declared: readonly DeclaredOutput[],
+  cleanDeclared: Clean,
+  cleanRead: Clean,
+): Record<string, Json> {
+  const fields = op.output === 'declared' ? [{ name: 'status' }, ...declared] : op.output;
+  const names = new Set(fields.map((field) => field.name));
+  const cleanName = (name: string) => (names.has(name) ? cleanDeclared(name) : cleanRead(name));
+  return cleanData(answer, cleanRead, cleanName) as Record<string, Json>;
 }
 
 /** An answer with the named values cleaned from its headers, its body and its record. */
@@ -540,6 +585,11 @@ interface Opened {
   /** `clean` that also cleans the `more` values, in its second pass. */
   cleanWith: (more: readonly string[]) => Clean;
   /**
+   * `clean` without the values of `known` a second try adds to it: for the names an operation or the
+   * caller declared (`cleanOutput`), which a token of the call must not change.
+   */
+  cleanDeclared: Clean;
+  /**
    * The access token, what was derived and the values only cleaned, none of the platform's: a second
    * try cleans those of the first and its own in its second pass (`changedToken`).
    */
@@ -612,12 +662,14 @@ function secretsOf(
       (text) =>
         others(ours(text));
     const others = secondPass([]);
+    const clean = both(others);
     return {
       secrets,
       ours: def.platformSecrets === undefined ? null : ours,
       others,
-      clean: both(others),
+      clean,
       cleanWith: (more) => both(secondPass(more)),
+      cleanDeclared: tried.length === 0 ? clean : both(cleanOf([...named, ...fromCaller])),
       known,
     };
   } catch (error) {
@@ -809,7 +861,8 @@ export async function callConnector(
   //    the record is that of the answer as the gate gave it; with values of the platform that of the
   //    answer without them, or the difference to what the caller sees would tell how long one is.
   // `cleanRead` is for what a parser made of the answer: it turns `\u0041` into the letter, so a secret
-  // echoed in escapes shows only there, and the secrets the request carried are cleaned too.
+  // echoed in escapes shows only there, and the secrets the request carried are cleaned too. One search
+  // for all that is read.
   const { secrets, ours, others, cleanWith } = opened;
   const cleanRead = cleanWith(sentSecrets(req, secrets));
   const answered = ours === null ? received : cleanResponse(received, ours);
@@ -847,8 +900,7 @@ export async function callConnector(
     if (!(error instanceof ConnectorInputError)) throw error;
     return { ok: false, code: 'invalid_answer', ms: res.ms, transient: false };
   }
-  // What the operation read is cleaned again: a value it decoded (a JSON escape) is cleaned too.
-  const output = cleanData(answer, cleanRead) as Record<string, Json>;
+  const output = cleanOutput(answer, op, c.declared ?? [], opened.cleanDeclared, cleanRead);
   const done = { ok: true as const, status: res.status, output, ms: res.ms };
   if (c.body === undefined) {
     if (op.raw !== true) return done;
@@ -858,7 +910,7 @@ export async function callConnector(
     return { ...done, body: res.body, contentType };
   }
 
-  // 7. The body the caller asked for, and what `read` made of it, cleaned again.
+  // 7. The body the caller asked for; what `read` made of it is cleaned like the output.
   const contentType = res.headers['content-type'] ?? '';
   const { read } = c.body;
   if (read === undefined) return { ...done, contentType, body: res.body };
