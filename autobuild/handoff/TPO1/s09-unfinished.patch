@@ -1,0 +1,847 @@
+diff --git a/packages/server/src/connectors/send/token.ts b/packages/server/src/connectors/send/token.ts
+index 090b06f55b..e13dfdb819 100644
+--- a/packages/server/src/connectors/send/token.ts
++++ b/packages/server/src/connectors/send/token.ts
+@@ -76,6 +76,12 @@ export interface Connection {
+    * that throws, or answers anything else, is `not_available`. `beforeAttempt` comes after it.
+    */
+   beforeRenewal?(): Promise<Refusal | null>;
++  /**
++   * A token refused with a `401` before its stored end is dead whatever its renewal says: while that is
++   * paused (`oauth_refresh_paused`) and the refused token is still the stored one, the `401` is the
++   * answer. Left out: it is `paced`.
++   */
++  deadBeforeItsEnd?: boolean;
+   name: SenderName;
+ }
+ 
+@@ -108,6 +114,9 @@ async function heldBack(call: Connection): Promise<NotSent | null> {
+   return askCaller(() => call.beforeRenewal?.(), at);
+ }
+ 
++/** The renewal is paused: `paced`, known by this one object. */
++const PAUSED: NotSent = Object.freeze(notSent('paced', LATER_MS));
++
+ /**
+  * Refreshes `held` when it ends within `within` seconds; the token to use, or why there is none.
+  * With `elseHeld` a token that still lives is taken without the features, unrenewed.
+@@ -136,7 +145,9 @@ async function refresh(
+     // The new token was made with the refresh token of before; the vendor may have replaced it.
+     return 'kind' in next ? next : { ...next, madeFrom: [...next.madeFrom, ...held.madeFrom] };
+   }
+-  if (result.transient) return notSent('paced', LATER_MS);
++  if (result.transient) {
++    return result.code === 'oauth_refresh_paused' ? PAUSED : notSent('paced', LATER_MS);
++  }
+   // The token endpoint's answer was too large: our request has not left, so nothing is lost.
+   if (result.code === 'response_too_large') return notSent('paced', LATER_MS);
+   if (result.code === 'connector_off' && elseHeld && (await stillLives(call))) return held;
+@@ -163,7 +174,8 @@ async function stillLives(call: Connection): Promise<boolean> {
+ 
+ /**
+  * The token for the one repeat after a `401`, or null when there is none and the `401` is the
+- * answer: for a token without an end, and when the refresh brought the refused one again.
++ * answer: for a token without an end, when the refresh brought the refused one again, and where the
++ * caller counts it as dead (`deadBeforeItsEnd`).
+  *
+  * `refreshConnection` has no force: asked for a token that lives longer than the refused one's own
+  * end, it takes the refused one for run out, and a newer one that another process stores
+@@ -176,8 +188,14 @@ async function tokenAfter(call: Connection, refused: string): Promise<Token | No
+   if ('kind' in now || now.value !== refused) return now;
+   const end = status?.expiresAt ?? null;
+   if (end === null) return null;
+-  const within = Math.max(0, Math.ceil((end.getTime() - Date.now()) / 1000)) + 1;
++  const left = end.getTime() - Date.now();
++  const within = Math.max(0, Math.ceil(left / 1000)) + 1;
+   const next = await refresh(call, now, within);
++  if (next === PAUSED && call.deadBeforeItsEnd === true && left > 0) {
++    // Another process may have stored a new one meanwhile.
++    const stored = await readToken(call);
++    return 'kind' in stored || stored.value !== refused ? stored : null;
++  }
+   return 'kind' in next || next.value !== refused ? next : null;
+ }
+ 
+diff --git a/packages/server/src/posts/channels/answer.ts b/packages/server/src/posts/channels/answer.ts
+index 2d703ca65e..a6297ef65a 100644
+--- a/packages/server/src/posts/channels/answer.ts
++++ b/packages/server/src/posts/channels/answer.ts
+@@ -7,7 +7,7 @@
+ // this order everywhere:
+ //   1. the connection `for key share`, then its `integration_oauth` row `for update` (the order of
+ //      connectors/oauth/store.ts; two key shares do not wait for each other, so the second lock is what
+-//      waits for `markRefreshFailed`);
++//      waits for `markRefreshFailed`): `lockSignInRows` of `turn.ts`;
+ //   2. where channels are counted, the lock of the company (`../limits.ts`);
+ //   3. the channels, in the order of their ids.
+ //
+@@ -34,6 +34,7 @@ import {
+   factsOf,
+   isId,
+   type ListedAccount,
++  lastingFacts,
+   type NoAnswer,
+   nameOf,
+   parentOf,
+@@ -41,6 +42,7 @@ import {
+ } from './found.ts';
+ import { networkOf } from './networks.ts';
+ import type { PostChannelStatus } from './read.ts';
++import { CHECK_AGAIN, isSameSignIn, lockSignInRows } from './turn.ts';
+ 
+ // ---------------------------------------------------------------------------------------------
+ // Asking
+@@ -72,6 +74,10 @@ export interface Asked {
+   accounts: AccountList['accounts'];
+   /** A permission the network requires is missing. */
+   isRightMissing: boolean;
++  /** Whether the network named every permission it requires; left out: nobody has asked it. */
++  hasRights?: boolean;
++  /** The network refused the token that is stored now, so the channels are turned; left out: no. */
++  isDead?: boolean;
+ }
+ 
+ /** What an answer says of one account. */
+@@ -153,25 +159,35 @@ export async function askRights(
+   db: TenantDb,
+   signIn: SignIn,
+   connector: string | null,
+-): Promise<{ why: NoAnswer | null; isMissing: boolean; sinces: (Date | null)[] }> {
++): Promise<{
++  why: NoAnswer | null;
++  isMissing: boolean;
++  sinces: (Date | null)[];
++  /** It answered, and named every one: the only proof there is. */
++  hasAll: boolean;
++  /** As in `Asked`. */
++  isDead: boolean;
++}> {
++  const none = { why: null, isMissing: false, sinces: [], hasAll: false, isDead: false };
+   const { needs, connector: own } = networkOf(signIn.network);
+-  if (needs === null) return { why: null, isMissing: false, sinces: [] };
++  if (needs === null) return { ...none, hasAll: true };
+   const reply = await askSignIn(db, signIn, { op: 'granted' }, (wire, response) => {
+     const said = wire.readGranted?.(response);
+     return said?.ok && !isNames(said.value) ? undefined : said;
+   });
+   if (!reply.ok) {
+     if (reply.said !== 'refused' && reply.said !== 'not_found') {
+-      return { why: reply.why, isMissing: false, sinces: [] };
++      return { ...none, why: reply.why, isDead: reply.isDead };
+     }
+     const isOwn = connector === own;
+     note(db, 'posts.granted_refused', signIn, { isOwn });
+-    return { why: null, isMissing: !isOwn, sinces: [] };
++    return { ...none, isMissing: !isOwn };
+   }
+   const missing = (names: readonly string[]) => names.filter((n) => !reply.value.includes(n));
+   const unwanted = missing(needs.wanted);
+   if (unwanted.length > 0) note(db, 'posts.permission_absent', signIn, { missing: unwanted });
+-  return { why: null, isMissing: missing(needs.must).length > 0, sinces: [reply.since] };
++  const isMissing = missing(needs.must).length > 0;
++  return { ...none, isMissing, sinces: [reply.since], hasAll: !isMissing };
+ }
+ 
+ /**
+@@ -205,8 +221,9 @@ export async function askNetwork(
+   const list = await askAccounts(db, signIn);
+   const listed: Asked = { ...asked, ...list };
+   if (!about.some((id) => judge(listed, id).said === 'listed')) return listed;
+-  const { why, isMissing, sinces } = await askRights(db, signIn, connector);
+-  return { ...listed, why, isRightMissing: isMissing, since: earliest([list.since, ...sinces]) };
++  const { why, isMissing, sinces, hasAll, isDead } = await askRights(db, signIn, connector);
++  const since = earliest([list.since, ...sinces]);
++  return { ...listed, why, isRightMissing: isMissing, hasRights: hasAll, isDead, since };
+ }
+ 
+ // ---------------------------------------------------------------------------------------------
+@@ -259,37 +276,19 @@ export const signInEndsAt = ({ refresh_ends_at, expires_at, renews }: SignInEnds
+ async function lockSignIn(tx: TenantWriteTx, asked: Asked): Promise<{ look: Look }> {
+   // A list that is not whole says nothing, and nothing of it may look like an answer.
+   if (asked.why !== null) throw new TypeError('posts: there is no answer to write');
+-  const [connection] = await tx.query<{ status: string; renews: boolean }>(
+-    `select status, coalesce('oauthRefreshToken' = any(secret_names), false) as renews
+-       from tenant.integration_connections where id = $1::uuid for key share`,
+-    [asked.connectionId],
+-  );
+-  const [oauth] = await tx.query<{
+-    connected_at: Date | null;
+-    refresh_failed_at: Date | null;
+-    refresh_ends_at: Date | null;
+-    expires_at: Date | null;
+-  }>(
+-    `select connected_at, refresh_failed_at, refresh_ends_at, expires_at
+-       from tenant.integration_oauth where connection_id = $1::uuid for update`,
+-    [asked.connectionId],
+-  );
+-  const connectedAt = oauth?.connected_at ?? null;
++  const rows = await lockSignInRows(tx, asked.connectionId);
++  const { connection, oauth } = rows;
+   if (
+     connection?.status !== 'active' ||
+     oauth === undefined ||
+-    connectedAt === null ||
++    oauth.connected_at === null ||
+     oauth.refresh_failed_at !== null
+   ) {
+     throw new NotWritten('sign_in_again');
+   }
+-  // Here and not in SQL: `since` is cut to milliseconds and the column is not, so there every token would
+-  // look older than itself. A renewal in between does not matter: it is the same person.
+-  const { since, askedAt } = asked;
+-  const isSame = connectedAt.getTime() === asked.connectedAt?.getTime();
+-  if (!isSame || since === null || connectedAt.getTime() > since.getTime()) {
+-    throw new NotWritten('stale');
+-  }
++  const { since, askedAt, connectedAt: before } = asked;
++  // A renewal in between does not matter: it is the same person.
++  if (!isSameSignIn(rows, { before, since })) throw new NotWritten('stale');
+   const endsAt = signInEndsAt({ ...oauth, renews: connection.renews });
+   return {
+     look: {
+@@ -303,8 +302,6 @@ interface Look {
+   checkedAt: string;
+   endsAt: string | null;
+ }
+-/** When the network is asked again after a written answer (TPO1S09d). */
+-const CHECK_AGAIN = `interval '2 hours'`;
+ 
+ interface ChannelRow {
+   [column: string]: unknown;
+@@ -319,6 +316,15 @@ interface ChannelRow {
+ }
+ const CHANNEL = `id::text, external_id, parent_external_id, name, facts, connection_id::text, status, version`;
+ 
++/** What a look has found out beside the list, by the id of the channel. */
++export interface Beside {
++  /** What stands in `error_code` from now on, null for nothing; a channel that is not named keeps its own. */
++  notes: ReadonlyMap<string, string | null>;
++  /** The facts of accounts that were asked for by their ids. */
++  facts: ReadonlyMap<string, AccountFacts>;
++}
++const NOTHING_BESIDE: Beside = { notes: new Map(), facts: new Map() };
++
+ /**
+  * Writes an answer into a locked row. What stands beside the status never raises `version`: a look in
+  * between moves nobody. `account` null: it is not in the list, so its name and facts stay. `warned_at` is
+@@ -331,6 +337,7 @@ async function put(
+   { checkedAt, endsAt }: Look,
+   account: ListedAccount | null,
+   status: PostChannelStatus,
++  { notes, facts }: Beside = NOTHING_BESIDE,
+ ): Promise<void> {
+   const isTurned = status !== row.status;
+   // A channel that was removed comes back without its old promises: the consent was a named person's for
+@@ -340,25 +347,31 @@ async function put(
+       ? `automatic = false, consent_by = null, consent_at = null, consent_text_rev = null,
+          comments = false, comments_wanted = false,`
+       : '';
++  const listed = account === null ? lastingFacts(row.facts) : factsOf(account, row.facts);
++  const own = facts.get(row.id);
+   await tx.query(
+     `update tenant.post_channels
+         set name = $2, parent_external_id = $3, facts = $4::jsonb, connection_id = $5::uuid,
+             warned_at = case when connection_id is not distinct from $5::uuid then warned_at end,
+             checked_at = $6::timestamptz, check_due_at = $6::timestamptz + ${CHECK_AGAIN},
+             sign_in_ends_at = $7::timestamptz, status = $8, ${reset}
+-            error_code = case when $9::boolean then null else error_code end,
++            error_code = case when $9::boolean then null
++                              when $10::boolean then $11::text else error_code end,
+             version = version + case when $9::boolean then 1 else 0 end, updated_at = now()
+       where id = $1::uuid`,
+     [
+       row.id,
+       account === null ? row.name : nameOf(account, row.name),
+       account === null ? row.parent_external_id : parentOf(account, row.parent_external_id),
+-      JSON.stringify(account === null ? row.facts : factsOf(account, row.facts)),
++      // The very facts that were asked for go over those of the list.
++      JSON.stringify(own === undefined ? listed : factsOf({ facts: own }, listed)),
+       asked.connectionId,
+       checkedAt,
+       endsAt,
+       status,
+       isTurned,
++      notes.has(row.id),
++      notes.get(row.id) ?? null,
+     ],
+   );
+ }
+@@ -371,17 +384,21 @@ export interface Written {
+   verdict: Verdict;
+   /** `moved`: it would have become `active`, but for a change in between. `left`: it has another connection. */
+   held: 'moved' | 'left' | null;
++  /** Nothing happened to it since the question. */
++  isAsBefore: boolean;
+ }
+ 
+ /**
+  * Inside a change: writes an answer into the channels it was asked about. One that is listed and allowed
+  * becomes `active` when its status is one of `wakes` and nothing happened to it since the question; every
+- * other status stays. A removed channel is not written at all: only `putChannel` brings it back.
++ * other status stays. A removed channel is not written at all: only `putChannel` brings it back. A note counts
++ * only for a channel to which nothing happened.
+  */
+ export async function writeAnswer(
+   tx: TenantWriteTx,
+   asked: Asked,
+   wakes: readonly PostChannelStatus[],
++  { notes, facts }: Beside = NOTHING_BESIDE,
+ ): Promise<Written[]> {
+   const { look } = await lockSignIn(tx, asked);
+   const rows = await tx.query<ChannelRow>(
+@@ -391,8 +408,9 @@ export async function writeAnswer(
+   const written: Written[] = [];
+   for (const row of rows) {
+     const verdict = judge(asked, row.external_id);
++    const isSame = isAsBefore(asked, row);
+     const say = (status: PostChannelStatus, held: Written['held'] = null) =>
+-      written.push({ channelId: row.id, status, verdict, held });
++      written.push({ channelId: row.id, status, verdict, held, isAsBefore: isSame });
+     if (row.connection_id !== asked.connectionId) {
+       say(row.status, 'left');
+       continue;
+@@ -402,9 +420,11 @@ export async function writeAnswer(
+       continue;
+     }
+     const wakesUp = verdict.said === 'listed' && wakes.includes(row.status);
+-    const isMoved = wakesUp && !isAsBefore(asked, row);
++    const isMoved = wakesUp && !isSame;
+     const status = wakesUp && !isMoved ? 'active' : row.status;
+-    await put(tx, row, asked, look, asked.accounts.get(row.external_id) ?? null, status);
++    const account = asked.accounts.get(row.external_id) ?? null;
++    const beside = isSame ? { notes, facts } : { ...NOTHING_BESIDE, facts };
++    await put(tx, row, asked, look, account, status, beside);
+     say(status, isMoved ? 'moved' : null);
+   }
+   return written;
+diff --git a/packages/server/src/posts/channels/down.ts b/packages/server/src/posts/channels/down.ts
+index 444b85e16a..3f4207ccb8 100644
+--- a/packages/server/src/posts/channels/down.ts
++++ b/packages/server/src/posts/channels/down.ts
+@@ -4,6 +4,7 @@
+ // A sign-in is one for all its channels, so whatever says that it is dead turns every active one on it in
+ // one change. Only a pause, a removal and a lost account turn a single channel.
+ import { type Actor, type TenantWriteTx, writeAuditEntry, writeEvent } from '@erp/db';
++import type { Network } from '@erp/posts';
+ import { postSeams } from '../seams.ts';
+ import type { PostChannelStatus } from './read.ts';
+ import { type Tell, tellLost } from './tell.ts';
+@@ -52,6 +53,45 @@ export type ChannelsDown = {
+ 
+ const CODE = /^[a-z][a-z0-9_]{0,59}$/;
+ 
++/** Locks the channels of a connection, or of one network of it, in the order of their ids. */
++export async function lockChannels(
++  tx: TenantWriteTx,
++  connectionId: string,
++  network: Network | null = null,
++): Promise<string[]> {
++  const rows = await tx.query<{ id: string }>(
++    `select id::text from tenant.post_channels
++      where connection_id = $1::uuid and ($2::text is null or network = $2) and status <> 'removed'
++      order by id for update`,
++    [connectionId, network],
++  );
++  return rows.map((row) => row.id);
++}
++
++/**
++ * Inside a change that holds the sign-in: its network refused the token, so every active channel goes down.
++ * `version` rises in the others too, without a word to anybody, so that a list that was asked for before
++ * makes none of them active. Answers those it turned.
++ */
++export async function signInDown(
++  tx: TenantWriteTx,
++  { connectionId, actor, tell }: { connectionId: string; actor: Actor; tell: Tell | null },
++): Promise<TurnedChannel[]> {
++  const ids = await lockChannels(tx, connectionId);
++  const target = { connectionId };
++  const turned = await channelsDown(tx, {
++    ...{ target, to: 'sign_in_again', reason: 'signed_out' },
++    ...{ actor, tell },
++  });
++  const isTurned = new Set(turned.map((channel) => channel.channelId));
++  await tx.query(
++    `update tenant.post_channels set version = version + 1, updated_at = now()
++      where id = any($1::uuid[])`,
++    [ids.filter((id) => !isTurned.has(id))],
++  );
++  return turned;
++}
++
+ /**
+  * Turns the channels of the target that can go there, in the order of their ids, and answers those it
+  * turned. A loss (`sign_in_again`) happens in the middle of another change, so it writes its own audit row
+diff --git a/packages/server/src/posts/channels/found.ts b/packages/server/src/posts/channels/found.ts
+index f65d1a2111..975c3b2fab 100644
+--- a/packages/server/src/posts/channels/found.ts
++++ b/packages/server/src/posts/channels/found.ts
+@@ -18,11 +18,14 @@ import {
+   type WireResponse,
+ } from '@erp/posts';
+ import { readConnection } from '../../connectors/index.ts';
++import type { Operation } from '../accounts.ts';
+ import { errorIn, isPostCode } from '../answers.ts';
+ import { type PostNotSentReason, type SignInAsk, sendForSignIn } from '../transport.ts';
+ import { wireOf } from '../wires.ts';
+ import { networksOf } from './networks.ts';
+ import { PostNotFoundError } from './read.ts';
++import type { Tell } from './tell.ts';
++import { ACCOUNT_MISSING } from './turn.ts';
+ 
+ // ---------------------------------------------------------------------------------------------
+ // One question
+@@ -33,6 +36,10 @@ export interface SignIn {
+   actor: Actor;
+   connectionId: string;
+   network: Network;
++  /** Whom to tell when the network refuses the sign-in; left out: the door reads it. */
++  tell?: Tell | undefined;
++  /** Asked before each question, each page of a list too: false holds it back. Left out: none is. */
++  mayAsk?: ((operation: Operation) => boolean) | undefined;
+ }
+ 
+ /** Why a question has no answer that counts. The first four: the network is off, and nothing was sent. */
+@@ -60,10 +67,16 @@ const NOT_SENT: Readonly<Partial<Record<PostNotSentReason, NoAnswer>>> = {
+ export type Reply<T> =
+   | { ok: true; value: T; since: Date | null }
+   /** `said`: the class of the network's own answer; null: it gave none. */
+-  | { ok: false; why: NoAnswer; said: WireErrorClass | null };
++  | {
++      ok: false;
++      why: NoAnswer;
++      said: WireErrorClass | null;
++      /** The network refused the token that is stored now; the door has turned the channels. */
++      isDead: boolean;
++    };
+ 
+ /** What the wire's reader says of a good answer; one that throws, or answers nonsense, says nothing. */
+-function readBy<T>(
++export function readBy<T>(
+   network: Network,
+   response: WireResponse,
+   read: (wire: PostWire, response: WireResponse) => WireAnswer<T> | undefined,
+@@ -89,18 +102,20 @@ function readBy<T>(
+ /** Asks a sign-in one question through the door and reads the answer. */
+ export async function askSignIn<T>(
+   db: TenantDb,
+-  { actor, connectionId, network }: SignIn,
++  { actor, connectionId, network, tell, mayAsk }: SignIn,
+   ask: SignInAsk,
+   read: (wire: PostWire, response: WireResponse) => WireAnswer<T> | undefined,
+ ): Promise<Reply<T>> {
+-  const no = (why: NoAnswer, said: WireErrorClass | null = null): Reply<T> => ({
++  const no = (why: NoAnswer, said: WireErrorClass | null = null, isDead = false): Reply<T> => ({
+     ok: false,
+     why,
+     said,
++    isDead,
+   });
++  if (mayAsk?.(ask.op) === false) return no('not_answered');
+   let answer: Awaited<ReturnType<typeof sendForSignIn>>;
+   try {
+-    answer = await sendForSignIn(db, { actor, connectionId, network, ask });
++    answer = await sendForSignIn(db, { actor, connectionId, network, ask, tell });
+   } catch (error) {
+     // Removed since the caller looked.
+     if (error instanceof PostNotFoundError) return no('sign_in_again');
+@@ -112,8 +127,10 @@ export async function askSignIn<T>(
+   const said: WireAnswer<T> =
+     answer.error === null ? readBy(network, response, read) : { ok: false, error: answer.error };
+   if (said.ok) return { ok: true, value: said.value, since: tokenSince };
+-  const { class: kind } = said.error;
+-  return no(kind === 'sign_in' ? 'sign_in_again' : 'not_answered', kind);
++  const { class: kind, code } = said.error;
++  if (kind === 'sign_in') return no('sign_in_again', kind, answer.stored === true);
++  // It speaks of one account, and this question names none.
++  return no('not_answered', code === ACCOUNT_MISSING ? null : kind);
+ }
+ 
+ // ---------------------------------------------------------------------------------------------
+@@ -217,6 +234,16 @@ const isKnown = (fact: unknown): boolean =>
+     ? Object.keys(fact).length > 0
+     : (fact ?? null) !== null;
+ 
++/**
++ * Facts that hold for a while only: a number of today is wrong tomorrow. They stay until the next answer that
++ * is written, and no longer unless it names them; so one that is there is as old as `checked_at`. All the
++ * others are settings of the account and stay until the network names another value.
++ */
++const PASSING: ReadonlySet<string> = new Set<keyof AccountFacts>(['postedToday']);
++/** What stays of the facts of a channel when an answer is written that names none. */
++export const lastingFacts = (had: Partial<AccountFacts>): Partial<AccountFacts> =>
++  Object.fromEntries(Object.entries(had).filter(([name]) => !PASSING.has(name)));
++
+ /**
+  * The facts of the channel after a list: those the list knows, and beside them those the channel had. Most
+  * lists know none, and what a check asked for apart from the list must outlive the next look at it.
+@@ -227,7 +254,7 @@ export const factsOf = (
+   had: Partial<AccountFacts> = {},
+ ): AccountFacts => ({
+   ...NO_ACCOUNT_FACTS,
+-  ...had,
++  ...lastingFacts(had),
+   ...Object.fromEntries(Object.entries(facts).filter(([, fact]) => isKnown(fact))),
+ });
+ 
+@@ -253,6 +280,8 @@ export interface AccountList {
+   why: NoAnswer | null;
+   accounts: ReadonlyMap<string, ListedAccount>;
+   since: Date | null;
++  /** As in `Reply`. */
++  isDead: boolean;
+ }
+ 
+ const isPage = (value: unknown): value is WirePage<FoundAccount> => {
+@@ -265,8 +294,9 @@ export async function askAccounts(db: TenantDb, signIn: SignIn): Promise<Account
+   const items: FoundAccount[] = [];
+   const sinces: (Date | null)[] = [];
+   const followed = new Set<string>();
+-  const ended = (why: NoAnswer | null): AccountList => ({
++  const ended = (why: NoAnswer | null, isDead = false): AccountList => ({
+     why,
++    isDead,
+     accounts: mergeAccounts(signIn.network, items),
+     since: earliest(sinces),
+   });
+@@ -282,7 +312,7 @@ export async function askAccounts(db: TenantDb, signIn: SignIn): Promise<Account
+         return said.ok && !isPage(said.value) ? undefined : said;
+       },
+     );
+-    if (!reply.ok) return ended(reply.why);
++    if (!reply.ok) return ended(reply.why, reply.isDead);
+     items.push(...reply.value.items);
+     sinces.push(reply.since);
+     const next: string | null = reply.value.next;
+diff --git a/packages/server/src/posts/channels/read.ts b/packages/server/src/posts/channels/read.ts
+index d2469904c7..f1613d94c5 100644
+--- a/packages/server/src/posts/channels/read.ts
++++ b/packages/server/src/posts/channels/read.ts
+@@ -20,6 +20,8 @@ export interface PostChannel {
+   connector: string | null;
+   /** Whether that connection may be used: not one that is gone or switched off. */
+   isConnected: boolean;
++  /** When somebody signed in there; null: nobody has. */
++  connectedAt: Date | null;
+   status: PostChannelStatus;
+ }
+ 
+@@ -42,6 +44,7 @@ interface ChannelSqlRow {
+   connection_id: string | null;
+   connector: string | null;
+   is_connected: boolean;
++  connected_at: Date | null;
+   status: PostChannelStatus;
+ }
+ 
+@@ -56,10 +59,12 @@ export async function readChannel(db: TenantDb, id: string): Promise<PostChannel
+     tx.query<ChannelSqlRow>(
+       `select c.id::text, c.network, c.external_id, c.parent_external_id, c.facts,
+               c.connection_id::text, i.connector, i.status is not distinct from 'active' as is_connected,
+-              c.status
++              o.connected_at, c.status
+          from tenant.post_channels c
+          left join tenant.integration_connections i
+            on i.tenant_id = c.tenant_id and i.id = c.connection_id
++         left join tenant.integration_oauth o
++           on o.tenant_id = i.tenant_id and o.connection_id = i.id
+         where c.tenant_id = $1::uuid and c.id = $2::uuid`,
+       [tx.tenantId, id],
+     ),
+@@ -75,6 +80,7 @@ export async function readChannel(db: TenantDb, id: string): Promise<PostChannel
+     connectionId: row.connection_id,
+     connector: row.connector,
+     isConnected: row.is_connected,
++    connectedAt: row.connected_at,
+     status: row.status,
+   };
+ }
+diff --git a/packages/server/src/posts/channels/turn.ts b/packages/server/src/posts/channels/turn.ts
+new file mode 100644
+index 0000000000..d6f6891fc1
+--- /dev/null
++++ b/packages/server/src/posts/channels/turn.ts
+@@ -0,0 +1,253 @@
++// What the answer to one request takes down at once, whoever asked (autobuild/SPEC.md Q58.107, design part
++// 58, 7.3, "Token"): the door (`../transport.ts`) calls it for every answer. A file of its own, because the
++// door cannot import `answer.ts`, whose questions go through the door.
++//
++// A sign-in is locked in one order everywhere: the connection `for key share`, then its `integration_oauth`
++// row `for update`, then the channels by their ids (see `answer.ts`).
++//
++// Whose token was refused is judged by `integration_connections.updated_at`: a token's `tokenSince` is that
++// very time of the row it was read from. Every change of the row gives it another one, so the same time is
++// the same token. That `connected_at` and `refreshed_at` are not later would prove less: all of them are
++// when a transaction began, so a renewal that began before a save of the row and ended after it looks older
++// than the token it replaced, and living channels would go down. The price: a row that was saved between the
++// request and the change turns nothing, and the next call says it again.
++import { type Actor, commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
++import type { Network } from '@erp/posts';
++import { channelsDown, lockChannels, signInDown } from './down.ts';
++import { readTell, type Tell } from './tell.ts';
++
++/** The reason of a lost page, and the note of one that is missing in the list. */
++export const ACCOUNT_MISSING = 'account_missing';
++
++/** When a network is asked again, counted from the question: after an answer, and after none (TPO1S09d). */
++export const CHECK_AGAIN = `interval '2 hours'`;
++export const CHECK_SOON = `interval '1 hour'`;
++/** `CHECK_SOON` for `wantCheck`. */
++export const SOON_SECONDS = 3600;
++
++// ---------------------------------------------------------------------------------------------
++// The sign-in under its locks
++// ---------------------------------------------------------------------------------------------
++
++/** The two rows of a sign-in; undefined: there is none. */
++export interface SignInRows {
++  connection: { status: string; updated_at: Date; renews: boolean } | undefined;
++  oauth:
++    | {
++        connected_at: Date | null;
++        refresh_failed_at: Date | null;
++        refresh_ends_at: Date | null;
++        expires_at: Date | null;
++      }
++    | undefined;
++}
++
++/** Locks a sign-in until the change ends. */
++export async function lockSignInRows(tx: TenantWriteTx, connectionId: string): Promise<SignInRows> {
++  const [connection] = await tx.query<NonNullable<SignInRows['connection']>>(
++    `select status, updated_at, coalesce('oauthRefreshToken' = any(secret_names), false) as renews
++       from tenant.integration_connections where id = $1::uuid for key share`,
++    [connectionId],
++  );
++  const [oauth] = await tx.query<NonNullable<SignInRows['oauth']>>(
++    `select connected_at, refresh_failed_at, refresh_ends_at, expires_at
++       from tenant.integration_oauth where connection_id = $1::uuid for update`,
++    [connectionId],
++  );
++  return { connection, oauth };
++}
++
++/**
++ * Whether an answer is for the person who is signed in now, however often the token was renewed. `before`:
++ * `connected_at` as it was before the first question; `since`: the earliest `tokenSince` of the answers.
++ * Compared here and not in SQL: `since` is cut to milliseconds and the column is not.
++ */
++export function isSameSignIn(
++  { oauth }: SignInRows,
++  { before, since }: { before: Date | null; since: Date | null },
++): boolean {
++  const now = oauth?.connected_at ?? null;
++  if (now === null || before === null || since === null) return false;
++  return now.getTime() === before.getTime() && now.getTime() <= since.getTime();
++}
++
++/** Whether the refused token is the one that is stored; null says nothing of any (see the head). */
++const isSameToken = (now: Date | undefined, since: Date | null): boolean =>
++  now !== undefined && since !== null && now.getTime() === since.getTime();
++
++// ---------------------------------------------------------------------------------------------
++// Turning
++// ---------------------------------------------------------------------------------------------
++
++/** Thrown inside a change that has nothing to do, so that no row of it stays. */
++class NothingToDo extends Error {}
++
++type Turn = Omit<Parameters<typeof commitChange<void>>[1], 'authorize' | 'validate'>;
++/** Commits it; false when it had nothing to do. */
++async function commitTurn(db: TenantDb, turn: Turn): Promise<boolean> {
++  try {
++    // Nobody is asked for a right: the network has said it.
++    await commitChange(db, { ...turn, authorize: async () => {}, validate: async () => {} });
++    return true;
++  } catch (error) {
++    if (error instanceof NothingToDo) return false;
++    throw error;
++  }
++}
++
++/** Whom to tell of the channels of a connection, read before a question or a change. */
++export async function readTellOn(db: TenantDb, connectionId: string): Promise<Tell> {
++  const rows = await db.read((tx) =>
++    tx.query<{ id: string }>(
++      `select id::text from tenant.post_channels
++        where connection_id = $1::uuid and status <> 'removed' order by id`,
++      [connectionId],
++    ),
++  );
++  return readTell(db, { channelIds: rows.map((row) => row.id) });
++}
++
++/** An answer that speaks of a sign-in. */
++export interface Refusal {
++  actor: Actor;
++  connectionId: string;
++  /** `tokenSince` of the answer; null: it speaks of no stored token. */
++  tokenSince: Date | null;
++  /** Read before by who asks more than once; left out: it is read here, before the change. */
++  tell?: Tell | undefined;
++}
++
++/**
++ * The network refused the token: every active channel of the connection goes down in one change, whichever
++ * network it is on, when that token is still the stored one. Answers whether it was.
++ */
++export async function turnDead(
++  db: TenantDb,
++  { actor, connectionId, tokenSince, tell }: Refusal,
++): Promise<boolean> {
++  if (tokenSince === null) return false;
++  const [row] = await db.read((tx) =>
++    tx.query<{ updated_at: Date; is_used: boolean }>(
++      `select c.updated_at, exists (
++                select 1 from tenant.post_channels p
++                 where p.tenant_id = c.tenant_id and p.connection_id = c.id) as is_used
++         from tenant.integration_connections c where c.id = $1::uuid`,
++      [connectionId],
++    ),
++  );
++  if (!isSameToken(row?.updated_at, tokenSince)) return false;
++  if (row?.is_used !== true) return true;
++  const told = tell ?? (await readTellOn(db, connectionId));
++  let turned: string[] = [];
++  return commitTurn(db, {
++    actor,
++    action: 'posts.sign_in.refused',
++    object: { kind: 'connection', id: connectionId },
++    apply: async (tx) => {
++      const { connection } = await lockSignInRows(tx, connectionId);
++      if (!isSameToken(connection?.updated_at, tokenSince)) throw new NothingToDo();
++      const down = await signInDown(tx, { connectionId, actor, tell: told });
++      turned = down.map((channel) => channel.channelId);
++    },
++    audit: () => ({ channelIds: turned }),
++    events: () => [{ topic: 'posts.sign_in.refused', payload: { connectionId } }],
++  });
++}
++
++/**
++ * The network said, to a call for this channel, that the sign-in lives and reaches its account no more: this
++ * channel alone goes down, while it is on that connection. A renewal in between is the same person.
++ */
++export async function turnLost(
++  db: TenantDb,
++  refusal: Refusal & {
++    channelId: string;
++    /** `connected_at` of the sign-in before the call. */
++    connectedAt: Date | null;
++  },
++): Promise<void> {
++  const { actor, connectionId, channelId, connectedAt: before, tokenSince: since } = refusal;
++  if (since === null) return;
++  const tell = refusal.tell ?? (await readTell(db, { channelIds: [channelId] }));
++  await commitTurn(db, {
++    actor,
++    action: 'posts.channel.refused',
++    object: { kind: 'post_channel', id: channelId },
++    apply: async (tx) => {
++      const rows = await lockSignInRows(tx, connectionId);
++      if (!isSameSignIn(rows, { before, since })) throw new NothingToDo();
++      const [channel] = await tx.query<{ connection_id: string | null }>(
++        `select connection_id::text from tenant.post_channels where id = $1::uuid for update`,
++        [channelId],
++      );
++      if (channel?.connection_id !== connectionId) throw new NothingToDo();
++      const turned = await channelsDown(tx, {
++        target: { channelId },
++        to: 'sign_in_again',
++        reason: ACCOUNT_MISSING,
++        actor,
++        tell,
++      });
++      if (turned.length === 0) throw new NothingToDo();
++      await tx.query(
++        `update tenant.post_channels set error_code = $2 where id = $1::uuid`,
++        [channelId, ACCOUNT_MISSING],
++      );
++    },
++    audit: () => ({ connectionId, reason: ACCOUNT_MISSING }),
++    events: () => [{ topic: 'posts.channel.refused', payload: { channelId } }],
++  });
++}
++
++// ---------------------------------------------------------------------------------------------
++// A look that is wanted
++// ---------------------------------------------------------------------------------------------
++
++export interface WantedCheck {
++  connectionId: string;
++  network: Network;
++  afterSeconds: number;
++}
++
++/**
++ * Inside a change: the check looks at this network of the connection after so many seconds, never later than
++ * it would have. A channel without a time is due already.
++ */
++export async function wantCheck(
++  tx: TenantWriteTx,
++  { connectionId, network, afterSeconds }: WantedCheck,
++): Promise<void> {
++  const ids = await lockChannels(tx, connectionId, network);
++  if (ids.length === 0) return;
++  await tx.query(
++    `update tenant.post_channels
++        set check_due_at = least(check_due_at, now() + make_interval(secs => $2::int)), updated_at = now()
++      where id = any($1::uuid[]) and check_due_at is not null`,
++    [ids, afterSeconds],
++  );
++}
++
++/** An unclear answer to a call for a channel asks for a look now, at most once an hour. */
++export async function wantCheckNow(
++  db: TenantDb,
++  { actor, connectionId, network }: { actor: Actor; connectionId: string; network: Network },
++): Promise<void> {
++  const [row] = await db.read((tx) =>
++    tx.query(
++      `select 1 from tenant.post_channels
++        where connection_id = $1::uuid and network = $2 and status <> 'removed'
++          and (check_due_at is null or check_due_at <= now() or checked_at > now() - ${CHECK_SOON})
++        limit 1`,
++      [connectionId, network],
++    ),
++  );
++  if (row !== undefined) return;
++  await commitTurn(db, {
++    actor,
++    action: 'posts.channel.check_wanted',
++    object: { kind: 'connection', id: connectionId },
++    apply: (tx) => wantCheck(tx, { connectionId, network, afterSeconds: 0 }),
++    audit: () => ({ network }),
++    events: () => [{ topic: 'posts.channel.check_wanted', payload: { connectionId, network } }],
++  });
++}
+diff --git a/packages/server/src/posts/seams.ts b/packages/server/src/posts/seams.ts
+index adf82cee13..28f4b7ddd2 100644
+--- a/packages/server/src/posts/seams.ts
++++ b/packages/server/src/posts/seams.ts
+@@ -60,6 +60,8 @@ export interface PostSeams {
+   readonly renewalHook: (tx: TenantWriteTx, down: ConnectionDown) => Promise<{ told: boolean }>;
+   /** The notice of the channels a change has lost (`channels/tell.ts`). */
+   readonly tellLost: (tx: TenantWriteTx, lost: LostChannels) => Promise<{ told: boolean }>;
++  /** The seconds between two rounds of the check (`checkPeriod`). */
++  readonly checkPeriod: number;
+ }
+ /** By name, because the tests are not type-checked: a misspelled point would replace nothing. */
+ const POINTS: readonly string[] = [
+@@ -67,12 +69,16 @@ const POINTS: readonly string[] = [
+   'beforeAnswer',
+   'renewalHook',
+   'tellLost',
++  'checkPeriod',
+ ] satisfies (keyof PostSeams)[];
+ 
+ const points: Record<string, unknown> = {};
+ /** What tests put in place of a point; empty in the product. */
+ export const postSeams: Readonly<Partial<PostSeams>> = points;
+ 
++/** The seconds between two rounds of the check of the sign-ins: 10 hours (the schedule of TPO1S09d). */
++export const checkPeriod = (): number => postSeams.checkPeriod ?? 36_000;
++
+ /** Test seam: replaces the named points and leaves the others; null puts every one back. */
+ export function setPostSeamsForTests(some: Partial<PostSeams> | null): void {
+   onlyInTests('setPostSeamsForTests');
