@@ -3,7 +3,8 @@
 // (packages/db/test/tenant-rows.ts) and a file object; the default runner, with pages of 3 and
 // batches of 2, is stopped after every phase and by its budget inside them, and run again to the
 // end. Every table of A is empty, the certificate counts per table what A held, every audit row
-// (both tables, a twin once) is in exactly one retained file and equal to it, the files outlive
+// (both tables, a twin once) is in exactly one retained file and equal to it, and so is every account of
+// the ledger (its columns: ledger-accounts.test.ts), the files outlive
 // the removal of A's objects, and every row of B is unchanged (key, `xmin`, content). The same with
 // a handful of tables, fast, is delete.test.ts.
 import { existsSync } from 'node:fs';
@@ -59,6 +60,12 @@ beforeAll(async () => {
   await withConn('migrator', 'tenant', async (c) => {
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [a.tenantId]);
+    // Settled: a deletion waits for a refund that is only asked for (refunds.test.ts).
+    await c.query(
+      `update tenant.payment_refunds set state = 'done', provider_refund_id = 're_planted'
+        where tenant_id = $1::uuid`,
+      [a.tenantId],
+    );
     await c.query(
       `insert into tenant.file_objects (tenant_id, id, kind, name, content_type, size, status)
        values ($1, $2, 'attachment', 'f.txt', 'text/plain', 4, 'clean')`,
@@ -119,7 +126,12 @@ describe('the deletion of a tenant with a row in every table (T11FS05)', () => {
     expect(Number(cert?.files_removed)).toBe(before.file_objects);
 
     const seen = new Map<string, unknown>();
+    const accounts = new Set<string>();
     for (const f of await registered(a.tenantId)) {
+      if (f.kind === 'ledgeraccounts') {
+        for (const line of await retainedLines(f.object_key)) accounts.add(String(line.id));
+        continue;
+      }
       for (const line of await retainedLines(f.object_key)) {
         const id = String(line.id);
         expect(seen.has(id), `row ${id} kept twice`).toBe(false);
@@ -127,7 +139,11 @@ describe('the deletion of a tenant with a row in every table (T11FS05)', () => {
       }
     }
     expect(seen).toEqual(audit);
-    expect((await operationRow(op.id))?.result).toMatchObject({ retainedRows: audit.size });
+    expect(accounts.size).toBe(before.rt_ledger_account);
+    expect(accounts.size).toBeGreaterThan(0);
+    expect((await operationRow(op.id))?.result).toMatchObject({
+      retainedRows: audit.size + accounts.size,
+    });
     expect(await platformCount('platform.tenants where id = $1::uuid', a.tenantId)).toBe(0);
     expect(existsSync(join(stores.objectsDir, 't', a.tenantId))).toBe(false);
 

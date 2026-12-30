@@ -39,12 +39,52 @@ export interface RetainedTable {
   at: string;
   /** Its `uuid` column that orders rows of the same time. */
   id: string;
-  /** Its `timestamptz` column that every write of a row sets, also one in place (`kept-tables.ts`). */
+  /** Its `timestamptz` column that the writes of a row set, also those in place (`kept-tables.ts`). */
   changed: string;
+  /**
+   * The columns that are kept, a closed list with `at`, `id` and `changed` in it; `tenant_id` always
+   * comes with them. A column added to the table later stays out until it is named. Absent: the whole row.
+   */
+  columns?: readonly string[];
+  /**
+   * From when the years of its files count. Absent: from the end of the month of `at`. `deletion`: from
+   * the deletion, for rows that explain others kept for as long, however old they are themselves.
+   */
+  yearsFrom?: 'deletion';
 }
 
-/** The plain tables a deletion keeps besides the audit log and the posted documents; none today. */
-export const RETAINED_ON_DELETION: readonly RetainedTable[] = [];
+/**
+ * The plain tables a deletion keeps besides the audit log and the posted documents.
+ *   rt_ledger_account  the chart of accounts (track T18L): a line of a posted journal entry names its
+ *                      account by `account_id` alone. Every account, unused and removed ones too. Left out:
+ *                      `type_id`, who owns, made or changed it, `note` and `extra` (people, free text, the
+ *                      tenant's own fields).
+ */
+export const RETAINED_ON_DELETION: readonly RetainedTable[] = [
+  {
+    kind: 'ledgeraccounts',
+    table: 'rt_ledger_account',
+    at: 'created_at',
+    id: 'id',
+    changed: 'updated_at',
+    columns: [
+      'id',
+      'number',
+      'name',
+      'kind',
+      'report_line',
+      'sru_code',
+      'tax_code',
+      'active',
+      'pack_id',
+      'version',
+      'created_at',
+      'updated_at',
+      'deleted_at',
+    ],
+    yearsFrom: 'deletion',
+  },
+];
 
 /** Where a page stopped: the time of its last row (ISO UTC, in microseconds) and its id. */
 export interface RetainedPosition {
@@ -74,13 +114,28 @@ const KIND = /^[a-z]{1,40}$/;
 
 /** The row source of a table of `RETAINED_ON_DELETION`; a TypeError for a malformed entry. */
 export function tableRowSource(entry: RetainedTable): RetainedRowSource {
+  const { columns } = entry;
+  const own = [entry.at, entry.id, entry.changed];
+  const isName = (n: unknown): boolean => typeof n === 'string' && IDENT.test(n);
   if (
     !KIND.test(entry.kind) ||
-    ![entry.table, entry.at, entry.id, entry.changed].every((n) => IDENT.test(n))
+    ![entry.table, ...own].every(isName) ||
+    (columns !== undefined &&
+      !(
+        Array.isArray(columns) &&
+        columns.every(isName) &&
+        // `tenant_id` is read anyway, and a name given twice would be no name of the row.
+        new Set(['tenant_id', ...columns]).size === columns.length + 1 &&
+        own.every((n) => columns.includes(n))
+      ))
   ) {
     throw new TypeError(`retained: the entry of ${String(entry.table)} is malformed`);
   }
-  return { kind: entry.kind, relation: `tenant."${entry.table}"`, at: entry.at, id: entry.id };
+  const table = `tenant."${entry.table}"`;
+  const relation = columns
+    ? `(select ${['tenant_id', ...columns].map((n) => `"${n}"`).join(', ')} from ${table})`
+    : table;
+  return { kind: entry.kind, relation, at: entry.at, id: entry.id };
 }
 
 /** The time window of a read: every bound optional, `from` inclusive, `to` exclusive. */

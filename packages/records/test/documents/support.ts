@@ -472,11 +472,11 @@ export const postNumbered = (
       const taken = await takePostingNumber(c, w.invoice.id, row);
       await opts.before?.(taken.value);
       await writeSystemColumns(c, w.invoice.id, id, {
-        ...byId(w.invoice, {
+        ...(byId(w.invoice, {
           status: 'posted',
           posted_at: `${ISSUED}T10:00:00.000Z`,
           posted_by: actor.userId,
-        }),
+        }) as Record<string, string>),
         [taken.fieldId]: taken.value,
       });
       return taken.value;

@@ -31,7 +31,8 @@
 //            `retained/<tenant>/audit/<YYYY-MM>-deletion-<operation>.jsonl.gz`, registered in
 //            `platform.retained_archives` (`writeRetainedFile`), kept for the years staff have
 //            set by then (`correctExpiry`); then each table of `RETAINED_ON_DELETION`, whole, the same way
-//            under its own kind. The tenant still takes writes, so the standing of these tables is read
+//            under its own kind, its years counted from the month or from the deletion as the entry says.
+//            The tenant still takes writes, so the standing of these tables is read
 //            before the first row and compared in the transaction that ends the writes (`kept-tables.ts`):
 //            another one undoes the closing, and they are written once more to files of their own
 //            (`-rows-2`, ...; the last pass holds every row), KEPT_ROWS_PASSES times in a row at most,
@@ -145,6 +146,7 @@ import { keepDeletedSignups } from '../revenue/deleted-signups.ts';
 import { lockTenant } from '../tenant-lock.ts';
 import { listDeletion } from './deleted.ts';
 import {
+  countedFrom,
   DOCUMENT_PASSES,
   DOCUMENTS_INCOMPLETE,
   type DocumentsCursor,
@@ -620,7 +622,7 @@ interface DeleteCursor {
   refundsUnsettled?: number;
   /**
    * The writing of the tables of `RETAINED_ON_DELETION`: the `pass` that is under way or done, how many
-   * of them in a row found other rows at the line, and the standing its rows were read at.
+   * of them in a row found other rows at the line, when it began, and the standing its rows were read at.
    */
   keep: KeptPass | null;
   purge: {
@@ -658,6 +660,8 @@ interface RefundWait {
 interface KeptPass {
   pass: number;
   tries: number;
+  /** When the pass began, ISO UTC on the database's clock; null before its standing is read. */
+  began: string | null;
   standing: Standing | null;
   run: RetainRun;
 }
@@ -1192,7 +1196,12 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
     const retain = async (
       store: OpsStore,
       run: RetainRun,
-      sources: readonly { source: RetainedRowSource; window: RetainedWindow }[],
+      sources: readonly {
+        source: RetainedRowSource;
+        window: RetainedWindow;
+        /** From when the years of its files count (ISO); absent: the end of the file's month. */
+        countedFrom?: string;
+      }[],
       suffix: string,
     ): Promise<boolean> => {
       for (;;) {
@@ -1251,7 +1260,8 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           source: 'deletion',
           periodFrom: month.from,
           periodTo: month.to,
-          expiresAt: expiresAfter(month.to, c.keepYears),
+          expiresAt: expiresAfter(s.countedFrom ?? month.to, c.keepYears),
+          ...(s.countedFrom ? { countedFrom: s.countedFrom } : {}),
           after: run.after,
         });
       }
@@ -1259,7 +1269,8 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
 
     /** A new pass over the retained tables; from the line back to `retain`. */
     const keepAgain = (tries: number) => {
-      c.keep = { pass: (c.keep?.pass ?? 0) + 1, tries, standing: null, run: newRun() };
+      const pass = (c.keep?.pass ?? 0) + 1;
+      c.keep = { pass, tries, began: null, standing: null, run: newRun() };
       c.phase = 'retain';
     };
 
@@ -1418,13 +1429,22 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
             const keep = c.keep as KeptPass | null;
             if (keep === null) return { failed: 'cursor_lost' };
             if (keep.standing === null) {
+              keep.began = (await ctx.databaseNow()).toISOString();
               // Read before the first row: whatever changes from here on differs at the line.
               keep.standing = await getTenantDb(tenantId, 'admin').read((tx) =>
                 standingOf(tx, retainedTables),
               );
               await save();
             }
-            const tables = retainedTables.map((t) => ({ source: tableRowSource(t), window: {} }));
+            if (!keep.began) return { failed: 'cursor_lost' };
+            // As the years of a document do from its posting, and a year more: until the line one can still
+            // be posted, in the next January too, and what explains it must not go before it.
+            const fromDeletion = countedFrom(expiresAfter(keep.began, 1));
+            const tables = retainedTables.map((t) => ({
+              source: tableRowSource(t),
+              window: {},
+              ...(t.yearsFrom === 'deletion' ? { countedFrom: fromDeletion } : {}),
+            }));
             if (!(await retain(store, keep.run, tables, `-rows-${keep.pass}`))) {
               return { more: true };
             }

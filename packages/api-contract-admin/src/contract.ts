@@ -1807,7 +1807,8 @@ export const retainedArchiveSchema = z.object({
   id: z.string(),
   /**
    * What the file holds: `audit`, or the posted financial documents of a deleted tenant,
-   * `documents` (JSON lines) and `documentfiles` (their stored files, a tar bundle; `rows` counts them).
+   * `documents` (JSON lines) and `documentfiles` (their stored files, a tar bundle; `rows` counts them),
+   * or the chart of accounts its journal entries name, `ledgeraccounts` (JSON lines).
    */
   kind: z.string(),
   /** Written by the monthly archive or by the tenant's deletion. */

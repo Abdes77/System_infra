@@ -14,9 +14,11 @@ export const KEPT_ROWS_CHANGED = 'kept_rows_changed';
 export type Standing = Record<string, string>;
 
 /**
- * How many rows of the tenant each table holds, and a sum over every row's id and the time it was last
- * changed. The latest such time alone would not do: it is the beginning of a transaction, and one that
- * began earlier may commit later.
+ * How many rows of the tenant each table holds, and a sum over every row: its id, the time it was last
+ * changed and what is kept of it. The latest such time alone would not do: it is the beginning of a
+ * transaction, and one that began earlier may commit later. Nor would the times of all rows: the
+ * recalculation of stored formulas (`writeComputed` of `@erp/records`) writes a column and leaves
+ * `updated_at` as it is. The hash of a row does not depend on the settings of the connection.
  */
 export async function standingOf(
   tx: Pick<TenantReadTx, 'query' | 'tenantId'>,
@@ -27,7 +29,8 @@ export async function standingOf(
     const { relation, id } = tableRowSource(table);
     const [row] = await tx.query<{ standing: string }>(
       `select count(*)::text || ':' || coalesce(sum(hashtextextended(
-                a."${id}"::text || '@' || extract(epoch from a."${table.changed}")::text, 0)), 0)::text
+                a."${id}"::text || '@' || extract(epoch from a."${table.changed}")::text
+                  || '@' || hash_record_extended(a, 0)::text, 0)), 0)::text
               as standing
          from ${relation} a where a.tenant_id = $1::uuid`,
       [tx.tenantId],
