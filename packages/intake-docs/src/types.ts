@@ -120,9 +120,14 @@ export interface DrawnCuts {
   pieces: Band[];
   /** One for each place, in their order. */
   places: { jpeg: Uint8Array; width: number; height: number }[];
-  /** Whether the drawing shows text that a person may not see (Q40.715). For now it is always
-   * `unknown`: the caller's side puts it there, and the reading process says nothing about it.
-   * Whoever sends a picture to a model treats all but `none` as "hold back". */
+  /** Whether the drawing shows text that a person may not see (Q40.715): `some` when the page drawn
+   * without all of it looks different in any pixel, `unknown` when that could not be told or not in
+   * time. Whoever sends a picture to a model treats all but `none` as "hold back".
+   *
+   * It is about text objects of a PDF only, and by the limits of D8: text just over them, such as
+   * letters 2 points high or a little darker than near-white, counts as seen. Faint writing inside of
+   * a scanned picture, or drawn as lines, is not found. And it never makes a document safe: a reading
+   * process that was taken over by a file can say `none`. */
   hiddenText: 'none' | 'some' | 'unknown';
 }
 

@@ -141,7 +141,8 @@ async function compare(document: ExpectedDocument, page: number, turn: Turn): Pr
   ]);
   for (const drawn of [bands, whole]) {
     const { width, height } = before;
-    expect(drawn).toMatchObject({ page, turn, width, height, hiddenText: 'unknown' });
+    // No document of the package has hidden text that shows; one scan has the layer of a scanner.
+    expect(drawn).toMatchObject({ page, turn, width, height, hiddenText: 'none' });
   }
   expect([whole.pieces.length, whole.places]).toEqual([1, []]);
   const old = cutBands(before);
@@ -376,6 +377,28 @@ describe('strips', () => {
   );
 });
 
+describe('hidden text', () => {
+  it(
+    'cuts: is told of the page as it is drawn, at each width and turn',
+    async () => {
+      // Near-white on the paper; and the same page with it in mode 3, where nothing is painted.
+      const page = (how: string) =>
+        new PdfWriter()
+          .page(`${write('Seen', 20, 250)}${write('Planted', 100, 100, how)}`, { rotate: 90 })
+          .bytes();
+      const said = async (more: Partial<DrawCutsInput>) => {
+        const of = async (how: string) =>
+          (await cuts({ cut: 'none', bytes: page(how), ...more })).hiddenText;
+        return Promise.all([of('.95 g'), of('3 Tr')]);
+      };
+      for (const more of [{}, { width: 200 }, { turn: 90 }] as const) {
+        expect(await said(more)).toEqual(['some', 'none']);
+      }
+    },
+    SPAWN_TIMEOUT,
+  );
+});
+
 /** No process is to be started. */
 const noRunner: ReaderRunner = {
   start: () => {
@@ -454,7 +477,7 @@ describe('places', () => {
   );
 
   it(
-    'cuts: none and no places give the size alone, and hidden text is unknown',
+    'cuts: none and no places give the size alone, and what is said of hidden text',
     async () => {
       const [nothing, page] = await Promise.all([
         cuts({ cut: 'none', turn: 90, width: 700 }),
@@ -468,7 +491,7 @@ describe('places', () => {
         height,
         pieces: [],
         places: [],
-        hiddenText: 'unknown',
+        hiddenText: 'none',
       });
       expect(width).toBe(700);
     },
@@ -517,6 +540,7 @@ describe('a call', () => {
       const bytes = photo(100, 50);
       const { width, height, pieces } = await cuts({ cut: 'bands', bytes });
       expect([width, height, pieces.map(size)]).toEqual([200, 100, [[200, 100]]]);
+      expect((await cuts({ cut: 'none', bytes })).hiddenText).toBe('none');
       const narrow = await cuts({ cut: 'whole', bytes, width: 60 });
       expect([narrow.width, narrow.height, narrow.pieces.map(size)]).toEqual([60, 30, [[60, 30]]]);
     },
@@ -558,6 +582,7 @@ describe('a call', () => {
           const input = { bytes, page, cut: 'whole' as const, places: [{ box: ALL, margin: 0 }] };
           const result = await reader.run({ task: 'draw', input });
           if (!result.ok) throw new Error(result.code);
+          expect(result.hiddenText).toBe('none');
           return result.pictures.map(({ jpeg }) => jpeg);
         };
         const [first, second, again] = [await of(1), await of(2), await of(1)];

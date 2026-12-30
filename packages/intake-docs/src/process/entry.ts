@@ -15,6 +15,7 @@ import {
   type CutPicture,
   type DrawnPage,
   type DrawTaskInput,
+  type HiddenText,
   MAX_REST,
   type Next,
   partMessages,
@@ -34,10 +35,12 @@ export interface Emit {
   page(page: DocPage | null, next: Next | null): Promise<void>;
   picture(image: PageImage): Promise<void>;
 }
-/** How a page is drawn. When pictures of it are asked for: its size, then each of them. */
+/** How a page is drawn. When pictures of it are asked for: its size, each of them, and last whether the
+ * page as drawn shows text that a person may not see. */
 export interface DrawEmit extends Emit {
   drawn(page: DrawnPage): Promise<void>;
   cut(picture: CutPicture): Promise<void>;
+  hidden(hiddenText: HiddenText): Promise<void>;
 }
 /** Nothing is `done`. A code says why there is no answer; `detail` holds no text of the document. */
 export type Outcome = undefined | { code: DocErrorCode; detail?: string };
@@ -206,18 +209,20 @@ export async function serve(tasks: Tasks): Promise<void> {
     picture: ({ jpeg, ...image }) => send({ type: 'picture', ...image }, jpeg),
     drawn: (page) => send({ type: 'drawn', ...page }),
     cut: ({ jpeg, ...picture }) => send({ type: 'cut', ...picture }, jpeg),
+    hidden: (hiddenText) => send({ type: 'hidden', hiddenText }),
   };
 
   async function answer(
     head: { task: string; input: object },
     bytes: Uint8Array,
+    since: number,
   ): Promise<Outcome> {
     const input = { ...head.input, bytes };
     if (head.task === 'read' && tasks.read) {
       return (await tasks.read())(input as ReadTaskInput, emit);
     }
     if (head.task === 'draw' && tasks.draw) {
-      return (await tasks.draw())(input as DrawTaskInput, emit);
+      return (await tasks.draw())({ ...input, since } as DrawTaskInput, emit);
     }
     return { code: 'unknown_format' };
   }
@@ -231,9 +236,10 @@ export async function serve(tasks: Tasks): Promise<void> {
     for (let job = frames.next(); job !== null; job = frames.next()) {
       const head = job.head as { task: string; input: { limits: DocLimits } };
       let outcome: Outcome;
+      const since = performance.now();
       await clock.begin(head.input.limits);
       try {
-        outcome = await answer(head, job.bytes);
+        outcome = await answer(head, job.bytes, since);
       } catch {
         // Its message can hold text of the document, so it stays here.
         outcome = { code: 'corrupt' };

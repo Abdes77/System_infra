@@ -25,6 +25,7 @@ import {
   type CutJob,
   type DrawInput,
   type DrawJob,
+  type HiddenText,
   MAX_ANSWER,
   MAX_CELLS,
   MAX_DETAIL,
@@ -44,9 +45,15 @@ export const MAX_NOTICES = 1_000;
 
 type Refused = { ok: false; code: DocErrorCode; detail?: string };
 export type DrawResult = { ok: true; image: PageImage } | Refused;
-/** The size of the drawn page, and each picture of its plan with the JPEG that came for it. */
+/** The size of the drawn page, each picture of its plan with the JPEG that came for it, and what the
+ * process said of hidden text: `unknown` when it stopped before it had answered whole. */
 export type CutResult =
-  | { ok: true; size: Size; pictures: { planned: Planned; jpeg: Uint8Array }[] }
+  | {
+      ok: true;
+      size: Size;
+      pictures: { planned: Planned; jpeg: Uint8Array }[];
+      hiddenText: HiddenText;
+    }
   | Refused;
 
 export interface Reader {
@@ -64,8 +71,9 @@ type Stop =
   | { why: 'done' }
   | { why: 'failed'; code: DocErrorCode; detail?: string }
   /** `page`, `call`: a clock ran out. `memory`: also an answer over its size. `start`: the process
-   * ended before it was ready, so before it had a document. */
-  | { why: 'page' | 'call' | 'signal' | 'memory' | 'crash' | 'start' };
+   * ended before it was ready, so before it had a document. `isWrong`: it did not stop by itself, it
+   * was ended for what it said. */
+  | { why: 'page' | 'call' | 'signal' | 'memory' | 'crash' | 'start'; isWrong?: boolean };
 
 const breathe = (): Promise<void> => new Promise((go) => setImmediate(go));
 /** A longer time than a timer holds would run out at once. */
@@ -76,7 +84,8 @@ const wait = (ms: number): number => Math.min(ms, 2 ** 31 - 1);
 interface Work {
   ready(): void;
   message(message: Message): void;
-  lost(why: 'memory' | 'crash' | 'start'): void;
+  /** `isWrong`: what it said is no answer. */
+  lost(why: 'memory' | 'crash' | 'start', isWrong: boolean): void;
 }
 
 /** A process and its frames. Between two frames the event loop of the caller goes on. */
@@ -138,10 +147,10 @@ class Link {
     this.#process.kill();
   }
 
-  #lose(why: 'memory' | 'crash'): void {
+  #lose(why: 'memory' | 'crash', isWrong = false): void {
     const work = this.#work;
     this.kill();
-    work?.lost(this.#ready ? why : 'start');
+    work?.lost(this.#ready ? why : 'start', isWrong);
   }
 
   async #read(): Promise<void> {
@@ -155,7 +164,8 @@ class Link {
         const message = this.#messages.read(frame);
         if (message !== null) this.#take(message);
       } catch (error) {
-        this.#lose(error instanceof FrameError && error.over === 'answer' ? 'memory' : 'crash');
+        const isOver = error instanceof FrameError && error.over === 'answer';
+        this.#lose(isOver ? 'memory' : 'crash', true);
       }
       await breathe();
     }
@@ -503,7 +513,7 @@ class OpenReader implements Reader {
             stop({ why: 'failed', code, ...(detail !== undefined && { detail }) }, true);
           } else if (take(message)) startClock();
         },
-        lost: (why) => stop({ why }),
+        lost: (why, isWrong) => stop({ why, isWrong }),
       });
     });
   }
@@ -529,7 +539,7 @@ class OpenReader implements Reader {
   async #cut(input: CutInput): Promise<CutResult> {
     const { bytes, ...rest } = input;
     const { page, turn = 0, width: widest = PAGE_WIDTH, cut, places } = input;
-    const came: { size?: Size; tooLarge?: true } = {};
+    const came: { size?: Size; tooLarge?: true; hiddenText?: HiddenText } = {};
     let plan: Planned[] = [];
     const pictures: { planned: Planned; jpeg: Uint8Array }[] = [];
     const end = await this.#attempt(
@@ -551,6 +561,10 @@ class OpenReader implements Reader {
         }
         // Before `drawn` the plan is empty, so nothing is taken.
         const planned = plan[pictures.length];
+        if (message.type === 'hidden' && came.size && !planned && !came.hiddenText) {
+          came.hiddenText = message.hiddenText;
+          return false;
+        }
         if (message.type !== 'cut' || !planned) throw new ProtocolError('no such picture');
         const { number, width, height, jpeg } = message.picture;
         const { to } = planned;
@@ -563,10 +577,16 @@ class OpenReader implements Reader {
       },
     );
     if (came.tooLarge) return no('picture_too_large');
-    if (end.why !== 'done') return notDrawn(end);
-    if (came.size && pictures.length === plan.length) {
-      return { ok: true, size: came.size, pictures };
+    const { size, hiddenText } = came;
+    const isWhole = size !== undefined && pictures.length === plan.length;
+    if (end.why !== 'done') {
+      // Every picture is here and was looked at: whatever stopped the process then, a clock, its memory
+      // or a crash, it did while it looked for hidden text, and no page fails because of that.
+      const hasStopped = end.why !== 'failed' && end.why !== 'signal' && !end.isWrong;
+      if (isWhole && hasStopped) return { ok: true, size, pictures, hiddenText: 'unknown' };
+      return notDrawn(end);
     }
+    if (isWhole && hiddenText) return { ok: true, size, pictures, hiddenText };
     this.#link?.kill(); // it said it was done, and was not
     return no('corrupt');
   }

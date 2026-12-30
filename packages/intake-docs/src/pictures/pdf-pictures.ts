@@ -180,6 +180,9 @@ interface DecoderInput {
   desiredHeight?: number;
 }
 
+/** Whether pictures are decoded for drawing now. */
+let isBrowser = false;
+
 /** `ImageDecoder`. When it throws, pdf.js decodes the picture itself. */
 class PictureDecoder {
   static isTypeSupported(type: string): Promise<boolean> {
@@ -192,6 +195,7 @@ class PictureDecoder {
   close(): void {}
 
   async decode(): Promise<{ image: Bitmap | RawPicture }> {
+    if (!isBrowser) throw new Error('not for this document');
     const { data, type } = this.#input;
     if (type === 'image/bmp') return { image: new RawPicture(data) };
     const image = pictureOf(data);
@@ -213,8 +217,12 @@ class PictureDecoder {
   }
 }
 
-/** Gives pdf.js what it asks for, before it is loaded for the first time: it looks once. */
-export function likeABrowser(): void {
+/** Gives pdf.js what it asks for, before it is loaded for the first time: it looks once. So it has the
+ * decoder for every later document of the process too, also for one that is opened to be read, whose
+ * pictures have to come as pixels: `false` before such a one makes the decoder refuse. */
+export function likeABrowser(on = true): void {
+  isBrowser = on;
+  if (!on) return;
   Object.assign(globalThis, {
     OffscreenCanvas: offscreenCanvas,
     ImageDecoder: PictureDecoder,

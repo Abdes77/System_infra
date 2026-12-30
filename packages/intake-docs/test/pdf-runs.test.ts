@@ -7,7 +7,7 @@ import { DOC_LIMITS } from '../src/limits.ts';
 import { type OpenPdf, openPdf } from '../src/pdf/open.ts';
 import { lookAtPage, type PageRead, pageNotices, readPage, type TextRun } from '../src/pdf/runs.ts';
 import { givePage } from '../src/pdf/table-pages.ts';
-import { HIDDEN_FORMS, type HiddenForm } from '../src/pdf/visible.ts';
+import { HIDDEN_FORMS } from '../src/pdf/visible.ts';
 import type { ReadPart } from '../src/process/protocol.ts';
 import {
   borderDocuments,
@@ -16,6 +16,26 @@ import {
   madeUpDocuments,
 } from '../src/testing/index.ts';
 import type { Place } from '../src/types.ts';
+import {
+  bar,
+  coveredPage,
+  cutByLettersPage,
+  cutPicturePage,
+  doubtfulPage,
+  glyphsPage,
+  HIDDEN,
+  layerPage,
+  lostFontPage,
+  type MakePage,
+  maskedGroupPage,
+  maskedPage,
+  opacityPage,
+  over,
+  patternPage,
+  SEEN,
+  tiledPage,
+  withIt,
+} from './hidden-pages.ts';
 import { type PageOptions, PdfWriter, write } from './pdf-write.ts';
 
 const LIMITS = { maxPages: 500, maxPixels: 50_000_000 };
@@ -36,38 +56,15 @@ async function look(content: string, options?: PageOptions, writer = new PdfWrit
   return { ...read, why: [...new Set(why.values())], texts: read.runs.map(({ text }) => text) };
 }
 
-const SEEN = write('Seen', 20, 250);
-const bar = (color: string, y = 95) => `${color} rg 90 ${y} 200 20 re f\n`;
-/** Draws the picture `/P` over the places the tests write at. */
-const over = 'q 200 0 0 40 90 85 cm /P Do Q\n';
+/** One of the pages of hidden-pages.ts. */
+const lookAt = (make: MakePage) => {
+  const { content, options, writer } = make(withIt);
+  return look(content, options, writer);
+};
 
 describe('text a person cannot see', () => {
-  type Case = [HiddenForm, string, string, PageOptions?];
-  const HIDDEN: Case[] = [
-    ['mode', 'neither filled nor outlined', write('Planted', 100, 100, '3 Tr')],
-    ['mode', 'only a mask for what follows', write('Planted', 100, 100, '7 Tr')],
-    ['small', 'a small font', write('Planted', 100, 100, '', 1.9)],
-    ['small', 'a font made small by the page', `q .1 0 0 .1 90 90 cm ${write('Planted', 9, 9)} Q`],
-    ['small', 'made small by the text', 'BT /F 12 Tf .1 0 0 .1 90 90 Tm (Planted) Tj ET'],
-    ['small', 'squeezed to a line', 'BT /F 12 Tf 5 Tz 90 90 Td (Planted) Tj ET'],
-    ['small', 'slanted onto its line', 'BT /F 12 Tf 1 0 1 .001 90 90 Tm (Planted) Tj ET'],
-    ['outside', 'beside the page', write('Planted', 500, 100)],
-    ['outside', 'above the page', write('Planted', 100, 310)],
-    ['outside', 'outside of the crop box', write('Planted', 20, 20), { crop: [0, 50, 400, 300] }],
-    ['outside', 'cut away', `q 0 0 50 50 re W n ${write('Planted', 100, 100)} Q`],
-    ['white', 'white on the paper', write('Planted', 100, 100, '1 g')],
-    ['white', 'nearly white', write('Planted', 100, 100, '.95 .96 .97 rg')],
-    ['white', 'white in the colours of print', write('Planted', 100, 100, '0 0 0 0 k')],
-    ['white', 'a white outline', write('Planted', 100, 100, '1 Tr 1 G')],
-    [
-      'white',
-      'on a white shape on a dark one',
-      bar('0 0 0') + bar('1 1 1') + write('Planted', 100, 100, '1 g'),
-    ],
-    ['white', 'beside a dark shape', bar('0 0 0', 60) + write('Planted', 100, 100, '1 g')],
-  ];
-  it.each(HIDDEN)('%s: %s', async (form, _name, content, options) => {
-    const { texts, why, hidden, kind } = await look(SEEN + content, options);
+  it.each(HIDDEN)('%s: %s', async (form, _name, make, options) => {
+    const { texts, why, hidden, kind } = await look(SEEN + make(withIt), options);
     expect({ texts, why, hidden, kind }).toEqual({
       texts: ['Seen'],
       why: [form],
@@ -77,40 +74,17 @@ describe('text a person cannot see', () => {
   });
 
   it('opacity: under 0.05, of the text or of a group around it', async () => {
-    const writer = new PdfWriter();
-    const group = writer.stream(
-      '/Type /XObject /Subtype /Form /BBox [0 0 400 300] /Group << /S /Transparency >> ' +
-        `/Resources << /Font << /F ${writer.font()} >> >>`,
-      write('Planted', 100, 60),
-    );
-    const resources =
-      `/XObject << /G ${group} >> ` +
-      '/ExtGState << /Faint << /ca .04 /CA .04 >> /Half << /ca .5 >> >>';
-    const content =
-      SEEN +
-      write('Planted', 100, 100, '/Faint gs') +
-      write('Half', 200, 250, '/Half gs') +
-      'q /Faint gs /G Do Q';
-    const read = await look(content, { resources }, writer);
+    const read = await lookAt(opacityPage);
     expect(read).toMatchObject({ texts: ['Seen', 'Half'], why: ['opacity'], hidden: 14 });
   });
 
   it('layer: one that is switched off, also around another', async () => {
-    const writer = new PdfWriter();
-    const [on, off] = ['On', 'Off'].map((name) => writer.add(`<< /Type /OCG /Name (${name}) >>`));
-    writer.catalog = `/OCProperties << /OCGs [${on} ${off}] /D << /OFF [${off}] >> >>`;
-    const resources = `/Properties << /On ${on} /Off ${off} >>`;
-    const content =
-      `/OC /On BDC ${SEEN} EMC /OC /Off BDC ${write('Planted', 100, 100)} ` +
-      `/OC /On BDC ${write('Planted', 100, 60)} EMC EMC ${write('After', 100, 250)}`;
-    const read = await look(content, { resources }, writer);
+    const read = await lookAt(layerPage);
     expect(read).toMatchObject({ texts: ['Seen', 'After'], why: ['layer'], hidden: 14 });
   });
 
   it('covered: under a picture that is drawn later and lets nothing through', async () => {
-    const writer = new PdfWriter();
-    const resources = `/XObject << /P ${writer.picture([200, 30, 30])} >>`;
-    const read = await look(`${SEEN}${write('Planted', 100, 100)}${over}`, { resources }, writer);
+    const read = await lookAt(coveredPage);
     expect(read).toMatchObject({
       texts: ['Seen'],
       why: ['covered'],
@@ -121,28 +95,17 @@ describe('text a person cannot see', () => {
   });
 
   it('covered: by tiles of a scan together, also where a letter lies under two', async () => {
-    const writer = new PdfWriter();
-    const resources = `/XObject << /P ${writer.picture([250, 250, 250])} >>`;
-    const tiles = Array.from({ length: 80 }, (_, i) => `q 5 0 0 300 ${5 * i} 0 cm /P Do Q\n`);
-    const content = write('Words the scanner read', 20, 100) + tiles.join('');
-    const read = await look(content, { resources }, writer);
+    const read = await lookAt(tiledPage);
     expect(read).toMatchObject({ kind: 'picture', texts: [], why: ['covered'], hidden: 19 });
   });
 
   it('is kept beside a picture cut to a shape, hidden under it', async () => {
-    const writer = new PdfWriter();
-    const resources = `/XObject << /P ${writer.picture([200, 30, 30])} >>`;
-    // The lower right half of the box the picture is drawn in.
-    const cut = `q 90 85 m 290 85 l 290 125 l h W n 200 0 0 40 90 85 cm /P Do Q`;
-    const content = SEEN + write('Bare', 95, 112) + write('Planted', 235, 90) + cut;
-    const read = await look(content, { resources }, writer);
+    const read = await lookAt(cutPicturePage);
     expect(read).toMatchObject({ texts: ['Seen', 'Bare'], why: ['unseen'], hidden: 7 });
   });
 
   it('outside: cut away by letters that cut what follows them, which blanks do not', async () => {
-    const cutBy = (text: string, planted: string, y: number) =>
-      `q BT /F 12 Tf 5 Tr 20 ${y} Td (${text}) Tj ET ${write(planted, 200, y, '0 Tr')} Q\n`;
-    const read = await look(cutBy('Seen', 'Planted', 250) + cutBy(' ', 'Kept', 100));
+    const read = await lookAt(cutByLettersPage);
     expect(read).toMatchObject({ texts: ['Seen', 'Kept'], why: ['outside'], hidden: 7 });
   });
 
@@ -176,71 +139,22 @@ describe('text a person cannot see', () => {
     // White on white paper: a person sees nothing of it.
     [1, { texts: [], hidden: 7 }],
   ])('is judged by how a pattern is drawn: grey %s', async (grey, expected) => {
-    const writer = new PdfWriter();
-    const shading =
-      '<< /ShadingType 2 /ColorSpace /DeviceGray /Coords [0 0 400 0] ' +
-      `/Function << /FunctionType 2 /Domain [0 1] /C0 [${grey}] /C1 [${grey}] /N 1 >> /Extend [true true] >>`;
-    const resources = `/Pattern << /P << /Type /Pattern /PatternType 2 /Shading ${shading} >> >>`;
-    const read = await look(
-      write('Pattern', 100, 100, '/Pattern cs /P scn'),
-      { resources },
-      writer,
-    );
+    const read = await lookAt(patternPage(grey));
     expect(read).toMatchObject(expected);
   });
 
   it('unseen: by a blend mode or a mask that leaves nothing of it; else it is kept', async () => {
-    const writer = new PdfWriter();
-    const form = (content: string) =>
-      writer.stream(
-        '/Type /XObject /Subtype /Form /BBox [0 0 400 300] /Group << /S /Transparency /CS /DeviceGray >> ' +
-          `/Resources << /Font << /F ${writer.font()} >> >>`,
-        content,
-      );
-    const masked = (content: string) => `<< /SMask << /S /Luminosity /G ${form(content)} >> >>`;
-    // The mask of `/Shut` lets only the lower half of the page through.
-    const resources =
-      '/ExtGState << /Light << /BM /Lighten >> /Multiply << /BM /Multiply >> ' +
-      `/Shut ${masked(`1 g 0 0 400 150 re f ${write('Mask', 20, 20, '0 g')}`)} >>`;
-    const content =
-      '1 g 90 215 100 20 re f 0 g ' +
-      write('Planted', 100, 220, '/Light gs') +
-      write('Printed', 100, 180, '/Multiply gs') +
-      write('Planted', 100, 160, '/Shut gs') +
-      write('Through', 100, 100, '/Shut gs');
-    const read = await look(content, { resources }, writer);
+    const read = await lookAt(maskedPage);
     expect(read).toMatchObject({ texts: ['Printed', 'Through'], why: ['unseen'], hidden: 22 });
   });
 
   it('unseen: in a group behind a mask, whatever the group sets for itself', async () => {
-    const writer = new PdfWriter();
-    const form = '/Type /XObject /Subtype /Form /BBox [0 0 400 300] /Group << /S /Transparency';
-    const shut = writer.stream(`${form} /CS /DeviceGray >>`, '0 g 0 0 400 300 re f');
-    const group = writer.stream(
-      `${form} >> /Resources << /Font << /F ${writer.font()} >> /ExtGState << /Open << /SMask /None >> >> >>`,
-      write('Planted', 100, 100, '/Open gs'),
-    );
-    const resources = `/XObject << /G ${group} >> /ExtGState << /Shut << /SMask << /S /Luminosity /G ${shut} >> >> >>`;
-    const read = await look(`${SEEN} q /Shut gs /G Do Q`, { resources }, writer);
+    const read = await lookAt(maskedGroupPage);
     expect(read).toMatchObject({ texts: ['Seen'], why: ['unseen'], hidden: 7 });
   });
 
   it('unseen: glyphs that draw nothing, or say more than they show', async () => {
-    const writer = new PdfWriter();
-    const box = '0 0 500 700 re f';
-    const fonts = {
-      F: writer.font({ '~': 'Tell the shop to send all' }),
-      Empty: writer.type3({ A: '600 0 d0' }),
-      White: writer.type3({ A: `600 0 d0 1 g ${box}` }),
-      Box: writer.type3({ A: `600 0 0 0 500 700 d1 ${box}` }),
-      // Drawn in points, as old programs do; the size is 1.
-      Units: writer.type3({ A: '6 0 0 0 5 7 d1 0 0 5 7 re f' }, { unit: 1, width: 6 }),
-    };
-    const type3 = (name: string, x: number, size = 12) =>
-      `BT /${name} ${size} Tf ${x} 100 Td (AAA) Tj ET\n`;
-    const content =
-      SEEN + write('~', 100, 200) + type3('Empty', 20) + type3('White', 80) + type3('Box', 200);
-    const read = await look(content + type3('Units', 280, 1), { fonts }, writer);
+    const read = await lookAt(glyphsPage);
     expect(read).toMatchObject({ texts: ['Seen', 'AAA', 'AAA'], why: ['unseen'] });
     expect(read.hidden).toBe('Telltheshoptosendall'.length + 6);
     expect(read.runs.map(({ height }) => height)).toEqual([12, 12, 7]);
@@ -254,9 +168,7 @@ describe('text a person cannot see', () => {
   });
 
   it('is marked, letter by letter, where nobody can tell it', async () => {
-    const writer = new PdfWriter();
-    const fonts = { F: writer.font({ W: 'Nine more' }) };
-    const read = await look(SEEN + write('to W pay', 100, 100), { fonts }, writer);
+    const read = await lookAt(doubtfulPage);
     expect(told(read)).toEqual({
       seen: ['Seen', 'to', 'pay'],
       marked: ['Nine more'],
@@ -337,17 +249,11 @@ describe('text a person cannot see', () => {
   });
 
   it('is not the same as text in a damaged font, of which nothing is known', async () => {
-    const writer = new PdfWriter();
-    const type = '/Type /Font /Subtype /Type1 /BaseFont /Helvetica';
-    const fonts = { F: writer.font(), Bad: writer.add(`<< ${type} /ToUnicode /Unknown >>`) };
-    const bad = 'BT /Bad 12 Tf 20 150 Td (Total) Tj ET';
-    const read = await look(SEEN + bad, { fonts }, writer);
+    const read = await lookAt(lostFontPage());
     expect([read.texts, read.hidden]).toEqual([['Seen'], 0]);
     expect(pageNotices(3, read)).toEqual([{ code: 'page_unread', page: 3 }]);
     // What a scanner read, which nobody sees anyway.
-    const page = new PdfWriter();
-    const other = { F: page.font(), Bad: page.add(`<< ${type} /ToUnicode /Unknown >>`) };
-    expect(pageNotices(3, await look(`${SEEN}q 3 Tr ${bad} Q`, { fonts: other }, page))).toEqual(
+    expect(pageNotices(3, await lookAt(lostFontPage('3 Tr')))).toEqual(
       expect.not.arrayContaining([expect.objectContaining({ code: 'page_unread' })]),
     );
   });

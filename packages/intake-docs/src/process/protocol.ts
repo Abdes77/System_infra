@@ -5,7 +5,8 @@
 //   read:  `format`; for a PDF `page` with `page: null` when the document is open; then `part`s and
 //          `attachment`s, and `page` when a page is finished; at the end `done` or `failed`.
 //   draw:  `picture`, then `done`; or `failed`. With `cut` in the job: `drawn`, the size of the page,
-//          then a `cut` for each picture of the plan (pictures/plan.ts), numbered from 1, and `done`.
+//          then a `cut` for each picture of the plan (pictures/plan.ts), numbered from 1, then
+//          `hidden`, whether the page as drawn shows hidden text, and `done`.
 // A PDF's `page` says where to go on from. A format without pages may give its one page with
 // `next: null`; that starts no clock again. What a page gave counts when its `page` has come.
 //
@@ -24,6 +25,7 @@ import type {
   DocNotice,
   DocNoticeCode,
   DocPage,
+  DrawnCuts,
   FoundTable,
   PageImage,
   Place,
@@ -78,6 +80,8 @@ export interface ReadTaskInput {
 }
 export interface DrawTaskInput extends DrawInput, Partial<Pick<CutInput, 'cut' | 'places'>> {
   limits: DocLimits;
+  /** When the job was there, by the clock of the process (`performance.now`). */
+  since: number;
 }
 
 // ---------- going on ----------
@@ -127,6 +131,8 @@ export interface CutPicture {
   height: number;
   jpeg: Uint8Array;
 }
+/** Whether the drawing shows text that a person may not see. */
+export type HiddenText = DrawnCuts['hiddenText'];
 export type Message =
   | { type: 'ready' }
   | { type: 'format'; format: DocFormat }
@@ -136,6 +142,7 @@ export type Message =
   | { type: 'picture'; image: PageImage }
   | { type: 'drawn'; drawn: DrawnPage }
   | { type: 'cut'; picture: CutPicture }
+  | { type: 'hidden'; hiddenText: HiddenText }
   | { type: 'done' }
   | { type: 'failed'; code: DocErrorCode; detail?: string };
 
@@ -292,6 +299,7 @@ const NOTICES: readonly DocNoticeCode[] = [
 const ROLES: readonly DocLine['role'][] = ['text', 'heading', 'item'];
 const KINDS: readonly DocPage['kind'][] = ['text', 'picture', 'empty'];
 const TURNS: readonly Turn[] = [0, 90, 180, 270];
+const HIDDEN_TEXT: readonly HiddenText[] = ['none', 'some', 'unknown'];
 
 type Members = Record<string, unknown>;
 
@@ -463,6 +471,8 @@ export class MessageReader {
             jpeg: frame.bytes,
           },
         };
+      case 'hidden':
+        return { type: 'hidden', hiddenText: oneOf(head.hiddenText, HIDDEN_TEXT, 'hidden text') };
       case 'failed': {
         const code = oneOf(head.code, ERRORS, 'error');
         if (head.detail === undefined) return { type: 'failed', code };

@@ -1,4 +1,5 @@
 // The visible text of a page of a PDF as runs, and what kind of page it is (design 10.1).
+import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import type { DocNotice, DocPage } from '../types.ts';
 import { type Glyph, type Matrix, type PageFont, walk } from './glyphs.ts';
 import { isRightToLeft, plainLetters, written } from './letters.ts';
@@ -245,6 +246,30 @@ const DENSE = 'page too dense to check for hidden text';
 
 const characters = (text: string): number => [...text.replace(/\s/g, '')].length;
 
+/** pdf.js's font of that name, as the walk wants it. */
+export function fontOf(page: PDFPageProxy, id: string): PageFont | 'failed' | undefined {
+  const font: unknown = page.commonObjs.has(id) ? page.commonObjs.get(id) : undefined;
+  // In place of a font that it could not load, pdf.js has the words of the error.
+  return typeof font === 'string' ? 'failed' : (font as PageFont | undefined);
+}
+
+/** All that a page draws, from pdf.js's operators for it, and the pixels of its pictures. For reading
+ * and for the drawing of a page (pictures/hidden.ts): both judge the same glyphs. */
+export async function walkPage(document: PDFDocumentProxy, page: PDFPageProxy) {
+  const { OPS } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const { width, height, transform } = page.getViewport({ scale: 1 });
+  const operators = await page.getOperatorList();
+  const layers = await document.getOptionalContentConfig();
+  const drawn = walk(operators, {
+    OPS,
+    base: transform as Matrix,
+    page: { x0: 0, y0: 0, x1: width, y1: height },
+    fontOf: (id) => fontOf(page, id),
+    layerOn: (layer) => layers.isVisible(layer),
+  });
+  return { width, height, operators, drawn, pixels: await decoded(page, drawn.pictures) };
+}
+
 /** What `readPage` finds, with the hidden glyphs and why each is hidden: for the tests. */
 export async function lookAtPage(
   pdf: OpenPdf,
@@ -252,29 +277,14 @@ export async function lookAtPage(
   lookMs = Number.POSITIVE_INFINITY,
 ): Promise<PageRead & { why: Map<Glyph, HiddenForm> }> {
   const end = performance.now() + lookMs;
-  const { OPS } = await import('pdfjs-dist/legacy/build/pdf.mjs');
   const page = await pdf.document.getPage(number);
   try {
-    const { width, height, transform } = page.getViewport({ scale: 1 });
-    const operators = await page.getOperatorList();
-    const layers = await pdf.document.getOptionalContentConfig();
-    const drawn = walk(operators, {
-      OPS,
-      base: transform as Matrix,
-      page: { x0: 0, y0: 0, x1: width, y1: height },
-      fontOf: (id) => {
-        const font: unknown = page.commonObjs.has(id) ? page.commonObjs.get(id) : undefined;
-        // In place of a font that it could not load, pdf.js has the words of the error.
-        return typeof font === 'string' ? 'failed' : (font as PageFont | undefined);
-      },
-      layerOn: (layer) => layers.isVisible(layer),
-    });
-    const pixels = await decoded(page, drawn.pictures);
+    const { width, height, operators, drawn, pixels } = await walkPage(pdf.document, page);
     const {
       hidden: why,
       unsure: doubted,
       dense,
-    } = await hiddenGlyphs(page, drawn, pixels, () => performance.now() >= end);
+    } = await hiddenGlyphs(page, drawn, pixels, { isLate: () => performance.now() >= end });
     let hidden = 0;
     for (const glyph of why.keys()) hidden += characters(plainLetters(glyph.text));
     const runs = joinGlyphs(

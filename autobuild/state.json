@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-29T22:21:59Z",
   "runner": "01Mqro991g19JJS2SYsFTR8r",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPURS01A",
+    "phase": "build",
+    "attempt": 1,
+    "base": "e3f1e29e53bd688fcd65309d13ff71478377821a",
+    "issued": true,
+    "issued_at": "2026-12-30T05:22:01Z"
+  },
   "steps": {
     "TIMPURS01": {
       "status": "todo",
@@ -13,7 +20,7 @@
     },
     "TIMPURS01A": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TIMPURS02": {
       "status": "todo",
@@ -103,6 +110,5 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIMPURS01.md) says:\n`drawCuts` is built, wired and tested. One target of the brief does not hold and cannot hold as written, so four cases\nof `packages/intake-docs/test/cuts.test.ts` fail and the full verify ends with exit 1. The limit was not moved.\n\n## What is missing: the limit of 4 of 255 for four noisy scans\n\nQ40.700 and the brief ask for a mean difference of at most 4 of 255 against today's `cutBands`, `wholeImage` and\n`cropPlace`, for every drawable document at turns 0 and 90. At turn 0 every picture is within it. At turn 90 five\npictures of four documents are over it:\n\n| Document, turned by 90 | Picture | Difference |\n| --- | --- | --- |\n| scan-04 | first band / one of its places | 5.76 / 4.03 |\n| scan-14 | first band | 4.53 |\n| scan-11 | first band | 4.49 |\n| scan-06 | first band | 4.13 |\n\nThe cut is right; the difference is JPEG loss:\n- Moving those bands by one pixel already gives 7.1 to 10.6. There is no bias (mean signed difference at most 0.09).\n- Today's functions cut out of a JPEG of quality 92 and encode again at 85; the reader encodes once at 85, as the\n  brief demands. Plain noise encoded in these two ways, without any code of ours, differs by up to 8.4 when both rounds\n  have the s",
     "log": null,
     "at": "2026-12-29T23:52:47Z"
-  },
-  "reason": "Q40.715 settled before TIMPURS01A"
+  }
 }

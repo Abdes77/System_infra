@@ -1,14 +1,16 @@
 // The task `draw` of the reading process: a page of a PDF, or a photo, as one JPEG; or, with `cut`,
-// the pictures cut out of it, each a JPEG, and the page itself as none.
+// the pictures cut out of it, each a JPEG, and the page itself as none, and last whether the page as
+// it was drawn shows text that a person may not see (hidden.ts).
 import type { PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { PDF_ASSETS } from '../assets.ts';
 import { kindOf } from '../kind.ts';
 import type { DocLimits } from '../limits.ts';
 import type { DrawEmit, Task } from '../process/entry.ts';
-import type { DrawTaskInput } from '../process/protocol.ts';
+import type { DrawTaskInput, HiddenText } from '../process/protocol.ts';
 import type { DocErrorCode, Turn } from '../types.ts';
 import { type Canvas, cutOut, encoded, release, whiteCanvas } from './canvas.ts';
 import { NO_SUCH_PAGE } from './errors.ts';
+import { type Filter, type FirstDrawing, hiddenText } from './hidden.ts';
 import { channel, likeABrowser, MAX_KEPT_PIXELS, withPlainColours } from './pdf-pictures.ts';
 import { drawPicture, openPicture } from './picture.ts';
 import { cutPlan } from './plan.ts';
@@ -21,21 +23,34 @@ interface Wanted {
   turn: Turn;
   limits: DocLimits;
 }
-type Drawn = Canvas | DocErrorCode | typeof NO_SUCH_PAGE;
+interface OnCanvas {
+  canvas: Canvas;
+  /** Of what is on the canvas. Never rejects. */
+  hiddenText(isLate: () => boolean): Promise<HiddenText>;
+  /** Ends the work for the document; the canvas stays. */
+  close(): Promise<void>;
+}
+type Failed = DocErrorCode | typeof NO_SUCH_PAGE;
+
+/** So much of a page's time is left when nothing more goes into looking for hidden text: the answer
+ * has to be there before the clock of the caller runs out. */
+const RESERVE_MS = 1_000;
 
 export const drawHere: Task<DrawTaskInput, DrawEmit> = async (input, emit) => {
   const { page, turn = 0, width = PAGE_WIDTH, cut, places } = input;
   const kind = await kindOf(input.bytes);
   if ('code' in kind) return kind;
   const wanted = { ...input, turn, width };
-  let drawn: Drawn = 'unknown_format'; // Word, HTML, e-mail and text have no pages to draw
+  let drawn: OnCanvas | Failed = 'unknown_format'; // Word, HTML, e-mail and text have no pages to draw
   if (kind.format === 'pdf') drawn = await drawPdf(wanted);
   else if (kind.format === 'image') drawn = await drawPhoto(wanted);
   if (drawn === NO_SUCH_PAGE) return { code: 'empty', detail: NO_SUCH_PAGE };
   if (typeof drawn === 'string') return { code: drawn };
-  const size = { width: drawn.width, height: drawn.height };
+  const { canvas } = drawn;
+  const size = { width: canvas.width, height: canvas.height };
   if (cut === undefined) {
-    await emit.picture({ ...size, page, turn, jpeg: encoded(drawn, PAGE_QUALITY) });
+    await drawn.close();
+    await emit.picture({ ...size, page, turn, jpeg: encoded(canvas, PAGE_QUALITY) });
     return;
   }
   try {
@@ -43,19 +58,27 @@ export const drawHere: Task<DrawTaskInput, DrawEmit> = async (input, emit) => {
     let number = 0;
     for (const { from, to } of cutPlan(size, { turn, cut, places })) {
       number++;
-      await emit.cut({ number, ...to, jpeg: cutOut(drawn, from, to) });
+      await emit.cut({ number, ...to, jpeg: cutOut(canvas, from, to) });
     }
+    // Last: whatever becomes of it, the pictures are with the caller.
+    const end = input.since + input.limits.maxPageMs - RESERVE_MS;
+    await emit.hidden(await drawn.hiddenText(() => performance.now() >= end));
   } finally {
-    release(drawn);
+    release(canvas);
+    await drawn.close();
   }
 };
 
-async function drawPhoto(wanted: Wanted): Promise<Drawn> {
+async function drawPhoto(wanted: Wanted): Promise<OnCanvas | Failed> {
   const { bytes, page, width, turn, limits } = wanted;
   const { maxPixels } = limits;
   if (page !== 1) return NO_SUCH_PAGE;
   const photo = await openPicture(bytes, maxPixels);
-  return typeof photo === 'string' ? photo : drawPicture(photo, { width, turn, maxPixels });
+  if (typeof photo === 'string') return photo;
+  const canvas = drawPicture(photo, { width, turn, maxPixels });
+  if (typeof canvas === 'string') return canvas;
+  // It has no text but what is in the picture.
+  return { canvas, hiddenText: async () => 'none', close: async () => {} };
 }
 
 // ---------- a page of a PDF ----------
@@ -65,7 +88,8 @@ async function drawPhoto(wanted: Wanted): Promise<Drawn> {
 const TOO_LARGE = 'Image exceeded maximum allowed size';
 const FAILED = /Unable to decode (?:inline )?image|getOperatorList - ignoring/;
 
-async function drawPdf({ bytes, page: number, width, turn, limits }: Wanted): Promise<Drawn> {
+async function drawPdf(wanted: Wanted): Promise<OnCanvas | Failed> {
+  const { bytes, page: number, width, turn, limits } = wanted;
   const { maxPixels, maxPages } = limits;
   let isTooLarge = false;
   let hasFailed = false;
@@ -97,28 +121,49 @@ async function drawPdf({ bytes, page: number, width, turn, limits }: Wanted): Pr
     disableWorkerRendering: true,
     verbosity: pdfjs.VerbosityLevel.WARNINGS,
   });
-  try {
+  const close = async (): Promise<void> => {
+    await task.destroy();
+    worker.destroy();
+    likeABrowser(false);
+    console.warn = warn;
+  };
+  async function draw(): Promise<OnCanvas | Failed> {
     const document = await task.promise;
     if (document.numPages > maxPages) return 'too_many_pages';
     if (number > document.numPages) return document.numPages > 0 ? NO_SUCH_PAGE : 'empty';
     const page = await document.getPage(number);
-    const canvas = await render(page, { width, turn, maxPixels });
-    if (isTooLarge) return 'picture_too_large';
-    return canvas && hasFailed && isBlank(canvas) ? 'corrupt' : (canvas ?? 'picture_too_large');
-  } catch (error) {
-    // Nobody is asked for a password, so a file that opens without one is drawn.
-    return (error as Error | null)?.name === 'PasswordException' ? 'encrypted' : 'corrupt';
-  } finally {
-    await task.destroy();
-    worker.destroy();
-    console.warn = warn;
+    const how = { width, turn, maxPixels };
+    let operators: FirstDrawing['operators'] = null;
+    const canvas = await render(page, how, {
+      filter: (_, list) => {
+        operators = list;
+        return true;
+      },
+    });
+    if (isTooLarge || !canvas) return 'picture_too_large';
+    if (hasFailed && isBlank(canvas)) return 'corrupt';
+    const again: FirstDrawing['again'] = async (filter, isLate) => {
+      const other = await render(page, how, { filter, isLate });
+      if (!other) throw new RangeError('no canvas');
+      return other;
+    };
+    const drawing = { bytes, number, limits, page, canvas, operators, hasFailed, again };
+    return { canvas, hiddenText: (isLate) => hiddenText(drawing, isLate), close };
   }
+  const drawn = await draw().catch(
+    // Nobody is asked for a password, so a file that opens without one is drawn.
+    (error: Error | null) => (error?.name === 'PasswordException' ? 'encrypted' : 'corrupt'),
+  );
+  if (typeof drawn === 'string') await close();
+  return drawn;
 }
 
-/** Null when the picture would have too many pixels. */
+/** Null when the picture would have too many pixels. Every operator is offered to `filter`. When
+ * `isLate` says so, it stops and rejects. */
 async function render(
   page: PDFPageProxy,
   { width, turn, maxPixels }: { width: number; turn: Turn; maxPixels: number },
+  { filter, isLate }: { filter: Filter; isLate?: () => boolean },
 ): Promise<Canvas | null> {
   const rotation = (page.rotate + turn) % 360;
   const scale = width / page.getViewport({ scale: 1, rotation }).width;
@@ -126,8 +171,25 @@ async function render(
   const size = { width, height: Math.max(1, Math.round(viewport.height)) };
   if (!isDrawable(size, maxPixels)) return null;
   const { canvas } = whiteCanvas(size);
-  await page.render({ canvas: canvas as unknown as HTMLCanvasElement, viewport }).promise;
-  return canvas;
+  const task = page.render({
+    canvas: canvas as unknown as HTMLCanvasElement,
+    viewport,
+    operationsFilter: filter,
+  });
+  if (isLate) {
+    // pdf.js asks after every few milliseconds of drawing.
+    task.onContinue = (goOn: () => void) => {
+      if (isLate()) task.cancel();
+      else goOn();
+    };
+  }
+  try {
+    await task.promise;
+    return canvas;
+  } catch (error) {
+    release(canvas);
+    throw error;
+  }
 }
 
 /** Nothing but the paper: a page whose picture could not be decoded must not pass for an empty one. */

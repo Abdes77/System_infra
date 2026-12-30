@@ -96,7 +96,16 @@ export interface DrawCutsInput extends DrawPageInput {
  * `none` and no places there is only the size. Rejects as `drawPage`, and with a `RangeError` also
  * for strips or places that cannot be.
  */
-export async function drawCuts(input: DrawCutsInput, runner: ReaderRunner): Promise<DrawnCuts> {
+export function drawCuts(input: DrawCutsInput, runner: ReaderRunner): Promise<DrawnCuts> {
+  return cutWith(input, runner, DOC_LIMITS);
+}
+
+/** `drawCuts` within other limits; for the tests, not exported from the package. */
+export async function cutWith(
+  input: DrawCutsInput,
+  runner: ReaderRunner,
+  limits: DocLimits,
+): Promise<DrawnCuts> {
   const { bytes, page, width, turn = 0, signal } = input;
   checkPage(input);
   // Copies: the plan is worked out once here and once in the reading process, from the same numbers.
@@ -106,7 +115,7 @@ export async function drawCuts(input: DrawCutsInput, runner: ReaderRunner): Prom
   const places = wanted.map(tidyPlace);
 
   const job = { bytes, page, turn, cut, places, ...(width !== undefined && { width }) };
-  const { size, pictures } = await ask(input, runner, DOC_LIMITS, (reader) =>
+  const { size, pictures, hiddenText } = await ask(input, runner, limits, (reader) =>
     reader.run({ task: 'draw', input: job }, signal),
   );
   const drawn: DrawnCuts = {
@@ -115,7 +124,7 @@ export async function drawCuts(input: DrawCutsInput, runner: ReaderRunner): Prom
     ...size,
     pieces: [],
     places: [],
-    hiddenText: 'unknown',
+    hiddenText,
   };
   for (const { planned, jpeg } of pictures) {
     if (planned.name === undefined) drawn.places.push({ jpeg, ...planned.to });

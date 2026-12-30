@@ -324,7 +324,7 @@ function unseen(ground: Look, text: Look, glyph: Glyph): boolean {
 
 // ---------- all of it ----------
 
-/** What a page hides. Glyphs that a person sees are in neither, nor are blanks: they say nothing. */
+/** What a page hides. Glyphs that a person sees are in neither, nor are those that are skipped. */
 export interface Hiding {
   /** Why each glyph is hidden that is so for certain. */
   hidden: Map<Glyph, HiddenForm>;
@@ -332,6 +332,19 @@ export interface Hiding {
   unsure: Set<Glyph>;
   /** It would take too long to tell it of the others, so that all of them are in `unsure`. */
   dense: boolean;
+  /** The page could not be drawn, so that all of which only a drawing tells are in `unsure`. */
+  undrawn: boolean;
+}
+
+/** How glyphs are judged; as reading does it when nothing is said. */
+export interface Judging {
+  /** No more time may go into telling what is hidden. */
+  isLate?: () => boolean;
+  /** Glyphs that are not judged. Reading skips blanks: they say nothing. */
+  isSkipped?: (glyph: Glyph) => boolean;
+  /** The numbers (`Glyph.show`) of the texts that are drawn when those are looked at, themselves among
+   * them. A text left out does not move on what stands behind it on its line. */
+  drawnWith?: (shows: ReadonlySet<number>) => ReadonlySet<number>;
 }
 
 /** Letters drawn smaller than this, in pixels, may be lost in the drawing. */
@@ -339,26 +352,29 @@ const DRAWN_SIZE = 3;
 /** After so many glyphs the time is looked at. */
 const AT_ONCE = 256;
 
-/** `isLate`: no more time may go into telling what is hidden. */
 export async function hiddenGlyphs(
   page: PDFPageProxy,
   { glyphs, pictures, shapes }: Drawn,
   pixels: ReadonlyMap<Picture, Pixels | null>,
-  isLate: () => boolean = () => false,
+  {
+    isLate = () => false,
+    isSkipped = ({ text }) => !text.trim(),
+    drawnWith = (shows) => shows,
+  }: Judging = {},
 ): Promise<Hiding> {
   const hidden = new Map<Glyph, HiddenForm>();
   const unsure = new Set<Glyph>();
   const texts: Glyph[] = [];
   // What the walk alone tells is told of all, however many they are.
   for (const glyph of glyphs) {
-    if (!glyph.text.trim()) continue;
+    if (isSkipped(glyph)) continue;
     const form = plainForm(glyph);
     if (form) hidden.set(glyph, form);
     else texts.push(glyph);
   }
   const dense = (): Hiding => {
     for (const glyph of texts) if (!hidden.has(glyph)) unsure.add(glyph);
-    return { hidden, unsure, dense: true };
+    return { hidden, unsure, dense: true, undrawn: false };
   };
   /** The glyphs one after the other, as long as there is time. */
   function* inTime(some: readonly Glyph[]): Generator<Glyph, void> {
@@ -379,6 +395,7 @@ export async function hiddenGlyphs(
   );
   const white: Glyph[] = [];
   const doubted: Glyph[] = [];
+  let undrawn = false;
   try {
     for (const glyph of inTime(texts)) {
       if (isCrowded(glyph, Number.POSITIVE_INFINITY)) unsure.add(glyph);
@@ -392,7 +409,7 @@ export async function hiddenGlyphs(
     }
     if (white.length + doubted.length > 0) {
       const ground = await draw(page, () => false, isLate);
-      const shows = new Set(doubted.map(({ show }) => show));
+      const shows = drawnWith(new Set(doubted.map(({ show }) => show)));
       if (doubted.length > 0) {
         const text = await draw(page, (show) => shows.has(show), isLate);
         for (const glyph of inTime(doubted)) {
@@ -408,8 +425,9 @@ export async function hiddenGlyphs(
   } catch (error) {
     if (error instanceof TooDense) return dense();
     // A page that cannot be drawn here may be shown by another program.
+    undrawn = true;
     for (const glyph of [...white, ...doubted]) if (!hidden.has(glyph)) unsure.add(glyph);
   }
   for (const glyph of hidden.keys()) unsure.delete(glyph);
-  return { hidden, unsure, dense: false };
+  return { hidden, unsure, dense: false, undrawn };
 }
