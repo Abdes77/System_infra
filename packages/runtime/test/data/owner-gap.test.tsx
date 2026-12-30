@@ -1,7 +1,7 @@
 // Who is signed in, between the drawing of a component and the task in which React attaches the
 // listener of `useSyncExternalStore`: another user who comes in between is drawn when the task ends.
 import type { QueryClient } from '@tanstack/react-query';
-import { StrictMode, Suspense, use, useLayoutEffect, useState } from 'react';
+import { Activity, StrictMode, Suspense, use, useLayoutEffect, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
@@ -69,6 +69,16 @@ const firstDrawing = () =>
       resolve();
     });
     observer.observe(host, { childList: true, subtree: true });
+  });
+/** The same for a drawing after it, also one that only changes a text or a style. */
+const nextDrawing = () =>
+  new Promise<void>((resolve) => {
+    const observer = new MutationObserver(() => {
+      observer.disconnect();
+      resolve();
+    });
+    const all = { childList: true, subtree: true, characterData: true, attributes: true };
+    observer.observe(host, all);
   });
 const endOfTask = async () => {
   for (let i = 0; i < 20; i += 1) await Promise.resolve();
@@ -225,13 +235,7 @@ it('guard: is told at once when it is given another client', async () => {
   root.render(<Name />);
   await vi.waitFor(() => expect(host.textContent).toBe('first'));
   await laterTasks();
-  const drawing = new Promise<void>((resolve) => {
-    const observer = new MutationObserver(() => {
-      observer.disconnect();
-      resolve();
-    });
-    observer.observe(host, { childList: true, subtree: true, characterData: true });
-  });
+  const drawing = nextDrawing();
   root.render(<Name of={next}> of the next client</Name>);
   await drawing;
   expect(host.textContent).toBe('first of the next client');
@@ -242,15 +246,17 @@ it('guard: is told at once when it is given another client', async () => {
   expect(heard.live).toBe(1);
 });
 
+/** The offline use of the first user, as far as the provider asks for it. */
+const offline = {
+  owner: meOf('first'),
+  connection: { state: () => 'online', subscribe: () => () => {} },
+  pending: () => ({}),
+  subscribe: () => () => {},
+  source: { open: () => false },
+};
+
 it('takes the offline use of somebody else away in the gap, from a client of nobody', async () => {
   const nobodys = createRuntimeQueryClient();
-  const offline = {
-    owner: meOf('first'),
-    connection: { state: () => 'online', subscribe: () => () => {} },
-    pending: () => ({}),
-    subscribe: () => () => {},
-    source: { open: () => false },
-  };
   let atFirst: unknown;
   const Learns = () => {
     useLayoutEffect(() => {
@@ -273,4 +279,69 @@ it('takes the offline use of somebody else away in the gap, from a client of nob
   await drawing;
   expect(atFirst).toBe(offline);
   expect(offlineOf(nobodys)).toBeUndefined();
+});
+
+it.each(['plain', 'strict'])('the same when the offline use came later (%s)', async (mode) => {
+  const nobodys = createRuntimeQueryClient();
+  const page = (given: typeof offline | undefined, text: string) => {
+    const provider = (
+      <RuntimeDataProvider
+        api={{ me: { get: () => new Promise(() => {}) } } as never}
+        queryClient={nobodys}
+        {...(given ? { offline: given as never } : {})}
+        fallback={<p>{text}</p>}
+      >
+        {null}
+      </RuntimeDataProvider>
+    );
+    return mode === 'strict' ? <StrictMode>{provider}</StrictMode> : provider;
+  };
+  root.render(page(undefined, 'before'));
+  await vi.waitFor(() => expect(host.textContent).toBe('before'));
+  await laterTasks();
+  const drawing = nextDrawing();
+  root.render(page(offline, 'after'));
+  await drawing;
+  expect(offlineOf(nobodys)).toBe(offline);
+  nobodys.setQueryData(['me'], meOf('second'));
+  await endOfTask();
+  expect(offlineOf(nobodys)).toBeUndefined();
+});
+
+it('covers the gap anew after a client of nobody, which hears of no other user', async () => {
+  const nobodys = createRuntimeQueryClient();
+  followOwner(nobodys);
+  root.render(<Name of={nobodys}>nobody</Name>);
+  await vi.waitFor(() => expect(host.textContent).toBe('nobody'));
+  await laterTasks();
+  const drawing = nextDrawing();
+  root.render(<Name />);
+  await drawing;
+  expect(host.textContent).toBe('first');
+  client.setQueryData(['me'], meOf('second'));
+  await endOfTask();
+  expect(host.textContent).toBe('second');
+});
+
+it('covers the gap anew when an Activity shows it again', async () => {
+  const page = (mode: 'visible' | 'hidden') => (
+    <Activity mode={mode}>
+      <Name />
+    </Activity>
+  );
+  const shown = () => host.querySelector('p')?.style.display !== 'none';
+  root.render(page('visible'));
+  await vi.waitFor(() => expect(host.textContent).toBe('first'));
+  await laterTasks();
+  root.render(page('hidden'));
+  await vi.waitFor(() => expect(shown()).toBe(false));
+  await laterTasks();
+  expect(heard.live).toBe(0);
+  const drawing = nextDrawing();
+  root.render(page('visible'));
+  await drawing;
+  expect(shown()).toBe(true);
+  client.setQueryData(['me'], meOf('second'));
+  await endOfTask();
+  expect(host.textContent).toBe('second');
 });

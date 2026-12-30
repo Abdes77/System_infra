@@ -1348,8 +1348,10 @@ function useTenure(
     [client],
   );
   const tenure = useStoreAtOnce(subscribe, () => tenureOf(client));
-  const others = useStoreAtOnce(subscribe, () => isOthers(given, client));
-  return { tenure, offline: others ? undefined : given };
+  // Who it is, and not whether `given` is somebody else's: a store that depends on a prop would not
+  // notice a change in the gap after that prop came.
+  useStoreAtOnce(subscribe, () => ownerOf(client));
+  return { tenure, offline: isOthers(given, client) ? undefined : given };
 }
 
 /**
