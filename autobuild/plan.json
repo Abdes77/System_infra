@@ -30,7 +30,7 @@
     "Q40.735": "Isolation: a colleague, another workspace, a hidden type or field learn nothing; nor does the next user of the tab",
     "Q40.736": "The client keeps its first load, its chunks, its navigation time and the length of the browser suite",
     "Q40.737": "plan.get, plan.save and a turn answer what a person settled, and what only came with a table's type, without who and when",
-    "Q40.738": "A save can say what it leaves open, for what it changes or what is open already, and that a table is left out on purpose",
+    "Q40.738": "A save can say what it leaves open, for what it changes, what is open already or a new field nobody settled, and that a table is left out on purpose",
     "Q40.739": "Every code an import answers stands in a list of the contract, held equal to the server's own",
     "Q40.740": "A change that breaks another is one save that takes out what no longer holds, named first; joined columns, shared new fields and circles too",
     "Q40.741": "A file added later keeps the plan; 'Propose everything anew' asks first",
@@ -244,7 +244,8 @@
       ],
       "covers": [
         "Q40.729",
-        "Q40.735"
+        "Q40.735",
+        "Q40.738"
       ],
       "checks": [
         {
@@ -253,6 +254,10 @@
         },
         {
           "cmd": "pnpm test packages/intake/test packages/server/test/intake/suggest.test.ts packages/server/test/intake/suggest-refusals.test.ts packages/server/test/intake/codes.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/intake/open.test.ts packages/server/test/intake/settled.test.ts packages/server/test/intake/plan.test.ts",
           "timeout_s": 900
         },
         {

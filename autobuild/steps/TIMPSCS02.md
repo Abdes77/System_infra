@@ -14,10 +14,11 @@ When a person gives a table another type or a column another field, the server w
 ## Owns
 
 - packages/intake/src/propose.ts, packages/intake/src/index.ts (its exports), packages/intake/test/surface.test.ts, packages/intake/test/propose-field.test.ts (new)
-- packages/api-contract/src/contract/intake/plan.ts; packages/server/src/intake/suggest.ts (new), store.ts (one reader), packages/server/src/procedures/intake/plan.ts
+- packages/api-contract/src/contract/intake/plan.ts; packages/server/src/intake/suggest.ts (new), store.ts (one reader; "New fields nobody settled"), packages/server/src/procedures/intake/plan.ts
 - lines in packages/server/src/assistant/rules/intake.ts, packages/server/test/isolation-inputs/intake.ts, packages/server/test/billing-stage/matrix.test.ts
-- packages/server/test/intake/{suggest,suggest-refusals}.test.ts, suggest.slow.test.ts (new); packages/server/test/isolation/intake.test.ts and intake-cases/suggest.ts (the switch goes, with its line in .env.example; a case that names a detail wrongly is corrected, never what it asks, under `Cases changed:`)
+- packages/server/test/intake/{suggest,suggest-refusals}.test.ts, suggest.slow.test.ts (new); packages/server/test/isolation/intake.test.ts and intake-cases/suggest.ts (the switch goes, with its line in .env.example; a wrongly named detail is corrected, never what a case asks, under `Cases changed:`)
 - packages/api-contract/src/contract/intake/codes.ts, packages/server/test/intake/codes.test.ts: the words `suggest` brings (`too_wide` and `field_not_writable` are no validation codes today), and `ask` and `cannot` held against `suggest.ts`
+- packages/server/test/intake/open.test.ts (added cases)
 - autobuild/FABLE_OWED.md: one line `- TIMPSC TIMPSCS02: …` (`suggest` is a new way to a member's staged rows)
 
 ## Do not change
@@ -30,10 +31,10 @@ When a person gives a table another type or a column another field, the server w
 `{ tables, table, column, target, to, types, dictionary, hints, references, isWhole, answers? }` → `{ field: PlanField } | { ask } | { cannot }`; `tables` holds the column's table with **all** its profiles (the currency of a table is read from its other columns), and for a reference the ready tables of the target type; `types` their types;
 `references` the plan's existing edges from table to table (without the field in question), `isWhole` whether every row was read.
 - `answers` win over what the profile says; the cells still judge them: an order of day and month, a sign or a currency the cells rule out gives the question again, never a field.
-- **References.** One that would close a circle with `references` is never a field: `ask: 'reference'`. The same for an `answers.reference` whose table is unknown, not `ready` or of another type than the field asks for: its name is never repeated in the answer.
-- **When not every row was read** a rule that needs all values proves nothing: a reference is `ask: 'reference'`, never found by itself; one the person named in `answers.reference` is taken as said and not judged by the rows read.
+- **References.** `ask: 'reference'`, never a field, for one that would close a circle with `references`, and for an `answers.reference` whose table is unknown, not `ready` or of another type: its name is never repeated in the answer.
+- **When not every row was read** no reference is found by itself (`ask: 'reference'`); one named in `answers.reference` is taken as said and not judged by the rows read.
 - A column whose dates read in more than one order gives `ask: 'date_order'` until `answers.dateFormat` is there. With the pattern the rules had chosen it gives the rules' own field.
-- `to.newField` is written into the field as it was given: **its `key` survives unchanged**, because TIMPC recognises its wishes by it. The function never makes or renames a key.
+- `to.newField` is written into the field as given: **its `key` survives unchanged**, TIMPC recognises its wishes by it.
 - **`newFieldKey({ label, type, position, target, plan })`** is exported beside it, pure, built on `newKey` and `keyFromLabel`: the key a proposal would give, the shared one when another table of the same type has the same new field, else the next free one. The page makes keys with it and nothing else. Both stand in `surface.test.ts`.
 - `proposePlan` answers as before, byte for byte, on every existing fixture; it is not rewritten onto this function.
 
@@ -49,21 +50,29 @@ When a person gives a table another type or a column another field, the server w
 - Audit, events, logs: nothing. An error leaves through `answered`, without a text of the file.
 - Assistant: `'plan.suggest': { class: 'never', why: PRIVATE }`.
 
-**KIMP60**, `suggest.test.ts`: over every table of the `intake-map` cases: each field the rules proposed (a field, a new field, the owner) asked again for the same target with the same options is deep-equal, 100 %; a field with an open `date_order` is asked with the rules' pattern as the answer. Then each answer put into the plan passes `checkPlan`. Prints `KIMP60 fields=<n> same=<n>`. The test counts by itself the fields `proposePlan` gives over all cases and asserts that as many were asked again, and that no case file of the folder was left out.
+**New fields nobody settled** (Q40.738), in `savePlan`, beside S01's rule for the `open` of a person's save. The rules make a new field of nearly every column they cannot place; the model is asked about each (`questionOf`, `isRulesNewField`), but `openColumns` gives no item for it. Here such a column is one whose **only** field is a `newField` and that has **no** entry in `plan_settled`, `withType` or not.
+- **Another try.** `column_unmatched` is allowed for it too, when the save changes nothing of the column; for any other column a field reads `unknown_open`, as before. Its table goes back into the list to ask, from its first column on. The item does not join `open`, nothing is settled, and this save does not empty the list.
+- **The list is kept.** A save without `toAsk` empties the list when nothing is open; from now on only when also no table still on it has such a column, counted after this save. A table that is gone or not `ready` keeps nothing alive, nor does an entry of another form.
+  **One exception, the old behaviour**: the save that answers the last open question (`plan.get` showed one before it, none after) empties the list all the same. `plan.test.ts`, "says what is open of tables nobody has seen, until the plan settles it" (879 before S01), asks for it: `proposed()` makes of `Works at` in `people` a new field nobody settles, `people` is on the list, and the answer to the last question must empty it. The next case (905) fits either way: only `odd` is on the list, and it is stale.
+- The existing cases of `open.test.ts`, `settled.test.ts` and `plan.test.ts` stay word for word (but a case of S01 that refuses exactly "Another try", under `Cases changed:`). If one more can pass only by being changed, it is not touched: the list is emptied as before, and `List kept:` says so for S07 and S10.
+- The comments of `savePlan` ("is emptied when nothing is open any more") and of `save` in the contract say all this.
+
+**KIMP60**, `suggest.test.ts`: over every table of the `intake-map` cases: each field the rules proposed (a field, a new field, the owner) asked again for the same target with the same options is deep-equal, 100 %; a field with an open `date_order` is asked with the rules' pattern as the answer. Then each answer put into the plan passes `checkPlan`. Prints `KIMP60 fields=<n> same=<n>`. The test asserts that as many fields were asked again as `proposePlan` gives, and that no case file of the folder was left out.
 **In the same fast file**, counted and never timed: bytes read at most `TURN_BYTES_MAX`; only the named table and the ready tables of the target type are read; `too_wide` at a small injected cap.
 **KIMP62**, `suggest.slow.test.ts`, the time only: a table of 200 columns and 250,000 rows, and a reference to a second such table, named in `answers.reference`, for which a `field` must come back; seeded by one SQL statement each with short cells, deleted at the end; p95 of 20 calls at most 2 s. Prints `KIMP62 …`.
 
 ## Done when
 
 - `pnpm test packages/intake/test packages/server/test/intake/suggest.test.ts packages/server/test/intake/suggest-refusals.test.ts packages/server/test/intake/codes.test.ts` passes, with the line `KIMP60`; cases for a circle (column, table, answered), a table of which not every row was read (`sourceId`, reference), a table of a new type, `newFieldKey` shared and not shared
+- `pnpm test packages/server/test/intake/open.test.ts packages/server/test/intake/settled.test.ts packages/server/test/intake/plan.test.ts` passes, with: a table with only new fields and nothing open fails its turn, is named again, and the fake model is really asked about it; `open` stays empty; a settled new field, one of `withType` and a column an existing field reads are refused; **only new fields are unanswered, a person changes another column, the list still holds the table and the next turn asks about it; the last new field is settled, and the list is empty**; a stale table keeps nothing alive
 - `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/suggest.slow.test.ts` passes, with the line `KIMP62`
 - `node autobuild/steps/timpsc-gate.mjs cases` passes: all seven run always and are green, and the switch is gone everywhere
 - `pnpm test packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/procedures-valid.test.ts packages/server/test/assistant packages/server/test/billing-stage packages/api-contract/test` and `pnpm kpi:k1 --gate` pass
 - typecheck, lint, check pass; the gate's `owns TIMPSCS02`, `untouched`, `owed` pass
-- The report has `KIMP60:`, `KIMP62:`, `Work cap:`, `Cases changed:`
+- The report has `KIMP60:`, `KIMP62:`, `Work cap:`, `Cases changed:`, `List kept:`
 - **This step has its own full run**: report first, then `node autobuild/steps/timpsc-gate.mjs run-verify TIMPSCS02 --detach`, and end
-- Reviewer's faults, each red: a hidden type answered as `field_not_writable`; every ready table read; `newField.key` made anew; the first date pattern taken without asking; a write of `touched_at`; a circle answered as a field; a `sourceId` claimed from a part of the rows
+- Reviewer's faults, each red: a hidden type answered as `field_not_writable`; every ready table read; `newField.key` made anew; the first date pattern taken without asking; a write of `touched_at`; a circle answered as a field; a `sourceId` claimed from a part of the rows; the list emptied by the save that names a new field again, or by one that changes another column
 
 ## Out of scope
 
-- Saving (the page does it with `plan.save`); any screen; examples (`applyPlan` runs in the browser, S07).
+- Any other change of `plan.save` (the page saves with it); any screen; examples (`applyPlan` runs in the browser, S07).

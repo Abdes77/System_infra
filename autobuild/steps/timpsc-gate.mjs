@@ -88,6 +88,7 @@ const OWNS = {
     `${S}/procedures/intake/plan.ts`, `${S}/assistant/rules/intake.ts`, `${T}/isolation-inputs/intake.ts`, `${T}/billing-stage/matrix.test.ts`,
     `${T}/intake/suggest.test.ts`, `${T}/intake/suggest-refusals.test.ts`, `${T}/intake/suggest.slow.test.ts`,
     `${T}/isolation/intake.test.ts`, `${T}/isolation/intake-cases/suggest.ts`, `${C}/codes.ts`, `${T}/intake/codes.test.ts`,
+    `${T}/intake/open.test.ts`,
   ],
   TIMPSCS03: [
     'packages/ui/src/components/file-drop.tsx', 'packages/ui/src/components/step-nav.tsx', 'packages/ui/src/index.ts',

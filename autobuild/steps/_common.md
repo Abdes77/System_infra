@@ -66,7 +66,7 @@ Before you change a code file that is not in your list `Owns`, ask the gate: `ow
 - `pg_ctlcluster 16 main start` first. Stop every server you started, by its own process id, and only those. Never `playwright install`. Never two vitest runs at once (one test database); typecheck, lint and check may run beside each other.
 - **The full verify runs only through the gate, and only where your brief says so.** The builder writes the whole report first, then as last command `node autobuild/steps/timpsc-gate.mjs run-verify <id> --detach`, and ends: this is allowed after the report. Do not wait and change nothing after it. The tool prunes the test tenants, vacuums, runs, and writes `Verify: exit <code> in <s> s` and `Tenants:` into the report. Never write those lines by hand.
 - The first check of every step with a full run is the gate's `wait <id>`: it ends when the run has ended, so no other check starts beside it. The session just runs `ab.mjs gate --wait 540` again while it says `running`.
-- Every step from S01 to S08 has its own full run; S10 holds the one of S09 and S10.
+- Every step from S01 to S08 has its own full run; S10 holds the one of S09 and S10. A reviewer starts one in one case only ("Reviews").
 - A red run comes back as a new attempt with the failing tests: repair the cause, write the report, start the run again. "Chance" is said only after the log and the database's log were read.
 - **K6 is read once.** A red one is explained, never measured again until it is green; after a repair the report says on a line `K6 again:` why there is a second reading.
 - When the session merged main after S03: the first load of that main is the new base. On a clean checkout of it, `K6_STEP=TIMPSC-main pnpm kpi:k6 --gate`, and its row carried over.
@@ -79,6 +79,11 @@ Labels the gate looks for stand at the very start of a line (`Rule 14: …`, nev
 ## Reviews
 
 - The reviewer did not see the work. It reads the change against the brief, plants the faults the brief names one at a time (each must turn a named test red), removes them, and writes what it planted, which test saw it, and what it could not check.
-- **A reviewer never runs the full verify.** This replaces line 4 of its prompt. After a change: the touched tests, the step's own tests, and `node tools/verify.mjs --only typecheck`, `lint`, `check`.
-- If the step has a full run and a code file was changed, `<id>.review.md` has two lines: `Changed after the full verify: <each file>` and `Rerun: <the commands and their result>`. The next full run covers them.
+- **A reviewer never runs the full verify, but for the case of the next line.** This replaces line 4 of its prompt. After a change: the touched tests, the step's own tests, and `node tools/verify.mjs --only typecheck`, `lint`, `check`.
+- **The case: it changed a code file that the step of the next full run may not change**, for if that run were red, nobody there could repair it. The next step's `protect` in `autobuild/plan.json` says which; of the files of the steps themselves it concerns:
+  S02 `packages/server`, `packages/api-contract`, `packages/intake`; S03 `packages/ui`, `packages/runtime`; S04 `packages/server`; S05 `packages/i18n` and `e2e/pictures`; S06a its two tests and the lock file; S08 every code file that is not in S09's `Owns`.
+  Then the reviewer does as a builder: the whole review report first, then as last command `node autobuild/steps/timpsc-gate.mjs run-verify <id> --detach`, and ends. The gate waits for it and judges it in the review; a red one comes back to the review of the same step: repair the cause, write `<id>.review.md` anew, start the run again.
+  **Whoever reviews a step whose `autobuild/reports/<id>.verify.json` is red (`exit` not 0) starts the run too, also when nothing was changed**: after two red reviews their changes are taken out, but the red record stays, and without a new run the third review is thrown away as well.
+- If the step has a full run and a code file was changed, `<id>.review.md` has two lines: `Changed after the full verify: <each file>` and `Rerun: <the commands and their result>`. The next full run covers them. After a run of the reviewer's own they are not needed.
+- S09 has no full run of its own: its reviewer changes only files of S09's `Owns`, which S10 may repair, and names everything else with the exact change on the line `For S10:`.
 - Every agent is Opus. A review that would be Fable's is Opus at high, with its line in `autobuild/FABLE_OWED.md`.

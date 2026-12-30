@@ -4,6 +4,10 @@
 
 After a reload the page can say who chose what; a person's change can leave questions open and leave a table out on purpose; every code an import can answer stands in one list the client may read; the attack cases of `plan.suggest` are written before it exists.
 
+## Start here: the work exists
+
+This step was built, tested and then taken out of the tree by a replan, for no fault of its own (autobuild/PLAN_REVIEW.md, "Rescue of TIMPSCS01"). Put it back first: `git apply --3way autobuild/failed/TIMPSCS01.patch && git reset -q`; the patch must apply whole. Its lines in docs/DECISIONS.md are in the branch already: add none twice. Then read it against this brief, repair what is wrong, run every check below again on the present tree and write the report anew. If nothing is wrong, change no code.
+
 ## Read
 
 - autobuild/steps/_common.md; autobuild/SPEC.md section 2, Q40.735, Q40.737 to Q40.739

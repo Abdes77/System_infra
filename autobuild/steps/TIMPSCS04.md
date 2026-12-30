@@ -32,11 +32,12 @@ A member of a workspace with the import finds "Bring in data" in Settings, sees 
 
 **Frame** (`Frame.tsx`) takes `steps` with default `STEPS` of `steps.ts`:
 `type ImportStep = { key: string; labelKey: string; runKinds?: readonly RunKind[]; load: () => Promise<{ default: ComponentType<StepProps> }>; ready(x: { project; plan }): boolean }`;
-`type StepProps = { projectId: string; locked: null | 'run_active' | 'project_closed' | 'project_removing'; run?: string; table?: number }`.
+`type StepProps = { projectId: string; locked: null | 'run_active' | 'project_closed' | 'project_removing'; run?: string; table?: number; onWaiting?: (waiting: boolean) => void }`.
 - `locked` comes from `projects.get`: the state of the import, and **any** run that is queued, running or paused, of whatever kind (`refusePlanChange` refuses for all of them). Each value has its sentence; for `run_active` the frame names the run and offers "Cancel", or "Go on" for a paused one.
   A step then shows its content without controls. The step that started the run keeps that run's own progress and "Cancel".
 - S05 and S06b add `files` and `match` (no `runKinds`); TIMPSB adds two with theirs. A step not in the list is not drawn and has no button. Until then `STEPS` is empty, and the tests give their own, one of them with `runKinds`.
 - It shows name, state in words, `StepNav`, options, the list of runs, one main button "Go on: <next step>". It reads the two shared keys only.
+- **`onWaiting(true)`** from the step that is shown keeps that button off, and it says "Saving…"; `onWaiting(false)`, or another step, gives it back. The function stays the same one from draw to draw. Only S06b uses it in this track, and no step comes after `match` yet, so it is proved with a made-up step.
 
 **`useActiveRun(projectId)`** (`active-run.ts`), called once, by the frame, handed on by a context: the run at work or null, its last answer, `cancel()`. It asks `runs.get` every 2 s while the tab is seen, 10 s at the slowest after a minute; none while it is hidden, one at once when it is seen again; an injected clock. It goes on when the person changes the step, and a reload finds the run in `projects.get`.
 At its end it reads both shared keys anew, once. S05, S06b, S09 and TIMPSB use it; none follows a run by itself.
@@ -56,7 +57,7 @@ At its end it reads both shared keys anew, once. S05, S06b, S09 and TIMPSB use i
 ## Done when
 
 - `pnpm test apps/client/test/data-imports.test.tsx apps/client/test/data-imports-run.test.tsx apps/client/test/data-imports-words.test.ts apps/client/test/shell-entries.test.tsx packages/server/test/shell packages/server/test/assistant packages/i18n/test` passes; `data-imports.test.tsx` has each state, each address of SPEC section 3, no call without the feature, a late answer after another user signed in; and a case each for: create, rename, close with its question, delete with its sentence, "Show more", `too_many_projects` with the open ones of the second page,
-  options filled in with and without a company, the browser's zone shown, country empty, options changed later; each value of `locked` (a collect at work, a paused one, a closed import); a step with `runKinds`, a run without such a step, a run that is not among the 50
+  options filled in with and without a company, the browser's zone shown, country empty, options changed later; each value of `locked` (a collect at work, a paused one, a closed import, one being removed: `project_removing`); closing and deleting while a run is at work, which say to cancel it first; a made-up step that waits, with "Go on" off and "Saving…", and on again afterwards and after a change of step; a step with `runKinds`, a run without such a step, a run that is not among the 50
 - `data-imports-run.test.tsx`: the pace with an injected clock, a hidden tab, a change of step, a reload, cancel, pause and go on, both keys read once at the end
 - `pnpm test:pictures timpsc` passes with the list (empty and full), a new import and the frame, looked at
 - `pnpm bundle:report`, then `node autobuild/steps/timpsc-gate.mjs chunks page` passes; the shell is at most 0.3 kB over S03's row (`First load:` in the report)

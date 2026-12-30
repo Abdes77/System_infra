@@ -1,0 +1,2296 @@
+diff --git a/.env.example b/.env.example
+index 25c73af1e2..ef4f39270a 100644
+--- a/.env.example
++++ b/.env.example
+@@ -540,6 +540,8 @@ KI_STEP=
+ # membership or handoff) and the scratch copy of the test database it uses; leave both empty.
+ K1_FAULT=
+ K1_SCRATCH_DATABASE=
++# none: tests only: all mounts the attack cases of intake.plan.suggest before that procedure is built (packages/server/test/isolation/intake-cases/suggest.ts).
++TIMPSC_CASES=
+ # none: tests only: 1 runs every ordered pair of role sets of the preview matrix
+ # (packages/permissions/test/preview-matrix.test.ts); pnpm kpi:k2 sets it, leave it empty here.
+ KF9_FULL=
+diff --git a/autobuild/FABLE_OWED.md b/autobuild/FABLE_OWED.md
+index 31b5f81642..ad11f628b6 100644
+--- a/autobuild/FABLE_OWED.md
++++ b/autobuild/FABLE_OWED.md
+@@ -726,3 +726,5 @@ every later commit at 8bcbf0c96: safe to push, no MUST; a third read the merge w
+ | Track | Step | What Fable was to do | Commits / where |
+ | --- | --- | --- | --- |
+ | TIMPVM | TIMPVMS03 (review) | independent review of the connector `microsoft_contacts`: the sign-in to Microsoft (addresses, scopes, refresh and rotation), only GET, only the fixed host, links cut to their token (runs on Opus at high) | 3e3fb9aa2, 9cfa0ae61 |
++
++- TIMPSC TIMPSCS01: review of what `intake.plan.save` takes and settles (`open`, `checked` with `column` null), of `settled` in the answers and of the attack cases of `intake.plan.suggest`, on opus high in place of Fable; look at `packages/server/src/intake/store.ts` (`judgedOpen`, `askedAnew`, `leftByPerson`, `settledNow`), `packages/server/src/procedures/intake/plan.ts` (`settledOut`) and `packages/server/test/isolation/intake-cases/suggest.ts`; report `autobuild/reports/TIMPSCS01.review.md`.
+diff --git a/packages/api-contract/package.json b/packages/api-contract/package.json
+index 797811e5d8..2ac85fce3b 100644
+--- a/packages/api-contract/package.json
++++ b/packages/api-contract/package.json
+@@ -7,7 +7,8 @@
+     ".": "./src/index.ts",
+     "./screen": "./src/schemas/screen.ts",
+     "./openapi/v1.json": "./openapi/v1.json",
+-    "./schedule": "./src/schemas/schedule.ts"
++    "./schedule": "./src/schemas/schedule.ts",
++    "./intake-codes": "./src/contract/intake/codes.ts"
+   },
+   "scripts": {
+     "typecheck": "tsc --noEmit"
+diff --git a/packages/api-contract/src/contract/intake/codes.ts b/packages/api-contract/src/contract/intake/codes.ts
+new file mode 100644
+index 0000000000..159a0710a7
+--- /dev/null
++++ b/packages/api-contract/src/contract/intake/codes.ts
+@@ -0,0 +1,173 @@
++// Every code an import of files can answer, as constant lists (autobuild/SPEC.md Q40.739). A path of
++// its own (`@erp/api-contract/intake-codes`) without an import, so that the client can take a value
++// without the whole contract, as it does with `./schedule`. `packages/server/test/intake/codes.test.ts`
++// holds each list equal to the types and words of the server: a code that is new there belongs here too,
++// and needs its text in the client. Codes of connected sources and of documents belong to their tracks.
++
++/** The files a project takes, by extension. */
++export const INTAKE_FILE_EXTENSIONS = ['csv', 'tsv', 'txt', 'xlsx', 'vcf', 'json', 'zip'] as const;
++/** The most files of a project. */
++export const INTAKE_FILES_MAX = 20;
++/** The most bytes of a file; the limit `intake.file_bytes` of a workspace may only be lower. */
++export const INTAKE_FILE_BYTES = 26_214_400;
++
++/** `notices` of a file: what its reading has to say, none of it a refusal. */
++export const INTAKE_NOTICE_CODES = [
++  'encoding_guessed',
++  'header_renamed',
++  'cell_cut',
++  'formula_without_value',
++  'entry_skipped',
++  'nested_archive_skipped',
++  'empty_table_dropped',
++  'ragged_rows',
++  'characters_removed',
++  'more_notices',
++] as const;
++
++/** `errorCode` of a file: why it was not read. */
++export const INTAKE_SOURCE_CODES = [
++  'file_content',
++  'file_gone',
++  'infected',
++  'scan_failed',
++  'reader_missing',
++  'too_large',
++  'unknown_format',
++  'encrypted',
++  'corrupt',
++  'empty',
++  'too_many_entries',
++  'unpacked_too_large',
++  'too_many_tables',
++  'too_many_rows',
++  'too_many_columns',
++  'too_many_cells',
++  'row_too_large',
++  'too_many_bytes',
++] as const;
++
++/** `errorCode` of a run: why it did not finish. */
++export const INTAKE_RUN_CODES = [
++  'no_access',
++  'internal',
++  'stalled',
++  'source_not_available',
++  'no_source_read',
++  'nothing_staged',
++  'too_wide',
++  'invalid_plan',
++] as const;
++
++/** `issues` of a plan, and the codes of `VALIDATION` when a plan that has one is saved. */
++export const INTAKE_ISSUE_CODES = [
++  'unknown_source',
++  'duplicate_source',
++  'unknown_column',
++  'unknown_type',
++  'unknown_field',
++  'duplicate_target',
++  'field_not_writable',
++  'transform_not_for_type',
++  'unknown_option',
++  'bad_format',
++  'bad_zone',
++  'unknown_currency',
++  'unknown_reference_object',
++  'reference_cycle',
++  'match_field_unknown',
++  'match_field_not_indexed',
++  'too_large',
++  'required_not_mapped',
++  'column_not_used',
++  'invalid_shape',
++  'reference_type_mismatch',
++  'match_by_field_not_ready',
++] as const;
++
++/** `reason` of a `CONFLICT`: the state that does not allow the call. */
++export const INTAKE_CONFLICT_REASONS = [
++  'project_closed',
++  'project_removing',
++  'run_active',
++  'version',
++  'files_not_configured',
++  'nothing_to_collect',
++  'nothing_staged',
++  'no_plan',
++  'object_staging',
++  'object_stale',
++] as const;
++
++/** The codes of `VALIDATION` for what a person gives, but those of a plan (`INTAKE_ISSUE_CODES`). */
++export const INTAKE_VALIDATION_CODES = [
++  'invalid_name',
++  'too_many_projects',
++  'invalid',
++  'repeated',
++  'invalid_cursor',
++  'file_type',
++  'file_size',
++  'too_many',
++  'file_content',
++  'unknown_open',
++] as const;
++
++/** `dropped` of a turn of the model: why something of its answer, or of the question, came to nothing. */
++export const INTAKE_DROP_CODES = [
++  'too_many',
++  'unknown_table',
++  'unknown_column',
++  'not_asked',
++  'settled',
++  'no_type',
++  'reused_column',
++  'half_name',
++  'one_column',
++  'unknown_field',
++  'read_only',
++  'target_filled',
++  'owner_not_email',
++  'new_field_not_allowed',
++  'new_field_stands',
++  'no_header',
++  'wrong_transform',
++  'bad_format',
++  'bad_currency',
++  'missing_part',
++  'no_rows',
++  'signs_unproven',
++  'order_unproven',
++  'short_year',
++  'value_not_shown',
++  'unknown_option',
++  'unknown_type',
++  'type_unclear',
++  'new_type_not_allowed',
++  'type_settled',
++  'bad_reference',
++  'reference_cycle',
++  'too_large',
++  'invalid_plan',
++  'not_finished',
++  'settled_by_person',
++  'table_kept',
++] as const;
++
++/** `ask` of `intake.plan.suggest`: what the person has to say before the column can be read. */
++export const INTAKE_ASK_CODES = [
++  'date_order',
++  'signs',
++  'currency',
++  'country',
++  'words',
++  'options',
++  'reference',
++] as const;
++
++/** `cannot` of `intake.plan.suggest`: why the column cannot fill the field. */
++export const INTAKE_CANNOT_CODES = [
++  'type_not_supported',
++  'too_many_values',
++  'not_readable',
++] as const;
+diff --git a/packages/api-contract/src/contract/intake/plan.ts b/packages/api-contract/src/contract/intake/plan.ts
+index 707b9aa10a..bd68ee67ab 100644
+--- a/packages/api-contract/src/contract/intake/plan.ts
++++ b/packages/api-contract/src/contract/intake/plan.ts
+@@ -10,7 +10,7 @@ import { member } from './projects.ts';
+ 
+ /** The most tables of a plan. */
+ export const INTAKE_PLAN_OBJECTS_MAX = 50;
+-/** The most columns a save names as looked at: every field of the largest plan. */
++/** The most columns a save names as looked at, and as open: every field of the largest plan. */
+ const INTAKE_CHECKED_MAX = 10_000;
+ 
+ const planSchema = z.looseObject({
+@@ -47,6 +47,12 @@ const openSchema = z.looseObject({
+   kind: z.string(),
+   table: z.string(),
+ }) as unknown as z.ZodType<OpenItem>;
++/** The same as a person gives it; the server says which of them are questions of the plan. */
++const openInputSchema = z.object({
++  kind: z.string(),
++  table: z.string(),
++  column: z.string().optional(),
++}) as unknown as z.ZodType<OpenItem>;
+ 
+ /**
+  * A column whose field the model made and that a person should look at. `signs`: no cell proves the
+@@ -94,6 +100,19 @@ export const intakePlanOutputSchema = z.object({
+   targets: z.array(targetSchema),
+   /** How many types, fields and options the plan names that do not exist yet. */
+   needs: z.object({ types: count, fields: count, options: count }),
++  /**
++   * What a person settled (see `save`): a column, or with `column` null a table. One that the plan does
++   * not use was left out on purpose. A new field or type that was set up since becomes a real one by a
++   * save in the person's name, so what it touches stands here too, chosen by them like everything else.
++   *
++   * `withType`: settled by the same save as the entry of its table, so the person chose the type and
++   * not this column; false for a table. The time of a save is all that tells it: when a table is settled
++   * anew the columns settled before it count as chosen by themselves, and when a new type becomes a real
++   * one every column of the table is settled anew with it, and has `withType`.
++   */
++  settled: z.array(
++    z.object({ table: z.string(), column: z.string().nullable(), withType: z.boolean() }),
++  ),
+ });
+ 
+ const byProject = z.object({ projectId: z.string() });
+@@ -184,7 +203,17 @@ export const plan = {
+    * `VALIDATION`: every issue of level `error`, and nothing is saved.
+    *
+    * `checked` names the columns the person looked at: each leaves `checks`, and the guessed order of its
+-   * day and month (`date_order` in `open`) is agreed to. A name that stands nowhere is passed over.
++   * day and month (`date_order` in `open`) is agreed to. With `column` null it names a table: its type
++   * is agreed to, and one without a type is left out on purpose, so that the model is not asked about it
++   * any more; nor is it about a table the save takes out. A name that stands nowhere is passed over.
++   *
++   * `open` names what the save leaves open, in the form of `open` of the answer: `type_unknown` of a
++   * table without a type, `date_order` of a column a date is read from, `column_unmatched` or
++   * `reference_unresolved` of one that is not used. Each is of a table or column the save changes, of a
++   * table whose type it changes any column, or is open already and may be tried once more; anything else
++   * is `VALIDATION` `unknown_open` with the path `open.<n>`, and nothing is saved. They join `open`, the
++   * model may be asked about their tables again, and none is settled, also when it was before, but for a
++   * `date_order` whose column is in `checked`, and a table left out by `checked`, which stays left out.
+    *
+    * What the save changes of a column or table, and every column in `checked`, is settled by the person:
+    * no later turn of the model changes it. Also what is not in the plan any more: a column left out, a
+@@ -198,9 +227,10 @@ export const plan = {
+         expectedVersion: count.min(0),
+         plan: planSchema,
+         checked: z
+-          .array(z.object({ table: z.string(), column: z.string() }))
++          .array(z.object({ table: z.string(), column: z.string().nullable() }))
+           .max(INTAKE_CHECKED_MAX)
+           .optional(),
++        open: z.array(openInputSchema).max(INTAKE_CHECKED_MAX).optional(),
+       }),
+     )
+     .output(intakePlanOutputSchema),
+diff --git a/packages/server/src/intake/store.ts b/packages/server/src/intake/store.ts
+index 9131164755..b50f8f716c 100644
+--- a/packages/server/src/intake/store.ts
++++ b/packages/server/src/intake/store.ts
+@@ -43,6 +43,7 @@ import type {
+ import { jobEvent } from '@erp/jobs';
+ import { isCurrency, isTimeZone } from '@erp/money';
+ import { NotFoundError } from '@erp/records';
++import type { ToAsk } from './ai-map-request.ts';
+ 
+ // ---------- shapes (section 4.2) ----------
+ 
+@@ -1628,7 +1629,7 @@ export function stillToCheck(
+   {
+     checked = [],
+     added = [],
+-  }: { checked?: readonly ColumnAt[]; added?: readonly PlanCheck[] } = {},
++  }: { checked?: readonly PlanPart[]; added?: readonly PlanCheck[] } = {},
+ ): PlanCheck[] {
+   const isSettled = amongOf([...checked, ...added]);
+   const stay = checks.filter((check) => {
+@@ -1722,14 +1723,20 @@ function freedByType(plan: IntakePlan, before: IntakePlan | null): (one: PlanPar
+ 
+ /**
+  * What a person settles with a save of `plan` in the place of `before`: what changed, but for the
+- * columns a new type of their table freed, and the columns they looked at. Only of `tables`, the ones
+- * that can be imported now. `isKept`: whether something settled earlier stays so.
++ * columns a new type of their table freed, and what they looked at: a column, or a table, also one
++ * without a type. Only of `tables`, the ones that can be imported now. `isKept`: whether something
++ * settled earlier stays so.
++ *
++ * What they left open for the model (`leaves`) is not settled, nor does it stay so: a turn may change
++ * nothing settled, so it could not answer. In a table without a type that is the type, with what this
++ * save took out of its columns.
+  */
+ function settledNow(
+   plan: IntakePlan,
+   before: IntakePlan | null,
+-  checked: readonly ColumnAt[],
++  checked: readonly PlanPart[],
+   tables: PlanState['ready'],
++  leaves: readonly OpenItem[],
+ ): { now: PlanPart[]; isKept: (one: PlanPart) => boolean } {
+   const parts = tables.flatMap(({ key: table, columns }): PlanPart[] => [
+     { table, column: null },
+@@ -1737,14 +1744,153 @@ function settledNow(
+   ]);
+   const isKnown = amongOf(parts);
+   const isFreed = freedByType(plan, before);
++  const changed = changedParts(parts, plan, before);
++  const isChanged = amongOf(changed);
++  const isNamed = amongOf(leaves.map(partOf));
++  const planned = sourcesOf(plan);
++  const typeless = new Set(leaves.map(({ table }) => table).filter((table) => !planned.has(table)));
++  const isLeft = (one: PlanPart) =>
++    isNamed(one) || (typeless.has(one.table) && (one.column === null || isChanged(one)));
+   const settled = [
+-    ...changedParts(parts, plan, before).filter((part) => !isFreed(part)),
+-    ...checked.filter(isKnown),
++    ...changed.filter((part) => !isFreed(part) && !isLeft(part)),
++    ...checked.filter((part) => isKnown(part) && !isNamed(part)),
+   ];
+   // Once each: a header may be repeated, and a changed column may be in `checked` too.
+   const now = [...new Map(settled.map((part) => [partId(part), part])).values()];
+   const isNow = amongOf(now);
+-  return { now, isKept: (one) => isKnown(one) && !isFreed(one) && !isNow(one) };
++  return { now, isKept: (one) => isKnown(one) && !isFreed(one) && !isLeft(one) && !isNow(one) };
++}
++
++// ---------- what a person leaves open ----------
++
++const OPEN_KINDS: Readonly<Record<OpenItem['kind'], true>> = {
++  type_unknown: true,
++  column_unmatched: true,
++  reference_unresolved: true,
++  date_order: true,
++};
++/** The table or column a question is about. */
++const partOf = (item: OpenItem): PlanPart => ({
++  table: item.table,
++  column: item.kind === 'type_unknown' ? null : item.column,
++});
++const openId = (item: OpenItem) => JSON.stringify([item.kind, partId(partOf(item))]);
++/** The tables a plan imports. */
++const sourcesOf = (plan: IntakePlan | null): ReadonlySet<string> =>
++  new Set(plan?.objects.map(({ source }) => source));
++
++/**
++ * The questions a person's save leaves open (`given`), each once; refused whole when one of them is
++ * none. Each has to be true of `plan`, and either of something the save changes (of a table whose type
++ * it changes, every column) or open already (`left`): then the model may try it once more.
++ */
++function judgedOpen(
++  given: readonly OpenItem[],
++  plan: IntakePlan,
++  before: IntakePlan | null,
++  left: readonly OpenItem[],
++  tables: PlanState['ready'],
++): OpenItem[] {
++  const known = given.filter(({ kind }) => Object.hasOwn(OPEN_KINDS, kind));
++  // By the plan alone: an order of day and month is one wherever a date is read.
++  const isTrue = new Set(stillOpen(known, plan, plan, tables));
++  const isChanged = amongOf(changedParts([...isTrue].map(partOf), plan, before));
++  const was = new Map(before?.objects.map((object) => [object.source, typeOf(object)]));
++  const now = new Map(plan.objects.map((object) => [object.source, typeOf(object)]));
++  const isRetyped = (table: string) => !isDeepStrictEqual(was.get(table), now.get(table));
++  const isOpen = new Set(left.map(openId));
++  const issues = given.flatMap((item, n) => {
++    const may =
++      isTrue.has(item) &&
++      (isChanged(partOf(item)) || isRetyped(item.table) || isOpen.has(openId(item)));
++    return may ? [] : [{ path: `open.${n}`, code: 'unknown_open' }];
++  });
++  if (issues.length > 0) throw new ValidationError(issues);
++  return [...new Map(given.map((item) => [openId(item), item])).values()].map((item) =>
++    item.kind === 'type_unknown'
++      ? { kind: item.kind, table: item.table }
++      : { kind: item.kind, table: item.table, column: item.column },
++  );
++}
++
++/**
++ * What the model may still be asked (`stored`) after a person's save: the tables of `leaves` from their
++ * first column on, those that were listed in their place, and none of `out`. The notes of the calls
++ * before stay on the first entry, but for the answer to an order of day and month that is open again.
++ *
++ * `type` is what lets a table without a type be asked about at all (`candidatesOf`).
++ */
++function askedAnew(
++  stored: readonly Json[],
++  plan: IntakePlan,
++  leaves: readonly OpenItem[],
++  out: ReadonlySet<string>,
++  tables: PlanState['ready'],
++): Json[] {
++  const again = new Set(leaves.map(({ table }) => table));
++  if (again.size === 0 && out.size === 0) return [...stored];
++  const planned = sourcesOf(plan);
++  const anew = (table: string, before?: ToAsk): ToAsk => ({
++    table,
++    from: 0,
++    ...((!planned.has(table) || before?.type === true) && { type: true as const }),
++  });
++  const entries = stored as unknown as readonly ToAsk[];
++  const listed = new Set(entries.map(({ table }) => table));
++  const [first, ...others] = [
++    ...entries.flatMap((entry): ToAsk[] => {
++      if (again.has(entry.table)) return [anew(entry.table, entry)];
++      return out.has(entry.table) ? [] : [entry];
++    }),
++    ...[...again].filter((table) => !listed.has(table)).map((table) => anew(table)),
++  ];
++  if (first === undefined) return [];
++
++  const columnsOf = new Map(tables.map(({ key, columns }) => [key, columns]));
++  const isOpenDate = amongOf(leaves.filter(({ kind }) => kind === 'date_order').map(partOf));
++  const { dates = [], ...notes } = entries[0]?.done ?? {};
++  const answered = dates.flatMap(({ table, columns }) => {
++    const stay = columns.filter(
++      (at) => !isOpenDate({ table, column: columnsOf.get(table)?.[at] ?? null }),
++    );
++    return stay.length > 0 ? [{ table, columns: stay }] : [];
++  });
++  const done = { ...notes, ...(answered.length > 0 && { dates: answered }) };
++  const { done: _, ...own } = first;
++  const list = [Object.keys(done).length > 0 ? { ...own, done } : own, ...others];
++  return list as unknown as Json[];
++}
++
++/**
++ * What a person's save leaves to the model. `added`: the questions that join those still open; `leaves`:
++ * all the save names that a turn may answer; `toAsk`: the list with their tables, and without those the
++ * save takes out or leaves out on purpose (`checked` with `column` null, and no type).
++ */
++function leftByPerson(
++  was: PlanRow,
++  {
++    plan,
++    checked,
++    leavesOpen,
++  }: { plan: IntakePlan; checked: readonly PlanPart[]; leavesOpen: readonly OpenItem[] },
++  tables: PlanState['ready'],
++): { added: OpenItem[]; leaves: OpenItem[]; toAsk: Json[] } {
++  const left = stillOpen(was.open, plan, was.plan, tables);
++  const named = judgedOpen(leavesOpen, plan, was.plan, left, tables);
++  const isOpen = new Set(left.map(openId));
++  const isChecked = amongOf(checked);
++  const [had, planned] = [sourcesOf(was.plan), sourcesOf(plan)];
++  const typeless = tables.map(({ key }) => key).filter((table) => !planned.has(table));
++  const leftOut = new Set(typeless.filter((table) => isChecked({ table, column: null })));
++  const leaves = named.filter(
++    (item) => !leftOut.has(item.table) && !(item.kind === 'date_order' && isChecked(item)),
++  );
++  const out = new Set([...leftOut, ...typeless.filter((table) => had.has(table))]);
++  return {
++    added: named.filter((item) => !isOpen.has(openId(item))),
++    leaves,
++    toAsk: askedAnew(was.to_ask, plan, leaves, out, tables),
++  };
+ }
+ 
+ // ---------- the tables ----------
+@@ -1991,8 +2137,15 @@ export async function saveToAsk(
+  * is left out, stays as it is, and is emptied when nothing is open any more.
+  *
+  * `checked` are columns a person looked at: they need no look any more, and a guessed order of day and
+- * month is agreed to. `turn` is of a turn of the model: the list it went by, which must still be the
+- * project's, and the columns of its answer to look at.
++ * month is agreed to. With `column` null it is a table, whose type is agreed to; one without a type is
++ * left out on purpose, and no turn asks about it any more, nor about one the person takes out.
++ * `turn` is of a turn of the model: the list it went by, which must still be the project's, and the
++ * columns of its answer to look at.
++ *
++ * `leavesOpen`, of a person's save only: the questions they leave open (`judgedOpen`; `unknown_open`,
++ * and nothing is written). They join `open`, none of them is settled, and their tables may be asked
++ * about again. Two of them give way to `checked`: an order of day and month that was looked at, and
++ * every question of a table that is left out on purpose.
+  *
+  * What a person settled (`plan_settled`): without `turn` and `ends` the save is the person's, and what
+  * it changes and `checked` are settled from now on, but no column that only lost its place because the
+@@ -2013,7 +2166,8 @@ export async function savePlan(
+     plan: IntakePlan;
+     open?: readonly OpenItem[];
+     toAsk?: readonly Json[];
+-    checked?: readonly ColumnAt[];
++    checked?: readonly PlanPart[];
++    leavesOpen?: readonly OpenItem[];
+     turn?: { asked: readonly Json[]; checks: readonly PlanCheck[] };
+     ends?: { runId: string; commit: <T>(change: Change<T>) => Promise<T> };
+   },
+@@ -2042,8 +2196,10 @@ export async function savePlan(
+       const tables = await readyTables(tx, project.id);
+       let settled = ends ? [] : was.settled;
+       let settles: number | undefined;
++      let own: ReturnType<typeof leftByPerson> | undefined;
+       if (!turn && !ends && actor.userId !== null) {
+-        const { now, isKept } = settledNow(plan, was.plan, checked, tables);
++        own = leftByPerson(was, { plan, checked, leavesOpen: input.leavesOpen ?? [] }, tables);
++        const { now, isKept } = settledNow(plan, was.plan, checked, tables, own.leaves);
+         const by = { by: actor.userId, at: new Date().toISOString() };
+         // An entry of a table that is gone goes too, so the list never outgrows the tables.
+         settled = [...was.settled.filter(isKept), ...now.map((part) => ({ ...part, ...by }))];
+@@ -2051,12 +2207,14 @@ export async function savePlan(
+       }
+       const left = input.open ?? stillOpen(was.open, plan, was.plan, tables);
+       const isChecked = amongOf(checked);
+-      const open = left.filter((item) => item.kind !== 'date_order' || !isChecked(item));
++      const open = [...left, ...(own?.added ?? [])].filter(
++        (item) => item.kind !== 'date_order' || !isChecked(item),
++      );
+       const checks = stillToCheck(was.checks, plan, was.plan, {
+         checked,
+         ...(turn && { added: turn.checks }),
+       });
+-      const toAsk = input.toAsk ?? (open.length === 0 ? [] : was.to_ask);
++      const toAsk = input.toAsk ?? (open.length === 0 ? [] : (own?.toAsk ?? was.to_ask));
+       await tx.query(
+         `update tenant.intake_projects
+             set plan = $3::jsonb, plan_open = $4::jsonb, plan_to_ask = $5::jsonb,
+diff --git a/packages/server/src/procedures/intake/plan.ts b/packages/server/src/procedures/intake/plan.ts
+index d8cf63e483..9379ef1edd 100644
+--- a/packages/server/src/procedures/intake/plan.ts
++++ b/packages/server/src/procedures/intake/plan.ts
+@@ -36,6 +36,18 @@ import { moduleSettingsFor } from '../../settings-module/resolver.ts';
+ import { impl } from '../base.ts';
+ import { answered, changing } from './projects.ts';
+ 
++/**
++ * What a person settled, without who and when. `withType`: by the same save as the type of its table,
++ * which `savePlan` tells by one time for all it stamps.
++ */
++function settledOut(settled: PlanState['settled']) {
++  const types = new Map(settled.flatMap((one) => (one.column === null ? [[one.table, one]] : [])));
++  return settled.map(({ table, column, by, at }) => {
++    const type = types.get(table);
++    return { table, column, withType: column !== null && type?.at === at && type.by === by };
++  });
++}
++
+ /** The plan of a project of the caller, held against its tables and the caller's rights of now. */
+ async function planOut(t: TenantContext, projectId: string) {
+   const state = await ownPlan(t.db, t.user.id, projectId);
+@@ -54,6 +66,7 @@ async function planOut(t: TenantContext, projectId: string) {
+     issues: checked.issues,
+     targets,
+     needs: needsOf(checked.plan),
++    settled: settledOut(state.settled),
+   };
+ }
+ 
+@@ -256,6 +269,7 @@ export const plan = {
+         expectedVersion,
+         plan: plan as IntakePlan,
+         checked,
++        ...(input.open && { leavesOpen: input.open }),
+       });
+       return planOut(t, projectId);
+     });
+diff --git a/packages/server/test/intake/codes.test.ts b/packages/server/test/intake/codes.test.ts
+new file mode 100644
+index 0000000000..84c6aff005
+--- /dev/null
++++ b/packages/server/test/intake/codes.test.ts
+@@ -0,0 +1,351 @@
++// The lists of codes at `@erp/api-contract/intake-codes` (TIMPSCS01; autobuild/SPEC.md Q40.739) are
++// what the server really answers: held against its types where a code has one, else against the words
++// in its sources. A code that is new in the server turns this file red: it goes into its list, and gets
++// its text in the client, whose test walks the lists.
++//
++// Read are the files of the import itself: those of connected sources (`intake/sources`) and of
++// documents (`intake/documents`) are in folders of their own and have lists of their own.
++import { existsSync, readdirSync, readFileSync } from 'node:fs';
++import { join } from 'node:path';
++import type { IntakePlanIssue } from '@erp/api-contract';
++import {
++  INTAKE_ASK_CODES,
++  INTAKE_CANNOT_CODES,
++  INTAKE_CONFLICT_REASONS,
++  INTAKE_DROP_CODES,
++  INTAKE_FILE_BYTES,
++  INTAKE_FILE_EXTENSIONS,
++  INTAKE_FILES_MAX,
++  INTAKE_ISSUE_CODES,
++  INTAKE_NOTICE_CODES,
++  INTAKE_RUN_CODES,
++  INTAKE_SOURCE_CODES,
++  INTAKE_VALIDATION_CODES,
++} from '@erp/api-contract/intake-codes';
++import { INTAKE_LIMITS, intakeLimitsOf } from '@erp/config';
++import type { PlanIssueCode } from '@erp/intake';
++import type { ReadErrorCode, ReadNoticeCode } from '@erp/intake-files';
++import { describe, expect, it } from 'vitest';
++import type { DropCode } from '../../src/intake/ai-map-answer.ts';
++import type { TurnDropped } from '../../src/intake/plan.ts';
++import type { IntakeObject, ProjectState } from '../../src/intake/store.ts';
++import { MAX_SOURCES, SOURCE_TYPES } from '../../src/intake/uploads.ts';
++
++const SRC = join(import.meta.dirname, '../../src');
++const read = (path: string) => readFileSync(join(SRC, path), 'utf8');
++/** Without comments: they speak of codes too. */
++const stripped = (source: string) =>
++  source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'])\/\/.*$/gm, '$1');
++const filesIn = (folder: string, name = /\.ts$/) =>
++  readdirSync(join(SRC, folder))
++    .filter((file) => name.test(file))
++    .map((file) => `${folder}/${file}`);
++
++const STORES = filesIn('intake');
++const CALLS = filesIn('procedures/intake');
++const JOBS = filesIn('jobs', /^intake-.*\.ts$/);
++const textOf = (paths: readonly string[]) => paths.map((path) => stripped(read(path))).join('\n');
++
++const found = (text: string, ...places: RegExp[]): string[] => [
++  ...new Set(places.flatMap((place) => [...text.matchAll(place)].map((m) => m[1] ?? ''))),
++];
++/** Each code once, in no order. */
++const same = (list: readonly string[], ...sources: readonly (readonly string[])[]) => {
++  expect(new Set(list).size, 'a code stands twice').toBe(list.length);
++  expect([...list].sort()).toEqual([...new Set(sources.flat())].sort());
++};
++
++// ---------- the words of the sources ----------
++
++/** `(` of each `name(…)` in the text, with all that stands in the brackets. */
++function callsOf(text: string, name: string): string[] {
++  const out: string[] = [];
++  for (let at = text.indexOf(`${name}(`); at >= 0; at = text.indexOf(`${name}(`, at + 1)) {
++    const start = at + name.length;
++    let depth = 0;
++    let end = start;
++    do {
++      if (text[end] === '(') depth++;
++      if (text[end] === ')') depth--;
++      end++;
++    } while (depth > 0 && end < text.length);
++    out.push(text.slice(start + 1, end - 1).trim());
++  }
++  return out;
++}
++
++/** The reasons of the conflicts a text throws; a reason that is made of a state as `<what>_<state>`. */
++const reasonsOf = (text: string): string[] =>
++  callsOf(text, 'new IntakeConflictError').map((given) => {
++    const said = /^'([a-z_]+)'$/.exec(given)?.[1];
++    const made = /^`([a-z]+)_\$\{[\w.]+\}`$/.exec(given)?.[1];
++    return said ?? (made ? `${made}_<state>` : `unread: ${given}`);
++  });
++
++/** The codes a text refuses an input with. */
++const refusedIn = (text: string): string[] => [
++  ...found(
++    text,
++    /\bpath: (?:`[^`]*`|[^{}`]*?),\s*code: '([a-z_]+)'/g,
++    /\brefuse\('\w+', '([a-z_]+)'\)/g,
++    // The options of a project: `check(member, holds, code = 'invalid')`.
++    /\bcheck\('\w+', [^;]*?, '([a-z_]+)'\);/g,
++    /\bok: boolean, code = '([a-z_]+)'/g,
++  ),
++];
++
++/** The `code` beside one of the states, as it is written: a quoted word or an expression. */
++const codesBeside = (text: string, states: string): string[] =>
++  found(text, new RegExp(`\\bstate: '(?:${states})',\\s*code: ('[a-z_]+'|[\\w.]+)`, 'g'));
++const quoted = (codes: readonly string[]) =>
++  codes.flatMap((code) => /^'(.+)'$/.exec(code)?.[1] ?? []);
++const unquoted = (codes: readonly string[]) => codes.filter((code) => !code.startsWith("'")).sort();
++
++/** The codes of a run in the sources of the collect and of the jobs. */
++const runCodesIn = (collect: string, jobs: string) => [
++  ...codesBeside(collect, 'stopped|paused'),
++  ...codesBeside(jobs, 'failed|stopped|paused'),
++  ...found(jobs, /=== 'failed' \? ('[a-z_]+') : null/g),
++];
++/** The codes of a file in the sources of the collect. */
++const sourceCodesIn = (collect: string) => [
++  ...codesBeside(collect, 'failed'),
++  ...found(collect, /\bfailSource\(ctx, source, ([^)]+)\)/g),
++];
++
++/** Words of the sources that no person is answered, each with the reason. */
++const NOT_ANSWERED = {
++  reasons: [
++    // Only a job throws them, and it ends or goes on by them itself (`jobs/intake-run.ts`,
++    // `jobs/intake-propose.ts`, `intake/collect.ts`).
++    'run_ended',
++    'run_cancelled',
++    // Of `stagePage`, a job's too: a table that is `ready` cannot take more rows.
++    'object_ready',
++  ],
++  refusals: [
++    // `saveState` and `columnsOf` in a job: an error of ours, which ends the run as `internal`.
++    'too_large',
++    'columns_changed',
++  ],
++};
++const answered = (codes: readonly string[], not: readonly string[]) => {
++  // A word that is gone from the sources has no exception either.
++  for (const code of not) expect(codes).toContain(code);
++  return codes.filter((code) => !not.includes(code));
++};
++
++// ---------- the types ----------
++
++const PROJECT: Record<ProjectState, true> = { open: true, closed: true, removing: true };
++const OBJECT: Record<IntakeObject['state'], true> = { staging: true, ready: true, stale: true };
++const NOTICE: Record<ReadNoticeCode, true> = {
++  encoding_guessed: true,
++  header_renamed: true,
++  cell_cut: true,
++  formula_without_value: true,
++  entry_skipped: true,
++  nested_archive_skipped: true,
++  empty_table_dropped: true,
++  ragged_rows: true,
++};
++const READ_ERROR: Record<ReadErrorCode, true> = {
++  too_large: true,
++  unknown_format: true,
++  encrypted: true,
++  corrupt: true,
++  empty: true,
++  too_many_entries: true,
++  unpacked_too_large: true,
++  too_many_tables: true,
++  too_many_rows: true,
++  too_many_columns: true,
++  too_many_cells: true,
++};
++const ISSUE: Record<PlanIssueCode, true> = {
++  unknown_source: true,
++  duplicate_source: true,
++  unknown_column: true,
++  unknown_type: true,
++  unknown_field: true,
++  duplicate_target: true,
++  field_not_writable: true,
++  transform_not_for_type: true,
++  unknown_option: true,
++  bad_format: true,
++  bad_zone: true,
++  unknown_currency: true,
++  unknown_reference_object: true,
++  reference_cycle: true,
++  match_field_unknown: true,
++  match_field_not_indexed: true,
++  too_large: true,
++  required_not_mapped: true,
++  column_not_used: true,
++};
++const ISSUE_OF_SERVER: Record<Exclude<IntakePlanIssue['code'], PlanIssueCode>, true> = {
++  invalid_shape: true,
++  reference_type_mismatch: true,
++  match_by_field_not_ready: true,
++};
++const DROP: Record<DropCode, true> = {
++  too_many: true,
++  unknown_table: true,
++  unknown_column: true,
++  not_asked: true,
++  settled: true,
++  no_type: true,
++  reused_column: true,
++  half_name: true,
++  one_column: true,
++  unknown_field: true,
++  read_only: true,
++  target_filled: true,
++  owner_not_email: true,
++  new_field_not_allowed: true,
++  new_field_stands: true,
++  no_header: true,
++  wrong_transform: true,
++  bad_format: true,
++  bad_currency: true,
++  missing_part: true,
++  no_rows: true,
++  signs_unproven: true,
++  order_unproven: true,
++  short_year: true,
++  value_not_shown: true,
++  unknown_option: true,
++  unknown_type: true,
++  type_unclear: true,
++  new_type_not_allowed: true,
++  type_settled: true,
++  bad_reference: true,
++  reference_cycle: true,
++  too_large: true,
++  invalid_plan: true,
++};
++/** What a turn drops for other reasons than the answer itself. */
++const DROP_OF_TURN: Record<Exclude<TurnDropped['code'], DropCode>, true> = {
++  not_finished: true,
++  settled_by_person: true,
++  table_kept: true,
++};
++const keys = (record: object) => Object.keys(record);
++
++// ---------- the lists ----------
++
++describe('the lists of codes', () => {
++  it('stand alone, so that the client takes a value of them without the whole contract', () => {
++    const path = join(SRC, '../../api-contract/src/contract/intake/codes.ts');
++    expect(stripped(readFileSync(path, 'utf8'))).not.toMatch(/\bimport\b|\bfrom '/);
++  });
++
++  it('the files: extensions, how many and how large', () => {
++    same(INTAKE_FILE_EXTENSIONS, keys(SOURCE_TYPES));
++    expect(INTAKE_FILES_MAX).toBe(MAX_SOURCES);
++    expect(INTAKE_FILE_BYTES).toBe(intakeLimitsOf({}).fileBytes);
++    const more = { [INTAKE_LIMITS.fileBytes.key]: INTAKE_FILE_BYTES + 1 };
++    expect(intakeLimitsOf(more).fileBytes).toBe(INTAKE_FILE_BYTES);
++  });
++
++  it('the notices: those of the reader, and those the collect adds', () => {
++    const own = found(
++      textOf(['intake/collect.ts']),
++      /\badd\('([a-z_]+)'/g,
++      /\.\.\.kept, \{ code: '([a-z_]+)'/g,
++    );
++    expect(own.sort()).toEqual(['characters_removed', 'more_notices']);
++    same(INTAKE_NOTICE_CODES, keys(NOTICE), own);
++  });
++
++  it('the refusals of a file', () => {
++    const codes = sourceCodesIn(textOf(['intake/collect.ts']));
++    // Passed on: the reader's own, the limits of a page, and what another reader answered.
++    expect(unquoted(codes)).toEqual(['answer.code', 'error.message', 'result.code']);
++    const page = textOf(['intake/stage.ts']).match(/\brefused: ('[a-z_]+'(?: \| '[a-z_]+')*)/)?.[1];
++    const ofPage = quoted((page ?? '').split(' | '));
++    expect(ofPage).toHaveLength(2);
++    const upload = found(textOf(['intake/uploads.ts']), /\bmismatch \? '([a-z_]+)' : null/g);
++    expect(upload).toHaveLength(1);
++    same(INTAKE_SOURCE_CODES, quoted(codes), ofPage, upload, keys(READ_ERROR));
++    // Nothing else writes the column.
++    const writers = [...STORES, ...CALLS, ...JOBS].filter((path) =>
++      /update tenant\.intake_sources[^`]*error_code/.test(stripped(read(path))),
++    );
++    expect(writers).toEqual(['intake/collect.ts', 'intake/uploads.ts']);
++  });
++
++  it('the refusals of a run', () => {
++    const codes = runCodesIn(textOf(['intake/collect.ts']), textOf(JOBS));
++    // Passed on: what the collector answered.
++    expect([...new Set(unquoted(codes))]).toEqual(['answer.code']);
++    same(INTAKE_RUN_CODES, quoted(codes));
++  });
++
++  it('the issues of a plan', () => {
++    same(INTAKE_ISSUE_CODES, keys(ISSUE), keys(ISSUE_OF_SERVER));
++  });
++
++  it('the reasons of a conflict, those made of a state by the values of the state', () => {
++    const all = [...new Set(reasonsOf(textOf([...STORES, ...CALLS, ...JOBS])))];
++    const made = all.filter((reason) => reason.endsWith('_<state>'));
++    expect(made.sort()).toEqual(['object_<state>', 'project_<state>']);
++    const states = [
++      ...keys(PROJECT)
++        .filter((state) => state !== 'open')
++        .map((state) => `project_${state}`),
++      ...keys(OBJECT).map((state) => `object_${state}`),
++    ];
++    const words = [...all.filter((reason) => !made.includes(reason)), ...states];
++    same(INTAKE_CONFLICT_REASONS, answered(words, NOT_ANSWERED.reasons));
++  });
++
++  it('the refusals of an input', () => {
++    const text = textOf([...STORES, ...CALLS, ...JOBS]);
++    same(INTAKE_VALIDATION_CODES, answered(refusedIn(text), NOT_ANSWERED.refusals));
++    // Every other refusal takes its code from a list read above, or is a plan's.
++    const others = callsOf(text, 'new ValidationError').filter((given) => !/code: '/.test(given));
++    expect([...new Set(others)].sort()).toEqual([
++      '[{ path, code }]',
++      'issues',
++      'wrong.map(({ path, code }) => ({ path, code }))',
++    ]);
++  });
++
++  it('what a turn of the model dropped', () => {
++    same(INTAKE_DROP_CODES, keys(DROP), keys(DROP_OF_TURN));
++  });
++
++  it('what `intake.plan.suggest` asks and cannot: of the spec, for the server has no source yet', () => {
++    // With `suggest.ts` this fails: from then on both lists are held against that file (TIMPSCS02).
++    expect(existsSync(join(SRC, 'intake/suggest.ts'))).toBe(false);
++    const ask = ['date_order', 'signs', 'currency', 'country', 'words', 'options', 'reference'];
++    same(INTAKE_ASK_CODES, ask);
++    same(INTAKE_CANNOT_CODES, ['type_not_supported', 'too_many_values', 'not_readable']);
++  });
++});
++
++describe('a new word in the server', () => {
++  it('is seen in every place where one stands', () => {
++    expect(reasonsOf("throw new IntakeConflictError('brand_new');")).toEqual(['brand_new']);
++    expect(reasonsOf('throw new IntakeConflictError(`run_$' + '{run.state}`);')).toEqual([
++      'run_<state>',
++    ]);
++    expect(reasonsOf('throw new IntakeConflictError(reason);')).toEqual(['unread: reason']);
++    const refusals = [
++      "throw new ValidationError([{ path: 'name', code: 'new_a' }]);",
++      'return [{ path: `open.$' + "{n}`, code: 'new_b' }];",
++      "if (!ok) throw refuse('size', 'new_c');",
++      "check('setsOff', new Set(setsOff).size === setsOff.length, 'new_d');",
++    ];
++    expect(refusedIn(refusals.join('\n')).sort()).toEqual(['new_a', 'new_b', 'new_c', 'new_d']);
++    const jobs = "return endRun(ctx, run, {\n  state: 'failed',\n  code: 'new_e',\n});";
++    const collect =
++      "return failSource(ctx, source, 'new_f');\nreturn { state: 'failed', code: 'new_g' };";
++    expect(quoted(runCodesIn("return { state: 'stopped', code: 'new_h' };", jobs))).toEqual([
++      'new_h',
++      'new_e',
++    ]);
++    expect(quoted(sourceCodesIn(collect)).sort()).toEqual(['new_f', 'new_g']);
++  });
++});
+diff --git a/packages/server/test/intake/open.test.ts b/packages/server/test/intake/open.test.ts
+new file mode 100644
+index 0000000000..7344872109
+--- /dev/null
++++ b/packages/server/test/intake/open.test.ts
+@@ -0,0 +1,562 @@
++// What a person's save leaves open (TIMPSCS01; autobuild/SPEC.md Q40.738): which questions `open` of
++// `intake.plan.save` may name, that they are there when the plan is read again, that none is settled,
++// that the model is really asked about their tables, and that a save without `open` is as it was.
++//
++// The turns go through the procedures and the real `proposeWithModel`; the model is the stand-in.
++import { grantTenantFeature, withConn } from '@erp/db/testing';
++import type { IntakePlan, OpenItem, PlanField, PlanObject } from '@erp/intake';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import {
++  type AskModelInput,
++  askModel,
++  type MockStep,
++  setMockFixtures,
++} from '../../src/adapters/model.ts';
++import { intakeAiHooks } from '../../src/intake/ai-map.ts';
++import { PROPOSE_JOB } from '../../src/intake/store.ts';
++import { runIntakePropose } from '../../src/jobs/intake-propose.ts';
++import { setTenantValue } from '../../src/settings-module/store.ts';
++import { contextOf } from '../files/jobs-support.ts';
++import type { Workspace } from '../procedures/support.ts';
++import { actorOf } from '../settings-module/fixtures.ts';
++import {
++  about,
++  answer,
++  call,
++  intakeWorkspace,
++  item,
++  type Reply,
++  refusalOf,
++  sql,
++  stageTables,
++  type Tables,
++} from './support.ts';
++
++// This file shares its worker's modules: it puts back what it changes (vitest.config.ts).
++afterAll(() => {
++  vi.unstubAllEnvs();
++});
++
++let ws: Workspace;
++beforeAll(async () => {
++  ws = await intakeWorkspace();
++  await grantTenantFeature(ws.tenantId, 'intake.ai');
++  await withConn('migrator', 'platform', (c) =>
++    c.query(
++      `update platform.tenant_overrides set limits = '{"intake.projects": 1000}'
++        where tenant_id = $1::uuid`,
++      [ws.tenantId],
++    ),
++  );
++  const sends = { module: 'intake', key: 'ai.sends', value: 'rows', expectedVersion: null };
++  await setTenantValue(ws.db, actorOf(), sends);
++}, 120_000);
++
++/** What the model says next; an answer without items when there is none. */
++let turns: MockStep[] = [];
++let sent: AskModelInput[] = [];
++const defaults = { ...intakeAiHooks };
++beforeEach(() => {
++  turns = [];
++  sent = [];
++  Object.assign(intakeAiHooks, {
++    ready: () => true,
++    ask: (input: AskModelInput) => {
++      sent.push(input);
++      setMockFixtures([{ match: '', steps: [turns.shift() ?? answer()] }]);
++      return askModel(input);
++    },
++  });
++});
++afterEach(() => {
++  Object.assign(intakeAiHooks, defaults);
++  setMockFixtures([]);
++});
++
++/** What the calls asked, a line a table: its name, whether its type was asked, the columns. */
++const askedOf = (inputs: readonly AskModelInput[]): string[] =>
++  inputs.flatMap(({ messages: [message] }) => {
++    const text = message?.role === 'user' ? message.content : '';
++    const [, json = ''] = /<file>\n(.*)\n<\/file>/.exec(text) ?? [];
++    type Sent = { name: string; type: string; ask: { name: string }[] };
++    return (JSON.parse(json).tables as Sent[]).map(
++      ({ name, type, ask }) => `${name} ${type}: ${ask.map((column) => column.name).join(', ')}`,
++    );
++  });
++
++// ---------- projects ----------
++
++const as = (path: string, input: unknown) =>
++  call(ws, ws.members.admin.session, `intake.${path}`, input);
++const ok = (reply: Reply): Reply['data'] => {
++  expect(reply.status, JSON.stringify(reply.data)).toBe(200);
++  return reply.data;
++};
++const get = async (projectId: string) => ok(await as('plan.get', { projectId }));
++const saving = (projectId: string, expectedVersion: number, plan: IntakePlan, more = {}) =>
++  as('plan.save', { projectId, expectedVersion, plan, ...more });
++const save = async (...given: Parameters<typeof saving>) => ok(await saving(...given));
++const goOn = async (projectId: string, expectedVersion: number) =>
++  ok(await as('plan.propose', { projectId, expectedVersion, useAi: true, goOn: true }));
++
++/** The rules leave open: the order of `Joined`, `Weight`, `Blip` and the type of `odd`. */
++const TABLES: Tables = {
++  people: {
++    Id: ['p1', 'p2', 'p3'],
++    'First name': ['Ada', 'Bo', 'Cy'],
++    'Last name': ['Ek', 'Lund', 'Berg'],
++    Email: ['ada@example.com', 'bo@example.com', 'cy@example.com'],
++    Joined: ['01/02/2024', '03/04/2024', '05/06/2024'],
++    Weight: ['1,234', '2,345', '3,456'],
++  },
++  sales: {
++    Name: ['Roof', 'Wall', 'Door'],
++    Stage: ['New', 'Won', 'New'],
++    Amount: ['1.50', '2.75', '3.25'],
++    Currency: ['SEK', 'EUR', 'SEK'],
++    Blip: ['1,234', '2,345', '3,456'],
++  },
++  odd: { Zork: ['a b', 'c d', 'e f'], Quux: ['g h', 'i j', 'k l'] },
++};
++const JOINED = 4;
++
++/** A project with the plan of the rules, made by their job. */
++async function proposed(): Promise<{ projectId: string; plan: IntakePlan }> {
++  const { projectId } = ok(await as('projects.create', { name: 'Old system' }));
++  await stageTables(ws, projectId, TABLES);
++  const { runId } = ok(await as('plan.propose', { projectId, expectedVersion: 0 }));
++  await runIntakePropose(contextOf(PROPOSE_JOB, ws.db, { runId }));
++  expect(ok(await as('runs.get', { projectId, runId })).state).toBe('done');
++  return { projectId, plan: (await get(projectId)).plan };
++}
++/** The same after the model was asked about everything and settled nothing: its list is empty. */
++async function askedOut(): Promise<{ projectId: string; plan: IntakePlan }> {
++  const made = await proposed();
++  while ((await goOn(made.projectId, 1)).stillToAsk.length > 0);
++  sent = [];
++  return made;
++}
++
++type Stored = Record<'open' | 'toAsk' | 'checks', unknown[]> & {
++  plan: IntakePlan;
++  version: number;
++  settled: { table: string; column: string | null }[];
++};
++/** What the project holds, whatever a procedure says of it. */
++const rowOf = async (projectId: string): Promise<Stored> =>
++  (
++    await sql<Stored>(
++      ws,
++      `select plan, plan_open as open, plan_to_ask as "toAsk", plan_checks as checks,
++              plan_settled as settled, version
++         from tenant.intake_projects where tenant_id = $1::uuid and id = $2::uuid`,
++      [projectId],
++    )
++  )[0] as Stored;
++const setList = (projectId: string, list: object[]) =>
++  sql(
++    ws,
++    `update tenant.intake_projects set plan_to_ask = $3::jsonb
++      where tenant_id = $1::uuid and id = $2::uuid`,
++    [projectId, JSON.stringify(list)],
++  );
++/** What is settled, as `table` and `table.column`. */
++const settledOf = async (projectId: string): Promise<string[]> =>
++  (await rowOf(projectId)).settled
++    .map(({ table, column }) => (column === null ? table : `${table}.${column}`))
++    .sort();
++
++const tableOf = (plan: IntakePlan, table: string): PlanObject => {
++  const object = plan.objects.find(({ source }) => source === table);
++  if (!object) throw new Error(`no table ${table}`);
++  return object;
++};
++/** A copy of the plan that `change` was done to. */
++const changed = (plan: IntakePlan, change: (plan: IntakePlan) => void): IntakePlan => {
++  const copy = structuredClone(plan);
++  change(copy);
++  return copy;
++};
++const drop = (plan: IntakePlan, table: string, column: string): void => {
++  const object = tableOf(plan, table);
++  object.fields = object.fields.filter(({ from }) => !('column' in from && from.column === column));
++};
++const without = (plan: IntakePlan, table: string) =>
++  changed(plan, (next) => {
++    next.objects = next.objects.filter(({ source }) => source !== table);
++  });
++const text = (column: string, fieldKey: string): PlanField => ({
++  to: { fieldKey },
++  from: { column },
++  transform: { kind: 'text' },
++  onError: 'skip_value',
++});
++const joined = (format = 'dd/MM/yyyy'): PlanField => ({
++  to: { newField: { key: 'joined', type: 'date', label: 'Joined' } },
++  from: { column: 'Joined' },
++  transform: { kind: 'date', format },
++  onError: 'skip_value',
++});
++/** `table` as records of another type, with these fields only. */
++const retyped = (plan: IntakePlan, table: string, typeKey: string, ...fields: PlanField[]) =>
++  changed(plan, (next) => {
++    const object = { source: table, target: { typeKey }, match: { by: 'link' as const }, fields };
++    next.objects = [...next.objects.filter(({ source }) => source !== table), object];
++  });
++
++const unmatched = (table: string, column: string): OpenItem => ({
++  kind: 'column_unmatched',
++  table,
++  column,
++});
++const order = (table: string, column: string): OpenItem => ({ kind: 'date_order', table, column });
++const typeless = (table: string): OpenItem => ({ kind: 'type_unknown', table });
++
++// ---------- what stays open ----------
++
++describe('a save that leaves something open', () => {
++  it('a type given with open columns: read again they are there, and the model is asked', async () => {
++    const { projectId, plan } = await askedOut();
++    const before = await get(projectId);
++    expect(before.stillToAsk).toEqual([]);
++    const lead = retyped(plan, 'odd', 'lead', text('Zork', 'name'));
++    const open = [unmatched('odd', 'Quux')];
++    await save(projectId, 1, lead, { open });
++
++    const read = await get(projectId);
++    const others = before.open.filter(({ table }: OpenItem) => table !== 'odd');
++    expect(read.open).toEqual([...others, ...open]);
++    expect(read.stillToAsk).toEqual([{ table: 'odd', from: 0 }]);
++    expect(await settledOf(projectId)).toEqual(['odd', 'odd.Zork']);
++
++    turns = [answer(about('odd', [item('Quux', '', { to: 'newField', newFieldType: 'text' })]))];
++    const answered = await goOn(projectId, 2);
++    expect(askedOf(sent)).toEqual(['odd known: Quux']);
++    expect(answered.taken).toEqual([{ table: 'odd', column: 'Quux' }]);
++    expect(answered.dropped).toEqual([]);
++    expect(answered.open).toEqual(others);
++  });
++
++  it('a table taken out with its type open: the model is asked for the type, and may give one', async () => {
++    const { projectId, plan } = await askedOut();
++    const saved = await save(projectId, 1, without(plan, 'sales'), { open: [typeless('sales')] });
++    expect(saved.open).toContainEqual(typeless('sales'));
++    expect(saved.stillToAsk).toEqual([{ table: 'sales', from: 0, type: true }]);
++    // Neither the table nor what it lost, or every answer about it would be put back.
++    expect(await settledOf(projectId)).toEqual([]);
++
++    turns = [answer(about('sales', [item('Name', 'name')], 'company'))];
++    const answered = await goOn(projectId, 2);
++    expect(askedOf(sent)).toEqual([expect.stringMatching(/^sales open: Name, /)]);
++    expect(answered.taken).toContainEqual({ table: 'sales', column: null });
++    expect(tableOf(answered.plan, 'sales').target).toEqual({ typeKey: 'company' });
++    const { settled, dropped } = answered;
++    expect(settled).toEqual([]);
++    expect(JSON.stringify(dropped)).not.toMatch(/settled_by_person|table_kept/);
++
++    // Taken out without a word of it, it is settled, and nobody is asked.
++    const plain = await askedOut();
++    const out = await save(plain.projectId, 1, without(plain.plan, 'sales'));
++    expect(out.stillToAsk).toEqual([]);
++    expect(await settledOf(plain.projectId)).toContain('sales');
++    await goOn(plain.projectId, 2);
++    expect(sent).toHaveLength(0);
++  });
++
++  it('a column without its field: not settled, also when it was before', async () => {
++    const { projectId, plan } = await proposed();
++    const email = { table: 'people', column: 'Email' };
++    await save(projectId, 1, plan, { checked: [email] });
++    expect(await settledOf(projectId)).toEqual(['people.Email']);
++    const less = changed(plan, (next) => drop(next, 'people', 'Email'));
++    const open = [unmatched('people', 'Email')];
++    // Also when it is said to be looked at: to leave it to the model is the later word.
++    const saved = await save(projectId, 2, less, { open, checked: [email] });
++    expect(saved.open).toContainEqual(open[0]);
++    expect(await settledOf(projectId)).toEqual([]);
++    turns = [answer(about('people', [item('Email', 'email', { transform: 'email' })]))];
++    const answered = await goOn(projectId, 3);
++    expect(answered.taken).toEqual([email]);
++  });
++
++  it('entries of the list keep their place and begin anew, and the notes stay on the first', async () => {
++    const { projectId, plan } = await proposed();
++    const done = { ai: true, dates: [{ table: 'people', columns: [JOINED, 0] }] };
++    await setList(projectId, [
++      { table: 'odd', from: 1, done },
++      { table: 'people', from: 5 },
++    ]);
++    const next = changed(retyped(plan, 'odd', 'lead'), (now) => {
++      drop(now, 'people', 'Email');
++      drop(now, 'sales', 'Name');
++    });
++    const open = [unmatched('sales', 'Name'), unmatched('people', 'Email')];
++    const saved = await save(projectId, 1, next, { open: [...open, unmatched('odd', 'Zork')] });
++    expect(saved.stillToAsk).toEqual([
++      { table: 'odd', from: 0, done },
++      { table: 'people', from: 0 },
++      { table: 'sales', from: 0 },
++    ]);
++  });
++
++  it('nothing of a table that the same save leaves out on purpose goes to the model', async () => {
++    const { projectId, plan } = await proposed();
++    const saved = await save(projectId, 1, without(plan, 'sales'), {
++      open: [typeless('sales')],
++      checked: [{ table: 'sales', column: null }],
++    });
++    expect(saved.open).toContainEqual(typeless('sales'));
++    expect(JSON.stringify(saved.stillToAsk)).not.toContain('sales');
++    expect(await settledOf(projectId)).toContain('sales');
++  });
++});
++
++describe('an order of day and month nobody answered', () => {
++  const people = (plan: IntakePlan, format?: string) =>
++    retyped(plan, 'people', 'lead', text('Last name', 'name'), joined(format));
++  const open = [order('people', 'Joined')];
++
++  it('is open and not settled, and the model may turn it round', async () => {
++    const { projectId, plan } = await askedOut();
++    const saved = await save(projectId, 1, people(plan), { open });
++    expect(saved.open.filter(({ kind }: OpenItem) => kind === 'date_order')).toEqual(open);
++    expect(await settledOf(projectId)).not.toContain('people.Joined');
++    expect(await settledOf(projectId)).toContain('people.Last name');
++    const turned = { to: 'newField', transform: 'date', format: 'MM/dd/yyyy' } as const;
++    turns = [answer(about('people', [item('Joined', '', turned)]))];
++    const answered = await goOn(projectId, 2);
++    expect(answered.taken).toEqual([{ table: 'people', column: 'Joined' }]);
++    expect(answered.open).not.toContainEqual(open[0]);
++  });
++
++  it('without `open` it is settled with the type, and with `checked` it is agreed to', async () => {
++    const plain = await proposed();
++    await save(plain.projectId, 1, people(plain.plan));
++    expect(await settledOf(plain.projectId)).toContain('people.Joined');
++
++    const { projectId, plan } = await askedOut();
++    const checked = [{ table: 'people', column: 'Joined' }];
++    const saved = await save(projectId, 1, people(plan), { open, checked });
++    expect(saved.open).not.toContainEqual(open[0]);
++    expect(saved.stillToAsk).toEqual([]);
++    expect(await settledOf(projectId)).toContain('people.Joined');
++  });
++
++  it('is asked again although the model answered it before', async () => {
++    const { projectId, plan } = await proposed();
++    const dates = (...columns: number[]) => ({
++      done: { ai: true, dates: [{ table: 'people', columns }] },
++    });
++    await setList(projectId, [{ table: 'sales', from: 3, ...dates(0, JOINED) }]);
++    const saved = await save(projectId, 1, people(plan), { open });
++    expect(saved.stillToAsk).toEqual([
++      { table: 'sales', from: 3, ...dates(0) },
++      { table: 'people', from: 0 },
++    ]);
++    await goOn(projectId, 2);
++    expect(askedOf(sent).join()).toMatch(/people known: .*Joined/);
++    // With no other note the entry has none.
++    const other = await proposed();
++    const list = [{ table: 'sales', from: 3, done: { dates: dates(JOINED).done.dates } }];
++    await setList(other.projectId, list);
++    const again = await save(other.projectId, 1, people(other.plan), { open });
++    expect(again.stillToAsk[0]).toEqual({ table: 'sales', from: 3 });
++  });
++});
++
++// ---------- another try ----------
++
++describe('another try of what is open already', () => {
++  it('a table: it is asked about again, the item stands once and nothing is settled', async () => {
++    const { projectId, plan } = await askedOut();
++    const before = await get(projectId);
++    expect(before.open).toContainEqual(typeless('odd'));
++    const saved = await save(projectId, 1, plan, { open: [typeless('odd'), typeless('odd')] });
++    const stillToAsk = [{ table: 'odd', from: 0, type: true }];
++    expect(saved).toEqual({ ...before, planVersion: 2, stillToAsk });
++    expect(await settledOf(projectId)).toEqual([]);
++    turns = [answer(about('odd', [item('Zork', 'name')], 'lead'))];
++    const answered = await goOn(projectId, 2);
++    expect(askedOf(sent)).toEqual(['odd open: Zork, Quux']);
++    expect(answered.taken).toContainEqual({ table: 'odd', column: null });
++  });
++
++  it('one left out on purpose, and a column agreed to: the model may answer them now', async () => {
++    const { projectId, plan } = await askedOut();
++    const weight = { table: 'people', column: 'Weight' };
++    await save(projectId, 1, plan, { checked: [{ table: 'odd', column: null }, weight] });
++    expect(await settledOf(projectId)).toEqual(['odd', 'people.Weight']);
++    const open = [typeless('odd'), unmatched('people', 'Weight')];
++    await save(projectId, 2, plan, { open });
++    expect(await settledOf(projectId)).toEqual([]);
++    turns = [answer(about('people', [item('Weight', 'job_title')]), about('odd', [], 'lead'))];
++    const answered = await goOn(projectId, 3);
++    expect(answered.dropped).toEqual([]);
++    expect(answered.taken).toEqual(
++      expect.arrayContaining([weight, { table: 'odd', column: null }]),
++    );
++  });
++});
++
++// ---------- refusals ----------
++
++describe('refuses what is no question of the save, and saves nothing', () => {
++  const NO = 'VALIDATION open.0:unknown_open';
++  const mine = (plan: IntakePlan) =>
++    changed(plan, (next) => {
++      drop(next, 'people', 'Email');
++      tableOf(next, 'people').fields.push(joinedAgain);
++      delete tableOf(next, 'people').sourceId;
++    });
++  const joinedAgain: PlanField = { ...text('Weight', 'job_title') };
++
++  it.each<[string, object]>([
++    ['a table the project does not have', typeless('gone')],
++    ['a column of a table it does not have', unmatched('gone', 'Email')],
++    ['a column the table does not have', unmatched('people', 'Gone')],
++    ['a column that keeps its field', unmatched('people', 'First name')],
++    ['an order of a column that is only the own id', order('people', 'Id')],
++    ['a column that gives a currency', unmatched('sales', 'Currency')],
++    ['a table that has a type', typeless('people')],
++    ['a column that a field reads now', unmatched('people', 'Weight')],
++    [
++      'a reference in a column that a field reads',
++      { ...unmatched('people', 'Weight'), kind: 'reference_unresolved' },
++    ],
++    ['an order of a column no date field reads', order('people', 'Email')],
++    ['an order of a text', order('people', 'Weight')],
++    ['another kind', { kind: 'signs', table: 'people', column: 'Email' }],
++    ['a kind of every object', { kind: 'constructor', table: 'people', column: 'Email' }],
++    ['a column without its name', { kind: 'column_unmatched', table: 'people' }],
++  ])('%s', async (_, one) => {
++    const { projectId, plan } = await shared();
++    const before = await rowOf(projectId);
++    expect(refusalOf(await saving(projectId, 1, mine(plan), { open: [one] }))).toBe(NO);
++    expect(await rowOf(projectId)).toEqual(before);
++  });
++
++  let made: ReturnType<typeof proposed> | undefined;
++  const shared = () => {
++    made ??= proposed();
++    return made;
++  };
++
++  it('each by its place, beside one that is right, which alone is saved', async () => {
++    const { projectId, plan } = await shared();
++    const right = unmatched('people', 'Email');
++    const open = [typeless('gone'), right, unmatched('sales', 'Name')];
++    expect(refusalOf(await saving(projectId, 1, mine(plan), { open }))).toBe(
++      'VALIDATION open.0:unknown_open open.2:unknown_open',
++    );
++    expect((await save(projectId, 1, mine(plan), { open: [right] })).open).toContainEqual(right);
++  });
++
++  it('a column that is the own id, though no field reads it', async () => {
++    const { projectId, plan } = await proposed();
++    const next = changed(retyped(plan, 'odd', 'lead'), (now) => {
++      tableOf(now, 'odd').sourceId = 'Zork';
++    });
++    const open = [unmatched('odd', 'Zork')];
++    expect(refusalOf(await saving(projectId, 1, next, { open }))).toBe(NO);
++  });
++
++  it('what is true of the plan, but not changed by this save nor open any more', async () => {
++    const { projectId, plan } = await proposed();
++    const out = changed(plan, (next) => drop(next, 'people', 'Email'));
++    const checked = [{ table: 'people', column: 'Joined' }];
++    const { open } = await save(projectId, 1, out, { checked });
++    const gone = [order('people', 'Joined'), unmatched('people', 'Email')];
++    for (const one of gone) expect(open).not.toContainEqual(one);
++    const before = await rowOf(projectId);
++    // Also beside a change of another column and of another table.
++    const next = changed(retyped(out, 'odd', 'lead'), (now) => drop(now, 'people', 'First name'));
++    for (const now of [out, next]) {
++      expect(refusalOf(await saving(projectId, 2, now, { open: gone }))).toBe(
++        'VALIDATION open.0:unknown_open open.1:unknown_open',
++      );
++    }
++    expect(await rowOf(projectId)).toEqual(before);
++  });
++
++  it('a table that cannot be imported now, and one read since that was never open', async () => {
++    const { projectId, plan } = await proposed();
++    await sql(
++      ws,
++      `update tenant.intake_objects set state = 'stale'
++        where tenant_id = $1::uuid and project_id = $2::uuid and object_key = 'odd'`,
++      [projectId],
++    );
++    expect(refusalOf(await saving(projectId, 1, plan, { open: [typeless('odd')] }))).toBe(NO);
++    await sql(
++      ws,
++      `update tenant.intake_objects set state = 'ready'
++        where tenant_id = $1::uuid and project_id = $2::uuid`,
++      [projectId],
++    );
++    await sql(
++      ws,
++      `update tenant.intake_projects set plan_open = '[]'
++        where tenant_id = $1::uuid and id = $2::uuid`,
++      [projectId],
++    );
++    expect(refusalOf(await saving(projectId, 1, plan, { open: [typeless('odd')] }))).toBe(NO);
++  });
++
++  it('more of them than a plan has columns', async () => {
++    const { projectId, plan } = await proposed();
++    const open = Array.from({ length: 10_001 }, () => typeless('odd'));
++    expect((await saving(projectId, 1, plan, { open })).status).not.toBe(200);
++    expect((await get(projectId)).planVersion).toBe(1);
++  });
++});
++
++// ---------- without `open` ----------
++
++describe('a save without `open`', () => {
++  it('writes what it always wrote: the list, the questions and what is settled', async () => {
++    const list = [
++      { table: 'people', from: 2, done: { ai: true, dates: [{ table: 'people', columns: [4] }] } },
++      { table: 'gone', from: 1 },
++      { table: 'odd', from: 0, type: true },
++    ];
++    for (const more of [{}, { open: [] }]) {
++      const { projectId, plan } = await proposed();
++      const before = await rowOf(projectId);
++      expect(before.open).toEqual([
++        order('people', 'Joined'),
++        unmatched('people', 'Weight'),
++        unmatched('sales', 'Blip'),
++        typeless('odd'),
++      ]);
++      await setList(projectId, list);
++      // Its order, another field, a column left out, a table given a type.
++      const next = changed(retyped(plan, 'odd', 'lead', text('Zork', 'name')), (now) => {
++        drop(now, 'people', 'Email');
++        tableOf(now, 'people').fields.push(text('Weight', 'job_title'));
++      });
++      const checked = [{ table: 'people', column: 'Joined' }];
++      await save(projectId, 1, next, { checked, ...more });
++      const { settled, ...row } = await rowOf(projectId);
++      expect(row).toEqual({
++        plan: next,
++        open: [unmatched('sales', 'Blip')],
++        toAsk: list,
++        checks: [],
++        version: 2,
++      });
++      expect(settled.map(({ table, column }) => [table, column])).toEqual([
++        ['people', 'Email'],
++        ['people', 'Weight'],
++        ['odd', null],
++        ['odd', 'Zork'],
++        ['people', 'Joined'],
++      ]);
++      // With nothing open the list is emptied.
++      const all = changed(next, (now) => {
++        tableOf(now, 'sales').fields.push(text('Blip', 'description'));
++      });
++      await save(projectId, 2, all, more);
++      expect(await rowOf(projectId)).toMatchObject({ open: [], toAsk: [] });
++    }
++  });
++});
+diff --git a/packages/server/test/intake/plan.test.ts b/packages/server/test/intake/plan.test.ts
+index 7625e9ad0d..12195fffbe 100644
+--- a/packages/server/test/intake/plan.test.ts
++++ b/packages/server/test/intake/plan.test.ts
+@@ -617,6 +617,7 @@ describe('intake.plan.save and intake.plan.get', () => {
+       stillToAsk: [],
+       issues: [],
+       needs: NOTHING,
++      settled: [],
+     });
+     const company = targets.find(({ key }: TargetType) => key === 'company');
+     expect(company).toMatchObject({ labels: ['Company', 'Companies'] });
+diff --git a/packages/server/test/intake/settled.test.ts b/packages/server/test/intake/settled.test.ts
+index afdef9d67e..4866bfa7f0 100644
+--- a/packages/server/test/intake/settled.test.ts
++++ b/packages/server/test/intake/settled.test.ts
+@@ -72,14 +72,18 @@ beforeAll(async () => {
+ /** What the model says next; an answer without items when there is none. */
+ let turns: MockStep[] = [];
+ let asks = 0;
++/** The messages of each call to the model, as text. */
++let sent: string[] = [];
+ const defaults = { ...intakeAiHooks };
+ beforeEach(() => {
+   turns = [];
+   asks = 0;
++  sent = [];
+   Object.assign(intakeAiHooks, {
+     ready: () => true,
+     ask: (input: AskModelInput) => {
+       asks++;
++      sent.push(JSON.stringify(input.messages));
+       setMockFixtures([{ match: '', steps: [turns.shift() ?? answer()] }]);
+       return askModel(input);
+     },
+@@ -284,6 +288,13 @@ describe('a turn of the model leaves what a person settled', () => {
+     const { projectId, plan } = await proposed();
+     const mine = changed(plan, ({ objects }) => objects.splice(1, 1));
+     const { open } = await save(projectId, 1, mine);
++    // Its save takes the table off the list; one saved before that was so still has it there.
++    await sql(
++      ws,
++      `update tenant.intake_projects set plan_to_ask = plan_to_ask || $3::jsonb
++        where tenant_id = $1::uuid and id = $2::uuid`,
++      [projectId, JSON.stringify([{ table: 'sales', from: 0, type: true }])],
++    );
+     const number = item('Blip', 'probability', { decimal: ',', transform: 'number' });
+     turns = [answer(about('people', [OTHER]), about('sales', [number], 'deal'))];
+     const answered = await goOn(projectId, 2);
+@@ -589,6 +600,168 @@ describe('what a save settles', () => {
+   });
+ });
+ 
++// ---------- who chose, as an answer tells it ----------
++
++describe('settled of an answer', () => {
++  /** The columns of the answer of `table`, each with its `withType`. */
++  const ofTable = (answer: Reply['data'], table: string) =>
++    Object.fromEntries(
++      answer.settled
++        .filter((one: PlanPart) => one.table === table)
++        .map(({ column, withType }: { column: string | null; withType: boolean }) => [
++          column ?? '',
++          withType,
++        ]),
++    );
++  const typed = (plan: IntakePlan, typeKey: string, ...fields: PlanField[]) =>
++    changed(plan, ({ objects }) => {
++      const at = objects.findIndex(({ source }) => source === 'odd');
++      const object: PlanObject = {
++        source: 'odd',
++        target: { typeKey },
++        match: { by: 'link' },
++        fields,
++      };
++      if (at < 0) objects.push(object);
++      else objects[at] = object;
++    });
++
++  it('names table and column and nothing else, in every answer of the plan', async () => {
++    const { projectId, plan } = await proposed();
++    expect((await get(projectId)).settled).toEqual([]);
++    const checked = [{ table: 'people', column: 'Joined' }];
++    const joined = [{ table: 'people', column: 'Joined', withType: false }];
++    const saved = await save(projectId, 1, plan, { checked });
++    expect(saved.settled).toEqual(joined);
++    expect((await get(projectId)).settled).toEqual(joined);
++    turns = [answer(about('people', [OTHER]))];
++    const answered = await goOn(projectId, 2);
++    expect(answered.taken).toHaveLength(1);
++    expect(answered.settled).toEqual(joined);
++    expect(JSON.stringify(answered.settled)).not.toContain(me().userId);
++  });
++
++  it('withType: what came with a type, until the column is changed by itself', async () => {
++    const { projectId, plan } = await proposed();
++    const lead = typed(plan, 'lead', text('Zork', 'name'), text('Quux', newText('q', 'Quux')));
++    expect(ofTable(await save(projectId, 1, lead), 'odd')).toEqual({
++      '': false,
++      Zork: true,
++      Quux: true,
++    });
++    const other = typed(plan, 'lead', text('Zork', 'name'), text('Quux', newText('r', 'Other')));
++    await save(projectId, 2, other);
++    expect(ofTable(await get(projectId), 'odd')).toEqual({ '': false, Zork: true, Quux: false });
++    // Another type settles all that it makes of the columns, whoever chose them before.
++    const company = typed(
++      plan,
++      'company',
++      text('Zork', newText('z', 'Zork')),
++      text('Quux', 'name'),
++    );
++    await save(projectId, 3, company);
++    expect(ofTable(await get(projectId), 'odd')).toEqual({ '': false, Zork: true, Quux: true });
++    // Of the same save, but of a table whose type nobody chose.
++    const both = changed(typed(plan, 'lead', text('Zork', 'name')), (next) =>
++      drop(next, 'people', 'Email'),
++    );
++    const answered = await save(projectId, 4, both);
++    expect(ofTable(answered, 'people')).toEqual({ Email: false });
++    expect(ofTable(answered, 'odd')).toEqual({ '': false, Zork: true });
++  });
++});
++
++// ---------- a table left out on purpose ----------
++
++describe('a table left out on purpose', () => {
++  const ODD = { table: 'odd', column: null };
++  const listed = ({ stillToAsk }: Reply['data']): string[] =>
++    stillToAsk.map(({ table }: { table: string }) => table);
++
++  it('one without a type: it is settled, and no turn asks about it or sends a word of it', async () => {
++    const control = await proposed();
++    await goOn(control.projectId, 1);
++    expect(sent.join()).toMatch(/odd.*Zork.*c d/);
++
++    const { projectId, plan } = await proposed();
++    sent = [];
++    const saved = await save(projectId, 1, plan, { checked: [ODD] });
++    expect(saved.settled).toEqual([{ ...ODD, withType: false }]);
++    expect(saved.plan).toEqual(plan);
++    expect(listed(saved)).toEqual(['people', 'sales', 'firms']);
++    turns = [answer(about('people', [OTHER]), about('odd', [item('Zork', 'name')], 'lead'))];
++    let last = await goOn(projectId, 2);
++    expect(last.taken).toEqual([{ table: 'people', column: 'Weight' }]);
++    expect(last.tables).toContainEqual({ table: 'odd', target: null });
++    while (last.stillToAsk.length > 0) last = await goOn(projectId, last.planVersion);
++    expect(sent.length).toBeGreaterThan(0);
++    expect(sent.join()).toContain('Weight');
++    expect(sent.join()).not.toMatch(/\bodd\b|Zork|Quux|a b|k l/);
++  });
++
++  it('given a type later, it is asked about again only when the save leaves something open', async () => {
++    const { projectId, plan } = await proposed();
++    await save(projectId, 1, plan, { checked: [ODD] });
++    const lead = changed(plan, ({ objects }) =>
++      objects.push({
++        source: 'odd',
++        target: { typeKey: 'lead' },
++        match: { by: 'link' },
++        fields: [text('Zork', 'name')],
++      }),
++    );
++    expect(listed(await save(projectId, 2, lead))).not.toContain('odd');
++    await save(projectId, 3, plan);
++    const open = [{ kind: 'column_unmatched', table: 'odd', column: 'Quux' }];
++    expect(listed(await save(projectId, 4, lead, { open }))).toContain('odd');
++  });
++
++  it('one the person takes out leaves the list too, and the notes stay on its first entry', async () => {
++    const { projectId, plan } = await proposed();
++    const list = [
++      { table: 'people', from: 3, done: { ai: true, dates: [{ table: 'sales', columns: [1] }] } },
++      { table: 'sales', from: 0, type: true },
++      { table: 'odd', from: 0, type: true },
++    ];
++    await sql(
++      ws,
++      `update tenant.intake_projects set plan_to_ask = $3::jsonb
++        where tenant_id = $1::uuid and id = $2::uuid`,
++      [projectId, JSON.stringify(list)],
++    );
++    const out = changed(plan, ({ objects }) => {
++      objects.splice(0, 1);
++    });
++    expect((await save(projectId, 1, out)).stillToAsk).toEqual([
++      { ...list[1], done: list[0]?.done },
++      list[2],
++    ]);
++    // The one that is out already is not put out again by a later save, and the last one ends the list.
++    const none = changed(out, ({ objects }) => {
++      objects.splice(0, 1);
++    });
++    expect((await save(projectId, 2, none, { checked: [ODD] })).stillToAsk).toEqual([]);
++  });
++
++  it('one that has a type is agreed to: its columns may still be asked about', async () => {
++    const { projectId, plan, stillToAsk } = await (async () => {
++      const made = await proposed();
++      return { ...made, stillToAsk: (await get(made.projectId)).stillToAsk };
++    })();
++    const saved = await save(projectId, 1, plan, { checked: [{ table: 'people', column: null }] });
++    expect(saved.settled).toEqual([{ table: 'people', column: null, withType: false }]);
++    expect(saved.stillToAsk).toEqual(stillToAsk);
++  });
++
++  it('a table that is not there settles nothing', async () => {
++    const { projectId, plan } = await proposed();
++    const before = await get(projectId);
++    const saved = await save(projectId, 1, plan, { checked: [{ table: 'gone', column: null }] });
++    expect(saved).toEqual({ ...before, planVersion: 2 });
++    expect(await settledOf(projectId)).toEqual([]);
++  });
++});
++
+ // ---------- columns that only the person can fill again ----------
+ 
+ /** The warning that says a column of the plan is not used. */
+diff --git a/packages/server/test/isolation/intake-cases/suggest.ts b/packages/server/test/isolation/intake-cases/suggest.ts
+new file mode 100644
+index 0000000000..14b63126f0
+--- /dev/null
++++ b/packages/server/test/isolation/intake-cases/suggest.ts
+@@ -0,0 +1,528 @@
++// The attack cases of `intake.plan.suggest` (TIMPSCS01; autobuild/SPEC.md Q40.729 and Q40.735),
++// written before the procedure: how one table or one column of an import would be read. Each is titled
++// `TIMPSC case <n>: …`:
++//
++//   1  a project of another workspace       2  a colleague's, an administrator among the callers
++//   3  a record type hidden from the person 4  a hidden field
++//   5  a table the project does not have, one of another project among them
++//   6  a reference to a table of another project, or of a hidden type
++//   7  a call writes nothing, says nothing and asks no model
++//
++// They call by path, and each makes the owner's valid call first: until the procedure is built every
++// one fails with `intake.plan.suggest` and 404, and for no other reason.
++//
++// **The switch.** They are mounted as soon as the tenant contract has the procedure, or when
++// `TIMPSC_CASES=all` is set (`.env.example`), as `timpsc-gate.mjs red` does. TIMPSCS02 takes the switch
++// out with the procedure: `isMounted`, the test in its place, the variable and its line there.
++import type { ConfigDoc } from '@erp/config';
++import { commitVersion } from '@erp/config/server';
++import { getTenantDb } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { detectColumns } from '@erp/intake';
++import { setUserRoles } from '@erp/permissions/server';
++import { expect, it } from 'vitest';
++import {
++  setModelStepListenerForTests,
++  setModelTurnListenerForTests,
++} from '../../../src/adapters/model.ts';
++import { seedTenant, signInAs, type TestSession } from '../../../src/testing.ts';
++import { type Answer, callAs } from '../api.ts';
++import { tenantProcedures } from '../registry.ts';
++import { changed, type IntakeHome, type IntakeIds, PLAN } from '../world.ts';
++import {
++  type At,
++  addProject,
++  call,
++  colleagues,
++  expectAsUnknown,
++  type IntakeWorld,
++  okOf,
++  resetIntake,
++  rowsOf,
++  sqlOf,
++  TEST_MS,
++  unknownIntake,
++} from './support.ts';
++
++const PATH = 'intake.plan.suggest';
++const isInContract = tenantProcedures.some(({ path }) => path === PATH);
++const isMounted = isInContract || process.env.TIMPSC_CASES === 'all';
++
++const MADE_UP = 'x_nothing';
++type Input = Record<string, unknown>;
++
++/** A body without the id of the request, with the made-up name for `name`. */
++const bodyOf = ({ status, data }: Answer, name = MADE_UP): unknown => {
++  const text = JSON.stringify({ status, data }, (key, value) =>
++    key === 'requestId' ? undefined : value,
++  );
++  return JSON.parse(text.replaceAll(name, MADE_UP));
++};
++
++type Cells = Record<string, string[]>;
++/** Stages tables as a collect leaves them, with their profiles, behind those of the project. */
++async function stage(
++  tenantId: string,
++  projectId: string,
++  tables: Record<string, Cells>,
++): Promise<void> {
++  for (const [name, cells] of Object.entries(tables)) {
++    const columns = Object.keys(cells);
++    const lists = Object.values(cells);
++    const rows = (lists[0] ?? []).map((_, n) => lists.map((list) => list[n] ?? null));
++    const profiles = detectColumns({ name, columns, rows });
++    await sqlOf(
++      tenantId,
++      `with next as (
++         select coalesce(max(object_no), 0) + 1 as no from tenant.intake_objects
++          where tenant_id = $1::uuid and project_id = $2::uuid),
++       staged as (
++         insert into tenant.intake_rows (tenant_id, project_id, object_no, row_no, cells)
++         select $1::uuid, $2::uuid, next.no, r.n, r.cells
++           from next, jsonb_array_elements($6::jsonb) with ordinality as r(cells, n))
++       insert into tenant.intake_objects
++         (tenant_id, project_id, object_no, object_key, name, columns, signature, rows, bytes,
++          profiles, state)
++       select $1::uuid, $2::uuid, next.no, $3, $3, $4::jsonb, '', jsonb_array_length($6::jsonb),
++              octet_length(($6::jsonb)::text), $5::jsonb, 'ready' from next`,
++      [
++        tenantId,
++        projectId,
++        name,
++        JSON.stringify(columns),
++        JSON.stringify(profiles),
++        JSON.stringify(rows),
++      ],
++    );
++  }
++}
++
++const object = (source: string, typeKey: string, column: string, fieldKey: string) => ({
++  source,
++  target: { typeKey },
++  match: { by: 'link' },
++  fields: [
++    { to: { fieldKey }, from: { column }, transform: { kind: 'text' }, onError: 'skip_value' },
++  ],
++});
++
++// ---------- in the world's workspaces: cases 1, 2 and 7 ----------
++
++/** The two forms of the call, for the project of `ids` with a saved plan of its one table. */
++const FORMS: [what: string, input: (ids: IntakeIds) => Input][] = [
++  [
++    'a table',
++    (ids) => ({
++      projectId: ids.intakeProjectId,
++      expectedVersion: 1,
++      table: ids.intakeObjectKey,
++      typeKey: 'x_item',
++    }),
++  ],
++  [
++    'a column',
++    (ids) => ({
++      projectId: ids.intakeProjectId,
++      expectedVersion: 1,
++      table: ids.intakeObjectKey,
++      column: 'Name',
++      to: { fieldKey: 'x_name' },
++    }),
++  ],
++];
++
++/** A's project as it was seeded, with a plan; the owner's two calls are valid then, and are made. */
++async function validFirst(s: IntakeWorld): Promise<void> {
++  await resetIntake(s);
++  const { ids } = s.w.a;
++  const [columns, rows] = [['Id', 'Name'], [['1', `${ids.subdomain} person`]]];
++  await sqlOf(
++    ids.tenantId,
++    'update tenant.intake_objects set profiles = $2::jsonb where project_id = $1::uuid',
++    [ids.intakeProjectId, JSON.stringify(detectColumns({ name: 'contacts', columns, rows }))],
++  );
++  const plan = { version: 1, objects: [object(ids.intakeObjectKey, 'x_item', 'Name', 'x_name')] };
++  const saved = { projectId: ids.intakeProjectId, expectedVersion: 0, plan };
++  okOf(await call(s, s.owner, 'intake.plan.save', saved), 'intake.plan.save');
++  for (const [what, input] of FORMS) {
++    okOf(await call(s, s.owner, PATH, input(ids)), `${PATH}, ${what}`);
++  }
++}
++
++// ---------- in a workspace of its own: cases 3 to 6 ----------
++
++interface Person {
++  session: TestSession;
++  /** A project with `people`, `firms` and `vault`, and a plan of what the person may import into. */
++  projectId: string;
++  /** Another one of the same person, with `people` and `lone` only. */
++  otherId: string;
++}
++interface Workspace {
++  home: IntakeHome;
++  host: string;
++  /** Their role hides the field `x_salary`, the type `x_vault`, and lets them only read `x_archive`. */
++  limited: Person;
++  /** Who may do everything: the control, that the hidden things are really there. */
++  full: Person;
++}
++
++/** The keys of the tables. `people` has names of `firms` and `vault` in two of its columns. */
++const [PEOPLE, FIRMS, VAULT, LONE] = ['k1 people', 'k1 firms', 'k1 papers', 'k1 lone'] as const;
++const NAMES = {
++  firms: ['Acme Harbour', 'Bolt Works', 'Cog Mill'],
++  vault: ['Deed seven', 'Lease nine', 'Will three'],
++};
++const TABLES: Record<string, Cells> = {
++  [PEOPLE]: {
++    Id: ['p1', 'p2', 'p3'],
++    Name: ['Ada Ek', 'Bo Lund', 'Cy Berg'],
++    Salary: ['Grade', 'Grade', 'Grade'],
++    Firm: NAMES.firms,
++    Box: NAMES.vault,
++  },
++  [FIRMS]: { Key: ['f1', 'f2', 'f3'], Title: NAMES.firms },
++  [VAULT]: { Key: ['v1', 'v2', 'v3'], Code: NAMES.vault },
++  [LONE]: { Key: ['l1', 'l2', 'l3'], Title: NAMES.firms },
++};
++const tablesOf = (...names: string[]) =>
++  Object.fromEntries(names.map((name) => [name, TABLES[name] as Cells]));
++
++const planOf = (...objects: object[]) => ({ version: 1, objects });
++const people = object(PEOPLE, 'x_person', 'Name', 'x_name');
++const firms = object(FIRMS, 'x_firm', 'Title', 'x_title');
++const papers = (typeKey: string) => object(VAULT, typeKey, 'Code', 'x_code');
++
++function document(roles: { limited: string; full: string }) {
++  const ids = { person: newId(), firm: newId(), vault: newId(), archive: newId() };
++  const salary = newId();
++  const en = (text: string) => ({ en: text });
++  const made = (kind: string, key: string, body: object, id = newId()) => ({
++    id,
++    kind,
++    key,
++    rev: 1,
++    body,
++  });
++  const type = (id: string, key: string, name: string) =>
++    made('record_type', key, { name: en(name), pluralName: en(`${name}s`), storage: 'json' }, id);
++  const field = (typeId: string, key: string, name: string, more: object = {}, id = newId()) =>
++    made('field', key, { typeId, type: 'text', name: en(name), order: 10, ...more }, id);
++  const refersTo = (targetTypeId: string) => ({ type: 'reference', targetTypeId });
++  const yes = { allow: true };
++  const all = { read: yes, create: yes, update: yes, delete: yes };
++  const role = (id: string, key: string, rules: object) =>
++    made('role', key, { name: en(key), grants: {}, rules }, id);
++  const objects = [
++    type(ids.person, 'x_person', 'Person'),
++    type(ids.firm, 'x_firm', 'Firm'),
++    type(ids.vault, 'x_vault', 'Vault'),
++    type(ids.archive, 'x_archive', 'Archive'),
++    field(ids.person, 'x_name', 'Name'),
++    field(
++      ids.person,
++      'x_salary',
++      'Salary',
++      { type: 'choice', options: [{ id: 'opt_grade', label: en('Grade') }] },
++      salary,
++    ),
++    field(ids.person, 'x_firm', 'Firm', refersTo(ids.firm)),
++    // The field is seen; what it points to is not.
++    field(ids.person, 'x_box', 'Box', refersTo(ids.vault)),
++    field(ids.firm, 'x_title', 'Title'),
++    field(ids.vault, 'x_code', 'Code'),
++    field(ids.archive, 'x_code', 'Code'),
++    role(roles.limited, 'x_limited', {
++      [ids.person]: { ...all, fields: { [salary]: 'hidden' } },
++      [ids.firm]: all,
++      [ids.archive]: { read: yes },
++    }),
++    role(roles.full, 'x_full', {
++      [ids.person]: all,
++      [ids.firm]: all,
++      [ids.vault]: all,
++      [ids.archive]: all,
++    }),
++  ];
++  return { doc: { schemaVersion: 1, objects } as unknown as ConfigDoc, personType: ids.person };
++}
++
++async function makeWorkspace({ app }: IntakeWorld): Promise<Workspace> {
++  const subdomain = `k1g${newId().replaceAll('-', '').slice(-10)}`;
++  const emails = {
++    limited: `limited.${subdomain}@example.test`,
++    full: `full.${subdomain}@example.test`,
++  };
++  const { tenantId, host, users } = await seedTenant({
++    subdomain,
++    plan: PLAN,
++    users: Object.values(emails),
++  });
++  const actor = { userId: null, staffId: null, requestId: 'k1-intake-suggest' };
++  const roles = { limited: newId(), full: newId() };
++  const { doc, personType } = document(roles);
++  const db = getTenantDb(tenantId);
++  await commitVersion(db, actor, { source: 'provision', expectedVersion: null, pins: [], doc });
++  const home = {
++    tenantId,
++    subdomain,
++    ownerId: users[emails.full] as string,
++    sharedTypeId: personType,
++    recordId: newId(),
++  };
++  const person = async (who: keyof typeof roles): Promise<Person> => {
++    const userId = users[emails[who]] as string;
++    await setUserRoles(db, actor, userId, [roles[who]]);
++    const session = await signInAs(emails[who], host);
++    const project = async (names: string[], plan: object): Promise<string> => {
++      const { projectId } = await addProject(home, userId);
++      await stage(tenantId, projectId, tablesOf(...names));
++      const input = { projectId, expectedVersion: 0, plan };
++      const as = { host, cookie: session.cookie };
++      okOf(await callAs(app, as, 'intake.plan.save', input), `intake.plan.save of ${who}`);
++      return projectId;
++    };
++    const own = who === 'full' ? [papers('x_vault')] : [];
++    return {
++      session,
++      projectId: await project([PEOPLE, FIRMS, VAULT], planOf(people, firms, ...own)),
++      otherId: await project([PEOPLE, LONE], planOf(people)),
++    };
++  };
++  return { home, host, limited: await person('limited'), full: await person('full') };
++}
++
++// ---------- the cases ----------
++
++export function cases(at: At): void {
++  if (!isMounted) {
++    it('wait for `intake.plan.suggest` to stand in the contract, and are mounted with it', () => {
++      expect(tenantProcedures.map(({ path }) => path)).toContain('intake.plan.save');
++      expect(isInContract).toBe(false);
++    });
++    return;
++  }
++
++  let made: Promise<Workspace> | undefined;
++  const workspace = () => {
++    made ??= makeWorkspace(at());
++    return made;
++  };
++  const suggest = (ws: Workspace, who: Person, input: Input, projectId = who.projectId) =>
++    callAs(at().app, { host: ws.host, cookie: who.session.cookie }, PATH, {
++      projectId,
++      expectedVersion: 1,
++      ...input,
++    });
++  const valid = async (ws: Workspace, who: Person, input: Input, projectId?: string) =>
++    JSON.stringify(okOf(await suggest(ws, who, input, projectId), PATH));
++  const column = (name: string, to: object, more: Input = {}): Input => ({
++    table: PEOPLE,
++    column: name,
++    to,
++    ...more,
++  });
++  /** `name` is refused as `VALIDATION` with exactly the body a made-up name in its place gets. */
++  const asMadeUp = async (
++    ws: Workspace,
++    name: string,
++    code: string,
++    input: (name: string) => Input,
++  ) => {
++    const hidden = await suggest(ws, ws.limited, input(name));
++    const unknown = await suggest(ws, ws.limited, input(MADE_UP));
++    expect(unknown, `${PATH}, ${name}`).toMatchObject({
++      status: 422,
++      data: { code: 'VALIDATION', data: { issues: [{ code }] } },
++    });
++    expect(bodyOf(hidden), `${PATH}, ${name}`).toEqual(bodyOf(unknown));
++  };
++
++  it(
++    'TIMPSC case 1: a project of another workspace, and a table of one, are answered as unknown ones',
++    async () => {
++      const s = at();
++      await validFirst(s);
++      const { a, b } = s.w;
++      const before = [await rowsOf(b), await rowsOf(s.c)];
++      for (const [what, input] of FORMS) {
++        for (const other of [b.ids, s.c]) {
++          const [theirs, none] = [input(other), input(unknownIntake(a.ids))];
++          await expectAsUnknown(s, s.owner, PATH, theirs, none, `${PATH}, ${what}`);
++          // Their table asked for in one's own project.
++          const mixed = { ...theirs, projectId: a.ids.intakeProjectId };
++          const nowhere = { ...none, projectId: a.ids.intakeProjectId };
++          await expectAsUnknown(s, s.owner, PATH, mixed, nowhere, `${PATH}, ${what} of theirs`);
++        }
++      }
++      expect([await rowsOf(b), await rowsOf(s.c)]).toEqual(before);
++    },
++    TEST_MS,
++  );
++
++  it(
++    "TIMPSC case 2: a colleague's project is answered as an unknown one, to an administrator too",
++    async () => {
++      const s = at();
++      await validFirst(s);
++      const { ids } = s.w.a;
++      const before = await rowsOf(s.w.a);
++      for (const [what, input] of FORMS) {
++        for (const [who, session] of colleagues(s)) {
++          const unknown = input(unknownIntake(ids));
++          await expectAsUnknown(s, session, PATH, input(ids), unknown, `${PATH}, ${what}, ${who}`);
++        }
++      }
++      expect(changed(before, await rowsOf(s.w.a)), 'what of A changed').toEqual([]);
++    },
++    TEST_MS,
++  );
++
++  it(
++    'TIMPSC case 3: a type hidden from the person is answered exactly as an unknown one',
++    async () => {
++      const ws = await workspace();
++      await valid(ws, ws.limited, { table: PEOPLE, typeKey: 'x_person' });
++      for (const hidden of ['x_vault', 'x_archive']) {
++        await valid(ws, ws.full, { table: VAULT, typeKey: hidden });
++        await asMadeUp(ws, hidden, 'unknown_type', (typeKey) => ({ table: VAULT, typeKey }));
++      }
++    },
++    TEST_MS,
++  );
++
++  it(
++    'TIMPSC case 4: a hidden field is answered exactly as an unknown one, and no answer names it',
++    async () => {
++      const ws = await workspace();
++      const table = { table: PEOPLE, typeKey: 'x_person' };
++      const mine = await valid(ws, ws.limited, table);
++      expect(mine).toContain('x_name');
++      expect(mine).not.toMatch(/x_salary|opt_grade/);
++      expect(await valid(ws, ws.full, table), 'the control').toContain('x_salary');
++      const toField = (fieldKey: string) => column('Salary', { fieldKey });
++      await valid(ws, ws.full, toField('x_salary'));
++      await asMadeUp(ws, 'x_salary', 'unknown_field', toField);
++      // Nor does the key of a new field tell that the field is there.
++      const toNew = (key: string) =>
++        column('Salary', { newField: { key, type: 'text', label: 'A label' } });
++      const [hidden, unknown] = [
++        await suggest(ws, ws.limited, toNew('x_salary')),
++        await suggest(ws, ws.limited, toNew(MADE_UP)),
++      ];
++      expect(bodyOf(hidden, 'x_salary')).toEqual(bodyOf(unknown));
++    },
++    TEST_MS,
++  );
++
++  it(
++    'TIMPSC case 5: a table the project does not have, and one of another project, are NOT_FOUND',
++    async () => {
++      const ws = await workspace();
++      const forms: ((table: string) => Input)[] = [
++        (table) => ({ table, typeKey: 'x_firm' }),
++        (table) => ({ table, column: 'Title', to: { fieldKey: 'x_title' } }),
++      ];
++      for (const form of forms) {
++        await valid(ws, ws.limited, form(FIRMS));
++        const none = await suggest(ws, ws.limited, form(MADE_UP));
++        expect(none, PATH).toMatchObject({ status: 404, data: { code: 'NOT_FOUND' } });
++        // `LONE` stands in another project of the same person, and in one of the colleague.
++        expect(bodyOf(await suggest(ws, ws.limited, form(LONE))), PATH).toEqual(bodyOf(none));
++      }
++    },
++    TEST_MS,
++  );
++
++  it(
++    'TIMPSC case 6: a reference neither reads nor names a table of another project',
++    async () => {
++      const ws = await workspace();
++      const { limited } = ws;
++      const toFirm = (more?: Input) => column('Firm', { fieldKey: 'x_firm' }, more);
++      const by = (table: string) => ({
++        answers: { reference: { table, by: { column: 'Title' } } },
++      });
++      expect(await valid(ws, limited, toFirm(by(FIRMS))), 'the control').toContain(FIRMS);
++
++      // In the other project no table has the names; `FIRMS` stands in the first, and a colleague's.
++      const alone = await suggest(ws, limited, toFirm(), limited.otherId);
++      expect(alone.status, PATH).toBe(200);
++      expect(JSON.stringify(alone.data)).not.toContain(FIRMS);
++      const [theirs, none] = [
++        await suggest(ws, limited, toFirm(by(FIRMS)), limited.otherId),
++        await suggest(ws, limited, toFirm(by(MADE_UP)), limited.otherId),
++      ];
++      expect(bodyOf(theirs, FIRMS), PATH).toEqual(bodyOf(none));
++    },
++    TEST_MS,
++  );
++
++  it(
++    'TIMPSC case 6: a reference neither reads nor names a table of a hidden type',
++    async () => {
++      const ws = await workspace();
++      const { limited, full } = ws;
++      const toBox = (more?: Input) => column('Box', { fieldKey: 'x_box' }, more);
++      const by = { answers: { reference: { table: VAULT, by: { column: 'Code' } } } };
++      expect(await valid(ws, full, toBox(by)), 'the control').toContain(VAULT);
++
++      // A plan from before the right was lost: `VAULT` becomes a type they may not know of.
++      const { projectId } = await addProject(
++        { ...ws.home, recordId: newId() },
++        limited.session.userId,
++      );
++      await stage(ws.home.tenantId, projectId, tablesOf(PEOPLE, FIRMS, VAULT));
++      const answers = async (typeKey: string) => {
++        await sqlOf(
++          ws.home.tenantId,
++          'update tenant.intake_projects set plan = $2::jsonb, version = 1 where id = $1::uuid',
++          [projectId, JSON.stringify(planOf(people, firms, papers(typeKey)))],
++        );
++        return [
++          await suggest(ws, limited, toBox(), projectId),
++          await suggest(ws, limited, toBox(by), projectId),
++        ] as const;
++      };
++      const hidden = await answers('x_vault');
++      const unknown = await answers(MADE_UP);
++      expect(hidden.map((one) => bodyOf(one))).toEqual(unknown.map((one) => bodyOf(one)));
++      expect(JSON.stringify(hidden)).not.toContain('x_vault');
++      expect(JSON.stringify(hidden[0])).not.toContain(VAULT);
++      expect(JSON.stringify(hidden[1])).not.toMatch(/"kind":"reference"/);
++    },
++    TEST_MS,
++  );
++
++  it(
++    'TIMPSC case 7: a call writes no row, no audit entry and no event, and asks no model',
++    async () => {
++      const s = at();
++      const turns: unknown[] = [];
++      setModelTurnListenerForTests((input) => turns.push(input));
++      setModelStepListenerForTests((input) => turns.push(input));
++      try {
++        await validFirst(s);
++        const { ids } = s.w.a;
++        // Every table of the workspace, those of the audit entries and events among them.
++        const before = await rowsOf(s.w.a);
++        expect(Object.keys(before)).toEqual(
++          expect.arrayContaining(
++            ['audit_log', 'audit_log_v2', 'outbox', 'outbox_v2'].map((table) => `tenant.${table}`),
++          ),
++        );
++        for (const [what, input] of FORMS) {
++          okOf(await call(s, s.owner, PATH, input(ids)), `${PATH}, ${what}`);
++          const refused = await call(s, s.owner, PATH, { ...input(ids), expectedVersion: 0 });
++          expect(refused, `${PATH}, ${what}`).toMatchObject({ status: 409 });
++        }
++        expect(changed(before, await rowsOf(s.w.a)), 'what of A changed').toEqual([]);
++        expect(turns).toEqual([]);
++      } finally {
++        setModelTurnListenerForTests(null);
++        setModelStepListenerForTests(null);
++      }
++    },
++    TEST_MS,
++  );
++}
+diff --git a/packages/server/test/isolation/intake.test.ts b/packages/server/test/isolation/intake.test.ts
+index 029bd9aa33..39f263e5e1 100644
+--- a/packages/server/test/isolation/intake.test.ts
++++ b/packages/server/test/isolation/intake.test.ts
+@@ -12,6 +12,7 @@
+ //   staging.ts           11, what is never read into staging; 1 at a staged table
+ //   plan.ts              3, a plan that names something hidden
+ //   answers.ts           15, who has an account here
++//   suggest.ts           `intake.plan.suggest`, with cases of its own (`TIMPSC case <n>: …`)
+ //
+ // Every test makes the owner's own valid call (or the import's own quiet write) first, since a
+ // procedure that does not work refuses a colleague just as well.
+@@ -32,6 +33,7 @@ import { cases as plan } from './intake-cases/plan.ts';
+ import { cases as projects } from './intake-cases/projects.ts';
+ import { cases as settle } from './intake-cases/settle.ts';
+ import { cases as staging } from './intake-cases/staging.ts';
++import { cases as suggest } from './intake-cases/suggest.ts';
+ import {
+   addProject,
+   type Cases,
+@@ -92,6 +94,7 @@ const CASES: Record<string, Cases> = {
+   staging,
+   plan,
+   answers,
++  suggest,
+ };
+ 
+ let world: IntakeWorld;
