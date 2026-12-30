@@ -82,6 +82,8 @@ Against the outline of the spec the ids are the same, except:
 ## How the run waits
 
 **Decided by the chain session on 30 December 2026: T15I's branch is merged early.** T17OS04 to T17OS17 are built on its commit 37ba2e2da2 (with `main` 287ac68c80). Their briefs carry `Refreshed against: T15I 37ba2e2da2 (main 287ac68c80)`; `ready` accepts that form for these seven steps alone and asks that both commits are merged into `HEAD`.
+
+**Later that day the closing line took T15I at 5b5a65e84d (with `main` ce3475a2dd).** The briefs of T17OS07a to T17OS17 were compared with that state and name it, and `ready` accepts for them only the newest merged T15I commit. T17OS04 was built and compared at 37ba2e2da2.
 **T17OS20, T17OS21 and T17OS22 wait**: `ready` wants `Refreshed against: main <commit>` with a commit that is merged here and holds `autobuild/archive/T15I`, and T15I's closing section in the build report. The pause comes before the gate that closes T17OS17.
 
 What the early merge costs: at 37ba2e2da2 the full run of T15IS16 was still owed and T15IS16b to T15IS20 were not built (16b maps `service_place` on the invoice line). They may still touch `packages/server/src/invoicing`, `roles.json`, `crm-template.test.ts` and `isolation/world.ts`. Each later merge of T15I's branch: only between two steps, an independent review of the merge, one full run, and the open briefs looked at for the files it changed.
