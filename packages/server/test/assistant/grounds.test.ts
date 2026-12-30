@@ -509,8 +509,7 @@ describe('every read row against a network that lets nothing out', () => {
       Object.values(process.env)
         // Connection URLs only: `PGUSER=postgres` and the like are none.
         .filter((value) => /^postgres(ql)?:\/\//.test(value ?? ''))
-        // A URL without a port connects to `PGPORT`, as the client does.
-        .map((value) => new URL(value as string).port || process.env.PGPORT || '5432'),
+        .map((value) => new URL(value as string).port || '5432'),
     );
     let at = '';
     const asked = new Map<string, string[]>();
