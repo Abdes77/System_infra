@@ -1,260 +1,315 @@
-# TUI04: workflows: building, approving, watching
+# TUI08 · Plans, trials, billing, limits and module settings: the staff's pages and the customer's
 
-Part 59, priority 1. Branch `claude/final-build-tui04`. Written by the chain session from the first cut, **compared with the
-code and corrected on 23 December 2026** (section 2 says what was wrong). It wins over the first cut and over the old briefs.
-Sources, in this order: the owner's words in `docs/REQUIREMENTS.md` sections 4.1, 21, 23; `autobuild/designs/vanyre/BRIEF.md`;
-`docs/design/part-08.md`; the rows of `autobuild/UI_DEFERRED.md` (48 to 57, 103, 293 to 299). What builders need of them is
-quoted here: no builder reads them.
+Part 59 (missing screens). Branch `claude/final-build-tui08`, planned on commit 2a851b81 on 23 December 2026, reviewed by three critics and corrected the same day (`autobuild/PLAN_REVIEW.md`). Requirement numbers: **QU08.n**.
+Words: **staff** work in the admin app (`apps/admin`); a **customer** works in the client app (`apps/client`) of a workspace; the **billing user** is
+the one member responsible for the payment (`billing.status.billingUser`).
 
-Words: a *card* is one step drawn in the editor; a *lane* is a branch drawn as a nested list; the *person* of a run is who
-saved the record or clicked the button. `B/` is `packages/builder/src/`, `W/` is `packages/builder/src/workflow-editor/`,
-`C/` is `apps/client/src/`.
+Order of the sources: `docs/REQUIREMENTS.md` (sections 17 and 23), the mock-ups of `autobuild/designs/vanyre` (boards 13, 21 v2, 25, 26, 27, 28, on the phone 19),
+`docs/design/part-59-screens-first-cut.md` (TUI08), the rows T06BS05, T06BS10, T06CS07, T06CS09, TSETS07 (two) and T09FS11 (the staff plan tab with `datasources.calls_month` and `imports.schedules`) of `autobuild/UI_DEFERRED.md`, `docs/design/part-06.md`.
+Facts read from the code, with file and line: `autobuild/specs/TUI08/facts/{staff,customer,checks,design,baseline}.md`. A builder reads the fact note of its side, not the code base.
 
-## 1. What it builds
+## 1. What stands in main and is extended
 
-| Id | Requirement | Steps |
+Nothing here is built a second time.
+
+| Area | Stands | This track adds |
 | --- | --- | --- |
-| QU04.1 | Builder section "Workflows": list, new from five starting points, duplicate, remove, on and off. | S02a, S02b |
-| QU04.2 | Trigger forms: a record is made, changed (any field or chosen ones) or deleted; schedule with its next five times; button; incoming call. Whose rights it runs with. | S04 |
-| QU04.3 | The step tree: lanes, add, move, remove; usable by keyboard and on the phone. It has no mock-up. | S05 |
-| QU04.4 | Inputs for formulas, texts with placeholders and author texts. The formula input is TUI05's editor (section 5). | S03, S15 |
-| QU04.5 | Step forms: condition, create and update a record, wait, e-mail, notify, approval with its recipients, call a connected system, AI step. | S06, S07, S08 |
-| QU04.6 | "Run a workflow" on a button; problems at their place; a refused publish explained, and said before publishing what will be refused. | S09a, S09b, S09c |
-| QU04.7 | Approvals: open and decided, approve, reject, the number at the menu entry. | S11 |
-| QU04.8 | Settings, Workflows: runs of 7 days, failures, limits, cancel all; incoming addresses with a secret shown once; runs with filters, one run with its steps, cancel, retry. | S12, S13, S14 |
-| QU04.9 | Browser and accessibility suites from the editor to a finished run. | S10, S16 |
-| QU04.10 | A workflow tells its publisher who saved a record only where he may read every record of that type (the `trigger_user` finding, section 3); the run history and an approval follow the same rule. | S01 |
-| QU04.11 | The staff's tenant plan view lists the four workflow limits with their defaults. | S15 |
-| QU04.12 | A table of rights proves who may see the editor, publish, start, approve, cancel, retry and read a run, and make an address, on the procedures and on the screens. | S17 |
-| QU04.13 | The track is measured, and pictures of every screen exist at desktop and phone width. | S16b, S18 |
-| QU04.14 | The documents say what is built and how to extend it. | S19 |
+| Staff plans | `/plans`, `/plans/$planKey`: list, one switch per feature (`plans.list`, `get`, `setFeature`) | create a plan, its content, its limits, a warning for limits on the list |
+| Staff customer page | tabs plan (plan, features, limits) and billing (dates through `overrides.setGrace`, without a reason), usage per day | the new billing fields, the stage form with reason (`setStage`), extending a trial, the named preset, the tab in the address |
+| Staff procedures | `plans.*`, `billingPolicies.*`, `trials.*`, `overrides.*`, `limits.report`, `usage.daily`, `staff.settingPresets.*`, all tested | pages; small additions of section 5 |
+| Customer billing | `/billing`: state, seats, "Open the payment page"; alert, read-only banner, locked workspace | plan choice, seats, preview, confirm, trial, "Add payment" |
+| Customer procedures | `billing.status/portal/checkout/plans/preview/change`, `limits.status`, `signup.start/verify/status`, `settings.module.get/set/reset`, all tested | pages; small additions of section 5 |
+| Signup | `/signup` (sign-in code, workspace, payment), `/signup/done` | an offer in the link, its terms, the six-digit code of a trial without a card, a trial that was refused |
+| Module settings | one hand-made page, `/settings/navigation` (module `shell`) | one form for every module |
+| Parts | `packages/ui`, `formatMoney`/`formatDate` of `@erp/blocks`, `pageChunk`, the confirm-with-reason dialog of `/credits` | `Meter`, the setting field form, page parts of each app |
 
-Who sees the editor: whoever holds the right for it; staff decide per plan by the feature keys (question 1 of the cut).
+**Track TOF3** (offers and trials worked by staff: missing procedures and plain pages) has **no branch** (origin checked on 23 December 2026, nor have TOF1 and TOF2). This track
+builds TOF3's pages: the list, create, change and end of an offer, extending a trial with a reason, the trial in the customer's billing tab. **Left to TOF3**: any procedure
+these pages do not need (for example a list of all running trials, or figures per offer) and its page. **Left to TOF1**: the server side of signup. **Left to TOF2**: prices kept as
+data and several prices per plan; until then a price lives in Stripe under the plan's key and staff pages show no price. **Also left to TOF2: versions of a plan and kept prices.** A plan is one row that all its workspaces read, so
+a change reaches every customer on it at once (REQUIREMENTS section 17 wants them to keep what they signed up for), and a change of seats moves an old price to today's (`docs/design/part-43.md`, section 15). This track cannot repair that; the staff page asks first and says how many workspaces it touches (QU08.1), and the customer sees the new amount before confirming.
 
-**No `workflows.*` key is switched on by this track, in no plan and no seed.** Tests switch the keys on for a workspace of their
-own (section 7). Closing the finding (section 3) removes the obstacle; switching on stays the owner's and the keeper's act
-(`docs/HUMAN_TODO.md` 8.3).
+## 2. Requirements
 
-## 2. What stands in the code
+### Staff
 
-### 2.1 Corrections of the starting spec
+**QU08.1 Plans: create a plan, change its content and limits.** Routes `/plans` (list) and `/plans/$planKey`. Seen with `tenants.read`; changed with `plans.write`.
+- Calls `plans.list`, `plans.get`, `plans.save`, `plans.setFeature`, `plans.setLimit`, `billingPolicies.list` (choice of the policy).
+- List: name, key, status, public or not, features, workspaces; main button "New plan" opens the form drawer (board 25). A new plan starts not public, active, seats from 1, no upper bound.
+- Plan page: content (name, description per language of the app, public, order, least and most seats, billing policy, status) in the same drawer; features as today; limits as a table (limit, value, remove) with one row to add: known keys
+  come from `QUOTA_KEYS`, the rate keys and `CONFIG_LIMIT_KEYS` with a readable name, any other key can be typed. `datasources.calls_month`, `imports.schedules` and `roles.perUser` ("Roles per user") are named like the others.
+  **Limits and features come from the plan's data, not only from the built-in lists** (board order 119): a limit or feature key the page has no name for shows the key itself. Such a feature has no switch, because the server refuses a key it does not know. The key of a plan is typed once and never changes.
+- **A live plan asks first.** While workspaces are on it, every change of a feature, a limit, seats, policy, visibility or status asks once more, says how many workspaces get the change at once, and suggests a new plan instead. Publishing and retiring always ask. A plan in use cannot be retired: the server's `plan_in_use` is said in words. The page says that prices are kept in Stripe under the plan's key.
+- An edit sends the version the form was opened with (M5): someone else's change in between is said, the newest values are shown, nothing is overwritten; a new plan with a key that exists is refused.
 
-1. Record, field and event are **one** trigger kind, `record`, with `on: ('created'|'updated'|'deleted')[]`, `fields?`, `when?`. There are
-   four kinds: `record`, `schedule`, `button`, `webhook`. `deleted` stands alone (`deleted_alone`).
-2. The five starting points are `recordCreated`, `fieldChanged`, `schedule`, `button`, `outsideCall` (`WORKFLOW_STARTER_KINDS`).
-3. The number of open approvals is in `me.get` already (`approvals.open`, up to 100, only with `workflows.approvals`). It
-   goes to the **menu** entry (TUI01: `KnownCounts.approvalsOpen`), not to the user menu.
-4. No procedure is missing. Two answers are wrong or incomplete and are repaired in S01: `workflows.runs`/`runGet` name the person of
-   a run whose record the caller may not read; `approvals.get` hides the comment that `approvals.decide` stores (nobody can read it).
-5. `workflows.check` needs `config.edit.workflows` and exists for a member only. Staff edit through `tenantConfig.*` and have no
-   `workflows`, `people` or `connections` client: the editor then checks in the browser (2.3) and pickers fall back (4.1).
-6. A comment is at most 1,000 characters (`too_long` at `comment`); the contract's 2,000 are UTF-16 units.
-7. An incoming address belongs to a **published** webhook workflow (`workflowHooks.create` is `NOT_FOUND` otherwise).
-8. `runGet` never shows a value: a step's output is reduced to `branch`, `decision`, `approvalId`, `recordId`, `skipped`, `email`, `status`,
-   `waited`. An AI step shows no answer. That is a rule, not a gap; no screen asks for more.
-9. The limits are `workflows.runsPerMonth` 2,000, `workflows.callsPerMonth` 5,000, `workflows.emailsPerDay` 200, `workflows.active` 50. The
-   constants live in `packages/server/src/workflows/limits.ts`, which `apps/admin` may not import (S15 moves them). A limit counts when it is a whole number of 0 or more, and **0 allows none** (`isLimitValue` of `@erp/config`, main since 25 December 2026); any other value counts as unset.
+**QU08.2 Billing policies.** Route `/billing-policies`. Seen with `tenants.read`, changed with `plans.write`. Calls `billingPolicies.list`, `billingPolicies.save` (`expectedUpdatedAt`).
+- Table: name, days until read-only, days until shut, days read-only after a trial, reminders, plans that follow it. Create and change in the drawer; reminder days are typed as a list of whole numbers and shown sorted; "features that stay on while read-only" is all, or a chosen list.
+- `default` keeps its key. There is no delete, and the page does not offer one. `policy_exists` and `stale` are said in words.
 
-### 2.2 Procedures (contracts `packages/api-contract/src/contract/{workflows,approvals,workflow-hooks,people,connections}.ts`)
+**QU08.3 Trial offers.** Route `/trials`. Seen with `tenants.read`, changed with `plans.write`. Calls `trials.offers.list`, `save`, `end`, `plans.list`.
+- Table: for whom (code, plan, one address), plan, days, card needed or not, used of allowed, valid until, status; filters scope, status and plan as pills (board 13), kept in the address.
+- Create and change in the drawer. The scope is chosen once; code only for a campaign, address only for one person. Days 1 to 90, features off, limits during the trial, most uses, valid until. The form always sends every field, because an omitted "most uses" or "valid until" is cleared by the server.
+- For a campaign the row offers "Copy the signup link": `https://app.<domain>/signup?offer=<code>&plan=<plan key>`. The plan is needed: the server finds an offer only together with its plan (`trial_offer_resolve`, 0642_billing_offers.sql).
+- "End the offer" asks once more. `plan_offer_exists`, `code_taken`, `plan_retired` and a stale version (M5) are said in words.
 
-| Procedure | Feature, right | In | Out, errors |
+**QU08.4 Extending a trial with a reason.** On the customer's billing tab, seen with `tenants.read`, done with `billing.override`. Calls `trials.extend`. Shown only for a trial without a card, running or just ended:
+`trialEndsAt` set, `pastDueSince` null, and `billingState` `trialing` with `restrictedAt` not null, or `restricted`. A trial with a card has the same shape but `restrictedAt` null: no "Extend", the line says when the card is charged. Whether it may be extended is the server's answer (`no_trial` is said in words). A date in the future and a reason of 1 to 500 characters; the dialog shows the old and the new end.
+
+**QU08.5 The customer's plan and billing view.** Tabs `plan` and `billing` of `/tenants/$tenantId`; the tab is in the address (`?tab=billing`). Calls `overrides.get/setPlan/setFeature/setLimit/setStage`, `billingPolicies.list`.
+- New facts: state in words for each `billingState`, end of the trial, policy in force and whether it is the plan's or this customer's own, last override with reason, who and when. "Who" is a staff id: the name comes from `staffUsers.list` when the reader holds `staff.manage`, else the id is not shown and the line says "a staff member".
+- The stage form replaces the separate date and day fields: policy (or "as the plan"), days until read-only, days until shut, fixed dates, reason. It calls `overrides.setStage`; **every change needs a reason** (the server asks for one only with a date, and erases the last one when it is left out). When the new values make the customer read-only or shut now, the form asks once more and says so.
+- "Extend by N days" stays as a quick choice. It sends the exact instant, `lockAt` plus N times 24 hours, to the millisecond; the date field only displays it. The words of today for overdue, read-only and shut stay. What `overrides.setGrace` did on this page is done by `setStage`; the procedure stays.
+- Changing the plan asks once more, names both plans, and says that the price paid does not change and that a paying customer's plan follows the subscription (`followPlan` sets it again at the next change there).
+- The limits table always lists `datasources.calls_month`, `imports.schedules` and `roles.perUser` ("Roles per user") too, with names from the catalog and values from the plan, the override and the default like the other limits. Beside them it lists every key the plan or the workspace's overrides hold, from the data; one without a name shows the key itself. `apps/admin/src/views/tenants/plan.tsx` is this track's file: TUI06 dropped its own change of it (board orders 101, 102, 104, 119).
+
+**QU08.6 How often a limit would have acted, and use beyond it.** Route `/limits`. Seen with `usage.read`. Calls `limits.report`.
+- Days 1, 7 or 30 (in the address). Table: workspace, plan, limit in words, how often, last day; the workspace's name links to `/tenants/$tenantId?tab=plan`. The page says that 500 rows are shown at most, when 500 came.
+- Use beyond a limit is in the customer's usage tab: the `over.*` columns of `usage.daily` get readable names, in a table of their own under the usage table, with a sum per limit for the range.
+
+**QU08.7 Presets of module settings.** Route `/setting-presets` (`?preset=` in the address). Seen with `tenants.read`, changed with `plans.write`. Calls `staff.settingPresets.list/set/remove`, `staff.settingPresets.modules` (M3), `plans.list`.
+- Choice of the preset: one per plan (named by the plan) and the named ones; "New named preset" takes a name. Per module every setting that a preset may hold: the module's default, the preset's value, "Set" and "Remove", drawn with the shared field form (QU08.13).
+- On the customer's plan tab: "Preset" shows the one in force (its plan's, or a named one, M4) and gives or takes back a named one through `staff.settingPresets.assign`.
+- A preset of a plan touches every workspace on it: saving says how many.
+
+### Customer
+
+**QU08.8 Usage, used against limit.** Route `/settings/usage`, for holders of `manageMembers`. Calls `limits.status`, `billing.status` (seats).
+- Board 26: a card per amount with used, allowed and a meter (`role="meter"` with a text value); no allowance: "no limit". Speed limits (`rate.*`, `db.concurrent`) in a second, smaller table. `observe`: "These limits are counted and do not stop you yet."; `enforce`: "What goes beyond is refused until ..." per period.
+- Storage in readable units; not measured is said, never shown as 0. Amounts of money are shown only for use beyond the plan, and only when the server sends them: `limits.status` sends none today, so none is shown (T06D's row stays open).
+- Every key that the server can send has a name in the catalog (test over `QUOTA_KEYS` and the rate keys); an unknown one falls back to "Other limit".
+
+**QU08.9 Billing: choose a plan, seats, preview, confirm.** Route `/billing`. Every member sees the plan's name (M2), seats and state as today. The rest is the billing user's; plan and seats only with `billing.self_service`.
+- Calls `billing.status/portal/checkout/plans/preview/change`. The case is decided by what the server answered, never worked out from a role:
+
+| Billing user | `billing.self_service` | `plans.current.seats` | The page offers |
 | --- | --- | --- | --- |
-| `workflows.check` | `workflows.core`, `config.edit.workflows` | `{ id, body }` | `{ issues: { path, code, from?, to?, message? }[], features: string[] }` (`features`: keys the body needs that are off); saves nothing |
-| `workflows.list` | same | none | `{ items: { id, key, name, triggerKind, enabled, runs7d, failed7d, open }[], usage: { month: { runs, calls, skippedLimit, skippedChain }, today: { emails }, limits } }`; `limits` has the members `runsPerMonth`, `callsPerMonth`, `emailsPerDay`, `active` |
-| `workflows.runs` | same | `{ workflowId?, status?, cursor?, limit? }` (20, at most 50) | `{ items: RunItem[], nextCursor }`; statuses `running waiting paused done failed cancelled` |
-| `workflows.runGet` | same | `{ runId }` | `{ run, steps: { id, stepId, name, type, status, startedAt, finishedAt, errorCode, waitUntil, output }[] }`; `NOT_FOUND` |
-| `workflows.cancel` | same | `{ runId }` or `{ workflowId }` | `{ cancelled }` (0: already over) |
-| `workflows.retry` | same | `{ runId }` | `{ ok }`; `VALIDATION` `not_failed` |
-| `workflows.start` | `workflows.core`, any member | `{ workflowId, recordId?, commandId }` | `{ runId }`; `NOT_FOUND`, `FORBIDDEN`, `VALIDATION` `limit_runs`, `CONFLICT` `command_used` |
-| `workflowHooks.list/create/rotate/remove` | `workflows.incoming`, `config.edit.workflows` | `{ workflowId }` / `{ id, workflowId }` / `{ id }` / `{ id }` | `{ items: { id, url, createdAt, rotatedAt, disabled }[] }` / `{ id, url, secret }` / `{ secret }` / `{ ok }`; `VALIDATION` `id_taken`, `secrets_unavailable` |
-| `approvals.list` | `workflows.approvals`, any member | `{ filter: 'open' \| 'decided', cursor?, limit? }` | `{ items: ApprovalItem[], nextCursor, open }` |
-| `approvals.get` | same | `{ id }` | `ApprovalItem & { assignees: { id, name, decision, decidedAt }[] }`; `NOT_FOUND` for whoever was not asked |
-| `approvals.decide` | same | `{ id, decision: 'approve' \| 'reject', comment?, commandId }` | `{ state }`; `CONFLICT` with `reason` `not_open` or `decided` |
-| `people.list` | `core`, any member | `{ query? }` or `{ ids? }` (100) , `limit?` (20) | `{ people: { id, name }[] }` |
-| `connections.list`, `connections.types` | `connectors.core`, `config.edit.workflows` | none | `items: { id, key, name, connector, status, … }[]`; `types: { key, nameKey, enabled, operations: { key, labelKey, input: Field[], output: OutputField[] \| 'declared' }[] }[]`, `Field = { name, type: text\|url\|number\|boolean\|choice\|json, labelKey, required?, requiredWhen?, options?, max?, pattern? }` |
+| no | any | not asked | as today; when overdue whom to ask |
+| yes | off | not asked | payment page (portal) to change how the workspace pays; in a trial without a card "Add payment" (QU08.10); "To change the plan or stop, write to us" |
+| yes | off | not asked, and `billing.portal` answers `NOT_FOUND` | a workspace made by staff that has never paid: "Add payment" (`checkout`) in place of the payment page |
+| yes | on | a number | plan cards, seats, "See what changes", confirm |
+| yes | on | null (nothing is being paid) | plan cards, seats, "Continue to payment" (`checkout`) |
 
-`RunItem = { id, workflowId, workflowName, triggerKind, status, depth, startedAt, finishedAt, errorCode, errorStep, record | null, startedBy: { id, name } | null }`.
-`ApprovalItem = { id, title, createdAt, dueAt, state: open|approved|rejected|cancelled, workflowName, record | null, myDecision }`.
-A read-only preview (and any preview as a role) is refused `FORBIDDEN` by start, cancel, retry, decide; the three changes of `workflowHooks` lack that guard and get it in S17.
+- A plan card (radio card, board 28): name, description in the user's language, price per seat and month or year from `plans.price`, seat range. A plan without a price cannot be chosen and says so. The plan of the workspace that is not in the public list is shown first, by its key, as "your plan", and cannot be chosen anew.
+- "See what changes" calls `billing.preview` and opens the confirm step with what the server computed: due now, next amount and its date. **The screen computes no amount**: it only formats `amount` and `currency` (upper-cased first, because the server sends lower case). Confirm sends the `prorationDate` of that preview. Changing plan or seats throws the preview away.
+- `prorationDate` too old: a new preview is fetched and the user confirms again. `SEAT_LIMIT` names the seats in use. `has_subscription`, `no_subscription`, `plan_not_available`, `no_price`, `seats_out_of_range` are said in words.
+- After a change: "The change reaches your workspace within a minute"; the page keeps polling as today. `?checkout=done` says "Payment received" while the state follows.
+- **Stopping:** no procedure stops a subscription and none is added; the page says "To stop, write to us". The page does not say that the payment page stops a subscription or changes seats: `docs/HUMAN_TODO.md` sets that portal up for the quantity and the payment method, not for cancelling. The portal is one setting for all workspaces, so an
+  operator must switch "changing the quantity" off there, or seats can be changed without `billing.self_service`. Until that is done it is a deviation from default 2 and is reported as one.
+- A locked workspace still opens this page, with its locked layout, and nothing on it needs `me` features of a closed workspace.
 
-### 2.3 The editor's logic (built by T08D, tested; draw it, never write it again)
+**QU08.10 A trial: days left and "Add payment".** Holders of `manageMembers` and the billing user see on `/billing` how many days are left and the last day (from `trialEndsAt`; whole days, at least 0; "ends today"). After the end: what still works and what does not. The billing user gets "Add payment" in a trial **without a card** (`trialing` with `readOnlyAt` not null, or `restricted`): `billing.checkout` with the workspace's plan and seats
+(at least the seats in use), beside the sentence "Paying now starts your plan today; the remaining trial days end." In a trial with a card (`readOnlyAt` null) the page says when the card is charged and offers nothing to pay; with `billing.self_service` the plan can be chosen too. `has_subscription`: "Payment details are already there" and the payment page.
 
-- `@erp/workflow/editor`: `workflowStarterKindsOffered(features)`, `workflowStarterBody(kind, { name, typeId?, fieldIds?, timeZone?, roleId? })` (always off, `null` when
-  something is missing), `workflowStepTypesOffered(features)`, `workflowStarterStep(type, { id, typeId?, connectionId?, operation?, title?, subject?, body?, instruction?, saveAs? }, trigger)`,
-  `workflowTreeLanes(body)` (`{ owner, member, cards: { id, type, lanes }[], open }`), `workflowTreeInsert(body, { owner, member, index }, step)`,
-  `workflowTreeMove(body, stepId, 'up' | 'down')`, `workflowTreeRemoval(body, stepId)` (how many go), `workflowTreeRemove(body, stepId)`; refused edits answer
-  `{ ok: false, reason, steps? }`; `workflowScheduleNextRuns(trigger, after, 5)`. Reasons (`WorkflowTreeRefusal`): `at_edge`, `branch_last`, `name_in_use`, `lane_closed`, `too_many_steps`, `name_taken`, `unknown_name`, …
-- `@erp/workflow`: `workflowBodySchema`, `treeIssues`, `scopeAt(body, stepId)`, `parseTemplate(text)`, `WORKFLOW_LIMITS`, `AI_STEP_LIMITS`, types `Step`, `Trigger`, `Recipients`, `ScopeEntry`, `WorkflowBody`, `WorkflowIssue`.
-- `W/list.ts` (`workflowListRows(objects, issues)`: name, trigger facts, enabled, step and problem counts), `W/ops.ts` (`workflowAddOps`, `workflowUpdateOps`, `workflowRemoveOps`,
-  `workflowDuplicateOps`, `workflowTakenKeys`), `W/issues.ts` (`workflowDraftIssuesById`, `workflowIssuePlaces`, `workflowValidationIssues(error)`, `workflowPublishRefusals(issues, objects)`),
-  `W/button.ts` (`workflowButtonChoices(objects, blockTypeId)`, `workflowRunAction(choice, recordId?)`).
-- `@erp/config`: `workflowFormulaIssues(schemaView, body)`, `effectiveConfig`, `toSchemaView`: the check in the browser for staff, loaded only when used (it holds the formula parser).
-- The bodies, limits and rules of every trigger and step: `packages/workflow/src/{types,schema,limits}.ts` and `packages/workflow/src/steps/<type>.ts`.
+**QU08.11 Signup with an offer.** Routes `/signup?offer=&plan=&seats=` and `/signup/done`. Calls `signup.start/verify/status`; only the screen changes.
+- An offer code in the link is kept through sign-in and shown in the workspace step in a field that can be changed or emptied. Offer, plan and seats also survive the way back from payment, whose address the server fixes as `/signup?cancelled=1`: in `sessionStorage` on `app.<domain>`, cleared after success.
+- After `start`: no offer asked for and no trial: to payment, as today. A trial with a card: the terms ("<days> days free. The payment page shows the price and takes your card; nothing is charged before the trial ends.") and "Continue to payment". A trial without a card: the terms, one fixed sentence on what happens when it ends unpaid (read-only, later closed, data not deleted by that; no number of days), and the field for the six-digit code; right: `/signup/done`; wrong: said, the field is emptied;
+  "Send a new code" starts again with the same entries. An offer asked for and no trial: "This offer cannot be used any more. You can go on without it.", and only a click goes to payment.
+- `email/too_many_codes`, `planKey/*` and `signup/self_signup_off` are said in words.
+- `/signup/done`: a trial that was refused after the right code (`status` gives `checkoutUrl`) says so and offers the payment page instead of waiting for ever.
+- The price before the payment page is not shown: no procedure gives one on `app.<domain>`, and the payment page shows it. No sign-up or sign-in code of the server changes, so no line in `autobuild/FABLE_OWED.md`.
 
-### 2.4 Problems of a body
+**QU08.12 Module settings: one form for every module, showing where each value comes from.** Routes `/settings/modules` (list) and `/settings/modules/$module`, feature `settings.module`, grant `customize`. Calls `settings.module.list` (M1), `get`, `set`, `reset`.
+- Per setting: name, help, the field drawn from its declaration (QU08.13), and where the value comes from: "Built in", "From your plan" or "Your own", with the inherited value under an own one. Save per setting with the version it was read with; "Use the inherited value" resets. A setting that a workspace may not change is shown read-only with "Set by us".
+- Someone else's change (`CONFLICT` `version`): the newest value is shown, the typed one is kept beside it until the user chooses. A stored value that no longer fits (`issues`) is named, with the value that applies instead.
+- The module `shell` appears here too; its own page `/settings/navigation` stays and is linked.
+- **Feature off for the workspace**: holders of `customize` see a small stand-in instead of "not found": what module settings do and whom to ask. **What it costs** is said by TUI01's page for locked modules (`/module/<key>`, `shell.module`), which answers only for a registered entry with `soldApart`: TUI08S16b registers it and removes the stand-in. Until TUI01's registry is in main
+  the cost is reported as not proven. `me.get` says which features are on; the screen decides no right.
 
-Paths: `trigger.…`, `runAs`, `name`, `steps.<step id>.<member>…`; a text's language ends the path (`steps.<id>.subject.en`). Codes: `invalid_shape`, `duplicate_step`, `unknown_step`,
-`step_reached_twice`, `unreachable_step`, `start_missing`, `too_many_steps`, `invalid_name`, `name_taken`, `deleted_alone`, `invalid_schedule`, `invalid_template`, `author_text_formula`, `too_large`,
-`unknown_name` (a record that is not known at this place), `run_as_required` (at `runAs`), `trigger_needs_type`, `missing_ref`; and every formula code, whose texts are `formula:issue.<code>` (with `{{name}}`: the covered text).
-A draft may hold problems; publishing is refused while one remains. A publish or rollback can also be refused with `run_as_exceeds`, `invalid_formula`, `missing_ref` at `objects.<workflow id>`
-and `too_many_active` at `objects`: `workflowPublishRefusals` gives them as data, with `missing` in the eight shapes of `WorkflowMissingRight`.
+### Shared
 
-### 2.5 The builder and the client
+**QU08.13 The field form.** One component draws every kind of `FieldDescription` (boolean, text with its formats, number with limits, step and unit, choice one or several, list, object, nullable, money, duration, time), used by the staff presets and by the customer's form. It lives in `packages/ui`, gets every text by props, knows no server and no registry, and reports problems by path. Money is typed in major units and handed over in minor units with its currency.
 
-- A section is one line of `B/sections.ts` (`{ key, Component, grant, feature }`); its label `builder:sections.<key>`. `useBuilder()` gives `store`, `api`, `source`, `features`. `store.applyOps(ops)` sends operations and
-  resolves to `false` when refused (the draft is reloaded and `store.error` says why). `store.error` is the server's English with `path: code`, and `store.publish()` answers only `false`: S02a adds `refused` and `refusedCode` (section 5, row "TUI02").
-- Forms to reuse from `B/forms`: `LocalizedTextEditor`, `RecordTypePicker`, `FieldPicker`, `FieldListPicker`, `RolePicker`, `ListEditor`, `OperandEditor`, `parts.tsx` (`Row`, `Group`, `ErrorList`, `selectClass`), `FormLookupsProvider` with `lookupsOf(store.objects)`.
-- `@erp/ui` has `Sheet`, `Dialog`, `Tabs`, `Table`, `Badge`, `Switch`, `DropdownMenu`, `Popover`, `Command`, `Skeleton`, `Alert`, `Button`, `Textarea`, `toast`.
-- A page of the client is a chunk: `pageChunk(import, pick)`, `loadData(me, client)`, `loadFresh(key, fn)`; a screen is one file of `C/screens/`, whose name is its address (docs/HOWTO.md, "Add a screen to the shell"); no route is written, its loader is not given the address. The pattern is `C/screens/settings.currencies.tsx` with `C/views/settings/currencies.tsx`. `detailHref(pages, typeId, id)` of `C/views/search.tsx` is the link to a record, `null` without a page.
-- Catalog: namespace `workflows` holds `status.*` (seven), `errors.*` (every run error code), `callErrors.*`, `startErrors.*`. The editor's texts go into a new namespace `workflowEditor`.
-- Running a workflow from a button is built (`packages/runtime/src/render/OpenPageProvider.tsx`, toasts); only the action editor does not offer it (`ACTION_DOS`).
+**QU08.14 The procedures of section 5**, each with permission, feature key and isolation test, built before their screens.
 
-## 3. The `trigger_user` finding, and whose rights a workflow runs with
+**QU08.15 States.** Every page has, each with a named case in its component test: loading (named, `role="status"`), empty (what it is for, and the main action when the reader may do it), error with "Try again", no permission (staff: the pattern of `/credits`; customer: not found, or the stand-in of QU08.12), and read-only (the fields are shown disabled with the reason: staff without `plans.write` or `billing.override`; a workspace in the read-only stage, whose settings cannot be saved while billing still works).
 
-**The finding** (`autobuild/FINDINGS.md`, 12 December 2026, T08E; `docs/HUMAN_TODO.md` 8.3: "must be closed by a merged track before any `workflows.*` key goes on"). A workflow runs as the person who caused it (`runAs: trigger`) or as a role. A
-member may read a record type only under a condition ("tickets without a priority") and still publish a workflow on "a ticket is saved": it runs for every ticket. The publish check (`triggerReadIssues`,
-`packages/server/src/workflows/publish-check.ts`) refuses every field such a run would read beyond the publisher, but not the variable `trigger_user`. An e-mail with `{{ trigger_user.email }}` therefore tells him who saved a record he may not read.
+**QU08.16 Phone, keyboard, screen reader.** At 390 px: no sideways scrolling of the page, tables become row cards or scroll in their own box, controls at least 44 px high (the shared `Button` and `Input` are 36 px and stay so; the page parts of S04 and S11 and the field form of S03 raise them below `md`, and the browser scans measure it), drawers full width. Every action works from the keyboard; a drawer or dialog takes and returns the focus; a result is said through `role="status"`, a refusal through `role="alert"` tied to its field. No serious or critical finding of the accessibility scan on any of the ten screens, desktop and phone, English and `ar-XB`; section 8 says which states are scanned and which are held by component tests.
 
-**What it means for "whose rights it runs with".** The rule of T08E stays: a workflow runs with the person's or the role's rights, and only someone who himself holds everything it reads and writes, without a condition, may publish it. Who saved a record is a value of that
-record (its field `updatedBy`); today it is the one value the rule forgets. The run-as picker may say "nobody learns more through a workflow than he may read himself" only when that is true.
+**QU08.17 Texts, tokens, one place.** All text from the catalog, each screen under its own object (section 7), dates and numbers in the user's language, logical directions, colours from tokens. The entries and the main button of the pages are in one file per app (section 6), so moving to the shell's registry is a one-line change per entry.
 
-**Decided: it is repaired by its cause inside this track, as its first step (S01), and reviewed on Fable.** Reasons: the editor and its texts are built on this rule, no migration and no stored data are involved (no tenant has the keys on, so no published workflow
-changes), the check has one place, and the switch-on waits for exactly this. The rule: on a **record** trigger, whatever `runAs` says, each place that hands on the person counts as a read of `updatedBy` of the trigger's record type, and the publisher must read that type on every record:
+**QU08.18 Borders.** Staff code stays in the four staff packages and no client file imports it. No screen works out a right: it shows what `staff.me`, `me.get` and the answers say, and the server refuses. No screen computes an amount. No card field, no secret in the client, no live payment call in a test. No CRM word. No new feature key, no migration, no frozen contract touched.
 
-1. `trigger_user` in a formula, a template placeholder or the trigger's condition (run as the person **or** as a role: a role's run without fields and condition starts for records the role cannot read either);
-2. run as the person only: **every notify step** (each notice stores him as its actor, and `notifications.list` names him to every reader, whatever the text says); a `createRecord` step, or an `updateRecord` step on another record than the trigger's (the written record carries him in `createdBy`/`updatedBy`).
+**QU08.19 Budgets.** Browser time and first load, section 8. **QU08.20 Pictures** of every screen in its main states, desktop and phone. **QU08.21 Documents** follow the code.
 
-An approval step counts as a read of the record already, and its notices carry no actor. E-mails and connector calls leave in the platform's name. A role run writes and notifies as nobody. A button is not judged: who clicks starts this workflow knowingly and must read the record himself. The refusal is the known `run_as_exceeds` with `{ path, typeId, field: 'updatedBy' }`, so the builder reads it already. The rule holds at publish, at rollback, when a change of the schema gives an unchanged workflow the name, and at a template upgrade, for both kinds of run. The same rule outside the publish check: `workflows.runs` and `runGet`
-give `startedBy: null` for a record-triggered run whose record the caller cannot read and whose type he does not read on every record. That a run started at all stays visible, as decided on 12 December (it is no value of the record).
-The finding is closed when this track is merged; the track session then writes the line in `autobuild/FINDINGS.md` and S19 the one in `docs/HUMAN_TODO.md`. Should the review refuse the rule, the finding stays open, the sentence "Only somebody who may do all of this himself can publish it" leaves S04, and the pull request says so.
+## 3. Screens in short
 
-## 4. The screens
+| # | Screen | Route | Who | Component tests | Browser |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Plans | admin `/plans`, `/plans/$planKey` | `tenants.read`, `plans.write` | `apps/admin/test/plans.test.tsx` | `e2e/admin/plans-billing.spec.ts`, and `plans.spec.ts` (one click for the new question) |
+| 2 | Billing policies | admin `/billing-policies` | same | `apps/admin/test/billing-policies.test.tsx` | same file |
+| 3 | Trial offers | admin `/trials` | same | `apps/admin/test/trials.test.tsx` | same file |
+| 4 | Customer's plan and billing | admin `/tenants/$tenantId?tab=` | `tenants.read`, `billing.override`, `plans.write` | `apps/admin/test/tenant-plan.test.tsx`, `tenant-billing.test.tsx` | same file, and `overrides.spec.ts` (locators, the reason and the new question; no `expect` line changes) |
+| 5 | Limits report | admin `/limits` | `usage.read` | `apps/admin/test/limits.test.tsx` | same file |
+| 6 | Setting presets | admin `/setting-presets` | `tenants.read`, `plans.write` | `apps/admin/test/setting-presets.test.tsx` | same file |
+| 7 | Usage | `/settings/usage` | `manageMembers` | `apps/client/test/usage-page.test.tsx` | `e2e/plan-and-settings.spec.ts` |
+| 8 | Billing, trial | `/billing` | every member, billing user | `apps/client/test/billing-page.test.tsx`, `billing-change.test.tsx` | same file, `nonpayment.spec.ts` as it is |
+| 9 | Signup with an offer | `app.<domain>/signup`, `/signup/done` | signed-in visitor | `apps/client/test/signup-offer.test.tsx` | `e2e/plan-and-settings.spec.ts`, `signup.spec.ts` as it is |
+| 10 | Module settings | `/settings/modules`, `/settings/modules/$module` | `customize` | `apps/client/test/module-settings.test.tsx` | `e2e/plan-and-settings.spec.ts` |
 
-General for every screen: loading (`Skeleton`), empty (a sentence and, where he may, the button), error with "Try again", no permission (`NotFound`, naming nothing), read-only. Phone 390 px, keyboard alone, screen reader; focus goes back to the opener of a drawer or dialog. A control that may hold the focus is never
-`disabled` while it works: `aria-disabled` and an ignored click. A refusal is a text of ours chosen by its code, an unknown code gives the general text; the server's English is never shown; what was typed survives. **The screen computes no right**: it may hide a button by a feature or grant of `me`, but the server decides and refuses again.
+The states of QU08.15 and every refusal are proven in the component tests; the browser tests prove one real action per screen and the scans of section 8.
 
-Measures of the mock-ups, with the parts that give them: page head h1 26/32 px bold (`text-2xl font-bold tracking-tight`), one muted line of help under it, main button at the end of the row; card `rounded-xl border bg-card`, padding 24 (20 in a side column), heading 16 px bold; table in such a card, head 40 px, 12 px bold muted on `bg-background`, cell padding 12;
-filters as pills 32 px high (`Button size="sm" variant={on ? 'default' : 'outline'}` with `rounded-full`, `aria-pressed`); below 640 px a table becomes cards `rounded-xl border bg-card p-4`, name bold, badge at the end, one muted line; drawer from the end side, `min(480px, 100%)` wide, head and foot with a border, body scrolls with padding 24 and gap 16, foot: Cancel (outline) then Save at the end;
-label 14 px semibold above the input, error 13 px under it; status as `Badge`: running and waiting `secondary`, done `default`, failed `destructive`, paused, queued, skipped and cancelled `outline`; overdue: text in `text-destructive`. Amber (`signal`) only on the AI step's card and form. Colours only from tokens, `start`/`end` only.
+## 4. What the screens look like
 
-### 4.1 The editor (builder section `workflows`, grant `config.edit.workflows`, feature `workflows.core`)
+Boards: lists 13, drawer form 25, figures and meters 26, settings and radio cards 28 and 21 v2, staff pages 27 with the table of 13, phone 19. Colours, sizes and class names: `facts/design.md` sections 0 to 11. Where no board fits (plan cards with a price, preview, the limits report, module settings) existing parts are used and the closing report shows the picture to the owner.
+Admin entries (one each): Plans (stands), Billing policies, Trials, Limits, Setting presets.
 
-- **List.** Table: name, "Starts" (the trigger in words: "When a deal is changed (stage)", "Every Monday at 08:00, Europe/Stockholm", "Button on Company", "Incoming call"), steps, state (On, Off), problems (count; a click opens the workflow). Row menu: Open, Duplicate, Turn on or off, Remove (asks). "New workflow" opens a dialog: the starting points of
-  `workflowStarterKindsOffered` as five choices with one sentence each, then only what that one needs (name; record type; fields; time zone, preset to the browser's; role for a schedule or a call). A new workflow is off and has no step. Everything changes the **draft**; a line under the heading says that nothing runs before publishing.
-- **One workflow.** Back to the list; name, a switch "On", description; two cards "Starts" and "Runs with the rights of", each opening its drawer; the step tree; the problems that belong to no step at the top. A feature the body needs that is off (`features` of the check) is said there in words.
-- **A feature that is off.** While the body needs a function that is off for the workspace (a step type, a schedule, a call), the server refuses every change that leaves the need in place: rename, move, switch off, remove one of two such steps. The page says which function it is and that nothing can be saved until it is on or gone, locks its forms, and offers "Remove all steps that need it" in one operation (not for a trigger) and "Remove the workflow".
-- **Saving.** A drawer works on a copy. Save sends `workflowUpdateOps(id, body)`; it is refused only when the body fails `workflowBodySchema` (then the field says why); formula problems may stay in a draft and stay marked. Leaving a drawer with changes asks. Switches, move, remove and add save at once.
-- **Check.** `useWorkflowCheck(id, body)`: the server's `workflows.check` 400 ms after the last change, a late answer dropped; without `api.workflows` the browser's own check (2.3). A failed check says so with "Check again" and marks nothing.
-- **Trigger.** By kind as in 2.1; `fields` only with `updated`; `when` as a formula. Schedule: hour, day, week, month; the next five times in the zone chosen, live. Button: record type (or none), roles (`RolePicker`, none means everybody). Incoming call: its inputs (name, type; 20 at most), and the sentence that its address is made in Settings, Workflows, after publishing. The kind can be changed after a question (steps that name the record may show problems).
-- **Whose rights.** "The person who starts it" (not offered for a schedule or a call: `run_as_required`) or a role of the draft. Text: "It can do and read exactly what that person may." / "It can do and read exactly what this role may." and, under both, "Only somebody who may do all of this himself can publish it."
-- **Tree.** Nested lists (`<ol>`): a card shows its icon, its type or name, one line of what it does, its problems. Under a condition or an approval its two lanes with a heading ("If true", "Otherwise"; "Approved", "Rejected"), indented by `ps-*`, on the phone by 12 px with a line at the start side. "Add step" between the cards and at the end of each open lane: a menu of `workflowStepTypesOffered`.
-  A card's menu: Edit, Move up, Move down (`aria-disabled` with the reason when refused), Remove (names how many steps go). A step dropped by a rule is never lost silently: `name_in_use` names the steps that use it. After an edit the focus is on the card that moved, was added, or stood before the removed one, and a polite status says what happened. No canvas, no dragging.
-- **Step forms.** Exactly the members of 2.3's types, with the limits of `WORKFLOW_LIMITS`. "What later steps can use" (`saveAs`) where the type has one, with its rule in words.
-- **Staff** edit in two places of `apps/admin`: a customer's configuration (`tenantEditor`: the customer's feature keys) and a **template** (`templateEditor`: every feature key on, keys without `x_`, no versions), so staff see the section in every template from the merge on. Neither has a `workflows`, `people` or `connections` client. Their publishing is not checked against anybody's rights, so the sentence about publishing is not shown to them. People and connections are shown by id with the sentence that they can be chosen inside the workspace; stored values are kept.
+## 5. Missing procedures
 
-### 4.2 Approvals (`/approvals`, `/approvals/$id`; feature `workflows.approvals`, every member)
+Proven against both contracts and their handlers. All are additive. **No frozen contract test or contract document is touched, no migration, no new feature key.**
 
-List: tabs "Open" and "Decided" (`?tab=decided`), newest first, "Load more"; title, workflow, record (link, or nothing when he may not read it), asked on, due (overdue marked in words), and in Decided the state and his decision. Empty: "Nothing waits for you." One approval: head with title and state; card with workflow, record link, asked on, due; card
-"Who was asked" with each person's decision, time and comment; while open and not decided by him an optional comment (1,000 characters, counted; "The others who were asked can read it") with Approve (primary) and Reject (outline, asks first). The same `commandId` is sent again on a repeated click. `CONFLICT` reloads and says who or what decided; `NOT_FOUND` is the not-found page. After a decision: a toast, the list, `me.get` read again (the number).
-A record he may not read is not hinted at: no "hidden record".
+| # | Missing | Proof | Smallest addition | Permission, feature | Isolation test | Independent review |
+| --- | --- | --- | --- | --- | --- | --- |
+| M1 | The list of modules with settings, for the customer | `settings.module` has only `get`, `set`, `reset`, each with a named module; `moduleSettingsRegistry().modules()` is exposed nowhere and the client may not import the server | `settings.module.list`: `{ modules: [{ module, settings, editable }] }` (two counts), from the registry, no tenant row read | grant `customize`, feature `settings.module`, effect `read` | `packages/server/test/isolation-inputs/settings.ts`, `packages/server/test/isolation/settings-module.test.ts`, effect matrix | yes: a new tenant procedure (step review by opus, who did not see the work) |
+| M2 | The plan's name for the customer | `packages/server/src/procedures/billing.ts`: `plan: { key: runtime.planKey, name: runtime.planKey }`, with the comment that the client role cannot read the names | the handler fills `name` from `platform_api.plans_public()`, kept 5 minutes per process in a file of its own (the page polls every 5 s); a plan that is not public keeps its key | unchanged (`core`) | the existing input of `billing.status`; platform data only | no: no right changes |
+| M3 | The declarations of settings, for staff | `staff.settingPresets` has `list`, `set`, `remove`, `assign`; the only answer with a field description is the customer's `settings.module.get` | `staff.settingPresets.modules`: per module its settings with `key, labelKey, helpKey, field, default, scopes` | `tenants.read`, `admin.core` | `packages/server-admin/test/coverage.test.ts` and the staff role matrix walk the contract; no tenant data | with the step's review |
+| M4 | The named preset of a workspace, for staff | `platform.tenant_overrides.setting_preset` is written by `assign` and read by no staff procedure | optional field `settingPreset: string or null` in the answer of `overrides.get` | unchanged (`tenants.read`) | `packages/server-admin/test/overrides` | with the step's review |
+| M5 | A check against overwriting on `plans.save` and `trials.offers.save` | `plansSave` is `insert ... on conflict (key) do update`, so a "new" plan with an existing key overwrites the live one; `trialsOffersSave` updates without a version; neither table has `updated_at` | field `version` in `Plan` and `TrialOffer` (a hash of the columns the form edits, so uses and feature switches do not make a form stale) and optional `expectedVersion` (plan: also `'new'`); `CONFLICT` `plan_exists` or `stale`, compared under the row's lock | unchanged (`plans.write`) | `packages/server-admin/test/{plans,trials}` with two writers at once | with the step's review |
 
-### 4.3 Settings, Workflows (`/settings/workflows`, `/settings/workflows/runs`; feature `workflows.core`, `config.edit.workflows`)
+**Checked and not missing:** a new code (`start` again; a subdomain is refused only once a signup is paid or provisioned); what a locked module does and costs (built by TUI01 as `shell.module`); whether a trial has a card (`restrictedAt` in `overrides.get`, `readOnlyAt` in `billing.status`: null for a trial with a card, set for one without, 0641_billing_state.sql);
+the limit's value in `limits.report` (the link leads to it); the price of a plan for staff (TOF2).
 
-- **Page.** What was used: runs and calls this month, e-mails today, enabled workflows, each "used of limit" with a bar and words near (80 %) and at the limit; "not started because of the limit" and "stopped: too many workflows in a chain" when over 0. The published workflows: name, starts by, on or off, runs and failures of 7 days (a click opens the runs filtered), open runs, "Cancel all open runs" (asks, names the number, says what was cancelled).
-  A builder link for whoever may open it. Empty: "No workflow is published."
-- **Addresses** (feature `workflows.incoming`, webhook workflows): a drawer with the addresses (URL, made on, secret changed on, removed), Copy, "New address", "New secret" (asks: the old one stops at once), "Remove" (asks). The secret appears once in a dialog that closes only by "I have copied it", with the recipe of the signature: header `x-erp-signature: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<raw body>")>`, `POST`, JSON object of at most 64 kB, 120 calls a minute, 300 s of clock difference, answer `202 { runId }`, `404` for every refusal.
-  **The secret** lives only in the state of the open dialog: mutation with `SECRET_MUTATION` (`gcTime: 0`), never in the query cache, an address, a log, a toast, a test's message, a picture or a trace.
-- **Runs.** Filters workflow and status in the address (`?workflow=&status=`), newest first, "Load more", refresh every 10 s while the tab is visible and a shown run is open. Row: workflow, started by (trigger kind and the person, nothing when `null`), record link, status, started, duration, the error in words (`workflows:errors.<code>`). A run opens in a drawer (`&run=<id>`): its steps in order with name or type, status, times, wake-up time, the output in words, the error;
-  Cancel while it is open (asks), "Try again" when failed (from the failed step, said so). `NOT_FOUND`: "This run is no longer there."
+**Missing and not built here:** (1) a procedure that stops a subscription: nothing in the server does it; staff do it in the payment service. (2) The answer of `signup.start` gives only the days and whether a card is needed: the plan's name, the features the trial leaves out and its limits are not in it. A change of sign-up code needs its own review, so this is left to TOF1; the page says nothing it does not know.
+**Reviews owed on Fable** (`autobuild/COORDINATION.md` section 13), written to `autobuild/FABLE_OWED.md` by S18: M1 (S01, a new tenant procedure), S12 and S13 (they start a charge), TUI08S12a and TUI08S12c (one charge per workspace and per signup) and TUI08S13a (the amount a customer agrees to; TUI08S12d: staff close such an alert by hand; TUI08S13b and TUI08S13c: an older message and a change at the same moment overwrite nothing; read on the stronger model before the pull request lands). Each has its opus review at once.
 
-### 4.4 A button runs a workflow; a refused publish
+### Conditions for M1 to M5 (the chain session, 23 December 2026; part of "Done when" of TUI08S01 and TUI08S02)
 
-"Run a workflow" is the seventh action of `ActionEditor`: the workflows of `workflowButtonChoices` for the record types the block's event can hand on (the block's own type; for a button, which names none, the types the blocks of its page name), off ones marked; the record operand only when the workflow takes one (preset to the event's `id`, else to the page's parameter); a sentence when there is none. A refused publish or rollback shows, above the section, one card per workflow with its problem in words, the missing rights (`missing`, types and fields by name;
-`updatedBy` as "who saved the record") and "Open the workflow"; `too_many_active` names the limit. One check answers all problems of a publish together: what stands at another object keeps the builder's own line, each problem is said once. **Before publishing** (S09c): the page of a workflow says, naming nothing, when the workflow or the role it runs with uses something the person may not see, so that whoever only renames it is not surprised by the refusal; a notice, no judgement.
+- Each procedure names an existing feature key.
+- **M1**: `settings.module.list` answers only modules whose own feature (where the module or its declarations name one) the workspace holds and whose settings the caller may read by the same rule as `settings.module.get`; a test shows that a module `get` refuses is not listed. It has its isolation input and is covered by K1 and the permission matrix (K2): the report names the rows. The report's "For the chain session" holds the line owed in `autobuild/FABLE_OWED.md`: independent review of a new tenant procedure (permissions).
+- **M2**: before the content of `plan.name` changes, the report says where the shape of `billing.status` is pinned (the public API reference, the contract tests) and that nothing there breaks.
+- **M3, M4**: only in the staff packages, behind the permission that guards presets and overrides today, audited as the neighbouring procedures are (the report names the neighbour).
+- **M5**: optional in the contract, always sent by this track's pages; a mismatch answers the existing `CONFLICT` error; callers without it behave as today. One line in `docs/DECISIONS.md` says that a save without a version still overwrites and names who still calls `plans.save` and `trials.offers.save` that way (search `apps`, `packages`, `tools`, `e2e`).
 
-## 5. What is shared with other tracks (read on 23 December 2026, 21:20 UTC; corrected on 25 December 2026 after the merge of main 67c333883b)
+## 6. For the shell (track TUI01)
 
-| What | Settled |
+The shared shell, the navigation and the tokens are TUI01's; this track never touches `apps/client/src/views/shell.tsx`, `packages/ui/src/layout` or `styles.css`. Until TUI01 is in main:
+- `apps/client/src/views/plan-pages/entries.ts` holds this track's three entries in the shape of `registerShellEntries` (key, place, labelKey, opens, feature, right, order); `plan-pages/parts.tsx` holds the page head with the one main button and the row of links between the three pages. Links in: one on `/settings/members` beside the seats, one on `/settings/navigation`.
+- **Once TUI01's part A is in main**, a module registers its Settings entries with `registerShellEntries` in its own procedures file and adds its page as one file under `apps/client/src/screens/`, not in `router.tsx`; until then today's shell, with the entry in one place. For this track: billing in `packages/server/src/procedures/billing.ts` (`place: 'user'`, right `'billingUser'`, feature `core`), usage in `limits.ts` (`place: 'settings'`, `manageMembers`, `core`, page `settings.usage.tsx`), module settings in `settings.ts` (`place: 'settings'`, `customize`, `settings.module`, sold apart, page `settings.modules.tsx` and its page per module; `soldApart: { aboutKey }`).
+- **TUI08S16b makes the move**, a small step of its own after the browser step: the three entries, the page files `settings.usage.tsx`, `settings.modules.tsx` and `settings.modules.$module.tsx` (which exports `entry`), and those routes out of `router.tsx`, with a server test of the entries. **`/billing` stays in `router.tsx`; only its entry is registered**: under `screens/` it would follow the entry's right and be closed
+  to ordinary members, and a workspace locked for non-payment has no `me.shell`. If part A is not in the tree by then, the step writes the three lines for the chain session and ends as done.
+- The admin app's own menu (`apps/admin/src/views/shell.tsx`) gets one entry per new page; `apps/admin/src/views/page-parts.tsx` holds the page head with the main button, the states and the form drawer of all staff pages of this track.
+
+## 7. Catalog
+
+Each step writes only under its own object in `packages/i18n/locales/en.json` and generates `ar-XB.json` with `pnpm i18n:test-language`. No new namespace.
+
+| Step | Object |
 | --- | --- |
-| **Formula editor** | **TUI05 (chain D) builds the one component**: `@erp/ui/formula-editor`, `FormulaEditor` (its S04), `B/formulas/LazyFormulaEditor.tsx` and `B/formulas/names.ts` `formulaNames(types, typeId, { cross, lang })` (its S06); none is built yet, and its spec names TUI04 as a caller. TUI04 writes **no** second editor: `W/inputs/FormulaInput.tsx` is the one file that knows how a formula is drawn, S03 draws a plain `Textarea` there. **Since the merge of 25 December 2026 (`ea7626fc4`) the files are in the tree and S03b makes the seam; S15 only looks that it stands.** Before it was: **The seam was to be made once, in S15**: (1) the files are in the tree: use them; (2) else, when `origin/claude/final-build-tui05` says in its `autobuild/state.json` that S04 **and** S06 are done: take exactly these files with `git show`, byte for byte, same path, with their tests, export line and texts (whoever merges second keeps TUI05's); (3) else the stand-in stays, QU04.4 is **not met** and is reported so, and whoever merges second changes that one file: `packages/builder/test/workflow-editor/formula-input-source.test.ts` goes red in his tree until he does. |
-| **TUI02** (chain A, building; its S08b) | `DraftStore.refused: readonly DraftIssue[]`, the issues of the last publish or change the server refused, kept by the reload, emptied by the next success: **one member, TUI02's name and meaning**, written by whoever comes first and kept as TUI02 has it by whoever merges second. Ours beside it: `refusedCode`. In `VersionsSection.tsx` and `Builder.tsx` each track draws its own kind of object (roles, workflows). Both change `docs/contracts/configuration.md` and `tools/contract-frozen.json` (merge lines, section 6), and both add a workspace to `tools/seed/index.mjs` (as TUI06, TUI09 and TUI17 change that file). |
-| **TUI02's condition editor** (`@erp/builder/condition`, order 119) | **Not used.** It edits the stored expression `Expr` of roles, filters and views; a workflow keeps its conditions as formula text (`Trigger.when`, the condition step's `when`: `{ formula }`), which `Expr` can neither hold nor give back. The formula input is the one for them. |
-| **Shell** (TUI01, in the tree) | `registerShellEntries({ key, place, labelKey, opens, feature, right?, order, icon?, number? })` of `packages/server/src/shell/registry.ts`, called in the module's own procedures file; a page is one file `C/screens/<address with dots>.tsx` with `default`, `loadData?`, `entry?`. In the tree since 25 December 2026: S11 and S12 register their entries themselves, and for that alone one file of `packages/server/src` is open in each; an entry states a right that stands and gives none, a change of a right is `STATUS: BLOCKED`. No route and no `userMenu` line is written. Every screen of a module sold apart exports `entry`. S15 only checks. Entries: `approvals` (place `menu`, `/approvals`, `workflows.approvals`, order 40, icon `clipboard-list`, `number: { textKey: 'workflows:approvals.count', count: (_ctx, known) => known.approvalsOpen ?? 0 }`), `workflows` (place `settings`, `/settings/workflows`, `workflows.core`, right `config.edit.workflows`, order 96 (95 is `scheduling`), icon `workflow`, `soldApart: { aboutKey: 'workflows:about' }`: in a workspace without the function whoever holds the right, and who pays, sees it with a lock and what it does, but only once a public plan contains it; today none does). |
-| **`apps/admin/src/views/tenants/plan.tsx`** | TUI08 (chain D) rebuilds the page and owns the names (`admin.limitNames`, `routes/plans/limit-names.ts`). TUI04 adds one line to `DEFAULTS` there (the four keys from `@erp/config`) in S15 and, only when `limit-names.ts` is in the tree and lacks them, their four names. |
-| **Builder files** | `B/sections.ts`, `B/source.ts` (`BuilderApi`), `B/store.ts`, `B/Builder.tsx`, `B/context.tsx`, `B/versions/VersionsSection.tsx`, `packages/builder/package.json` are also changed by TUI02, TUI05 and TUI06: only the lines a brief names, no reformatting, no moved code. TUI05 may make `Builder.tsx` draw sections in `Suspense`: our section brings its own, and what must outlive a new mount of a section (the open workflow) lives in the builder's context. TUI06's list draws every draft problem through `IssueText`; those of workflows leave it for one component of ours (S09c). Connections are loaded by `useConnections` of `B/datasource-editor/connections.ts`, not a second time. |
-| **Blocks `form` and `detail`** | TUI09's. Not touched. |
-| **Drawer and page frame** | In the tree (TUI06, `C/views/settings/parts/`): S11 to S14 use `PageFrame`, `PageStateView`, `useReturnFocus`, `usePhone`; a drawer that saves a form uses `FormDrawer`, one that only shows a `Sheet`. No generic part is made here. |
-| **Texts** | `packages/i18n/locales/en.json`: namespaces `workflowEditor` (new, one line in `NAMESPACES`) and `workflows`, one key `builder:sections.workflows`; then `pnpm i18n:test-language`. |
+| S04 | `admin.pageParts`, `admin.policiesPage` · S05 `admin.plansPage` · S06 `admin.trialsPage` · S07a `admin.planTab` · S07b `admin.billingTab` · S08 `admin.limitsPage`, `admin.usage.over` · S09 `admin.presetsPage` |
+| S11 | `limits.usage`, `limits.names`, `billing.links` · S12 `billing.page`, `billing.trial` · S13 `billing.change` · S14 `billing.signup` · S15 `shell.moduleSettings` |
 
-## 6. How every step works
+## 8. Budgets and how they are kept
 
-- **Gate.** The gate of a step runs its own checks, `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and `tui04-checks.mjs verified <step>`: proof of one full `pnpm verify` of exactly the code that is committed (hashes of every product file at the start of the run, at its end and at the gate). Below, `checks` stands for `node autobuild/steps/tui04-checks.mjs`.
-- **The full verify**, once, when the step's own tests pass and nothing will change any more:
-  `setsid nohup node autobuild/steps/tui04-checks.mjs run <step> verify >/dev/null 2>&1 &`, then `checks wait <step> verify` (four minutes at most per call) until it prints `exit <code> in <n> s`. It takes 1,000 to 3,000 s here; nothing heavy runs beside it, and no file under `packages`, `apps`, `tools`, `templates` or `e2e` changes after it. Exit 0: the line `Verify: exit 0` stands alone in the report.
-- **Who runs the full verify** (chain A, 29 December 2026, and order 1031; this goes before every other sentence here and in the briefs about running or waiting for it). **No builder and no reviewer starts or waits for a full verify.** They run the step's own tests, typecheck, lint and check on their final code and write `Verify: to run` alone on a line of the report (a reviewer only when he changed a file under `packages`, `apps`, `tools`, `templates` or `e2e`). The track session then pushes that code to the track's draft pull request; when every job of GitHub's run is green on it, the line becomes `Verify: GitHub <commit>`, and `checks verified` asks GitHub whether that is so and whether that commit holds exactly the code of the tree. When the machines of GitHub are taken for 20 minutes, the track session runs it here as below.
-- **A red run.** What the step or the track caused is repaired. A red test may be **set aside** only when all of this holds, and `verified` checks it: the track changed neither the test nor anything it imports, at any depth; it passes when its file runs alone; it is written down in `autobuild/FINDINGS.md` (one line: date, step, file, test, the first line of its error, load of the machine) and in the step's report with its output. Then the report has `Verify: exit 1, set aside: <file>, <file>`.
-  There is no list of allowed reds. A red that reaches changed code: find the cause; only when it is shown to be the machine's load run the verify again, alone (three runs at most, then `STATUS: BLOCKED` with the files). That line in `autobuild/FINDINGS.md` is the one thing besides the report a builder writes under `autobuild/`. **S18 needs a plain exit 0.**
-- **The reviewer** who changed no product file runs only the step's checks. Who changed one runs the full verify again with the same command (it replaces the log) and writes its line into his report.
-- **Every reviewer** (chain session, 24 December 2026) runs the step's tests, plants faults and sees a test turn red for each (then takes them out), follows each changed function to **all** its callers, and lists in the report what he ran and what he read. A review that ran nothing is done again.
-- **A step with a form:** the reviewer asks **and runs** three things, and the report answers each per form. (1) What does it send when a person opens it and saves without touching anything, and is that exactly what the server would do by itself? (2) For an edit: does an untouched save change nothing: no field written, no default over a stored value, no empty over a limit or a setting?
-  (3) Does the procedure behind it read a missing member as "none" or "unlimited"? Above all: an untouched save of a trigger form or of "whose rights" changes neither the trigger nor the rights. The builder writes a test for (2) per form.
-- **State kept on the client** (keeper's order 387): what the builder or a page keeps beyond the runtime's cache (a map at module level, a store, browser storage, an unsaved draft kept between visits) is keyed by the user id of `me.get` or dropped when that id changes; no record value ever goes to localStorage. The reviewer of a step that adds such state signs in as a second user in the same browser: is anything of the first shown or sent?
-  The cache of the runtime itself is repaired by another track: not here.
-- **Fields offered for a draft** (chain session, 24 December 2026): a picker of fields or names offers only what the person may read under the **draft**. `workflows.check` belongs to TUI05: a step that would change it, or that needs a judgement of a draft against rights on the server, builds no second rule; it stops with `STATUS: BLOCKED` and the need, and the chain session sends the commit that has `draftPolicy`.
-- **Blocks first** (`autobuild/RULES.md` 17, `docs/REQUIREMENTS.md` 4.2). Before a screen or a part of one is coded: (a) an existing block with its settings on a configured page; (b) the existing block with one more setting, added to the block itself; (c) a general new block with settings, offered in the builder; (d) hand-coded only for what cannot be a block today, with the line `NOT FROM BLOCKS: <screen>: <reason>` in the report. Each brief says which case it is: S09a is (b); the editor (S07, S08, S09b, S09c) and the pages S11 to S14 are (d). The data and the operations of those pages stay in their own hooks, so that part 60 can move the screens to blocks (`docs/design/part-60.md`, `TBLK12`).
-- **`ownWork()`** (`C/own-api.ts`): a new screen that writes, or asks, after a wait does it through this, taken once as it opens; after an answer nothing is said, drawn or read once `cache.mine()` is false. The reviewer signs in a second person while an answer is pending. In the builder `useBuilder().api` is it already.
-- **New checks of main** (25 December 2026): no `URL.canParse` (`url-can-parse`: `new URL` in a `try`); a new job names its account (`job-account`); a new tenant table or column has its line in `packages/server-admin/src/lifecycle/export-columns.ts`. No remaining step adds a job, table or column; one that would: `STATUS: BLOCKED`.
-- One run at a time of what uses the database, the ports or a browser. `pg_ctlcluster 16 main start` first. Stop every server you started. Never `playwright install`. git only to read; never `autobuild/ab.mjs`.
-- No limit raised, no test skipped, retried or loosened. Every `fc.assert` is awaited or returned. A server procedure proven wrong outside your step: `STATUS: BLOCKED` with file and line.
-- Existing code first (`autobuild/RULES.md` 14, 15): the parts named here before a new one; no package is added.
-- Every default you take: one line `- TUI04Snn: …` at the end of `docs/DECISIONS.md` (3 MB: never open it whole). Report `autobuild/reports/<step>.md`, line 1 `STATUS: DONE` or `STATUS: BLOCKED`; per screen the test names of its states (loading, empty, error, no permission, read-only, keyboard).
+**Browser time.** `pnpm test:e2e` last took 2,103.1 s of 2,400 s (190 tests, one worker); the caps of all suites leave 5 s, so no limit can be raised and no suite added. This track adds **at most 60 s** to `test:e2e` until chain A's split of the browser suite is in main (board order 112), and nothing to `test:a11y` alone (its scans stand in the flow tests, as `e2e/admin/plans.spec.ts` does). Nothing already in main is dropped or loosened.
 
-**For the track session only:**
+| Row | Expected | What runs in the browser | Readings of the page | Readings of its open drawer or dialog |
+| --- | --- | --- | --- | --- |
+| **Staff, one test** `e2e/admin/plans-billing.spec.ts` | **limit 30 s** | | **22** | **2** |
+| Start, sign-in once | 3.5 s | the owner, for all six staff screens (`e2e/a11y/admin.spec.ts` scans the sign-in) | | |
+| 2 Policies (S04) | 5.5 s | create a policy | 4, the table | 2, the drawer with the form filled in |
+| 1 Plans | 3 s | create a plan | 2 at phone width, the plan page with features and limits; `plans.spec.ts` in main has the 4 at desktop width, list and plan page | sizes only |
+| 3 Offers | 3.5 s | create an offer | 4, the list with one offer | sizes only |
+| 4 Customer | 5 s | extend a trial with a reason | 4, the billing tab of a running trial with the stage form; the plan tab: sizes only | sizes only (extend dialog) |
+| 5 Limits report | 3 s | one row, its link opens the plan tab | 4, the table | none |
+| 6 Presets | 3.5 s | set one value | 4, a plan's preset with one value set | none |
+| Reserve | 3 s | | | |
+| **Customer, one test** `e2e/plan-and-settings.spec.ts` | **limit 30 s** | | **16** | **2** |
+| Start, the workspace | 7.5 s | a fixture plan with `billing.self_service` and `settings.module`, its price in the stand-in (`POST /mock/prices`), an offer without a card on it; a new address signs up through the link | | |
+| 9 Signup | 2.5 s | the terms and the code | 4, that step | none |
+| 7 Usage | 3 s | the page with real figures | 4 | none |
+| 10 Module settings | 4 s | change one setting of `shell`, see its source | 4, the form with an own value; the list of modules: sizes only | none |
+| 8 Billing | 9 s | the trial, pay on the stand-in, one seat more, preview, confirm | 4, the page in the trial with the plan cards | 2, the confirm step |
+| Reserve | 4 s | | | |
 
-- **Models.** Fable runs the reviews of permission changes only in this track: S01, S01b, S01c, S01d, S01e and S17, and only while the account's Fable usage of the week is under 70 %. Above it, or when it cannot be read, they run on `opus` at `high` by an agent that did not see the work, with a line in `autobuild/FABLE_OWED.md`. `ab.mjs` prints `fable` for other agents too (the fourth attempt of a step, the third of an Opus step, a rescue's retry, the third review try), because it takes the strongest tier of `plan.models` and refuses a review on a tier that is not listed there.
-  **Any agent printed on `fable` that is not one of these reviews is started on `opus` at `high`, and so is the second attempt of a Sonnet step** (`autobuild/COORDINATION.md` section 13). This goes before `autobuild/ORCHESTRATOR.md`, "do not change the model".
-- **Merges of main.** Done on 25 December 2026 **before S07** (main 67c333883b, commit 4e033bbe17), because the shell had landed. Once more right **before S15** only when TUI05 or TUI08 has landed since; in that merge commit: `pnpm install`, `pnpm contract:record` with the merge lines it prints, `node tools/verify.mjs --only typecheck` and `--only check`. Once more **before S18** when the split of the browser suite (orders 112, 126) or TUI05's shortening of the existing specs (order 110) has landed since; after it S15's row of section 5 is looked at again. Not between, unless the chain session asks.
-- **The browser suite's room.** The limit of 2,400 s is never raised. Main alone read 2,103 s and, on a loaded machine, about 2,358 s (order 124). When S18 reads over the limit, the track is reported as "test:e2e not met", waits for the split and is measured again after merging it; it is not closed before.
+**Every one of the ten screens is scanned at both widths and in both languages**: 38 readings of pages here and the desktop readings of the plans pages in main. Four more are of an open drawer or dialog, because **an open one hides the page behind it from the accessibility rules**: neither stands for the other.
+All staff drawers are one part (`FormDrawer`), so one of them is scanned open; the customer's confirm step is scanned because money hangs on it. "Sizes only" (`sizePhone`) is a look at phone width without the accessibility rules: sideways scrolling and controls under 44 px, about 0.1 s.
+**What the browser no longer scans** (the plans list at phone width, the plan tab, the list of modules, the drawers for plans and offers, the extend dialog, every question before a change, refusals, conflicts) has a named component test in the step that builds it (S04 to S09, S11 to S15), where `accessProblems` finds nothing: names of controls and dialogs, ids, refusals tied to their field, column headers. The repository has no accessibility rules that run without a browser, and none are added; that
+helper is a small file of each app's tests. **Not proven for those states: contrast** as axe measures it; the colours are the tokens the scanned pages use too.
+**How 60 s are enough.** A reading as `e2e/a11y/scan.ts` takes it costs about 1.15 s here: a fixed wait of 0.5 s, and an empty page axe opens to join the findings of frames. The **quick reading** of `e2e/plan-pages.ts` waits for the end of the running animations instead of the clock and lets axe run in the page alone (`setLegacyMode(true)`): every rule on the whole page, the same failing impacts. Measured on static pages with faults: the same findings, 0.25 to 0.4 s instead of 0.55 to 0.7 s; the apps have no frame in a page, and the quick reading refuses a page that has one.
+Estimate with 0.5 s a reading: 27 s and 26 s. **Without the quick reading the same proof needs about 75 s**, and leaving out a screen, a width or a language is not an option. `scan` still takes the first reading of each journey, and S04 compares the two on its page with faults put in. Should a quick reading take more than 0.65 s there, S04 reports it and the chain session decides before S10.
+**One journey per side.** The one who signs up is the workspace's billing user. Because the features are in the plan from the start, nothing waits for the 30 s for which the server keeps a workspace's state; nothing in the journey waits for `billing.status` to follow a payment. Set-up and clean-up go by database, stand-in and API calls, never by clicks.
+**Measured, not typed.** The gates of S04 (12 s: start, policies, cold start), S10 (30 s) and S16 (30 s) run the new test once and add up its seconds from Playwright's own report of that run; over the limit the gate is red. Each test has `test.setTimeout(120_000)` and prints the seconds of each `test.step`. Over budget: fewer page loads, then fewer steps in the flow; never a scan of the table. Two readings of the whole suite: before S01 (`facts/baseline.md`) and after S10.
+**When the split is in main** and the chain session gives more time, the first to come back are the scans of the drawers for plans and offers, the extend dialog and the plan tab (2 readings each, about 5 s together).
+The other screen tracks planned 450 s more together (TUI01 60, TUI06 120, TUI09 150, TUI17 120) in the same 297 s: this is over the limit whatever this track does and is the chain's to settle (reported).
 
-## 7. Tests and their time
+**First load.** The client's first load is 319.73 of 350 kB. `/billing`, `/signup` and `/signup/done` become chunks of their own like the new pages, so this track adds next to nothing to it: **first load at most main's own at the merged commit plus 2 kB (`autobuild/specs/TUI08/first-load.json`), never above 350** (ruling of the chain session, 24 December 2026; the first number, 320 kB, was written when main stood at 319.73 and would now measure other tracks' work). Each step that adds to it lists in its report, module by module from the bundle report, what of this track's code is loaded before the first paint and why it is needed there; the reviewer checks the list item by item. More than 2 kB: nobody raises the number, the list goes to the chain session. `apps/client/vite.config.ts` is not changed by this track. `packages/ui` exports the field form through its own path `@erp/ui/setting-field`, never through the index.
 
-- Every state, form, refusal and key is proven by component tests (vitest project `browser`: `packages/builder/test/workflow-editor/`, `apps/client/test/`). Pattern of the builder tests: `packages/builder/test/schema-editor/helpers.tsx` (a memory source with the real `applyOps`).
-- The browser proves the way through: **one journey** `e2e/workflows.spec.ts` and **one scan file** `e2e/a11y/workflows.spec.ts` (nine `scanBoth`, English and `ar-XB`: five in S10, four in S16). `pnpm test:e2e` runs both, `pnpm test:a11y` the second. The track may add **60 s in all**: 30 s in S10, 60 s in total in S16. Every step that adds browser time writes `Browser seconds: <n>`. Both files run alone, in any order and three times over: unique names, an `afterEach` that puts the workspace back (draft discarded, version rolled back, own runs cancelled), and no count compared with a fixed number.
-- The tests' own workspace is `flows` (`flows.ws.localhost:3000`, CRM template, `admin@`, `sales@`, `viewer@flows.test`), added to `tools/seed/index.mjs` by S10 **without any `workflows.*` key**. The browser suite's own start, `tools/e2e/reset.mjs`, gives it the keys by an override in `erp_e2e` after the seed and before any server runs (as it sets the flag `logs` there), so no 30 s cache of the server or the worker is in the way and nothing waits. No seed holds a key, and no other test uses this workspace.
-- The stack runs its own worker (`tools/dev/stack.mjs`); wait for a run with `expect.poll`, never a pause.
+**Verify.** On a loaded container a full `pnpm verify` takes up to 50 minutes (baseline 3,119 s, exit 1 with 4 failures on time only: `facts/baseline.md`). It runs once per step, detached, after the step's own tests pass. A step's gate accepts `Verify: exit 0`, or `Verify: exit 1, time limits under load only: <files>`: every failed case a time limit of the runner, in a file the step does not
+touch, 3 of 3 alone, with a line in `docs/DECISIONS.md`, confirmed from the log by the reviewer. By the ruling of the chain session one addition may stand at the end of that line, `; files.test.ts: its own time bound of 1 s`, for `packages/ads-wire-tiktok/test/harden/files.test.ts` alone. No other file, no other assertion. A reviewer who changed code runs the full verify again and writes the line in the review report; the gate checks it.
+**The acceptance needs exit 0**, with one noted second run after a red on time only, then `BLOCKED`. Chain A repairs `files.test.ts` in main; S17 merges nothing itself and reports whether the repair is in the tree. The limits of all suites stay as they are: the KPI suites run through `accept:run` with 240, 100 and 220 s, and verify over 1,000 s is reported as a missed limit.
 
-## 8. KPIs and acceptance
+**Whole suite (board orders 132 and 139).** GitHub runs the browser suite in three parts, each from a fresh database, so no spec needs rows another file made. The suite no longer fits one local run of 2,400 s; the limit stays. S17 runs all of it in three parts and writes `test:e2e: not run whole locally`.
 
-| KPI | Target | How |
+## 9. KPIs
+
+| Id | Target | Measured by |
 | --- | --- | --- |
-| K1 | 0 leaks, every tenant table and procedure covered | `pnpm accept:run --only kpi:k1 --strict`; a time over 240 s alone does not hold the track up: then `pnpm kpi:k1 --gate` and its full reading |
-| K2 | 100 % of the matrix | `pnpm accept:run --only kpi:k2 --strict` |
-| K6 | first load at most 4 kB over main's reading and under 350 kB; navigation p95 at most 150 ms; parser and editors not in the first load | `pnpm accept:run --only kpi:k6 --strict`; `pnpm bundle:report` in S02a, S02b, S11, S15 |
-| KU4a | the track's browser tests take at most 60 s in all; `test:e2e` under 2,400 s, else reported as not met with both halves of the suite green | `node autobuild/steps/tui04-checks.mjs journeys …` |
-| KU4b | 0 serious or critical accessibility findings, English and `ar-XB` | `pnpm accept:run --only test:a11y --strict` |
-| KU4c | the rights table: 100 % of its rows, each on the procedure and on the screen | `pnpm test packages/server/test/workflows/rights-table.test.ts apps/client/test/workflow-rights.test.tsx` |
-| KU4d | the secret of an address: 0 occurrences outside its dialog (query cache, page after closing, addresses, console) | `apps/client/test/workflow-hooks.test.tsx`, `e2e/workflows.spec.ts` |
-| KU4e | the screens cost the normal pages nothing: 0 added requests on a page of the app; at most one `workflows.check` per 400 ms pause while editing | `apps/client/test/workflow-rights.test.tsx`, `packages/builder/test/workflow-editor/check.test.tsx` |
+| K1 Isolation | 0 leaks, `settings.module.list` covered | `pnpm accept:run --only kpi:k1,kpi:k2,kpi:k6 --strict` (S17); a suite stopped on time only is run to its end with `--gate` and stays recorded as not met |
+| K2 Permission matrix | 100 % | the same run (S17) |
+| K6 First load, navigation | first load at most main's own at the merged commit plus 2 kB (`autobuild/specs/TUI08/first-load.json`), never above 350, p95 at most 150 ms | the same run (S17); `pnpm bundle:report` in the steps |
+| KU1 Browser time added | at most 60 s (30 staff, 30 customer); the whole suite passes in three parts | Playwright's own report, added up by the gates of S04, S10 and S16; `pnpm accept:run --only test:e2e --strict` (S17) |
+| KU2 Accessibility | 0 serious or critical findings on 10 screens, 2 widths, 2 languages, and on one open staff drawer and the customer's confirm step | the new tests and `test:a11y` (S17); the other drawers and states: `accessProblems` in the component tests |
+| KU3 Amounts | every amount on a customer page is one the server sent (100 % of generated answers) | `apps/client/test/billing-change.test.tsx` (S13) |
+| KU4 States | 5 states for each of 10 screens, or the reason why one cannot occur | the state table in the report of S17, from the closing blocks of the steps |
 
-Scale and switching off (`autobuild/COORDINATION.md` section 15): the track adds no table, job, query or procedure; at 5,000 tenants nothing changes. Off for one tenant: its override of the feature keys; off for all: the plan's keys; no deployment.
+## 10. Side by side
 
-Acceptance commands: `pnpm verify`; `pnpm accept:run --only test:e2e,test:a11y,kpi:k1,kpi:k2,kpi:k6 --strict`; `node autobuild/steps/tui04-checks.mjs floor`; `node tools/checks/frozen.mjs --reviewed`; `node tools/checks/e2e-gate.mjs --reviewed`; `node autobuild/steps/tui04-checks.mjs keys` (no `workflows.*` key in a plan, seed, template or migration); `… shots`.
-The pictures are JPEG in `autobuild/reports/TUI04-screens/`, `<name>-desktop.jpg` (1440 x 900) and `<name>-phone.jpg` (390 x 844), as TUI08 and TUI09 do.
+**Steps land one at a time**, through `ab.mjs`, in the main tree. A step may be **pre-built** beside another, in its own worktree, by the builder who will finish it. There the builder runs only what uses no shared database, port or browser: the component and unit tests of `apps/*` and `packages/ui` with `--maxWorkers=1`, and typecheck. When `ab.mjs` reaches the step, the same builder brings the change into the
+main tree, resolves the catalog files, generates `ar-XB.json` again (`pnpm i18n:test-language`), runs all checks of the step and the full verify there, and writes the report. So no lock is needed. Never more than two builders at once; nothing is pre-built while the acceptance (S17) runs, nor beside S10 and S16, which measure seconds in the browser.
 
-## 9. Out of scope, and what was asked for and is left out
-
-**Asked for by the rows of `autobuild/UI_DEFERRED.md` or by the first spec, and left out or reduced. S19 names each as not built, with its reason:**
-
-| Asked for | What is done instead, and why |
+| While this step is in the main tree | this one may be pre-built |
 | --- | --- |
-| Row 103: a browser test builds and publishes a workflow with the AI step and sees its run's output | The form is built, scanned (S10) and tested; the browser test of a **run** is left out: the browser stack has no AI provider, the step's run is proven on the server with the stand-in (`packages/server/test/workflows/ai-step.test.ts`), and a run never shows the answer (2.1, 8), so there is no output to see. |
-| First spec: a scan of every screen; rows 54, 57 | Nine scans, each of a state that holds many parts: list with a refused publish, tree, schedule, approval with people, AI step, open approvals, a decided one, Settings with an address, runs with a failed one. **Not scanned**: the drawers of condition, create, change, wait, e-mail, notify and connected system, the button and incoming-call triggers, "Runs with the rights of", "New workflow". Reason: 60 s in all (order 112); they are made of the parts the scanned drawers hold, and labels, descriptions, focus and keyboard are proven by component tests. |
-| First spec: a browser test per screen | One journey over all pages (order 109: "prefer one journey over several pages"). A connected system is not called in the browser: component tests, and `connector-step.test.ts` on the server. |
-| QU04.4 | Nothing is left out: TUI05's editor is in the tree and used since S03b. |
+| S01 | S03 |
+| S02 | S03 or S04 |
+| S03 | S04 |
+| S04 | S11 |
+| S05 | S11 or S14 |
+| S06 | S07a, S14 |
+| S07b | S08 or S09 |
+| S08 | S09, S11 or S14 |
+| S09 | S11 or S14 |
+| S11 | S14 |
+| S12 | S14 or S15 |
+| S13 | S14 or S15 |
+| S14 | S15 |
 
-**Out of scope:** switching any key on. A canvas, dragging, joining branches, a test run from the editor. Values in the run history (2.1, 8), an export of runs. The steps "post an invoice", "script" and others of later tracks (they add a form to `W/steps/index.ts`). The block "approvals waiting for you" on Today, the notification list (`/inbox`, TUI01 B). The audit log's own view (TUI02).
-The automation card of the AI platform (`docs/REQUIREMENTS.md` section 23). People and connections for staff. The two other findings of 12 December (limits at UTC midnight; a run in flight at a restore point): accepted as low, not touched.
+A pre-built step's own `depends_on` are in the main tree before it starts. Not pre-built: S01, S02 (they need the database), S05, S06, S07b, S10, S12, S13 and everything from S16 on.
+Shared files, joined by hand when the change comes into the main tree: `en.json` and the generated `ar-XB.json` (own objects), `docs/DECISIONS.md` (lines at the end), the route lists of the two `router.tsx` and the admin menu (one block per step).
 
-## 10. Decided by default
+**In every step from S02 on:** every `fc.assert` is awaited or returned, because with fast-check 5 a floating one cannot fail; the reviewer greps for a floating one (board order 118). In `e2e/`, `plan-pages.ts` included, every `page.`, `locator.` and `expect(locator)` statement is awaited; the reviewer looks for a floating one in every new or changed spec (board order 143).
 
-The person of a run counts as `updatedBy` (section 3). Approvals stand in the menu for every member with the feature, also at 0. Deciding happens on the approval's own page, not in the list. Comments are read by everyone who was asked. A drawer saves by its button, never while typing. Workflows are a function sold apart (`soldApart`): the lock appears when staff put `workflows.core` into a public plan. The documents step follows the acceptance step, as the track's order says (the plan check warns).
+**In every step with a page that shows success after a call:** at least one of its tests runs with oRPC's link faked UNDER the real client (`apps/admin` as `apps/client`), so that a call that sends no request is seen; a fake of the whole client does not show it. No procedure is named `bind`, `valueOf`, `toString` or `toJSON`: the client answers these itself and sends nothing (board order 160).
+
+## 11. Defaults taken (each also one line in `docs/DECISIONS.md`)
+
+1. A module that is not in the plan is shown with a lock, what it does and what it costs (REQUIREMENTS section 23 over the first cut's "hidden").
+2. A customer changes plan and seats alone only where staff switched on `billing.self_service`; stopping is asked of us, because no procedure does it. The billing portal must be set so that it changes no seats (an operator's line in `docs/HUMAN_TODO.md`); until then it is a deviation.
+3. Amounts of money on the usage page only for use beyond the plan, and only once the server sends them.
+4. The staff pages for offers and trials of TOF3 are built here; prices stay with TOF2.
+5. The terms of an offer are shown after the workspace step, before anything is paid or confirmed; no sign-up code changes.
+6. A plan that is not public shows its key to the customer, because a private plan's name may say more than the customer should read.
+7. Pages are plain routes and no blocks; `packages/blocks-staff` stays empty until TUI22 turns staff pages into blocks.
+8. Dates with a reason go through `overrides.setStage`; `setGrace` stays for other callers and leaves the screen.
+9. Entries stay in one file of this track until TUI01's registry is in main.
+10. Staff see no price on a plan; the page says where it is kept.
+
+## 12. Out of scope
+
+The menu, its locks and `/module/<key>` (TUI01) · the import dialog (T06CS08) · `billedBeyond` and metered amounts (T06D) · prices as data (TOF2) · staff lists of running trials and figures per offer (TOF3) · server side of signup (TOF1) · moving other settings onto the registry · turning pages into blocks (TUI22) · new languages · a live payment.
+
+## 13. Steps
+
+| Step | What | Model | Step | What | Model |
+| --- | --- | --- | --- | --- | --- |
+| S01 | customer procedures (M1, M2) | opus | S11 | usage page and customer parts | sonnet |
+| S02 | staff procedures (M3 to M5) | opus | S12 | billing page and trial | sonnet |
+| S03 | meter and field form | sonnet | S13 | plan and seat change | sonnet |
+| S04 | staff parts, policies, first browser part | opus | S14 | signup with an offer | sonnet |
+| S05 | plans | sonnet | S15 | module settings | sonnet |
+| S06 | trial offers | sonnet | S16 | customer pages in the browser | opus |
+| S07a | customer's plan tab, tab in the address | sonnet | S16b | entries to the shell's registry, if it is in main | opus |
+| S07b | customer's billing tab, stage form, extend | sonnet | S16c | pictures | sonnet |
+| S08 | limits report | sonnet | S17 | acceptance | opus |
+| S09 | presets | sonnet | S18 | documents | sonnet |
+| S10 | staff pages in the browser | opus | | | |
+
+Opus works at high, sonnet at medium; a sonnet step that failed goes to opus at high. Every review is opus at high.
