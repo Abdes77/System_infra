@@ -314,6 +314,410 @@ index 2d703ca65e..a6297ef65a 100644
      say(status, isMoved ? 'moved' : null);
    }
    return written;
+diff --git a/packages/server/src/posts/channels/check.ts b/packages/server/src/posts/channels/check.ts
+new file mode 100644
+index 0000000000..57bde05cc3
+--- /dev/null
++++ b/packages/server/src/posts/channels/check.ts
+@@ -0,0 +1,398 @@
++// The look at one network of one connection (autobuild/SPEC.md Q58.107, design part 58, 7.3, "Token"), and
++// what a whole list leaves open: which of the channels it does not name are lost. `test` (`store.ts`) asks
++// the second question by the same function, so both turn the same channels.
++//
++// A dead sign-in and an account the network itself calls lost are turned by the door, whoever asks
++// (`turn.ts`). Here goes only what a list says: an account it names as blocked, or one it leaves out and that
++// the network does not find when it is asked for by its id. A list that is short proves nothing.
++//
++// Whatever was found out is written through `answer.ts`. Beside it stand `checked_at` and `check_due_at`: a
++// look writes them after every outcome, for each channel of its network that names the connection then.
++import { type Actor, commitChange, type TenantDb, type TenantWriteTx } from '@erp/db';
++import type { AccountFacts, Network } from '@erp/posts';
++import type { Operation } from '../accounts.ts';
++import { sendForChannel, timeOf } from '../transport.ts';
++import { wireOf } from '../wires.ts';
++import {
++  type Asked,
++  askNetwork,
++  askRights,
++  type Beside,
++  commitAnswer,
++  judge,
++  type Written,
++  writeAnswer,
++} from './answer.ts';
++import { channelsDown, lockChannels } from './down.ts';
++import { earliest, type NoAnswer, readBy, type SignIn } from './found.ts';
++import { networkOf } from './networks.ts';
++import { readChannel } from './read.ts';
++import type { Tell } from './tell.ts';
++import { ACCOUNT_MISSING, CHECK_AGAIN, CHECK_SOON, readTellOn } from './turn.ts';
++
++export { SOON_SECONDS, wantCheck } from './turn.ts';
++
++// ---------------------------------------------------------------------------------------------
++// The second question
++// ---------------------------------------------------------------------------------------------
++
++/** What Google says of a place during a mere review too, so no loss: a note, and the channel goes on. */
++const UNDER_REVIEW = 'not_verified';
++
++/** A whole list, and what is known of the channels it does not name. */
++export interface Look extends Beside {
++  /** `why` is not null when a second question was refused for the whole sign-in; nothing is written then. */
++  asked: Asked;
++  /** The channels whose account is lost, by id. */
++  lost: ReadonlySet<string>;
++  /** A second question was not answered. */
++  isOpen: boolean;
++}
++
++type SaidOfAccount =
++  | { said: 'there'; facts: AccountFacts; since: Date }
++  /** `isSure`: the network speaks of the person's role; else it can mean a missing right. */
++  | { said: 'gone'; isSure: boolean; since: Date; connector: string | null }
++  | { said: 'dead'; isStored: boolean }
++  /** Not answered. */
++  | { said: 'nothing' }
++  /** The wire has no such question. */
++  | { said: 'never' };
++
++/** Asks a network for one account by its id, with the channel's own call. */
++async function askAccount(
++  db: TenantDb,
++  { actor, network, tell, mayAsk }: SignIn,
++  channelId: string,
++): Promise<SaidOfAccount> {
++  const wire = wireOf(network);
++  if (wire?.facts === undefined || wire.readFacts === undefined) return { said: 'never' };
++  const channel = await readChannel(db, channelId);
++  if (channel === null || mayAsk?.('facts') === false) return { said: 'nothing' };
++  const ask = { op: 'facts' } as const;
++  const answer = await sendForChannel(db, { actor, channelId, ask, features: 'now', tell });
++  if (answer.kind === 'lost') return { said: 'nothing' };
++  let error = answer.error ?? null;
++  const since = answer.tokenSince ?? null;
++  if (error === null) {
++    if (answer.kind !== 'answered') return { said: 'nothing' };
++    const { externalId, parentExternalId, facts } = channel;
++    const account = { externalId, parentExternalId, facts };
++    const read = readBy(network, answer.response, (its, r) => its.readFacts?.(r, account));
++    if (read.ok && since !== null) return { said: 'there', facts: read.value, since };
++    if (read.ok) return { said: 'nothing' };
++    error = read.error;
++  }
++  if (error.class === 'sign_in') return { said: 'dead', isStored: answer.stored === true };
++  const isSure = error.code === ACCOUNT_MISSING;
++  if (since === null || (!isSure && error.class !== 'not_found')) return { said: 'nothing' };
++  return { said: 'gone', isSure, since, connector: channel.connector };
++}
++
++/**
++ * Holds every channel against a whole list, and asks for each active one it does not name by its id. At Meta
++ * "not found" can also mean a missing right, so there it counts only beside every permission that is needed.
++ */
++export async function lookForLost(db: TenantDb, signIn: SignIn, whole: Asked): Promise<Look> {
++  const notes = new Map<string, string | null>();
++  const facts = new Map<string, AccountFacts>();
++  const lost = new Set<string>();
++  const sinces = [whole.since];
++  let asked = whole;
++  let isOpen = false;
++  const look = (): Look => ({
++    asked: { ...asked, since: earliest(sinces) },
++    ...{ notes, facts, lost, isOpen },
++  });
++  const ended = (why: NoAnswer, isDead: boolean): Look => {
++    asked = { ...asked, why, isDead };
++    return look();
++  };
++  for (const { id, externalId, status } of asked.before) {
++    const verdict = judge(asked, externalId);
++    if (verdict.said === 'listed' || verdict.said === 'permission_missing') {
++      if (status === 'active' || status === 'paused') notes.set(id, null);
++      continue;
++    }
++    if (status !== 'active') continue;
++    if (verdict.said === 'blocked') {
++      notes.set(id, verdict.code);
++      if (verdict.code !== UNDER_REVIEW) lost.add(id);
++      continue;
++    }
++    const answer = await askAccount(db, signIn, id);
++    if (answer.said === 'dead') return ended('sign_in_again', answer.isStored);
++    notes.set(id, ACCOUNT_MISSING);
++    if (answer.said === 'never') continue;
++    if (answer.said === 'there') {
++      sinces.push(answer.since);
++      facts.set(id, answer.facts);
++      notes.set(id, null);
++      continue;
++    }
++    if (answer.said === 'gone' && !answer.isSure && asked.hasRights === undefined) {
++      const rights = await askRights(db, signIn, answer.connector);
++      if (rights.why === 'sign_in_again') return ended(rights.why, rights.isDead);
++      sinces.push(...rights.sinces);
++      asked = { ...asked, hasRights: rights.hasAll };
++    }
++    if (answer.said === 'gone' && (answer.isSure || asked.hasRights === true)) {
++      sinces.push(answer.since);
++      lost.add(id);
++    } else {
++      isOpen = true;
++    }
++  }
++  return look();
++}
++
++/**
++ * Inside a change: writes a look. One that is listed again comes back from `sign_in_again`; one that is lost
++ * goes there, unless something happened to it since the question.
++ */
++export async function writeLook(
++  tx: TenantWriteTx,
++  look: Look,
++  { actor, tell }: { actor: Actor; tell: Tell },
++): Promise<Written[]> {
++  const written = await writeAnswer(tx, look.asked, ['sign_in_again'], look);
++  for (const one of written) {
++    const { channelId, status, held, isAsBefore } = one;
++    if (!look.lost.has(channelId) || status !== 'active' || held !== null || !isAsBefore) continue;
++    await channelsDown(tx, {
++      target: { channelId },
++      to: 'sign_in_again',
++      reason: ACCOUNT_MISSING,
++      actor,
++      tell,
++    });
++    one.status = 'sign_in_again';
++  }
++  return written;
++}
++
++/** For the audit row: ids and words of ours alone. */
++export const auditOf = (network: Network, written: readonly Written[]) => ({
++  network,
++  channels: written.map(({ channelId: id, status, verdict }) => ({
++    id,
++    status,
++    said: verdict.said,
++  })),
++});
++
++// ---------------------------------------------------------------------------------------------
++// The look of the check
++// ---------------------------------------------------------------------------------------------
++
++/** Asked for each active channel that wants its comments, after a written answer, with no change open. */
++export type CommentsWanted = (
++  db: TenantDb,
++  about: { actor: Actor; channelId: string; until: number; signal: AbortSignal | undefined },
++) => Promise<void>;
++/** Empty until TPO6, which asks for the route of the comments again. One that throws stops nothing. */
++export const onCommentsWanted: CommentsWanted[] = [];
++
++export interface CheckConnection {
++  actor: Actor;
++  connectionId: string;
++  network: Network;
++  /** Read once by who looks at several (`readTellOn`); left out: it is read before the first question. */
++  tell?: Tell | undefined;
++  /** When it has to be over, in milliseconds as `Date.now()`. */
++  until: number;
++  signal?: AbortSignal | undefined;
++}
++
++/** `not_asked`: there was no time for a question, or no channel to ask about, and nothing was written. */
++export type Checked = 'answered' | 'missed' | 'not_asked';
++
++/** What is kept of the time to write the outcome. */
++const SPARE_MS = 2_000;
++
++/** The time of one look. */
++class Clock {
++  /** A question was let out. */
++  hasAsked = false;
++  private isOver = false;
++
++  constructor(
++    private readonly until: number,
++    private readonly signal: AbortSignal | undefined,
++  ) {}
++
++  hasTimeFor(operation: Operation): boolean {
++    if (this.isOver || this.signal?.aborted === true) return false;
++    return Date.now() + timeOf(operation) + SPARE_MS <= this.until;
++  }
++
++  mayAsk = (operation: Operation): boolean => {
++    const may = this.hasTimeFor(operation);
++    if (may) this.hasAsked = true;
++    return may;
++  };
++
++  /**
++   * The answer of `work`, or null when it is still out while the outcome has to be written. It is not waited
++   * for then, and it asks nothing more.
++   */
++  async within<T>(work: () => Promise<T>): Promise<T | null> {
++    let stop = (): void => {};
++    const over = new Promise<null>((resolve) => {
++      stop = () => {
++        this.isOver = true;
++        resolve(null);
++      };
++    });
++    const timer = setTimeout(stop, Math.max(0, this.until - SPARE_MS - Date.now()));
++    this.signal?.addEventListener('abort', stop, { once: true });
++    try {
++      return await Promise.race([work(), over]);
++    } finally {
++      clearTimeout(timer);
++      this.signal?.removeEventListener('abort', stop);
++    }
++  }
++}
++
++interface Asking {
++  connectionId: string;
++  network: Network;
++  /** Right before the question. */
++  askedAt: Date;
++  isAnswered: boolean;
++}
++
++/** Inside a change: notes that the network was asked, in all its channels on the connection; how many. */
++async function noteAsked(
++  tx: TenantWriteTx,
++  { connectionId, network, askedAt, isAnswered }: Asking,
++): Promise<number> {
++  const ids = await lockChannels(tx, connectionId, network);
++  await tx.query(
++    `update tenant.post_channels
++        set checked_at = $2::timestamptz,
++            check_due_at = $2::timestamptz + ${isAnswered ? CHECK_AGAIN : CHECK_SOON}, updated_at = now()
++      where id = any($1::uuid[])`,
++    [ids, askedAt.toISOString()],
++  );
++  return ids.length;
++}
++
++class NoChannel extends Error {}
++/** The same in a change of its own: the answer, if there was one, is not written. */
++async function commitAsked(db: TenantDb, actor: Actor, asking: Asking): Promise<void> {
++  const { connectionId, network, isAnswered } = asking;
++  try {
++    await commitChange(db, {
++      actor,
++      action: 'posts.channel.check',
++      object: { kind: 'connection', id: connectionId },
++      authorize: async () => {},
++      validate: async () => {},
++      apply: async (tx) => {
++        if ((await noteAsked(tx, asking)) === 0) throw new NoChannel();
++      },
++      audit: () => ({ network, isAnswered }),
++      events: () => [{ topic: 'posts.channel.checked', payload: { connectionId, network } }],
++    });
++  } catch (error) {
++    if (!(error instanceof NoChannel)) throw error;
++  }
++}
++
++async function callForComments(
++  db: TenantDb,
++  { actor, until, signal }: CheckConnection,
++  written: readonly Written[],
++): Promise<void> {
++  const active = written.filter(({ status, held }) => status === 'active' && held === null);
++  if (onCommentsWanted.length === 0 || active.length === 0) return;
++  try {
++    const rows = await db.read((tx) =>
++      tx.query<{ id: string }>(
++        `select id::text from tenant.post_channels
++          where id = any($1::uuid[]) and status = 'active' and comments_wanted order by id`,
++        [active.map((one) => one.channelId)],
++      ),
++    );
++    for (const { id: channelId } of rows) {
++      for (const ask of onCommentsWanted) await ask(db, { actor, channelId, until, signal });
++    }
++  } catch {
++    // The channels were looked at all the same, and the next look asks again.
++    console.error('posts.comments_wanted_failed', { tenantId: db.tenantId });
++  }
++}
++
++/** The states of the network in which nothing is sent: an answer of ours, which no second look changes. */
++const OFF: ReadonlySet<NoAnswer | null> = new Set<NoAnswer>([
++  'feature_off',
++  'switched_off',
++  'not_built',
++  'not_configured',
++]);
++
++/**
++ * Asks one network of a connection what the sign-in reaches, and writes it: names, facts, the end of the
++ * sign-in, channels that come back and channels that are lost. `answered` counts for the ordinary time until
++ * the next look; after `missed` it comes within the hour. An error of ours is thrown on once the miss is
++ * written.
++ */
++export async function checkConnection(db: TenantDb, input: CheckConnection): Promise<Checked> {
++  const { actor, network, until, signal } = input;
++  const connectionId = input.connectionId.toLowerCase();
++  const tell = input.tell ?? (await readTellOn(db, connectionId));
++  const clock = new Clock(until, signal);
++  const signIn: SignIn = { actor, connectionId, network, tell, mayAsk: clock.mayAsk };
++  let askedAt = new Date();
++  const end = async (isAnswered: boolean): Promise<Checked> => {
++    if (!clock.hasAsked) return 'not_asked';
++    await commitAsked(db, actor, { connectionId, network, askedAt, isAnswered });
++    return isAnswered ? 'answered' : 'missed';
++  };
++  let written: readonly Written[];
++  let isOpen: boolean;
++  try {
++    for (let again = false; ; again = true) {
++      if (!clock.hasTimeFor('accounts')) return await end(false);
++      askedAt = new Date();
++      const look = await clock.within(async () => {
++        const asked = await askNetwork(db, signIn);
++        if (asked.why === null && asked.before.length > 0) return lookForLost(db, signIn, asked);
++        return { asked };
++      });
++      if (look === null) return await end(false);
++      const { why, isDead } = look.asked;
++      if (why !== null) return await end(isDead === true || OFF.has(why));
++      // Nobody names the connection (any more).
++      if (!('lost' in look)) return await end(false);
++      const result = await commitAnswer(db, {
++        actor,
++        action: 'posts.channel.check',
++        object: { kind: 'connection', id: connectionId },
++        apply: async (tx) => {
++          const channels = await writeLook(tx, look, { actor, tell });
++          const isAnswered = !look.isOpen;
++          await noteAsked(tx, { connectionId, network, askedAt, isAnswered });
++          return channels;
++        },
++        audit: (channels) => ({ ...auditOf(network, channels), isAnswered: !look.isOpen }),
++        events: () => [{ topic: 'posts.channel.checked', payload: { connectionId, network } }],
++      });
++      if ('done' in result) {
++        written = result.done;
++        isOpen = look.isOpen;
++        break;
++      }
++      // Another sign-in than the one that was asked: once more, with its token.
++      if (result.why !== 'stale' || again) return await end(false);
++    }
++  } catch (error) {
++    // The first error is the one to know.
++    await end(false).catch(() => {});
++    throw error;
++  }
++  await callForComments(db, input, written);
++  return isOpen ? 'missed' : 'answered';
++}
 diff --git a/packages/server/src/posts/channels/down.ts b/packages/server/src/posts/channels/down.ts
 index 444b85e16a..3f4207ccb8 100644
 --- a/packages/server/src/posts/channels/down.ts
@@ -556,6 +960,135 @@ index d2469904c7..f1613d94c5 100644
      status: row.status,
    };
  }
+diff --git a/packages/server/src/posts/channels/store.ts b/packages/server/src/posts/channels/store.ts
+index 66dc70467c..71ba29850e 100644
+--- a/packages/server/src/posts/channels/store.ts
++++ b/packages/server/src/posts/channels/store.ts
+@@ -17,8 +17,8 @@ import {
+   judge,
+   putChannel,
+   type Verdict,
+-  writeAnswer,
+ } from './answer.ts';
++import { auditOf, lookForLost, SOON_SECONDS, wantCheck, writeLook } from './check.ts';
+ import type { NoAnswer } from './found.ts';
+ import { connectorsOf } from './networks.ts';
+ import { type PostChannelStatus, PostNotFoundError, readChannel } from './read.ts';
+@@ -30,6 +30,8 @@ import {
+   type TakenSignIn,
+   takeUnused,
+ } from './remove.ts';
++import { readTell, type Tell } from './tell.ts';
++import { readTellOn } from './turn.ts';
+ 
+ // ---------------------------------------------------------------------------------------------
+ // add
+@@ -182,9 +184,20 @@ async function networksOn(db: TenantDb, connectionId: string): Promise<Network[]
+   return NETWORKS.filter((network) => theirs.has(network));
+ }
+ 
+-/** The same word for every channel an answer was about. */
+-const allOf = ({ before, network }: Asked, said: NoAnswer): TestedChannel[] =>
+-  before.map(({ id, status }) => ({ channelId: id, network, status, said, code: null }));
++/** The same word for every channel an answer was about, each as it is now: the answer may have turned it. */
++async function allOf(
++  db: TenantDb,
++  { before, network }: Asked,
++  said: NoAnswer,
++): Promise<TestedChannel[]> {
++  const rows = await db.read((tx) =>
++    tx.query<{ id: string; status: PostChannelStatus }>(
++      'select id::text, status from tenant.post_channels where id = any($1::uuid[]) order by id',
++      [before.map(({ id }) => id)],
++    ),
++  );
++  return rows.map(({ id, status }) => ({ channelId: id, network, status, said, code: null }));
++}
+ 
+ /** One network of the connection that the channel names at each question. */
+ async function testNetwork(
+@@ -192,6 +205,7 @@ async function testNetwork(
+   actor: Actor,
+   channelId: string,
+   network: Network,
++  tell: Tell,
+ ): Promise<TestedChannel[]> {
+   for (let again = false; ; again = true) {
+     const channel = await readChannel(db, channelId);
+@@ -201,33 +215,34 @@ async function testNetwork(
+       return [{ channelId, network, status: channel.status, said: 'sign_in_again', code: null }];
+     }
+     const { connectionId } = channel;
+-    const asked = await askNetwork(db, { actor, connectionId, network });
++    const signIn = { actor, connectionId, network, tell };
++    const asked = await askNetwork(db, signIn);
+     if (network === channel.network && !asked.before.some(({ id }) => id === channel.id)) {
+       // It got another connection between the two reads.
+       if (!again) continue;
+       return [{ channelId, network, status: channel.status, said: 'not_answered', code: null }];
+     }
+-    if (asked.why !== null) return allOf(asked, asked.why);
++    if (asked.why !== null) return allOf(db, asked, asked.why);
+     // The other networks of the connection it had before.
+     if (asked.before.length === 0) return [];
++    const look = await lookForLost(db, signIn, asked);
++    if (look.asked.why !== null) return allOf(db, asked, look.asked.why);
+     const result = await commitAnswer(db, {
+       actor,
+       action: 'posts.channel.test',
+       object: { kind: 'connection', id: connectionId },
+-      apply: (tx) => writeAnswer(tx, asked, ['sign_in_again']),
+-      audit: (written) => ({
+-        network,
+-        channels: written.map(({ channelId: id, status, verdict }) => ({
+-          id,
+-          status,
+-          said: verdict.said,
+-        })),
+-      }),
++      apply: async (tx) => {
++        const written = await writeLook(tx, look, { actor, tell });
++        if (look.isOpen)
++          await wantCheck(tx, { connectionId, network, afterSeconds: SOON_SECONDS });
++        return written;
++      },
++      audit: (written) => auditOf(network, written),
+       events: () => [{ topic: 'posts.channel.tested', payload: { connectionId, network } }],
+     });
+     if ('why' in result) {
+-      if (result.why === 'sign_in_again') return allOf(asked, result.why);
+-      if (again) return allOf(asked, 'not_answered');
++      if (result.why === 'sign_in_again') return allOf(db, asked, result.why);
++      if (again) return allOf(db, asked, 'not_answered');
+       continue;
+     }
+     const isOpen = result.done.some(
+@@ -249,7 +264,8 @@ async function testNetwork(
+  * answers for every channel of the connection: a new sign-in can reach other pages than the one before.
+  * It is the way back for those in `sign_in_again`, when they are listed and allowed. Every other status
+  * stays: a pause ends only by going on with that very channel, a removal only by `add`. A network that
+- * does not answer holds up no other one. A channel this company does not have is a `PostNotFoundError`.
++ * does not answer holds up no other one. An active channel whose account is lost goes down, as at the check
++ * (`check.ts`); when the network leaves that open, the check looks again in an hour. A channel this company does not have is a `PostNotFoundError`.
+  */
+ export async function test(
+   db: TenantDb,
+@@ -259,10 +275,14 @@ export async function test(
+   if (channel === null) throw new PostNotFoundError();
+   const { id, network, connectionId } = channel;
+   const networks = connectionId === null ? [] : await networksOn(db, connectionId);
++  // Before the first question, and one answer for all of them.
++  const tell = await (connectionId === null
++    ? readTell(db, { channelIds: [id] })
++    : readTellOn(db, connectionId));
+   const tested = new Map<string, TestedChannel>();
+   // The channel's own first, whatever else its connection serves.
+   for (const one of [network, ...networks.filter((other) => other !== network)]) {
+-    for (const answer of await testNetwork(db, actor, id, one))
++    for (const answer of await testNetwork(db, actor, id, one, tell))
+       tested.set(answer.channelId, answer);
+   }
+   return [...tested.values()];
 diff --git a/packages/server/src/posts/channels/turn.ts b/packages/server/src/posts/channels/turn.ts
 new file mode 100644
 index 0000000000..d6f6891fc1
@@ -845,3 +1378,241 @@ index adf82cee13..28f4b7ddd2 100644
  /** Test seam: replaces the named points and leaves the others; null puts every one back. */
  export function setPostSeamsForTests(some: Partial<PostSeams> | null): void {
    onlyInTests('setPostSeamsForTests');
+diff --git a/packages/server/src/posts/transport.ts b/packages/server/src/posts/transport.ts
+index 5eccca79e3..c43535f010 100644
+--- a/packages/server/src/posts/transport.ts
++++ b/packages/server/src/posts/transport.ts
+@@ -16,6 +16,10 @@
+ // `wrong_account` means that a wire built what it may not, or that a sign-in is not one of the network's:
+ // nothing is sent, and staff get the alarm. Every other refusal accuses nobody.
+ //
++// What an answer says of the sign-in or of the channel is done here, for every caller and before he hears of
++// it (`heard`, `channels/turn.ts`): a refused token turns every channel of its connection, a lost account this
++// channel. So nothing more leaves for either, whichever call met it first.
++//
+ // Never call it inside a database transaction (`connectors/send/send.ts` says why). What a network or a
+ // person wrote is in no log line and no error of this file, nor is an `EgressError`, which holds an address.
+ // Nor does an address for uploads leave it: it goes into the box, and `upload-box.ts` is not exported here.
+@@ -66,6 +70,8 @@ import {
+   type PostNetwork,
+ } from './channels/networks.ts';
+ import { type PostChannelStatus, PostNotFoundError, readChannel } from './channels/read.ts';
++import type { Tell } from './channels/tell.ts';
++import { ACCOUNT_MISSING, turnDead, turnLost, wantCheckNow } from './channels/turn.ts';
+ import { type Ask, type Fault, isWritten, operationOf, requestOf } from './requests.ts';
+ import { postSeams } from './seams.ts';
+ import { isPostingOff } from './switches.ts';
+@@ -150,6 +156,15 @@ export type PostNotSentReason =
+ export type PostAnswer = StepAnswer | PlainAnswer;
+ export type AnswerTo<A extends ChannelAsk> = A extends StepAsk ? StepAnswer : PlainAnswer;
+ 
++/**
++ * Beside an error of the class `sign_in`: whether the refused token was still the stored one, so that every
++ * channel of the connection is down now. false: another one is stored, nobody knows whose the refused one
++ * was, or the change failed.
++ */
++export interface Stored {
++  stored?: boolean;
++}
++
+ export type StepAnswer =
+   /** `prepare` has nothing left to do; nothing was sent. */
+   | { kind: 'ready' }
+@@ -157,11 +172,11 @@ export type StepAnswer =
+    * One of `prepared`, `wait`, `published` and `error`. Neither headers nor body: an address for uploads may
+    * stand there. `status` is for the attempt's row, `tokenSince` as below.
+    */
+-  | ({ kind: 'answered'; status: number; tokenSince: Date | null } & StepSaid)
++  | ({ kind: 'answered'; status: number; tokenSince: Date | null } & StepSaid & Stored)
+   | Unanswered;
+ 
+ export type PlainAnswer =
+-  | {
++  | (Stored & {
+       kind: 'answered';
+       response: WireResponse;
+       /**
+@@ -174,11 +189,11 @@ export type PlainAnswer =
+        * says of a sign-in counts for this one only. Null: the request carried no token.
+        */
+       tokenSince: Date | null;
+-    }
++    })
+   | Unanswered;
+ 
+ export type Unanswered =
+-  | {
++  | (Stored & {
+       kind: 'not_sent';
+       reason: PostNotSentReason;
+       retryAfterMs: number | null;
+@@ -190,7 +205,7 @@ export type Unanswered =
+       error?: WireError;
+       /** With `error`: the sign-in Meta refused it to. */
+       tokenSince?: Date | null;
+-    }
++    })
+   /** It may have arrived. */
+   | { kind: 'lost'; code: string };
+ 
+@@ -202,6 +217,11 @@ export interface SendForChannel<A extends ChannelAsk = ChannelAsk> {
+   features: FeaturesOf;
+   /** For `prepare` and `publish` only; left out: a plan without a file that has nothing to prepare. */
+   upload?: StepUpload;
++  /**
++   * Whom to tell when this call turns a channel, by a caller that asks more than once and has read it
++   * (`readTellOn`); he looks after unclear answers himself too. Left out: it is read before the change.
++   */
++  tell?: Tell | undefined;
+ }
+ export interface SendForSignIn {
+   actor: Actor;
+@@ -209,6 +229,8 @@ export interface SendForSignIn {
+   /** Whose accounts are asked for: Facebook and Instagram share a sign-in, not a switch or a feature. */
+   network: Network;
+   ask: SignInAsk;
++  /** As in `SendForChannel`. */
++  tell?: Tell | undefined;
+ }
+ 
+ const NAME = { text: 'posts', log: 'posts' };
+@@ -280,6 +302,8 @@ interface Subject {
+   connectionId: string | null;
+   /** null: the connection is gone. */
+   connector: string | null;
++  /** When the person signed in, as it was before the call; null for a sign-in, whose account is nobody's. */
++  connectedAt: Date | null;
+   /** Reads it again: whether it still may send, with the same sign-in and for the same account. */
+   isSame(): Promise<boolean>;
+ }
+@@ -296,6 +320,7 @@ async function channelOf(db: TenantDb, channelId: string): Promise<Subject> {
+     status: row.status,
+     connectionId,
+     connector: row.connector,
++    connectedAt: row.connectedAt,
+     async isSame() {
+       const now = await (postSeams.statusOf ?? readChannel)(db, id);
+       return (
+@@ -323,6 +348,7 @@ async function signInOf(db: TenantDb, connectionId: string, network: Network): P
+     status: 'active',
+     connectionId: id,
+     connector,
++    connectedAt: null,
+     async isSame() {
+       const now = await readConnection(db, id);
+       return now?.status === 'active' && now.connector === connector;
+@@ -394,7 +420,7 @@ export async function sendForChannel<A extends ChannelAsk>(
+   db: TenantDb,
+   input: SendForChannel<A>,
+ ): Promise<AnswerTo<A>> {
+-  const { actor, channelId, features } = input;
++  const { actor, channelId, features, tell } = input;
+   // Nobody's until the channel is read.
+   const ask = withAppId(taken<ChannelAsk>(input.ask), null);
+   const operation = operationOf(ask);
+@@ -404,9 +430,9 @@ export async function sendForChannel<A extends ChannelAsk>(
+     throw new TypeError('posts: these features are for a removal only');
+   const upload = uploadFor(ask, input.upload);
+   const answer = await guarded(db, operation, async () =>
+-    new Sending(db, actor, await channelOf(db, channelId), ask, features, upload).run(),
++    new Sending(db, actor, await channelOf(db, channelId), ask, features, upload).answer(tell),
+   );
+-  // `run` answers a step as a step and every other ask as one of those.
++  // `answer` answers a step as a step and every other ask as one of those.
+   return answer as AnswerTo<A>;
+ }
+ 
+@@ -416,14 +442,16 @@ export async function sendForChannel<A extends ChannelAsk>(
+  * is none of the network's is `wrong_account`.
+  */
+ export async function sendForSignIn(db: TenantDb, input: SendForSignIn): Promise<PlainAnswer> {
+-  const { actor, connectionId, network } = input;
++  const { actor, connectionId, network, tell } = input;
+   const ask = taken(input.ask);
+   const operation = operationOf(ask);
+   if (!isForSignIn(operation)) throw new TypeError('posts: this is asked for a channel');
+   // A `TypeError` for a word that is no network.
+   networkOf(network);
+   const answer = await guarded(db, operation, async () =>
+-    new Sending(db, actor, await signInOf(db, connectionId, network), ask, 'now', null).run(),
++    new Sending(db, actor, await signInOf(db, connectionId, network), ask, 'now', null).answer(
++      tell,
++    ),
+   );
+   return answer as PlainAnswer;
+ }
+@@ -533,6 +561,19 @@ async function inTime<T>(work: () => Promise<T>): Promise<T> {
+   }
+ }
+ 
++/** What an answer says is wrong, and with which token it was asked; null: nothing that turns anything. */
++function errorOf(answer: PostAnswer): { error: WireError; tokenSince: Date | null } | null {
++  if (answer.kind !== 'answered' && answer.kind !== 'not_sent') return null;
++  const error = 'error' in answer ? (answer.error ?? null) : null;
++  return error === null ? null : { error, tokenSince: answer.tokenSince ?? null };
++}
++
++/** The account may be gone, or a right, or only the thing that was asked for: the check has to look. */
++const isUnclear = (answer: PostAnswer, error: WireError | null): boolean =>
++  error === null
++    ? answer.kind === 'not_sent' && answer.reason === 'no_account'
++    : error.class === 'not_found';
++
+ class Sending {
+   private readonly table: PostNetwork;
+   private readonly vendor: Vendor;
+@@ -556,7 +597,45 @@ class Sending {
+     this.vendor = this.table.vendor as Vendor;
+   }
+ 
+-  async run(): Promise<PostAnswer> {
++  /** Sends it, and does what its answer says before anybody gets it. */
++  async answer(tell: Tell | undefined): Promise<PostAnswer> {
++    return this.heard(await this.run(), tell);
++  }
++
++  /**
++   * Turns what the answer says is dead or lost. It throws nothing: the request has left, and an answer that is
++   * not acted upon is said again by the next call.
++   */
++  private async heard(answer: PostAnswer, tell: Tell | undefined): Promise<PostAnswer> {
++    const { db, actor, of } = this;
++    const { connectionId, network } = of;
++    if (connectionId === null || answer.kind === 'ready' || answer.kind === 'lost') return answer;
++    const said = errorOf(answer);
++    const isDead = said?.error.class === 'sign_in';
++    try {
++      if (said !== null && isDead) {
++        const { tokenSince } = said;
++        return { ...answer, stored: await turnDead(db, { actor, connectionId, tokenSince, tell }) };
++      }
++      // Only a call for a channel can lose an account.
++      if (!('channelId' in of.id)) return answer;
++      if (said?.error.code === ACCOUNT_MISSING) {
++        const { tokenSince } = said;
++        const { connectedAt } = of;
++        const lost = { ...of.id, actor, connectionId, connectedAt, tokenSince, tell };
++        await turnLost(db, lost);
++      } else if (tell === undefined && isUnclear(answer, said?.error ?? null)) {
++        await wantCheckNow(db, { actor, connectionId, network });
++      }
++      return answer;
++    } catch (error) {
++      const operation = operationOf(this.ask);
++      console.error('posts.turn_failed', { tenantId: db.tenantId, operation, code: codeOf(error) });
++      return isDead ? { ...answer, stored: false } : answer;
++    }
++  }
++
++  private async run(): Promise<PostAnswer> {
+     const { of, vendor } = this;
+     const { network, connector } = of;
+     // The network whose wire builds it, and for whom: the channel's own, but for the fields of Instagram.
+@@ -628,6 +707,7 @@ class Sending {
+       vendor,
+       features: () => featuresOf(this.db.tenantId, this.features),
+       beforeRenewal: () => this.beforeRenewal(),
++      deadBeforeItsEnd: true,
+       name: NAME,
+     });
+     let outcome: Outcome;

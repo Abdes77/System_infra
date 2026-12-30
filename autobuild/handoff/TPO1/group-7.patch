@@ -1,12 +1,12 @@
-From d9fda661c23429acd575225c3525df836850ad33 Mon Sep 17 00:00:00 2001
+From 2fe3f6e24dd45b2da6783a13849184220329505f Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Wed, 30 Dec 2026 10:55:03 +0000
+Date: Wed, 30 Dec 2026 14:34:33 +0000
 Subject: [PATCH 1/4] TPO1S08c: build
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
 ---
- autobuild/reports/TPO1S08c.md                 |  77 ++
+ autobuild/reports/TPO1S08c.md                 |  78 ++
  docs/DECISIONS.md                             |  10 +
  docs/HOWTO.md                                 |   3 +-
  packages/server/src/connectors/down.ts        |  14 +-
@@ -22,8 +22,8 @@ Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
  packages/server/src/tenant-admins.ts          | 118 ++-
  .../server/test/notifications/kinds.test.ts   |  28 +
  .../server/test/notifications/render.test.ts  |  34 +
- packages/server/test/posts/tell.test.ts       | 920 ++++++++++++++++++
- 17 files changed, 1537 insertions(+), 62 deletions(-)
+ packages/server/test/posts/tell.test.ts       | 935 ++++++++++++++++++
+ 17 files changed, 1553 insertions(+), 62 deletions(-)
  create mode 100644 autobuild/reports/TPO1S08c.md
  create mode 100644 packages/server/src/posts/channels/names.ts
  create mode 100644 packages/server/src/posts/channels/tell.ts
@@ -31,13 +31,14 @@ Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
 
 diff --git a/autobuild/reports/TPO1S08c.md b/autobuild/reports/TPO1S08c.md
 new file mode 100644
-index 0000000000..59af81d328
+index 0000000000..c7fda2efad
 --- /dev/null
 +++ b/autobuild/reports/TPO1S08c.md
-@@ -0,0 +1,77 @@
-+STATUS: BLOCKED
+@@ -0,0 +1,78 @@
++STATUS: DONE
 +
-+Waiting for the database
++The database runs this report calls owed were made in the review (TPO1S08c.review.md): all green. The set-up of the case with 3,000 members in tell.test.ts, found there, is put right in this commit.
++
 +
 +Verify: shared, not run by the builder
 +
@@ -1097,10 +1098,10 @@ index 8aae9b46d5..a61dc740f9 100644
      const { store, calls } = readerStore();
 diff --git a/packages/server/test/posts/tell.test.ts b/packages/server/test/posts/tell.test.ts
 new file mode 100644
-index 0000000000..5a36328381
+index 0000000000..9bda77670d
 --- /dev/null
 +++ b/packages/server/test/posts/tell.test.ts
-@@ -0,0 +1,920 @@
+@@ -0,0 +1,935 @@
 +// Who is told of a dead sign-in, and of one that ends soon (TPO1S08c, autobuild/SPEC.md Q58.107, design part
 +// 58, 7.3). That the channels go down is `down.test.ts`; here it is who hears of it, how often, and that no
 +// number of channels, administrators or members stops the change.
@@ -1160,6 +1161,8 @@ index 0000000000..5a36328381
 +
 +/** How many changes are open, how many were at each walk over the members, and the reads of one's roles. */
 +const seen = vi.hoisted(() => ({ open: 0, walks: [] as number[], oneByOne: 0 }));
++/** What a case does around each walk over the members. */
++const walk = vi.hoisted(() => ({ before: async () => {}, after: async () => {} }));
 +vi.mock('@erp/db', async (importOriginal) => {
 +  const real = await importOriginal<typeof import('@erp/db')>();
 +  const counted: typeof real.commitChange = async (db, change) => {
@@ -1174,9 +1177,12 @@ index 0000000000..5a36328381
 +});
 +vi.mock('../../src/auth/index.ts', async (importOriginal) => {
 +  const real = await importOriginal<typeof import('../../src/auth/index.ts')>();
-+  const listTenantMembers: typeof real.listTenantMembers = (...given) => {
++  const listTenantMembers: typeof real.listTenantMembers = async (...given) => {
 +    seen.walks.push(seen.open);
-+    return real.listTenantMembers(...given);
++    await walk.before();
++    const members = await real.listTenantMembers(...given);
++    await walk.after();
++    return members;
 +  };
 +  return { ...real, listTenantMembers };
 +});
@@ -1604,22 +1610,31 @@ index 0000000000..5a36328381
 +        const { connectionId } = await signInTo(t, 'meta_social', 20_000);
 +        const ids = await channels(t, connectionId);
 +        const bare = (await signInTo(t, 'meta_social', 20_000)).connectionId;
-+        // Nine reads that stay open: a shared pool has ten.
-+        let letGo = () => {};
-+        const isFree = new Promise<void>((resolve) => {
-+          letGo = resolve;
-+        });
-+        const held: Promise<unknown>[] = [];
-+        for (let i = 0; i < 9; i += 1) {
-+          await new Promise<void>((isOpen) => {
-+            held.push(
-+              t.db.read(async () => {
-+                isOpen();
-+                await isFree;
-+              }),
-+            );
++        // Nine reads that stay open: a shared pool has ten. Not during the walk over the members, which
++        // asks the platform alone and takes longer than a read of a company may last.
++        let letGo = async () => {};
++        const hold = async () => {
++          let free = () => {};
++          const isFree = new Promise<void>((resolve) => {
++            free = resolve;
 +          });
-+        }
++          const held: Promise<void>[] = [];
++          for (let i = 0; i < 9; i += 1) {
++            await new Promise<void>((isOpen) => {
++              held.push(
++                t.db.read(async () => {
++                  isOpen();
++                  await isFree;
++                }),
++              );
++            });
++          }
++          letGo = async () => {
++            free();
++            await Promise.all(held);
++          };
++        };
++        Object.assign(walk, { before: () => letGo(), after: hold });
 +        Object.assign(seen, { open: 0, walks: [], oneByOne: 0 });
 +        world.onToken = () => DEAD;
 +        const call = (id: string) =>
@@ -1630,13 +1645,14 @@ index 0000000000..5a36328381
 +            ask: { op: 'accounts', page: null },
 +          });
 +        try {
++          await hold();
 +          expect((await call(connectionId)).kind).toBe('not_sent');
 +          // The members once, with no change open, and the roles of none of them by himself.
 +          expect([seen.walks, seen.oneByOne]).toEqual([[0], 0]);
 +          expect((await call(bare)).kind).toBe('not_sent');
 +        } finally {
-+          letGo();
-+          await Promise.all(held);
++          Object.assign(walk, { before: async () => {}, after: async () => {} });
++          await letGo();
 +        }
 +        expect(await isMarked(t, connectionId)).toBe(true);
 +        expect(await statusOf(t, ids)).toEqual(['sign_in_again']);
@@ -2025,15 +2041,15 @@ index 0000000000..5a36328381
 2.43.0
 
 
-From fe1db51345ad42cd5a9faf6628c2efe4ea6c61e9 Mon Sep 17 00:00:00 2001
+From e65223d987c64d8ed67939fba17bd67c83e1e0b0 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
-Date: Wed, 30 Dec 2026 11:06:43 +0000
+Date: Wed, 30 Dec 2026 14:34:33 +0000
 Subject: [PATCH 2/4] TPO1S08c: review
 
 Co-Authored-By: Claude <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
 ---
- autobuild/reports/TPO1S08c.review.md          | 53 ++++++++++++
+ autobuild/reports/TPO1S08c.review.md          | 54 ++++++++++++
  docs/DECISIONS.md                             |  3 +
  docs/HOWTO.md                                 |  3 +-
  .../server/src/jobs/notifications-deliver.ts  |  1 +
@@ -2047,35 +2063,34 @@ Claude-Session: https://claude.ai/code/session_01Mqro97itfdWDXCJWcYSQbU
  .../server/test/notifications/render.test.ts  | 25 ++++--
  packages/server/test/posts/channels.test.ts   |  9 +-
  packages/server/test/posts/down.test.ts       | 10 ++-
- packages/server/test/posts/names.test.ts      | 85 +++++++++++++++++++
- packages/server/test/posts/tell.test.ts       | 59 ++++++++++++-
+ packages/server/test/posts/names.test.ts      | 85 ++++++++++++++++++
+ packages/server/test/posts/tell.test.ts       | 86 ++++++++++++++++++-
  .../test/procedures/notifications.test.ts     | 37 ++++++++
- 17 files changed, 351 insertions(+), 29 deletions(-)
+ 17 files changed, 379 insertions(+), 29 deletions(-)
  create mode 100644 autobuild/reports/TPO1S08c.review.md
  create mode 100644 packages/server/test/posts/names.test.ts
 
 diff --git a/autobuild/reports/TPO1S08c.review.md b/autobuild/reports/TPO1S08c.review.md
 new file mode 100644
-index 0000000000..7768937e94
+index 0000000000..cc7fd0b695
 --- /dev/null
 +++ b/autobuild/reports/TPO1S08c.review.md
-@@ -0,0 +1,53 @@
+@@ -0,0 +1,54 @@
 +# TPO1S08c, review
 +
-+Waiting for the database
++The database half has run: every command of the gate but its line `Verify: exit 0, in parts` ended green, and every database case written in the first half has now met PostgreSQL.
 +
-+Verify: not run, `names.test.ts`, `render.test.ts`, `kinds.test.ts`, `connectors/send/importers.test.ts`, `posts/expiry-writers.test.ts` and `tools/test/vitest-projects.test.ts` (508 passed), the parts without a database of `tell.test.ts` (13), `down.test.ts` (5), `channels.test.ts` (33) and `connection-down.test.ts` (7), `tsc --noEmit` in `packages/server`, `biome check` on the changed files, and of `tools/checks`: `no-crm-code`, `imports`, `literal-text`, `notify-only`, `db-access`, `frozen`, `neutral-words`, `no-eval`, `record-tables`, `feature-keys`, `markers`, `claude-md`, `json-types`, `layout`, `owner-docs`
-+
-+First half: read, and attacked without a database. No SQL of this step, and none of mine, has met PostgreSQL. What is said of rows and locks is from reading alone.
++Verify: not run, `pnpm test` with the folders and files of this step's gate (138 files, 8,547 passed), `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (each ok; typecheck and lint once more after the last change), `pnpm test` with `procedures/notifications`, `one-reporter`, `many-members`, `outbox-email`, `members-portal-roles` and `tools/test/vitest-projects.test.ts` (6 files, 146 passed), and at the end `tell.test.ts` (57 passed)
 +
 +## Found and changed
 +
 +1. **Serious: a channel's name reached people without the right.** The names were read for everybody who opened the notice or got its e-mail: who only manages members, who pays, a later author, and somebody whose right had been taken away since. The list of the channels refuses all of them. The render functions now take the rights of who reads, from the request and from the e-mail job. `posts/channels/names.ts` reads names only for who holds `customize` at that moment, else it reads nothing. Left out, no name is shown. Everybody else still gets the notice with the number of channels.
-+   Files: `notifications/{kinds,render}.ts`, `procedures/notifications.ts`, `jobs/notifications-deliver.ts`, `posts/channels/names.ts`, a sentence in docs/HOWTO.md. Tests: new `posts/names.test.ts` (10 passed; with the check taken out 4 fail) and a case in `render.test.ts` have run. Cases in `tell.test.ts` (a right taken away after the notice), `procedures/notifications.test.ts` (the list) and `notifications/deliver.test.ts` (the e-mail) are owed.
-+2. **Medium: an end of a sign-in could go untold.** The first word of a connection had the key `...:first`. When the channel that was told of is removed, its `warned_at` is no longer among the rows. A new channel on the same connection begins at `first` again, and at the next sign-in that key was used already: `notify` made nothing, at every look. The word is now `first:<connected_at>`. Case in `tell.test.ts`, owed.
-+3. **Small: the same by a change of connection.** A channel that moved to another connection kept `warned_at`, so a word about the old sign-in could count as the 30 or the 7 of the new one. `put` in `posts/channels/answer.ts` clears it when the connection changes. Two cases in `channels.test.ts` extended, owed.
-+4. **Small: a test of S08 had stopped proving something.** `down.test.ts` counts how often members are read, by `tenantAdmins` alone; posting now reads them by `readMembers`, so "no member is read for it" would have passed whatever posting read. It counts both now. Owed.
-+5. Added, owed: a look (`tellEndsSoon`) and a refused renewal at once.
++   Files: `notifications/{kinds,render}.ts`, `procedures/notifications.ts`, `jobs/notifications-deliver.ts`, `posts/channels/names.ts`, a sentence in docs/HOWTO.md. Tests: new `posts/names.test.ts` (10 passed; with the check taken out 4 fail) and a case in `render.test.ts` and cases in `tell.test.ts` (a right taken away after the notice), `procedures/notifications.test.ts` (the list) and `notifications/deliver.test.ts` (the e-mail).
++2. **Medium: an end of a sign-in could go untold.** The first word of a connection had the key `...:first`. When the channel that was told of is removed, its `warned_at` is no longer among the rows. A new channel on the same connection begins at `first` again, and at the next sign-in that key was used already: `notify` made nothing, at every look. The word is now `first:<connected_at>`. Case in `tell.test.ts`.
++3. **Small: the same by a change of connection.** A channel that moved to another connection kept `warned_at`, so a word about the old sign-in could count as the 30 or the 7 of the new one. `put` in `posts/channels/answer.ts` clears it when the connection changes. Two cases in `channels.test.ts` extended.
++4. **Small: a test of S08 had stopped proving something.** `down.test.ts` counts how often members are read, by `tenantAdmins` alone; posting now reads them by `readMembers`, so "no member is read for it" would have passed whatever posting read. It counts both now.
++5. **Small: the case with 3,000 members failed by its own set-up.** It held nine reads open over both calls, and a read of a company may last 10 seconds; walking over 3,001 members alone took 5.7 seconds a call. The product was right. The nine are held from the start of each call and again from the end of its walk to the end of the call, and let go only during the walk, which asks the platform alone and in which, as the case still asserts, no change is open. Nothing it expects was changed.
++6. Added: a look (`tellEndsSoon`) and a refused renewal at once; a look that waits for a channel that is just being lost. Before the second, taking the locks out of `tellEndsSoon` was found by no case, because the key alone keeps two looks from telling twice.
 +
 +## Read and attacked
 +
@@ -2099,17 +2114,19 @@ index 0000000000..7768937e94
 +
 +Frozen files changed: none. Files of the `protect` list changed: none. Copied files: none. Unchanged tests loosened: none.
 +
-+## Owed (the second half)
++## The second half
 +
-+- The commands of the gate, the full verify left out. First whole: `packages/server/test/posts/tell.test.ts`, `down.test.ts`, `channels.test.ts`, `names.test.ts`, `packages/server/test/connectors/connection-down.test.ts`, `oauth-store.test.ts`, `packages/server/test/notifications/deliver.test.ts`, `packages/server/test/procedures/notifications.test.ts` (not in the gate's list; this review touches it). Then `packages/server/test/staff-access/many-members.test.ts`, `outbox-email.test.ts`, `packages/server/test/procedures/members-portal-roles.test.ts`.
-+- The builder's planted faults, and four more: the rights not handed on by the list, and by the e-mail job; `first` without the sign-in; `warned_at` kept at another connection.
-+- A throw-away run of an answer with `tellEndsSoon`, a refusal, a disabling and a pause at once, many times: no 40P01.
++- **The build commit alone** needs one repair, finding 5: a patch of `tell.test.ts` alone, handed to the session. With it, in a work tree of its own, that commit's `tell.test.ts`, `down.test.ts`, `kinds.test.ts` and `render.test.ts` passed (134), and typecheck and lint were ok. Its SQL and its other expectations needed nothing. The rest of the gate was not run on that commit.
++- **Planted faults, one at a time**, each found by a case: names for everybody who was told; the list, and the e-mail job, handing on a right the reader has not; no limit of 200; all ids in the subject; the old notice always sent, and never for our own connector; no version in the key; `first` without its sign-in; `warned_at` kept at another connection; no locks in `tellEndsSoon` (only since the case of finding 6). Of the builder's list not planted: the reused sign-in treated as our own by itself, members read inside the change, roles one by one, `customize` not first, `connected_at` in `dueMark`, the end of every network, `warned_at` written when nobody was told.
++- **At once, 60 rounds** (a throw-away case on the build commit): an answer's locks followed by `tellEndsSoon`, a refused renewal, a disabling, a pause and a look. No deadlock, no change that failed, no active channel left.
++- **3,000 members**: the case took 18 seconds with its set-up, for two refused renewals. The walk over the members is nearly all of it.
 +
-+Open points: everything under "Owed".
++Open points: the walk over the members (`listTenantMembers`) reads all of them again for each page of 100, so its time grows with the square of their number: about 6 seconds for 3,000 here, and by reckoning past the 20 seconds of a job somewhere above 5,000. It is code of the sign-in and older than this step, so it was not touched.
 +Open points: `posts/names.test.ts` is a new test file; the count baseline is the session's.
 +Open points: who only manages members is led to `/settings/post-channels`, which needs `customize`; the page (not built yet) has to say so in its state without the right.
 +Open points: the notice counts all channels turned on the connection, so a later author learns how many there are, never which.
 +Open points: the builder's own open points were looked at and stand as he describes them.
++For Fable: whether a company can have so many members that the walk above keeps a refused renewal from being marked.
 +For Fable: the builder's question about 5 seconds with thousands of administrators; a notice with an e-mail is one statement more for each person inside the change that marks the sign-in.
 +Plan changes needed: TPO2: an author without `customize` gets the notice without names. When `mayReadPosts` answers, `namesInNotice` (`posts/channels/names.ts`) opens them to who may read a post, for the channels of his branch (`isYours`); `NotificationReader` then needs the reader's id beside `grants`.
 +Plan changes needed: TPO1S09d: the key of the first word about an end is `posts.channel.ends_soon:<connection>:<30|7>:first:<connected_at>`.
@@ -2646,7 +2663,7 @@ index 0000000000..9df36e1228
 +  });
 +});
 diff --git a/packages/server/test/posts/tell.test.ts b/packages/server/test/posts/tell.test.ts
-index 5a36328381..fe90bd62e1 100644
+index 9bda77670d..d4126ce7e8 100644
 --- a/packages/server/test/posts/tell.test.ts
 +++ b/packages/server/test/posts/tell.test.ts
 @@ -9,7 +9,7 @@ import type { Actor } from '@erp/db';
@@ -2666,7 +2683,7 @@ index 5a36328381..fe90bd62e1 100644
  import { renderNotification } from '../../src/notifications/render.ts';
  import { channelsDown } from '../../src/posts/channels/down.ts';
  import { test } from '../../src/posts/channels/store.ts';
-@@ -760,7 +761,8 @@ describe('with the database', () => {
+@@ -775,7 +776,8 @@ describe('with the database', () => {
        const row = { id: newId(), kind: LOST, actorUserId: null, typeId: null, recordId: null };
        const store = null as unknown as RecordStore;
        const whole = { ...row, subject, text: null };
@@ -2676,7 +2693,7 @@ index 5a36328381..fe90bd62e1 100644
      };
      expect(await shown(t.tenantId)).toContain(`Channels: ${TEXT}, Zoo {count}.`);
      expect(await shown(t.tenantId)).toContain('How many channels: 2.');
-@@ -773,6 +775,39 @@ describe('with the database', () => {
+@@ -788,6 +790,39 @@ describe('with the database', () => {
      expect(await shown(other.tenantId)).toMatch(/How many channels: 2\.$/);
    });
  
@@ -2716,10 +2733,37 @@ index 5a36328381..fe90bd62e1 100644
    // ---------- a sign-in that ends ----------
  
    describe('a sign-in that ends soon', () => {
-@@ -879,6 +914,16 @@ describe('with the database', () => {
+@@ -894,6 +929,43 @@ describe('with the database', () => {
        expect(await notices(t, SOON)).toHaveLength(1);
      });
  
++    it('a look waits for a channel that is just being lost, and does not tell of it', async () => {
++      const { t, ids, look } = await ending(6, 300);
++      await withConn('migrator', 'tenant', async (c) => {
++        const [own] = await c.query<{ pid: number }>('select pg_backend_pid() as pid');
++        await c.query('begin');
++        await c.query(`select set_config('app.tenant_id', $1, true)`, [t.tenantId]);
++        await c.query(
++          `update tenant.post_channels set status = 'sign_in_again' where id = $1::uuid`,
++          [ids[0]],
++        );
++        const mark = look();
++        await vi.waitFor(
++          async () =>
++            expect(
++              await c.query(
++                'select 1 from pg_stat_activity where $1::int = any(pg_blocking_pids(pid))',
++                [own?.pid],
++              ),
++            ).toHaveLength(1),
++          { timeout: 4_000, interval: 25 },
++        );
++        await c.query('commit');
++        expect(await mark).toBeNull();
++      });
++      expect(await notices(t, SOON)).toEqual([]);
++    });
++
 +    it('a look while the renewal is refused: both end, each with its own notice', async () => {
 +      const { t, connectionId, look } = await ending(6, 300, ['active', 'paused', 'active']);
 +      const [mark] = await Promise.all([look(), renew(t, connectionId)]);
@@ -2733,7 +2777,7 @@ index 5a36328381..fe90bd62e1 100644
      it('a paused channel is told of, a lost and a removed one are not', async () => {
        const { t, ids, look } = await ending(6, 300, ['paused', 'sign_in_again', 'removed']);
        expect(await look()).toBe(7);
-@@ -906,6 +951,16 @@ describe('with the database', () => {
+@@ -921,6 +993,16 @@ describe('with the database', () => {
        expect(await notices(t, SOON)).toEqual([]);
      });
  
@@ -2806,7 +2850,7 @@ index 751987abb3..a1086bb28a 100644
 2.43.0
 
 
-From 665af448361eb9de6a84880a3923c741da48cac9 Mon Sep 17 00:00:00 2001
+From d547c854c5ebe7b6d951a0c738a5f5e1e0a9cdff Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 11:25:59 +0000
 Subject: [PATCH 3/4] TPO1S08b: build
@@ -5452,7 +5496,7 @@ index 0000000000..af6b715d41
 2.43.0
 
 
-From 266b46ab2f9e19f1f3b1fae28a9f133a0993d151 Mon Sep 17 00:00:00 2001
+From f19bd5f0aa1cd6b1b7c06d589c022f1bb85cb95d Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Wed, 30 Dec 2026 11:37:07 +0000
 Subject: [PATCH 4/4] TPO1S08b: review
