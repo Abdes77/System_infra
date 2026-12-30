@@ -214,7 +214,7 @@ Attack cases of K1 and K2 are unchanged and run at the end.
 | --- | --- | --- | --- |
 | KU23.1 | The portal's first load (sign-in), gzip | at most 250 kB (KP5); a trial build measured 183 kB, so above 215 kB the step explains itself | `pnpm bundle:report --app portal` (S02, S08, S09, S10, S21) |
 | KU23.2 | First load plus the page runtime, before a page's own blocks, gzip | at most 330 kB (trial build 310 kB; the client needs 348 kB) | the same report, second line |
-| KU23.3 | The client's first load | at least 0.8 kB **under** main's own at the merged commit, never over 350 kB: the relief step takes out at least 1 kB, all other steps add at most 0.2 kB (three screens measured +0.10 kB) | `pnpm bundle:report`, `TUI23S-gate.mjs client` (S06 to S09, S11 to S14, S17, S18, S21) |
+| KU23.3 | The client's first load | at most 0.2 kB over the merged tree without this track's screens (three screens measured +0.10 kB), never over 350 kB | `pnpm bundle:report`, `TUI23S-gate.mjs client` (S07 to S09, S11 to S14, S17, S18, S21) |
 | KU23.4 | Browser suite `pnpm test:portal` | 100 % passed, none skipped or retried, at most 300 s with its database made (200 s when the portal's half stands); aim at 230 s, so that the 350 s of the acceptance entry are 1.5 times the reading | `TUI23S-gate.mjs suite` (S08, S09, S10, S17) and `recorded` on what `accept:run` measured (S18, S19, S21) |
 | KU23.5 | Added to `pnpm test:e2e` and `pnpm test:a11y` | 0 tests; their stack does not start the portal app, so its start stays within 2 s of today's | `TUI23S-gate.mjs apart` (no spec file outside `e2e/portal/` added or changed); S03 measures the start before and after |
 | KU23.6 | Accessibility findings, serious or critical, English and `ar-XB` | 0 on at least 28 states (16 of the portal, 12 of the company's side) | `e2e/portal/a11y.spec.ts`, `e2e/portal/company/a11y.spec.ts` |
@@ -279,8 +279,7 @@ with `model: opus`, `effort: high` and the prompt as printed; the script checks 
 **The Fable review** (section 5). The session starts one agent on `fable` at `high` with `autobuild/steps/TUI23-fable-review.md` as its whole task, once S19 is through its gate; its must findings are repaired on opus, with a test each, and a fresh agent of the same model looks at the repairs. S20 may run meanwhile; S21 begins when no must finding is open. Above 70 % of the account's weekly Fable usage, or when the usage cannot be read, the review runs on opus at high instead, so that the merge
 does not wait, and gets a row in `autobuild/FABLE_OWED.md`.
 
-**Merges of main.** Main is merged right before S06 (pull request 232, TUI08, first in the lane, brings the client's first load to about 349.98 of 350 kB; when it is not in main by then, S06 is built on the main that is there and the later merge is measured anew), and before S09 the repaired T20D: the keeper took it out of the lane because a link's page ignores the view a block names since TUI05 is in main (board, message 1063). After each merge the session measures main alone (`pnpm bundle:report` on a checkout of it) and writes
-`autobuild/steps/TUI23S-base.json`; the relief step's gate refuses a figure of another main.
+**Merges of main.** On 30 December 2026, before S07, the session merged bundle 13 (the repaired T20D, TUI18, TPO10) and pull request 310 (TUI08's cut of the first load), both next in the lane. After each later merge of main the session measures the first load anew (`pnpm bundle:report`) and writes `autobuild/steps/TUI23S-base.json`; once client screens are in the branch, it measures the merged main alone.
 
 ## 11. Steps
 
@@ -291,7 +290,7 @@ does not wait, and gets a row in `autobuild/FABLE_OWED.md`.
 | S03 | A stack with the portal, the suite `test:portal`, its job on GitHub | opus high | opus high |
 | S04 | The demonstration companies, and the helpers that sign in once | sonnet medium | opus high |
 | S05 | Sign-in, session, profile | opus high | opus high |
-| S06 | Room in the client's first load | sonnet medium | opus high |
+| S06 | Dropped on 30 December 2026: pull request 310 (TUI08) loads the same code later and brings the first load to 340 kB | | |
 | S07 | Files in the block `detail` | opus high | opus high |
 | S08 | Pages, menu, records | opus high | opus high |
 | S09 | The page behind a public link | opus high | opus high |
@@ -308,4 +307,4 @@ does not wait, and gets a row in `autobuild/FABLE_OWED.md`.
 | S20 | Documents | sonnet medium | opus high |
 | S21 | Acceptance | sonnet medium | opus high |
 
-Nothing here waits for another track, except S06 for the merge of main and S09 for the repaired T20D.
+Nothing here waits for another track.

@@ -11,8 +11,8 @@
 //                            entry in tools/accept/suites.json is the number that passed.
 //   lines <step> '<start>' … the report of the step has a line that begins with each text and says something after it.
 //   client                   the first load of apps/client (dist/bundle-report.json, so run `pnpm bundle:report` first) is at
-//                            most OWN_KB over what the relief step left, and at most 350 kB.
-//   client relief            it is at least RELIEF_KB under main's own, which TUI23S-base.json holds.
+//                            most OWN_KB over the merged tree without this track's screens, which TUI23S-base.json holds, and at
+//                            most 350 kB.
 //   apart                    the track adds and changes no spec file outside e2e/portal/, so `pnpm test:e2e` and
 //                            `pnpm test:a11y` do not grow and nothing they prove was made easier.
 //   screens                  no file of a screen of this track imports staff or builder code, and the portal app imports no
@@ -32,13 +32,12 @@ const stop = (message) => {
 };
 
 /**
- * autobuild/steps/TUI23S-base.json: `{ mainKb, commit, measuredAt }`, the client's first load on main alone at the commit of main
- * this branch holds. The track session writes it, nobody else: it measures main with `pnpm bundle:report` before the relief step
- * and again after every later merge of main.
+ * autobuild/steps/TUI23S-base.json: `{ mainKb, commit, measuredAt }`, the client's first load of this branch right after
+ * a merge of main (`commit`), before any client screen of this track is in it. The track session writes it, nobody else, and again
+ * after every later merge of main: a branch that holds a newer main than `commit` is refused.
  */
 const BASE = 'autobuild/steps/TUI23S-base.json';
-/** What the relief step takes out at the least, and what all other steps together may add. */
-const RELIEF_KB = 1;
+/** What all steps of the track together may add. */
 const OWN_KB = 0.2;
 const LIMIT_KB = 350;
 const round = (kb) => Math.round(kb * 100) / 100;
@@ -146,15 +145,13 @@ function client() {
   if (!existsSync(join(root, BASE))) stop(`${BASE} is missing: the track session measures main and writes it`);
   const { mainKb, commit } = JSON.parse(read(BASE));
   if (!(mainKb > 0)) stop(`${BASE} has no mainKb`);
-  const relief = args[0] === 'relief';
   const held = git('merge-base', 'HEAD', 'origin/main');
-  if (!held.startsWith(commit)) {
-    const text = `${BASE} is of main ${commit}, this branch holds ${held.slice(0, 10)}`;
-    if (relief) stop(text);
-    console.log(`note: ${text}; the track session measures main anew`);
+  for (const [older, newer] of [[held, commit], [commit, 'HEAD']]) {
+    const r = spawnSync('git', ['merge-base', '--is-ancestor', older, newer], { cwd: root });
+    if (r.status !== 0) stop(`${BASE} is of ${commit}, which does not hold main ${held.slice(0, 10)} or is not in this branch: the track session measures anew`);
   }
   const { shellKb } = JSON.parse(read(file));
-  const allowed = Math.min(LIMIT_KB, round(mainKb - RELIEF_KB + (relief ? 0 : OWN_KB)));
+  const allowed = Math.min(LIMIT_KB, round(mainKb + OWN_KB));
   if (!(shellKb <= allowed)) {
     stop(`the client's first load is ${shellKb} kB, at most ${allowed} kB (main ${mainKb} kB)`);
   }
