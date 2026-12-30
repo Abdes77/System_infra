@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T22:24:15Z",
   "runner": "01Mqro96hoeoyKAAsdkKqPfW",
   "lean": true,
-  "current": {
-    "id": "TADSS05d",
-    "phase": "review",
-    "attempt": 1,
-    "base": "c5519f42e12d93245338630b1be2046b33c8f05e",
-    "issued": false,
-    "issued_at": "2026-12-30T16:33:39Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADSS07a": {
       "status": "done",
@@ -167,8 +158,12 @@
       "attempts": 0
     },
     "TADSS05d": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-30T19:08:48Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADSS07b": {
       "status": "done",
@@ -536,5 +531,6 @@
   ],
   "watchdog": "trig_01ELEfcSQVtQkMh9gYV3NTpQ",
   "runner_started_at": "2026-12-22T22:24:17Z",
-  "taken_over_at": "2026-12-29T21:24:26Z"
+  "taken_over_at": "2026-12-29T21:24:26Z",
+  "reason": "merge of main, briefs"
 }

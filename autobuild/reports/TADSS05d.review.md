@@ -4,7 +4,9 @@ Independent: the reviewer did not make the step. Reviewed: 9022e9270b.
 
 Review model: Opus. The brief plans this review on Opus at high effort.
 
-the full run follows the review
+Fable owed: none. The plan gives this review to Opus, which is final (contract section 2); the step changes no code that moves or limits money.
+
+Full run with the repair in it, made by the session after this review: `Verify: exit 0 in 5348 s (3845 test files, 174294 tests)`, as line 5 of the step's report has it. The step's files in cf10706cac differ from the reviewed commit by the repair below alone.
 
 ## Findings
 
@@ -32,5 +34,5 @@ BLOCKER, HIGH: none.
 - Before the repair, the advertising, fleet, alarm and isolation tests of the step, all projects: 129 files, 6387 tests, green.
 - After it, `phases.mjs` with the touched tests beside it: typecheck, lint and check exit 0. The tests: 6396 of 6397. The one red, `text-lengths.test.ts` "that a plan may have is one that the wire of Meta sends", passed its 5 seconds beside lint and check; it does not touch alarms. Run again with `alarm.test.ts`, without that load: 55 of 55. The whole set was not run a second time.
 - `attacks --step TADSS05d`: ok.
-- **`scope`: FAILED, not by this step.** It names `autobuild/handoff/TADS/saved/cap-9.patch`, which is not in 9022e9270b. Left alone as told; the session has to settle it before the gate.
+- **`scope`: FAILED, not by this step.** It names `autobuild/handoff/TADS/saved/cap-9.patch`, which is not in 9022e9270b. Left alone as told; the session had to settle it before the gate, and reports that the gate has passed since.
 - Not run by the reviewer: `pnpm test packages/db` whole and `pnpm kpi:k1 --gate` (the builder's report has both; the repair touches neither), and the full `pnpm verify`.
