@@ -1,5 +1,5 @@
 // `intake.setup.*`: what the workspace lacks for a plan, item by item, each with a proposal
-// (docs/design/part-40-settings.md sections 4.3 and 5.1; autobuild/SPEC.md Q40.518 to Q40.520). A set-up belongs
+// (docs/design/part-40-settings.md sections 4.3 and 5.1; autobuild/SPEC.md Q40.518 to Q40.522). A set-up belongs
 // to the person who made the project, as the project does. Nothing here changes the configuration of
 // the workspace. The labels are names of the customer's old system: text, cleaned and cut.
 import { DRAFT_OPS_MAX } from '@erp/config';
@@ -92,7 +92,13 @@ export const intakeSetupViewSchema = z.object({
       code: z.literal('no_setting_yet'),
     }),
   ),
-  /** Whether a settled set-up can be taken back, to which version, and by which step next. */
+  /**
+   * Whether the last settled round can be taken back, whatever `state` says, and by which step next:
+   * `rollback`: `builder.rollback` with `toVersion`; `revert`: `intake.setup.revert`, as nothing the round
+   * made is published any more, whoever took it away. `reason` says why not: `records_stand` while
+   * records of a load of this project may be there, `later_version` when something else was published
+   * since, or with the round. No reason: no round is settled.
+   */
   undo: z.object({
     possible: z.boolean(),
     toVersion: count.nullable(),
@@ -243,6 +249,33 @@ export const setup = {
    * any more, for example because a file was removed.
    */
   settle: procedure({ ...member, effect: 'change' })
+    .input(byProject.extend({ expectedRevision: z.string() }))
+    .output(z.object({ planVersion: count })),
+  /**
+   * Takes the last settled round back, after `builder.rollback`: the plan of before it is the plan again,
+   * as a new version, and later edits of the plan are lost. The set-up is `proposed` for that plan, made
+   * anew with what the person chose and the look; every id is a new one, for publishing refuses one that
+   * an older version held.
+   *
+   * What a client does: `get`; at `undo.next` `rollback` call `builder.rollback` with `toVersion`, at
+   * `revert` this; after each call, whatever it answered, `get` again; at null it is finished, or `reason`
+   * is to be shown. So a repeat that is answered `nothing_settled` is finished too.
+   *
+   * `CONFLICT`, in this order: `nothing_settled` when no settled round is left; `project_closed`,
+   * `project_removing`; `version` when the set-up has another revision; `run_active`; `records_stand`;
+   * `still_published` with the keys of the items in `fields` of which something is published. `VALIDATION`
+   * with the issues of the plan of before when it does not hold any more, for example because a file was
+   * removed or read again: nothing changes then; save a new plan with `intake.plan.save`, and `propose`
+   * begins a new round from it.
+   *
+   * What is known to have been made are the objects and options that were not published when the set-up
+   * was last proposed or saved, and every object with an id of its own. When the person proposed again
+   * between publishing and settling, the options added to fields that existed before and the look are not
+   * among them: the versions of the configuration tell when they came, not whether this set-up or a person
+   * put them there. `builder.rollback` takes them away with the rest; where nothing else was made, `next`
+   * is `revert` at once and they stay.
+   */
+  revert: procedure({ ...member, effect: 'change' })
     .input(byProject.extend({ expectedRevision: z.string() }))
     .output(z.object({ planVersion: count })),
 };

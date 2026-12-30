@@ -30,7 +30,14 @@ import {
   readVersionDoc,
   type VersionInfo,
 } from '@erp/config/server';
-import { commitChange, type JsonObject, type TenantDb, ValidationError } from '@erp/db';
+import {
+  commitChange,
+  type JsonObject,
+  type TenantDb,
+  type TenantReadTx,
+  type TenantWriteTx,
+  ValidationError,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import type { IntakePlan } from '@erp/intake';
 import { CONFIG_GRANT_KEYS } from '@erp/permissions';
@@ -54,7 +61,17 @@ import { policyOf } from '../procedures/csv-import.ts';
 import { readOnlyPreview } from '../procedures/preview-guard.ts';
 import { publishedConfig } from '../role-access.ts';
 import { checkPlan, needsOf } from './plan.ts';
-import { lacksAll, madeBy, notPublished, settledPlan } from './setup-settle.ts';
+import {
+  idsOf,
+  isStanding,
+  type LoadRun,
+  madeBy,
+  notPublished,
+  type Round,
+  settledPlan,
+  stillLive,
+  undoOf,
+} from './setup-settle.ts';
 import { placesOf, type SourceInfoPage, wishesOf, withLook } from './setup-wishes.ts';
 import {
   activeRunOf,
@@ -63,8 +80,10 @@ import {
   ownPlan,
   ownProject,
   ownProjectForUpdate,
+  type PlanState,
   projectChanged,
   refusePlanChange,
+  refuseUnlessOpen,
   savePlan,
   touch,
 } from './store.ts';
@@ -83,6 +102,8 @@ type SetupRow = {
   chosen: string[];
   counts: { more?: number; passedOver?: number };
   planVersion: number;
+  /** What the last settled round left, whatever `state` says; null when none was settled. */
+  round: Round | null;
 };
 /** With the moment it was last written. */
 type StoredSetup = SetupRow & { updatedAt: Date };
@@ -91,13 +112,31 @@ const readSetup = async (db: TenantDb, projectId: string): Promise<StoredSetup |
   const [row] = await db.read((tx) =>
     tx.query<StoredSetup>(
       `select revision::text as revision, state, wishes, items, chosen, counts,
-              plan_version as "planVersion", updated_at as "updatedAt"
+              plan_version as "planVersion", updated_at as "updatedAt",
+              case when plan_before is not null then jsonb_build_object('made', made,
+                'baseVersion', base_version, 'publishedVersion', published_version) end as round
          from tenant.intake_setup where tenant_id = $1::uuid and project_id = $2::uuid`,
       [tx.tenantId, projectId],
     ),
   );
   return row ?? null;
 };
+
+/** Whether a load of the project stands (`isStanding`). */
+async function hasLoad(tx: TenantReadTx | TenantWriteTx, projectId: string): Promise<boolean> {
+  const runs = await tx.query<LoadRun & Record<string, unknown>>(
+    `select r.state in ('done', 'failed', 'cancelled') as "isOver",
+            r.batch_import_id is not null as "hasBatch", r.counts->'objects' as objects,
+            u.id is not null as "isUndone", u.counts->'undo'->'kept' as kept
+       from tenant.intake_runs r
+       left join tenant.intake_runs u
+         on u.tenant_id = r.tenant_id and u.project_id = r.project_id
+        and u.id = r.undone_by_run_id and u.state = 'done'
+      where r.tenant_id = $1::uuid and r.project_id = $2::uuid and r.kind in ('load', 'changes')`,
+    [tx.tenantId, projectId],
+  );
+  return runs.some(isStanding);
+}
 
 /** What a connected source said of its fields and pipelines, as long as it is kept. */
 const readInfo = (db: TenantDb, projectId: string): Promise<SourceInfoPage[]> =>
@@ -238,6 +277,59 @@ async function firstWhereEmpty(
   return out;
 }
 
+/**
+ * The items with new ids where `which` says so: `all` its ids, or those of its `options` alone. The id
+ * of an item of kind `options` is that of its field and stays. Another item that uses an object nobody
+ * published yet goes along with its new id.
+ */
+function withFreshIds(
+  items: readonly SetupItem[],
+  live: ReadonlySet<string>,
+  which: (item: SetupItem) => 'all' | 'options' | 'none',
+): SetupItem[] {
+  const moved = new Map<string, string>();
+  const fresh = items.map((item) => {
+    const ids = which(item);
+    if (ids === 'none') return item;
+    const { optionIds: _, ...rest } = item;
+    if (ids === 'options' || item.kind === 'options') return rest;
+    const objectId = newId();
+    if (!live.has(item.objectId)) moved.set(item.objectId, objectId);
+    return { ...rest, objectId };
+  });
+  return fresh.map((item) => {
+    const mapTo = moved.get(item.mapTo ?? '');
+    return mapTo === undefined ? item : { ...item, mapTo };
+  });
+}
+
+/**
+ * The set-up without the ids of what the settled round made and is not published any more: publishing
+ * refuses an id that an older version held (D15). With `isReverted` every item gets new ids, for the
+ * round is over. What the person chose stays, but for the use of a thing that is gone.
+ */
+function withoutTakenBack(was: SetupRow, whole: LiveObject[], isReverted = false): SetupRow {
+  const live = idsOf(whole);
+  const made = was.round?.made ?? [];
+  const gone = new Set(
+    made
+      .flatMap(({ objectId, options = [] }) => [objectId, ...options])
+      .filter((id) => id !== undefined && !live.has(id)),
+  );
+  if (!isReverted && gone.size === 0) return was;
+  const makes = new Set(was.items.flatMap((o) => (o.choice === 'create' ? [o.objectId] : [])));
+  const lost = new Set(
+    was.items.flatMap(({ key, choice, mapTo = '' }) =>
+      choice === 'map' && gone.has(mapTo) && !makes.has(mapTo) ? [key] : [],
+    ),
+  );
+  const items = withFreshIds(was.items, live, ({ objectId, optionIds = {} }) => {
+    if (isReverted || gone.has(objectId)) return 'all';
+    return Object.values(optionIds).some((id) => gone.has(id)) ? 'options' : 'none';
+  });
+  return { ...was, items, chosen: was.chosen.filter((key) => !lost.has(key)) };
+}
+
 async function proposalOf(
   t: TenantContext,
   input: {
@@ -288,7 +380,7 @@ async function writeSetup(
   as: { action: 'setup.propose' | 'setup.save'; detail?: JsonObject },
   projectId: string,
   planVersion: number,
-  was: string | null,
+  was: Pick<SetupRow, 'revision' | 'round'> | null,
   made: Proposal,
 ): Promise<SetupRow> {
   const revision = newId();
@@ -304,7 +396,7 @@ async function writeSetup(
           where tenant_id = $1::uuid and project_id = $2::uuid for update`,
         [tx.tenantId, project.id],
       );
-      if ((now?.revision ?? null) !== was) throw new OvertakenError();
+      if (now?.revision !== was?.revision) throw new OvertakenError();
       // What the last settled round left (`plan_before`, `made`, both versions) stays until the next.
       await tx.query(
         `insert into tenant.intake_setup
@@ -339,7 +431,7 @@ async function writeSetup(
     }),
     events: () => [projectChanged(projectId)],
   });
-  return { ...made, revision, state: 'proposed', planVersion };
+  return { ...made, revision, state: 'proposed', planVersion, round: was?.round ?? null };
 }
 
 /**
@@ -357,13 +449,14 @@ export async function proposeForPlan(t: TenantContext, projectId: string, planVe
       throw new IntakeConflictError('already_settled');
     }
     const info = await readInfo(t.db, project.id);
-    const { whole, hints } = await publishedOf(t);
+    const { whole, hints, at } = await publishedOf(t);
     const seen = seenOf(t, whole);
-    const made = await proposalOf(t, { plan, was, info, seen, hints });
+    const start = was && withoutTakenBack(was, whole);
+    const made = await proposalOf(t, { plan, was: start, info, seen, hints });
     try {
       const as = { action: 'setup.propose' } as const;
-      const row = await writeSetup(t, as, project.id, planVersion, was?.revision ?? null, made);
-      return viewOf(t, row, { planVersion, whole, seen });
+      const row = await writeSetup(t, as, project.id, planVersion, was, made);
+      return await viewOf(t, project.id, row, { planVersion, whole, seen, at });
     } catch (error) {
       if (!(error instanceof OvertakenError)) throw error;
     }
@@ -517,19 +610,16 @@ function withoutUnreadable(t: TenantContext, { wishes, items }: Matched): Wishes
  * changed, or the target of a reference, after the field was published. A field keeps its type, so with
  * this id nothing could be published any more (`id_taken`). The same items when there are none.
  */
-function withFreshIds(items: SetupItem[], wishes: Wishes, seen: LiveObject[]): SetupItem[] {
+function withoutTakenIds(items: SetupItem[], wishes: Wishes, seen: LiveObject[]): SetupItem[] {
   const live = new Set(seen.map(({ id }) => id));
   const isLive = ({ kind, choice, objectId }: SetupItem) =>
     kind === 'field' && choice === 'create' && live.has(objectId);
   if (!items.some(isLive)) return items;
   const { problems } = setupOps(items, wishes, seen);
   const taken = new Set(problems.flatMap(({ key, code }) => (code === 'id_taken' ? [key] : [])));
-  if (!items.some((item) => isLive(item) && taken.has(item.key))) return items;
-  return items.map((item) => {
-    if (!isLive(item) || !taken.has(item.key)) return item;
-    const { optionIds: _, ...rest } = item;
-    return { ...rest, objectId: newId() };
-  });
+  const isTaken = (item: SetupItem) => isLive(item) && taken.has(item.key);
+  if (!items.some(isTaken)) return items;
+  return withFreshIds(items, live, (item) => (isTaken(item) ? 'all' : 'none'));
 }
 
 /**
@@ -567,7 +657,7 @@ function matchedFor(
     );
     if (readable === wishes && taken.length === 0) {
       // Only now: before, a text may still be taken for the reference it cannot be.
-      const fresh = withFreshIds(items, wishes, seen);
+      const fresh = withoutTakenIds(items, wishes, seen);
       if (fresh === items) return items;
       items = fresh;
       for (const item of fresh) had.set(item.key, item);
@@ -692,13 +782,13 @@ export async function saveSetup(t: TenantContext, projectId: string, input: Setu
   if (plan === null || was.planVersion !== planVersion) throw new IntakeConflictError('version');
   const look = input.look ? await lookOf(t.db, input.look) : input.look;
   const { choices } = input;
-  const { whole, hints } = await publishedOf(t);
+  const { whole, hints, at } = await publishedOf(t);
   const seen = seenOf(t, whole);
   const made = await savedOf(t, { plan, was, choices, look, seen, hints });
   const as = { action: 'setup.save', detail: { choices: choices.length } } as const;
   try {
-    const row = await writeSetup(t, as, project.id, planVersion, was.revision, made);
-    return viewOf(t, row, { planVersion, whole, seen });
+    const row = await writeSetup(t, as, project.id, planVersion, was, made);
+    return await viewOf(t, project.id, row, { planVersion, whole, seen, at });
   } catch (error) {
     throw error instanceof OvertakenError ? new IntakeConflictError('version') : error;
   }
@@ -744,11 +834,13 @@ function problemsOf(
   });
 }
 
-function viewOf(
+async function viewOf(
   t: TenantContext,
+  projectId: string,
   row: SetupRow,
-  now: { planVersion: number; whole: LiveObject[]; seen: LiveObject[] },
+  now: { planVersion: number; whole: LiveObject[]; seen: LiveObject[]; at: Published['at'] },
 ) {
+  const { round } = row;
   return {
     revision: row.revision,
     state: row.state,
@@ -761,7 +853,11 @@ function viewOf(
     passedOver: row.counts.passedOver ?? 0,
     may: mayOf(t),
     settings: NO_SETTING_YET,
-    undo: { possible: false, toVersion: null, next: null },
+    undo: undoOf(round, {
+      live: now.whole,
+      version: now.at?.version ?? null,
+      hasLoad: round !== null && (await t.db.read((tx) => hasLoad(tx, projectId))),
+    }),
   };
 }
 
@@ -770,8 +866,8 @@ export async function getSetup(t: TenantContext, projectId: string) {
   const { id, planVersion } = await ownProject(t.db, t.user.id, projectId);
   const row = await readSetup(t.db, id);
   if (row === null) return null;
-  const { whole } = await publishedOf(t);
-  return viewOf(t, row, { planVersion, whole, seen: seenOf(t, whole) });
+  const { whole, at } = await publishedOf(t);
+  return viewOf(t, id, row, { planVersion, whole, seen: seenOf(t, whole), at });
 }
 
 // ---------- the operations ----------
@@ -941,7 +1037,22 @@ async function roundOf(db: TenantDb, row: StoredSetup, published: number | undef
   const last = earlier.find(({ version }) => version !== published);
   const live = await objectsOf(db, last);
   const made = madeBy(row, matched === last ? live : await objectsOf(db, matched));
-  return { made, base: last && lacksAll(made, row, live) ? last.version : null };
+  return { made, base: last && stillLive(made, live).length === 0 ? last.version : null };
+}
+
+/** The plan, when it holds for the tables and targets of now; else its issues are the refusal. */
+function planThatHolds(
+  t: TenantContext,
+  plan: unknown,
+  objects: PlanState['ready'],
+  targets = targetsFor(t),
+): IntakePlan {
+  const checked = checkPlan({ plan, objects, targets });
+  const issues = checked.issues.filter(({ level }) => level === 'error');
+  if (checked.plan === null || issues.length > 0) {
+    throw new ValidationError(issues.map(({ path, code }) => ({ path, code })));
+  }
+  return checked.plan;
 }
 
 /**
@@ -983,18 +1094,14 @@ async function settle(
 
   const targets = targetsFor(t);
   const settled = settledPlan(plan, row, { whole, seen, targets });
-  const checked = checkPlan({ plan: settled, objects: ready, targets });
-  const issues = checked.issues.filter(({ level }) => level === 'error');
-  if (checked.plan === null || issues.length > 0) {
-    throw new ValidationError(issues.map(({ path, code }) => ({ path, code })));
-  }
+  const checked = planThatHolds(t, settled, ready, targets);
 
   const { made, base } = await roundOf(t.db, row, at?.version);
   const revision = newId();
   return savePlan(t.db, t.actor, {
     projectId: project.id,
     expectedVersion: planVersion,
-    plan: checked.plan,
+    plan: checked,
     setup: {
       action: 'setup.settle',
       // Ids and numbers: a key of an item names a column of the customer's file.
@@ -1023,6 +1130,97 @@ async function settle(
             JSON.stringify(made),
             at?.version ?? null,
             base,
+          ],
+        );
+        if (written.length === 0) throw new IntakeConflictError('version');
+      },
+    },
+  });
+}
+
+// ---------- taking back ----------
+
+/** The plan before the last settled round. */
+async function planBefore(db: TenantDb, projectId: string): Promise<unknown> {
+  const [row] = await db.read((tx) =>
+    tx.query<{ plan: unknown }>(
+      `select plan_before as plan from tenant.intake_setup
+        where tenant_id = $1::uuid and project_id = $2::uuid`,
+      [tx.tenantId, projectId],
+    ),
+  );
+  return row?.plan ?? null;
+}
+
+/**
+ * Puts the plan of before the last settled round back, once nothing of what the round made is
+ * published any more, and proposes for it anew; answers the version of the plan.
+ */
+export async function revertSetup(t: TenantContext, projectId: string, expectedRevision: string) {
+  try {
+    return { planVersion: await revert(t, projectId, expectedRevision) };
+  } catch (error) {
+    if (!(error instanceof IntakeConflictError && error.reason === 'version')) throw error;
+    // Of two at once the second finds the work of the first, as a repeat does.
+    const { id } = await ownProject(t.db, t.user.id, projectId);
+    const row = await readSetup(t.db, id);
+    throw row?.round ? error : new IntakeConflictError('nothing_settled');
+  }
+}
+
+async function revert(
+  t: TenantContext,
+  projectId: string,
+  expectedRevision: string,
+): Promise<number> {
+  const { project, ready, hasActiveRun } = await ownPlan(t.db, t.user.id, projectId);
+  const was = await readSetup(t.db, project.id);
+  if (!was?.round) throw new IntakeConflictError('nothing_settled');
+  refuseUnlessOpen(project);
+  if (was.revision !== expectedRevision) throw new IntakeConflictError('version');
+  if (hasActiveRun) throw new IntakeConflictError('run_active');
+  const refuseLoad = async (tx: TenantReadTx | TenantWriteTx): Promise<void> => {
+    if (await hasLoad(tx, project.id)) throw new IntakeConflictError('records_stand');
+  };
+  await t.db.read(refuseLoad);
+  const { whole, hints } = await publishedOf(t);
+  const live = stillLive(was.round.made, whole);
+  if (live.length > 0) throw new IntakeConflictError('still_published', live);
+
+  const plan = planThatHolds(t, await planBefore(t.db, project.id), ready);
+  const info = await readInfo(t.db, project.id);
+  const start = withoutTakenBack(was, whole, true);
+  const made = await proposalOf(t, { plan, was: start, info, seen: seenOf(t, whole), hints });
+  const revision = newId();
+  return savePlan(t.db, t.actor, {
+    projectId: project.id,
+    expectedVersion: project.planVersion,
+    plan,
+    setup: {
+      action: 'setup.revert',
+      // Ids and numbers, as in the entry of settling.
+      detail: { revision, items: made.items.length, ...made.counts, made: was.round.made.length },
+      also: async (tx, version) => {
+        // Again under the project's lock: a load may have run since.
+        await refuseLoad(tx);
+        const written = await tx.query(
+          `update tenant.intake_setup
+              set state = 'proposed', revision = $4::uuid, plan_version = $5::int,
+                  wishes = $6::jsonb, items = $7::jsonb, chosen = $8::jsonb, counts = $9::jsonb,
+                  plan_before = null, made = '[]', published_version = null, base_version = null,
+                  updated_at = now()
+            where tenant_id = $1::uuid and project_id = $2::uuid and revision = $3::uuid
+            returning 1`,
+          [
+            tx.tenantId,
+            project.id,
+            was.revision,
+            revision,
+            version,
+            JSON.stringify(made.wishes),
+            JSON.stringify(made.items),
+            JSON.stringify(made.chosen),
+            JSON.stringify(made.counts),
           ],
         );
         if (written.length === 0) throw new IntakeConflictError('version');

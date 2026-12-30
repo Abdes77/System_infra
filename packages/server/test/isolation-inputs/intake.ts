@@ -79,6 +79,21 @@ const leftOut = async (call: PrepareCall, t: TenantIds): Promise<void> => {
   );
 };
 
+/** The same settled: nothing was made, so nothing stands in the way of taking it back. */
+const settledOnce = async (call: PrepareCall, t: TenantIds): Promise<void> => {
+  await leftOut(call, t);
+  const { status } = await call('intake.setup.settle', {
+    projectId: t.intakeProjectId,
+    expectedRevision: t.intakeProjectId,
+  });
+  if (status !== 200) throw new Error(`intake.setup.settle was answered ${status}`);
+  await asTableOwner(
+    t.tenantId,
+    'update tenant.intake_setup set revision = project_id where project_id = $1::uuid',
+    [t.intakeProjectId],
+  );
+};
+
 const PROJECT = { intakeProjectId: 'intakeProjectId' } as const;
 const RUN = { ...PROJECT, intakeRunId: 'intakeRunId' } as const;
 
@@ -187,6 +202,13 @@ export const procedures: ProcedureInputs = {
       PROJECT,
     ),
     prepare: leftOut,
+  },
+  'intake.setup.revert': {
+    ...entry(
+      (t) => ({ projectId: t.intakeProjectId, expectedRevision: t.intakeProjectId }),
+      PROJECT,
+    ),
+    prepare: settledOnce,
   },
   // Last: it leaves the project on its way out.
   'intake.projects.remove': entry((t) => ({ projectId: t.intakeProjectId }), PROJECT),

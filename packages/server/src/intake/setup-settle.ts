@@ -1,6 +1,7 @@
 // Settling a set-up (docs/design/part-40-settings.md 5.1, step 5; autobuild/SPEC.md Q40.520): whether
 // everything it asks for is published, the plan with the real fields and options in the place of the
-// new ones, and what the round made. Pure: no database and no clock.
+// new ones, and what the round made. And taking it back (P12, Q40.522): what of it is still live, and
+// whether a load holds on to it. Pure: no database and no clock.
 import type { FieldBody, LiveObject } from '@erp/config';
 import {
   type IntakePlan,
@@ -373,6 +374,7 @@ export function settledPlan(
 
 /** What a settled round made, as `intake_setup.made` holds it. */
 export interface Made {
+  /** The key of the item. */
   item: string;
   objectId?: string;
   /** The ids of the options it added. */
@@ -415,20 +417,116 @@ export function madeBy({ items, wishes }: Setup, before: LiveObject[]): Made[] {
   });
 }
 
-/** Whether a configuration has nothing of what was made: going back to it takes all of it back. */
-export function lacksAll(
-  made: readonly Made[],
-  { items, wishes }: Setup,
-  live: LiveObject[],
-): boolean {
-  const ids = new Set(live.map(({ id }) => id));
-  for (const o of live) {
-    if (o.kind === 'field') for (const { id } of o.body.options ?? []) ids.add(id);
+// ---------- taking it back ----------
+
+/** The ids of all objects and options of a configuration. */
+export function idsOf(live: readonly LiveObject[]): Set<string> {
+  const ids = new Set<string>();
+  for (const { id, kind, body } of live) {
+    ids.add(id);
+    if (kind === 'field') for (const option of body.options ?? []) ids.add(option.id);
   }
-  const look = items.find(({ kind }) => kind === 'look');
-  return made.every(
-    ({ objectId, options = [], look: given }) =>
-      ![objectId, ...options].some((id) => id !== undefined && ids.has(id)) &&
-      !(given && look && hasLook(look, wishes, live)),
+  return ids;
+}
+
+/** Whether the theme has the name and the logo a round gave it (D35). */
+function isLookLive(look: NonNullable<Made['look']>, live: LiveObject[]): boolean {
+  const item: SetupItem = {
+    key: 'look',
+    kind: 'look',
+    label: '',
+    detail: '',
+    objectId: '',
+    choice: 'create',
+    notes: [],
+  };
+  return hasLook(item, { language: 'en', types: [], fields: [], options: [], look }, live);
+}
+
+/** The keys, sorted, of the items of which something that was made is in this configuration. */
+export function stillLive(made: readonly Made[], live: LiveObject[]): string[] {
+  const ids = idsOf(live);
+  return made
+    .filter(
+      ({ objectId, options = [], look }) =>
+        [objectId, ...options].some((id) => id !== undefined && ids.has(id)) ||
+        (look !== undefined && isLookLive(look, live)),
+    )
+    .map(({ item }) => item)
+    .sort();
+}
+
+/** A run that writes records, as it is stored: nothing of its shape is certain. */
+export interface LoadRun {
+  isOver: boolean;
+  /** Whether it handed over a batch whose outcome it never counted, as when it was cut off. */
+  hasBatch: boolean;
+  /** `counts.objects`. */
+  objects: unknown;
+  /** Whether a run that is `done` took it back, and what that one kept: its `counts.undo.kept`. */
+  isUndone: boolean;
+  kept: unknown;
+}
+
+const membersOf = (value: unknown): [string, unknown][] | undefined =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? Object.entries(value)
+    : undefined;
+
+/** Whether the run says of every table that it wrote no record. */
+function wroteNothing({ isOver, hasBatch, objects }: LoadRun): boolean {
+  if (!isOver || hasBatch) return false;
+  const tables = membersOf(objects) ?? [];
+  return (
+    tables.length > 0 &&
+    tables.every(([, counts]) => {
+      const { created, updated } = (counts ?? {}) as Record<string, unknown>;
+      return created === 0 && updated === 0;
+    })
   );
+}
+
+/** Whether records an undo left are there; those that were `gone` before it are not. */
+const keptSome = (kept: unknown): boolean =>
+  kept !== undefined &&
+  kept !== null &&
+  (membersOf(kept)?.some(([reason, count]) => reason !== 'gone' && count !== 0) ?? true);
+
+/**
+ * Whether records of a load may hold on to what a round made (D37). What is not known counts as
+ * records: a wrong "no" would take a record type away from under them. The ledger is not asked, for its
+ * rows are deleted after 30 days and the records stay.
+ */
+export const isStanding = (run: LoadRun): boolean =>
+  run.isUndone ? keptSome(run.kept) : !wroteNothing(run);
+
+/** What the last settled round left in the row of a set-up. */
+export interface Round {
+  made: Made[];
+  baseVersion: number | null;
+  publishedVersion: number | null;
+}
+
+/** Whether a round can be taken back, and by which step next (D32); null: none was settled. */
+export function undoOf(
+  round: Round | null,
+  now: { live: LiveObject[]; version: number | null; hasLoad: boolean },
+): {
+  possible: boolean;
+  toVersion: number | null;
+  next: 'rollback' | 'revert' | null;
+  reason?: 'later_version' | 'records_stand';
+} {
+  const no = { possible: false, toVersion: null, next: null };
+  if (round === null) return no;
+  if (now.hasLoad) return { ...no, reason: 'records_stand' };
+  // Whoever rolled back, and also when the client was cut off after it: the number is a new one then.
+  if (stillLive(round.made, now.live).length === 0) {
+    return { possible: true, toVersion: null, next: 'revert' };
+  }
+  const { baseVersion, publishedVersion } = round;
+  if (baseVersion === null || publishedVersion !== now.version) {
+    return { ...no, reason: 'later_version' };
+  }
+  return { possible: true, toVersion: baseVersion, next: 'rollback' };
 }

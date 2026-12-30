@@ -1,6 +1,13 @@
-// `intake.setup.*` (docs/design/part-40-settings.md section 4.3; autobuild/SPEC.md Q40.518 to Q40.520). What is
+// `intake.setup.*` (docs/design/part-40-settings.md section 4.3; autobuild/SPEC.md Q40.518 to Q40.522). What is
 // proposed, stored and shown is `../../intake/setup.ts`; whose the project is, `../../intake/store.ts`.
-import { getSetup, opsOf, proposeForPlan, saveSetup, settleSetup } from '../../intake/setup.ts';
+import {
+  getSetup,
+  opsOf,
+  proposeForPlan,
+  revertSetup,
+  saveSetup,
+  settleSetup,
+} from '../../intake/setup.ts';
 import { tenantContext } from '../../middleware/context.ts';
 import { impl } from '../base.ts';
 import { answered, changing } from './projects.ts';
@@ -30,5 +37,10 @@ export const setup = {
   settle: impl.intake.setup.settle.handler(({ input, context, errors }) => {
     const t = tenantContext(context);
     return changing(t, errors, () => settleSetup(t, input.projectId, input.expectedRevision));
+  }),
+
+  revert: impl.intake.setup.revert.handler(({ input, context, errors }) => {
+    const t = tenantContext(context);
+    return changing(t, errors, () => revertSetup(t, input.projectId, input.expectedRevision));
   }),
 };
