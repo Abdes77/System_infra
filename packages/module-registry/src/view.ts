@@ -4,7 +4,9 @@ import { FIELD_TYPE_KEYS, type FieldTypeKey } from '@erp/records/model';
 import {
   checkFields,
   checkKey,
+  checkMembers,
   checkOneOf,
+  checkRecord,
   MEMBER_PATTERN,
   type PartFields,
   partName,
@@ -62,6 +64,8 @@ export interface ModuleViewSpec<
 function checkColumn(part: string, name: string, column: ViewColumn): ViewColumn {
   if (!MEMBER_PATTERN.test(name)) refuse(`${part}: "${name}" is not the name of a column.`);
   const what = `column "${name}"`;
+  checkRecord(part, what, column);
+  checkMembers(part, what, column, ['type', 'labelKey', 'sort', 'filter', 'options']);
   if (!FIELD_TYPE_KEYS.includes(column.type)) {
     refuse(`${part}: "${String(column.type)}" of ${what} is not a field type.`);
   }
@@ -78,12 +82,14 @@ function checkColumn(part: string, name: string, column: ViewColumn): ViewColumn
     refuse(`${part}: the choice ${what} needs options.`);
   }
   const values = new Set<string>();
-  for (const { value, labelKey, tone } of column.options) {
+  for (const option of column.options) {
+    const { value, labelKey, tone } = option;
     if (typeof value !== 'string' || value === '') {
       refuse(`${part}: an option of ${what} needs a value.`);
     }
     if (values.has(value)) refuse(`${part}: ${what} lists the option "${value}" twice.`);
     values.add(value);
+    checkMembers(part, `option "${value}" of ${what}`, option, ['value', 'labelKey', 'tone']);
     checkKey(part, `labelKey of option "${value}" of ${what}`, labelKey);
     checkOneOf(part, `tone of option "${value}" of ${what}`, tone, [
       'neutral',
@@ -122,6 +128,7 @@ export function defineView<
   checkKey(part, 'labelKey', spec.labelKey);
   checkOneOf(part, 'retired', spec.retired, [true]);
 
+  checkRecord(part, 'columns', spec.columns);
   const entries = Object.entries(spec.columns);
   if (entries.length === 0) refuse(`${part}: a view needs at least one column.`);
   if (entries.length > MAX_COLUMNS) {

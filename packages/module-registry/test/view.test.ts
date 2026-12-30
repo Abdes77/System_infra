@@ -179,6 +179,28 @@ const refused: [string, object, string][] = [
   ['a label that is text', { labelKey: 'All members' }, `demo.all: labelKey ${label}`],
   ['retired as text', { retired: 'yes' }, 'demo.all: retired must be true.'],
   ['no column', { columns: {} }, 'demo.all: a view needs at least one column.'],
+  ['no columns at all', { columns: undefined }, 'demo.all: columns must be an object.'],
+  [
+    'a column that is only a type',
+    { columns: { name: 'text' } },
+    'demo.all: column "name" must be an object.',
+  ],
+  [
+    'a misspelt member of a column',
+    { columns: { name: { ...name, filters: true } } },
+    'demo.all: column "name" has the unknown member "filters".',
+  ],
+  [
+    'a misspelt member of an option',
+    { columns: choice([{ value: 'a', labelKey: 'demo:a', color: 'good' }]) },
+    'demo.all: option "a" of column "state" has the unknown member "color".',
+  ],
+  [
+    'a misspelt member of a param',
+    { params: { a: param(f.text(), { helpkey: 'The unit' }) } },
+    'demo.all: param "a" has the unknown member "helpkey".',
+  ],
+  ['params that are a list', { params: [] }, 'demo.all: params must be an object.'],
   ['41 columns', { columns: columns(41) }, 'demo.all: a view has at most 40 columns, not 41.'],
   [
     'a column name outside the pattern',

@@ -74,6 +74,18 @@ describe('a good operation', () => {
     expect(joins.row).toBeUndefined();
   });
 
+  it('batchArg takes an optional list and a multiple choice too', () => {
+    const options = [{ value: 'a', labelKey: 'demo:a' }];
+    for (const field of [
+      f.nullable(f.list(f.text()), 'demo:none'),
+      f.choice(options, { multiple: true }),
+    ]) {
+      expect(declare({ args: { ids: arg(field) }, batchArg: 'ids' })().batchArg).toBe('ids');
+    }
+    const one = { args: { id: arg(f.choice(options)) }, row: { idArg: 'id' } };
+    expect(declare(one)().row).toEqual({ idArg: 'id' });
+  });
+
   it.each(['none', 'secret', 'file', 'row'])('result %s needs no host', (result) => {
     expect(declare({ result })().result).toBe(result);
   });
@@ -212,6 +224,25 @@ const refused: [string, object, string][] = [
     { row: { idArg: 'id', version: 2 } },
     'demo.send: version of row must be true.',
   ],
+  [
+    'row on an arg that takes many',
+    { args: { ids: arg(f.list(f.text())) }, row: { idArg: 'ids' } },
+    'demo.send: idArg of row names "ids", which takes many ids and not one.',
+  ],
+  [
+    'batchArg on an arg that takes one',
+    { batchArg: 'id' },
+    'demo.send: batchArg names "id", which does not take many ids.',
+  ],
+  [
+    'a misspelt member of an arg',
+    { args: { a: arg(f.text(), { helpkey: 'Help' }) } },
+    'demo.send: arg "a" has the unknown member "helpkey".',
+  ],
+  ['no args', { args: undefined }, 'demo.send: args must be an object.'],
+  ['no refresh', { refresh: undefined }, 'demo.send: refresh must be a list.'],
+  ['refresh as one name', { refresh: 'demo.all' }, 'demo.send: refresh must be a list.'],
+  ['a toInput that is no function', { toInput: true }, 'demo.send: toInput must be a function.'],
   ['batchArg on no arg', { batchArg: 'ids' }, 'demo.send: batchArg names "ids", which is not an'],
   [
     'quiet with confirm',

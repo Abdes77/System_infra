@@ -61,8 +61,38 @@ export function checkOneOf(
   }
 }
 
+/** Refuses what is no object by name; `what` is the member that must be there. */
+export function checkRecord(part: string, what: string, value: unknown): void {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    refuse(`${part}: ${what} must be an object.`);
+  }
+}
+
+/**
+ * Refuses a member that is not known. The types do not: a column or an arg is inferred as it is
+ * written, so a misspelt `filter` or `helpKey` would load and be missed on the page only.
+ */
+export function checkMembers(
+  part: string,
+  what: string,
+  value: object,
+  known: readonly string[],
+): void {
+  for (const member of Object.keys(value)) {
+    if (!known.includes(member)) refuse(`${part}: ${what} has the unknown member "${member}".`);
+  }
+}
+
+/** Whether a field takes several values: a list, or a kind that says `multiple`. */
+export function takesMany(field: AnyField): boolean {
+  const { description } = field;
+  const inner = description.kind === 'nullable' ? description.inner : description;
+  return inner.kind === 'list' || ('multiple' in inner && inner.multiple === true);
+}
+
 /** Checks params or args and gives a frozen copy in the same order. `what` is "param" or "arg". */
 export function checkFields<P extends PartFields>(part: string, what: string, fields: P): P {
+  checkRecord(part, `${what}s`, fields);
   let optional: string | null = null;
   const copy: [string, PartField][] = [];
   for (const [name, entry] of Object.entries(fields)) {
@@ -75,6 +105,7 @@ export function checkFields<P extends PartFields>(part: string, what: string, fi
     ) {
       refuse(`${part}: the field of ${what} "${name}" must come from a builder of f.`);
     }
+    checkMembers(part, `${what} "${name}"`, entry, ['field', 'labelKey', 'helpKey']);
     checkKey(part, `labelKey of ${what} "${name}"`, entry.labelKey);
     if (entry.helpKey !== undefined) checkKey(part, `helpKey of ${what} "${name}"`, entry.helpKey);
     if (field.description.kind === 'nullable') optional ??= name;

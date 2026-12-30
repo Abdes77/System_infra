@@ -5,10 +5,12 @@ import {
   checkFields,
   checkKey,
   checkOneOf,
+  type PartField,
   type PartFields,
   type PartValues,
   partName,
   refuse,
+  takesMany,
 } from './check.ts';
 import { PART_NAME_PATTERN } from './names.ts';
 
@@ -42,7 +44,7 @@ interface OperationBase<A extends PartFields> {
   readonly args: A;
   /** `idArg` takes the id of the row the operation is offered on; `version` sends the row's version. */
   readonly row?: { readonly idArg: string; readonly version?: true };
-  /** The arg that takes many ids at once. */
+  /** The arg that takes many ids at once: a list. */
   readonly batchArg?: string;
   /** The input has a member `commandId`. */
   readonly commandId?: true;
@@ -138,12 +140,22 @@ export function defineOperation<const A extends PartFields>(
     if (!Object.hasOwn(args, row.idArg)) {
       refuse(`${part}: idArg of row names "${String(row.idArg)}", which is not an arg.`);
     }
+    if (takesMany((args[row.idArg] as PartField).field)) {
+      refuse(`${part}: idArg of row names "${row.idArg}", which takes many ids and not one.`);
+    }
     checkOneOf(part, 'version of row', row.version, [true]);
   }
   if (batchArg !== undefined && !Object.hasOwn(args, batchArg)) {
     refuse(`${part}: batchArg names "${String(batchArg)}", which is not an arg.`);
   }
+  if (batchArg !== undefined && !takesMany((args[batchArg] as PartField).field)) {
+    refuse(`${part}: batchArg names "${batchArg}", which does not take many ids.`);
+  }
+  if (toInput !== undefined && typeof toInput !== 'function') {
+    refuse(`${part}: toInput must be a function.`);
+  }
   if (spec.quiet && confirm !== undefined) refuse(`${part}: quiet and confirm exclude each other.`);
+  if (!Array.isArray(spec.refresh)) refuse(`${part}: refresh must be a list.`);
   for (const entry of spec.refresh) {
     if (!isPartName(entry) && !isRecords(entry)) {
       refuse(
