@@ -5,6 +5,7 @@ import { useTranslation } from '@erp/i18n';
 import {
   type AppliedDesign,
   directionOf,
+  loadMessages,
   ThemeProvider,
   Toaster,
   type ToasterProps,
@@ -91,8 +92,29 @@ export function designOfKey(
   return pack ? appliedDesign(pack, mode ?? undefined) : undefined;
 }
 
-/** A file of the build that is needed now is not there: the refresh prompt. */
-const fileMissing = () => emitAppEvent('refresh-required');
+let checking = false;
+/**
+ * A message waits and the file that draws it did not come. The refresh prompt comes only when the
+ * server answers and still has no such file, as after a release: a reload without a network would
+ * take the page away. The message is read either way (`Toaster`).
+ */
+async function fileMissing(): Promise<void> {
+  if (checking) return;
+  checking = true;
+  try {
+    const answer = await fetch('/api/health', {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10_000),
+    });
+    // A captive portal answers everything with a page of its own.
+    const { ok } = (await answer.json()) as { ok?: unknown };
+    if (ok === true && !(await loadMessages())) emitAppEvent('refresh-required');
+  } catch {
+    // No network.
+  } finally {
+    checking = false;
+  }
+}
 
 export function Root() {
   const { t, i18n } = useTranslation(['shell', 'billing', 'limits', 'common']);

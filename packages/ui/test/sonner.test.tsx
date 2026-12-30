@@ -96,12 +96,8 @@ it('a page left before it is idle loads nothing', async () => {
 
 /** The messages `Toaster` draws itself, without the library. */
 const plain = () =>
-  [...document.querySelectorAll('[data-slot="plain-message"]')].map((el) => [
-    el.getAttribute('role'),
-    el.textContent,
-  ]);
+  [...document.querySelectorAll('[data-slot="plain-message"]')].map((el) => el.textContent);
 
-// With the files of a real build and the refresh prompt: e2e/pwa/late-messages.spec.ts.
 it('an idle load that fails draws nothing, and is tried again when the network is back', async () => {
   const missing = vi.fn();
   fails = 1;
@@ -122,18 +118,13 @@ it('an error whose library cannot be loaded is drawn plainly', async () => {
   const { Toaster, toast } = await page();
   await draw(<Toaster onMissing={missing} />);
   await act(async () => toast.error('Nothing was saved', { id: 'one' }));
-  await vi.waitFor(() => expect(plain()).toEqual([['alert', 'Nothing was saved']]));
+  await vi.waitFor(() => expect(plain()).toEqual(['Nothing was saved']));
   expect(missing).toHaveBeenCalled();
   // The next one of the same id takes its place at once; another stands beside it.
   await act(async () => toast.error('Still not saved', { id: 'one' }));
-  expect(plain()).toEqual([['alert', 'Still not saved']]);
+  expect(plain()).toEqual(['Still not saved']);
   await act(async () => toast.success('Booked'));
-  await vi.waitFor(() =>
-    expect(plain()).toEqual([
-      ['alert', 'Still not saved'],
-      ['status', 'Booked'],
-    ]),
-  );
+  await vi.waitFor(() => expect(plain()).toEqual(['Still not saved', 'Booked']));
 });
 
 it('an error on a late network is drawn plainly, and the library takes it over', async () => {
@@ -144,7 +135,7 @@ it('an error on a late network is drawn plainly, and the library takes it over',
   const { Toaster, toast } = await page();
   await draw(<Toaster />);
   await act(async () => toast.error('Nothing was saved'));
-  await vi.waitFor(() => expect(plain()).toEqual([['alert', 'Nothing was saved']]));
+  await vi.waitFor(() => expect(plain()).toEqual(['Nothing was saved']));
   await act(async () => arrive());
   await vi.waitFor(() => expect(shown()).toEqual(['Nothing was saved']));
   expect(plain()).toEqual([]);
@@ -166,4 +157,106 @@ it('a plain message goes away by itself', async () => {
   } finally {
     vi.useRealTimers();
   }
+});
+
+/** With the library on its way for good, and the clock in the test's hand. */
+async function waitingPage(run: (module: Awaited<ReturnType<typeof page>>) => Promise<void>) {
+  late = new Promise(() => {});
+  vi.useFakeTimers();
+  try {
+    const module = await page();
+    await draw(<module.Toaster />);
+    await run(module);
+  } finally {
+    vi.useRealTimers();
+  }
+}
+const pass = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
+
+it('a message told again and again is drawn as soon as one told once', async () => {
+  await waitingPage(async ({ toast }) => {
+    await act(async () => toast.error('Unreachable', { id: 'one' }));
+    await pass(400);
+    await act(async () => toast.error('Unreachable', { id: 'one' }));
+    await pass(150);
+    expect(plain()).toEqual(['Unreachable']);
+    // It stays ten seconds after the last one.
+    await pass(9_000);
+    await act(async () => toast.error('Unreachable', { id: 'one' }));
+    await pass(9_000);
+    expect(plain()).toEqual(['Unreachable']);
+    await pass(1_100);
+    expect(plain()).toEqual([]);
+  });
+});
+
+it('a message does not go away while the tab is hidden', async () => {
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+  const turn = (is: boolean) =>
+    act(async () => {
+      hidden.mockReturnValue(is);
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+  await waitingPage(async ({ toast }) => {
+    await act(async () => toast.error('Not booked'));
+    await pass(60_000);
+    expect(plain()).toEqual(['Not booked']);
+    await turn(false);
+    await pass(5_000);
+    await turn(true);
+    await pass(60_000);
+    expect(plain()).toEqual(['Not booked']);
+    await turn(false);
+    await pass(10_100);
+    expect(plain()).toEqual([]);
+  });
+});
+
+it('a message taken away while the library loads is not drawn, before or after', async () => {
+  let arrive = () => {};
+  late = new Promise((resolve) => {
+    arrive = resolve;
+  });
+  const { Toaster, toast } = await page();
+  await draw(<Toaster />);
+  await act(async () => {
+    toast.error('Away', { id: 'a' });
+    toast.error('Stays', { id: 'b' });
+    toast.dismiss('a');
+  });
+  await vi.waitFor(() => expect(plain()).toEqual(['Stays']));
+  await act(async () => arrive());
+  await vi.waitFor(() => expect(shown()).toEqual(['Stays']));
+});
+
+it('is heard beside an open dialog, also when that was opened before the library came', async () => {
+  let arrive = () => {};
+  late = new Promise((resolve) => {
+    arrive = resolve;
+  });
+  const { Toaster, toast } = await page();
+  const { Dialog, DialogContent, DialogTitle } = await import('../src/components/ui/dialog');
+  const view = (open: boolean) => (
+    <>
+      <Toaster />
+      <main>page</main>
+      <Dialog open={open}>
+        <DialogContent showCloseButton={false} aria-describedby={undefined}>
+          <DialogTitle>New record</DialogTitle>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+  await draw(view(false));
+  expect(document.querySelector('[data-slot="messages"][aria-live]')).not.toBeNull();
+  await draw(view(true));
+  expect(document.querySelector('main')?.closest('[aria-hidden="true"]')).not.toBeNull();
+  await act(async () => toast.error('Nothing was saved'));
+  await vi.waitFor(() => expect(plain()).toEqual(['Nothing was saved']));
+  const hiddenFrom = (at: string) =>
+    document.querySelector(at)?.closest('[aria-hidden="true"]') ?? null;
+  expect(hiddenFrom('[data-slot="plain-message"]')).toBeNull();
+  await act(async () => arrive());
+  await vi.waitFor(() => expect(shown()).toEqual(['Nothing was saved']));
+  expect(hiddenFrom('[data-title]')).toBeNull();
 });

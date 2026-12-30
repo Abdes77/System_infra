@@ -10,11 +10,15 @@ const LIBRARY = '**/assets/toaster-view-*.js';
 const UNREACHABLE = 'The service is briefly unavailable';
 
 /** The home page of a signed-in user whose browser asks `answer` for the library. */
-async function home(browser: Browser, answer: (route: Route) => unknown): Promise<Page> {
+async function home(
+  browser: Browser,
+  answer: (route: Route) => unknown,
+  user = 'admin@acme.test',
+): Promise<Page> {
   // Without the service worker, which has the file already.
   const context = await browser.newContext({ serviceWorkers: 'block' });
   const page = await context.newPage();
-  await signIn(page, 'admin@acme.test', HOST);
+  await signIn(page, user, HOST);
   let asked = 0;
   await context.route(LIBRARY, (route) => {
     asked++;
@@ -26,16 +30,18 @@ async function home(browser: Browser, answer: (route: Route) => unknown): Promis
   return page;
 }
 
+/** The answer of a server that cannot reach its database. */
+const unreachable = (route: Route) =>
+  route.fulfill({
+    status: 503,
+    json: {
+      json: { defined: true, code: 'SERVICE_UNAVAILABLE', status: 503, message: 'x', data: null },
+    },
+  });
+
 /** From now on the server answers no call; the next page the user opens says so. */
 async function serviceGoesAway(page: Page): Promise<void> {
-  await page.route('**/api/rpc/**', (route) =>
-    route.fulfill({
-      status: 503,
-      json: {
-        json: { defined: true, code: 'SERVICE_UNAVAILABLE', status: 503, message: 'x', data: null },
-      },
-    }),
-  );
+  await page.route('**/api/rpc/**', unreachable);
   await page.locator('a[href^="/p/"]').last().click();
 }
 
@@ -71,7 +77,6 @@ test('a message on a late network is drawn plainly, then by the library, with no
   });
   await serviceGoesAway(page);
   await expect(plain(page)).toHaveText([new RegExp(UNREACHABLE)]);
-  await expect(plain(page)).toHaveAttribute('role', 'alert');
   await expect(prompt(page)).toHaveCount(0);
   arrive();
   await expect(drawn(page)).toContainText(UNREACHABLE);
@@ -88,5 +93,48 @@ test('a message whose file is gone after a release is drawn plainly, beside the 
   await serviceGoesAway(page);
   await expect(plain(page)).toHaveText([new RegExp(UNREACHABLE)]);
   await expect(prompt(page)).toBeVisible();
+  await page.context().close();
+});
+
+test('without a network a message is read, and nobody is asked to reload the page', async ({
+  browser,
+}) => {
+  const page = await home(browser, (route) => route.abort('internetdisconnected'));
+  await page.route('**/api/health', (route) => route.abort('internetdisconnected'));
+  const asked = page.waitForRequest('**/api/health');
+  await serviceGoesAway(page);
+  await expect(plain(page)).toHaveText([new RegExp(UNREACHABLE)]);
+  await asked;
+  // Longer than the failure takes to be told.
+  await page.waitForTimeout(1000);
+  await expect(prompt(page)).toHaveCount(0);
+  await page.context().close();
+});
+
+test('a message stands above an open drawer, where the library would draw it', async ({
+  browser,
+}) => {
+  const page = await home(
+    browser,
+    (route) => route.fulfill({ status: 404, body: '' }),
+    'sales@acme.test',
+  );
+  await page.getByRole('button', { name: 'Sales', exact: true }).click();
+  await page.getByRole('link', { name: 'Companies' }).first().click();
+  await page.getByRole('main').getByRole('button', { name: 'New record' }).first().click();
+  const drawer = page.getByRole('dialog');
+  await expect(drawer).toBeVisible();
+  await page.route('**/api/rpc/**', unreachable);
+  await drawer.getByRole('textbox').first().fill('Late Ltd');
+  await drawer.getByRole('button', { name: 'Save' }).click();
+  await expect(plain(page)).toHaveText([new RegExp(UNREACHABLE)]);
+  const onTop = await plain(page).evaluate((el) => {
+    const { x, y, width, height } = el.getBoundingClientRect();
+    // A dialog takes the pointer from everything beside it, so the drawing order is asked without.
+    (el as HTMLElement).style.pointerEvents = 'auto';
+    const at = document.elementFromPoint(x + width / 2, y + height / 2);
+    return el.contains(at) && el.closest('[aria-hidden="true"]') === null;
+  });
+  expect(onTop).toBe(true);
   await page.context().close();
 });

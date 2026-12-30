@@ -74,6 +74,8 @@ let exportNow: () => Promise<unknown> | undefined;
 let sent: string[];
 let app: MountedApp | undefined;
 let learnMe: (me: unknown) => Promise<void>;
+/** The same with no wait, for a moment inside a press. */
+let learnMeNow: (me: unknown) => void;
 let saved: string[];
 let exportCsv: ReturnType<typeof deferred<unknown>>;
 let importCsv: ReturnType<typeof deferred<unknown>>;
@@ -86,6 +88,7 @@ const member = (user: string) => ({
 function Client() {
   const client = useQueryClient();
   learnMe = (me) => act(async () => void client.setQueryData(ME_KEY, me));
+  learnMeNow = (me) => void client.setQueryData(ME_KEY, me);
   return null;
 }
 
@@ -199,6 +202,21 @@ describe.each([
     await settle();
     expect(saved).toEqual([file]);
   });
+});
+
+it('a page is not printed when somebody else signs in while the file that prints still loads', async () => {
+  const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  await act(async () => {
+    (document.querySelector('[data-slot="pdf"]') as HTMLElement).click();
+    // An import never ends in the tick it begins in, however often the file was loaded before.
+    learnMeNow(member('u2'));
+  });
+  await act(async () => record.resolve(printed()));
+  await settle();
+  expect(saved).toEqual([]);
+  expect(URL.createObjectURL).not.toHaveBeenCalled();
+  expect(sent).toEqual([]);
+  expect(warned).not.toHaveBeenCalled();
 });
 
 it('the report of an import of the first person reaches nobody after', async () => {

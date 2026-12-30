@@ -6,7 +6,8 @@
 // When the library comes, it takes over what is still shown.
 //
 // A load that fails while no message waits is nobody's business: it is tried again when the network
-// is back or with the next message. Only when a message waits does `Toaster` call `onMissing`.
+// is back or with the next message. Only when a message waits does `Toaster` call `onMissing`, and
+// whoever listens finds out whether the file is gone or only the network (`loadMessages` tries again).
 import { type ComponentType, useEffect, useState } from 'react';
 import type { ExternalToast, ToasterProps } from 'sonner';
 import { cn } from '../../lib/utils';
@@ -30,7 +31,7 @@ const PLAIN_MS = 10_000;
 
 const library: {
   view?: View;
-  loading?: Promise<void>;
+  loading?: Promise<boolean>;
   failed: boolean;
   waiting: Waiting[];
   next: number;
@@ -47,8 +48,8 @@ const tellAll = () => {
 const draw = ({ kind, message, options }: Waiting, { toast: drawn }: View) =>
   void drawn[kind](message, options);
 
-/** Loads the library unless it is there or on its way. Never rejects. */
-function load(): Promise<void> {
+/** Loads the library unless it is there or on its way: whether it came. Never rejects. */
+export function loadMessages(): Promise<boolean> {
   if (library.loading) return library.loading;
   library.failed = false;
   library.loading = import('./toaster-view').then(
@@ -57,12 +58,14 @@ function load(): Promise<void> {
       for (const one of library.waiting) draw(one, view);
       library.waiting = [];
       tellAll();
+      return true;
     },
     () => {
       library.loading = undefined;
       library.failed = true;
       tellAll();
-      window.addEventListener('online', () => void load(), { once: true });
+      window.addEventListener('online', () => void loadMessages(), { once: true });
+      return false;
     },
   );
   return library.loading;
@@ -80,7 +83,7 @@ function say(kind: Kind, message: string, options?: ExternalToast): void {
   library.waiting = before
     ? waiting.map((other) => (other === before ? one : other))
     : [...waiting, one];
-  void load();
+  void loadMessages();
   tellAll();
 }
 
@@ -104,23 +107,37 @@ function whenIdle(run: () => void): () => void {
   return () => clearTimeout(timer);
 }
 
-/** A message without the library. It is drawn after `PLAIN_AFTER_MS` and goes after `PLAIN_MS`. */
+/**
+ * A message without the library. It is drawn after `PLAIN_AFTER_MS`, counted from the first message
+ * in this place, and goes `PLAIN_MS` after the last one; not while the tab is hidden, as in the
+ * library.
+ */
 function Plain({ one }: { one: Waiting }) {
   const [shown, setShown] = useState(false);
   useEffect(() => {
-    const timer = setTimeout(
-      () => {
-        if (!shown) return setShown(true);
+    const timer = setTimeout(() => setShown(true), PLAIN_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  useEffect(() => {
+    if (!shown) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const count = () => {
+      clearTimeout(timer);
+      if (document.hidden) return;
+      timer = setTimeout(() => {
         library.waiting = library.waiting.filter((other) => other !== one);
         tellAll();
-      },
-      shown ? PLAIN_MS : PLAIN_AFTER_MS,
-    );
-    return () => clearTimeout(timer);
+      }, PLAIN_MS);
+    };
+    count();
+    document.addEventListener('visibilitychange', count);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', count);
+    };
   }, [one, shown]);
   return shown ? (
     <p
-      role={one.kind === 'error' ? 'alert' : 'status'}
       data-slot="plain-message"
       className="m-0 rounded-lg border bg-popover p-4 text-sm text-popover-foreground shadow-lg"
     >
@@ -129,7 +146,11 @@ function Plain({ one }: { one: Waiting }) {
   ) : null;
 }
 
-/** `onMissing`: a message waits and the library that draws it cannot be loaded. */
+/**
+ * The place of the messages. It is a live region from the first drawing on: a screen reader hears
+ * only what is put into one it knows, and an open dialog hides everything else of the page from it.
+ * `onMissing`: a message waits and the library that draws it could not be loaded.
+ */
 function Toaster({ onMissing, ...props }: ToasterProps & { onMissing?: () => void }) {
   const [Drawn, setDrawn] = useState<ComponentType<ToasterProps> | undefined>(
     () => library.view?.Toaster,
@@ -146,27 +167,31 @@ function Toaster({ onMissing, ...props }: ToasterProps & { onMissing?: () => voi
     listeners.add(look);
     // Something may have come between the drawing and this effect.
     look();
-    const cancel = whenIdle(() => void load());
+    const cancel = whenIdle(() => void loadMessages());
     return () => {
       listeners.delete(look);
       cancel();
     };
   }, [Drawn, onMissing]);
-  if (Drawn) return <Drawn {...props} />;
-  if (waiting.length === 0) return null;
   return (
-    <div
-      dir={props.dir}
-      className={cn(
-        'fixed start-4 end-4 z-50 flex flex-col gap-2 md:start-auto md:w-89',
-        props.position?.startsWith('top')
-          ? 'top-[calc(env(safe-area-inset-top,0px)+1rem)]'
-          : 'bottom-6',
-      )}
-    >
-      {waiting.map((one) => (
-        <Plain key={one.nr} one={one} />
-      ))}
+    <div aria-live="polite" data-slot="messages">
+      {Drawn ? <Drawn {...props} /> : null}
+      {!Drawn && waiting.length > 0 ? (
+        <div
+          dir={props.dir}
+          // Above every dialog, where the library draws too.
+          className={cn(
+            'fixed start-4 end-4 z-[999999999] flex flex-col gap-2 md:start-auto md:w-89',
+            props.position?.startsWith('top')
+              ? 'top-[calc(env(safe-area-inset-top,0px)+1rem)]'
+              : 'bottom-6',
+          )}
+        >
+          {waiting.map((one) => (
+            <Plain key={one.nr} one={one} />
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
