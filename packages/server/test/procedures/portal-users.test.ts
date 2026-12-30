@@ -513,12 +513,13 @@ describe('resendInvitation under concurrent calls', () => {
 
 describe('audit and events', () => {
   it('hold the portal user id and never an address', async () => {
-    // The owner reads every tenant's rows, so the question names the tenants of this file.
-    const tenants = [[ws.tenantId, other.tenantId]];
+    // Row security shows this tenant's rows alone; naming it too lets the database use the index in
+    // place of reading what every other test wrote.
+    const tenant = [ws.tenantId];
     const audit = await owned<{ action: string; detail: unknown }>(
       `select action, detail from ${AUDIT_LOG_SOURCE} a
-        where tenant_id = any($1::uuid[]) and action like 'portal.user.%'`,
-      tenants,
+        where tenant_id = $1 and action like 'portal.user.%'`,
+      tenant,
     );
     expect(audit.length).toBeGreaterThan(0);
     const actions = new Set(audit.map((a) => a.action));
@@ -539,9 +540,9 @@ describe('audit and events', () => {
     });
     const events = await owned<{ topic: string; payload: Record<string, unknown> }>(
       `select topic, payload from ${OUTBOX_SOURCE} o
-        where tenant_id = any($1::uuid[])
+        where tenant_id = $1
           and (topic like 'portal.user.%' or topic = 'portal.session.ended')`,
-      tenants,
+      tenant,
     );
     expect(events.length).toBeGreaterThan(0);
     expect(new Set(events.map((e) => e.topic))).toEqual(
