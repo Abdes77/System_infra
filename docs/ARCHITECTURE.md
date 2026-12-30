@@ -15853,7 +15853,7 @@ exception thrown in `onCode` goes to `reportError` and the camera goes on where 
   client's start.
 - The folder uses no class name of its own, because the apps scan all of `packages/ui/src` for classes; the test
   `apps/client/test/code-reader-bytes.test.ts` builds the stylesheet with and without it.
-- The texts are `common.codeReader` (27 of them) and add 488 bytes gzip to `en.json`, which the browser loads as a file
+- The texts are `common.codeReader` (27 of them) and add 507 bytes gzip to `en.json`, which the browser loads as a file
   (KIP10, `autobuild/kpi.json`).
 
 ### The header, and who else may use the camera

@@ -9429,7 +9429,7 @@ headers of the hosted client (`e2e/code-reader.spec.ts`). People using the app n
 | KIP10: read wrongly | at most 0 | 0 (also none in the 40 pictures without a code) | target met |
 | KIP10: bytes added to the start | exactly 0 | 0 (stylesheet 0) | target met |
 
-The texts add 488 bytes gzip to `en.json`; that is its own number and not part of the bytes above. Without a target: one
+The texts add 507 bytes gzip to `en.json`; that is its own number and not part of the bytes above. Without a target: one
 camera frame reads 50 of the 60 pictures. The browser test takes about 10.6 s.
 
 **Not verified:** a real phone, camera light or hand scanner; Safari and Firefox; the header as a hosted answer

@@ -28,6 +28,10 @@ steps are and `node autobuild/ab.mjs start` gives the next action; this file hol
     cut of the first load (bundle 13, pull request 312): K6 reads 350.03 kB, `main` b7b7de539 alone 350.01, limit 350; the reader adds 0. After 312: merge `main`
     (the step may stay open, a merge is allowed), `K6_STEP=TIP10S08 pnpm kpi:k6 --gate` and KIP10 anew, fill `K6-FILL` and `VERIFY-FILL` in `reports/TIP10S08.md`, gate (it
     runs the whole browser suite, 40 minutes), then `wip/tip10/s08-review.patch` with its report for the gate of the review.
+  - **30 December 2026, 09:00 UTC.** `main` 5656e4d24 (bundle 13) is joined and one whole run on that content is green (exit 0, 162,719 tests, 4,928 s); K6 340.62 kB,
+    KIP10 met. `main` moved TUI08's run files (`autobuild/plan.json` and three more, the same paths as ours) to `archive/TUI08/`; git follows that as a rename and puts ours
+    over them, in a merge and in the gate's own reading. Both were put back and S08 was issued afresh (`takeover --lean`, as for S07). In every merge of `main`
+    until the closing: `autobuild/archive` must equal `main`'s, and our four files must still be there.
   - A builder starts its full `pnpm verify` detached in a worktree of its commit and ends; the session waits for it and writes `Verify: exit <n>`.
   - `main` has another track's `autobuild/plan.json`, `state.json`, `SPEC.md` and `PLAN_REVIEW.md`; here ours are kept. After ours went to the archive, take
     main's back (`git checkout origin/main -- <the four>`), so that the reading of deleted files prints nothing.
