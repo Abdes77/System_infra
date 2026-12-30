@@ -251,7 +251,7 @@ describe('its states', () => {
   });
 });
 
-describe('its room in a slot, which leaves no space between its blocks', () => {
+describe('its room in a tab', () => {
   const registered = (id: string, type: string, settings: BlockNode['settings']) => (
     <BlockBoundary key={id} registry={registry} node={{ id, type, v: 1, settings }} />
   );
@@ -277,9 +277,8 @@ describe('its room in a slot, which leaves no space between its blocks', () => {
     expect(found?.parentElement?.getAttribute('role')).toBe('tabpanel');
     return found as Element;
   };
-  // The classes that set a block apart apply below another block only.
-  const isApart = (e: Element) =>
-    e.classList.contains('not-first:mt-4') && !e.matches(':first-child');
+  /** The room is the panel's; a margin of the block's own would double it. */
+  const margins = (e: Element) => [...e.classList].filter((c) => /(^|:)-?m[tby]?-/.test(c));
 
   const refused = timelineRuntime();
   refused.comments.error = refusal('NOT_FOUND');
@@ -288,12 +287,14 @@ describe('its room in a slot, which leaves no space between its blocks', () => {
     ['a refused record', refused, 'This record does not exist or you may not see it.'],
     ['no record', timelineRuntime({ page: {} }), 'No record is chosen.'],
     ['no type', timelineRuntime({ types: [] }), 'This view is not available.'],
-  ])('%s keeps 16 px from the block above it, and none as the first', async (_name, rt, text) => {
+  ])('%s stands in the 16 px of the tab and adds none of its own', async (_name, rt, text) => {
     const below = await inTab(rt, above);
     expect(below.textContent).toContain(text);
-    expect(isApart(below)).toBe(true);
-    m?.unmount();
-    expect(isApart(await inTab(rt))).toBe(false);
+    expect(below.matches(':first-child')).toBe(false);
+    expect([...(below.parentElement?.classList ?? [])]).toEqual(
+      expect.arrayContaining(['flex', 'flex-col', 'gap-4']),
+    );
+    expect(margins(below)).toEqual([]);
   });
 });
 

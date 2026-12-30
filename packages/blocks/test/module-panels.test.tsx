@@ -218,6 +218,15 @@ async function retry(host: ParentNode) {
 }
 const logged = () => errors.mock.calls.map((c) => c.map(String).join(' ')).join('\n');
 
+describe('the room around the block', () => {
+  it('is that of the slot it stands in: the block has no margin of its own', async () => {
+    panel('one');
+    const { host } = await draw(block());
+    const own = host.querySelector('[data-slot="module-panels-block"]');
+    expect([...(own?.classList ?? [])]).toEqual(['min-w-0']);
+  });
+});
+
 describe('the settings', () => {
   it('take the eleven places, a record, and up to 60 keys, also of a panel nobody has', () => {
     const base = { on: 'unit', typeId: TYPE, recordId: { value: REC_A } };

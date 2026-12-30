@@ -288,18 +288,20 @@ describe('templates', () => {
     const admin = doc.objects.find((o) => o.kind === 'role' && o.key === 'admin');
     const settings = items.find((o) => body(o).label.en === 'Settings');
     expect(body(settings as { body: unknown }).roles).toEqual([admin?.id]);
-    // Quotes: an entry of Sales with its own icon and the roles of Sales.
+    // Quotes: an entry of Sales with the roles of Sales; like every nested entry it has no icon.
     const quotes = items.find((o) => o.key === 'nav_quotes');
     const sales = items.find((o) => o.key === 'nav_sales');
     const list = doc.objects.find((o) => o.kind === 'page' && o.key === 'quote_list');
     expect(quotes?.body).toEqual({
       label: { en: 'Quotes' },
       order: 40,
-      icon: 'file-text',
       parentId: sales?.id,
       pageId: list?.id,
       roles: body(sales as { body: unknown }).roles,
     });
+    const nested = items.filter((o) => (o.body as { parentId?: string }).parentId);
+    expect(nested.length).toBeGreaterThan(5);
+    for (const o of nested) expect(o.body, o.key).not.toHaveProperty('icon');
     for (const type of ['company', 'contact', 'deal', 'task', 'note', 'quote']) {
       const keys = doc.objects.filter((o) => o.kind === 'page').map((o) => o.key);
       for (const kind of ['list', 'detail', 'form', 'new'])

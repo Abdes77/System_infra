@@ -143,7 +143,8 @@ the last plain values; the block then says "Deleted." and reads the record no mo
 
 A tab of `tabs` may name a `feature`: without that key the tab is not offered, the first shown tab
 opens in its place, and with no tab left the block shows nothing. The row of tabs scrolls inside
-itself.
+itself. The blocks of a tab stand 16 px apart (`gap-4` on the panel): put them side by side into the
+slot, without a block around them, and give no block a margin of its own.
 
 ## Converted totals (`convertMoney`)
 
@@ -248,7 +249,7 @@ Block `timeline` (feature `records.comments`, off unless granted; version 2) sho
 - A change names the person ("Support" for staff, "The system") and the fields, with old and new value through `FieldValue` (an amount as it was stored, never converted at today's rate); a long text is only named; a field the type does not have for this user is left out, and with none left it says "changed the record". A new record is one line without its first values. A field type the block does not know shows as plain text.
 - States: skeleton lines (`role="status"`) for a feed that loads, beside what is there; one line with "Try again" for each feed that failed, which hides nothing else; `NOT_FOUND` or `FORBIDDEN` of either feed takes everything away and says `detail.notFound` until a read succeeds; no type or no record as `detail`.
 - Names: one `usePeopleNames` call for everybody shown, at most 100 ids.
-- Room: the block keeps 16 px from the block above it in a slot (`not-first:mt-4`, as `module_panels`), and none as the first one.
+- Room: that of the slot it stands in (in a tab 16 px, see `tabs` above); the block has no margin of its own.
 - Markup: `data-slot="timeline-block"`; one `<ol>`; each entry and reply `data-slot="timeline-entry"` with `data-kind` (`comment`, `event`, `change`) and `data-entry-id`; `timeline-loading`, `timeline-failed` (with `data-feed`) and `timeline-more`. Texts are `records:timeline.*`.
 - Related records: `related` (at most 5) `{ typeId, fieldId, dateFieldId, titleFieldId? }` (custom fields), records of another type whose reference field `fieldId` holds the id of the shown record, at their `dateFieldId` (date or date-time; a day counts from its start in the browser's zone; a record without a date is left out, by the query too). A source whose type may not be read, or with a hidden or unsuitable field, is left out (`related.ts`). `RelatedChain.tsx` reads them, one component per visible source with one `useRecords` of `pageSize` rows, newest first; each is one more feed `related:<index>` of the merge. An entry (`data-kind="related"`) shows the title field (else the type's name), the record's label as a button that emits `openRelated { id, typeId }`, and the date. A failed source says so in one line with "Try again" and hides nothing else; one that is refused (`NOT_FOUND`, `FORBIDDEN`) also takes its own loaded entries away until a read succeeds. While a computed date field is still being calculated, the block says so once (`Filling`, as the list) and asks again every five seconds; a source whose date is computed on read (mode `read`) is left out, since the server cannot sort by it.
 - Adding: `add` (at most 5) `{ label, typeId, value? }`, buttons in the head of the card (`AddButtons.tsx`, `data-slot="timeline-add"`), shown when the user may create records of `typeId`; a press emits `add { typeId, value }` (`value` null when the setting has none). The page's action opens the form.

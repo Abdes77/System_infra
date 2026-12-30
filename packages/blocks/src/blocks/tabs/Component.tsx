@@ -107,6 +107,8 @@ export default function TabsBlock({ id, settings, slots }: BlockProps<TabsSettin
         id={`${id}-panel-${active}`}
         aria-labelledby={`${id}-tab-${active}`}
         data-tab-panel={active}
+        // The blocks of a tab stand as far apart as those of a page; no block brings room of its own.
+        className="flex flex-col gap-4"
       >
         {slots?.[active]}
       </div>

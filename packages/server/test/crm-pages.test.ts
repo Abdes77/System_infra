@@ -427,7 +427,6 @@ describe('the pages of a quote', () => {
     // Without its key a block is not drawn: no printing, no timeline.
     expect(typesOf('quote_detail')).toEqual([
       'tabs',
-      'text',
       'detail',
       ...(on ? ['print.button'] : []),
       'list',
@@ -567,7 +566,7 @@ describe('the pages of a quote', () => {
       templatePageId: pageId('quote_print'),
     });
     const { slots } = pageOf(config, 'quote_detail').root;
-    const details = slots?.details?.[0]?.children ?? [];
+    const details = slots?.details ?? [];
     const [detail, compact, full] = [details[0], details.at(-1), slots?.activity];
     expect(detail?.settings).toMatchObject({ typeId: typeId('quote'), recordId, showDelete: true });
     // The page shows every field of the quote.
