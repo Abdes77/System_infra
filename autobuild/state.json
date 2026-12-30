@@ -7,10 +7,11 @@
   "current": {
     "id": "T15IS16",
     "phase": "build",
-    "attempt": 1,
+    "attempt": 2,
     "base": "6f4b1e0af8d1b381ddd454c634d2567305851155",
-    "issued": true,
-    "issued_at": "2026-12-30T06:42:17Z"
+    "issued": false,
+    "issued_at": "2026-12-30T08:40:41Z",
+    "idle": 0
   },
   "steps": {
     "T15IS05a": {
@@ -192,7 +193,7 @@
     },
     "T15IS16": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2
     },
     "T15IS17": {
       "status": "todo",
@@ -258,7 +259,15 @@
     "T15IS19",
     "T15IS20"
   ],
-  "watchdog": "trig_01S5yfpTDxTsPCtm1A34QzPb",
+  "watchdog": null,
   "runner_started_at": "2026-12-23T02:54:16Z",
-  "taken_over_at": "2026-12-30T06:42:13Z"
+  "taken_over_at": "2026-12-30T08:41:04Z",
+  "last_failure": {
+    "id": "T15IS16",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: tools/test/count-baseline.json (protected for this step: make the code satisfy these files instead of changing them). They were restored. What they held is saved in commit cc1f946ec4c19d2596180a67c22c83c76212e44d (git show cc1f946ec4c19d2596180a67c22c83c76212e44d:<file>). Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-30T08:40:41Z"
+  }
 }
