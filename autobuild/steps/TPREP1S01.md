@@ -4,6 +4,10 @@
 
 The new package `@erp/preparation` says what a checklist document is and judges answers, with the same functions in the browser and on the server. It also holds the two neutral checklists a company finds at the start. Nothing uses it yet.
 
+## Begin here (second issue of this step)
+
+The code was built already; only the full verify could not end, because the environment stops every process tree after 7,200 s. Put it back with `git apply autobuild/failed/TPREP1S01.patch` (leave out what it holds under `autobuild/`), then `pnpm install --offline`. Compare it with this brief, repair what is missing, do not build it anew. The full verify now runs in parts (`TPREP1-common.md`, "Proof", points 4 and 5). The first run ended with 9 red tests in 6 files, all green when run alone: `server-admin/test/export-delete/export-delete`, `server/test/intake/sources/airtable-connector`, `server/test/intake/collect`, `server/test/share/wired` (each 5.0 s, its time limit), `server-admin/test/restore/imports` and `server-admin/test/revenue/deletion` (cause not confirmed). Name them in the report. If one is red again, find its cause and write it down; a red run is never left out of the report.
+
 ## Read
 
 - `autobuild/steps/TPREP1-common.md`; its table "What is built on" is this track's list of existing code. Check each name in it with `grep` and write into your report which of them you found changed.
@@ -15,6 +19,7 @@ The new package `@erp/preparation` says what a checklist document is and judges 
 
 - `packages/preparation/**` (new): `src/checklist.ts`, `src/defaults.ts`, `src/index.ts`, `test/`
 - one line each in `tools/checks/layout.mjs`, `.dependency-cruiser.cjs` (and the lists beside them that name every package), `pnpm-lock.yaml` through `pnpm install --lockfile-only` and `pnpm install --offline` (no new package from outside)
+- one entry in `docs/DECISIONS.md`: TPREP1 runs the full verify in 11 parts (typecheck, lint, check, 8 shards), every part, all green on the same code, because one whole run needs about two hours here and the environment ends a process tree after 7,200 s; no limit, test or check changed
 
 ## Do not change
 

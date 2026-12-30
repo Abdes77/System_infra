@@ -1,0 +1,1440 @@
+diff --git a/.dependency-cruiser.cjs b/.dependency-cruiser.cjs
+index c7637edae1..29eafe5e86 100644
+--- a/.dependency-cruiser.cjs
++++ b/.dependency-cruiser.cjs
+@@ -43,6 +43,7 @@ const folders = [
+   'packages/permissions',
+   'packages/posts-wire-google',
+   'packages/posts',
++  'packages/preparation',
+   'packages/print',
+   'packages/purchasing',
+   'packages/records',
+@@ -115,6 +116,9 @@ const allowed = {
+   'packages/stock': [],
+   // Pure rules and types of a unit (TIP9S01): imports nothing; server reads it.
+   'packages/units': [],
++  // The checklist document (TPREP1S01): pure, runs in the browser; the language map type and the
++  // canonical JSON only.
++  'packages/preparation': [T('i18n', { subs: ['text'] }), T('workflow', { subs: ['canonical'] })],
+   'packages/ads-wire-linkedin': [],
+   // Reads customer files, Node only (part 40, TIMPR): imports no folder; TIMPS lets server
+   // import it.
+diff --git a/packages/preparation/package.json b/packages/preparation/package.json
+new file mode 100644
+index 0000000000..34bd01423f
+--- /dev/null
++++ b/packages/preparation/package.json
+@@ -0,0 +1,24 @@
++{
++  "name": "@erp/preparation",
++  "version": "0.0.0",
++  "private": true,
++  "type": "module",
++  "sideEffects": false,
++  "exports": {
++    ".": "./src/index.ts"
++  },
++  "scripts": {
++    "typecheck": "tsc --noEmit"
++  },
++  "dependencies": {
++    "@erp/i18n": "workspace:*",
++    "@erp/workflow": "workspace:*",
++    "zod": "catalog:"
++  },
++  "devDependencies": {
++    "esbuild": "catalog:",
++    "fast-check": "catalog:",
++    "typescript": "catalog:",
++    "vitest": "catalog:"
++  }
++}
+diff --git a/packages/preparation/src/checklist.ts b/packages/preparation/src/checklist.ts
+new file mode 100644
+index 0000000000..d15351380c
+--- /dev/null
++++ b/packages/preparation/src/checklist.ts
+@@ -0,0 +1,416 @@
++// What a checklist document is and how answers are judged (design part 50, 4.1; autobuild/SPEC.md
++// Q50.101, Q50.105, Q50.123). Pure: the browser and the server run these same functions, so there is
++// no `node:` module, no clock and no hash here.
++import type { LocalizedText } from '@erp/i18n/text';
++import { canonicalJson } from '@erp/workflow/canonical';
++import { z } from 'zod';
++
++export type { LocalizedText };
++
++export type ItemKind = 'check' | 'choice' | 'number' | 'text' | 'date' | 'photo';
++export interface ChecklistDoc {
++  format: 1;
++  sections: ChecklistSection[];
++}
++export interface ChecklistSection {
++  key: string;
++  label: LocalizedText;
++  items: ChecklistItem[];
++}
++export interface ChecklistItem {
++  key: string;
++  kind: ItemKind;
++  label: LocalizedText;
++  help: LocalizedText | null;
++  required: boolean;
++  options?: { key: string; label: LocalizedText }[];
++  number?: {
++    min: string | null;
++    max: string | null;
++    decimals: 0 | 1 | 2 | 3;
++    measure: LocalizedText | null;
++  };
++  /** The number is also the unit's reading (`addUnitReading`). */
++  reading?: 'usage';
++  photos?: { least: number; most: number };
++  photoWhen?: ('remark' | 'fail')[];
++  noteWhen?: ('remark' | 'fail')[];
++  /** Default true: "not applicable" with a note finishes the item, whatever its kind. */
++  mayNotApply?: boolean;
++}
++
++/** Design part 50, section 12: what concerns checklists. Numbers per company are limit keys. */
++export const CHECKLIST_LIMITS = Object.freeze({
++  templateSections: 30,
++  sectionItems: 60,
++  templateItems: 300,
++  /** Of the canonical text of the document, in UTF-8. */
++  templateBytes: 200 * 1024,
++  templatesPerCompany: 200,
++  choiceOptionsLeast: 2,
++  choiceOptions: 30,
++  itemPhotos: 20,
++  checklistPhotos: 300,
++  /** Characters (code points). */
++  textChars: 4000,
++  noteChars: 2000,
++  saveBytes: 256 * 1024,
++  saveAnswers: 100,
++  savePhotos: 100,
++  /** Records one checklist hangs on. */
++  subjects: 10,
++  /** Records of one start. */
++  startRecords: 200,
++});
++
++// ---------- the schema of a document ----------
++
++/** As `localizedTextSchema` of @erp/config: `en` is always there, 1 to 200 characters each. */
++const LANGUAGE = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
++const LABEL_MAX = 200;
++const label = z
++  .record(z.string(), z.string())
++  .refine(
++    (t) =>
++      Object.hasOwn(t, 'en') &&
++      Object.entries(t).every(
++        ([lang, text]) => LANGUAGE.test(lang) && text !== '' && [...text].length <= LABEL_MAX,
++      ),
++  );
++
++/** The key of a section, an item or an option (the pattern of configuration keys). */
++const key = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/);
++
++// A decimal number as text: no exponent, no leading zeros, at most 15 whole digits.
++const DECIMAL = /^(-?)(0|[1-9]\d{0,14})(?:\.(\d{1,20}))?$/;
++
++/** The digits after the point without trailing zeros, and the value in thousandths. */
++function readDecimal(text: string): { places: number; thousandths: bigint } | null {
++  const parts = DECIMAL.exec(text);
++  if (!parts) return null;
++  const [, sign = '', whole = '', fraction = ''] = parts;
++  const digits = fraction.replace(/0+$/, '');
++  // More than three places never passes a limit of decimals, so their value is not needed.
++  const value = BigInt(whole + digits.slice(0, 3).padEnd(3, '0'));
++  return { places: digits.length, thousandths: sign === '-' ? -value : value };
++}
++
++const bound = z.string().nullable();
++const notFine = z.array(z.enum(['remark', 'fail'])).max(2);
++const count = z.number().int().min(0).max(CHECKLIST_LIMITS.itemPhotos);
++
++const item = z.strictObject({
++  key,
++  kind: z.enum(['check', 'choice', 'number', 'text', 'date', 'photo']),
++  label,
++  help: label.nullable(),
++  required: z.boolean(),
++  options: z
++    .array(z.strictObject({ key, label }))
++    .min(CHECKLIST_LIMITS.choiceOptionsLeast)
++    .max(CHECKLIST_LIMITS.choiceOptions)
++    .optional(),
++  number: z
++    .strictObject({
++      min: bound,
++      max: bound,
++      decimals: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3)]),
++      measure: label.nullable(),
++    })
++    .optional(),
++  reading: z.literal('usage').optional(),
++  photos: z.strictObject({ least: count, most: count }).optional(),
++  photoWhen: notFine.optional(),
++  noteWhen: notFine.optional(),
++  mayNotApply: z.boolean().optional(),
++});
++
++const section = z.strictObject({
++  key,
++  label,
++  items: z.array(item).min(1).max(CHECKLIST_LIMITS.sectionItems),
++});
++
++type Path = (string | number)[];
++type Report = (path: Path, code: string) => void;
++
++function checkUnique(list: { key: string }[], path: Path, report: Report): void {
++  const seen = new Set<string>();
++  list.forEach((entry, i) => {
++    if (seen.has(entry.key)) report([...path, i, 'key'], 'duplicate_key');
++    seen.add(entry.key);
++  });
++}
++
++/** What the members of an item say about each other. */
++function checkItem(it: z.infer<typeof item>, path: Path, report: Report): void {
++  const only = (member: keyof typeof it, kind: ItemKind) => {
++    if (it[member] !== undefined && it.kind !== kind) report([...path, member], 'not_for_kind');
++  };
++  only('options', 'choice');
++  only('number', 'number');
++  only('reading', 'number');
++  only('photoWhen', 'check');
++  only('noteWhen', 'check');
++  if (it.kind === 'choice' && !it.options) report([...path, 'options'], 'needed');
++  if (it.kind === 'number' && !it.number) report([...path, 'number'], 'needed');
++  if (it.options) checkUnique(it.options, [...path, 'options'], report);
++  for (const member of ['photoWhen', 'noteWhen'] as const) {
++    const states = it[member];
++    if (states && new Set(states).size !== states.length) report([...path, member], 'duplicate');
++  }
++  if (it.photos && it.photos.least > it.photos.most) {
++    report([...path, 'photos', 'least'], 'above_most');
++  }
++  // An item that asks for a photo must allow one.
++  const asks = it.kind === 'photo' || (it.photoWhen?.length ?? 0) > 0;
++  if (asks && it.photos?.most === 0) report([...path, 'photos', 'most'], 'no_photo_allowed');
++  if (it.number) {
++    const { min, max, decimals } = it.number;
++    const read = (member: 'min' | 'max', text: string | null) => {
++      if (text === null) return null;
++      const value = readDecimal(text);
++      if (!value) report([...path, 'number', member], 'invalid_number');
++      else if (value.places > decimals) report([...path, 'number', member], 'too_many_decimals');
++      return value;
++    };
++    const low = read('min', min);
++    const high = read('max', max);
++    if (low && high && low.thousandths > high.thousandths) {
++      report([...path, 'number', 'min'], 'above_max');
++    }
++  }
++}
++
++export const checklistDocSchema: z.ZodType<ChecklistDoc> = z
++  .strictObject({
++    format: z.literal(1),
++    sections: z.array(section).min(1).max(CHECKLIST_LIMITS.templateSections),
++  })
++  .superRefine((doc, ctx) => {
++    const report: Report = (path, code) => ctx.addIssue({ code: 'custom', path, params: { code } });
++    checkUnique(doc.sections, ['sections'], report);
++    const itemKeys = new Set<string>();
++    let items = 0;
++    doc.sections.forEach((s, i) => {
++      s.items.forEach((it, j) => {
++        const path = ['sections', i, 'items', j];
++        items += 1;
++        // Item keys are one space for the whole document: answers name an item by its key alone.
++        if (itemKeys.has(it.key)) report([...path, 'key'], 'duplicate_key');
++        itemKeys.add(it.key);
++        checkItem(it, path, report);
++      });
++    });
++    if (items > CHECKLIST_LIMITS.templateItems) report(['sections'], 'too_many_items');
++    else if (new TextEncoder().encode(canonicalJson(doc)).length > CHECKLIST_LIMITS.templateBytes) {
++      report([], 'too_large');
++    }
++  });
++
++/** Where and what is wrong. Never a message and never a value, so that it may go into a log. */
++export interface Issue {
++  path: string;
++  code: string;
++}
++
++export class ChecklistDocError extends Error {
++  readonly issues: Issue[];
++
++  constructor(issues: Issue[]) {
++    super('checklist_doc_invalid');
++    this.name = 'ChecklistDocError';
++    this.issues = issues;
++  }
++}
++
++/** The document that `input` holds, or `ChecklistDocError`. */
++export function parseChecklistDoc(input: unknown): ChecklistDoc {
++  const result = checklistDocSchema.safeParse(input);
++  if (result.success) return result.data;
++  throw new ChecklistDocError(
++    result.error.issues.map((issue) => ({
++      path: issue.path.map(String).join('.'),
++      code: (issue.code === 'custom' && (issue.params?.code as string)) || issue.code,
++    })),
++  );
++}
++
++/** The text of which S03 makes the SHA-256: one text per document whatever its member order. */
++export function checklistSha256Input(doc: ChecklistDoc): string {
++  return canonicalJson(doc);
++}
++
++// ---------- answers ----------
++
++export type AnswerState = 'ok' | 'remark' | 'fail' | 'not_applicable';
++/** The key of an option, a decimal number, a text or a day `YYYY-MM-DD`: numbers travel as text. */
++export type AnswerValue = string;
++export interface Answer {
++  state: AnswerState | null;
++  value: AnswerValue | null;
++  note: string | null;
++}
++
++const isBlank = (text: string | null | undefined) => !text || text.trim() === '';
++const tooLong = (text: string, max: number) => text.length > max && [...text].length > max;
++const day = z.iso.date();
++
++/** The code of what is wrong with `value` for this item, `null` when it fits. */
++function valueCode(it: ChecklistItem, value: unknown): string | null {
++  if (it.kind === 'check' || it.kind === 'photo') return 'value_not_allowed';
++  if (typeof value !== 'string') return 'invalid_type';
++  if (isBlank(value)) return 'empty';
++  switch (it.kind) {
++    case 'choice':
++      return it.options?.some((o) => o.key === value) ? null : 'unknown_option';
++    case 'text':
++      return tooLong(value, CHECKLIST_LIMITS.textChars) ? 'too_long' : null;
++    case 'date':
++      return day.safeParse(value).success ? null : 'invalid_date';
++    case 'number': {
++      const read = readDecimal(value);
++      if (!read) return 'invalid_number';
++      if (read.places > (it.number?.decimals ?? 0)) return 'too_many_decimals';
++      const min = it.number?.min == null ? null : readDecimal(it.number.min);
++      const max = it.number?.max == null ? null : readDecimal(it.number.max);
++      if (min && read.thousandths < min.thousandths) return 'too_small';
++      if (max && read.thousandths > max.thousandths) return 'too_big';
++      return null;
++    }
++  }
++}
++
++/** What is wrong with an answer to this item; empty when it may be stored. */
++export function checkAnswer(item: ChecklistItem, answer: Answer): Issue[] {
++  const issues: Issue[] = [];
++  const report = (path: keyof Answer, code: string) => issues.push({ path, code });
++  const { state, value, note } = answer;
++  if (state === 'not_applicable') {
++    if (item.mayNotApply === false) report('state', 'may_not_apply');
++    else if (typeof note !== 'string' || isBlank(note)) report('note', 'note_needed');
++    if (value !== null) report('value', 'value_not_allowed');
++  } else {
++    if (state !== null) {
++      if (!['ok', 'remark', 'fail'].includes(state)) report('state', 'invalid_value');
++      else if (item.kind !== 'check') report('state', 'not_for_kind');
++    }
++    if (value !== null) {
++      const code = valueCode(item, value);
++      if (code) report('value', code);
++    }
++  }
++  if (note !== null) {
++    if (typeof note !== 'string') report('note', 'invalid_type');
++    else if (tooLong(note, CHECKLIST_LIMITS.noteChars)) report('note', 'too_long');
++  }
++  return issues;
++}
++
++// ---------- what is missing ----------
++
++/** The states of a file's scan (`fileStatusSchema` of the API contract). */
++export type PhotoScan = 'uploading' | 'scanning' | 'clean' | 'infected' | 'failed';
++export interface ChecklistPhoto {
++  itemKey: string;
++  /** The reason it was set aside; `null` while it is not. */
++  setAside: string | null;
++  scan: PhotoScan;
++}
++/** The stored answer of an item; `rival` while a second answer waits to be chosen or left. */
++export interface ItemAnswer extends Answer {
++  itemKey: string;
++  rival?: boolean;
++}
++export interface Missing {
++  itemKey: string;
++  missing: 'answer' | 'note' | 'photo' | 'two_answers';
++}
++
++/**
++ * What still stands between the checklist and "complete", in the order of the document.
++ * `photos` are all photos of the checklist, unfiltered. With `photosPossible: false` (no file
++ * store, or attachments off) photos ask for nothing (Q50.123).
++ *
++ * The least number of photos of an item holds when the item is required or has been begun (answered,
++ * or with a photo). A required photo item asks for at least one.
++ */
++export function incomplete(
++  doc: ChecklistDoc,
++  answers: readonly ItemAnswer[],
++  photos: readonly ChecklistPhoto[],
++  { photosPossible }: { photosPossible: boolean },
++): Missing[] {
++  const byItem = new Map(answers.map((a) => [a.itemKey, a]));
++  const counting = new Map<string, number>();
++  for (const photo of photos) {
++    if (photo.setAside !== null || photo.scan === 'infected' || photo.scan === 'failed') continue;
++    counting.set(photo.itemKey, (counting.get(photo.itemKey) ?? 0) + 1);
++  }
++  const out: Missing[] = [];
++  for (const it of doc.sections.flatMap((s) => s.items)) {
++    const answer = byItem.get(it.key);
++    const add = (missing: Missing['missing']) => out.push({ itemKey: it.key, missing });
++    if (answer?.rival) add('two_answers');
++    const state = answer?.state ?? null;
++    if (state === 'not_applicable' && it.mayNotApply !== false) {
++      if (isBlank(answer?.note)) add('note');
++      continue;
++    }
++    const answered =
++      it.kind === 'check'
++        ? state !== null && state !== 'not_applicable'
++        : it.kind !== 'photo' && !isBlank(answer?.value);
++    const fine = state !== 'remark' && state !== 'fail';
++    if (it.kind !== 'photo' && it.required && !answered) add('answer');
++    if (!fine && it.noteWhen?.includes(state) && isBlank(answer?.note)) add('note');
++    if (!photosPossible) continue;
++    const have = counting.get(it.key) ?? 0;
++    let need = it.required || answered || have > 0 ? (it.photos?.least ?? 0) : 0;
++    const asked = (it.kind === 'photo' && it.required) || (!fine && it.photoWhen?.includes(state));
++    if (asked) need = Math.max(need, 1);
++    if (have < need) add('photo');
++  }
++  return out;
++}
++
++// ---------- keys across versions ----------
++
++type Option = NonNullable<ChecklistItem['options']>[number];
++
++/** Same labels, after trimming, in every language both have, and at least one language in common. */
++function sameMeaning(a: Option, b: Option): boolean {
++  const shared = Object.keys(a.label).filter((lang) => Object.hasOwn(b.label, lang));
++  return (
++    shared.length > 0 && shared.every((lang) => a.label[lang]?.trim() === b.label[lang]?.trim())
++  );
++}
++
++/**
++ * Whether the keys of `next` that `old` knows still mean what they meant (Q50.101): an item keeps
++ * its kind (its label may be reworded), an option of an item keeps its labels. Publishing asks this
++ * against every published version, so a removed option key never returns with another meaning.
++ * Paths name the place in `next`.
++ */
++export function sameKeys(old: ChecklistDoc, next: ChecklistDoc): Issue[] {
++  const before = new Map(old.sections.flatMap((s) => s.items).map((it) => [it.key, it]));
++  const issues: Issue[] = [];
++  next.sections.forEach((s, i) => {
++    s.items.forEach((it, j) => {
++      const was = before.get(it.key);
++      if (!was) return;
++      const path = `sections.${i}.items.${j}`;
++      if (was.kind !== it.kind) {
++        issues.push({ path: `${path}.kind`, code: 'kind_changed' });
++        return;
++      }
++      it.options?.forEach((option, k) => {
++        const earlier = was.options?.find((o) => o.key === option.key);
++        if (earlier && !sameMeaning(earlier, option)) {
++          issues.push({ path: `${path}.options.${k}.key`, code: 'option_reused' });
++        }
++      });
++    });
++  });
++  return issues;
++}
+diff --git a/packages/preparation/src/defaults.ts b/packages/preparation/src/defaults.ts
+new file mode 100644
+index 0000000000..517826073c
+--- /dev/null
++++ b/packages/preparation/src/defaults.ts
+@@ -0,0 +1,134 @@
++// The two checklists a company finds at the start when no pack gives its own (design part 50, 10).
++// Words of no trade, in English and Swedish.
++import type { ChecklistDoc, ChecklistItem, LocalizedText } from './checklist.ts';
++
++const t = (en: string, sv: string): LocalizedText => ({ en, sv });
++
++/** A point that is fine or not: not fine needs a note, a fault a photo too. */
++const check = (
++  key: string,
++  label: LocalizedText,
++  more?: Partial<ChecklistItem>,
++): ChecklistItem => ({
++  key,
++  kind: 'check',
++  label,
++  help: null,
++  required: true,
++  noteWhen: ['remark', 'fail'],
++  photoWhen: ['fail'],
++  ...more,
++});
++
++const arrival: ChecklistDoc = {
++  format: 1,
++  sections: [
++    {
++      key: 'outside',
++      label: t('Outside', 'Utsida'),
++      items: [
++        {
++          key: 'outside_photos',
++          kind: 'photo',
++          label: t('Photos from four sides', 'Foton från fyra sidor'),
++          help: t(
++            'One photo of the front, the back and each side.',
++            'Ett foto framifrån, bakifrån och från vardera sidan.',
++          ),
++          required: true,
++          photos: { least: 4, most: 20 },
++        },
++        check('outside_damage', t('No damage outside', 'Inga skador på utsidan')),
++      ],
++    },
++    {
++      key: 'inside',
++      label: t('Inside', 'Insida'),
++      items: [
++        check('inside_condition', t('Condition inside', 'Skick på insidan')),
++        check('inside_loose', t('Loose parts are there', 'Lösa delar finns med')),
++      ],
++    },
++    {
++      key: 'papers_keys',
++      label: t('Papers and keys', 'Papper och nycklar'),
++      items: [
++        check('papers', t('Papers are there', 'Papper finns med')),
++        {
++          key: 'keys',
++          kind: 'number',
++          label: t('Number of keys', 'Antal nycklar'),
++          help: null,
++          required: true,
++          number: { min: '0', max: '20', decimals: 0, measure: null },
++        },
++      ],
++    },
++    {
++      key: 'reading',
++      label: t('Reading', 'Avläsning'),
++      items: [
++        {
++          key: 'usage_reading',
++          kind: 'number',
++          label: t('Meter reading', 'Mätarställning'),
++          help: null,
++          required: false,
++          number: { min: '0', max: null, decimals: 1, measure: null },
++          reading: 'usage',
++        },
++      ],
++    },
++  ],
++};
++
++const beforeHandover: ChecklistDoc = {
++  format: 1,
++  sections: [
++    {
++      key: 'condition',
++      label: t('Condition', 'Skick'),
++      items: [
++        check('clean', t('Clean inside and outside', 'Ren in- och utvändigt')),
++        check('faults_fixed', t('Known faults are put right', 'Kända fel är åtgärdade')),
++        check('works', t('Everything works', 'Allt fungerar')),
++        {
++          key: 'handover_photos',
++          kind: 'photo',
++          label: t('Photos before handing over', 'Foton före överlämning'),
++          help: null,
++          required: false,
++          photos: { least: 0, most: 20 },
++        },
++      ],
++    },
++    {
++      key: 'papers_keys',
++      label: t('Papers and keys', 'Papper och nycklar'),
++      items: [
++        check('papers', t('Papers are ready', 'Papper är klara')),
++        check('keys', t('All keys are ready', 'Alla nycklar är klara')),
++        {
++          key: 'comments',
++          kind: 'text',
++          label: t('Anything else', 'Övrigt'),
++          help: null,
++          required: false,
++        },
++      ],
++    },
++  ],
++};
++
++export const NEUTRAL_CHECKLISTS: {
++  key: 'neutral.arrival' | 'neutral.before_handover';
++  name: LocalizedText;
++  doc: ChecklistDoc;
++}[] = [
++  { key: 'neutral.arrival', name: t('Arrival check', 'Ankomstkontroll'), doc: arrival },
++  {
++    key: 'neutral.before_handover',
++    name: t('Before handing over', 'Före överlämning'),
++    doc: beforeHandover,
++  },
++];
+diff --git a/packages/preparation/src/index.ts b/packages/preparation/src/index.ts
+new file mode 100644
+index 0000000000..5b5ca65bda
+--- /dev/null
++++ b/packages/preparation/src/index.ts
+@@ -0,0 +1,2 @@
++export * from './checklist.ts';
++export * from './defaults.ts';
+diff --git a/packages/preparation/test/answers.test.ts b/packages/preparation/test/answers.test.ts
+new file mode 100644
+index 0000000000..cbc9372609
+--- /dev/null
++++ b/packages/preparation/test/answers.test.ts
+@@ -0,0 +1,206 @@
++// @vitest-environment node
++import { describe, expect, it } from 'vitest';
++import {
++  type Answer,
++  CHECKLIST_LIMITS,
++  type ChecklistItem,
++  type ChecklistPhoto,
++  checkAnswer,
++  type ItemAnswer,
++  incomplete,
++  type PhotoScan,
++} from '../src/index.ts';
++import { doc, item } from './docs.ts';
++
++const answer = (more: Partial<Answer> = {}): Answer => ({
++  state: null,
++  value: null,
++  note: null,
++  ...more,
++});
++const codes = (it_: ChecklistItem, more: Partial<Answer>) =>
++  checkAnswer(it_, answer(more)).map((i) => `${i.path}:${i.code}`);
++
++const limited = item('number', {
++  number: { min: '-2.5', max: '100.25', decimals: 2, measure: null },
++});
++
++describe('checkAnswer', () => {
++  it.each<[string, ChecklistItem, Partial<Answer>]>([
++    ['nothing yet', item('check'), {}],
++    ['a fine check', item('check'), { state: 'ok' }],
++    ['a remark', item('check'), { state: 'remark', note: 'scratch' }],
++    ['a fault', item('check'), { state: 'fail' }],
++    ['a choice', item('choice'), { value: 'blue' }],
++    ['a number', limited, { value: '12.50' }],
++    ['a number at the minimum', limited, { value: '-2.50' }],
++    ['a number at the maximum', limited, { value: '100.25' }],
++    ['zeros after the last decimal', limited, { value: '1.2500' }],
++    ['a large whole number', item('number'), { value: '999999999999999' }],
++    ['a text', item('text'), { value: 'as said' }],
++    ['a text at the limit', item('text'), { value: '😀'.repeat(CHECKLIST_LIMITS.textChars) }],
++    ['a note at the limit', item('check'), { note: 'n'.repeat(CHECKLIST_LIMITS.noteChars) }],
++    ['a day', item('date'), { value: '2028-02-29' }],
++    ['does not apply, said why', item('photo'), { state: 'not_applicable', note: 'none here' }],
++  ])('takes %s', (_name, it_, more) => {
++    expect(codes(it_, more)).toEqual([]);
++  });
++
++  it.each<[string, ChecklistItem, Partial<Answer>, string]>([
++    ['a value on a check', item('check'), { value: 'yes' }, 'value:value_not_allowed'],
++    ['a value on a photo item', item('photo'), { value: 'x' }, 'value:value_not_allowed'],
++    ['a state on a text', item('text'), { state: 'ok' }, 'state:not_for_kind'],
++    ['a state that is none', item('check'), { state: 'good' as never }, 'state:invalid_value'],
++    ['an option that is none', item('choice'), { value: 'green' }, 'value:unknown_option'],
++    ['a number as a number', item('number'), { value: 5 as never }, 'value:invalid_type'],
++    ['a comma', limited, { value: '1,5' }, 'value:invalid_number'],
++    ['an exponent', limited, { value: '1e2' }, 'value:invalid_number'],
++    ['a leading zero', limited, { value: '01' }, 'value:invalid_number'],
++    ['sixteen digits', item('number'), { value: '1000000000000000' }, 'value:invalid_number'],
++    ['a third decimal', limited, { value: '1.005' }, 'value:too_many_decimals'],
++    ['a decimal where none is', item('number'), { value: '1.5' }, 'value:too_many_decimals'],
++    ['one step below', limited, { value: '-2.51' }, 'value:too_small'],
++    ['one step above', limited, { value: '100.26' }, 'value:too_big'],
++    ['an empty value', item('text'), { value: '  ' }, 'value:empty'],
++    [
++      'a character too many',
++      item('text'),
++      { value: 'x'.repeat(CHECKLIST_LIMITS.textChars + 1) },
++      'value:too_long',
++    ],
++    [
++      'a note too long',
++      item('check'),
++      { note: 'n'.repeat(CHECKLIST_LIMITS.noteChars + 1) },
++      'note:too_long',
++    ],
++    ['a day that does not exist', item('date'), { value: '2027-02-29' }, 'value:invalid_date'],
++    ['a time', item('date'), { value: '2027-02-01T10:00:00Z' }, 'value:invalid_date'],
++    ['does not apply, no note', item('check'), { state: 'not_applicable' }, 'note:note_needed'],
++    [
++      'does not apply, blank note',
++      item('number'),
++      { state: 'not_applicable', note: ' ' },
++      'note:note_needed',
++    ],
++    [
++      'does not apply where it must',
++      item('check', { mayNotApply: false }),
++      { state: 'not_applicable', note: 'why' },
++      'state:may_not_apply',
++    ],
++    [
++      'does not apply with a value',
++      item('text'),
++      { state: 'not_applicable', note: 'why', value: 'x' },
++      'value:value_not_allowed',
++    ],
++  ])('refuses %s', (_name, it_, more, expected) => {
++    expect(codes(it_, more)).toEqual([expected]);
++  });
++});
++
++const given = (it_: ChecklistItem, more: Partial<ItemAnswer> = {}): ItemAnswer => ({
++  itemKey: it_.key,
++  ...answer(),
++  ...more,
++});
++const photo = (
++  it_: ChecklistItem,
++  scan: PhotoScan = 'clean',
++  setAside: string | null = null,
++): ChecklistPhoto => ({ itemKey: it_.key, scan, setAside });
++const missing = (
++  it_: ChecklistItem,
++  answers: ItemAnswer[] = [],
++  photos: ChecklistPhoto[] = [],
++  photosPossible = true,
++) => incomplete(doc(it_), answers, photos, { photosPossible }).map((m) => m.missing);
++
++describe('incomplete', () => {
++  it.each<[ChecklistItem, Partial<ItemAnswer>]>([
++    [item('check'), { state: 'ok' }],
++    [item('choice'), { value: 'red' }],
++    [item('number'), { value: '0' }],
++    [item('text'), { value: 'x' }],
++    [item('date'), { value: '2027-01-01' }],
++  ])('asks for a required answer until there is one', (it_, more) => {
++    expect(missing(it_)).toEqual(['answer']);
++    expect(missing(it_, [given(it_)])).toEqual(['answer']);
++    expect(missing(it_, [given(it_, more)])).toEqual([]);
++    expect(missing({ ...it_, required: false })).toEqual([]);
++  });
++
++  it('asks a required photo item for a photo, or for its least number', () => {
++    const one = item('photo');
++    expect(missing(one)).toEqual(['photo']);
++    expect(missing(one, [], [photo(one)])).toEqual([]);
++    const two = item('photo', { photos: { least: 2, most: 3 } });
++    expect(missing(two, [], [photo(two)])).toEqual(['photo']);
++    expect(missing(two, [], [photo(two), photo(two)])).toEqual([]);
++  });
++
++  it('asks an optional item for its least number once it is begun', () => {
++    const it_ = item('photo', { required: false, photos: { least: 2, most: 3 } });
++    expect(missing(it_)).toEqual([]);
++    expect(missing(it_, [], [photo(it_)])).toEqual(['photo']);
++    const check = item('check', { required: false, photos: { least: 1, most: 3 } });
++    expect(missing(check)).toEqual([]);
++    expect(missing(check, [given(check, { state: 'ok' })])).toEqual(['photo']);
++  });
++
++  it('asks for a photo and a note as photoWhen and noteWhen say', () => {
++    const it_ = item('check', { photoWhen: ['fail'], noteWhen: ['remark', 'fail'] });
++    expect(missing(it_, [given(it_, { state: 'ok' })])).toEqual([]);
++    expect(missing(it_, [given(it_, { state: 'remark' })])).toEqual(['note']);
++    expect(missing(it_, [given(it_, { state: 'remark', note: 'n' })])).toEqual([]);
++    expect(missing(it_, [given(it_, { state: 'fail', note: ' ' })])).toEqual(['note', 'photo']);
++    expect(missing(it_, [given(it_, { state: 'fail', note: 'n' })], [photo(it_)])).toEqual([]);
++  });
++
++  it('does not count a photo set aside or refused by the scan, but one still being checked', () => {
++    const it_ = item('photo');
++    expect(missing(it_, [], [photo(it_, 'clean', 'blurred')])).toEqual(['photo']);
++    expect(missing(it_, [], [photo(it_, 'infected')])).toEqual(['photo']);
++    expect(missing(it_, [], [photo(it_, 'failed')])).toEqual(['photo']);
++    expect(missing(it_, [], [photo(it_, 'scanning')])).toEqual([]);
++  });
++
++  it('asks for no photo where no photos are possible', () => {
++    const it_ = item('photo', { photos: { least: 4, most: 4 } });
++    expect(missing(it_, [], [], false)).toEqual([]);
++    const check = item('check', { photoWhen: ['fail'], noteWhen: ['fail'] });
++    expect(missing(check, [given(check, { state: 'fail' })], [], false)).toEqual(['note']);
++  });
++
++  it.each(['check', 'choice', 'number', 'text', 'date', 'photo'] as const)(
++    'is finished for a %s item by "does not apply" with a note, its photos included',
++    (kind) => {
++      const it_ = item(kind, { photos: { least: 3, most: 3 } });
++      const na = (note: string | null) => [given(it_, { state: 'not_applicable', note })];
++      expect(missing(it_, na('not here'))).toEqual([]);
++      expect(missing(it_, na(null))).toEqual(['note']);
++      const must = { ...it_, mayNotApply: false };
++      expect(missing(must, na('not here'))).toEqual(
++        kind === 'photo' ? ['photo'] : ['answer', 'photo'],
++      );
++    },
++  );
++
++  it('reports two answers, also on an item that is otherwise finished', () => {
++    const it_ = item('check', { required: false });
++    expect(missing(it_, [given(it_, { state: 'ok', rival: true })])).toEqual(['two_answers']);
++    const na = given(it_, { state: 'not_applicable', note: 'n', rival: true });
++    expect(missing(it_, [na])).toEqual(['two_answers']);
++  });
++
++  it('lists every section in the order of the document', () => {
++    const two = doc(item('check', {}, 'b'), item('text', {}, 'a'));
++    two.sections.push({ key: 't', label: { en: 'T' }, items: [item('date', {}, 'c')] });
++    expect(
++      incomplete(two, [given(item('check', {}, 'zz'), { state: 'ok' })], [], {
++        photosPossible: true,
++      }),
++    ).toEqual(['b', 'a', 'c'].map((itemKey) => ({ itemKey, missing: 'answer' })));
++  });
++});
+diff --git a/packages/preparation/test/browser-bundle.test.ts b/packages/preparation/test/browser-bundle.test.ts
+new file mode 100644
+index 0000000000..60d072a6b5
+--- /dev/null
++++ b/packages/preparation/test/browser-bundle.test.ts
+@@ -0,0 +1,26 @@
++// @vitest-environment node
++// The package runs in the browser: `src/index.ts` bundles for it and holds no `node:` module.
++import { fileURLToPath } from 'node:url';
++import { build } from 'esbuild';
++import { describe, expect, it } from 'vitest';
++
++describe('@erp/preparation in the browser', () => {
++  it('bundles for the browser and holds no node: module', async () => {
++    const result = await build({
++      entryPoints: [fileURLToPath(new URL('../src/index.ts', import.meta.url))],
++      bundle: true,
++      write: false,
++      metafile: true,
++      platform: 'browser',
++      format: 'esm',
++      packages: 'bundle',
++      logLevel: 'silent',
++    });
++    expect(result.errors).toEqual([]);
++    const inputs = Object.entries(result.metafile.inputs);
++    expect(inputs.some(([file]) => file.endsWith('preparation/src/checklist.ts'))).toBe(true);
++    const imported = inputs.flatMap(([file, input]) => [file, ...input.imports.map((i) => i.path)]);
++    expect(imported.filter((path) => path.startsWith('node:'))).toEqual([]);
++    expect(result.outputFiles[0]?.text).not.toContain('node:');
++  });
++});
+diff --git a/packages/preparation/test/defaults.test.ts b/packages/preparation/test/defaults.test.ts
+new file mode 100644
+index 0000000000..09ede93fa4
+--- /dev/null
++++ b/packages/preparation/test/defaults.test.ts
+@@ -0,0 +1,52 @@
++// @vitest-environment node
++import { describe, expect, it } from 'vitest';
++import {
++  type ChecklistDoc,
++  incomplete,
++  type LocalizedText,
++  NEUTRAL_CHECKLISTS,
++  parseChecklistDoc,
++} from '../src/index.ts';
++
++const texts = (doc: ChecklistDoc): LocalizedText[] =>
++  doc.sections.flatMap((s) => [
++    s.label,
++    ...s.items.flatMap((i) => [
++      i.label,
++      ...(i.help ? [i.help] : []),
++      ...(i.options ?? []).map((o) => o.label),
++      ...(i.number?.measure ? [i.number.measure] : []),
++    ]),
++  ]);
++
++describe('the neutral checklists', () => {
++  it('are the arrival check and the one before handing over', () => {
++    expect(NEUTRAL_CHECKLISTS.map((c) => [c.key, c.name.en])).toEqual([
++      ['neutral.arrival', 'Arrival check'],
++      ['neutral.before_handover', 'Before handing over'],
++    ]);
++  });
++
++  it.each(NEUTRAL_CHECKLISTS)('$key parses and is complete in both languages', ({ name, doc }) => {
++    expect(parseChecklistDoc(doc)).toEqual(doc);
++    for (const text of [name, ...texts(doc)]) {
++      expect(Object.keys(text).sort()).toEqual(['en', 'sv']);
++      expect(text.en?.trim()).toBeTruthy();
++      expect(text.sv?.trim()).toBeTruthy();
++      expect(`${text.en} ${text.sv}`).not.toMatch(/hull|boat|båt|vehicle|fordon|engine|motor/i);
++    }
++  });
++
++  it("asks four photos of the outside at arrival, and a reading that is the unit's", () => {
++    const arrival = NEUTRAL_CHECKLISTS[0];
++    if (!arrival) throw new Error('no arrival check');
++    expect(
++      incomplete(arrival.doc, [], [], { photosPossible: true }).filter(
++        (m) => m.missing === 'photo',
++      ),
++    ).toEqual([{ itemKey: 'outside_photos', missing: 'photo' }]);
++    const items = arrival.doc.sections.flatMap((s) => s.items);
++    expect(items.find((i) => i.key === 'outside_photos')?.photos?.least).toBe(4);
++    expect(items.filter((i) => i.reading === 'usage')).toHaveLength(1);
++  });
++});
+diff --git a/packages/preparation/test/docs.ts b/packages/preparation/test/docs.ts
+new file mode 100644
+index 0000000000..ac8e340206
+--- /dev/null
++++ b/packages/preparation/test/docs.ts
+@@ -0,0 +1,31 @@
++import type { ChecklistDoc, ChecklistItem, ItemKind, LocalizedText } from '../src/index.ts';
++
++export const en = (text: string): LocalizedText => ({ en: text });
++
++export function item(
++  kind: ItemKind,
++  more: Partial<ChecklistItem> = {},
++  key = `a_${kind}`,
++): ChecklistItem {
++  return {
++    key,
++    kind,
++    label: en('Label'),
++    help: null,
++    required: true,
++    ...(kind === 'choice'
++      ? {
++          options: [
++            { key: 'red', label: en('Red') },
++            { key: 'blue', label: en('Blue') },
++          ],
++        }
++      : {}),
++    ...(kind === 'number' ? { number: { min: null, max: null, decimals: 0, measure: null } } : {}),
++    ...more,
++  };
++}
++
++export function doc(...items: ChecklistItem[]): ChecklistDoc {
++  return { format: 1, sections: [{ key: 's', label: en('Section'), items }] };
++}
+diff --git a/packages/preparation/test/document.test.ts b/packages/preparation/test/document.test.ts
+new file mode 100644
+index 0000000000..c812f7b097
+--- /dev/null
++++ b/packages/preparation/test/document.test.ts
+@@ -0,0 +1,260 @@
++// @vitest-environment node
++import { describe, expect, it } from 'vitest';
++import { localizedTextSchema } from '../../config/src/format/schema.ts';
++import {
++  CHECKLIST_LIMITS,
++  type ChecklistDoc,
++  ChecklistDocError,
++  checklistDocSchema,
++  checklistSha256Input,
++  parseChecklistDoc,
++} from '../src/index.ts';
++import { doc, en, item } from './docs.ts';
++
++function issues(input: unknown): { path: string; code: string }[] {
++  try {
++    parseChecklistDoc(input);
++    return [];
++  } catch (e) {
++    expect(e).toBeInstanceOf(ChecklistDocError);
++    return (e as ChecklistDocError).issues;
++  }
++}
++
++const at = 'sections.0.items.0';
++const numberItem = (min: string | null, max: string | null, decimals: 0 | 1 | 2 | 3 = 0) =>
++  item('number', { number: { min, max, decimals, measure: en('km') } });
++const options = (n: number) =>
++  Array.from({ length: n }, (_, i) => ({ key: `o${i}`, label: en(`Option ${i}`) }));
++const many = (n: number, prefix = 'i') =>
++  Array.from({ length: n }, (_, i) => item('check', {}, `${prefix}${i}`));
++const sections = (sizes: number[]): ChecklistDoc => ({
++  format: 1,
++  sections: sizes.map((size, s) => ({
++    key: `s${s}`,
++    label: en('Section'),
++    items: many(size, `i${s}_`),
++  })),
++});
++
++describe('parseChecklistDoc', () => {
++  it('accepts every kind of item with its members', () => {
++    const full = doc(
++      item('check', { noteWhen: ['remark', 'fail'], photoWhen: ['fail'], mayNotApply: false }),
++      item('choice'),
++      item('number', {
++        number: { min: '-1.5', max: '10', decimals: 1, measure: en('h') },
++        reading: 'usage',
++      }),
++      item('text', { help: en('Help') }),
++      item('date'),
++      item('photo', { photos: { least: 2, most: 4 } }),
++    );
++    expect(parseChecklistDoc(full)).toEqual(full);
++  });
++
++  it.each<[string, unknown, string, string]>([
++    ['another format', { ...doc(item('check')), format: 2 }, 'format', 'invalid_value'],
++    ['an unknown member', { ...doc(item('check')), extra: 1 }, '', 'unrecognized_keys'],
++    ['no section', { format: 1, sections: [] }, 'sections', 'too_small'],
++    ['a section without items', doc(), 'sections.0.items', 'too_small'],
++    ['a kind that is none', doc(item('money' as never)), `${at}.kind`, 'invalid_value'],
++    ['a key with a capital', doc(item('check', {}, 'Ab')), `${at}.key`, 'invalid_format'],
++    ['a label without en', doc(item('check', { label: { sv: 'x' } })), `${at}.label`, 'custom'],
++    ['an empty label', doc(item('check', { label: en('') })), `${at}.label`, 'custom'],
++    [
++      'two items with one key',
++      doc(item('check', {}, 'a'), item('text', {}, 'a')),
++      'sections.0.items.1.key',
++      'duplicate_key',
++    ],
++    [
++      'options on a check',
++      doc(item('check', { options: options(2) })),
++      `${at}.options`,
++      'not_for_kind',
++    ],
++    [
++      'a number rule on a text',
++      doc(item('text', { number: { min: null, max: null, decimals: 0, measure: null } })),
++      `${at}.number`,
++      'not_for_kind',
++    ],
++    [
++      'a reading on a text',
++      doc(item('text', { reading: 'usage' })),
++      `${at}.reading`,
++      'not_for_kind',
++    ],
++    [
++      'photoWhen on a choice',
++      doc(item('choice', { photoWhen: ['fail'] })),
++      `${at}.photoWhen`,
++      'not_for_kind',
++    ],
++    ['noteWhen on a date', doc(item('date', { noteWhen: [] })), `${at}.noteWhen`, 'not_for_kind'],
++    [
++      'the same state twice',
++      doc(item('check', { noteWhen: ['fail', 'fail'] })),
++      `${at}.noteWhen`,
++      'duplicate',
++    ],
++    [
++      'a choice without options',
++      doc(item('choice', { options: undefined })),
++      `${at}.options`,
++      'needed',
++    ],
++    [
++      'a number without its rule',
++      doc(item('number', { number: undefined })),
++      `${at}.number`,
++      'needed',
++    ],
++    [
++      'an option key twice',
++      doc(item('choice', { options: [...options(2), ...options(1)] })),
++      `${at}.options.2.key`,
++      'duplicate_key',
++    ],
++    [
++      'a minimum that is no number',
++      doc(numberItem('1e3', null)),
++      `${at}.number.min`,
++      'invalid_number',
++    ],
++    [
++      'a maximum too exact',
++      doc(numberItem(null, '1.25', 1)),
++      `${at}.number.max`,
++      'too_many_decimals',
++    ],
++    ['a minimum above the maximum', doc(numberItem('2', '1')), `${at}.number.min`, 'above_max'],
++    [
++      'more photos needed than allowed',
++      doc(item('photo', { photos: { least: 3, most: 2 } })),
++      `${at}.photos.least`,
++      'above_most',
++    ],
++    [
++      'a photo item that takes none',
++      doc(item('photo', { photos: { least: 0, most: 0 } })),
++      `${at}.photos.most`,
++      'no_photo_allowed',
++    ],
++  ])('refuses %s', (_name, input, path, code) => {
++    expect(issues(input)).toContainEqual({ path, code });
++  });
++
++  it.each<[string, unknown, unknown]>([
++    [
++      '30 sections',
++      sections(Array(CHECKLIST_LIMITS.templateSections).fill(1)),
++      sections(Array(CHECKLIST_LIMITS.templateSections + 1).fill(1)),
++    ],
++    [
++      '60 items in a section',
++      sections([CHECKLIST_LIMITS.sectionItems]),
++      sections([CHECKLIST_LIMITS.sectionItems + 1]),
++    ],
++    ['300 items in all', sections([60, 60, 60, 60, 60]), sections([60, 60, 60, 60, 60, 1])],
++    [
++      '30 options',
++      doc(item('choice', { options: options(CHECKLIST_LIMITS.choiceOptions) })),
++      doc(item('choice', { options: options(CHECKLIST_LIMITS.choiceOptions + 1) })),
++    ],
++    [
++      '2 options at least',
++      doc(item('choice', { options: options(2) })),
++      doc(item('choice', { options: options(1) })),
++    ],
++    [
++      '20 photos on an item',
++      doc(item('photo', { photos: { least: 20, most: 20 } })),
++      doc(item('photo', { photos: { least: 20, most: 21 } })),
++    ],
++    [
++      '200 characters of a label',
++      doc(item('check', { label: en('😀'.repeat(200)) })),
++      doc(item('check', { label: en('😀'.repeat(201)) })),
++    ],
++  ])('takes %s and not one more', (_name, atEdge, above) => {
++    expect(issues(atEdge)).toEqual([]);
++    expect(issues(above).length).toBeGreaterThan(0);
++  });
++
++  it('takes a document of the largest size and not one byte more', () => {
++    const big = sections([60, 60, 60, 60, 60]);
++    const items = big.sections.flatMap((s) => s.items);
++    const size = () => new TextEncoder().encode(checklistSha256Input(big)).length;
++    for (const it of items) it.help = { en: 'x'.repeat(200) };
++    for (const it of items) it.label = { en: 'x'.repeat(200), sv: 'x' };
++    let filler = 0;
++    while (size() < CHECKLIST_LIMITS.templateBytes) {
++      const target = items[filler % items.length];
++      if (!target) throw new Error('no item');
++      const lang = `q${String.fromCharCode(97 + Math.floor(filler / items.length))}`;
++      const free = CHECKLIST_LIMITS.templateBytes - size();
++      target.label[lang] = 'x'.repeat(Math.max(1, Math.min(200, free - 8)));
++      filler += 1;
++    }
++    const over = size() - CHECKLIST_LIMITS.templateBytes;
++    const first = items[0]?.label;
++    if (!first?.en) throw new Error('no label');
++    first.en = first.en.slice(over);
++    expect(size()).toBe(CHECKLIST_LIMITS.templateBytes);
++    expect(issues(big)).toEqual([]);
++    const last = items.at(-1)?.label;
++    if (!last) throw new Error('no label');
++    last.sv = 'xx';
++    expect(issues(big)).toEqual([{ path: '', code: 'too_large' }]);
++  });
++
++  it('names no value in an issue or in the message', () => {
++    const secret = 'Secret Person';
++    const bad = {
++      ...doc(item('check', { label: { [secret]: secret }, key: secret })),
++      [secret]: secret,
++    };
++    try {
++      parseChecklistDoc(bad);
++      throw new Error('accepted');
++    } catch (e) {
++      const error = e as ChecklistDocError;
++      expect(error.issues.length).toBeGreaterThan(0);
++      expect(`${error.message} ${JSON.stringify(error.issues)}`).not.toContain(secret);
++    }
++  });
++
++  it('judges a label as the configuration does', () => {
++    const cases = [
++      en('a'),
++      { sv: 'a' },
++      { en: '' },
++      { en: 'a', xx_: 'a' },
++      { en: 'a', 'zh-Hant': 'b' },
++      { en: 'a'.repeat(200) },
++      { en: 'a'.repeat(201) },
++      { en: 1 },
++    ];
++    for (const label of cases) {
++      const ours = checklistDocSchema.safeParse(doc(item('check', { label: label as never })));
++      expect(ours.success, JSON.stringify(label)).toBe(
++        localizedTextSchema.safeParse(label).success,
++      );
++    }
++  });
++});
++
++describe('checklistSha256Input', () => {
++  it('is one text whatever the order of the members', () => {
++    const one = doc(item('check'));
++    const [section] = one.sections;
++    const other = {
++      sections: [{ items: section?.items, label: section?.label, key: section?.key }],
++      format: 1,
++    } as ChecklistDoc;
++    expect(checklistSha256Input(other)).toBe(checklistSha256Input(one));
++    expect(checklistSha256Input(one).startsWith('{"format":1,"sections":[')).toBe(true);
++  });
++});
+diff --git a/packages/preparation/test/keys.test.ts b/packages/preparation/test/keys.test.ts
+new file mode 100644
+index 0000000000..282bb5382c
+--- /dev/null
++++ b/packages/preparation/test/keys.test.ts
+@@ -0,0 +1,149 @@
++// @vitest-environment node
++import * as fc from 'fast-check';
++import { describe, expect, it } from 'vitest';
++import {
++  type ChecklistDoc,
++  type ChecklistItem,
++  checklistSha256Input,
++  type ItemKind,
++  type LocalizedText,
++  parseChecklistDoc,
++  sameKeys,
++} from '../src/index.ts';
++import { doc, en, item } from './docs.ts';
++
++const choice = (...options: [string, LocalizedText][]): ChecklistItem =>
++  item('choice', { options: options.map(([key, label]) => ({ key, label })) });
++const base = choice(['a', { en: 'Red', sv: 'Röd' }], ['b', en('Blue')]);
++
++describe('sameKeys', () => {
++  it('accepts a reworded item label, a new option, a removed one and another order', () => {
++    const next = choice(['c', en('Green')], ['a', { en: ' Red ', sv: 'Röd' }]);
++    next.label = en('Reworded');
++    expect(sameKeys(doc(base), doc(next))).toEqual([]);
++  });
++
++  it('accepts a language added or dropped beside a common one', () => {
++    const next = choice(['a', { en: 'Red', de: 'Rot' }], ['b', { en: 'Blue', sv: 'Blå' }]);
++    expect(sameKeys(doc(base), doc(next))).toEqual([]);
++  });
++
++  it.each<[string, LocalizedText]>([
++    ['another text in one common language', { en: 'Red', sv: 'Grön' }],
++    ['another text in the only common language', { en: 'Green' }],
++    ['no common language', { de: 'Red' }],
++  ])('refuses an option with %s', (_name, label) => {
++    expect(sameKeys(doc(base), doc(choice(['a', label], ['b', en('Blue')])))).toEqual([
++      { path: 'sections.0.items.0.options.0.key', code: 'option_reused' },
++    ]);
++  });
++
++  it('refuses another kind for an item key, also in another section', () => {
++    const next = doc(item('text', {}, 'other'));
++    next.sections.push({ key: 'n', label: en('N'), items: [item('text', {}, base.key)] });
++    expect(sameKeys(doc(base), next)).toEqual([
++      { path: 'sections.1.items.0.kind', code: 'kind_changed' },
++    ]);
++  });
++
++  it('asks every earlier version, so a removed option never returns as something else', () => {
++    const first = doc(base);
++    const second = doc(choice(['b', en('Blue')], ['c', en('Green')]));
++    const third = doc(choice(['a', en('Black')], ['b', en('Blue')]));
++    expect(sameKeys(second, third)).toEqual([]);
++    expect(sameKeys(first, third)).toHaveLength(1);
++  });
++});
++
++// ---------- generated documents ----------
++
++const word = fc.string({ minLength: 1, maxLength: 12 });
++const text = fc.record({ en: word, sv: word }, { requiredKeys: ['en'] });
++const state = fc.subarray(['remark', 'fail'] as ('remark' | 'fail')[]);
++
++const anItem = fc
++  .record(
++    {
++      kind: fc.constantFrom<ItemKind>('check', 'choice', 'number', 'text', 'date', 'photo'),
++      label: text,
++      help: fc.option(text),
++      required: fc.boolean(),
++      labels: fc.array(text, { minLength: 2, maxLength: 4 }),
++      decimals: fc.constantFrom(0 as const, 1 as const, 2 as const, 3 as const),
++      states: state,
++      mayNotApply: fc.boolean(),
++      least: fc.integer({ min: 0, max: 5 }),
++    },
++    {
++      requiredKeys: ['kind', 'label', 'help', 'required', 'labels', 'decimals', 'states', 'least'],
++    },
++  )
++  .map(
++    ({ kind, labels, decimals, states, least, ...rest }): ChecklistItem => ({
++      key: 'x',
++      kind,
++      ...rest,
++      photos: { least, most: least + 1 },
++      ...(kind === 'choice'
++        ? { options: labels.map((label, i) => ({ key: `o${i}`, label })) }
++        : {}),
++      ...(kind === 'number' ? { number: { min: '-5', max: '1000', decimals, measure: null } } : {}),
++      ...(kind === 'check' ? { photoWhen: states, noteWhen: states } : {}),
++    }),
++  );
++
++const aDoc = fc
++  .array(fc.array(anItem, { minLength: 1, maxLength: 5 }), { minLength: 1, maxLength: 4 })
++  .map(
++    (sections): ChecklistDoc => ({
++      format: 1,
++      sections: sections.map((items, s) => ({
++        key: `s${s}`,
++        label: en('S'),
++        items: items.map((it_, i) => ({ ...it_, key: `i${s}_${i}` })),
++      })),
++    }),
++  );
++
++const itemsOf = (d: ChecklistDoc) => d.sections.flatMap((s) => s.items);
++
++describe('generated documents', () => {
++  it('parse, serialise, parse gives the same, and a document keeps its own keys', async () => {
++    await fc.assert(
++      fc.property(aDoc, (generated) => {
++        const first = parseChecklistDoc(generated);
++        const second = parseChecklistDoc(JSON.parse(checklistSha256Input(first)));
++        expect(second).toEqual(first);
++        expect(checklistSha256Input(second)).toBe(checklistSha256Input(first));
++        expect(sameKeys(first, first)).toEqual([]);
++      }),
++    );
++  });
++
++  it('a changed kind is always found', async () => {
++    await fc.assert(
++      fc.property(aDoc, fc.nat(), (old, pick) => {
++        const next = structuredClone(old);
++        const all = itemsOf(next);
++        const target = all[pick % all.length] as ChecklistItem;
++        target.kind = target.kind === 'text' ? 'date' : 'text';
++        expect(sameKeys(old, next).map((i) => i.code)).toEqual(['kind_changed']);
++      }),
++    );
++  });
++
++  it('a reused option key is always found', async () => {
++    const withChoice = aDoc.filter((d) => itemsOf(d).some((i) => i.kind === 'choice'));
++    await fc.assert(
++      fc.property(withChoice, fc.nat(), fc.nat(), (old, pick, other) => {
++        const next = structuredClone(old);
++        const choices = itemsOf(next).filter((i) => i.options);
++        const options = (choices[pick % choices.length] as ChecklistItem).options ?? [];
++        const option = options[other % options.length];
++        if (!option) throw new Error('no option');
++        option.label = { en: `${option.label.en} else` };
++        expect(sameKeys(old, next).map((i) => i.code)).toEqual(['option_reused']);
++      }),
++    );
++  });
++});
+diff --git a/packages/preparation/tsconfig.json b/packages/preparation/tsconfig.json
+new file mode 100644
+index 0000000000..564a599005
+--- /dev/null
++++ b/packages/preparation/tsconfig.json
+@@ -0,0 +1,4 @@
++{
++  "extends": "../../tsconfig.base.json",
++  "include": ["src"]
++}
+diff --git a/pnpm-lock.yaml b/pnpm-lock.yaml
+index 95f4db38eb..363478acf8 100644
+--- a/pnpm-lock.yaml
++++ b/pnpm-lock.yaml
+@@ -1508,6 +1508,31 @@ importers:
+         specifier: 'catalog:'
+         version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@22.20.7)(happy-dom@21.0.4)(vite@8.4.1(@types/node@22.20.7)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
+ 
++  packages/preparation:
++    dependencies:
++      '@erp/i18n':
++        specifier: workspace:*
++        version: link:../i18n
++      '@erp/workflow':
++        specifier: workspace:*
++        version: link:../workflow
++      zod:
++        specifier: 'catalog:'
++        version: 4.6.7
++    devDependencies:
++      esbuild:
++        specifier: 'catalog:'
++        version: 0.28.2
++      fast-check:
++        specifier: 'catalog:'
++        version: 5.0.1
++      typescript:
++        specifier: 'catalog:'
++        version: 7.0.2
++      vitest:
++        specifier: 'catalog:'
++        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.11)(happy-dom@21.0.4)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.6.1)(tsx@4.23.15)(yaml@2.9.1))
++
+   packages/print:
+     dependencies:
+       '@erp/config':
+diff --git a/tools/checks/layout.mjs b/tools/checks/layout.mjs
+index 302a01f532..98aa626b43 100644
+--- a/tools/checks/layout.mjs
++++ b/tools/checks/layout.mjs
+@@ -60,6 +60,7 @@ const expected = {
+     'ads-wire-microsoft',
+     'ads-wire-google',
+     'posts-wire-google',
++    'preparation',
+   ],
+ };
+ 

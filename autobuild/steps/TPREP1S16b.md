@@ -2,7 +2,7 @@
 
 ## Outcome
 
-The finished track is measured once, on the code as it is committed, with every suite the rules name. You run one command to its end, the gate runs the rest; you repair nothing.
+The finished track is measured once, on the code as it is committed, with every suite the rules name. You run the whole gate of `pnpm verify` once, in its parts; the gate of the step runs the rest; you repair nothing.
 
 ## Read
 
@@ -20,8 +20,8 @@ The finished track is measured once, on the code as it is committed, with every 
 ## Interfaces
 
 1. No server of an earlier run lives (ports 3000, 3001). The report has `Main: <what C base prints>`. If `main` was merged after TPREP1S17, say what of this track it touched (`git diff --name-only` of the merge).
-2. One full verify with `C verify TPREP1S16b`, detached, as point 4 of "Proof" says; you need no `C both`. The gate reads its log and its report: green, whole, on the committed code, the test files of this track in it. That it takes longer than 1,000 s is said, never called met.
-3. A test of another package red: alone once, one repeat of the full run, both reported.
+2. One full verify, all eleven parts, with `C verify TPREP1S16b` and then `C wait TPREP1S16b` again and again while it exits 3, as point 4 of "Proof" says; you need no `C both`. The gate reads its logs and its reports: green, whole, on the committed code, the test files of this track in it. That it takes longer than 1,000 s is said, never called met.
+3. A test of another package red: alone once, then `C verify TPREP1S16b` once more (it runs the red part again), both reported with the log's `Red run: …` lines.
 4. **Run no other suite yourself.** The gate prunes and runs each once: K1, K2 beside typecheck, lint and check, then alone, one after another, K4, KPREP1, KPREP11, `test:a11y`, K6, and the browser suite in three parts with the check that adds them up (every listed test passed, none failed, flaky, skipped or left out, at least 217 and this track's own): about two hours.
 
 ## Done when

@@ -1049,7 +1049,7 @@
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "One command run to its end; the gate itself runs every suite once with every product file protected, so sonnet at medium and no review. The global verify stops at 1,000 s and a full run takes about 45 minutes here, so the gate reads the log and the report of the builder's full run instead.",
+      "why": "One full verify run to its end; the gate itself runs every suite once with every product file protected, so sonnet at medium and no review. The global verify stops at 1,000 s and the machine ends every process tree after 7,200 s, while the whole gate takes over two hours here; so the builder runs its eleven parts one by one (tprep1-checks.mjs verify, wait) and the gate reads their logs and reports instead.",
       "depends_on": [
         "TPREP1S16"
       ],
