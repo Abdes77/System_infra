@@ -181,7 +181,13 @@ export async function loadedRun(load: LoadOf): Promise<LoadedRun> {
   const { tenantId, store } = load;
   const projectId = load.projectId ?? (await addProject(load));
   const runId = await addRun(load, projectId);
-  const objects = [...new Set(load.rows.map((row) => row.object))];
+  // Where a row stood in staging: the later passes name the place of the row they add to.
+  const places = new Map<string, Map<string, number>>();
+  for (const { object, key } of load.rows) {
+    const keys = places.get(object) ?? new Map<string, number>();
+    places.set(object, keys.set(key, keys.get(key) ?? keys.size + 1));
+  }
+  const objects = [...places.keys()];
   const became = new Map<string, string>();
   // Runs of kind `people` write without an import. One a pass, gone since: over, whatever it did.
   const importOf = new Map<number, { id: string; lines: number }>();
@@ -208,8 +214,7 @@ export async function loadedRun(load: LoadOf): Promise<LoadedRun> {
       [
         ...[tenantId, commandId, runId, i + 1, handed?.id ?? null, handed?.lines ?? null],
         objects.indexOf(object) + 1,
-        load.rows.filter((r, n) => n < i && r.object === object && (r.pass ?? 1) === pass).length +
-          1,
+        places.get(object)?.get(key),
         ...[pass, typeId, recordId, object, key],
       ],
     );

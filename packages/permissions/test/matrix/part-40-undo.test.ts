@@ -280,7 +280,8 @@ function undoMatrix(): void {
     resetJobs();
   }, 30_000);
 
-  type Records = Record<RowName, { type: RecordTypeDef; id: string }>;
+  /** A record of a row; `old`: what it pointed at before the import. */
+  type Records = Record<RowName, { type: RecordTypeDef; id: string; old: string | null }>;
 
   /** The load of a case as `userId` makes it with full rights, and what other people did since. */
   async function loaded(userId: string): Promise<{ load: LoadedRun; records: Records[] }> {
@@ -299,12 +300,13 @@ function undoMatrix(): void {
       for (const name of ROW_NAMES) {
         const row: UndoRow = ROWS[name];
         let id = newId();
+        let old: string | null = null;
         if (row.action === 'update') {
-          const old = await make(theirs, { title: 'old target' });
+          old = await make(theirs, { title: 'old target' });
           if (row.targetGone) targets.push([type, old]);
           id = await make(row.owner === 'own' ? mine : theirs, { mail: OLD, target: old });
         }
-        of[name] = { type, id };
+        of[name] = { type, id, old };
         rows.push({
           ...{ object: storage, key: name, typeId: type.id, recordId: id },
           values: byField(type, { mail: IMPORTED, target }),
@@ -397,15 +399,14 @@ function undoMatrix(): void {
         }),
       );
       const after = await present();
-      for (const [n, { name, type }] of every.entries()) {
+      for (const [n, { name, type, old }] of every.entries()) {
         const what = `${name} on ${type.storage} storage`;
         if (expected[n] === 'removed') expect(after[n], what).toBeNull();
         else if (expected[n] === 'restored') {
-          const old = after[n]?.values ?? {};
-          expect(old[fieldOf(type, 'mail')], what).toBe(OLD);
-          expect(old[fieldOf(type, 'target')], what).not.toBe(
-            before[n]?.values[fieldOf(type, 'target')],
-          );
+          const values = after[n]?.values ?? {};
+          expect(values[fieldOf(type, 'mail')], what).toBe(OLD);
+          expect(old, what).not.toBeNull();
+          expect(values[fieldOf(type, 'target')], what).toBe(old);
           expect(after[n]?.version, what).toBe((before[n]?.version ?? 0) + 1);
         } else expect(after[n], what).toEqual(before[n]);
       }

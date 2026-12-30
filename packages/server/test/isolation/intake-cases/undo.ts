@@ -20,6 +20,7 @@ import {
   AUDIT_LOG_SOURCE,
   getTenantDb,
   OUTBOX_SOURCE,
+  type Row,
   registerPreCommitCheck,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -563,6 +564,9 @@ export function cases(world: At): void {
       } finally {
         off();
         clock.mockRestore();
+        // The tests after this one get jobs that know the clock itself.
+        resetJobs();
+        registerServerJobs();
       }
       expect(later, 'the role changed during the undo').toBeGreaterThan(0);
       expect(slices, 'the slices of the undo').toBeGreaterThan(1);
@@ -688,6 +692,11 @@ export function cases(world: At): void {
       await undo(s, load);
       expect(await idsLeft(s, load)).toEqual([]);
       expect(await recordsOf(s, bystanders)).toEqual(before);
+      // What was refused is no work of the undo: it is neither taken back nor kept.
+      expect(await ends(s, load)).toEqual([
+        ['undone', null],
+        ['refused', null],
+      ]);
       expect(await keptBy(s, load)).toEqual(keptAs(s, []));
     },
     TEST_MS,
@@ -784,11 +793,9 @@ export function cases(world: At): void {
       const log = await sqlOf(
         tenantId,
         `select 'audit' as log, action as name, object_id as object, detail
-           from ${AUDIT_LOG_SOURCE} where tenant_id = $1::uuid and action like 'intake.%'
+           from ${AUDIT_LOG_SOURCE} where tenant_id = $1::uuid
          union all
-         select 'event', topic, null, payload from ${OUTBOX_SOURCE}
-          where tenant_id = $1::uuid
-            and (topic like 'intake.%' or topic like 'job.intake.%' or topic like 'notif%')`,
+         select 'event', topic, null, payload from ${OUTBOX_SOURCE} where tenant_id = $1::uuid`,
         [tenantId],
       );
       for (const kind of ['audit', 'event']) {
@@ -802,8 +809,13 @@ export function cases(world: At): void {
         'select to_jsonb(r) as row from tenant.intake_runs r where id = $1::uuid',
         [answered.runId],
       );
-      // The values of a record stand in the audit entries of its own writes, as ever.
-      expect(JSON.stringify([said, log, run])).not.toContain(mark);
+      // The values of a record stand in the audit entries of its own writes, as ever; a key of the
+      // source stands in none.
+      const isOfRecord = (l: Row) => l.log === 'audit' && String(l.name).startsWith('record.');
+      expect(JSON.stringify([said, log.filter((l) => !isOfRecord(l)), run])).not.toContain(mark);
+      const ofRecords = JSON.stringify(log.filter(isOfRecord));
+      expect(ofRecords, 'the entries of the writes are among them').toContain(secret('new-0'));
+      for (const key of ['key-0', 'key-1', 'key-2']) expect(ofRecords).not.toContain(secret(key));
     },
     TEST_MS,
   );

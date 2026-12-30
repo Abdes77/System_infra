@@ -146,6 +146,7 @@ describe('a loaded run', () => {
       deal('given', { recordId: given }),
       deal('there', { recordId: there }),
       deal('new', { pass: 2, values: { [REFERENCE]: company.id } as Values }),
+      deal('there', { pass: 2, values: { [REFERENCE]: company.id } as Values }),
     ]);
     const [created, withId, changed, again] = rows;
     expect(rows.map((r) => [r.seq, r.action, r.version])).toEqual([
@@ -153,6 +154,7 @@ describe('a loaded run', () => {
       [2, 'create', 1],
       [3, 'update', 3],
       [4, 'update', 2],
+      [5, 'update', 4],
     ]);
     expect([withId?.recordId, changed?.recordId]).toEqual([given, there]);
     expect(again?.recordId).toBe(created?.recordId);
@@ -169,12 +171,26 @@ describe('a loaded run', () => {
         state: 'written',
       })),
     );
+    // A later pass names the place in staging of the row it adds to, and is an import of its own.
+    const places = await sql(
+      ws,
+      `select object_no, row_no, line, dense_rank() over (order by pass, import_id)::int as import
+         from tenant.intake_writes where tenant_id = $1::uuid and run_id = $2::uuid order by seq`,
+      [runId],
+    );
+    expect(places.map((p) => [p.object_no, p.row_no, p.import, p.line])).toEqual([
+      [1, 1, 1, 0],
+      [1, 2, 1, 1],
+      [1, 3, 1, 2],
+      [1, 1, 2, 0],
+      [1, 3, 2, 1],
+    ]);
     // Each link is at the version of the last write; the second pass went one on.
     const hash = expect.stringMatching(/^[0-9a-f]{64}$/);
     expect(await linksOf(projectId)).toEqual([
       { key: 'given', record: given, version: 1, run: runId, hash },
       { key: 'new', record: created?.recordId, version: 2, run: runId, hash },
-      { key: 'there', record: there, version: 3, run: runId, hash },
+      { key: 'there', record: there, version: 4, run: runId, hash },
     ]);
   });
 
@@ -276,6 +292,27 @@ describe('a loaded run', () => {
       { key: 'new', record: 'new', version: 2, run: true },
       { key: 'there', record: 'there', version: 2, run: true },
     ]);
+  });
+
+  it('a row that wrote another record leaves the link of the first one, as `settleRun` does', async () => {
+    for (const unsettled of [false, true]) {
+      const first = await load([deal('a')]);
+      const { projectId } = first;
+      const other = await createDeal();
+      const { runId, rows } = await load([deal('a', { recordId: other })], {
+        projectId,
+        unsettled,
+      });
+      if (unsettled) {
+        const actor: Actor = { userId: null, staffId: null, requestId: 'loaded-run-test' };
+        expect(await settleRun(ws.db, actor, runId)).toMatchObject({ done: true, written: 1 });
+      }
+      expect(await ledgerOf(runId)).toMatchObject([{ state: 'written', record: other }]);
+      expect(rows.map((row) => row.version)).toEqual([2]);
+      expect(await linksOf(projectId)).toMatchObject([
+        { key: 'a', record: first.rows[0]?.recordId, version: 1, run: first.runId },
+      ]);
+    }
   });
 
   it('needs nothing of a workspace but a tenant, a store and the id of a person', async () => {

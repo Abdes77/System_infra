@@ -1,6 +1,6 @@
 STATUS: DONE
 
-Verify: exit 0 in 6475 s (tenants 0 before, 0 after; run of TIMPS2S01, tree 88fcd939d6d8)
+Verify: exit 0 in 5064 s (tenants 259 before, 222 after; run of TIMPS2S01, tree 351029603863)
 
 # TIMPS2S01 · What exists, a loaded run, and the attack cases first
 
