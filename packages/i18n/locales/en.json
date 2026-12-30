@@ -465,6 +465,10 @@
         "knowledge": {
           "title": "Knowledge base",
           "about": "What of the knowledge base may be sent to the AI provider."
+        },
+        "sites": {
+          "title": "Websites",
+          "about": "What holds for the websites of a workspace."
         }
       },
       "all": "All module settings",
