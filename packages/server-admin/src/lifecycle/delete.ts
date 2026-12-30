@@ -124,7 +124,9 @@
 // came in meanwhile undoes the closing as an open refund does. So nothing of the money needs a write afterwards.
 // An earlier deletion that closed the database for good is the one exception, as for refunds (`fundsUnsettled`).
 // Of the two the platform is asked first: settling the prepaid money cannot be taken back, and what is left
-// of it is known only when nothing of it lies at a platform any more.
+// of it is known only when nothing of it lies at a platform any more. So the tenant's database is asked for
+// money at a platform right before every settling too (`holdForFunds`, `adsMoneyBeforeFunds`), of every
+// tenant: `check` asked a deletion of staff only of one with a place, and after `check` nobody asked.
 // Its `cleanup` aborts an unfinished retained file (a finished one is registered, never removed).
 //
 // The bound: a transaction stamps its audit rows with its start time and commits up to 30 s later
@@ -646,6 +648,20 @@ async function adsMoneyOf(tenantId: string, automatic: boolean): Promise<boolean
   return getTenantDb(tenantId, 'admin').read(adsMoney);
 }
 
+/**
+ * `adsMoney` right before the prepaid money is settled, of every tenant, whoever asked for the deletion:
+ * settling cannot be taken back, and it needs the tenant's database anyway. Null: that database gave no
+ * answer, which is a reason to wait as when the settling itself has none (`settleFunds`), never one to go on.
+ */
+async function adsMoneyBeforeFunds(tenantId: string): Promise<boolean | null> {
+  try {
+    return await getTenantDb(tenantId, 'admin').read(adsMoney);
+  } catch (error) {
+    console.error(`lifecycle: ads_money.unread tenant ${tenantId} ${scrubError(error)}`);
+    return null;
+  }
+}
+
 // ---------- the runner ----------
 
 export type DeletePhase = 'check' | 'retain' | 'documents' | 'objects' | 'purge' | 'platform';
@@ -745,6 +761,11 @@ interface DeleteCursor {
   /** Why advertising money was not settled when the deletion went on all the same, as `refundsUnsettled`. */
   fundsUnsettled?: FundsNotSettledReason;
   /**
+   * A wait after `check` is over and `waiting` no longer says so (`holdForFunds`): staff could start an
+   * export meanwhile, and `objects` asks for it. Until the line.
+   */
+  waited?: true;
+  /**
    * The writing of the tables of `RETAINED_ON_DELETION`: the `pass` that is under way or done, how many
    * of them in a row found other rows at the line, and the standing its rows were read at.
    */
@@ -838,6 +859,7 @@ function cursorOf(
     ...(typeof c.refundsUnsettled === 'number' ? { refundsUnsettled: c.refundsUnsettled } : {}),
     ...(typeof c.fundsSettledAt === 'string' ? { fundsSettledAt: c.fundsSettledAt } : {}),
     ...(typeof c.fundsUnsettled === 'string' ? { fundsUnsettled: c.fundsUnsettled } : {}),
+    ...(c.waited === true ? { waited: true as const } : {}),
     keep: c.keep ?? null,
     purge: c.purge ?? null,
     rows: c.rows ?? {},
@@ -1394,6 +1416,12 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
       if (age >= 0 && age < FUNDS_FRESH_MS) return null;
       if (await sealedByDeletion(tenantId, operation.id)) return null;
       if (!(await mayHaveFunds(tenantId))) return null;
+      // The platforms first (the order of the two, at the top): nothing is settled while money may lie there.
+      const money = await adsMoneyBeforeFunds(tenantId);
+      if (money === null) {
+        return waitForFunds({ reason: 'advertising_not_settled', unanswered: true });
+      }
+      if (money) return stoppedByMoney();
       const sliceMs = ctx.left() - FUNDS_RESERVE_MS;
       if (sliceMs < FUNDS_LEAST_MS) {
         await save();
@@ -1404,7 +1432,11 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
       const hold = await settleFunds(tenantId, sliceMs);
       if (hold) return waitForFunds(hold);
       c.fundsSettledAt = (await ctx.databaseNow()).toISOString();
-      if (c.waiting?.for === 'advertising') c.waiting = null;
+      if (c.waiting?.for === 'advertising') {
+        c.waiting = null;
+        // After `check` nothing asks for an export unless the deletion waited.
+        if (c.phase !== 'check') c.waited = true;
+      }
       await save();
       return null;
     };
@@ -1687,14 +1719,15 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
           // Before the count below is saved: that alone would read as past the line.
           if (!pastLine(c)) {
             // As in `check`: while it waited, staff could start an export.
-            if (c.waiting && (await exportRunning(tenantId))) {
+            if ((c.waiting || c.waited) && (await exportRunning(tenantId))) {
               return { wait: new Date(ctx.now.getTime() + DELETE_EXPORT_WAIT_MS) };
             }
             // Stripe once more, unless it was asked a moment ago: a payment nobody was told of.
             const funds = await holdForFunds();
             if (funds) {
-              // Settling changes rows that are kept: they are written once more after it.
-              if (!('more' in funds)) {
+              // Settling changes rows that are kept: they are written once more after it. Not when it
+              // did not begin: no time for it, or money at a platform, which changes none of them.
+              if (!('more' in funds) && c.waiting?.for === 'advertising') {
                 keepAgain(1);
                 await save();
               }
@@ -1770,6 +1803,7 @@ export function createDeleteRunner(options: DeleteRunnerOptions = {}): Lifecycle
               return { cancelled: POSTED_DOCUMENTS };
             }
             c.waiting = null;
+            delete c.waited;
             if (last.unsettled > 0) c.refundsUnsettled = last.unsettled;
             if (last.fundsLeft) c.fundsUnsettled = last.fundsLeft;
           } else {

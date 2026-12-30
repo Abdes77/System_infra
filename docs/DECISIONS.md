@@ -18856,3 +18856,7 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
 - TADYS17: (spec) lead finding's share was a step of its own (TADYS09c, then TADYS09d, both before TADYS09b), because it changes the ledger and the port builds on it.
 - TADYS17: the spec's "Screens for later" no longer holds: the page "Money" is built (TADYS13c), so `autobuild/UI_DEFERRED.md` gets no row for this track.
 - TADYS17: where the merge had already written a paragraph into `docs/ARCHITECTURE.md` (closed workspace, deletion, alarms), the new section points to it instead of saying it again.
+- TADM merge of TADY: a deletion asks for money at an advertising platform before it settles prepaid advertising money, because settling cannot be taken back.
+- TADM merge of TADY: `deletion_due` and `deletion_stuck` leave out what waits for refunds or prepaid money, and name what waits for `ads_money`.
+- TADM merge of TADY review: a deletion asks the tenant's database for money at an advertising platform right before every settling of prepaid money, of every tenant and whoever asked for it (`holdForFunds`, `adsMoneyBeforeFunds`), because a deletion of staff asks in `check` only a tenant with a place and a closed account has none; no answer is a wait, never a reason to settle.
+- TADM merge of TADY review: the deletion's cursor remembers that a wait after `check` is over (`waited`, until the line), so that `objects` waits for an export staff started during a wait for prepaid money as it does after the other two waits.
