@@ -15,7 +15,7 @@ import {
 } from '../../../packages/db/src/testing.ts';
 import { psql } from '../../db/lib.mjs';
 import type { PerfState } from '../model.ts';
-import { seedTenant } from '../seed.ts';
+import { OLD_SLICE_DAYS, seedHistory, seedTenant } from '../seed.ts';
 
 // This file shares its worker: it starts and ends with fresh modules (vitest.config.ts).
 const envBefore = vi.hoisted(() => {
@@ -137,5 +137,55 @@ describe('one more tenant beside the K3 data set', () => {
     expect(t).toEqual({ tenantId: id, records: 40, created: true });
     expect(held(id)).toBe('40 120 3 split');
     expect(lines[0]).toContain('half written');
+  });
+});
+
+describe('a tenant that follows no K3 tenant (`pnpm kpi:move`)', () => {
+  // The ids of a data set that is not in this database.
+  const own: PerfState = { ...state, bigTenantId: newId(), typeId: newId() };
+  const place = { region: 'eu', databaseId: 'main', planKey: 'perf' };
+
+  it('goes to the place it is given, and nowhere else', async () => {
+    const given = { subdomain: 'move-big', records: 40 };
+    const t = await seedTenant(sql, own, given, () => {}, { ...place, platform: sql });
+    expect(t).toMatchObject({ records: 40, created: true });
+    expect(held(t.tenantId)).toBe('40 120 3 split');
+    expect(
+      q(`select region || ' ' || database_id || ' ' || plan_key from platform.tenants
+          where id = '${t.tenantId}'`),
+    ).toBe('eu main perf');
+
+    const wrong = { ...place, databaseId: 'elsewhere', platform: sql };
+    const other = { subdomain: 'move-other', records: 1 };
+    await expect(seedTenant(sql, own, other, () => {}, wrong)).rejects.toThrow('not in "elsewhere"');
+  });
+
+  it('gets the rows its records leave, and an old slice whose events are gone', async () => {
+    const id = q(`select id from platform.tenants where subdomain = 'move-big'`);
+    expect(await seedHistory(sql, own, id)).toEqual({
+      'tenant.record_versions': 40,
+      'tenant.audit_log_v2': 40,
+      'tenant.outbox_v2': 40,
+      'tenant.jobs_done': 44,
+      'tenant.command_log': 44,
+    });
+    const count = (from: string) => q(`select count(*) from ${from}`);
+    const old = `now() - interval '${OLD_SLICE_DAYS - 1} days'`;
+    expect(count(`tenant.command_log where tenant_id = '${id}' and created_at < ${old}`)).toBe('4');
+    expect(count(`tenant.jobs_done where tenant_id = '${id}' and done_at < ${old}`)).toBe('4');
+    expect(
+      count(`tenant.jobs_done j join tenant.outbox_v2 o
+               on o.tenant_id = j.tenant_id and o.id = j.outbox_id where j.tenant_id = '${id}'`),
+    ).toBe('40');
+    // Done, each with an id of its own time, and none of the last hour.
+    expect(
+      count(`tenant.outbox_v2 where tenant_id = '${id}' and processed_at is not null
+               and substr(id::text, 15, 1) = '7' and created_at < now() - interval '59 minutes'
+               and abs(extract(epoch from created_at - tenant_fn.uuid7_time(id))) < 0.01`),
+    ).toBe('40');
+    expect(
+      q(`select distinct action || ' ' || jsonb_typeof(changes) || ' ' || jsonb_typeof(changes->'${own.fields.title}')
+           from tenant.record_versions where tenant_id = '${id}'`),
+    ).toBe('create object array');
   });
 });
