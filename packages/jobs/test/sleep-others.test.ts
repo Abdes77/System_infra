@@ -464,6 +464,8 @@ describe('the drain pass', () => {
   it('sleep-drain-due: it opens at the due time, after a touch and when switched off, and runs what is there', async () => {
     const scheduled = { scheduleNames: ['sleeptest.waits'] };
     await write('later', { runAt: new Date(Date.now() + 40 * MINUTE) });
+    // Its touch lands before the first look: one that lands later starts the ten minutes again.
+    await touch.touchesEnded();
     await drain(scheduled);
     // The schedule that may wait ran once after the opening; ten minutes later it does not.
     expect(ran('scheduled')).toBe(1);
