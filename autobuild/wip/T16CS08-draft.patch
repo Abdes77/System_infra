@@ -81,11 +81,72 @@ index 0000000000..5c14ee6b5c
 +
 +Existing code searched (rule 14): none; the step is platform-specific.
 +NOT FROM BLOCKS: no screen in this step.
+diff --git a/autobuild/reports/T16CS08.review.md b/autobuild/reports/T16CS08.review.md
+new file mode 100644
+index 0000000000..4bda6c2b5f
+--- /dev/null
++++ b/autobuild/reports/T16CS08.review.md
+@@ -0,0 +1,55 @@
++# Review of T16CS08 (reversing a posted stock move)
++
++Verdict: good, no fault in the product code. Two corrections (one test title that said what was not true, one contract clause), one new case, one comment. One open point for later steps.
++
++## Found and changed
++
++1. **Test, medium.** "carries the source of the original, also when it was reversed and made again" never made it again, and it cannot be: the unique index `rt_stock_move_source_key` (migration 1601) counts the reversed original too. The title now says
++   "carries the source of the original, which keeps its one move after the reversal", and the case proves that a second move for the source is `already_exists`.
++2. **Contract, medium.** `docs/contracts/permissions.md` §6.2 gave no reason for the new importer, and what it says of `post.ts` (a person is asked for `post` and for each product) does not hold for `postGivenInChange`, which asks neither.
++   A passage for `reverse.ts` says what is asked, by whom, and what is not. A new CONTRACT line stands at the end of `docs/DECISIONS.md`.
++3. **Test, low.** Nothing covered a reversal that comes while the original is still being posted. New case: "one that comes while the original is being posted waits, and takes back all it booked". It fails when the original is read without its lock.
++4. **Comment, low.** `reverseInChange` is offered to part 17 and did not say that a change may hold one reversal and no other move: `lockForPosting` does not know a reversal, so a second move's balances would be locked out of order. It says so now.
++
++## Open, not changed
++
++- **After a reversal its source can get no new move** (point 1). It matters for a purchase receipt (part 17) and an invoice (T16I) that were booked wrongly. It follows design 3.1 and needs a migration, which this step may not make. Recorded in `docs/DECISIONS.md`.
++- **Low:** the new move's `reference` is the original's number, as the brief asks. A person whose field `number` is hidden but not `reference` can read it there.
++- A command id sent again with another `date` answers the first reversal, as `moves.post` does with another rate. With another move it is `key_reused`.
++- A tenant that turns the field `note` into a short text makes moves with longer notes irreversible until it is turned back (`too_long`, at the line). The builder has a case for it.
++
++## Looked at and found right
++
++- Quantity and value: the entries are turned in reverse order, revaluations included, and the rate is the stored one. Eight random series of moves (all kinds, two warehouses, stock below zero, zero costs and counts, USD beside EUR) were reversed last first, each time
++  back to the state before, and in random order, ending with empty balances. A script for this review, not kept.
++- Locks: the original, the new move and its lines, the settings, the entity, all balances in one call, the counter. The same order as `post.ts` and `lockForPosting`; the reversal takes one counter, last.
++- Rights: `post` includes the right to read the move (`allowsInChange`), so nobody takes back what they cannot read. `create` is asked before the state of the move is told, and again on the stored rows. `postGivenInChange` has one caller, `reverse.ts`.
++- A second reversal waits and is `already_reversed`. The unique index on `reverses_id` cannot be reached: a move with `reverses` is made and posted in one change.
++- `lockedDraft` and `withoutHidden`, read whole: order and meaning are those of the reviews before; `out_of_range` at `lines` is cut by the costs.
++
++## Changed frozen files
++
++- `docs/contracts/permissions.md` (by the step, and again by this review)
++- `packages/permissions/test/contract/system-importers.allow.json` (by the step)
++- `packages/permissions/test/contract/system-importers.test.ts` (by the step)
++
++The product code changed in a comment only.
++
++## Ran
++
++All with a database in the namespace of the orchestrator, `--maxWorkers=1`.
++
++- `pnpm test packages/server/test/inventory packages/server/test/procedures/inventory.test.ts`, before any change: 302 passed.
++- `reverse.test.ts` with the script of random moves: 56 passed (48 and 8). `packages/server/test/inventory` at the end: 283 passed.
++- `ERP_CONTRACT=1 pnpm test packages/permissions/test/contract`: 831 passed.
++- `isolation/procedures.test.ts`, `assistant/{card,rules,run}.test.ts`, `packages/i18n/test/i18n.test.ts`: 702 passed.
++- `node tools/verify.mjs --only lint`, `--only check`, `--only typecheck`: exit 0 each. `node tools/checks/frozen.mjs`: exit 0.
++- Six planted faults, one at a time, against `reverse.test.ts`, each caught and taken out: `post` not asked; the original read without its lock; today in UTC; the shortage told of the first warehouse; the original not marked `reversed`; the value lost.
++- Not run: `billing-stage`, `packages/api-contract`, the rest of `assistant`, and a full `pnpm verify` (the orchestrator's).
++
++## Read
++
++- The brief, the builder's report, the step's whole diff, `docs/design/part-16.md` D14, D18, 4.5 and section 10 in part.
++- Whole: `packages/server/src/inventory/post.ts`, `reverse.ts`, `packages/server/test/inventory/reverse.test.ts`.
++- In part: `context.ts`, `packages/server/src/procedures/inventory.ts`, `packages/server/src/finance/periods.ts`, `packages/stock/src/plan.ts` (`planReversal`), `packages/records/src/store/{documents,actions}.ts`, `packages/records/src/model/values.ts`,
++  `packages/db/src/{command-log,id}.ts`, migration `1601_inventory_moves.sql`, `create.test.ts`, `support.ts`.
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index 384bf3c39b..0fc9bfab14 100644
+index c0d11dba5d..4b7e0976ca 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
-@@ -3135,6 +3135,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+@@ -3142,6 +3142,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
  | `inventory` (feature `inventory.core`, grant `customize`) | `warehouses.set` (change: sets a warehouse up, or changes its legal entity, `allowNegative` and address with `expectedVersion`; `VALIDATION` `not_warehouse`, `archived_unit`, `unknown_entity`, `archived_entity`, `warehouse_in_use`, `too_long`, `invalid_value`; `CONFLICT` reason `version`; design part 16, 4.3; once set up, `org.unitSave` refuses another kind for the unit: `kind`, `warehouse_in_use`) |
  | `inventory` (feature `inventory.core`) | `moves.preview` (any member, read: what posting a stock move they may read would do to stock and value, line by line, and what stands in its way; of a posted move, what was stored; a figure they may not see is null and gives no issue; `NOT_FOUND`, with reason `inventory_not_installed` without the stock types; design part 16, 4.3 and 4.4) |
  | `inventory` (feature `inventory.core`) | `moves.post` (change: posts a draft stock move in one `commitChange`, `packages/server/src/inventory/post.ts`; `id`, `expectedVersion`, `commandId`, `exchangeRate?`; answers the posted move as `records.get` does, and the same for the same command again; needs the action `post` on the move, else `FORBIDDEN`; `NOT_FOUND` as `moves.preview`; `CONFLICT` reason `version`; `VALIDATION` with every issue at once, `insufficient_stock` with `available` for who may read the quantity on hand, and `not_shown` without a field for an issue at what is hidden from the caller; a refusal writes nothing, and no number is lost; code that posts inside a change of its own calls `postMoveInChange` and turns a refusal into an answer with `refusalFor`; design part 16, 4.5) |
@@ -94,14 +155,14 @@ index 384bf3c39b..0fc9bfab14 100644
  | `signin` (feature `signin.policy`, grant `manageMembers`) | `policySet` (saves the tenant's sign-in policy, `tenant.signin_policy`, docs/design/part-05.md 4.6: it needs a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`, the stored `version`, else `CONFLICT`, and a policy nobody is locked out by, else `VALIDATION` `no_method`, `method_unavailable`, `needs_second_factor`, `second_factor_unavailable`, `limits` or `own_session`; `dryRun` counts the sessions it would end; otherwise one `commitChange`, event `signin.policy_changed`, then `applyPolicy` ends the tenant's sessions that fail it and shortens the others, the caller's kept, and the outbox handler applies it again. T12ES09: `policyGet` and `policySet` also carry `ssoRequired` and `breakGlassUserId` (docs/design/part-12.md 2.20, docs/contracts/tenancy.md §6.5; absent in `policySet`: false and null), `policyGet` `available.ssoRequired`, and `policySet` refuses with `VALIDATION` `sso_unavailable` (no `signin.sso`, active connection or verified domain), `unknown_member`, or `no_method` on `policy.breakGlassUserId` (a break-glass member while `sso` is the only method). While it holds, `mustUseSso` (`packages/server/src/auth/signin-policy.ts`) says of whom: the people of the verified domains, the break-glass member excepted. The session hook refuses them any session without `sso` (`sso_required`), a hand-off is refused with `policy`, and `signin_sessions_sso_required` ends their other sessions, after `policySet` and on the events `sso.domain.verify` and `sso.connection.activated` (`applySsoRequired`)) |
  | `signin` (grant `manageMembers`; T12ES05) | `domainAdd`, `domainCheck`, `domainRemove` (the verified email domains of company sign-on and SCIM, `tenant.sso_domains`, docs/design/part-12.md 2.17: `meta.feature` is `core` and the handler answers `NOT_FOUND` unless the tenant holds `signin.sso` or `signin.scim`; a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`; `domainAdd` gives the TXT record `_vanyre-verify.<domain>` to create, else `VALIDATION` `invalid_domain`, `platform_domain`, `tenant_domain`, `too_many_domains` or `duplicate`; `domainCheck` looks the record up and sets `verifiedAt`; the job `sso.domains.recheck` looks again daily and unverifies a domain whose record was not found for 7 days, with an email to the tenant's admins) |
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index 919abd52ee..6d78ada3d3 100644
+index dc6f8188ff..88f1c3e772 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18429,3 +18429,18 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+@@ -18948,3 +18948,20 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - T16CS07b: `source` takes two UUIDs and stores them in lower case, or the unique index would take one record for two. What the table alone knows, the list of reasons, is refused by the table at the id of the field.
  - T16CS07b: `createStockMove` audits as `inventory.move.create` on the new move with all its values, as the store audits a create; the command is claimed for the record type, as the store claims one for a create.
  - T16CS07b (review): `lockForPosting` takes the advisory lock of the tenant after the moves, not before them: a change that held one of the moves and then waited for its turn ended in a deadlock with the one whose turn it was. It locks the lines of all moves in one ascending id order, as the fill of the record index does, not move by move. It asks a person for no product: the posting does, and a balance left out here would be locked there out of order.
-+- CONTRACT 2026-12-30 | file: `docs/contracts/permissions.md` | sha256: b74c8ab2a842ae9c02ed15c4d073e3a48bf3af620a619f67332fb49dfc1f2990 | clause: permissions.md §6.1, §6.2 | reason: reversing a stock move locks and reads the original and marks it reversed with the system's functions and asks the caller's rights itself: `packages/server/src/inventory/reverse.ts` becomes the eleventh importer of `@erp/records/system` | review: autobuild/reports/T16CS08.review.md
++- CONTRACT 2026-12-30 | file: `docs/contracts/permissions.md` | sha256: 2e6bcb5d28bc10e2744adf3aafa725c58baff288a62ad2f40310ec2b63c34f0b | clause: permissions.md §6.1, §6.2 | reason: reversing a stock move locks and reads the original and marks it reversed with the system's functions and asks the caller's rights itself: `packages/server/src/inventory/reverse.ts` becomes the eleventh importer of `@erp/records/system` | review: autobuild/reports/T16CS08.review.md
 +- CONTRACT 2026-12-30 | file: `packages/permissions/test/contract/system-importers.allow.json` | sha256: 9e6bffb8046af6721a6610a63b626e09d74342fd1f8e3155cbb99039642e80db | clause: permissions.md §6.1, §6.2 | reason: reversing a stock move locks and reads the original and marks it reversed with the system's functions and asks the caller's rights itself: `packages/server/src/inventory/reverse.ts` becomes the eleventh importer of `@erp/records/system` | review: autobuild/reports/T16CS08.review.md
 +- CONTRACT 2026-12-30 | file: `packages/permissions/test/contract/system-importers.test.ts` | sha256: 66cd8781f71bf91c4c946fa4b0065e197f6ae5f185fbdf4b8c861931e94e130a | clause: permissions.md §6.1, §6.2 | reason: reversing a stock move locks and reads the original and marks it reversed with the system's functions and asks the caller's rights itself: `packages/server/src/inventory/reverse.ts` becomes the eleventh importer of `@erp/records/system` | review: autobuild/reports/T16CS08.review.md
 +- T16CS08: the frozen `system-importers.test.ts` changed too, a third CONTRACT line, as in T16CS07a: it spells the list out.
@@ -116,18 +177,20 @@ index 919abd52ee..6d78ada3d3 100644
 +- T16CS08: the copy of a line keeps the unit the original was posted with, not the product's of today: the quantity was counted in it. The given value is copied on receipts only, and then without the unit cost, because the posting books the given value; on another kind it books nothing and the creation refuses it. The note of the header is not copied; the reference is the original's number.
 +- T16CS08: a count that found nothing changed can be reversed: the new move is posted and numbered, with no entry.
 +- T16CS08: the audit row of a reversal is one, at the original: `{ typeId, version, changes, reversalId }`. `reversalId` is an id and no value, so it stays for every reader of the original, as every other member beside `changes` does.
++- CONTRACT 2026-12-30 | file: `docs/contracts/permissions.md` | sha256: 1101a373c791520d150c9453c5fb873ed49fb06b57ee78280ede5f6d9fd039c7 | clause: permissions.md §6.2 | reason: the review of T16CS08 found the clause silent on what the new importer asks and on `postGivenInChange`, which asks no right and no product, so that its words on `post.ts` no longer held alone; it now says both | review: autobuild/reports/T16CS08.review.md
++- T16CS08 (review): a move that was reversed keeps its source in the unique index of migration 1601 (one move per record, its reversal apart), so no second move can be created for that source: `already_exists`. A test says so. Whether a purchase receipt or an invoice may get a new move after a reversal is for the steps that set a source (T16I, part 17); it needs a migration.
 diff --git a/docs/contracts/permissions.md b/docs/contracts/permissions.md
-index 44968a9100..7500f0e84c 100644
+index 6df9ff36dd..b8abe1ba1f 100644
 --- a/docs/contracts/permissions.md
 +++ b/docs/contracts/permissions.md
-@@ -111,8 +111,8 @@ Every check runs inside the one `commitChange` of the write (R33): a refused wri
+@@ -112,8 +112,8 @@ Every check runs inside the one `commitChange` of the write (R33): a refused wri
  
  ## 6. `systemPolicy()` and who may use it
  
 -- **6.1** `systemPolicy()` (`@erp/records/system`, records.md §3.5) switches every rule of this document off. Only these files may import that module, by its package name or by a relative path: `packages/server/src/inbox/records.ts`, `packages/server/src/inventory/post.ts`, `packages/server/src/provision.ts`, `packages/server/src/schedule/records.ts`, `packages/server/src/usage-sweep.ts`, `packages/server-admin/src/procedures/export.ts`, `packages/server-admin/src/config/upgrade.ts`, `tools/perf/**`, `tools/seed/**`, `packages/records/src/store/computed.ts`.
 -- **6.2** `system-importers.allow.json` holds exactly these ten entries. `system-importers.test.ts` scans every code file (`.ts .tsx .mts .cts .js .jsx .mjs .cjs`) under `packages/*/src`, `apps/*` and `tools/**` and fails for an importer that matches no entry. Not scanned: folders named `node_modules`, `test`, `tests`, `__tests__`, `fixtures`, `dist`, `.next` and `.turbo`, and files named `*.test.*` or `*.spec.*`; tests may use `systemPolicy()` to prepare and to inspect data. The module itself is not an importer. Adding an entry is a change of this contract, not something a build step does to get a pass. Since T07DS07 the list also holds `packages/records/src/store/computed.ts`: it reads as the system the inputs of a record type's rules (design part-07 2.24, 4.7), on the write's own transaction; nothing it reads that way is returned to the caller. Correction (T07D review repair): `computed.ts` uses the system policy for two things, not one. It reads as the system the inputs of a record type's rules, and nothing it reads that way is returned. It also computes as the system the values of `job` computed fields (`recalcJobSlice`, `computeJobValues`, `recomputeChanged`) and stores them; those stored values are returned to readers later, only through the record store and only as §3.10 allows: such a field is hidden from a reader whose policy hides one of its inputs, and the read conditions of the records it was computed from are not applied to the reader. Since T16CS07a the list also holds `packages/server/src/inventory/post.ts`: posting a stock move writes the entries, the balances, the lines and the move with the system's writes, which ask no policy (docs/design/part-16.md 4.5). That the caller may post the move (the action `post`) and may read each product is asked by it, with `allowsInChange` and the caller's own store. What it reads as the system it computes with; a refusal says nothing of it but codes, the paths of fields and, only when the caller's own store shows that balance's quantity, what is on hand (`refusalFor`), and the procedure answers the move through the caller's store.
 +- **6.1** `systemPolicy()` (`@erp/records/system`, records.md §3.5) switches every rule of this document off. Only these files may import that module, by its package name or by a relative path: `packages/server/src/inbox/records.ts`, `packages/server/src/inventory/post.ts`, `packages/server/src/inventory/reverse.ts`, `packages/server/src/provision.ts`, `packages/server/src/schedule/records.ts`, `packages/server/src/usage-sweep.ts`, `packages/server-admin/src/procedures/export.ts`, `packages/server-admin/src/config/upgrade.ts`, `tools/perf/**`, `tools/seed/**`, `packages/records/src/store/computed.ts`.
-+- **6.2** `system-importers.allow.json` holds exactly these eleven entries. `system-importers.test.ts` scans every code file (`.ts .tsx .mts .cts .js .jsx .mjs .cjs`) under `packages/*/src`, `apps/*` and `tools/**` and fails for an importer that matches no entry. Not scanned: folders named `node_modules`, `test`, `tests`, `__tests__`, `fixtures`, `dist`, `.next` and `.turbo`, and files named `*.test.*` or `*.spec.*`; tests may use `systemPolicy()` to prepare and to inspect data. The module itself is not an importer. Adding an entry is a change of this contract, not something a build step does to get a pass. Since T07DS07 the list also holds `packages/records/src/store/computed.ts`: it reads as the system the inputs of a record type's rules (design part-07 2.24, 4.7), on the write's own transaction; nothing it reads that way is returned to the caller. Correction (T07D review repair): `computed.ts` uses the system policy for two things, not one. It reads as the system the inputs of a record type's rules, and nothing it reads that way is returned. It also computes as the system the values of `job` computed fields (`recalcJobSlice`, `computeJobValues`, `recomputeChanged`) and stores them; those stored values are returned to readers later, only through the record store and only as §3.10 allows: such a field is hidden from a reader whose policy hides one of its inputs, and the read conditions of the records it was computed from are not applied to the reader. Since T16CS07a the list also holds `packages/server/src/inventory/post.ts`: posting a stock move writes the entries, the balances, the lines and the move with the system's writes, which ask no policy (docs/design/part-16.md 4.5). That the caller may post the move (the action `post`) and may read each product is asked by it, with `allowsInChange` and the caller's own store. What it reads as the system it computes with; a refusal says nothing of it but codes, the paths of fields and, only when the caller's own store shows that balance's quantity, what is on hand (`refusalFor`), and the procedure answers the move through the caller's store.
++- **6.2** `system-importers.allow.json` holds exactly these eleven entries. `system-importers.test.ts` scans every code file (`.ts .tsx .mts .cts .js .jsx .mjs .cjs`) under `packages/*/src`, `apps/*` and `tools/**` and fails for an importer that matches no entry. Not scanned: folders named `node_modules`, `test`, `tests`, `__tests__`, `fixtures`, `dist`, `.next` and `.turbo`, and files named `*.test.*` or `*.spec.*`; tests may use `systemPolicy()` to prepare and to inspect data. The module itself is not an importer. Adding an entry is a change of this contract, not something a build step does to get a pass. Since T07DS07 the list also holds `packages/records/src/store/computed.ts`: it reads as the system the inputs of a record type's rules (design part-07 2.24, 4.7), on the write's own transaction; nothing it reads that way is returned to the caller. Correction (T07D review repair): `computed.ts` uses the system policy for two things, not one. It reads as the system the inputs of a record type's rules, and nothing it reads that way is returned. It also computes as the system the values of `job` computed fields (`recalcJobSlice`, `computeJobValues`, `recomputeChanged`) and stores them; those stored values are returned to readers later, only through the record store and only as §3.10 allows: such a field is hidden from a reader whose policy hides one of its inputs, and the read conditions of the records it was computed from are not applied to the reader. Since T16CS07a the list also holds `packages/server/src/inventory/post.ts`: posting a stock move writes the entries, the balances, the lines and the move with the system's writes, which ask no policy (docs/design/part-16.md 4.5). That the caller may post the move (the action `post`) and may read each product is asked by it, with `allowsInChange` and the caller's own store. What it reads as the system it computes with; a refusal says nothing of it but codes, the paths of fields and, only when the caller's own store shows that balance's quantity, what is on hand (`refusalFor`), and the procedure answers the move through the caller's store. Since T16CS08 the list also holds `packages/server/src/inventory/reverse.ts`: taking a posted move back locks and reads the original, its lines and entries as the system, writes the new move through `postGivenInChange` of `post.ts` and marks the original `reversed` (docs/design/part-16.md D14). It asks a person for the action `post` on the original and `create` on the new move and its lines, before it says anything of the move. Products are not asked again: they were when the original was posted. `postGivenInChange` asks no right itself; `reverse.ts` is its only caller. A person is told the id of the new move, or a refusal cut by `refusalFor`.
  - **6.3** `@erp/records/rollup-maintenance` (`packages/records/src/store/rollup/index.ts`, the upkeep of the stored totals of §5.2) also reads records without a policy, and does not import `systemPolicy()`. It gives ids, states, positions and counts of its own work only, never a record value or a total. The check `rollup-importers` (`tools/checks/rollup-importers.json`) names who may import it.
  
  ## 7. Role assignments and their cache (`@erp/permissions/server`)
@@ -196,10 +259,10 @@ index dd1f4d08cb..ced0a5176a 100644
 +export type MoveReverseInput = z.infer<typeof moveReverseInputSchema>;
  export type MovePreview = z.infer<typeof movePreviewSchema>;
 diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
-index 71519cd809..affe5f4a1f 100644
+index 5569eaa938..931dd21d44 100644
 --- a/packages/i18n/locales/ar-XB.json
 +++ b/packages/i18n/locales/ar-XB.json
-@@ -6357,7 +6357,8 @@
+@@ -6702,7 +6702,8 @@
        "inventory": {
          "moves": {
            "post": "⟦Þöšţ á šţöçķ ɱöṽé⟧",
@@ -209,7 +272,7 @@ index 71519cd809..affe5f4a1f 100644
          },
          "warehouses": {
            "list": "⟦Ļíšţ ţĥé ŵáŕéĥöüšéš⟧",
-@@ -6775,7 +6776,8 @@
+@@ -7134,7 +7135,8 @@
        "emails": "⟦Éɱáíļ áððŕéššéš⟧",
        "createdAt": "⟦Çŕéáţéð⟧",
        "stockMove": "⟦Šţöçķ ɱöṽé⟧",
@@ -220,10 +283,10 @@ index 71519cd809..affe5f4a1f 100644
      "statement": {
        "create": "⟦Ţö ƀé çŕéáţéð: {{what}}.⟧",
 diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
-index 7628b76151..6e93b45665 100644
+index aa1a3b699c..4f25bf3d2f 100644
 --- a/packages/i18n/locales/en.json
 +++ b/packages/i18n/locales/en.json
-@@ -6357,7 +6357,8 @@
+@@ -6702,7 +6702,8 @@
        "inventory": {
          "moves": {
            "post": "Post a stock move",
@@ -233,7 +296,7 @@ index 7628b76151..6e93b45665 100644
          },
          "warehouses": {
            "list": "List the warehouses",
-@@ -6775,7 +6776,8 @@
+@@ -7134,7 +7135,8 @@
        "emails": "Email addresses",
        "createdAt": "Created",
        "stockMove": "Stock move",
@@ -273,7 +336,7 @@ index a524a52f01..0ad70453d3 100644
        'packages/server/src/schedule/records.ts',
        'packages/server/src/usage-sweep.ts',
 diff --git a/packages/server/src/assistant/locales/en.json b/packages/server/src/assistant/locales/en.json
-index 401a4b1e12..7146143df0 100644
+index 91236a5053..b900fa6b8d 100644
 --- a/packages/server/src/assistant/locales/en.json
 +++ b/packages/server/src/assistant/locales/en.json
 @@ -249,7 +249,8 @@
@@ -286,7 +349,7 @@ index 401a4b1e12..7146143df0 100644
          },
          "warehouses": {
            "list": "List the warehouses",
-@@ -667,7 +668,8 @@
+@@ -681,7 +682,8 @@
        "emails": "Email addresses",
        "createdAt": "Created",
        "stockMove": "Stock move",
@@ -712,10 +775,10 @@ index 2ae3d1bf95..7b290dac23 100644
            [f.line.value]: money(effect.value),
 diff --git a/packages/server/src/inventory/reverse.ts b/packages/server/src/inventory/reverse.ts
 new file mode 100644
-index 0000000000..5259bfab79
+index 0000000000..d2f59089cd
 --- /dev/null
 +++ b/packages/server/src/inventory/reverse.ts
-@@ -0,0 +1,308 @@
+@@ -0,0 +1,311 @@
 +// `inventory.moves.reverse` (design part 16, D14 and 4.5): a posted move is never edited; it is taken
 +// back by a new move of the same kind, whose lines are copies and whose entries are the original's
 +// with both signs turned. So what is undone is what was booked, to the minor unit, whatever a piece
@@ -859,6 +922,9 @@ index 0000000000..5259bfab79
 + * Takes the posted move `id` (as stored, in lower case) back inside the caller's change, which claims
 + * the command, writes the audit row and sends the events answered here. The refusals are those of
 + * `reverseStockMove`; pass them through `refusalFor` once the change is over.
++ *
++ * One in a change, and no other move created or posted in it: `lockForPosting` of `post.ts` does not
++ * know a reversal, so the balances of the second move would be locked out of order.
 + */
 +export async function reverseInChange(
 +  c: StockChangeCtx,
@@ -1118,10 +1184,10 @@ index 1518a505dc..5ed0cf5291 100644
      const { runtime } = contexts.admin;
 diff --git a/packages/server/test/inventory/reverse.test.ts b/packages/server/test/inventory/reverse.test.ts
 new file mode 100644
-index 0000000000..973f71cf39
+index 0000000000..55d965aebd
 --- /dev/null
 +++ b/packages/server/test/inventory/reverse.test.ts
-@@ -0,0 +1,1079 @@
+@@ -0,0 +1,1101 @@
 +// Reversing a posted stock move (`src/inventory/reverse.ts`, docs/design/part-16.md D14 and 4.5): each
 +// kind returns every balance to what it was, alone and with later moves in between; what the new move
 +// holds; what a reversal does not ask again and what it still does; every refusal, and that it writes
@@ -1149,6 +1215,7 @@ index 0000000000..973f71cf39
 +import {
 +  createStockMove,
 +  type NewMoveLine,
++  postMoveInChange,
 +  refusalFor,
 +  type StockChangeCtx,
 +} from '../../src/inventory/post.ts';
@@ -1522,7 +1589,7 @@ index 0000000000..973f71cf39
 +    expect(await balancesOf(product)).toEqual([]);
 +  });
 +
-+  it('carries the source of the original, also when it was reversed and made again', async () => {
++  it('carries the source of the original, which keeps its one move after the reversal', async () => {
 +    const product = await addProduct(w);
 +    const source = { typeId: w.types.product.id, id: newId() };
 +    const line: NewMoveLine = {
@@ -1551,6 +1618,8 @@ index 0000000000..973f71cf39
 +      { given: 667, givenIn: 'EUR', cost: null, source: 'row 7', quantity: 3, value: -667 },
 +    ]);
 +    expect(await balancesOf(product)).toEqual([]);
++    // The unique index counts the reversed original too: the source gets no second move.
++    expect(await refusalOf(make())).toEqual([{ path: 'source', code: 'already_exists' }]);
 +  });
 +
 +  it('a line with a given value and a cost, and one whose value means nothing, are copied', async () => {
@@ -2150,6 +2219,25 @@ index 0000000000..973f71cf39
 +    expect(await balanceOf(product)).toMatchObject({ onHand: 10, value: 12_500 });
 +  });
 +
++  it('one that comes while the original is being posted waits, and takes back all it booked', async () => {
++    const product = await stocked();
++    const draft = await addDraft(w, {}, [
++      { product_id: product, quantity: '2', ...cost(700) },
++      { product_id: product, quantity: '3', ...cost(900) },
++    ]);
++    let reversing: Promise<unknown> = Promise.resolve();
++    await inChange(async (c) => {
++      const [me] = await c.tx.query<{ pid: number }>('select pg_backend_pid() as pid');
++      const done = await postMoveInChange(c, { id: draft.id });
++      reversing = refusalOf(reverse(draft));
++      await untilBlockedBy({ tenant: { target: 'tenant' } } as never, Number(me?.pid));
++      return done;
++    });
++    expect(await reversing).toBe('no error was thrown');
++    expect(await moveOf(draft.id)).toMatchObject({ status: 'reversed', total: 4100 });
++    expect(await balanceOf(product)).toMatchObject({ onHand: 10, value: 12_500 });
++  });
++
 +  it('beside postings over the same balances in the other order all go through', async () => {
 +    const products = [await stocked(), await stocked(), await stocked()];
 +    const lines = products.map((product_id) => ({ product_id, quantity: '1' }));
@@ -2239,7 +2327,7 @@ index 2c062da06a..0ed651cbf5 100644
    movePostedVersion: number;
  }
 diff --git a/packages/server/test/isolation/world.ts b/packages/server/test/isolation/world.ts
-index bb111b54b1..71025550ee 100644
+index 2b9f555b16..b232d9bdc3 100644
 --- a/packages/server/test/isolation/world.ts
 +++ b/packages/server/test/isolation/world.ts
 @@ -412,6 +412,17 @@ export async function addDraftReceipt(ids: TenantIds): Promise<void> {
@@ -2380,15 +2468,15 @@ index b99b900f69..3f4da2a078 100644
 +  });
 +});
 diff --git a/tools/contract-frozen.json b/tools/contract-frozen.json
-index bae38c9d75..3ecb3f7755 100644
+index ee480a6e2d..abde3a62dd 100644
 --- a/tools/contract-frozen.json
 +++ b/tools/contract-frozen.json
 @@ -3,7 +3,7 @@
    "hash": "sha256",
    "files": {
-     "docs/contracts/configuration.md": "dcee9f62ca066aec821cb803a50791297245c813748f75a534642d99ede6cca0",
--    "docs/contracts/permissions.md": "fb0f995b528afb2d4639ffa0c52dc32466915319d222890f391e7c0e5f7e50f0",
-+    "docs/contracts/permissions.md": "b74c8ab2a842ae9c02ed15c4d073e3a48bf3af620a619f67332fb49dfc1f2990",
+     "docs/contracts/configuration.md": "051b78b8061fe4634aebcbe64b8ba1fcdf2ebc736bab07c1412da2d251ccbb39",
+-    "docs/contracts/permissions.md": "0806387554a538ff0c64d70b814c24faf03a412fcf776226a01a2075cb1834e6",
++    "docs/contracts/permissions.md": "1101a373c791520d150c9453c5fb873ed49fb06b57ee78280ede5f6d9fd039c7",
      "docs/contracts/records.md": "fc1b4edd74001a07f67f75c77a552f50f2ac12fec027a36b94f4ffc979f552c2",
      "docs/contracts/tenancy.md": "f5e389aa23d2188349049d112f3c5525bbbcae8d6939185aa7a12af1620e3998",
      "packages/blocks/test/contract/boundary.test.tsx": "d7ff5132b04be8b22e0c0f045161ecd11383cd2c5eac9982984a569d376932fe",

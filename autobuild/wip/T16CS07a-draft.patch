@@ -179,10 +179,10 @@ index 0000000000..60786ff6b6
 +- `packages/records/src/store/documents.ts` (without `replaceSystemRows`), parts of `document-locks.ts`, `links.ts`, `system-fields.ts`, `actions.ts`, `entities.ts`; `packages/stock/src/plan.ts` (`planMove`); `claimCommand` in `packages/db/src/command-log.ts`.
 +- `packages/server/test/inventory/{post.test,support}.ts`, `isolation-jobs/records.ts`, `tools/checks/assistant-actions.mjs` (its head), the section of docs/HOWTO.md. Callers of the three functions: the procedure and tests only.
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
-index 37fc710ed7..384bf3c39b 100644
+index 69e1ed94d5..c0d11dba5d 100644
 --- a/docs/ARCHITECTURE.md
 +++ b/docs/ARCHITECTURE.md
-@@ -3134,6 +3134,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+@@ -3141,6 +3141,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
  | `inventory` (feature `inventory.core`) | `warehouses.list` (any member, read: every org unit of kind `warehouse`, archived ones too, with its settings; `legalEntityId` and `version` null until it is set up; design part 16, 4.3) |
  | `inventory` (feature `inventory.core`, grant `customize`) | `warehouses.set` (change: sets a warehouse up, or changes its legal entity, `allowNegative` and address with `expectedVersion`; `VALIDATION` `not_warehouse`, `archived_unit`, `unknown_entity`, `archived_entity`, `warehouse_in_use`, `too_long`, `invalid_value`; `CONFLICT` reason `version`; design part 16, 4.3; once set up, `org.unitSave` refuses another kind for the unit: `kind`, `warehouse_in_use`) |
  | `inventory` (feature `inventory.core`) | `moves.preview` (any member, read: what posting a stock move they may read would do to stock and value, line by line, and what stands in its way; of a posted move, what was stored; a figure they may not see is null and gives no issue; `NOT_FOUND`, with reason `inventory_not_installed` without the stock types; design part 16, 4.3 and 4.4) |
@@ -191,14 +191,14 @@ index 37fc710ed7..384bf3c39b 100644
  | `signin` (feature `signin.policy`, grant `manageMembers`) | `policySet` (saves the tenant's sign-in policy, `tenant.signin_policy`, docs/design/part-05.md 4.6: it needs a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`, the stored `version`, else `CONFLICT`, and a policy nobody is locked out by, else `VALIDATION` `no_method`, `method_unavailable`, `needs_second_factor`, `second_factor_unavailable`, `limits` or `own_session`; `dryRun` counts the sessions it would end; otherwise one `commitChange`, event `signin.policy_changed`, then `applyPolicy` ends the tenant's sessions that fail it and shortens the others, the caller's kept, and the outbox handler applies it again. T12ES09: `policyGet` and `policySet` also carry `ssoRequired` and `breakGlassUserId` (docs/design/part-12.md 2.20, docs/contracts/tenancy.md §6.5; absent in `policySet`: false and null), `policyGet` `available.ssoRequired`, and `policySet` refuses with `VALIDATION` `sso_unavailable` (no `signin.sso`, active connection or verified domain), `unknown_member`, or `no_method` on `policy.breakGlassUserId` (a break-glass member while `sso` is the only method). While it holds, `mustUseSso` (`packages/server/src/auth/signin-policy.ts`) says of whom: the people of the verified domains, the break-glass member excepted. The session hook refuses them any session without `sso` (`sso_required`), a hand-off is refused with `policy`, and `signin_sessions_sso_required` ends their other sessions, after `policySet` and on the events `sso.domain.verify` and `sso.connection.activated` (`applySsoRequired`)) |
  | `signin` (grant `manageMembers`; T12ES05) | `domainAdd`, `domainCheck`, `domainRemove` (the verified email domains of company sign-on and SCIM, `tenant.sso_domains`, docs/design/part-12.md 2.17: `meta.feature` is `core` and the handler answers `NOT_FOUND` unless the tenant holds `signin.sso` or `signin.scim`; a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`; `domainAdd` gives the TXT record `_vanyre-verify.<domain>` to create, else `VALIDATION` `invalid_domain`, `platform_domain`, `tenant_domain`, `too_many_domains` or `duplicate`; `domainCheck` looks the record up and sets `verifiedAt`; the job `sso.domains.recheck` looks again daily and unverifies a domain whose record was not found for 7 days, with an email to the tenant's admins) |
 diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
-index b698b0df88..5e7edfc061 100644
+index 118c2e0ad5..55b4e70120 100644
 --- a/docs/DECISIONS.md
 +++ b/docs/DECISIONS.md
-@@ -18395,3 +18395,23 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
+@@ -18914,3 +18914,23 @@ Track T20D is built on T20C (pull request 138, head a503f53ed, reviewed, waiting
  - T16CS15 (review): a transfer needs the right on the warehouse it leaves alone, for its draft and for `post` (design 4.6), so a member with `warehouse` can send stock into a warehouse that is not theirs and does not see what arrives there. The rule stays as the design has it; tests pin both directions.
  - T16CS15 (review): a tenant that gave a role of the template its own rule on a stock type before the upgrade keeps that rule, costs shown among it, and the plan of the upgrade lists it as a choice (`both`). It is the tenant's own earlier decision, nobody sees more than before, and staff can take the template's rule there.
  - T16CS06b: (review) a line planned at cost 0 because a cost of its balance is not told keeps the refusal of its own negative unit cost (`out_of_range`) when the caller sees that cost: posting refuses it, and the answer tells only what they see.
-+- CONTRACT 2026-12-30 | file: `docs/contracts/permissions.md` | sha256: fb0f995b528afb2d4639ffa0c52dc32466915319d222890f391e7c0e5f7e50f0 | clause: permissions.md §6.1, §6.2 | reason: posting a stock move writes entries, balances, lines and the move with the system's writes and asks the caller's rights itself: `packages/server/src/inventory/post.ts` becomes the tenth importer of `@erp/records/system` | review: autobuild/reports/T16CS07a.review.md
++- CONTRACT 2026-12-30 | file: `docs/contracts/permissions.md` | sha256: 0806387554a538ff0c64d70b814c24faf03a412fcf776226a01a2075cb1834e6 | clause: permissions.md §6.1, §6.2 | reason: posting a stock move writes entries, balances, lines and the move with the system's writes and asks the caller's rights itself: `packages/server/src/inventory/post.ts` becomes the tenth importer of `@erp/records/system` | review: autobuild/reports/T16CS07a.review.md
 +- CONTRACT 2026-12-30 | file: `packages/permissions/test/contract/system-importers.allow.json` | sha256: 63deeded2885620e0998660aa6f95be4bfff69ba724669067eed04e302678ffa | clause: permissions.md §6.1, §6.2 | reason: posting a stock move writes entries, balances, lines and the move with the system's writes and asks the caller's rights itself: `packages/server/src/inventory/post.ts` becomes the tenth importer of `@erp/records/system` | review: autobuild/reports/T16CS07a.review.md
 +- CONTRACT 2026-12-30 | file: `packages/permissions/test/contract/system-importers.test.ts` | sha256: bfab3785e7e4186c21fba0447880e2c0a59ac705ce6321977e6f8ab4169dec6c | clause: permissions.md §6.1, §6.2 | reason: posting a stock move writes entries, balances, lines and the move with the system's writes and asks the caller's rights itself: `packages/server/src/inventory/post.ts` becomes the tenth importer of `@erp/records/system` | review: autobuild/reports/T16CS07a.review.md
 +- T16CS07a: the frozen `system-importers.test.ts` changed too, a third CONTRACT line: it spells the list of `system-importers.allow.json` out, so the entry the brief orders fails without it.
@@ -219,10 +219,10 @@ index b698b0df88..5e7edfc061 100644
 +- T16CS07a: (review) the rate read before the transaction is that of one version of the move: when the locked move has another one the answer is a conflict, also when it is the version the caller named. Else a save of the currency or the day that lands between the two would be booked at the rate of the old one.
 +- T16CS07a: (review) `not_shown` also stands for an issue at a visible field whose code tells of a hidden one of the move: `same_warehouse` and `entity_mismatch` with a hidden warehouse, `currency_mix` with a hidden currency, and with a hidden kind every issue of `to_warehouse` and of a line but `unknown_product` and `not_stock_item`. The preview leaves these out for the same callers.
 diff --git a/docs/contracts/permissions.md b/docs/contracts/permissions.md
-index 1c80236503..44968a9100 100644
+index b8b5b0678e..6df9ff36dd 100644
 --- a/docs/contracts/permissions.md
 +++ b/docs/contracts/permissions.md
-@@ -111,8 +111,8 @@ Every check runs inside the one `commitChange` of the write (R33): a refused wri
+@@ -112,8 +112,8 @@ Every check runs inside the one `commitChange` of the write (R33): a refused wri
  
  ## 6. `systemPolicy()` and who may use it
  
@@ -335,10 +335,10 @@ index 26bdbd5ee4..dd1f4d08cb 100644
 +export type MovePostInput = z.infer<typeof movePostInputSchema>;
  export type MovePreview = z.infer<typeof movePreviewSchema>;
 diff --git a/packages/i18n/locales/ar-XB.json b/packages/i18n/locales/ar-XB.json
-index 291677909d..71519cd809 100644
+index 26b2246764..5569eaa938 100644
 --- a/packages/i18n/locales/ar-XB.json
 +++ b/packages/i18n/locales/ar-XB.json
-@@ -6356,6 +6356,7 @@
+@@ -6701,6 +6701,7 @@
        },
        "inventory": {
          "moves": {
@@ -346,7 +346,7 @@ index 291677909d..71519cd809 100644
            "preview": "⟦Çĥéçķ ŵĥáţ á šţöçķ ɱöṽé ŵöüļð ðö⟧"
          },
          "warehouses": {
-@@ -6772,7 +6773,9 @@
+@@ -7131,7 +7132,9 @@
        "screen": "⟦Šçŕééñ⟧",
        "to": "⟦Šĥáŕéð ƀý⟧",
        "emails": "⟦Éɱáíļ áððŕéššéš⟧",
@@ -358,10 +358,10 @@ index 291677909d..71519cd809 100644
      "statement": {
        "create": "⟦Ţö ƀé çŕéáţéð: {{what}}.⟧",
 diff --git a/packages/i18n/locales/en.json b/packages/i18n/locales/en.json
-index c0a36165d8..7628b76151 100644
+index 82e0b149c0..aa1a3b699c 100644
 --- a/packages/i18n/locales/en.json
 +++ b/packages/i18n/locales/en.json
-@@ -6356,6 +6356,7 @@
+@@ -6701,6 +6701,7 @@
        },
        "inventory": {
          "moves": {
@@ -369,7 +369,7 @@ index c0a36165d8..7628b76151 100644
            "preview": "Check what a stock move would do"
          },
          "warehouses": {
-@@ -6772,7 +6773,9 @@
+@@ -7131,7 +7132,9 @@
        "screen": "Screen",
        "to": "Shared by",
        "emails": "Email addresses",
@@ -420,7 +420,7 @@ index e95ced090c..84ac05b7fc 100644
  import '../jobs/record-jobs.ts';
  import '../jobs/totals-check.ts';
 diff --git a/packages/server/src/assistant/locales/en.json b/packages/server/src/assistant/locales/en.json
-index ca06595889..401a4b1e12 100644
+index 820e9c4e3f..91236a5053 100644
 --- a/packages/server/src/assistant/locales/en.json
 +++ b/packages/server/src/assistant/locales/en.json
 @@ -248,6 +248,7 @@
@@ -431,7 +431,7 @@ index ca06595889..401a4b1e12 100644
            "preview": "Check what a stock move would do"
          },
          "warehouses": {
-@@ -664,7 +665,9 @@
+@@ -678,7 +679,9 @@
        "screen": "Screen",
        "to": "Shared by",
        "emails": "Email addresses",
@@ -3656,7 +3656,7 @@ index 9a90f41e52..19cfd04d9e 100644
        if (!fields.some((f) => f.type_id === a.typeId && f.field_id === a.fieldId)) {
          throw new Error("A's own flagged field has no state row: no run for A ensured A's schema");
 diff --git a/packages/server/test/isolation/world.ts b/packages/server/test/isolation/world.ts
-index ba49a292e6..bb111b54b1 100644
+index 3a3cf9ff6f..2b9f555b16 100644
 --- a/packages/server/test/isolation/world.ts
 +++ b/packages/server/test/isolation/world.ts
 @@ -47,7 +47,14 @@ import { tmpdir } from 'node:os';
@@ -3746,7 +3746,7 @@ index ba49a292e6..bb111b54b1 100644
    const moveDraftId = await draftReceipt(db, sentinel, warehouse.orgUnitId, entity);
  
    // A tax registration of that entity (part 15), its VAT number the sentinel. Plain SQL: the entity
-@@ -1981,6 +2016,8 @@ async function buildTenant(
+@@ -1985,6 +2020,8 @@ async function buildTenant(
      warehouseVersion: warehouse.version ?? 1,
      moveDraftId,
      moveDraftVersion: 1,
@@ -3755,7 +3755,7 @@ index ba49a292e6..bb111b54b1 100644
      notificationId,
      pushEndpoint,
      pushSubscriptionId: subscribed.id,
-@@ -2090,6 +2127,7 @@ async function buildTenant(
+@@ -2094,6 +2131,7 @@ async function buildTenant(
        ids.entityId,
        ids.warehouseUnitId,
        ids.moveDraftId,
@@ -3920,15 +3920,15 @@ index 3a35abd6d7..f742c45fd7 100644
  /** The packages that define how events are taken. */
  const EVENT_HOMES = ['packages/jobs', 'packages/db'];
 diff --git a/tools/contract-frozen.json b/tools/contract-frozen.json
-index 434463f422..bae38c9d75 100644
+index 8dcd55d234..ee480a6e2d 100644
 --- a/tools/contract-frozen.json
 +++ b/tools/contract-frozen.json
 @@ -3,7 +3,7 @@
    "hash": "sha256",
    "files": {
-     "docs/contracts/configuration.md": "dcee9f62ca066aec821cb803a50791297245c813748f75a534642d99ede6cca0",
--    "docs/contracts/permissions.md": "60e3fab8ee767274356e2e23c2cbdbb31b5341edc6b2cf6f54f1f13deaf27a60",
-+    "docs/contracts/permissions.md": "fb0f995b528afb2d4639ffa0c52dc32466915319d222890f391e7c0e5f7e50f0",
+     "docs/contracts/configuration.md": "051b78b8061fe4634aebcbe64b8ba1fcdf2ebc736bab07c1412da2d251ccbb39",
+-    "docs/contracts/permissions.md": "e9b143bd8cf664b8cfd4c0cc6da454f779d2a89f4cdf1ee5d93ab3c9b9ca9c32",
++    "docs/contracts/permissions.md": "0806387554a538ff0c64d70b814c24faf03a412fcf776226a01a2075cb1834e6",
      "docs/contracts/records.md": "fc1b4edd74001a07f67f75c77a552f50f2ac12fec027a36b94f4ffc979f552c2",
      "docs/contracts/tenancy.md": "f5e389aa23d2188349049d112f3c5525bbbcae8d6939185aa7a12af1620e3998",
      "packages/blocks/test/contract/boundary.test.tsx": "d7ff5132b04be8b22e0c0f045161ecd11383cd2c5eac9982984a569d376932fe",
