@@ -143111,6 +143111,36 @@
     ]
    }
   },
+  "packages/db/test/ads-alarm-codes.test.ts": {
+   "tests": 6,
+   "skipped": 0,
+   "names": {
+    "the list in the database > is ADS_ALARM_CODES, which holds every code that was asked for and none twice": [
+     1,
+     0
+    ],
+    "the list in the database > takes each code under its own platforms and counts a second one of the day": [
+     1,
+     0
+    ],
+    "the list in the database > refuses each code under the platforms of the other list, and what is on neither": [
+     1,
+     0
+    ],
+    "the list in the database > has both checks under their names, validated, and no other on platform or code": [
+     1,
+     0
+    ],
+    "the last text of the migrations > holds both lists": [
+     1,
+     0
+    ],
+    "the last text of the migrations > a later file that starts from an older text is found": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/db/test/ads-changes-tables.test.ts": {
    "tests": 96,
    "skipped": 0,
@@ -392578,7 +392608,7 @@
    }
   },
   "packages/server-admin/test/fleet/ads-rules.test.ts": {
-   "tests": 5,
+   "tests": 6,
    "skipped": 0,
    "names": {
     "ads_wrong_account > is a critical tenant rule of every 300 seconds, the last of the fleet’s rules": [
@@ -392598,6 +392628,10 @@
      0
     ],
     "ads_wrong_account > opens one alert with its mail and text, and resolves it when the count is old": [
+     1,
+     0
+    ],
+    "ads_wrong_account > counts no other code, and opens for an alarm that named no platform": [
      1,
      0
     ]
@@ -406177,6 +406211,112 @@
     ]
    }
   },
+  "packages/server/test/advertising/alarm.test.ts": {
+   "tests": 25,
+   "skipped": 0,
+   "names": {
+    "adsAlarm > writes one line with ids and code, counts once and tells the listener": [
+     1,
+     0
+    ],
+    "adsAlarm > counts what has no single platform under all, and needs no listener": [
+     1,
+     0
+    ],
+    "adsAlarm > the count stands before the listener hears of it": [
+     1,
+     0
+    ],
+    "adsAlarm > a database that refuses: a line of its own, and the listener still hears": [
+     1,
+     0
+    ],
+    "adsAlarm > a database that throws at once: a line of its own, and the listener still hears": [
+     1,
+     0
+    ],
+    "adsAlarm > a listener that throws is logged by the code alone": [
+     1,
+     0
+    ],
+    "adsAlarm > a listener that throws at once is logged by the code alone": [
+     1,
+     0
+    ],
+    "adsAlarm > a listener that throws a text is logged by the code alone": [
+     1,
+     0
+    ],
+    "adsAlarm > a text of a platform is no id: left out, its name under bad_ref": [
+     1,
+     0
+    ],
+    "adsAlarm > nothing is no id: left out, its name under bad_ref": [
+     1,
+     0
+    ],
+    "adsAlarm > 65 characters is no id: left out, its name under bad_ref": [
+     1,
+     0
+    ],
+    "adsAlarm > a line behind it is no id: left out, its name under bad_ref": [
+     1,
+     0
+    ],
+    "adsAlarm > digits of another script is no id: left out, its name under bad_ref": [
+     1,
+     0
+    ],
+    "adsAlarm > a number is no id: left out, its name under bad_ref": [
+     1,
+     0
+    ],
+    "adsAlarm > an object is no id: left out, its name under bad_ref": [
+     1,
+     0
+    ],
+    "adsAlarm > An alarm with text in it": [
+     1,
+     0
+    ],
+    "adsAlarm > takes 64 characters, and nothing but the members it knows": [
+     1,
+     0
+    ],
+    "adsAlarm > never writes under stripe: another platform is counted under all": [
+     1,
+     0
+    ],
+    "adsAlarm > without a tenant (null) the line is all there is": [
+     1,
+     0
+    ],
+    "adsAlarm > without a tenant (undefined) the line is all there is": [
+     1,
+     0
+    ],
+    "adsAlarm > without a tenant (t1) the line is all there is": [
+     1,
+     0
+    ],
+    "adsAlarm > without a tenant (The platform said: card 4111 of Anna was refused) the line is all there is": [
+     1,
+     0
+    ],
+    "adsAlarm > has one listener, and null takes it away": [
+     1,
+     0
+    ],
+    "a mistake of ours > is a line that says where, and counted once": [
+     1,
+     0
+    ],
+    "a mistake of ours > is the line alone where no alarm can be raised": [
+     1,
+     0
+    ]
+   }
+  },
   "packages/server/test/advertising/attacks/cases.test.ts": {
    "tests": 86,
    "skipped": 0,
@@ -408890,7 +409030,7 @@
    }
   },
   "packages/server/test/advertising/needs.test.ts": {
-   "tests": 47,
+   "tests": 48,
    "skipped": 0,
    "names": {
     "the link of a need > is built from the line of its code": [
@@ -409066,6 +409206,10 @@
      0
     ],
     "needsOf > one provider that throws takes only its own needs away": [
+     1,
+     0
+    ],
+    "needsOf > a mistake is counted once for its tenant, and for no other": [
      1,
      0
     ],
@@ -636578,6 +636722,6 @@
    }
   }
  },
- "tests": 158380,
+ "tests": 158413,
  "skipped": 89
 }

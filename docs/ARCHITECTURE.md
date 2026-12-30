@@ -16548,6 +16548,17 @@ together and its own figure, because campaigns that are in no list spend as well
 figures and the archive and is null when a day is missing. `clearOld` moves days older than 25 months into
 `spent_archived_minor`, the account's own figure where there is one; the report refuses such days (`DAYS_NOT_KEPT`).
 
+**Alarms** (`core/alarm.ts`, Q41.1183). `adsAlarm(code, { tenantId, platform?, accountId?, changeId?, ref? })` is how a
+condition reaches a person: the line `ads.alarm` with ids alone, one more in the tenant's count of the day
+(`platform.ads_alarms`, through `ads_alarm_note`), then the one listener of `setAdsAlarm`. It never throws. It is never
+called inside a transaction: alarms are collected and raised after the commit. The codes are `ADS_ALARM_CODES`
+(`packages/db/src/ads-lists.ts`), and the check of the table holds the same list (4177) under the six platforms and `all`,
+which stands for an alarm of no single platform. The same check holds the codes of prepaid money under `stripe`, which
+`fundsAlarm` writes and `adsAlarm` never does; a later migration that writes it anew keeps both
+(`packages/db/test/ads-alarm-codes.test.ts`). A `wrong_account` that the door answered is counted by the door. A mistake of
+our own goes through `core/mistake.ts`: `noteMistake` writes where it was and raises `our_mistake`; `mistakeLine` writes the
+line alone, inside a transaction or where no tenant is known.
+
 ## The personal layer (track TUP5; docs/design/part-47.md)
 
 The base on which a member of a workspace may make their own version of their role's app: an order and hidden

@@ -5,7 +5,7 @@
 import type { AdsPlatform } from '@erp/ads';
 import { schemas } from '@erp/api-contract';
 import type { TenantDb } from '@erp/db';
-import { noteMistake } from './mistake.ts';
+import { mistakeLine, noteMistake } from './mistake.ts';
 
 export interface AdsNeed {
   code: string;
@@ -121,7 +121,8 @@ export function needLink(
 ): string | null {
   const found = links.get(code);
   const link = found === undefined ? null : linkOf(found.line, parts);
-  if (link === null) noteMistake('need_link', codeOf(code));
+  // The line alone: no tenant is known here.
+  if (link === null) mistakeLine('need_link', codeOf(code));
   return link;
 }
 
@@ -144,18 +145,18 @@ const codeOf = (code: unknown): { code?: string } => {
 };
 
 /** The need as it may be shown; null for one that has no code, platform or id to show at all. */
-function checkedNeed(need: AdsNeed, tenantId: string): AdsNeed | null {
+async function checkedNeed(need: AdsNeed, tenantId: string): Promise<AdsNeed | null> {
   const { code, platform, accountId, name, link } = need;
   const bare = needSchema.safeParse({ code, platform, accountId, name: null, link: null });
   if (!bare.success) {
-    noteMistake('need', { tenantId, ...codeOf(code) });
+    await noteMistake('need', { tenantId, ...codeOf(code) });
     return null;
   }
   const isNameOurs = needSchema.shape.name.safeParse(name).success;
   const isLinkOurs =
     link === null || (typeof link === 'string' && links.get(code)?.pattern.test(link) === true);
   if (isNameOurs && isLinkOurs) return { ...bare.data, name, link };
-  noteMistake('need', { tenantId, code });
+  await noteMistake('need', { tenantId, code });
   return bare.data;
 }
 
@@ -169,9 +170,12 @@ export async function needsOf(db: TenantDb): Promise<AdsNeed[]> {
   for (const provider of [...providers]) {
     try {
       const said = await provider(db);
-      needs.push(...said.flatMap((need) => checkedNeed(need, tenantId) ?? []));
+      const shown: (AdsNeed | null)[] = [];
+      for (const need of said) shown.push(await checkedNeed(need, tenantId));
+      // All of a provider or none: one that is broken half way has thrown by now.
+      needs.push(...shown.filter((need) => need !== null));
     } catch (error) {
-      noteMistake('need_provider', { tenantId }, error);
+      await noteMistake('need_provider', { tenantId }, error);
     }
   }
   return needs;

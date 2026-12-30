@@ -1305,7 +1305,8 @@ export const adsHolds = platformSchema.table(
  * How often a code happened to a tenant on a day (UTC), the count behind the staff alarm
  * (migration 4100): written by erp_client only through `platform_api.ads_alarm_note`. Under the
  * platform `stripe` it counts the alarms of prepaid advertising money (migration 4173), with the nil
- * tenant id for an invoice that leads to no tenant.
+ * tenant id for an invoice that leads to no tenant; under every other one, and `all`, the codes of
+ * `ADS_ALARM_CODES` (migration 4177).
  */
 export const adsAlarms = platformSchema.table(
   'ads_alarms',
@@ -1323,14 +1324,21 @@ export const adsAlarms = platformSchema.table(
     index('ads_alarms_tenant_idx').on(t.tenantId, t.day),
     check(
       'ads_alarms_platform_check',
-      sql`${t.platform} in ('google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon', 'stripe')`,
+      sql`${t.platform} in ('google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon', 'all', 'stripe')`,
     ),
     check(
       'ads_alarms_code_check',
       sql`case when ${t.platform} = 'stripe'
         then ${t.code} in ('invoice_mismatch', 'paid_without_money', 'refund_failed', 'dispute',
                            'fee_missing', 'share_open')
-        else ${t.code} in ('wrong_account') end`,
+        else ${t.code} in (
+          'wrong_account', 'our_mistake', 'created_twice', 'gave_up', 'pause_failed', 'breaker',
+          'over_limit', 'changed_outside', 'ceiling', 'exposure', 'billing', 'policy', 'lost_access',
+          'feature_off_running', 'cap_failed', 'too_large', 'place_unclear', 'rule_note',
+          'rule_last_ad', 'brief_incomplete', 'plan_invalid', 'plan_waiting', 'budget_unreadable',
+          'change_stuck', 'account_malformed', 'booking_late', 'refund_left', 'fees_unread',
+          'scope_lost', 'leads_unbound', 'leads_waiting', 'leads_behind', 'leads_no_access',
+          'leads_maybe_lost', 'lead_missing', 'lead_unreadable', 'lead_foreign') end`,
     ),
     check('ads_alarms_count_check', sql`${t.count} >= 1`),
   ],

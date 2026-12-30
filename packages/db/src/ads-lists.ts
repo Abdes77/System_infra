@@ -1,6 +1,5 @@
 // The closed lists of advertising that the platform database checks too (track TADS, platform
-// migrations 4115 and 4117). `packages/db/test/ads-due.test.ts` and `ads-platform-state.test.ts`
-// compare each with its check.
+// migrations 4115, 4117, 4119 and 4177). A test of `packages/db/test` compares each with its check.
 
 /**
  * The kinds of runs a tenant can be due for (`platform.ads_due`). `accounts`, `deposits`, `decide`,
@@ -47,3 +46,52 @@ export type AdsBreakerReason = (typeof ADS_BREAKER_REASONS)[number];
  */
 export const ADS_ROUTE_KINDS = ['account', 'page', 'form', 'hook', 'target'] as const;
 export type AdsRouteKind = (typeof ADS_ROUTE_KINDS)[number];
+
+/**
+ * What a person must hear of, counted per tenant, platform and day in `platform.ads_alarms` (migration
+ * 4177, Q41.1183). Under `stripe` that table knows only the codes of prepaid money
+ * (`AdsFundsAlarmCode`). Compared with its check by `packages/db/test/ads-alarm-codes.test.ts`.
+ */
+export const ADS_ALARM_CODES = [
+  'wrong_account',
+  'our_mistake',
+  'created_twice',
+  'gave_up',
+  'pause_failed',
+  'breaker',
+  'over_limit',
+  'changed_outside',
+  'ceiling',
+  'exposure',
+  'billing',
+  'policy',
+  'lost_access',
+  'feature_off_running',
+  'cap_failed',
+  'too_large',
+  'place_unclear',
+  // TADP and TADA.
+  'rule_note',
+  'rule_last_ad',
+  'brief_incomplete',
+  'plan_invalid',
+  'plan_waiting',
+  // Later steps of TADS.
+  'budget_unreadable',
+  'change_stuck',
+  'account_malformed',
+  'booking_late',
+  'refund_left',
+  'fees_unread',
+  // TADI.
+  'scope_lost',
+  'leads_unbound',
+  'leads_waiting',
+  'leads_behind',
+  'leads_no_access',
+  'leads_maybe_lost',
+  'lead_missing',
+  'lead_unreadable',
+  'lead_foreign',
+] as const;
+export type AdsAlarmCode = (typeof ADS_ALARM_CODES)[number];

@@ -1,7 +1,7 @@
 // Types and error classes of docs/contracts/tenancy.md. The document is the specification; this
 // file is its TypeScript form. Implementing steps may add members, never rename or remove one.
 
-import type { AdsDueKind, AdsPlatformKey, AdsRouteKind } from './ads-lists.ts';
+import type { AdsAlarmCode, AdsDueKind, AdsPlatformKey, AdsRouteKind } from './ads-lists.ts';
 
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 export type JsonObject = { [key: string]: Json };
@@ -1325,10 +1325,15 @@ export interface PlatformApi {
   ads_hold_clear(platform: AdsPlatformKey, account: string): Promise<void>;
   /**
    * Adds one to the tenant's count of the code on today (UTC), for the staff alarm, and removes the
-   * tenant's counts older than 30 days. Writes nothing for an id that names no tenant. Under
-   * `stripe` (prepaid advertising money) the tenant may be null: counted under the nil id.
+   * tenant's counts older than 30 days. Writes nothing for an id that names no tenant. `all`: an
+   * alarm of no single platform. Under `stripe` (prepaid advertising money) the tenant may be null:
+   * counted under the nil id.
    */
-  ads_alarm_note(platform: AdsPlatformKey, tenantId: string, code: AdsAlarmCode): Promise<void>;
+  ads_alarm_note(
+    platform: AdsPlatformKey | 'all',
+    tenantId: string,
+    code: AdsAlarmCode,
+  ): Promise<void>;
   ads_alarm_note(
     platform: 'stripe',
     tenantId: string | null,
@@ -1550,9 +1555,8 @@ export interface DoorCount {
 }
 
 /** The advertising platforms the checks of migrations 4100 and 4101 know. */
-export type { AdsPlatformKey } from './ads-lists.ts';
-/** What `platform.ads_alarms` counts for an advertising platform. */
-export type AdsAlarmCode = 'wrong_account';
+/** What `platform.ads_alarms` counts for an advertising platform, and under `all`. */
+export type { AdsAlarmCode, AdsPlatformKey } from './ads-lists.ts';
 /** What it counts under `stripe`: the alarms of prepaid advertising money (migration 4173). */
 export type AdsFundsAlarmCode =
   | 'invoice_mismatch'

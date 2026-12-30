@@ -45,7 +45,7 @@ export async function platformStatesOf(db: TenantDb): Promise<PlatformState[]> {
     try {
       for (const said of await provider(db)) {
         if (!isState(said)) {
-          noteMistake('platform_state', { tenantId });
+          await noteMistake('platform_state', { tenantId });
           continue;
         }
         const { platform, state, because } = said;
@@ -56,7 +56,7 @@ export async function platformStatesOf(db: TenantDb): Promise<PlatformState[]> {
         }
       }
     } catch (error) {
-      noteMistake('platform_state_provider', { tenantId }, error);
+      await noteMistake('platform_state_provider', { tenantId }, error);
     }
   }
   return [...states.values()];

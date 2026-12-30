@@ -4,7 +4,7 @@
 import { schemas } from '@erp/api-contract';
 import type { TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { closeConnections } from '@erp/db/testing';
+import { closeConnections, withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type AdsNeed,
@@ -48,6 +48,19 @@ afterEach(() => {
 afterAll(purgeAll);
 
 const db = { tenantId: newId() } as TenantDb;
+/** The alarm that follows the line of each mistake. */
+const alarm = (at: TenantDb) => ['ads.alarm', { code: 'our_mistake', tenantId: at.tenantId }];
+const mistakes = () => noted.mock.calls.filter(([name]) => name === 'ads.our_mistake');
+/** How many mistakes were counted for the tenant. */
+const counted = async ({ tenantId }: TenantDb) =>
+  (
+    await withConn('migrator', 'platform', (c) =>
+      c.query<{ platform: string; code: string; count: number }>(
+        'select platform, code, count from platform.ads_alarms where tenant_id = $1::uuid',
+        [tenantId],
+      ),
+    )
+  ).map((row) => ({ ...row }));
 const need = (over: Partial<AdsNeed> = {}): AdsNeed => ({
   code: 'accept_invite',
   platform: 'meta',
@@ -187,6 +200,7 @@ describe('needsOf', () => {
     expect(await needsOf(db)).toEqual([{ ...wrong, name: null, link: null }]);
     expect(noted.mock.calls).toEqual([
       ['ads.our_mistake', { where: 'need', tenantId: db.tenantId, code: wrong.code }],
+      alarm(db),
     ]);
   });
 
@@ -198,21 +212,32 @@ describe('needsOf', () => {
       { ...need(), message: 'SECRET' } as AdsNeed,
     );
     expect(await needsOf(db)).toEqual([need()]);
-    expect(noted).toHaveBeenCalledTimes(3);
+    expect(mistakes()).toHaveLength(3);
     expect(JSON.stringify(noted.mock.calls)).not.toContain('said');
   });
 
   it('one provider that throws takes only its own needs away', async () => {
     say(need({ code: 'first' }));
     after(registerNeeds(() => Promise.reject(new Error('SECRET'))));
-    after(registerNeeds(async () => null as never));
+    // Broken half way: the need before it goes too.
+    after(registerNeeds(async () => [need(), null as never]));
     say(need({ code: 'last' }));
     expect((await needsOf(db)).map(({ code }) => code)).toEqual(['first', 'last']);
     const at = { where: 'need_provider', tenantId: db.tenantId };
     expect(noted.mock.calls).toEqual([
       ['ads.our_mistake', { ...at, error: 'Error' }],
+      alarm(db),
       ['ads.our_mistake', { ...at, error: 'TypeError' }],
+      alarm(db),
     ]);
+  });
+
+  it('a mistake is counted once for its tenant, and for no other', async () => {
+    const [own, other] = [await tenant(), await tenant()];
+    say(need({ name: '' }));
+    expect(await needsOf(own)).toEqual([need()]);
+    expect(await counted(own)).toEqual([{ platform: 'all', code: 'our_mistake', count: 1 }]);
+    expect(await counted(other)).toEqual([]);
   });
 });
 
@@ -263,7 +288,8 @@ describe('platformStatesOf', () => {
     after(registerPlatformStates(() => Promise.reject(new Error('SECRET'))));
     states(state({ platform: 'tiktok' }));
     expect(await platformStatesOf(own)).toEqual([state(), state({ platform: 'tiktok' })]);
-    expect(noted).toHaveBeenCalledTimes(4);
+    expect(mistakes()).toHaveLength(4);
+    expect(await counted(own)).toEqual([{ platform: 'all', code: 'our_mistake', count: 4 }]);
     expect(JSON.stringify(noted.mock.calls)).not.toMatch(/SECRET|said/);
   });
 });

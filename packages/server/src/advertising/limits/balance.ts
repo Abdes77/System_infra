@@ -44,6 +44,7 @@ const isInstant = (value: unknown): value is string => {
 /**
  * What the filler says of this account, asked anew at each call. Null, "nobody can say": no filler, one
  * that throws, or an answer that is no amount with its instant. How old it may be is the caller's to judge.
+ * A mistake raises an alarm, so never inside a transaction.
  */
 export async function readBalance(
   db: TenantDb,
@@ -57,9 +58,9 @@ export async function readBalance(
     if (Number.isSafeInteger(leftMinor) && leftMinor >= 0 && isInstant(askedAt)) {
       return { leftMinor, askedAt };
     }
-    noteMistake('balance', at);
+    await noteMistake('balance', at);
   } catch (error) {
-    noteMistake('balance', at, error);
+    await noteMistake('balance', at, error);
   }
   return null;
 }

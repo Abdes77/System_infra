@@ -247,7 +247,12 @@ describe.each(['managed', 'connected'] as const)('a lead task of a %s account', 
     // `true` without a promise is the one of them that is a yes.
     expect(seen).toEqual([false, false, false, false, true, false, false]);
     // Staff hear of a port that throws, without what it said.
-    expect(said).toHaveBeenCalledTimes(2);
+    expect(said.mock.calls.map(([name]) => name)).toEqual([
+      'ads.our_mistake',
+      'ads.alarm',
+      'ads.our_mistake',
+      'ads.alarm',
+    ]);
     expect(JSON.stringify(said.mock.calls)).not.toContain(k1);
     said.mockRestore();
   });

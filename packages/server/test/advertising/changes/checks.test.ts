@@ -4,6 +4,7 @@
 import type { SpendEffect } from '@erp/ads';
 import type { Json, TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdsAccountRow } from '../../../src/advertising/accounts/rows.ts';
 import {
@@ -16,6 +17,7 @@ import {
   isAsked,
 } from '../../../src/advertising/changes/checks.ts';
 import { type ChangeRow, moveChange, moveOne } from '../../../src/advertising/changes/journal.ts';
+import { adsAlarm } from '../../../src/advertising/core/alarm.ts';
 import { ACTION_KINDS } from '../../../src/advertising/ports.type-cases.ts';
 import { put } from '../figures-setup.ts';
 import { inTx, NOBODY, NOW, purgeAll, putAccount, tenant } from '../limits/setup.ts';
@@ -182,6 +184,7 @@ describe('askChecks', () => {
     await expect(ask([check('broken', answer), next])).rejects.toMatchObject({
       name: 'ClaimCheckError',
       hold: failed,
+      at: { tenantId: tx.tenantId, accountId: RAISE.account_id, changeId: RAISE.id },
     });
     expect(next.check).not.toHaveBeenCalled();
     const ids = { tenantId: tx.tenantId, accountId: RAISE.account_id, changeId: RAISE.id };
@@ -229,6 +232,7 @@ describe('askChecks', () => {
         const { reason, nextAt } = error.hold;
         const set = { wait_reason: reason, next_at: nextAt };
         await moveOne(db, NOBODY, { ...base, to: 'waiting', set });
+        await adsAlarm('our_mistake', error.at);
       }
     };
     await claim([check('broken', answer)]);
@@ -238,5 +242,12 @@ describe('askChecks', () => {
       next_at: new Date(AGAIN),
       attempt: 0,
     });
+    // Counted once, by the claim after its commits and not by the check under its locks.
+    const alarms = await withConn('migrator', 'platform', (c) =>
+      c.query('select code, count from platform.ads_alarms where tenant_id = $1::uuid', [
+        db.tenantId,
+      ]),
+    );
+    expect(alarms).toEqual([{ code: 'our_mistake', count: 1 }]);
   });
 });

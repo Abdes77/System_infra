@@ -2,7 +2,7 @@
 // settled in which unit the platform takes the limit and gives it back? Until it has, every change of a
 // limit waits, a lower one too. TADR fills it for each platform; without a filler nothing is confirmed.
 import type { AdsPlatform } from '@erp/ads';
-import { noteMistake } from '../core/mistake.ts';
+import { mistakeLine } from '../core/mistake.ts';
 
 export interface CapUnits {
   confirmed(): Promise<boolean>;
@@ -27,7 +27,8 @@ export async function capUnitsConfirmed(platform: AdsPlatform): Promise<boolean>
   try {
     return (await fillers.get(platform)?.confirmed()) === true;
   } catch (error) {
-    noteMistake('cap_units', { platform }, error);
+    // The line alone: it is asked inside the claim's transaction, and of no tenant.
+    mistakeLine('cap_units', { platform }, error);
     return false;
   }
 }

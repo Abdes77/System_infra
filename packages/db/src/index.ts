@@ -2,10 +2,12 @@
 // their own files and are re-exported from here.
 
 export {
+  ADS_ALARM_CODES,
   ADS_BREAKER_REASONS,
   ADS_DUE_KINDS,
   ADS_PLATFORM_KEYS,
   ADS_ROUTE_KINDS,
+  type AdsAlarmCode,
   type AdsBreakerReason,
   type AdsDueKind,
   type AdsPlatformKey,

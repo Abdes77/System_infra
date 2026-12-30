@@ -382,7 +382,8 @@ describe('the rules', () => {
         300,
         {
           tenantId: 'uuid',
-          platform: ['google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon'],
+          // `all`: an alarm that names no platform (TADSS05d).
+          platform: ['google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon', 'all'],
           count: 'count',
         },
       ],

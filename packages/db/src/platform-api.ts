@@ -1760,7 +1760,7 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       await rows('select platform_api.ads_hold_clear($1::text, $2::text)', [platform, account]);
     },
     async ads_alarm_note(
-      platform: AdsPlatformKey | 'stripe',
+      platform: AdsPlatformKey | 'all' | 'stripe',
       tenantId: string | null,
       code: AdsAlarmCode | AdsFundsAlarmCode,
     ) {

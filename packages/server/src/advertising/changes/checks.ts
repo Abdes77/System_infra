@@ -4,7 +4,8 @@
 import type { SpendEffect } from '@erp/ads';
 import type { TenantWriteTx } from '@erp/db';
 import type { AdsAccountRow } from '../accounts/rows.ts';
-import { noteMistake } from '../core/mistake.ts';
+import type { AdsAlarmAt } from '../core/alarm.ts';
+import { mistakeLine } from '../core/mistake.ts';
 import { type ChangeRow, isSafety, WAIT_REASONS, type WaitReason } from './journal.ts';
 
 export type ClaimHold =
@@ -67,13 +68,16 @@ const FAILED_AGAIN_MS = 10 * 60_000;
 /**
  * A check threw, or answered what is neither null nor a hold. The claim's transaction ends with it: after a
  * failed statement it could not be committed anyway. The claim then writes `hold` in a transaction of its
- * own, so that the change waits and is not tried again at once.
+ * own, so that the change waits and is not tried again at once, and after that commit raises the alarm:
+ * `adsAlarm('our_mistake', error.at)`. Here, under the claim's locks, only the line is written.
  */
 export class ClaimCheckError extends Error {
   readonly hold: Extract<ClaimHold, { state: 'waiting' }>;
-  constructor(check: string, now: string, cause: unknown) {
+  readonly at: AdsAlarmAt;
+  constructor(check: string, now: string, at: AdsAlarmAt, cause: unknown) {
     super(`a check of the claim failed: ${check}`, { cause });
     this.name = 'ClaimCheckError';
+    this.at = at;
     const nextAt = new Date(Date.parse(now) + FAILED_AGAIN_MS).toISOString();
     this.hold = { state: 'waiting', reason: 'check_failed', nextAt };
   }
@@ -96,9 +100,10 @@ export async function askChecks(
       if (!isHold(hold)) throw new TypeError('no answer of a check');
       return hold;
     } catch (error) {
-      const at = { tenantId: tx.tenantId, accountId: change.account_id, changeId: change.id };
-      noteMistake('claim_check', { ...at, code: one.name }, error);
-      throw new ClaimCheckError(one.name, now, error);
+      const ids = { tenantId: tx.tenantId, accountId: change.account_id, changeId: change.id };
+      const at = { ...ids, platform: input.account.platform };
+      mistakeLine('claim_check', { ...at, code: one.name }, error);
+      throw new ClaimCheckError(one.name, now, at, error);
     }
   }
   return null;

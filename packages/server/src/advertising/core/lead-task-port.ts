@@ -31,7 +31,7 @@ export async function holdsLeadTask(
   try {
     return (await registered?.holds(db, asked)) === true;
   } catch (error) {
-    noteMistake('lead_tasks', { tenantId: db.tenantId, accountId: asked.accountId }, error);
+    await noteMistake('lead_tasks', { tenantId: db.tenantId, accountId: asked.accountId }, error);
     return false;
   }
 }

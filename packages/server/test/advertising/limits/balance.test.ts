@@ -2,6 +2,7 @@
 // Contract section 12, "Which protection" (step TADSS07d): the prepaid balance of an account as its filler says
 // it. What nobody can say is null, never 0 and never the answer of before.
 import type { TenantDb, TenantWriteTx } from '@erp/db';
+import { newId } from '@erp/db/id';
 import { closeConnections } from '@erp/db/testing';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -20,8 +21,9 @@ afterAll(async () => {
   vi.resetModules();
 });
 
-const db = { tenantId: 't1' } as TenantDb;
-const tx = { tenantId: 't1' } as TenantWriteTx;
+const tenantId = newId();
+const db = { tenantId } as TenantDb;
+const tx = { tenantId } as TenantWriteTx;
 const tiktok = { id: 'a4', platform: 'tiktok' } as const;
 const AT = '2027-02-10T12:00:00.000Z';
 
@@ -77,15 +79,18 @@ describe('readBalance', () => {
   ])('is null for %s', async (_, answer, times) => {
     fill({ read: async () => answer });
     expect(await readBalance(db, tiktok)).toBeNull();
-    expect(noted).toHaveBeenCalledTimes(times);
+    // Each mistake is its line and one alarm.
+    const names = noted.mock.calls.map(([name]) => name);
+    expect(names).toEqual(times === 0 ? [] : ['ads.our_mistake', 'ads.alarm']);
   });
 
   it('is null for one that throws, and staff hear of it without its text', async () => {
     fill({ read: () => Promise.reject(new TypeError('SECRET')) });
     expect(await readBalance(db, tiktok)).toBeNull();
-    const at = { tenantId: 't1', platform: 'tiktok', accountId: 'a4' };
+    const at = { tenantId, platform: 'tiktok', accountId: 'a4' };
     expect(noted.mock.calls).toEqual([
       ['ads.our_mistake', { where: 'balance', ...at, error: 'TypeError' }],
+      ['ads.alarm', { code: 'our_mistake', ...at }],
     ]);
   });
 
