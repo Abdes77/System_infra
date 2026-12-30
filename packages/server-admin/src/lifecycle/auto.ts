@@ -293,10 +293,12 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
           await tx.query('select 1 from platform.tenants where id = $1::uuid for share', [
             candidate.id,
           ]);
-          // A paused one gives its place to the new one, unless staff took it over meanwhile.
+          // A paused one gives its place to the new one, unless staff took it over meanwhile. One
+          // marked while it waited past its `check` (for refunds) owes its cleanup, as in 1.
           const old = await tx.query(
             `update platform.tenant_operations o
-              set state = 'cancelled', error_code = $2, finished_at = now()
+              set state = 'cancelled', error_code = $2, finished_at = now(),
+                  lease_until = case when ${pastCheckSql('o')} then now() end
             where o.tenant_id = $1::uuid and o.kind = 'delete' and ${pausedDeletionSql('o')}
               and ${autoDeleteOnSql('o.tenant_id')} and ${canBeToldSql('o.tenant_id')}
           returning o.id`,

@@ -2009,3 +2009,50 @@ describe('an automatic deletion that waits for a move of its tenant', () => {
     await endMove();
   });
 });
+
+// One that waits for refunds stands past its `check` without having begun (TWS9-F1), so the switch
+// of its tenant still marks it; the new deletion that takes its place leaves it its cleanup.
+describe('a paused automatic deletion past its check', () => {
+  it('is replaced with a lease, so that the tick runs its cleanup', async () => {
+    const w = await byItself();
+    await go(w, stopAt('retain'), { maxRuns: 1 });
+    expect((await operationRow(w.op.id))?.cursor.phase).toBe('retain');
+    // It waits there for a refund, and was marked while its key was off; the key is on again.
+    await sql(
+      `update platform.tenant_operations
+          set state = 'queued', lease_until = null, progress = '{"paused":"switched_off"}',
+              cursor = cursor || $2::text::jsonb
+        where id = $1::uuid`,
+      [
+        w.op.id,
+        JSON.stringify({ waiting: { for: 'refunds', refunds: 1, since: at(-DAY).toISOString() } }),
+      ],
+    );
+    const report = await createAutoDeletions()({
+      now: T0,
+      left: () => 60_000,
+      cursorPrefix: PREFIX,
+      tenantIds: [w.id],
+      databaseNow: async () => T0,
+    });
+    expect(report.detail).toMatchObject({ replaced: 1, created: 1 });
+    await expectEnd(w, 'cancelled', 'switched_off');
+    expect((await readOperationRow(w.op.id))?.lease_until).not.toBeNull();
+    const cleaned: string[] = [];
+    const runner = { ...runnerOf(), cleanup: async (op: Operation) => void cleaned.push(op.id) };
+    await runLifecycleTick({
+      budgetMs: 60_000,
+      now: at(HOUR),
+      clock: () => 0,
+      seams: {
+        tenantIds: [w.id],
+        runners: { delete: runner },
+        cursorPrefix: PREFIX,
+        perTick: [],
+        hourly: {},
+      },
+    });
+    expect(cleaned).toEqual([w.op.id]);
+    expect((await readOperationRow(w.op.id))?.lease_until).toBeNull();
+  });
+});
