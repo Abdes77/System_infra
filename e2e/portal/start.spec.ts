@@ -61,7 +61,9 @@ test('the helpers find a key in place of a text, a second tab and what the conso
     setTimeout(() => {
       throw new Error('thrown by the second tab');
     });
+    void Promise.reject('refused without an error');
   });
   await expect.poll(() => seen.lines.join('\n')).toContain('said by the second tab');
   await expect.poll(() => seen.lines.join('\n')).toContain('thrown by the second tab');
+  await expect.poll(() => seen.lines.join('\n')).toContain('refused without an error');
 });

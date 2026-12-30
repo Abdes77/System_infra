@@ -105,7 +105,8 @@ export function watch(page: Page): Watched {
   context.on('console', (message) => seen.lines.push(message.text()));
   context.on('weberror', (error) => {
     const thrown = error.error();
-    seen.lines.push(thrown.stack ?? thrown.message);
+    // What is thrown without being an Error (`Promise.reject('text')`) has an empty stack.
+    seen.lines.push(thrown.stack || thrown.message);
   });
   return seen;
 }
