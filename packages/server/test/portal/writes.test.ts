@@ -18,6 +18,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { portalHostFor } from '../../src/portal/domain.ts';
 import { portalApp, portalSignIn, seedPortalUser } from '../../src/testing.ts';
 import { callAs } from '../isolation/api.ts';
+import { withoutChance } from '../without-ids.ts';
 
 const actor = { userId: null, staffId: null, requestId: 'portal-writes-seed' };
 const DAY = 86_400_000;
@@ -348,7 +349,7 @@ describe.each<Layout>(['legacy', 'split'])('in the %s layout', (layout) => {
     const remove = await call(w.ann, 'remove', { typeId: ORDER, id: row.id, expectedVersion: 1 });
     expect([remove.status, remove.code]).toEqual([409, 'CONFLICT']);
     for (const res of [update, remove]) {
-      expect(JSON.stringify(res.data)).not.toContain('88002');
+      expect(withoutChance(JSON.stringify(res.data))).not.toContain('88002');
       expect(JSON.stringify(res.data)).not.toContain(MARGIN);
     }
     expect(await stored(row.id)).toMatchObject({ version: 2, values: { [NOTE]: 'By the office' } });

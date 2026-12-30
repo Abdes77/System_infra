@@ -8,6 +8,7 @@ interface Who {
 
 const SETTINGS = [
   ['members', 'shell:members.menu', '/settings/members', 'core', 'manageMembers'],
+  ['usage', 'billing:links.usage', '/settings/usage', 'core', 'manageMembers'],
   [
     'organisation',
     'shell:organisation.menu',
@@ -24,6 +25,7 @@ const SETTINGS = [
     'customize',
   ],
   ['currencies', 'money:currencies.menu', '/settings/currencies', 'money.currencies', 'customize'],
+  ['modules', 'billing:links.modules', '/settings/modules', 'settings.module', 'customize'],
   ['domain', 'shell:domain.menu', '/settings/domain', 'domains.custom', 'customize'],
   ['email', 'shell:email.menu', '/settings/email', 'email.domains', 'customize'],
   [

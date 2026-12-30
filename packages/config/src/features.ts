@@ -548,6 +548,16 @@ export const FEATURES = [
       "Reading a person's Outlook contacts for an import, signed in at Microsoft and never writing; off unless granted",
   },
   {
+    key: 'automations.trials',
+    description:
+      'New versions of an automation are tried on a share of the real cases of this workspace, and what became of its cases is counted; off unless granted',
+  },
+  {
+    key: 'automations.replay',
+    description:
+      'A new version of an automation is tried on past cases of this workspace before it is used, without any effect; off unless granted',
+  },
+  {
     key: 'personal.layout',
     description:
       "A user's own order of the menu and the blocks, and what they hide, over the app of their role; off unless granted",

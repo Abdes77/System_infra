@@ -1,0 +1,14 @@
+{
+  "verify": {
+    "command": "pnpm verify",
+    "exit": 0,
+    "seconds": 2260,
+    "at": "2026-12-25T08:16:06.442Z",
+    "tree": "1967e935fa1fef76e440bf676d5df490a422c6218a7a0ba1ccd3a9426c692e22",
+    "tests": {
+      "passed": 78889,
+      "failed": 0,
+      "notRun": 52
+    }
+  }
+}

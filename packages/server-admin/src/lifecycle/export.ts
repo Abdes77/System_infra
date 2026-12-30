@@ -208,6 +208,26 @@ export const PLATFORM_TABLES = [
 export const PLATFORM_COLUMNS_LEFT_OUT = [
   { table: 'tenant_overrides', column: 'override_reason', reason: 'a note staff wrote for staff' },
   { table: 'tenant_overrides', column: 'override_by', reason: 'the id of a staff member' },
+  {
+    table: 'tenant_billing',
+    column: 'checkout_session_id',
+    reason: 'the payment page that is open now, which whoever holds the id can ask Stripe about',
+  },
+  {
+    table: 'tenant_billing',
+    column: 'checkout_terms',
+    reason: 'a hash of what that payment page sells',
+  },
+  {
+    table: 'tenant_billing',
+    column: 'checkout_version',
+    reason: 'counts the changes of that payment page',
+  },
+  {
+    table: 'tenant_billing',
+    column: 'clock_event_at',
+    reason: 'when the clock of non-payment was last written, to order the writes',
+  },
 ] as const;
 
 /** Tables derived from the records and rebuilt by the fill; the archive leaves both out together. */
