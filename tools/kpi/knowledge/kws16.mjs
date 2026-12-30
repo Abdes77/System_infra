@@ -9,8 +9,9 @@
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { measureSuite } from '../knowledge.mjs';
 import { repoRoot } from '../lib.mjs';
-import { defaultRun, runSuite } from '../suite.mjs';
+import { defaultRun } from '../suite.mjs';
 
 export const id = 'KWS16';
 export const RIGHT = 90;
@@ -60,8 +61,9 @@ export async function measure({ run = defaultRun, dir = SITES, log = console.log
   const before = process.env.KWS16_COUNTS;
   process.env.KWS16_COUNTS = file;
   try {
-    const { total, passed } = runSuite([SUITE], { minCases: 1, run });
-    if (passed < total) throw new Error(`KWS16: ${total - passed} of ${total} cases failed`);
+    // It throws when a case did not run or the run failed outside its cases.
+    const { value: failed, detail } = measureSuite([SUITE], { minCases: 1, run });
+    if (failed > 0) throw new Error(`KWS16: ${detail}`);
     if (!existsSync(file)) throw new Error('KWS16: the test wrote no counts');
     const counts = JSON.parse(readFileSync(file, 'utf8'));
     const reading = readingOf(counts, siteFolders(dir));

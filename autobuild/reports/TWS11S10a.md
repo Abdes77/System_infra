@@ -13,7 +13,7 @@ VERIFY-LINE: the session's
   `KWS_STEP=TWS11S10a node tools/kpi/knowledge.mjs --only KWS16`, exit 0, 20 s, nothing beside it:
   `KWS16: 69.4 (target missed; 20 sites: 84 of 121 right (69.4 %), 12 of 96 given wrong (12.5 %), 28 missing; holdout: none yet)`.
   `autobuild/kpi.json` has `KWS16` with `value` 69.4 and `pass` false; `docs/KPI_LOG.md` has the row under TWS11S10a.
-- **20 folders, each with `expected.json`; cases of the counting.** `pnpm test tools/kpi/test/kws16.test.ts tools/kpi/test/knowledge.test.ts packages/server/test/knowledge/kws16`: 4 files, 92 passed, 19.5 s with set-up. `kws16/count.test.ts` has right, missing, wrong, and wrong where null was expected.
+- **20 folders, each with `expected.json`; cases of the counting.** `pnpm test tools/kpi/test/kws16.test.ts tools/kpi/test/knowledge.test.ts packages/server/test/knowledge/kws16`: 4 files, 95 passed (after the review), 19.5 s with set-up. `kws16/count.test.ts` has right, missing, wrong, and wrong where null was expected.
 - **A case reads every address and mail host**: "name no address and no mail host that could be somebody's" in `kws16.test.ts`, over pages, sheets, robots, sitemaps, `expected.json` and `site.json`.
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: each exit 0. `check` failed once, because `KWS16_COUNTS` was not in `.env.example`; the line is there now and it ran again. After typecheck and lint only `.env.example`, `docs/DECISIONS.md`, `docs/KPI_LOG.md` and `autobuild/kpi.json` changed; after `check` only the last three.
 

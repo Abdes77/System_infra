@@ -25,16 +25,21 @@ beforeAll(() => {
 });
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-/** A run that leaves a report of `failed` failed cases and, when given, the counts. */
+/** A run that leaves a report of `failed` failed cases (with `more` in it) and, when given, the counts. */
 const pretend =
-  (counts: unknown, failed = 0) =>
+  (counts: unknown, failed = 0, more = {}) =>
   (paths: string[], outFile: string) => {
     expect(paths).toEqual([SUITE]);
     const file = process.env.KWS16_COUNTS as string;
     if (counts !== undefined) writeFileSync(file, JSON.stringify(counts));
     writeFileSync(
       outFile,
-      JSON.stringify({ numTotalTests: 5, numPassedTests: 5 - failed, numFailedTests: failed }),
+      JSON.stringify({
+        numTotalTests: 5,
+        numPassedTests: 5 - failed,
+        numFailedTests: failed,
+        ...more,
+      }),
     );
   };
 
@@ -84,10 +89,40 @@ describe('KWS16', () => {
     ['fewer sites than folders', { measure: group(9, 0, 1, 1), holdout: EMPTY }, 0, '1 of 2 sites'],
     ['no group', { measure: group(9, 0, 1) }, 0, 'no of 0 sites'],
     ['nothing asked', { measure: group(0, 0, 0), holdout: EMPTY }, 0, 'no value was asked'],
-    ['a failed case', { measure: group(9, 0, 1), holdout: EMPTY }, 1, '1 of 5 cases failed'],
+    ['a failed case', { measure: group(9, 0, 1), holdout: EMPTY }, 1, '5 cases, 1 failed'],
   ])('is no reading with %s', async (_, counts, failed, message) => {
     await expect(measure({ dir, run: pretend(counts, failed), log: () => {} })).rejects.toThrow(
       message,
     );
+  });
+
+  it('is no reading when the run broke outside its cases, or left cases out', async () => {
+    const counts = { measure: group(9, 0, 1), holdout: EMPTY };
+    const broken = (more: object) => measure({ dir, run: pretend(counts, 0, more), log: () => {} });
+    await expect(broken({ success: false })).rejects.toThrow('outside its cases');
+    await expect(broken({ numPassedTests: 3 })).rejects.toThrow('2 of 5 cases did not run');
+    await expect(measure({ dir, run: () => {}, log: () => {} })).rejects.toThrow('no test report');
+  });
+
+  it('never takes the counts of an earlier run', async () => {
+    const earlier = join(dir, 'earlier.json');
+    const counts = { measure: group(9, 0, 1), holdout: EMPTY };
+    writeFileSync(earlier, JSON.stringify(counts));
+    const before = process.env.KWS16_COUNTS;
+    process.env.KWS16_COUNTS = earlier;
+    try {
+      const files: string[] = [];
+      const run = (paths: string[], outFile: string) => {
+        files.push(process.env.KWS16_COUNTS as string);
+        pretend(files.length === 1 ? counts : undefined)(paths, outFile);
+      };
+      await expect(measure({ dir, run, log: () => {} })).resolves.toMatchObject({ value: 90 });
+      await expect(measure({ dir, run, log: () => {} })).rejects.toThrow('wrote no counts');
+      expect(new Set([...files, earlier]).size).toBe(3);
+      expect(process.env.KWS16_COUNTS).toBe(earlier);
+    } finally {
+      if (before === undefined) delete process.env.KWS16_COUNTS;
+      else process.env.KWS16_COUNTS = before;
+    }
   });
 });

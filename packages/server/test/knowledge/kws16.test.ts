@@ -54,6 +54,23 @@ const MADE_UP = /(?:^|\.)example(?:\.(?:com|net|org))?$/;
 /** The name of the format, no address. */
 const SITEMAP_FORMAT = 'xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"';
 
+/** Ranges the regulators keep for fiction (common file of the track); an invented number stays in them. */
+const FICTION = [
+  /^(?:46|0)(?:8465004\d\d|70174(?:060[5-9]|06[1-9]\d)|3139006\d\d|4062804\d\d|9803192\d\d)$/,
+  /^(?:44|0)(?:2079460\d{3}|1174960\d{3}|1914980\d{3}|7700900\d{3})$/,
+  /^1?(?:[2-9]\d\d55501\d\d|8005550199)$/,
+  /^(?:353|0)2091\d{5}$/,
+  /^(?:61|0)(?:25550\d{4}|491570156)$/,
+];
+/** Each telephone number of a text, as digits: written with `+`, a leading 0 or as in North America. */
+const phonesOf = (body: string): string[] =>
+  [
+    ...body.replace(/ viewBox="[^"]*"| d="[^"]*"/g, '').matchAll(
+      // No date, price, colour or register number begins so.
+      /(?<![\p{L}\d.,#/-])(?:\+\d|\(?0\d)[\d ()-]{6,}\d(?![\p{L}\d])|(?<![\p{L}\d.,#/-])(?:1[ -])?\(?[2-9]\d\d\)?[ .-] ?\d{3}[ .-]\d{4}(?![\p{L}\d])|(?<=tel:)\d+/gu,
+    ),
+  ].map((m) => m[0].replace(/\D/g, ''));
+
 function hostsOf(body: string): string[] {
   const plain = body
     .replaceAll('&#64;', '@')
@@ -104,7 +121,21 @@ describe('the recorded websites', () => {
     expect(bad).toEqual([]);
   });
 
+  it('name no telephone number outside the ranges kept for fiction', () => {
+    const bad = sites.flatMap((s) => {
+      const texts = [...s.pages.values(), JSON.stringify(s.expected)];
+      return texts
+        .flatMap(phonesOf)
+        .filter((n) => !FICTION.some((range) => range.test(n)))
+        .map((n) => `${s.name}: ${n}`);
+    });
+    expect(bad).toEqual([]);
+    const found = new Set(sites.flatMap((s) => [...s.pages.values()].flatMap(phonesOf)));
+    expect(found.size).toBeGreaterThan(sites.length);
+  });
+
   it.each(sites.map((s) => [s.name, s] as const))('%s is whole', (_, s) => {
+    expect(FIELDS.filter((f) => s.expected[f] === undefined)).toEqual([]);
     expect(s.pages.size).toBeGreaterThanOrEqual(3);
     expect(s.pages.size).toBeLessThanOrEqual(8);
     expect(s.sheets.size).toBeGreaterThanOrEqual(1);
@@ -144,6 +175,8 @@ interface Reading {
 }
 
 let server: TestServer | null = null;
+/** By host: what the server of the test could not answer. The site itself has no such gap. */
+const unanswered = new Map<string, string[]>();
 const readings = new Map<string, Promise<Reading>>();
 const tenants = new Map<string, KnowledgeTenant>();
 
@@ -200,6 +233,24 @@ async function givenBy(t: KnowledgeTenant): Promise<Given> {
   };
 }
 
+/** Only a sitemap the site does not have. */
+const mayMiss = (site: RecordedSite, path: string) =>
+  path === '/sitemap.xml' && site.sitemap === null;
+
+/**
+ * Whether the reading looked for a profile at all. The job goes on without one (feature off, an
+ * error while joining the finds): then "nothing given" says nothing of how well it reads.
+ */
+async function profileWasRead(t: KnowledgeTenant, sourceId: string): Promise<boolean> {
+  const [row] = await rows<{ finds: unknown }>(
+    t,
+    `select detail -> 'finds' as finds from tenant.audit_log
+      where tenant_id = $1::uuid and object_id = $2 and action = 'knowledge.crawl.finish'`,
+    [sourceId],
+  );
+  return typeof row?.finds === 'object' && row.finds !== null;
+}
+
 async function read(site: RecordedSite): Promise<Reading> {
   const t = tenants.get(site.name) as KnowledgeTenant;
   const url = `https://${site.host}/`;
@@ -209,6 +260,7 @@ async function read(site: RecordedSite): Promise<Reading> {
   if (source?.status !== 'ready') {
     throw new Error(`the reading ended ${source?.status}: ${source?.lastErrorCode}`);
   }
+  if (!(await profileWasRead(t, id))) throw new Error('the reading gave no finds');
   const pictures = jobByName(KNOWLEDGE_PICTURES_JOB);
   if (pictures === undefined) throw new Error('no job for the pictures');
   await runToEnd(t, KNOWLEDGE_PICTURES_JOB, id, async (ctx) => pictures.handler(ctx));
@@ -225,10 +277,26 @@ beforeAll(async () => {
     tokens: 1,
   });
   const byHost = new Map(sites.map((s) => [s.host, s]));
-  const started = await startTestServer((req) => {
+  const started = await startTestServer(async (req) => {
     const host = (req.headers.host ?? '').replace(/:\d+$/, '').toLowerCase();
+    const note = (what: string) => {
+      unanswered.set(host, [...(unanswered.get(host) ?? []), `${req.path}: ${what}`]);
+    };
     const site = byHost.get(host);
-    return site === undefined ? { status: 404 } : answer(site, decodeURIComponent(req.path));
+    if (site === undefined) {
+      note('no such site');
+      return { status: 404 };
+    }
+    try {
+      const reply = await answer(site, decodeURIComponent(req.path));
+      if (!('status' in reply) || (reply.status !== 200 && !mayMiss(site, req.path))) {
+        note('not there');
+      }
+      return reply;
+    } catch (error) {
+      note(String(error));
+      throw error;
+    }
   });
   server = started;
   const each = <T>(value: T) => Object.fromEntries(sites.map((s) => [s.host, value]));
@@ -296,6 +364,8 @@ describe('the reading of KWS16', () => {
     const reading = await (readings.get(s.name) as Promise<Reading>);
     expect(reading.judged.map((j) => j.field)).toEqual([...FIELDS]);
     expect(reading.pagesRead).toBeGreaterThan(0);
+    // A page or picture this server failed to give would count as one the platform missed.
+    expect(unanswered.get(s.host) ?? []).toEqual([]);
   });
 
   it('counts the sites and the holdout by themselves', async () => {
