@@ -588,6 +588,7 @@ describe('a table or a column nobody has named', () => {
   const SUSPECT =
     /secret|token|hash|_box$|staff|waived_by|endpoint|route_key|caller_key|password|credential|signature|nonce|private_key|digest/;
   const HARMLESS = [
+    'ads_account_requests.identity_staff_at', // when staff answered, not who
     'ai_conversations.tokens', // how many the model used, as in the next three
     'ai_messages.tokens',
     'automation_units.tokens',
@@ -631,6 +632,10 @@ describe('a table or a column nobody has named', () => {
         ({ table, column }) => `${table}.${column}`,
       ),
     ).toEqual([
+      'ads_advertisers.confirmed_by', // can be a member of staff
+      'ads_deposits.note', // what staff wrote for staff
+      'ads_charges.payment_url', // the address of an open payment page
+      'ads_funds.note', // the reason staff wrote for a correction, for our own books
       'files.bytes', // the bytes are entries of their own
       'payments.session_url', // the address of an open payment page: who knows it can open it
     ]);

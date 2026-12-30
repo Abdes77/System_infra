@@ -15,8 +15,9 @@
 // `finder_canary_missing` of track TLFC (`finder-canary.ts`, warning, platform, 3600 s),
 // `billing_event_open` of chain F repairs 14 (`billing-events.ts`, warning, platform, 3600 s),
 // `signin_rule_unmet` of J-3 (`signin-rules.ts`, warning, platform, 3600 s),
-// `ads_wrong_account` of track TADH (`ads-rules.ts`, critical, tenant, 300 s), those of managed
-// advertising (`ads-task-rules.ts`), and one of track TAB2 (`../experiments/figures.ts`):
+// `ads_wrong_account` of track TADH (`ads-rules.ts`, critical, tenant, 300 s), `ads_funds_alarm` and
+// `ads_funds_stranger` of track TADY (`funds-rules.ts`, critical, 300 s), those of managed advertising
+// (`ads-task-rules.ts`), and one of track TAB2 (`../experiments/figures.ts`):
 //
 //   experiment_figures_missing  warning, platform  3600 s  over 2 % of a test's results never came
 //
@@ -73,6 +74,7 @@ import {
 import { BILLING_EVENT_OPEN_RULE } from './billing-events.ts';
 import { claimSlot } from './cursors.ts';
 import { FINDER_CANARY_RULE } from './finder-canary.ts';
+import { ADS_FUNDS_ALARM_RULE, ADS_FUNDS_STRANGER_RULE } from './funds-rules.ts';
 import { mapLimit } from './health.ts';
 import {
   OAUTH_CLIENT_REFUSED_RULE,
@@ -525,6 +527,8 @@ export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
   OAUTH_VENDOR_AWAY_RULE,
   SIGNIN_RULE_UNMET_RULE,
   figuresMissingRule,
+  ADS_FUNDS_ALARM_RULE,
+  ADS_FUNDS_STRANGER_RULE,
   ADS_WRONG_ACCOUNT_RULE,
 ]);
 
