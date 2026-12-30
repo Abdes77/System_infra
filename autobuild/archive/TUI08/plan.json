@@ -1,0 +1,1739 @@
+{
+  "version": 1,
+  "project": "erp-final-TIMPSC",
+  "branch": "claude/final-build-timpsc",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "max_attempts": 4,
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro99JDQmjVuR8Bdjs5Vh",
+  "requirements": {
+    "Q40.720": "The list of own imports: start, open, rename, close, delete, 25 at a time, and what the limit of open imports means",
+    "Q40.721": "The entry 'Bring in data' in Settings for each member with intake.core; without the feature neither entry, page nor call",
+    "Q40.722": "Several files dropped or chosen at once, at most 3 sent at a time, a wrong one refused by name while the others go on",
+    "Q40.723": "Per file a bar in bytes, cancel and another try; link and hash are never shown, logged or kept; leaving asks first",
+    "Q40.724": "Reading is started, followed at a slowing pace, survives a reload, can be cancelled and gone on with",
+    "Q40.725": "What was read: tables, notices, refusals in words with what to do, what replaced what; a file can be removed",
+    "Q40.726": "Each table gets a record type or is left out; the rules propose by themselves after the first reading",
+    "Q40.727": "Each column gets a field or is left out, with examples and how sure it is in words",
+    "Q40.728": "How a column's values are read can be seen and changed, beside what the first values become",
+    "Q40.729": "intake.plan.suggest works out how a table or a column is read for a target a person chose, saves nothing, asks no model",
+    "Q40.730": "Each change is saved at once, one after the other; a refusal puts back what stood; nobody's change is overwritten silently",
+    "Q40.731": "The AI helps with what is open only when the person presses, can be stopped, and says what it settled and dropped",
+    "Q40.732": "What is open and what the workspace lacks stands at the top and below, by name, each with a way to its place",
+    "Q40.733": "What the AI may see: a link to the module's settings page, and a text in both locales for all it shows",
+    "Q40.734": "Undo of the newest load, with what will go said first and what was kept listed with its reason",
+    "Q40.735": "Isolation: a colleague, another workspace, a hidden type or field learn nothing; nor does the next user of the tab",
+    "Q40.736": "The client keeps its first load, its chunks, its navigation time and the length of the browser suite",
+    "Q40.737": "plan.get, plan.save and a turn answer what a person settled, and what only came with a table's type, without who and when",
+    "Q40.738": "A save can say what it leaves open, for what it changes, what is open already or a new field nobody settled, and that a table is left out on purpose",
+    "Q40.739": "Every code an import answers stands in a list of the contract, held equal to the server's own",
+    "Q40.740": "A change that breaks another is one save that takes out what no longer holds, named first; joined columns, shared new fields and circles too",
+    "Q40.741": "A file added later keeps the plan; 'Propose everything anew' asks first",
+    "Q40.742": "Currency, country and time zone are asked at the start, filled in where the workspace has them, and can be changed"
+  },
+  "kpis": [
+    {
+      "id": "KIMP60",
+      "name": "A changed field is read as the rules read it",
+      "target": "100 % of the fields of the intake-map cases; no answer makes plan.save refuse",
+      "how": "pnpm test packages/server/test/intake/suggest.test.ts",
+      "step": "TIMPSCS10"
+    },
+    {
+      "id": "KIMP61",
+      "name": "Every code has words",
+      "target": "0 codes without a text in either locale",
+      "how": "pnpm test apps/client/test/data-imports-words.test.ts",
+      "step": "TIMPSCS10"
+    },
+    {
+      "id": "KIMP62",
+      "name": "suggest on large tables",
+      "target": "p95 of 20 calls at most 2 s",
+      "how": "ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/suggest.slow.test.ts",
+      "step": "TIMPSCS10"
+    },
+    {
+      "id": "K1",
+      "name": "Tenant isolation",
+      "target": "0 leaks, whole",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TIMPSCS10"
+    },
+    {
+      "id": "K2",
+      "name": "Permissions",
+      "target": "100 % of the matrix, whole",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TIMPSCS10"
+    },
+    {
+      "id": "K6",
+      "name": "First load and navigation",
+      "target": "first load under 350 kB and at most 0.3 kB over the base; navigation p95 at most 150 ms, the difference from the base said and not judged",
+      "how": "node autobuild/steps/timpsc-gate.mjs run TIMPSCS10 verify E2E K6 --detach, judged by ran and load",
+      "step": "TIMPSCS10"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "What the server tells, suggests and lists; the general parts"
+    },
+    {
+      "id": "M2",
+      "title": "The page from the start to the plan"
+    },
+    {
+      "id": "M3",
+      "title": "Undo (needs TIMPS2 in main) and acceptance"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TIMPSCS01",
+      "title": "What the plan tells and takes: settled, open of a save, the lists of codes; the attack cases first",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Changes the save that three tracks and the model's turn go through, and writes the attack cases a later step is judged by: Opus at high, reviewed at high by an agent that did not see the work.",
+      "depends_on": [],
+      "covers": [
+        "Q40.735",
+        "Q40.737",
+        "Q40.738",
+        "Q40.739"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs wait TIMPSCS01",
+          "timeout_s": 10800
+        },
+        {
+          "cmd": "pnpm test packages/server/test/intake/settled.test.ts packages/server/test/intake/open.test.ts packages/server/test/intake/codes.test.ts packages/server/test/intake/plan.test.ts packages/server/test/intake/propose.test.ts packages/api-contract/test",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/isolation/intake.test.ts packages/server/test/isolation/procedures-valid.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs red",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs report TIMPSCS01 \"Codes:\" \"Rule 14:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs verify TIMPSCS01",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs owns TIMPSCS01",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs untouched",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/bundle",
+        "tools/contract-frozen.json",
+        "packages/db",
+        "packages/jobs",
+        "packages/intake-files",
+        "packages/intake-docs",
+        "packages/records",
+        "packages/config",
+        "packages/blocks/test/contract",
+        "packages/permissions/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "packages/server/src/intake/sources",
+        "packages/server/src/intake/documents",
+        "packages/server/src/intake/learned",
+        "packages/server/src/intake/ai-map-answer.ts",
+        "packages/intake/src/profile-plan.ts",
+        "packages/server/src/intake/setup.ts",
+        "packages/server/src/intake-setup",
+        "packages/server/src/intake/undo.ts",
+        "packages/server/src/jobs/intake-undo.ts",
+        "packages/api-contract/src/contract/intake/setup.ts",
+        "packages/api-contract/src/contract/intake/undo.ts",
+        "packages/permissions/test/matrix",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "templates",
+        "apps/admin",
+        "apps",
+        "e2e",
+        "packages/ui",
+        "packages/runtime",
+        "packages/i18n",
+        "pnpm-lock.yaml",
+        "packages/intake",
+        "packages/server/test/isolation/intake-cases/every-procedure.ts",
+        "packages/server/test/isolation/intake-cases/projects.ts",
+        "packages/server/test/isolation/intake-cases/uploads.ts",
+        "packages/server/test/isolation/intake-cases/collect.ts",
+        "packages/server/test/isolation/intake-cases/mark.ts",
+        "packages/server/test/isolation/intake-cases/settle.ts",
+        "packages/server/test/isolation/intake-cases/staging.ts",
+        "packages/server/test/isolation/intake-cases/plan.ts",
+        "packages/server/test/isolation/intake-cases/answers.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPSCS02",
+      "title": "proposeField and intake.plan.suggest",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A new way to a member's staged rows and the rules of how values are read: Opus at high, reviewed at high by an agent that did not see the work.",
+      "depends_on": [
+        "TIMPSCS01"
+      ],
+      "covers": [
+        "Q40.729",
+        "Q40.735",
+        "Q40.738"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs wait TIMPSCS02",
+          "timeout_s": 10800
+        },
+        {
+          "cmd": "pnpm test packages/intake/test packages/server/test/intake/suggest.test.ts packages/server/test/intake/suggest-refusals.test.ts packages/server/test/intake/codes.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/intake/open.test.ts packages/server/test/intake/settled.test.ts packages/server/test/intake/plan.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/suggest.slow.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs cases",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/procedures-valid.test.ts packages/server/test/assistant packages/server/test/billing-stage packages/api-contract/test",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs owed",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs report TIMPSCS02 \"KIMP60:\" \"KIMP62:\" \"Work cap:\" \"Cases changed:\" \"Rule 14:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs verify TIMPSCS02",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs owns TIMPSCS02",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs untouched",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/bundle",
+        "tools/contract-frozen.json",
+        "packages/db",
+        "packages/jobs",
+        "packages/intake-files",
+        "packages/intake-docs",
+        "packages/records",
+        "packages/config",
+        "packages/blocks/test/contract",
+        "packages/permissions/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "packages/server/src/intake/sources",
+        "packages/server/src/intake/documents",
+        "packages/server/src/intake/learned",
+        "packages/server/src/intake/ai-map-answer.ts",
+        "packages/intake/src/profile-plan.ts",
+        "packages/server/src/intake/setup.ts",
+        "packages/server/src/intake-setup",
+        "packages/server/src/intake/undo.ts",
+        "packages/server/src/jobs/intake-undo.ts",
+        "packages/api-contract/src/contract/intake/setup.ts",
+        "packages/api-contract/src/contract/intake/undo.ts",
+        "packages/permissions/test/matrix",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "templates",
+        "apps/admin",
+        "apps",
+        "e2e",
+        "packages/ui",
+        "packages/runtime",
+        "packages/i18n",
+        "pnpm-lock.yaml",
+        "packages/server/test/isolation/intake-cases/every-procedure.ts",
+        "packages/server/test/isolation/intake-cases/projects.ts",
+        "packages/server/test/isolation/intake-cases/uploads.ts",
+        "packages/server/test/isolation/intake-cases/collect.ts",
+        "packages/server/test/isolation/intake-cases/mark.ts",
+        "packages/server/test/isolation/intake-cases/settle.ts",
+        "packages/server/test/isolation/intake-cases/staging.ts",
+        "packages/server/test/isolation/intake-cases/plan.ts",
+        "packages/server/test/isolation/intake-cases/answers.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPSCS03",
+      "title": "General parts: FileDrop, StepNav, sending a file; the first reading of K6",
+      "milestone": "M1",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Three small general parts by a fixed interface, and the reading every later step is compared with: Opus at medium, reviewed at high because a leaked upload link opens a file.",
+      "depends_on": [
+        "TIMPSCS02"
+      ],
+      "covers": [
+        "Q40.722",
+        "Q40.723"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs wait TIMPSCS03",
+          "timeout_s": 10800
+        },
+        {
+          "cmd": "pnpm test packages/ui/test packages/runtime/test/files packages/runtime/test/assistant tools/bundle/test",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs load TIMPSCS03",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs report TIMPSCS03 \"First load:\" \"Rule 14:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs verify TIMPSCS03",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs owns TIMPSCS03",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs untouched",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/bundle",
+        "tools/contract-frozen.json",
+        "packages/db",
+        "packages/jobs",
+        "packages/intake-files",
+        "packages/intake-docs",
+        "packages/records",
+        "packages/config",
+        "packages/blocks/test/contract",
+        "packages/permissions/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "packages/server/src/intake/sources",
+        "packages/server/src/intake/documents",
+        "packages/server/src/intake/learned",
+        "packages/server/src/intake/ai-map-answer.ts",
+        "packages/intake/src/profile-plan.ts",
+        "packages/server/src/intake/setup.ts",
+        "packages/server/src/intake-setup",
+        "packages/server/src/intake/undo.ts",
+        "packages/server/src/jobs/intake-undo.ts",
+        "packages/api-contract/src/contract/intake/setup.ts",
+        "packages/api-contract/src/contract/intake/undo.ts",
+        "packages/permissions/test/matrix",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "templates",
+        "apps/admin",
+        "apps",
+        "e2e",
+        "packages/server",
+        "packages/api-contract",
+        "packages/intake",
+        "packages/i18n",
+        "packages/runtime/test/assistant",
+        "pnpm-lock.yaml"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPSCS04",
+      "title": "The page: entry, list, options, frame, the run at work, steps, words, first pictures",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Changes the server, the catalog and the client, and fixes the frame, the lock and the way a run is followed for five later steps and track TIMPSB: Opus at high by COORDINATION section 13, reviewed at high.",
+      "depends_on": [
+        "TIMPSCS01",
+        "TIMPSCS03"
+      ],
+      "covers": [
+        "Q40.720",
+        "Q40.721",
+        "Q40.742"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs wait TIMPSCS04",
+          "timeout_s": 10800
+        },
+        {
+          "cmd": "pnpm test apps/client/test/data-imports.test.tsx apps/client/test/data-imports-run.test.tsx apps/client/test/data-imports-words.test.ts apps/client/test/shell-entries.test.tsx packages/server/test/shell packages/server/test/assistant packages/i18n/test",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:pictures timpsc",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs chunks page",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs report TIMPSCS04 \"NOT FROM BLOCKS:\" \"First load:\" \"Pictures:\" \"Rule 14:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs verify TIMPSCS04",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs owns TIMPSCS04",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs untouched",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/bundle",
+        "tools/contract-frozen.json",
+        "packages/db",
+        "packages/jobs",
+        "packages/intake-files",
+        "packages/intake-docs",
+        "packages/records",
+        "packages/config",
+        "packages/blocks/test/contract",
+        "packages/permissions/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "packages/server/src/intake/sources",
+        "packages/server/src/intake/documents",
+        "packages/server/src/intake/learned",
+        "packages/server/src/intake/ai-map-answer.ts",
+        "packages/intake/src/profile-plan.ts",
+        "packages/server/src/intake/setup.ts",
+        "packages/server/src/intake-setup",
+        "packages/server/src/intake/undo.ts",
+        "packages/server/src/jobs/intake-undo.ts",
+        "packages/api-contract/src/contract/intake/setup.ts",
+        "packages/api-contract/src/contract/intake/undo.ts",
+        "packages/permissions/test/matrix",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "templates",
+        "apps/admin",
+        "e2e/a11y",
+        "e2e/admin",
+        "e2e/device",
+        "e2e/extras",
+        "e2e/fixtures",
+        "e2e/perf",
+        "e2e/print",
+        "e2e/pwa",
+        "e2e/second-factor",
+        "e2e/data-from-outside.spec.ts",
+        "e2e/helpers.ts",
+        "e2e/journey.ts",
+        "e2e/db.ts",
+        "e2e/ui.ts",
+        "e2e/README.md",
+        "e2e/pictures/pictures.ts",
+        "e2e/pictures/tui01a.shots.ts",
+        "playwright.pictures.config.ts",
+        "packages/intake",
+        "packages/api-contract",
+        "packages/ui",
+        "packages/runtime",
+        "apps/client/src/router.tsx",
+        "pnpm-lock.yaml",
+        "packages/server/test/isolation/intake-cases/every-procedure.ts",
+        "packages/server/test/isolation/intake-cases/projects.ts",
+        "packages/server/test/isolation/intake-cases/uploads.ts",
+        "packages/server/test/isolation/intake-cases/collect.ts",
+        "packages/server/test/isolation/intake-cases/mark.ts",
+        "packages/server/test/isolation/intake-cases/settle.ts",
+        "packages/server/test/isolation/intake-cases/staging.ts",
+        "packages/server/test/isolation/intake-cases/plan.ts",
+        "packages/server/test/isolation/intake-cases/answers.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPSCS05",
+      "title": "Files: dropping, sending, reading, what was read",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "One step of the page on parts that exist; Opus at medium, reviewed at high because it handles links and files of customers.",
+      "depends_on": [
+        "TIMPSCS04"
+      ],
+      "covers": [
+        "Q40.722",
+        "Q40.723",
+        "Q40.724",
+        "Q40.725"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs wait TIMPSCS05",
+          "timeout_s": 10800
+        },
+        {
+          "cmd": "pnpm test apps/client/test/data-imports-files.test.tsx apps/client/test/data-imports-words.test.ts apps/client/test/data-imports.test.tsx apps/client/test/data-imports-run.test.tsx apps/client/test/scheduling.test.tsx apps/client/test/scheduling-calendly.test.tsx",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:pictures timpsc",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs chunks page files",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs report TIMPSCS05 \"NOT FROM BLOCKS:\" \"First load:\" \"Pictures:\" \"Rule 14:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs verify TIMPSCS05",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs owns TIMPSCS05",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs untouched",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/bundle",
+        "tools/contract-frozen.json",
+        "packages/db",
+        "packages/jobs",
+        "packages/intake-files",
+        "packages/intake-docs",
+        "packages/records",
+        "packages/config",
+        "packages/blocks/test/contract",
+        "packages/permissions/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "packages/server/src/intake/sources",
+        "packages/server/src/intake/documents",
+        "packages/server/src/intake/learned",
+        "packages/server/src/intake/ai-map-answer.ts",
+        "packages/intake/src/profile-plan.ts",
+        "packages/server/src/intake/setup.ts",
+        "packages/server/src/intake-setup",
+        "packages/server/src/intake/undo.ts",
+        "packages/server/src/jobs/intake-undo.ts",
+        "packages/api-contract/src/contract/intake/setup.ts",
+        "packages/api-contract/src/contract/intake/undo.ts",
+        "packages/permissions/test/matrix",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "templates",
+        "apps/admin",
+        "packages/server",
+        "packages/api-contract",
+        "packages/intake",
+        "e2e/a11y",
+        "e2e/admin",
+        "e2e/device",
+        "e2e/extras",
+        "e2e/fixtures",
+        "e2e/perf",
+        "e2e/print",
+        "e2e/pwa",
+        "e2e/second-factor",
+        "e2e/data-from-outside.spec.ts",
+        "e2e/helpers.ts",
+        "e2e/journey.ts",
+        "e2e/db.ts",
+        "e2e/ui.ts",
+        "e2e/README.md",
+        "e2e/pictures/pictures.ts",
+        "e2e/pictures/tui01a.shots.ts",
+        "playwright.pictures.config.ts",
+        "pnpm-lock.yaml",
+        "apps/client/test/scheduling.test.tsx",
+        "apps/client/test/scheduling-calendly.test.tsx"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPSCS06a",
+      "title": "Match, the rules without a screen: a change that breaks another, how sure",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Pure rules on which every save of the page rests, judged by the plan's own judge: a wrong one takes away work of a person without a word. Opus at high, reviewed at high.",
+      "depends_on": [
+        "TIMPSCS02",
+        "TIMPSCS05"
+      ],
+      "covers": [
+        "Q40.727",
+        "Q40.740"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs wait TIMPSCS06a",
+          "timeout_s": 10800
+        },
+        {
+          "cmd": "pnpm install --offline --frozen-lockfile",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm test apps/client/test/data-imports-changes.test.ts apps/client/test/data-imports-sureness.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs chunks page files",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs report TIMPSCS06a \"First load:\" \"Lock file:\" \"Rule 14:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs verify TIMPSCS06a",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs owns TIMPSCS06a",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs untouched",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/bundle",
+        "tools/contract-frozen.json",
+        "packages/db",
+        "packages/jobs",
+        "packages/intake-files",
+        "packages/intake-docs",
+        "packages/records",
+        "packages/config",
+        "packages/blocks/test/contract",
+        "packages/permissions/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "packages/server/src/intake/sources",
+        "packages/server/src/intake/documents",
+        "packages/server/src/intake/learned",
+        "packages/server/src/intake/ai-map-answer.ts",
+        "packages/intake/src/profile-plan.ts",
+        "packages/server/src/intake/setup.ts",
+        "packages/server/src/intake-setup",
+        "packages/server/src/intake/undo.ts",
+        "packages/server/src/jobs/intake-undo.ts",
+        "packages/api-contract/src/contract/intake/setup.ts",
+        "packages/api-contract/src/contract/intake/undo.ts",
+        "packages/permissions/test/matrix",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "templates",
+        "apps/admin",
+        "packages/server",
+        "packages/api-contract",
+        "packages/intake",
+        "e2e",
+        "packages/ui",
+        "packages/runtime",
+        "packages/i18n"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPSCS06b",
+      "title": "Match, the screen: tables, columns, saving, a file added later",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The queue of saves can destroy work of the person or of a colleague tab, and the screen has to hold 50 tables and 10,000 columns: Opus at high, reviewed at high.",
+      "depends_on": [
+        "TIMPSCS06a"
+      ],
+      "covers": [
+        "Q40.726",
+        "Q40.727",
+        "Q40.730",
+        "Q40.740",
+        "Q40.741"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs wait TIMPSCS06b",
+          "timeout_s": 10800
+        },
+        {
+          "cmd": "pnpm test apps/client/test/data-imports-match.test.tsx apps/client/test/data-imports-changes.test.ts apps/client/test/data-imports-sureness.test.ts apps/client/test/data-imports-words.test.ts apps/client/test/data-imports.test.tsx",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:pictures timpsc",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs chunks page files match",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs report TIMPSCS06b \"NOT FROM BLOCKS:\" \"First load:\" \"Pictures:\" \"Rule 14:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs verify TIMPSCS06b",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs owns TIMPSCS06b",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs untouched",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/bundle",
+        "tools/contract-frozen.json",
+        "packages/db",
+        "packages/jobs",
+        "packages/intake-files",
+        "packages/intake-docs",
+        "packages/records",
+        "packages/config",
+        "packages/blocks/test/contract",
+        "packages/permissions/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "packages/server/src/intake/sources",
+        "packages/server/src/intake/documents",
+        "packages/server/src/intake/learned",
+        "packages/server/src/intake/ai-map-answer.ts",
+        "packages/intake/src/profile-plan.ts",
+        "packages/server/src/intake/setup.ts",
+        "packages/server/src/intake-setup",
+        "packages/server/src/intake/undo.ts",
+        "packages/server/src/jobs/intake-undo.ts",
+        "packages/api-contract/src/contract/intake/setup.ts",
+        "packages/api-contract/src/contract/intake/undo.ts",
+        "packages/permissions/test/matrix",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "templates",
+        "apps/admin",
+        "packages/server",
+        "packages/api-contract",
+        "packages/intake",
+        "e2e/a11y",
+        "e2e/admin",
+        "e2e/device",
+        "e2e/extras",
+        "e2e/fixtures",
+        "e2e/perf",
+        "e2e/print",
+        "e2e/pwa",
+        "e2e/second-factor",
+        "e2e/data-from-outside.spec.ts",
+        "e2e/helpers.ts",
+        "e2e/journey.ts",
+        "e2e/db.ts",
+        "e2e/ui.ts",
+        "e2e/README.md",
+        "e2e/pictures/pictures.ts",
+        "e2e/pictures/tui01a.shots.ts",
+        "playwright.pictures.config.ts",
+        "pnpm-lock.yaml",
+        "apps/client/test/data-imports-changes.test.ts",
+        "apps/client/test/data-imports-sureness.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPSCS07",
+      "title": "Match: how values are read, the AI, what is open and missing",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Sends data to a model only when a person asks, and shows how values are read: Opus at high, reviewed at high.",
+      "depends_on": [
+        "TIMPSCS06b"
+      ],
+      "covers": [
+        "Q40.728",
+        "Q40.731",
+        "Q40.732"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs wait TIMPSCS07",
+          "timeout_s": 10800
+        },
+        {
+          "cmd": "pnpm test apps/client/test/data-imports-read.test.tsx apps/client/test/data-imports-ai.test.tsx apps/client/test/data-imports-match.test.tsx apps/client/test/data-imports-changes.test.ts apps/client/test/data-imports-sureness.test.ts apps/client/test/data-imports-words.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:pictures timpsc",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs chunks page files match read",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs report TIMPSCS07 \"NOT FROM BLOCKS:\" \"First load:\" \"Pictures:\" \"Rule 14:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs verify TIMPSCS07",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs owns TIMPSCS07",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs untouched",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/bundle",
+        "tools/contract-frozen.json",
+        "packages/db",
+        "packages/jobs",
+        "packages/intake-files",
+        "packages/intake-docs",
+        "packages/records",
+        "packages/config",
+        "packages/blocks/test/contract",
+        "packages/permissions/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "packages/server/src/intake/sources",
+        "packages/server/src/intake/documents",
+        "packages/server/src/intake/learned",
+        "packages/server/src/intake/ai-map-answer.ts",
+        "packages/intake/src/profile-plan.ts",
+        "packages/server/src/intake/setup.ts",
+        "packages/server/src/intake-setup",
+        "packages/server/src/intake/undo.ts",
+        "packages/server/src/jobs/intake-undo.ts",
+        "packages/api-contract/src/contract/intake/setup.ts",
+        "packages/api-contract/src/contract/intake/undo.ts",
+        "packages/permissions/test/matrix",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "templates",
+        "apps/admin",
+        "packages/server",
+        "packages/api-contract",
+        "packages/intake",
+        "e2e/a11y",
+        "e2e/admin",
+        "e2e/device",
+        "e2e/extras",
+        "e2e/fixtures",
+        "e2e/perf",
+        "e2e/print",
+        "e2e/pwa",
+        "e2e/second-factor",
+        "e2e/data-from-outside.spec.ts",
+        "e2e/helpers.ts",
+        "e2e/journey.ts",
+        "e2e/db.ts",
+        "e2e/ui.ts",
+        "e2e/README.md",
+        "e2e/pictures/pictures.ts",
+        "e2e/pictures/tui01a.shots.ts",
+        "playwright.pictures.config.ts",
+        "pnpm-lock.yaml",
+        "apps/client/test/data-imports-changes.test.ts",
+        "apps/client/test/data-imports-sureness.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPSCS08",
+      "title": "What the AI may see; the walk and its room; the pictures compared; another user in the tab",
+      "milestone": "M2",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Joins the page and proves it in a real browser by a fixed list; Opus at medium, reviewed at high because it merges tests of others and no assertion may go.",
+      "depends_on": [
+        "TIMPSCS07"
+      ],
+      "covers": [
+        "Q40.733",
+        "Q40.735",
+        "Q40.736"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs wait TIMPSCS08",
+          "timeout_s": 10800
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/extras/data-imports-start.spec.ts e2e/data-from-outside.spec.ts e2e/a11y/data-in.spec.ts",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs room",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm test packages/server/test/intake/settings.test.ts apps/client/test/data-imports-other-user.test.tsx apps/client/test/data-imports-ai-link.test.tsx",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:pictures timpsc",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/checks/e2e-gate.mjs --reviewed",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs chunks page files match read",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs load TIMPSCS08",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs report TIMPSCS08 \"Room:\" \"Pictures:\" \"Owed:\" \"NOT FROM BLOCKS:\" \"Rule 14:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs verify TIMPSCS08",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs owns TIMPSCS08",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs untouched",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/bundle",
+        "tools/contract-frozen.json",
+        "packages/db",
+        "packages/jobs",
+        "packages/intake-files",
+        "packages/intake-docs",
+        "packages/records",
+        "packages/config",
+        "packages/blocks/test/contract",
+        "packages/permissions/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "packages/server/src/intake/sources",
+        "packages/server/src/intake/documents",
+        "packages/server/src/intake/learned",
+        "packages/server/src/intake/ai-map-answer.ts",
+        "packages/intake/src/profile-plan.ts",
+        "packages/server/src/intake/setup.ts",
+        "packages/server/src/intake-setup",
+        "packages/server/src/intake/undo.ts",
+        "packages/server/src/jobs/intake-undo.ts",
+        "packages/api-contract/src/contract/intake/setup.ts",
+        "packages/api-contract/src/contract/intake/undo.ts",
+        "packages/permissions/test/matrix",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "templates",
+        "apps/admin",
+        "packages/server/src",
+        "packages/api-contract",
+        "packages/intake",
+        "pnpm-lock.yaml",
+        "docs/acceptance/suites.json",
+        "apps/client/test/data-imports-changes.test.ts",
+        "apps/client/test/data-imports-sureness.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPSCS09",
+      "title": "Undo",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "medium",
+      "why": "NEEDS TIMPS2 IN MAIN, merged by the session. One part of the list of runs on a contract that is built by then; no file in common with S10, whose full run covers it. Opus at medium, reviewed at high because it removes records.",
+      "depends_on": [
+        "TIMPSCS08"
+      ],
+      "covers": [
+        "Q40.734"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs undo",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm test apps/client/test/data-imports-undo.test.tsx apps/client/test/data-imports-words.test.ts apps/client/test/data-imports.test.tsx packages/server/test/intake/codes.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs chunks page",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs report TIMPSCS09 \"Contract:\" \"NOT FROM BLOCKS:\" \"First load:\" \"Rule 14:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs owns TIMPSCS09",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs untouched",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/bundle",
+        "tools/contract-frozen.json",
+        "packages/db",
+        "packages/jobs",
+        "packages/intake-files",
+        "packages/intake-docs",
+        "packages/records",
+        "packages/config",
+        "packages/blocks/test/contract",
+        "packages/permissions/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "packages/server/src/intake/sources",
+        "packages/server/src/intake/documents",
+        "packages/server/src/intake/learned",
+        "packages/server/src/intake/ai-map-answer.ts",
+        "packages/intake/src/profile-plan.ts",
+        "packages/server/src/intake/setup.ts",
+        "packages/server/src/intake-setup",
+        "packages/server/src/intake/undo.ts",
+        "packages/server/src/jobs/intake-undo.ts",
+        "packages/api-contract/src/contract/intake/setup.ts",
+        "packages/api-contract/src/contract/intake/undo.ts",
+        "packages/permissions/test/matrix",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "templates",
+        "apps/admin",
+        "packages/server/src",
+        "packages/intake",
+        "e2e",
+        "pnpm-lock.yaml"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TIMPSCS10",
+      "title": "Acceptance on merged main",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "opus",
+      "effort": "medium",
+      "why": "Main merged by the session. Whole runs, figures and documents, and at most a repair of files of S09; Opus at medium, the claims reviewed at high.",
+      "depends_on": [
+        "TIMPSCS08",
+        "TIMPSCS09"
+      ],
+      "covers": [
+        "Q40.720",
+        "Q40.721",
+        "Q40.722",
+        "Q40.723",
+        "Q40.724",
+        "Q40.725",
+        "Q40.726",
+        "Q40.727",
+        "Q40.728",
+        "Q40.729",
+        "Q40.730",
+        "Q40.731",
+        "Q40.732",
+        "Q40.733",
+        "Q40.734",
+        "Q40.735",
+        "Q40.736",
+        "Q40.737",
+        "Q40.738",
+        "Q40.739",
+        "Q40.740",
+        "Q40.741",
+        "Q40.742"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs wait TIMPSCS10",
+          "timeout_s": 21600
+        },
+        {
+          "cmd": "test \"$(git rev-parse --is-shallow-repository)\" = false",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "git merge-base --is-ancestor origin/main HEAD",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "pnpm test packages/server/test/intake/suggest.test.ts apps/client/test/data-imports-words.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/suggest.slow.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs cases",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs chunks page files match read",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs verify TIMPSCS10 --final",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs ran TIMPSCS10 E2E",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs ran TIMPSCS10 K6",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs load TIMPSCS10",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs deleted",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs owed",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs report TIMPSCS10 \"Requirements:\" \"KPIs:\" \"Ready:\" \"Deploy:\" \"Deleted files:\" \"Owed:\" \"Not verified:\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs owns TIMPSCS10",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/timpsc-gate.mjs untouched",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/suites.json",
+        "tools/checks",
+        "tools/kpi",
+        "tools/bundle",
+        "tools/contract-frozen.json",
+        "packages/db",
+        "packages/jobs",
+        "packages/intake-files",
+        "packages/intake-docs",
+        "packages/records",
+        "packages/config",
+        "packages/blocks/test/contract",
+        "packages/permissions/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "packages/server/src/intake/sources",
+        "packages/server/src/intake/documents",
+        "packages/server/src/intake/learned",
+        "packages/server/src/intake/ai-map-answer.ts",
+        "packages/intake/src/profile-plan.ts",
+        "packages/server/src/intake/setup.ts",
+        "packages/server/src/intake-setup",
+        "packages/server/src/intake/undo.ts",
+        "packages/server/src/jobs/intake-undo.ts",
+        "packages/api-contract/src/contract/intake/setup.ts",
+        "packages/api-contract/src/contract/intake/undo.ts",
+        "packages/permissions/test/matrix",
+        ".dependency-cruiser.cjs",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "templates",
+        "apps/admin",
+        "packages/api-contract/src/contract/intake/plan.ts",
+        "packages/server/src",
+        "packages/intake",
+        "packages/ui",
+        "packages/runtime",
+        "packages/blocks",
+        "apps/admin",
+        "apps/client/src/router.tsx",
+        "apps/client/src/screens",
+        "apps/client/src/views/settings/data-imports/match",
+        "apps/client/src/views/settings/data-imports/files",
+        "apps/client/src/views/settings/data-imports/Frame.tsx",
+        "apps/client/src/views/settings/data-imports/steps.ts",
+        "e2e",
+        "pnpm-lock.yaml",
+        "apps/client/test/data-imports-changes.test.ts",
+        "apps/client/test/data-imports-sureness.test.ts",
+        "packages/server/test/isolation/intake-cases/every-procedure.ts",
+        "packages/server/test/isolation/intake-cases/projects.ts",
+        "packages/server/test/isolation/intake-cases/uploads.ts",
+        "packages/server/test/isolation/intake-cases/collect.ts",
+        "packages/server/test/isolation/intake-cases/mark.ts",
+        "packages/server/test/isolation/intake-cases/settle.ts",
+        "packages/server/test/isolation/intake-cases/staging.ts",
+        "packages/server/test/isolation/intake-cases/plan.ts",
+        "packages/server/test/isolation/intake-cases/answers.ts"
+      ],
+      "skip_verify": true
+    }
+  ]
+}

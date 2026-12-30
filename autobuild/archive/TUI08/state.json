@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "status": "paused",
+  "started_at": "2026-12-29T23:12:35Z",
+  "runner": "01Mqro99JDQmjVuR8Bdjs5Vh",
+  "lean": true,
+  "current": null,
+  "steps": {
+    "TIMPSCS01": {
+      "status": "done",
+      "attempts": 1,
+      "rescued": true,
+      "done_at": "2026-12-30T08:48:23Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
+    },
+    "TIMPSCS02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPSCS03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPSCS04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPSCS05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPSCS06a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPSCS06b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPSCS07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPSCS08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPSCS09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPSCS10": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
+  "known": [
+    "TIMPSCS01",
+    "TIMPSCS02",
+    "TIMPSCS03",
+    "TIMPSCS04",
+    "TIMPSCS05",
+    "TIMPSCS06a",
+    "TIMPSCS06b",
+    "TIMPSCS07",
+    "TIMPSCS08",
+    "TIMPSCS09",
+    "TIMPSCS10"
+  ],
+  "watchdog": "trig_01Qadw6WCmjiHeHEJJJ8STwS",
+  "runner_started_at": "2026-12-29T23:12:45Z",
+  "reason": "merge main and the spec corrections between S01 and S02"
+}

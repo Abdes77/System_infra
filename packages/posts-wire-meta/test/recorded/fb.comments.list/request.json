@@ -1,0 +1,17 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/reference/object/comments",
+  "read": "2026-12-24",
+  "confirmed": false,
+  "note": "No page shows this answer with these fields; newest first is not certain.",
+  "request": {
+    "method": "GET",
+    "path": "/3001_9001/comments",
+    "query": {
+      "fields": "id,message,created_time,from{id,name},parent{id}",
+      "filter": "toplevel",
+      "order": "reverse_chronological",
+      "limit": 50
+    },
+    "headers": {}
+  }
+}

@@ -1,0 +1,1 @@
+packages/inbox-widget-chat/src/chat.css:2: hex #1a2b3c

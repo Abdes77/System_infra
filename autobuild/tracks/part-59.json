@@ -402,6 +402,17 @@
    "steps_estimate": 6,
    "branch": "claude/final-build-tui25",
    "priority": 1
+  },
+  {
+   "id": "TUI26",
+   "part": 59,
+   "name": "A cancelled workspace: access ends on the last paid day, its data is kept 90 days",
+   "needs": [
+    "TUI08"
+   ],
+   "steps_estimate": 5,
+   "branch": "claude/final-build-tui26",
+   "priority": 1
   }
  ]
 }
