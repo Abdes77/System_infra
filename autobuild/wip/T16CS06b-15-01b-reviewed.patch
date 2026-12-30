@@ -392,10 +392,10 @@ index 0000000000..fd3c59d93b
 +Skipped: none.
 diff --git a/autobuild/reports/T16CS15.review.md b/autobuild/reports/T16CS15.review.md
 new file mode 100644
-index 0000000000..3ac2a47951
+index 0000000000..6859225234
 --- /dev/null
 +++ b/autobuild/reports/T16CS15.review.md
-@@ -0,0 +1,58 @@
+@@ -0,0 +1,62 @@
 +# T16CS15, independent review (permissions)
 +
 +Verdict: the rights in `templates/crm/objects/roles.json` are right. No product code changed. Three gaps in the tests were closed.
@@ -454,6 +454,10 @@ index 0000000000..3ac2a47951
 +- Tests: `crm-template-reach`, `device/open`, `procedures/inventory`, `procedures/records-history` and the support files (parts).
 +
 +No frozen contract file changed. Nothing was copied from elsewhere.
++
++## Repaired after this review (by the orchestrator, test only)
++
++`packages/server/test/crm-stock-reach.test.ts`, the case of the feed: red once in a full run ("expected … to contain" the own line, 192 ms). The feed names a commit only when no older transaction runs in the whole database, so beside other files it could answer nothing yet, and "nothing of the other warehouse" would have held for that reason alone. Proven by holding one transaction open while the file ran: red at the same line. Now the case waits with `waitForHorizonPast`, as `feed/since.test.ts` does (at most 10 s, own limit 15 s, the two values used there); with a transaction held open it waited 2 s and passed, and without one it passes as before. No assertion changed.
 diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
 index cbf6c564b7..69e1ed94d5 100644
 --- a/docs/ARCHITECTURE.md
@@ -4246,10 +4250,10 @@ index 4b57ef1e7c..31538f6bb4 100644
      const spends = [
 diff --git a/packages/server/test/crm-stock-reach.test.ts b/packages/server/test/crm-stock-reach.test.ts
 new file mode 100644
-index 0000000000..d85b180c83
+index 0000000000..ad8b100641
 --- /dev/null
 +++ b/packages/server/test/crm-stock-reach.test.ts
-@@ -0,0 +1,289 @@
+@@ -0,0 +1,296 @@
 +// The reach of the role `warehouse` of the CRM template (T16CS15) through the API: every place a
 +// person reads stock without a new screen shows a member what is in their warehouse alone, and no
 +// cost, by value or by asking for it: `records.get`, `list`, `totals`, `history`, `search` and
@@ -4258,6 +4262,7 @@ index 0000000000..d85b180c83
 +// there to leak. One workspace, made once.
 +import type { ConfigObject } from '@erp/config';
 +import { newId } from '@erp/db/id';
++import { waitForHorizonPast } from '@erp/db/testing';
 +import { createRoleCache, setMembership, setUserRoles } from '@erp/permissions/server';
 +import { beforeAll, describe, expect, it } from 'vitest';
 +import { insertSql, inTenant } from '../../db/test/contract/support.ts';
@@ -4473,6 +4478,12 @@ index 0000000000..d85b180c83
 +        values: { [w.f.line.unit_cost]: { amount: VALUE, currency: 'EUR' } },
 +      });
 +    }
++    // The feed names a commit once no older transaction runs in the whole database, another test
++    // file's too: before that it would tell nothing, of the other warehouse neither.
++    const [now] = await inTenant('admin', 'tenant', w.ws.tenantId, (c) =>
++      c.query<{ txid: string }>('select pg_current_xact_id()::text as txid'),
++    );
++    await waitForHorizonPast('main', BigInt(now?.txid ?? ''), 10_000);
 +    const news = JSON.stringify(await ok(keeper, 'changes.since', { cursor }));
 +    expect(news).toContain(mine);
 +    expect(news).not.toContain(theirs);
@@ -4492,7 +4503,7 @@ index 0000000000..d85b180c83
 +    } finally {
 +      await setUserRoles(w.ws.db, w.actor, keeper.userId, [WAREHOUSE]);
 +    }
-+  });
++  }, 15_000);
 +
 +  it('the device copy and the preview of a move tell quantities of its warehouse and no cost', async () => {
 +    const opened = await ok<{ types: { typeId: string }[] }>(keeper, 'device.open', {
