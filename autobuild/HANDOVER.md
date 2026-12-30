@@ -56,6 +56,10 @@ GitHub's `e2e` and `verify` on the head of the pull request are the remaining pr
 - **Every merge of main** (last: 5656e4d24a): git can delete our `autobuild/plan.json`, `state.json`, `SPEC.md`, `PLAN_REVIEW.md`, or take another track's move into its archive for a rename and write ours over that archive (it did, for TUI08; put back since). Merge with `--no-commit`; `git checkout HEAD -- <the four files> autobuild/HANDOVER.md autobuild/steps/TAS12* autobuild/reports/TAS12* autobuild/checks`; `git checkout origin/main -- autobuild/archive`; then `git diff --cached --name-status origin/main` may name nothing outside our own files. A push of documents only carries `[skip ci]` once a draft pull request is open.
 - Push at least once an hour, also in the middle of a review (a WIP commit); the review gate of `ab.mjs` takes it.
 - Slowest hostile workbook 0.66 s alone after S01b's review. A whole run that is red only in `intake-files/test/attack/{ods,shown}.test.ts` by time: give the two files a place in `ALONE_FILES` of `vitest.config.ts`, with the figures; never a higher limit.
+- **Shared whole runs** (orders 159 and 1123): reviewed steps that own different files may share one run on the commit that holds them all; the gate stays as it is and nothing else runs beside a verify. Here only S01b
+  (`packages/intake-files`) and S01c (`packages/server`) own different files; S01c, S02 and S03 share `assistant/files` and its tests, so each has its own run. If run 5 of S01b (30 December, 09:46 UTC) is green: S01b closes by it.
+  If it is red only by a named cause of main: merge the main that holds pull request 315 (it repairs `lock-order.test.ts`), close S01b as owing its run, build S01c, and let S01c's run count for both
+  (`SHARED` in `autobuild/checks/whole-runs.mjs`: add `TAS12S01b: 'TAS12S01c'` and let S01a follow it). The random addresses of F-03 and C-1 go to the keeper's repairs 21.
 
 ## Runs
 
