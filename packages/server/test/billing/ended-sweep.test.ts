@@ -76,12 +76,15 @@ afterEach(() => {
 });
 afterAll(async () => {
   // Late ends that stay would be handed to every sweep after this file.
-  await platformSql(
-    `delete from auth.subscription where reference_id = any(
-       array(select jsonb_array_elements_text($1::text::jsonb))::uuid[])`,
-    [JSON.stringify(all)],
-  );
-  await release?.();
+  try {
+    await platformSql(
+      `delete from auth.subscription where reference_id = any(
+         array(select jsonb_array_elements_text($1::text::jsonb))::uuid[])`,
+      [JSON.stringify(all)],
+    );
+  } finally {
+    await release?.();
+  }
   await rig?.close();
   await closeConnections();
   vi.resetModules();
