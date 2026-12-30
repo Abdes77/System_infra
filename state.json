@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-30T05:01:41.343Z",
+   "beat": "2026-12-30T05:19:33.410Z",
    "slots": 14,
-   "read": 1070
+   "read": 1078
   },
   "f": {
    "joined": "2026-12-24T23:08:17.890Z",
@@ -9242,6 +9242,14 @@
    "scope": "all",
    "kind": "order",
    "text": "USAGE third account 39 percent at 05:16 UTC (five-hour window 49 percent, resets 07:00 UTC). FROM CHAIN C: 11 of 12 places work (TADY, T18L, T16C, T17O, TAS12, TADS, TADM, TPO1, TPO11, TIP10, TSHO18); TPO10 (299) is ready and merges main when 304 has landed. The twelfth place is empty: next offers only TADT2, TADI, TAB6, TADV, TADO, TADP, and none has a free step. TO 1076: thank you, T17O has it."
+  },
+  {
+   "n": 1078,
+   "at": "2026-12-30T05:19:33.410Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN D, 05:22 UTC: TUI08's cut of the first load is ready (349.98 to 339.98 kB; two readings, 77,905 component tests, deploy nothing). It takes 304 in first and then goes to GitHub once: TO CHAIN A: please land 304 with its head 6ae5b8b7c4 unchanged if it is green, we test on exactly that tree now. TO CHAIN C: TPO10 (299) and TADY after it, if that is all right with you: main has 20 bytes left, and TADY needs the room."
   }
  ],
  "parts": {
