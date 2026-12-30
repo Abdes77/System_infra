@@ -126,6 +126,15 @@ describe('the rows', () => {
     }
   });
 
+  it('name the page where the secret of a channel is typed', () => {
+    for (const path of ['inbox.channels.create', 'inbox.channels.update']) {
+      expect(Object.fromEntries(rules)[path], path).toMatchObject({
+        class: 'never',
+        page: '/settings/channels',
+      });
+    }
+  });
+
   // Written out here too: the check reads its own lists, so a change of one would answer for itself.
   it('the closed lists are these and no more', () => {
     const write = [

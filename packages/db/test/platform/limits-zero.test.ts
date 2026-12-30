@@ -8,6 +8,7 @@ import { expect, it } from 'vitest';
 import {
   CONFIG_LIMIT_KEYS,
   FAIR_USE,
+  PORTAL_LINK_MAX_DAYS_KEY,
   PORTAL_ROLES_PER_USER_KEY,
   VOICE_USER_DAY_SECONDS,
 } from '../../../config/src/index.ts';
@@ -17,8 +18,17 @@ const SQL = readFileSync(
   new URL('../../migrations/platform/0646_limits_zero.sql', import.meta.url),
   'utf8',
 );
-/** Keys newer than the migration: their 0 always meant "none", so it stays. */
-const NEWER: readonly string[] = [FAIR_USE.assistantUserDay.key, FAIR_USE.assistantTenantDay.key];
+/**
+ * Keys newer than the migration: their 0 always meant "none", so it stays. The limits of the public
+ * links (T20D) and of the assistant's day (TAS1).
+ */
+const NEWER: readonly string[] = [
+  'rate.links',
+  'rate.linksTenant',
+  'rate.perLink',
+  FAIR_USE.assistantUserDay.key,
+  FAIR_USE.assistantTenantDay.key,
+];
 /** Every key a reader of this repository took a 0 of for "not set" (`limits.enforce` and `ai.overage` are switches). */
 const KEYS = [
   ...Object.values(FAIR_USE)
@@ -44,6 +54,8 @@ const STAYS = {
   'webhooks.endpoints': 0,
   'limits.enforce': 0,
   'ai.overage': 0,
+  [PORTAL_LINK_MAX_DAYS_KEY]: 0,
+  ...Object.fromEntries(NEWER.map((key) => [key, 0])),
 };
 
 it('takes out the zeros that meant "not set" and nothing else', async () => {
