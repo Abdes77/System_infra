@@ -6,12 +6,13 @@
   "lean": true,
   "current": {
     "id": "TWS11S07",
-    "phase": "build",
+    "phase": "review",
     "attempt": 2,
     "base": "2bfb8c2362d4d7cbb977207e254fb2b4045cf577",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-30T08:52:02Z",
-    "idle": 0
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TWS11S01a": {
