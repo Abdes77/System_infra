@@ -16,18 +16,19 @@ On the access page an admin sees for one record who can see it, through which ro
 ## Owns
 
 - apps/client/src/screens/settings.access-explain.tsx, apps/client/src/views/access/Viewers.tsx (new), apps/client/test/access-viewers.test.tsx (new)
-- e2e/access-explain.spec.ts, e2e/a11y/access.spec.ts (added cases); en.json (`access:viewers.*`), ar-XB.json generated
+- e2e/access-explain.spec.ts, e2e/a11y/access.spec.ts (added cases), e2e/access-rules.spec.ts (the waiting for new roles below); en.json (`access:viewers.*`), ar-XB.json generated
 
 ## Interfaces
 
-- With `type` and `record` in the address and no `member` the page shows "Who can see this record?" with the record's name (`records.labels`), then the members from `access.viewers`, 20 at a time with "Load more": "Can see it" with the roles, "Cannot see it", "Depends on something you cannot see". Above the list, for each role that gives it, its reading rule in words once (from `access.explain` of the first member who has it).
+- With `type` and `record` in the address and no `member` the page shows "Who can see this record?" with the record's name (`records.labels`), then the members from `access.viewers`, 20 at a time with "Load more": "Can see it" with the roles, and with "through several roles together" where `visible` is true and `roleIds` is empty, "Cannot see it", "Depends on something you cannot see". Above the list, for each role that gives it, its reading rule in words once (from `access.explain` of the first member who has it).
 - A person opens TUI02S11's view with the record; back returns to the same place in the list. The list says nothing about people it does not hold: no total, no "and others".
+- A page may hold fewer than 20 members, even none, and still have a `nextCursor` (somebody left meanwhile): "Load more" follows `nextCursor` alone, and the list is empty only without members and without a cursor. `limit` is not sent; 20 is the default.
 
 ## Screens
 
 - Look: list and settings page (section 1 of the design file). States: loading, more loading, error with "Try again", nobody but the admin, the record gone or not visible: the one sentence of TUI02S11. No permission: `NotFound`, no call.
 - Phone: name above verdict and roles. Screen reader: the list is a table with a caption that holds the record's name; new rows are announced.
-- Browser test (added to `e2e/access-explain.spec.ts`): by address for a deal of unit North: the member of North can see it through their role, the member of South cannot; one of them is opened and the condition read in words. a11y: the list. Picture `who-can-see`.
+- Browser test (added to `e2e/access-explain.spec.ts`): by address for a deal of unit North: the member of North can see it through their role, the member of South cannot; one of them is opened and the condition read in words. Use `roleSetup` and `ok` of `e2e/unit-field.ts`. One call of `access.viewers` keeps the roles and units of every member of `nordic` for 30 s, and the a11y scan may just have made one: the test asks `access.viewers` with `expect.poll` (35 s) until the members of North and South have their new roles and units. `access-rules.spec.ts` runs next: there the last test asks `me.get` of `sales@` with `expect.poll` (35 s) for the new role before it opens the builder, and the field editor's test does the same for the unit of `branch@` with a company it makes and removes through the API. a11y: the list. Picture `who-can-see`.
 
 ## Blocks first
 
@@ -35,9 +36,9 @@ A coded part of the coded page of TUI02S11. The block `list` reads records throu
 
 ## Done when
 
-- `pnpm test apps/client/test` passes, with cases for `visible` true, false and null, no role, several roles, two pages, a member who left between two pages, a refused call, a hidden name of the record; no text holds a UUID
+- `pnpm test apps/client/test` passes, with cases for `visible` true, false and null, `visible` true without roles, a short page and an empty page with a cursor, no role, several roles, two pages, a member who left between two pages, a refused call, a hidden name of the record; no text holds a UUID
 - "Load more" answered `VALIDATION` `invalid_cursor` (path `cursor`): the page reads the list again from its first page, once, and shows no error; a second refusal in a row, or any other refusal, is shown as an error with "Try again". A case for each (order 644 of the board)
-- `pnpm test:e2e e2e/access-explain.spec.ts e2e/a11y/access.spec.ts` passes with the picture; `pnpm bundle:report` and `node autobuild/steps/tui02-checks.mjs shell 2.5` pass (the list is in the page's chunk: this step adds nothing to the first load)
+- `pnpm test:e2e e2e/access-explain.spec.ts e2e/access-rules.spec.ts e2e/a11y/access.spec.ts` passes with the picture; `pnpm bundle:report` and `node autobuild/steps/tui02-checks.mjs shell 2.5` pass (the list is in the page's chunk: this step adds nothing to the first load)
 - `Verify: GitHub` stands alone on a line of the report (section 8)
 
 ## Out of scope

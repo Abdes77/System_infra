@@ -52,7 +52,7 @@ No new screen. Existing blocks and an existing coded page say more: `list` and t
 - `pnpm test packages/builder packages/blocks/test/list packages/runtime apps/client/test/members-refusals.test.tsx apps/client/test/page-data-chunks.test.tsx` passes; no sentence shows a path, a code or an id
 - cases: one role, several, a removed one, `last_admin`, an unknown code, a refusal emptied by the next success and kept by a reload; the same on rollback; the PDF with allow false, a condition that admits and one that does not, `opaque`, absent
 - `pnpm test:e2e e2e/access-rules.spec.ts e2e/a11y/access.spec.ts e2e/members.spec.ts e2e/builder-roles.spec.ts e2e/extras/pdf.spec.ts e2e/extras/csv.spec.ts` passes with the pictures
-- `pnpm bundle:report` and `node autobuild/steps/tui02-checks.mjs shell 1.5` pass: at most 342.12 kB (section 3 of the design file), and the first load holds nothing of `print/printPage.ts`. `OpenPageProvider.tsx` is in the first load, so it gets the check and the toast's key only; `refusals.ts` is in the builder's chunk, the members page and the list block are chunks of their own, and none of them is imported from a file the first load has
+- `pnpm bundle:report` and `node autobuild/steps/tui02-checks.mjs shell 1.5` pass: at most main's first load plus 1.5 kB, as the check works it out (section 3 of the design file), and the first load holds nothing of `print/printPage.ts`. `OpenPageProvider.tsx` is in the first load, so it gets the check and the toast's key only; `refusals.ts` is in the builder's chunk, the members page and the list block are chunks of their own, and none of them is imported from a file the first load has
 - `Verify: GitHub` stands alone on a line of the report (section 8)
 
 ## Out of scope

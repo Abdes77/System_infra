@@ -40,7 +40,7 @@ A part of the existing general block `detail`, so every page with a record has i
 ## Done when
 
 - `pnpm test packages/blocks packages/runtime apps/client/test packages/builder/test/preview` passes; the button is absent without the runtime member, in the builder's preview, in an answer of the assistant (and so on a shared screen, which `AnswerScreen` draws too) and in a printed page (a test each)
-- `pnpm test:e2e e2e/access-explain.spec.ts e2e/crm.spec.ts` passes with the picture; `pnpm bundle:report` and `node autobuild/steps/tui02-checks.mjs shell 2.7` pass (at most 343.32 kB; section 3 of the design file, 0.2 kB of its own is the aim). In the first load are only the member and hook in `hooks.ts`, the prop through `AppRuntime` and the condition in `shell.tsx`; the button is imported by the detail's component alone, which is loaded on demand
+- `pnpm test:e2e e2e/access-explain.spec.ts e2e/crm.spec.ts` passes with the picture; `pnpm bundle:report` and `node autobuild/steps/tui02-checks.mjs shell 2.7` pass (at most main's first load plus 2.7 kB, as the check works it out; section 3 of the design file, 0.2 kB of its own is the aim). In the first load are only the member and hook in `hooks.ts`, the prop through `AppRuntime` and the condition in `shell.tsx`; the button is imported by the detail's component alone, which is loaded on demand
 - `Verify: GitHub` stands alone on a line of the report (section 8)
 
 ## Out of scope
