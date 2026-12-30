@@ -26,6 +26,7 @@ No file of TIP1 (the list in `autobuild/SPEC.md`, "What TIP1 owns"): a fault the
 
 - `PINS_MAX` 40. `commitVersion` refuses in the order of clause 7.16, all at `pins`, by `pinIssues(refs, before)`, which passes the frozen suite. A provision may have several pins. No existing company has more than one, so no data changes.
 - The frozen case "two pins refused `out_of_range`" becomes "two bases refused `two_bases`", plus 41 pins `out_of_range`. Nothing else in `lifecycle.test.ts` changes. Record line with clause 3.1, 7.16 and the reason.
+- One sentence in clause 3.7, step 3, of `docs/contracts/configuration.md` (TIP8-F04-1), as `packages/config/src/compose.ts` does it and its tests hold: when a text gets longer than its place allows with a pack's word, it takes the neutral word instead, so a composed document always opens. Read the code first and write exactly what it does.
 
 ## Tests, by title
 
