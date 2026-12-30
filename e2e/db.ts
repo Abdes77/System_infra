@@ -176,6 +176,120 @@ export async function recordEventOf(
   );
 }
 
+/** Runs `fn` in one transaction inside the workspace `<subdomain>.ws.localhost`, as `erp_migrator`. */
+async function inTenant<T>(
+  subdomain: string,
+  fn: (tx: postgres.TransactionSql, tenantId: string) => Promise<T>,
+): Promise<T> {
+  const tenantId = await tenantIdOf(subdomain);
+  return withSql(
+    'MIGRATOR_TENANT_DATABASE_URL',
+    (sql) =>
+      sql.begin(async (tx) => {
+        await tx`select set_config('app.tenant_id', ${tenantId}, true)`;
+        return fn(tx, tenantId);
+      }) as Promise<T>,
+  );
+}
+
+/**
+ * Gives the kept conversation `id` of the workspace another access digest than its owner has: the
+ * server then sees that the access changed since, as after a change of role.
+ */
+export async function changeConversationAccess(subdomain: string, id: string): Promise<void> {
+  await inTenant(subdomain, async (tx, tenantId) => {
+    const rows = await tx`
+      update tenant.ai_conversations set access_digest = ${'0'.repeat(64)}
+       where tenant_id = ${tenantId}::uuid and id = ${id}::uuid
+      returning id`;
+    if (rows.length === 0) throw new Error(`e2e/db.ts: ${subdomain} has no conversation ${id}`);
+  });
+}
+
+/** Lets the hour of the open proposal `id` of the AI chat be over since a minute. */
+export async function expireProposal(subdomain: string, id: string): Promise<void> {
+  await inTenant(subdomain, async (tx, tenantId) => {
+    const rows = await tx`
+      update tenant.ai_proposals set expires_at = now() - interval '1 minute'
+       where tenant_id = ${tenantId}::uuid and id = ${id}::uuid and state = 'proposed'
+      returning id`;
+    if (rows.length === 0) throw new Error(`e2e/db.ts: ${subdomain} has no open proposal ${id}`);
+  });
+}
+
+/**
+ * Leaves the open proposal `id` as a Confirm leaves it when the server stops before the action
+ * ran: begun, with nothing done.
+ */
+export async function beginProposal(subdomain: string, id: string): Promise<void> {
+  await inTenant(subdomain, async (tx, tenantId) => {
+    const rows = await tx`
+      update tenant.ai_proposals set decided_at = now()
+       where tenant_id = ${tenantId}::uuid and id = ${id}::uuid
+         and state = 'proposed' and decided_at is null
+      returning id`;
+    if (rows.length === 0) throw new Error(`e2e/db.ts: ${subdomain} has no open proposal ${id}`);
+  });
+}
+
+/**
+ * Puts `values` (by field id) in the place of those of the open proposal `id`, past every check of
+ * the server: what an attacker with the database, or a changed configuration, would leave.
+ */
+export async function forgeProposal(
+  subdomain: string,
+  id: string,
+  values: Record<string, string>,
+): Promise<void> {
+  await inTenant(subdomain, async (tx, tenantId) => {
+    const rows = await tx`
+      update tenant.ai_proposals set "values" = ${tx.json(values)}
+       where tenant_id = ${tenantId}::uuid and id = ${id}::uuid and state = 'proposed'
+      returning id`;
+    if (rows.length === 0) throw new Error(`e2e/db.ts: ${subdomain} has no open proposal ${id}`);
+  });
+}
+
+/** What the audit log holds of the proposal `id`: the actions, oldest first. */
+export async function auditOfProposal(subdomain: string, id: string): Promise<string[]> {
+  return inTenant(subdomain, async (tx, tenantId) => {
+    // A tenant writes to one of the two tables; the other has none of its rows.
+    const rows = await tx<{ action: string }[]>`
+      select action from (
+        select id, tenant_id, action, object_kind, object_id from tenant.audit_log_v2
+        union all
+        select id, tenant_id, action, object_kind, object_id from tenant.audit_log
+      ) a
+       where tenant_id = ${tenantId}::uuid and object_kind = 'ai_proposal' and object_id = ${id}
+       order by id`;
+    return rows.map((r) => r.action);
+  });
+}
+
+/** The ids of the workflow runs that the command of the proposal `id` started. */
+export async function runsOfProposal(subdomain: string, id: string): Promise<string[]> {
+  return inTenant(subdomain, async (tx, tenantId) => {
+    const [proposal] = await tx<{ command: string }[]>`
+      select command_id::text as command from tenant.ai_proposals
+       where tenant_id = ${tenantId}::uuid and id = ${id}::uuid`;
+    if (!proposal) throw new Error(`e2e/db.ts: ${subdomain} has no proposal ${id}`);
+    const rows = await tx<{ id: string }[]>`
+      select id::text as id from tenant.workflow_runs
+       where tenant_id = ${tenantId}::uuid and trigger_key = ${`btn:${proposal.command}`}`;
+    return rows.map((r) => r.id);
+  });
+}
+
+/** The number of workflow runs on the record `recordId`. */
+export async function runsOnRecord(subdomain: string, recordId: string): Promise<number> {
+  return inTenant(subdomain, async (tx, tenantId) => {
+    const rows = await tx<{ n: number }[]>`
+      select count(*)::int as n from tenant.workflow_runs
+       where tenant_id = ${tenantId}::uuid and record_id = ${recordId}::uuid`;
+    return rows[0]?.n ?? 0;
+  });
+}
+
 /**
  * Sets the state of a stored calculated field, read and written inside the tenant: the calculation
  * itself is too quick to be seen in a browser. The server remembers a field that is ready, so a

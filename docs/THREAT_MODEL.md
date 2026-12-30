@@ -1712,9 +1712,10 @@ the tests are in `packages/server/test/ai/actions.test.ts` unless another file i
 
 What remains:
 
-- The card is not built. Until then nobody sees a proposal or presses Confirm in the product. The card must
+- The card is not built (built by track TUI16). Until then nobody sees a proposal or presses Confirm in the product. The card must
   show every value of the part as plain text, with the current value beside it for an update, and send
   only the proposal id.
+  Built since (30 December 2026) and does so: "The AI chat on screen (track TUI16)" below.
 - The model's text can still claim that something was saved. The system text forbids it,
   and the evaluation set proves that such an answer wrote nothing, but only the state of the proposal
   says what happened; the card must show it.
@@ -2061,6 +2062,41 @@ answer of `aiBuilder.propose` or `templates.aiPropose`:
   except the lost tags, which the server reports: they warn, the server does not enforce them.
 - The same holds for the preview of a view: the builder's preview client sends no write
   (`readingApi`).
+
+## The AI chat on screen (track TUI16)
+
+Added by TUI16S13. The page `/chat`, the chat block in a drawer or on a page, and in it the answers of the
+model: text, records, tables, charts, and the cards of proposed changes with Confirm and Dismiss. The server
+decides everything (rows AP-1 to AP-10, "The assistant proposes, the person confirms"); this section is about
+what the person is shown before pressing. Actors: a person who writes text into a record that the assistant
+reads; the model itself, whose words and choices are untrusted; the person after losing access; a second tab.
+Tests without a path are in `packages/blocks/test/chat/`; "attack 1" to "attack 6", 8 and 9 are in
+`hostile.test.tsx`, "attack 7" is in `decide.test.tsx`. Each was seen to fail with its control taken out.
+
+| Row | Threat | Control | Verdict | Proof |
+| --- | --- | --- | --- | --- |
+| CS-1 (TUI16) | the text of an answer holds HTML, an image, a link or `javascript:`, to run code, send data out or be pressed | the text becomes a tree without a node for an address, drawn as text elements; no HTML is ever set | closed | attack 1; the browser asks no other host during the whole journey (`e2e/ai-chat.spec.ts`, "attack: text that fetches, links or draws a card") |
+| CS-2 (TUI16) | the text draws a card with buttons, or repeats a notice of the chat ("Confirmed.", "This conversation ended ...") | only a part of the kind `proposal` makes a card; text stays in the bubble of the assistant, and notices stand outside it | closed for the buttons; a person can still believe the words (see below) | attack 2; the same browser step |
+| CS-3 (TUI16) | a record is titled "Confirm" or "Suggested by AI: approved" and stands where a button is expected | a title is never a name of its own: the chip says it with its type, the button in a table is "Open <title> (<type>)", and the state and the buttons of a card are its own | closed | attack 3; `e2e/ai-actions.spec.ts`, "attack: a record titled Confirm" |
+| CS-4 (TUI16) | a value or the name of a workflow reads otherwise than it is: HTML, a turned direction, characters that are drawn as nothing, thousands of characters, accents piled on one letter | the card names every control, format and ignorable character, the empty braille cell and every accent from the sixth on; of a text of more than 300 characters it says the length, and there is no Confirm before "Show all" was pressed for each proposed one (since TUI16S14). Not named are the joiners a script or a picture is written with: one non-joiner between two Arabic letters, a joiner at the sign that takes the vowel off an Indic letter (not before a further mark), a joiner between two pictures. A name has its own direction | closed. Letters of two alphabets that look the same are not told apart, nor two words of which one has such a joiner where it changes nothing one sees | attack 4; `card.test.tsx`, "makes hidden characters visible", "a long text is confirmed only once all of it was shown", "leaves the joiners that a script or a picture needs, and names every other" |
+| CS-5 (TUI16) | a value that is no number, amount or time is drawn as one, or stands there as if it were, with a Confirm; two times of one minute read alike | such a value counts as said only when the record store would take it as it stands, and without that there is no Confirm; a time shows its seconds when it has any. The server refuses the value when it is proposed, and again before the record is written | closed | `card.test.tsx`, "a number, an amount or a time that is none cannot be confirmed", "two times of one minute do not read alike"; `e2e/ai-actions.spec.ts`, "attack: a date that is no date" (a forged row, confirmed past the card: 422, the record as before) |
+| CS-6 (TUI16) | a `url`, `email` or `phone` value the model chose is followed | in an answer they are text, never a link; the only links are those of records, whose addresses the app makes | closed | attack 5; `card.test.tsx`, "a link stays text" |
+| CS-7 (TUI16) | a part names a field, type, record or workflow the person does not have | types and fields come from the person's own configuration, records and labels are read with their rights; what is missing is "Not available" or counted, never named. A chart of such a field is not asked for. A card with such a value has no Confirm. What the server leaves out of an open proposal (a field that became read-only or is gone, the record of a workflow whose type is out of reach) takes all values, or the workflow's name, with it, so that card has none either (since TUI16S14) | closed | attack 6; `card.test.tsx`, "has no Confirm for the part of one of which the server left something out"; `packages/server/test/ai/actions.test.ts`, "an open one without any value, ...", "says nothing of a type the person may not read" |
+| CS-8 (TUI16) | Confirm is pressed twice, with Dismiss, in two tabs, after the hour, after the record or the conversation was deleted, or after the access changed | one press per proposal is on its way, only with the proposal's id; what the server answers is shown, a press without an answer says that the outcome is not known, and a card that went sends nothing | closed; that it is done once is the server's work (AP-5) | attack 7; `decide.test.tsx`; `e2e/ai-actions.spec.ts`, "a double click writes once", "two tabs", "expired" |
+| CS-9 (TUI16) | a part of a kind the block does not know, or one that fails to draw, takes the answer or the page with it | each part has a boundary of its own and says "This part cannot be shown." | closed | attack 8 |
+| CS-10 (TUI16) | a `CONFLICT`, another refusal, a table, a chart or the announcement tells of a hidden field | errors are catalog texts chosen by code; of a conflict only fields the person has are kept; a column without a field is counted | closed | attack 9; `probe.test.tsx`, "is told by no table, chart, card, conflict, refusal or announcement" (name, id and value looked for in the whole markup); `e2e/ai-actions.spec.ts`, "a person who may not change it" |
+| CS-11 (TUI16) | something of a conversation stays after it was closed, deleted, withheld or left | what the server says of a conversation always wins: its messages, cards and announcement go at once, a late answer draws nothing, nothing is kept on the device | closed | `conversation.test.tsx`; `decide.test.tsx`, "a card that goes"; `probe.test.tsx`, "late and quick" |
+| CS-12 (TUI16) | the card waits for a Confirm nobody can press, or says that nothing changed when that is not known | the sentences about waiting stand only where Confirm can be pressed; `ai.actions` switched off since counts as "cannot" | closed. Before TUI16S13 such a card said "Waiting for you to confirm." | `card.test.tsx`, "draws no button while nothing can be decided"; `decide.test.tsx`, "a card that can no longer be confirmed says nothing it does not know" |
+| CS-13 (TUI16) | the script file of the model's stand-in (`AI_STAND_IN_FILE`) puts answers into a hosted app | it is read only where `APP_ENV` is `development` or `test`; anywhere else, also where it is not set, it is ignored | closed | `packages/server/test/ai/stand-in-file.test.ts`, "ignored where APP_ENV is ..." |
+
+What remains:
+
+- A person can confirm without reading; all that is confirmed was on the card, a long text after "Show all". It is then
+  in the audit log with their name.
+- The model's text can claim that something was saved. The text stays in its bubble; the card says what happened.
+- Two records of the same name read alike on a card, and so do letters of two alphabets; the chip opens the record.
+- Of a proposal that is decided or expired the card shows the values the person may still write, without saying that
+  others are left out. Nobody can confirm such a one.
 
 ## Public links (track T20D)
 
