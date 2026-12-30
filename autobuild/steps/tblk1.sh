@@ -511,7 +511,7 @@ for (const id of ['test:e2e', 'test:a11y', 'check:selftest', 'frozen:reviewed', 
   say(ok, `${id} ${r?.result} ${r?.at}${how}`);
 }
 for (const k of ['K1', 'K2', 'K3', 'K4', 'K6', 'K7']) say(kpi[k]?.pass === true, `${k} ${JSON.stringify(kpi[k]?.value)}`);
-say(kpi.K6?.value?.shellKb <= 346.25, `shell ${kpi.K6?.value?.shellKb} kB, at most 346.25`);
+say(kpi.K6?.value?.shellKb <= 350, `shell ${kpi.K6?.value?.shellKb} kB, at most 350`);
 process.exit(bad);
 JS
     ;;

@@ -17,6 +17,7 @@ Blocks can ask for a module's data and operations through hooks that today answe
 - packages/runtime/test/modules/cost.test.tsx (new)
 - packages/blocks/src/modules.ts, its line in index.ts, the member `modules?` in hooks.ts; packages/blocks/test/modules.test.tsx; the frozen packages/blocks/test/contract/hooks.test.tsx (cases added only), tools/contract-frozen.json
 - `call?` in `RuntimeApi`; apps/client/src/module-call.ts and apps/admin/src/module-call.ts with a test each, the wiring in apps/client/src/api.ts, `@erp/module-registry` in apps/client/package.json, pnpm-lock.yaml
+- one line of docs/DECISIONS.md on the shell: "TBLK1, KB4: the figure of the plan was main of 29 December (344.25 kB) plus 2 kB; main grew to 348.30 kB by other tracks, so it is measured against the main that is merged, and never over the product's limit of 350 kB, which is not changed"
 - the key in packages/config/src/{feature-keys,features}.ts, packages/api-contract/test/contract.test.ts (title and list), what other lists of all keys the verify names; docs/DECISIONS.md
 
 ## Interfaces
@@ -35,7 +36,7 @@ Blocks can ask for a module's data and operations through hooks that today answe
 `toJSON` is JavaScript's own function (see `bindSchedule`). So `module-call.ts` makes the call from the link with `createORPCClient(link, { path })`, and the clients of api.ts (`api` and each of `previewApiFor`, so that a preview keeps its headers) get a real own `call` that keeps their identity stable and every other
 property as it is. `call`:
 
-- loads the catalogue with a dynamic import on its first use (never in the shell) and takes the allowed names from `catalogueProcedures` of `@erp/module-registry/catalogue` (TBLK1S06), never from a rule of its own; a procedure that no entry of the app's own catalogue names, or only a retired one, rejects with the error `NOT_FOUND` and sends nothing. The comparison is exact, on own entries; the configuration never reaches a path (design 5, point 4)
+- loads the catalogue with a dynamic import on its first use (never in the shell), cast to `CatalogueEntry[]` in one place per app (once the file has entries TypeScript reads `kind` from it as `string`; the reviews of TBLK1S06 ask for it) and takes the allowed names from `catalogueProcedures` of `@erp/module-registry/catalogue` (TBLK1S06), never from a rule of its own; a procedure that no entry of the app's own catalogue names, or only a retired one, rejects with the error `NOT_FOUND` and sends nothing. The comparison is exact, on own entries; the configuration never reaches a path (design 5, point 4)
 - client: `@erp/module-registry/catalogue.json`; staff: `@erp/api-contract-admin/modules/catalogue.json`, exported for TBLK11, since the staff app gives the runtime no client of its own today. The catalogue can be handed in for tests.
 
 **The key.** `blocks.general` at the end of both lists, with a description that ends in "off unless granted"; that description is its label: there is no other list of labels (checked on 29 December), the staff app shows it under Plans and in a customer's features. In no plan, no seed, not in `STAFF_ONLY_FEATURES`.
@@ -48,7 +49,7 @@ clause "optional member `modules` of `BlockRuntime` (design part 60, section 6)"
 - packages/blocks/test/modules.test.tsx and the two tests of module-call: known name, unknown name, `__proto__`, a path of today's contract that is not in the catalogue, a name of the other app, a retired one, a path ending in `bind`; no request in any refused case; a preview client sends its header
 - packages/runtime/test/modules/cost.test.tsx (the command design section 9 names for KB4): a configured page of today is drawn with a counting client, once with `call` and `modules` on the runtime and once without: the list of requests is the same, `call` is never used, the catalogue is never loaded
 - `pnpm test packages/blocks packages/runtime apps/client apps/admin` passes; `node tools/checks/frozen.mjs` passes; packages/config/test/feature-texts.test.ts and packages/api-contract/test/contract.test.ts pass
-- the report has `Shell:` with shellKb of `pnpm bundle:report`: not over 346.25 (344.25 before the track), and the catalogue is in no file of the shell
+- the report has `Shell:` with shellKb of `pnpm bundle:report`: with the figure before your change beside it (348.69 on 30 December; main it was merged with: 348.30). KB4 allows 2 kB more than main, the product's limit of 350 is lower and holds: not over 350, and as little as possible, since every later track shares what is left; and the catalogue is in no file of the shell
 - `docs/contracts/**` is unchanged
 - the gate's commands exit 0; the full verify follows (below)
 
