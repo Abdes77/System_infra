@@ -1051,7 +1051,7 @@ index 0000000000..a73aaa654d
 +  };
 +}
 diff --git a/packages/server/src/advertising/managed/tasks.ts b/packages/server/src/advertising/managed/tasks.ts
-index b9f913d0bb..3acd139de9 100644
+index 65c39fa7c7..2a6b7c31bc 100644
 --- a/packages/server/src/advertising/managed/tasks.ts
 +++ b/packages/server/src/advertising/managed/tasks.ts
 @@ -15,12 +15,13 @@ import { type ManagedPlatform, PLATFORM_RULES } from './rules.ts';
@@ -1070,9 +1070,9 @@ index b9f913d0bb..3acd139de9 100644
    | { readonly codes: readonly string[] }
    | { readonly members: readonly string[] };
  export type TaskParams = Readonly<Record<string, string | number | readonly string[]>>;
-@@ -93,7 +94,8 @@ const RULES = {
-   close_by_hand: hand(DONE, { ...EXTERNAL, params: { why: { codes: ['spending', 'unread'] } } }),
-   details_changed: hand(DONE),
+@@ -94,7 +95,8 @@ const RULES = {
+   // The names of what is not as it was sent, never a value.
+   details_changed: hand(DONE, { params: { changed: { members: DETAIL_MEMBERS } } }),
    compare_invoices: hand(DONE),
 -  invoice_mismatch: hand(DONE),
 +  // Of one account, so that the next account's is a task of its own; the month is that of the line.
@@ -1080,7 +1080,7 @@ index b9f913d0bb..3acd139de9 100644
    paid_without_money: hand(DONE),
    refund_failed: hand(DONE),
    dispute: hand(DONE),
-@@ -225,6 +227,7 @@ export const tenantTasks = (tenantId: string): Promise<AdsTask[]> =>
+@@ -226,6 +228,7 @@ export const tenantTasks = (tenantId: string): Promise<AdsTask[]> =>
  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
  /** All five platforms number their accounts. */
  const EXTERNAL_ID = /^[0-9]{1,30}$/;
@@ -1088,7 +1088,7 @@ index b9f913d0bb..3acd139de9 100644
  
  const matches = (form: RegExp, value: unknown): value is string =>
    typeof value === 'string' && form.test(value);
-@@ -262,6 +265,7 @@ function address({ tenantId, platform, code, subject = '', now }: TaskAddress) {
+@@ -263,6 +266,7 @@ function address({ tenantId, platform, code, subject = '', now }: TaskAddress) {
  function checkedValue(kind: TaskParamKind | undefined, value: unknown): Json | undefined {
    if (kind === undefined) return undefined;
    if (kind === 'id') return matches(UUID, value) ? value : undefined;

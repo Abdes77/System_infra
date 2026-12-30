@@ -1,13 +1,14 @@
-# TADM: hand-over (last change 30 December 2026, 07:45 UTC)
+# TADM: hand-over (last change 30 December 2026, 08:05 UTC)
 
 Chain C builds on the copy `claude/final-build-tadm-e-c`. 33 steps are closed, the last TADMS11b; the plan has 76 since TADMS06b holds 23c and 24a, and TADMS25a holds 18e. What follows can be built without TADS; everything else waits for TADS in `main`.
 
 | Step | State | Where |
 | --- | --- | --- |
-| TADMS25a (with 18e) | both built and reviewed on Fable; full run and join are next | lane 3, `TADMS25a.patch` |
-| TADMS25b | WORK IN PROGRESS, not reviewed: being built on 25a | lane 2, `TADMS25b.patch` (over 25a) |
-| TADMS26c, 06c | not begun, in this order | |
-| merge of `main` (e7da8fba17) | WORK IN PROGRESS, not reviewed: committed in lane 4 on 4a74ed7da6, being repaired | `merge-main.remerge.diff` (how conflicts were resolved, over the automatic merge), then `merge-main.after.patch` |
+| TADMS25a (with 18e) | issued; built and reviewed, its full run goes | lane 3, `TADMS25a.patch` |
+| TADMS25b | built, money review under way | lane 2, `TADMS25b.patch` (over 25a) |
+| TADMS26c | being built over 25b | lane 6 |
+| TADMS06c | not begun, after 26c | |
+| merge of `main` (e7da8fba17) | made and checked in lane 4, NOT reviewed; the newer b7b7de539b is being added | `merge-main.bundle` (tag `tadm-merge-main`, on 4a74ed7da6 and main): `git fetch <bundle> tadm-merge-main`; report `TADM-merge-main.md` in it |
 
 - `tools/`: `join-rec.sh <n> <step>` joins with the record of a lane, `close.sh <n> <step>` makes both gates; `rebase-lane.sh <n> <step>` moves a lane's work to the current commit; `lane-save.sh <n> <step>` makes a step's one full run in its lane; `safe.sh` makes the patches here.
   Copy them to `.tmp/`. With the record of that run (`autobuild/reports/<step>.verify.json`) a join needs no second run.
